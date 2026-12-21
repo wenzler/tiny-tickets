@@ -5,7 +5,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
-import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
+import { renderEmptyState, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 export async function renderDrawerFilePage(navCtx) {
   const id = navCtx.params.id;
@@ -42,19 +42,19 @@ export async function renderDrawerFilePage(navCtx) {
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
     ${file ? `<div class="row g-4">
       <div class="col-xl-8">
-        <section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}</h2><p class="tt-card-subtitle">${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · uploaded by ${escapeHtml(file.uploadedByName || 'Unknown')} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC</p></div><button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>Download</button></div>
+        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}`, subtitleHtml: `${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · uploaded by ${escapeHtml(file.uploadedByName || 'Unknown')} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC`, actionsHtml: `<button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>Download</button>` })}
           <div class="tt-card-body">${preview}</div>
         </section>
       </div>
       <div class="col-xl-4">
-        <section class="tt-card mb-4"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-info-circle" aria-hidden="true"></i>File details</h2></div><div class="tt-card-body"><dl class="tt-info-list">
+        <section class="tt-card mb-4">${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>File details` })}<div class="tt-card-body"><dl class="tt-info-list">
           <div class="tt-info-row"><dt>File name</dt><dd>${escapeHtml(file.filename)}</dd></div>
           <div class="tt-info-row"><dt>Type</dt><dd>${escapeHtml(file.mime)}</dd></div>
           <div class="tt-info-row"><dt>Size</dt><dd>${escapeHtml(formatBytes(file.sizeBytes))}</dd></div>
           <div class="tt-info-row"><dt>SHA-256</dt><dd class="tt-mono small">${escapeHtml(file.sha256 || '')}</dd></div>
           <div class="tt-info-row"><dt>Restricted</dt><dd>${data.node.restricted ? badge('Restricted', 'warning', 'bi-lock') : 'No'}</dd></div>
         </dl></div></section>
-        <section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Versions ${renderChip({ label: String(files.length) })}</h2><p class="tt-card-subtitle">Every upload is an immutable file version.</p></div><div class="tt-card-body">
+        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Versions ${renderChip({ label: String(files.length) })}`, subtitleHtml: `Every upload is an immutable file version.` })}<div class="tt-card-body">
           ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge('Current', 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || 'Unknown')} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : '<span class="small text-body-secondary">No file versions.</span>'}
         </div></section>
       </div>

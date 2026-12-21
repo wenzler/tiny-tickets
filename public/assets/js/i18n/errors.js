@@ -24,3 +24,17 @@ export function localizeApiError(error) {
 export function localizedValidationSummary() {
   return tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.';
 }
+
+export function localizeFieldErrors(fields, fieldErrors) {
+  if (!fields || typeof fields !== 'object') return fields;
+  const specs = fieldErrors && typeof fieldErrors === 'object' ? fieldErrors : {};
+  const localized = {};
+  for (const [field, fallback] of Object.entries(fields)) {
+    const spec = specs[field];
+    const translated = spec && spec.code
+      ? tOptional(String(spec.code), spec.params && typeof spec.params === 'object' ? spec.params : {})
+      : null;
+    localized[field] = translated === null ? fallback : translated;
+  }
+  return localized;
+}

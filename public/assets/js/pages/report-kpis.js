@@ -8,7 +8,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { formatNumber, formatUnitValue } from '../ui/formatters.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -146,7 +146,7 @@ export async function renderKpiReportPage(navCtx) {
 
   const filterForm = `${reportsTreeHtml('kpis')}
     <div class="tt-card mb-3">
-      <div class="tt-card-head"><div><h2 class="tt-card-title">Report filters</h2><p class="tt-card-subtitle">Dates use the selected timezone; queries are bounded to ${escapeHtml(String(scope.rowLimit ?? f.limit ?? ''))} rows per dataset (${escapeHtml(String(scope.driver || ''))} mode).</p></div><div class="d-flex gap-2"><a class="btn btn-outline-secondary btn-sm" data-action="export-kpis" href="${escapeHtml(exportUrl)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</a></div></div>
+      ${renderCardHead({ titleHtml: `Report filters`, subtitleHtml: `Dates use the selected timezone; queries are bounded to ${escapeHtml(String(scope.rowLimit ?? f.limit ?? ''))} rows per dataset (${escapeHtml(String(scope.driver || ''))} mode).`, actionsHtml: `<div class="d-flex gap-2"><a class="btn btn-outline-secondary btn-sm" data-action="export-kpis" href="${escapeHtml(exportUrl)}"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</a></div>` })}
       <div class="tt-card-body pt-1">
         <form class="row g-2 align-items-end" data-kpi-filters>
           <div class="col-sm-3"><label class="form-label small" for="kpi-from">From</label><input class="form-control form-control-sm" type="date" id="kpi-from" name="from" value="${escapeHtml(f.from || params.from)}"></div>
@@ -172,7 +172,7 @@ export async function renderKpiReportPage(navCtx) {
     ['improvement', 'Continual improvement', 'bi-graph-up-arrow'],
     ['customers', 'Customers & contracts', 'bi-buildings'],
   ];
-  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(id, metrics, labels, breakdownContext, formats)}</div></section>`;
+  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}">${renderCardHead({ titleHtml: `<i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}` })}<div class="tt-card-body tt-card-body-flush">${metricRows(id, metrics, labels, breakdownContext, formats)}</div></section>`;
 
   shell.contentEl.innerHTML = `${filterForm}
     <div class="d-flex flex-wrap gap-2 mb-3">

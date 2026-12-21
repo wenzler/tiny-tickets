@@ -18,7 +18,7 @@ import { problemStatusBadge } from '../ui/decorators/problems.js';
 import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
 import { knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 import { assetLifecycleBadge, assetCriticalityBadge } from '../ui/decorators/assets.js';
-import { renderEmptyState, renderAlert } from '../ui/components.js';
+import { renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
 
 const ENTITY_OPTIONS = [
   ['tickets', 'Incidents'], ['changes', 'Changes'], ['problems', 'Problems'],
@@ -105,7 +105,7 @@ export async function renderViewsPage(navCtx) {
       const active = views.find((v) => v.id === activeId);
       const sectionHtml = results?.sections?.length ? results.sections.map((s) => `
         <section class="tt-card mb-3" data-view-section="${escapeHtml(s.entity)}">
-          <div class="tt-card-head"><div><h2 class="tt-card-title">${escapeHtml(s.label || (ENTITY_OPTIONS.find(([value]) => value === s.entity) || [s.entity, s.entity])[1])} ${badge(String(s.total), 'secondary')}</h2><p class="tt-card-subtitle">${escapeHtml(filterSummary(s))}</p></div></div>
+          ${renderCardHead({ titleHtml: `${escapeHtml(s.label || (ENTITY_OPTIONS.find(([value]) => value === s.entity) || [s.entity, s.entity])[1])} ${badge(String(s.total), 'secondary')}`, subtitleHtml: `${escapeHtml(filterSummary(s))}` })}
           <div class="tt-card-body pt-1">
             ${s.error ? renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(s.error)}` }) : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">Showing first ${s.rows.length} of ${s.total}.</div>` : ''}` : '<div class="small text-body-secondary">Nothing matches this section right now.</div>'}
           </div>
@@ -122,7 +122,7 @@ export async function renderViewsPage(navCtx) {
         ${sectionHtml}`;
     }
     shell.actionsEl.innerHTML = canManage ? '<button type="button" class="btn btn-primary" data-action="new-view"><i class="bi bi-plus-lg me-1"></i>New view</button>' : '';
-    shell.contentEl.innerHTML = `<div class="tt-views-layout"><aside class="tt-card tt-views-sidebar"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-collection"></i>Saved views</h2></div><div class="tt-card-body pt-1 d-flex flex-column gap-2">${sidebar}</div></aside><div class="tt-views-main">${main}</div></div>`;
+    shell.contentEl.innerHTML = `<div class="tt-views-layout"><aside class="tt-card tt-views-sidebar">${renderCardHead({ titleHtml: `<i class="bi bi-collection"></i>Saved views` })}<div class="tt-card-body pt-1 d-flex flex-column gap-2">${sidebar}</div></aside><div class="tt-views-main">${main}</div></div>`;
   }
 
   async function load(selectId = '') {

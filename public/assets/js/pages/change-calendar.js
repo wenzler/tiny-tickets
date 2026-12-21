@@ -8,7 +8,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderEmptyState, renderChip } from '../ui/components.js';
+import { renderEmptyState, renderChip, renderCardHead } from '../ui/components.js';
 import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -114,12 +114,7 @@ export async function renderChangeCalendarPage(navCtx) {
       <div class="tt-cal-grid">${days.join('')}</div>
     </div>
     <section class="tt-card" aria-labelledby="calendar-windows-title">
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title" id="calendar-windows-title"><i class="bi bi-snow" aria-hidden="true"></i>Freezes &amp; maintenance windows this month</h2>
-          <p class="tt-card-subtitle">Freeze windows block submission, approval and start of changes whose planned window overlaps them. Empty CI lists apply globally.</p>
-        </div>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-snow" aria-hidden="true"></i>Freezes &amp; maintenance windows this month`, subtitleHtml: `Freeze windows block submission, approval and start of changes whose planned window overlaps them. Empty CI lists apply globally.`, headingId: "calendar-windows-title" })}
       <div class="tt-card-body pt-1" data-calendar-windows>
         ${monthWindows.length ? `<div class="tt-list-tight">${monthWindows.map((w) => `
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-window-id="${escapeHtml(w.id)}">
@@ -141,13 +136,7 @@ export async function renderChangeCalendarPage(navCtx) {
       </div>
     </section>
     <section class="tt-card mt-4" aria-labelledby="calendar-releases-title">
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title" id="calendar-releases-title"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release windows this month</h2>
-          <p class="tt-card-subtitle">Planned deployment windows with linked change counts, collision and freeze warnings. Open a release to run go/no-go checks and record outcomes.</p>
-        </div>
-        <a class="btn btn-sm btn-outline-secondary" href="#/releases"><i class="bi bi-list-ul me-1" aria-hidden="true"></i>All releases</a>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-rocket-takeoff" aria-hidden="true"></i>Release windows this month`, subtitleHtml: `Planned deployment windows with linked change counts, collision and freeze warnings. Open a release to run go/no-go checks and record outcomes.`, actionsHtml: `<a class="btn btn-sm btn-outline-secondary" href="#/releases"><i class="bi bi-list-ul me-1" aria-hidden="true"></i>All releases</a>`, headingId: "calendar-releases-title" })}
       <div class="tt-card-body pt-1" data-calendar-releases>
         ${monthReleases.length ? `<div class="tt-list-tight">${monthReleases.map((r) => `
           <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-calendar-release-id="${escapeHtml(r.id)}">

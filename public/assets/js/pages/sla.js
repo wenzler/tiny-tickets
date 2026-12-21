@@ -10,7 +10,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderEmptyState, renderChip } from '../ui/components.js';
+import { renderEmptyState, renderChip, renderCardHead } from '../ui/components.js';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];
@@ -133,12 +133,7 @@ export async function renderSlaPage(navCtx) {
       </div>
 
       <section class="tt-card mb-4" aria-labelledby="sla-calendars-title" data-sla-calendars>
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="sla-calendars-title"><i class="bi bi-calendar3" aria-hidden="true"></i>Business calendars</h2>
-            <p class="tt-card-subtitle">Resolution precedence: contract → linked CI/service → support group → tenant default → 24/7 fallback. Existing tenants without calendars keep 24/7 behaviour.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>Business calendars`, subtitleHtml: `Resolution precedence: contract → linked CI/service → support group → tenant default → 24/7 fallback. Existing tenants without calendars keep 24/7 behaviour.`, headingId: "sla-calendars-title" })}
         <div class="tt-card-body pt-1">
           ${calendars.length ? `<div class="tt-list-tight">${calendars.map((calendar) => `
             <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 border-bottom py-2" data-sla-calendar-id="${escapeHtml(calendar.id)}">
@@ -160,13 +155,7 @@ export async function renderSlaPage(navCtx) {
       </section>
 
       <section class="tt-card mb-4" aria-labelledby="sla-policy-title" data-sla-policy>
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="sla-policy-title"><i class="bi bi-sliders" aria-hidden="true"></i>Tenant SLA policy</h2>
-            <p class="tt-card-subtitle">Effective targets are snapshotted on new records with their calendar and policy source. Incident targets use contract → service/CI matrix → priority defaults.</p>
-          </div>
-          ${canManage ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-policy"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit policy</button>' : ''}
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-sliders" aria-hidden="true"></i>Tenant SLA policy`, subtitleHtml: `Effective targets are snapshotted on new records with their calendar and policy source. Incident targets use contract → service/CI matrix → priority defaults.`, actionsHtml: `${canManage ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-policy"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit policy</button>' : ''}`, headingId: "sla-policy-title" })}
         <div class="tt-card-body pt-1">
           <div class="row g-3">
             <div class="col-lg-6">
@@ -195,13 +184,7 @@ export async function renderSlaPage(navCtx) {
       </section>
 
       <section class="tt-card mb-4" aria-labelledby="sla-alerts-title" data-sla-alerts>
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="sla-alerts-title"><i class="bi bi-bell" aria-hidden="true"></i>Escalation alert log</h2>
-            <p class="tt-card-subtitle">Generated idempotently by <code>php bin/sla-check</code> (or the alert checker) per entity, clock and threshold. Staff escalation pointers are queued through the outbox.</p>
-          </div>
-          <span class="small text-body-secondary">${escapeHtml(String(alerts.total || alerts.items?.length || 0))} total</span>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-bell" aria-hidden="true"></i>Escalation alert log`, subtitleHtml: `Generated idempotently by <code>php bin/sla-check</code> (or the alert checker) per entity, clock and threshold. Staff escalation pointers are queued through the outbox.`, actionsHtml: `<span class="small text-body-secondary">${escapeHtml(String(alerts.total || alerts.items?.length || 0))} total</span>`, headingId: "sla-alerts-title" })}
         <div class="tt-card-body pt-1">
           ${(alerts.items || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="SLA alerts">
             <thead><tr><th>Alert</th><th>Entity</th><th>Clock</th><th>Threshold</th><th>Due</th><th>Basis</th><th>Triggered</th></tr></thead>
@@ -218,12 +201,7 @@ export async function renderSlaPage(navCtx) {
       </section>
 
       <section class="tt-card" aria-labelledby="sla-matrix-summary-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="sla-matrix-summary-title"><i class="bi bi-table" aria-hidden="true"></i>CI criticality × environment matrix</h2>
-            <p class="tt-card-subtitle">Used for service owner SLO reporting and as the service/CI precedence tier for incident SLA targets. Edit rows in Data management → SLA levels.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-table" aria-hidden="true"></i>CI criticality × environment matrix`, subtitleHtml: `Used for service owner SLO reporting and as the service/CI precedence tier for incident SLA targets. Edit rows in Data management → SLA levels.`, headingId: "sla-matrix-summary-title" })}
         <div class="tt-card-body pt-1">
           <div class="small text-body-secondary">${escapeHtml(String(levels.length))} SLA level row${levels.length === 1 ? '' : 's'} configured. <a href="#/data?tab=sla">Open SLA levels →</a></div>
         </div>

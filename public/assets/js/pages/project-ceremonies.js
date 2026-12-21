@@ -17,7 +17,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { metaLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
-import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;
@@ -193,14 +193,11 @@ export async function renderProjectCeremoniesPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card tt-ceremony-panel mb-4" aria-labelledby="ceremony-panel-title" data-ceremony-panel>
-          <div class="tt-card-head">
-            <div><h2 class="tt-card-title" id="ceremony-panel-title"><i class="bi bi-easel" aria-hidden="true"></i>Shared-screen facilitation · ${escapeHtml(definition.label || '')}</h2><p class="tt-card-subtitle">${isRecord ? 'Read-only ceremony record. Start a new session to run this ceremony again.' : 'One facilitator drives the session; the team answers and agrees each step together.'}</p></div>
-            <div class="d-flex flex-wrap gap-2">
+          ${renderCardHead({ titleHtml: `<i class="bi bi-easel" aria-hidden="true"></i>Shared-screen facilitation · ${escapeHtml(definition.label || '')}`, subtitleHtml: `${isRecord ? 'Read-only ceremony record. Start a new session to run this ceremony again.' : 'One facilitator drives the session; the team answers and agrees each step together.'}`, actionsHtml: `<div class="d-flex flex-wrap gap-2">
               ${!isRecord && canEdit ? `<button type="button" class="btn btn-sm btn-primary" data-ceremony-action="start"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>${status === 'planned' ? 'Start' : 'Resume'}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-ceremony-action="reset"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>Reset</button>
               <button type="button" class="btn btn-sm btn-outline-success" data-ceremony-action="complete"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Complete</button>` : ''}
-            </div>
-          </div>
+            </div>`, headingId: "ceremony-panel-title" })}
           <div class="tt-card-body">
             ${!isRecord ? `<div class="tt-ceremony-steps" role="tablist" aria-label="Ceremony steps">${stepTabs}</div>
             <div class="tt-ceremony-timer-row">
@@ -215,7 +212,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
           </div>
         </section>
         ${canEdit ? `<section class="tt-card mb-4" aria-labelledby="ceremony-complete-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="ceremony-complete-title"><i class="bi bi-journal-check" aria-hidden="true"></i>Notes &amp; documentation</h2><p class="tt-card-subtitle">Summarise decisions and outcome before completing the ceremony. Completing freezes this session into a read-only record.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-check" aria-hidden="true"></i>Notes &amp; documentation`, subtitleHtml: `Summarise decisions and outcome before completing the ceremony. Completing freezes this session into a read-only record.`, headingId: "ceremony-complete-title" })}
           <div class="tt-card-body">
             <label class="form-label small fw-semibold" for="ceremony-summary">Summary / documentation</label>
             <textarea class="form-control mb-2" id="ceremony-summary" rows="3" maxlength="10000" data-ceremony-summary placeholder="Outcome, documentation links or notes to keep">${escapeHtml(session.summary || '')}</textarea>
@@ -225,22 +222,22 @@ export async function renderProjectCeremoniesPage(navCtx) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="ceremony-actions-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="ceremony-actions-title"><i class="bi bi-check2-square" aria-hidden="true"></i>Action items ${renderChip({ contentHtml: `${escapeHtml(String(actionItems.length))}` })}</h2><p class="tt-card-subtitle">Owned follow-ups preserved on the ceremony record; promote to a work item when ready.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>Action items ${renderChip({ contentHtml: `${escapeHtml(String(actionItems.length))}` })}`, subtitleHtml: `Owned follow-ups preserved on the ceremony record; promote to a work item when ready.`, headingId: "ceremony-actions-title" })}
           <div class="tt-card-body">${actionItemsHtml}${actionFormHtml}</div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="ceremony-items-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="ceremony-items-title"><i class="bi bi-list-task" aria-hidden="true"></i>Items in scope ${renderChip({ contentHtml: `${escapeHtml(String(items.length))}` })}</h2><p class="tt-card-subtitle">${selectedSprint ? `Items in ${escapeHtml(selectedSprint.name)}.` : 'Project work items available to the ceremony.'}</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-list-task" aria-hidden="true"></i>Items in scope ${renderChip({ contentHtml: `${escapeHtml(String(items.length))}` })}`, subtitleHtml: `${selectedSprint ? `Items in ${escapeHtml(selectedSprint.name)}.` : 'Project work items available to the ceremony.'}`, headingId: "ceremony-items-title" })}
           <div class="tt-card-body">${itemsSummary}</div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="ceremony-decisions-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="ceremony-decisions-title"><i class="bi bi-signpost-split" aria-hidden="true"></i>Decision log ${renderChip({ contentHtml: `${escapeHtml(String(decisionLog.length))}` })}</h2><p class="tt-card-subtitle">Persisted decisions and refined items.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split" aria-hidden="true"></i>Decision log ${renderChip({ contentHtml: `${escapeHtml(String(decisionLog.length))}` })}`, subtitleHtml: `Persisted decisions and refined items.`, headingId: "ceremony-decisions-title" })}
           <div class="tt-card-body">
             ${decisionLog.length ? decisionLog.map((entry) => `<div class="tt-ceremony-decision mb-2"><div class="small text-body-secondary">${entry.type === 'item_refined' ? `Item refined · ${escapeHtml(entry.reference || '')}${entry.storyPoints !== null && entry.storyPoints !== undefined ? ` · ${escapeHtml(String(entry.storyPoints))} pts` : ''}` : entry.type === 'action_promoted' ? `Action promoted · ${escapeHtml(entry.reference || '')}` : `Decision · ${escapeHtml(entry.byName || '')}`}</div><div>${escapeHtml(entry.type === 'item_refined' || entry.type === 'action_promoted' ? (entry.title || '') : (entry.text || ''))}</div></div>`).join('') : '<span class="small text-body-secondary">No decisions recorded yet.</span>'}
             ${canEdit ? `<div class="mt-3"><label class="form-label small fw-semibold" for="ceremony-decision-entry">Add decision</label><div class="input-group input-group-sm"><input class="form-control" id="ceremony-decision-entry" data-ceremony-decision-text placeholder="Agreed decision or note" maxlength="2000"><button type="button" class="btn btn-outline-primary" data-ceremony-add-decision><i class="bi bi-plus-lg" aria-hidden="true"></i></button></div></div>` : ''}
           </div>
         </section>
         <section class="tt-card" aria-labelledby="ceremony-guide-title">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="ceremony-guide-title"><i class="bi bi-info-circle" aria-hidden="true"></i>How this panel works</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>How this panel works`, headingId: "ceremony-guide-title" })}
           <div class="tt-card-body small text-body-secondary">
             <p class="mb-2">The facilitator asks each question, lets the team answer, records the outcome and clicks next. Notes, checklists, votes, decisions and action items are saved against this project, ceremony and context.</p>
             <p class="mb-0">Completing a ceremony freezes a record with the definition snapshot; start a new session for another round and review past records in <a href="${recordsHref}">Ceremony records</a>.</p>

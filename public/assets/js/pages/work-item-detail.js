@@ -13,7 +13,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
-import { infoRow, renderAlert, renderChip } from '../ui/components.js';
+import { infoRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { metaLabel } from '../ui/meta.js';
 
 
@@ -102,9 +102,9 @@ export async function renderWorkItemDetailPage(navCtx) {
             <div class="tt-prose mb-0">${item.acceptanceCriteria ? escapeHtml(item.acceptanceCriteria) : '<span class="text-body-secondary">No acceptance criteria recorded.</span>'}</div>
           </div>
         </section>
-        ${children.length ? `<section class="tt-card mb-4" aria-labelledby="wi-children"><div class="tt-card-head"><h2 class="tt-card-title" id="wi-children"><i class="bi bi-list-nested" aria-hidden="true"></i>Sub-tasks ${renderChip({ label: String(children.length) })}</h2></div><div class="tt-card-body">${children.map((child) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.reference)}</a><a class="fw-semibold" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a></div><div class="d-flex gap-1 align-items-center">${badge(child.type || 'subtask', 'secondary')} ${workItemStatusBadge(child)}</div></div>`).join('')}</div></section>` : ''}
+        ${children.length ? `<section class="tt-card mb-4" aria-labelledby="wi-children">${renderCardHead({ titleHtml: `<i class="bi bi-list-nested" aria-hidden="true"></i>Sub-tasks ${renderChip({ label: String(children.length) })}`, headingId: "wi-children" })}<div class="tt-card-body">${children.map((child) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-center py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.reference)}</a><a class="fw-semibold" href="#/work-items/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a></div><div class="d-flex gap-1 align-items-center">${badge(child.type || 'subtask', 'secondary')} ${workItemStatusBadge(child)}</div></div>`).join('')}</div></section>` : ''}
         <section class="tt-card mb-4" aria-labelledby="wi-comments">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="wi-comments"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Comments ${renderChip({ contentHtml: `${escapeHtml(String(comments.length))}` })}</h2><p class="tt-card-subtitle">Discussion and decisions recorded against this work item.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-chat-left-text" aria-hidden="true"></i>Comments ${renderChip({ contentHtml: `${escapeHtml(String(comments.length))}` })}`, subtitleHtml: `Discussion and decisions recorded against this work item.`, headingId: "wi-comments" })}
           <div class="tt-card-body">
             ${commentHtml}
             ${canComment ? `<div class="tt-comment-composer mt-3 flex-column align-items-stretch gap-2">
@@ -115,13 +115,13 @@ export async function renderWorkItemDetailPage(navCtx) {
           </div>
         </section>
         <section class="tt-card" aria-labelledby="wi-timeline">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="wi-timeline"><i class="bi bi-clock-history" aria-hidden="true"></i>Timeline</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Timeline`, headingId: "wi-timeline" })}
           <div class="tt-card-body">${events.length ? events.map((e) => `<div class="small mb-2 d-flex gap-2"><span class="text-body-secondary text-nowrap">${escapeHtml(formatDateTime(e.at, store.timezone()))}</span><span><strong>${escapeHtml(e.actorName || 'System')}</strong> — ${escapeHtml(e.message || '')}</span></div>`).join('') : '<span class="small text-body-secondary">No timeline events yet.</span>'}</div>
         </section>
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="wi-details">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="wi-details"><i class="bi bi-info-circle" aria-hidden="true"></i>Planning details</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>Planning details`, headingId: "wi-details" })}
           <div class="tt-card-body">
             <dl class="tt-info-list">
               ${infoRow('Project', project ? `<a href="#/projects/${encodeURIComponent(project.id)}">${escapeHtml(project.key)} · ${escapeHtml(project.name)}</a>` : escapeHtml(item.projectName || '—'))}
@@ -145,7 +145,7 @@ export async function renderWorkItemDetailPage(navCtx) {
           </div>
         </section>
         <section class="tt-card">
-          <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Quick links</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Quick links` })}
           <div class="tt-card-body d-flex flex-column gap-2">
             ${project ? `<a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/board"><i class="bi bi-kanban me-1" aria-hidden="true"></i>Open project board</a>
             ${project.type === 'scrum' ? `<a class="btn btn-outline-secondary btn-sm" href="#/projects/${encodeURIComponent(project.id)}/planning"><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>Open sprint planning</a>` : ''}

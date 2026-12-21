@@ -7,7 +7,7 @@
  * incident create/edit forms (ticket_create.json / ticket_update.json).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -304,12 +304,7 @@ export async function renderAssetsPage(navCtx) {
         </div>
       ` })}
       <section class="tt-card tt-table-card" aria-labelledby="assets-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="assets-title"><i class="bi bi-hdd-stack" aria-hidden="true"></i>Configuration items in ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">Common CMDB attributes: identity, classification, ownership, criticality, environment, lifecycle dates and decommission details, plus a few type-specific fields.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-stack" aria-hidden="true"></i>Configuration items in ${escapeHtml(store.state.tenant.name)}`, subtitleHtml: `Common CMDB attributes: identity, classification, ownership, criticality, environment, lifecycle dates and decommission details, plus a few type-specific fields.`, headingId: "assets-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="assets-table-host">${renderTableSkeleton()}</div>
         </div>

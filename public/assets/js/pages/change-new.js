@@ -7,15 +7,13 @@ import { store } from '../core/store.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeStatusBadge, changeWindowTypeBadge } from '../ui/decorators/changes.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderCardHead } from '../ui/components.js';
 import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
 
 export async function renderChangeNewPage(navCtx) {
   const asideHtml = `
     <div class="tt-card mb-4">
-      <div class="tt-card-head">
-        <h2 class="tt-card-title"><i class="bi bi-check2-circle" aria-hidden="true"></i>Approval procedure</h2>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-check2-circle" aria-hidden="true"></i>Approval procedure` })}
       <div class="tt-card-body pt-0">
         <div class="tt-info-list">
           <div class="d-flex gap-2"><i class="bi bi-1-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Draft</div><div class="small text-body-secondary">Prepare the change and submit it for approval when complete.</div></div></div>
@@ -26,9 +24,7 @@ export async function renderChangeNewPage(navCtx) {
       </div>
     </div>
     <div class="tt-card mb-4">
-      <div class="tt-card-head">
-        <h2 class="tt-card-title"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collision handling</h2>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collision handling` })}
       <div class="tt-card-body pt-0">
         <p class="small text-body-secondary">Tiny Tickets checks every change against other <strong>approved</strong> and <strong>in-progress</strong> changes that affect the same CIs.</p>
         <ul class="small text-body-secondary mb-0">
@@ -39,9 +35,7 @@ export async function renderChangeNewPage(navCtx) {
       </div>
     </div>
     <div class="tt-card">
-      <div class="tt-card-head">
-        <h2 class="tt-card-title"><i class="bi bi-eye" aria-hidden="true"></i>Who sees what</h2>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-eye" aria-hidden="true"></i>Who sees what` })}
       <div class="tt-card-body pt-0">
         <p class="small text-body-secondary mb-0">Change roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators see all changes in full. CI owners see basic information once a change is approved — limited to their own CIs, without implementation plans, approvals or audit data.</p>
       </div>
@@ -176,7 +170,7 @@ export async function renderChangeNewPage(navCtx) {
   // Calendar day/week strip showing nearby changes to help pick a collision-free window.
   const calCard = document.createElement('div');
   calCard.className = 'tt-card mb-4';
-  calCard.innerHTML = '<div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-calendar3" aria-hidden="true"></i>Nearby change calendar</h2></div><div class="tt-card-body pt-0" data-change-calendar><span class="small text-body-secondary">Pick a planned start to load nearby changes.</span></div>';
+  calCard.innerHTML = '${renderCardHead({ titleHtml: `<i class="bi bi-calendar3" aria-hidden="true"></i>Nearby change calendar` })}<div class="tt-card-body pt-0" data-change-calendar><span class="small text-body-secondary">Pick a planned start to load nearby changes.</span></div>';
   const rightCol = shell.app.querySelector('.col-xl-4');
   if (rightCol) rightCol.insertBefore(calCard, rightCol.firstChild);
   const calHost = calCard.querySelector('[data-change-calendar]');

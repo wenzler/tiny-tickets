@@ -15,7 +15,7 @@ import {
 } from '../ui/project-widgets.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -109,7 +109,7 @@ export async function renderProjectPlanningPage(navCtx) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="planning-techniques">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="planning-techniques"><i class="bi bi-people" aria-hidden="true"></i>Planning techniques</h2><p class="tt-card-subtitle">Facilitation aids for estimation and commitment.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>Planning techniques`, subtitleHtml: `Facilitation aids for estimation and commitment.`, headingId: "planning-techniques" })}
           <div class="tt-card-body">
             ${techniques.map((t, i) => `<details class="tt-pm-technique"${i === 0 ? ' open' : ''}>
               <summary><span class="fw-semibold">${escapeHtml(t.label || t.id)}</span><span class="small text-body-secondary d-block">${escapeHtml(t.bestFor || '')}</span></summary>
@@ -124,11 +124,11 @@ export async function renderProjectPlanningPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="planning-dod">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="planning-dod"><i class="bi bi-shield-check" aria-hidden="true"></i>Definition of done</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>Definition of done`, headingId: "planning-dod" })}
           <div class="tt-card-body"><ul class="small mb-0">${doneDefs.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>Not configured.</li>'}</ul></div>
         </section>
         <section class="tt-card" aria-labelledby="planning-check">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="planning-check"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Planning checklist</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Planning checklist`, headingId: "planning-check" })}
           <div class="tt-card-body"><ol class="small ps-3 mb-0">
             <li>Groom and split large stories; confirm acceptance criteria.</li>
             <li>Estimate with Planning Poker or Hands of Five.</li>

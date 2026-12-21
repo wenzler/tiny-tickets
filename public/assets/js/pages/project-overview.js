@@ -14,7 +14,7 @@ import {
 } from '../ui/project-widgets.js';
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 import { openProjectAccessModal } from '../ui/project-access-modal.js';
-import { renderStatCard, infoRow as detailRow, renderAlert, renderChip } from '../ui/components.js';
+import { renderStatCard, infoRow as detailRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { metaLabel, ceremonyLabel } from '../ui/meta.js';
 import { t } from '../i18n/messages.js';
 
@@ -249,7 +249,7 @@ export async function renderProjectOverviewPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="overview-method">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-method"><i class="bi bi-diagram-3" aria-hidden="true"></i>Methodology &amp; ceremonies</h2><p class="tt-card-subtitle">${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} way of working configured for this project.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Methodology &amp; ceremonies`, subtitleHtml: `${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} way of working configured for this project.`, headingId: "overview-method" })}
           <div class="tt-card-body">
             <div class="mb-3"><div class="small text-body-secondary mb-1">Ceremonies</div><div class="d-flex flex-wrap gap-2">${ceremonies || '<span class="text-body-secondary">None configured</span>'}</div></div>
             <div class="mb-3"><div class="small text-body-secondary mb-1">Planning techniques</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
@@ -258,7 +258,7 @@ export async function renderProjectOverviewPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-forecast">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-forecast"><i class="bi bi-calculator" aria-hidden="true"></i>Cost forecast</h2><p class="tt-card-subtitle">Rough order-of-magnitude planning stub, updated from work item estimates.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calculator" aria-hidden="true"></i>Cost forecast`, subtitleHtml: `Rough order-of-magnitude planning stub, updated from work item estimates.`, headingId: "overview-forecast" })}
           <div class="tt-card-body">
             <dl class="tt-info-list">
               ${detailRow('Total effort', `${escapeHtml(formatHours(forecast.totalHours))} (${escapeHtml(String(forecast.totalHours ?? 0))} h)`)}
@@ -272,17 +272,17 @@ export async function renderProjectOverviewPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-insights">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-insights"><i class="bi bi-graph-up" aria-hidden="true"></i>Delivery insights &amp; projections</h2><p class="tt-card-subtitle">Historical burn-up, velocity trend and forward time/cost ranges from persisted delivery snapshots.</p></div>${renderChip({ dataAttrs: {"data-insights-mode": ""}, contentHtml: `Loading...` })}</div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-graph-up" aria-hidden="true"></i>Delivery insights &amp; projections`, subtitleHtml: `Historical burn-up, velocity trend and forward time/cost ranges from persisted delivery snapshots.`, actionsHtml: `${renderChip({ dataAttrs: {"data-insights-mode": ""}, contentHtml: `Loading...` })}`, headingId: "overview-insights" })}
           <div class="tt-card-body" data-insights-body><div class="small text-body-secondary">Loading delivery charts...</div></div>
         </section>
         <section class="tt-card" aria-labelledby="overview-delivery">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-delivery"><i class="bi bi-compass" aria-hidden="true"></i>Delivery views</h2><p class="tt-card-subtitle">Jump into the board, backlog, ceremonies or roadmap.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-compass" aria-hidden="true"></i>Delivery views`, subtitleHtml: `Jump into the board, backlog, ceremonies or roadmap.`, headingId: "overview-delivery" })}
           <div class="tt-card-body">
             <div class="row g-3">${overviewLinks.map(([label, href, desc, iconName, cta]) => `<div class="col-md-6"><a class="tt-pm-view-card" href="${href}"><span class="tt-pm-view-icon"><i class="bi ${iconName}" aria-hidden="true"></i></span><span><strong class="d-block">${escapeHtml(label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(desc)}</span><span class="small text-primary">${escapeHtml(cta)} <i class="bi bi-arrow-right" aria-hidden="true"></i></span></span></a></div>`).join('')}</div>
           </div>
         </section>
         <section class="tt-card mt-4" aria-labelledby="overview-why">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-why"><i class="bi bi-link-45deg" aria-hidden="true"></i>Why this work exists</h2><p class="tt-card-subtitle">Incidents and problems pointing at this project (one-way pointers from Tiny Tickets).</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg" aria-hidden="true"></i>Why this work exists`, subtitleHtml: `Incidents and problems pointing at this project (one-way pointers from Tiny Tickets).`, headingId: "overview-why" })}
           <div class="tt-card-body">
             <div class="small text-body-secondary mb-1">Linked incidents</div>
             ${(project.linkedIncidents || []).length ? `<div class="mb-3">${project.linkedIncidents.map((inc) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="tt-ticket-number me-2" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.number)}</a><a class="fw-semibold" href="#/tickets/${encodeURIComponent(inc.id)}">${escapeHtml(inc.title)}</a></div><span class="small text-body-secondary">${escapeHtml(String(inc.status || '').replace(/_/g, ' '))}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary mb-3">No incidents reference this project yet.</div>'}
@@ -291,7 +291,7 @@ export async function renderProjectOverviewPage(navCtx) {
           </div>
         </section>
         <section class="tt-card mt-4" aria-labelledby="overview-records">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-records"><i class="bi bi-archive" aria-hidden="true"></i>Recent ceremony records</h2><p class="tt-card-subtitle">Completed planning, standup, review and retrospective artifacts.</p></div><div><a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-archive me-1" aria-hidden="true"></i>All records${project.ceremonyRecordCount ? ` (${escapeHtml(String(project.ceremonyRecordCount))})` : ''}</a></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-archive" aria-hidden="true"></i>Recent ceremony records`, subtitleHtml: `Completed planning, standup, review and retrospective artifacts.`, actionsHtml: `<div><a class="btn btn-sm btn-outline-secondary" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-archive me-1" aria-hidden="true"></i>All records${project.ceremonyRecordCount ? ` (${escapeHtml(String(project.ceremonyRecordCount))})` : ''}</a></div>`, headingId: "overview-records" })}
           <div class="tt-card-body">
             ${(project.recentCeremonyRecords || []).length ? (project.recentCeremonyRecords || []).map((rec) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-2 border-bottom"><div><a class="fw-semibold" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?recordId=${encodeURIComponent(rec.id)}">${escapeHtml(ceremonyLabel(rec.ceremonyId, rec.ceremonyId))}</a><div class="small text-body-secondary">${escapeHtml(formatDate(rec.completedAt))} - ${escapeHtml(String(rec.actionCount || 0))} action(s) - ${escapeHtml(String(rec.decisionCount || 0))} decision(s)</div></div>${badge('Recorded', 'success', 'bi-archive')}</div>`).join('') : '<div class="small text-body-secondary">No completed ceremonies yet. Complete a ceremony panel to create a read-only record.</div>'}
           </div>
@@ -299,7 +299,7 @@ export async function renderProjectOverviewPage(navCtx) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="overview-details">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="overview-details"><i class="bi bi-info-circle" aria-hidden="true"></i>Project details</h2></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>Project details`, headingId: "overview-details" })}
           <div class="tt-card-body">
             <dl class="tt-info-list">
               ${detailRow('Key', `<span class="tt-mono">${escapeHtml(project.key)}</span>`)}
@@ -315,7 +315,7 @@ export async function renderProjectOverviewPage(navCtx) {
             ${progressBarHtml(stats.progress ?? 0, 'success', 'Delivery progress')}
           </div>
         </section>
-        ${project.type === 'waterfall' ? `<section class="tt-card"><div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-water" aria-hidden="true"></i>Waterfall phases</h2></div><div class="tt-card-body"><ol class="tt-pm-phase-list">${(project.phases || []).map((phase) => `<li class="${phase.id === project.currentPhase ? 'active' : ''}"><strong>${escapeHtml(phase.label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(phase.description || '')}</span></li>`).join('')}</ol></div></section>` : ''}
+        ${project.type === 'waterfall' ? `<section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-water" aria-hidden="true"></i>Waterfall phases` })}<div class="tt-card-body"><ol class="tt-pm-phase-list">${(project.phases || []).map((phase) => `<li class="${phase.id === project.currentPhase ? 'active' : ''}"><strong>${escapeHtml(phase.label)}</strong><span class="small text-body-secondary d-block">${escapeHtml(phase.description || '')}</span></li>`).join('')}</ol></div></section>` : ''}
       </div>
     </div>`;
 

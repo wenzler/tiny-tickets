@@ -12,7 +12,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderStatCard, renderEmptyState, renderAlert } from '../ui/components.js';
+import { renderStatCard, renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
 import {
   improvementPirStatusBadge as statusBadge,
   improvementScoreBadge as scoreBadge,
@@ -62,12 +62,7 @@ export async function renderImprovementPage(navCtx) {
       <div class="row g-4">
         <div class="col-xl-6">
           <section class="tt-card mb-4" aria-labelledby="improvement-feedback-title">
-            <div class="tt-card-head">
-              <div>
-                <h2 class="tt-card-title" id="improvement-feedback-title"><i class="bi bi-chat-heart" aria-hidden="true"></i>Post-closure feedback</h2>
-                <p class="tt-card-subtitle">Tenant-wide across all post-closure feedback invitations. One short survey link is included in closure emails; per-service satisfaction is shown on the <a href="#/reports">service report</a> (visible to improvement roles only).</p>
-              </div>
-            </div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-chat-heart" aria-hidden="true"></i>Post-closure feedback`, subtitleHtml: `Tenant-wide across all post-closure feedback invitations. One short survey link is included in closure emails; per-service satisfaction is shown on the <a href="#/reports">service report</a> (visible to improvement roles only).`, headingId: "improvement-feedback-title" })}
             <div class="tt-card-body pt-1">
               ${submitted.length ? `<div class="tt-list-tight">${submitted.slice(0, 12).map((f) => `
                 <div class="border-bottom py-2" data-feedback-id="${escapeHtml(f.id)}">
@@ -90,12 +85,7 @@ export async function renderImprovementPage(navCtx) {
 
         <div class="col-xl-6">
           <section class="tt-card mb-4" aria-labelledby="improvement-pir-title">
-            <div class="tt-card-head">
-              <div>
-                <h2 class="tt-card-title" id="improvement-pir-title"><i class="bi bi-journal-text" aria-hidden="true"></i>Post-incident reviews</h2>
-                <p class="tt-card-subtitle">Major incidents automatically get a draft PIR on resolution/closure. Any resolved or closed incident can be reviewed.</p>
-              </div>
-            </div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>Post-incident reviews`, subtitleHtml: `Major incidents automatically get a draft PIR on resolution/closure. Any resolved or closed incident can be reviewed.`, headingId: "improvement-pir-title" })}
             <div class="tt-card-body pt-1">
               ${pirs.length ? `<div class="tt-list-tight">${pirs.map((p) => `
                 <div class="d-flex flex-wrap align-items-start justify-content-between gap-2 border-bottom py-2" data-pir-id="${escapeHtml(p.id)}">
@@ -119,12 +109,7 @@ export async function renderImprovementPage(navCtx) {
       </div>
 
       <section class="tt-card" aria-labelledby="improvement-actions-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="improvement-actions-title"><i class="bi bi-clipboard2-check" aria-hidden="true"></i>Improvement register</h2>
-            <p class="tt-card-subtitle">Owned actions from PIRs, problems, customer feedback, failed changes and audits. Overdue open actions are highlighted.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>Improvement register`, subtitleHtml: `Owned actions from PIRs, problems, customer feedback, failed changes and audits. Overdue open actions are highlighted.`, headingId: "improvement-actions-title" })}
         <div class="tt-card-body tt-card-body-flush">
           ${actionRows.length ? '<table id="improvement-actions-table" aria-label="Improvement actions"></table>' : renderEmptyState({ title: 'No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.', className: 'small' })}
         </div>

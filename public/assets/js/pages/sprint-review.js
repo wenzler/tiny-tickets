@@ -14,7 +14,7 @@ import {
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { lineChartHtml } from '../ui/delivery-charts.js';
-import { renderStatCard, renderAlert, renderChip } from '../ui/components.js';
+import { renderStatCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -138,7 +138,7 @@ export async function renderSprintReviewPage(navCtx) {
 
   const formHtml = active && canManage ? `
     <section class="tt-card mb-4" aria-labelledby="review-close-title">
-      <div class="tt-card-head"><div><h2 class="tt-card-title" id="review-close-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Complete sprint</h2><p class="tt-card-subtitle">Record the review checklist, feedback and retrospective, then choose what happens to unfinished work.</p></div></div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Complete sprint`, subtitleHtml: `Record the review checklist, feedback and retrospective, then choose what happens to unfinished work.`, headingId: "review-close-title" })}
       <div class="tt-card-body">
         <div class="mb-3">
           <label class="form-label fw-semibold" for="review-notes">Review notes &amp; stakeholder feedback</label>
@@ -179,24 +179,24 @@ export async function renderSprintReviewPage(navCtx) {
       ${renderStatCard({ label: 'Checklist', value: `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, hint: 'Review checklist items checked', tone: 'primary', icon: 'bi-clipboard-check' })}
     </div>
     <section class="tt-card mb-4" aria-labelledby="sprint-burndown-title" data-sprint-burndown>
-      <div class="tt-card-head"><div><h2 class="tt-card-title" id="sprint-burndown-title"><i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown</h2><p class="tt-card-subtitle">Actual remaining points against ideal and capacity lines with scope-change markers.</p></div>${renderChip({ dataAttrs: {"data-burndown-mode": ""}, contentHtml: `Loading...` })}</div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-graph-down-arrow" aria-hidden="true"></i>Sprint burndown`, subtitleHtml: `Actual remaining points against ideal and capacity lines with scope-change markers.`, actionsHtml: `${renderChip({ dataAttrs: {"data-burndown-mode": ""}, contentHtml: `Loading...` })}`, headingId: "sprint-burndown-title" })}
       <div class="tt-card-body" data-burndown-body><div class="small text-body-secondary">Loading burndown...</div></div>
     </section>
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card mb-4" aria-labelledby="review-items-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="review-items-title"><i class="bi bi-list-task" aria-hidden="true"></i>Sprint increment</h2><p class="tt-card-subtitle">${escapeHtml(String(items.length))} work item(s) in this sprint.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-list-task" aria-hidden="true"></i>Sprint increment`, subtitleHtml: `${escapeHtml(String(items.length))} work item(s) in this sprint.`, headingId: "review-items-title" })}
           <div class="tt-card-body">
             ${progressBarHtml(metrics.completionPercent ?? 0, (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'primary', 'Sprint completion')}
             <div class="mt-3">${items.length ? items.map((item) => workItemRowHtml(item, { showProject: false, compact: true })).join('') : emptyBlock('bi-inbox', 'No work items in this sprint', 'This sprint had no committed work.')}</div>
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="review-checklist-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="review-checklist-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Sprint review checklist</h2><p class="tt-card-subtitle">Confirm the review covered the increment and agreed next steps.</p></div>${renderChip({ contentHtml: `${escapeHtml(String(review.checkedCount ?? 0))} / ${escapeHtml(String(review.checklistTotal ?? checklist.length))} checked` })}</div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Sprint review checklist`, subtitleHtml: `Confirm the review covered the increment and agreed next steps.`, actionsHtml: `${renderChip({ contentHtml: `${escapeHtml(String(review.checkedCount ?? 0))} / ${escapeHtml(String(review.checklistTotal ?? checklist.length))} checked` })}`, headingId: "review-checklist-title" })}
           <div class="tt-card-body">${checklistHtml || emptyBlock('bi-clipboard', 'No checklist configured', 'Add checklist items in the project configuration.')}</div>
         </section>
         ${formHtml}
-        ${completed ? `<section class="tt-card mb-4" aria-labelledby="review-captured-title"><div class="tt-card-head"><h2 class="tt-card-title" id="review-captured-title"><i class="bi bi-journal-text" aria-hidden="true"></i>Captured review</h2></div><div class="tt-card-body">
+        ${completed ? `<section class="tt-card mb-4" aria-labelledby="review-captured-title">${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>Captured review`, headingId: "review-captured-title" })}<div class="tt-card-body">
           <div class="mb-3"><div class="small text-body-secondary mb-1">Review notes &amp; feedback</div><div class="tt-prose">${review.reviewNotes ? escapeHtml(review.reviewNotes) : '<span class="text-body-secondary">No review notes were recorded.</span>'}</div></div>
           <div><div class="small text-body-secondary mb-1">Retrospective</div><div class="tt-prose">${review.retrospective ? escapeHtml(review.retrospective) : '<span class="text-body-secondary">No retrospective notes were recorded.</span>'}</div></div>
           <div class="small text-body-secondary mt-3">Completed ${escapeHtml(formatDate(review.completedAt))}${review.completedAt ? ` at ${escapeHtml(String(review.completedAt).slice(11, 16))} UTC` : ''}</div>
@@ -206,11 +206,11 @@ export async function renderSprintReviewPage(navCtx) {
         ${!active && !completed ? renderAlert({ tone: "secondary", icon: "bi-calendar", contentHtml: `This sprint is planned. Start it from sprint planning before completing the review.` }) : ''}
         ${active && !canManage ? renderAlert({ tone: "secondary", icon: "bi-lock", contentHtml: `Review and completion are available to project coordinators and managers.` }) : ''}
         <section class="tt-card mb-4" aria-labelledby="retro-prompts-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="retro-prompts-title"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Retrospective prompts</h2><p class="tt-card-subtitle">Use these to guide the team conversation.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-chat-left-text" aria-hidden="true"></i>Retrospective prompts`, subtitleHtml: `Use these to guide the team conversation.`, headingId: "retro-prompts-title" })}
           <div class="tt-card-body"><ol class="small ps-3 mb-0">${prompts.map((p) => `<li class="mb-1">${escapeHtml(typeof p === 'string' ? p : p.label || '')}</li>`).join('') || '<li>What went well? What can we improve?</li>'}</ol></div>
         </section>
         <section class="tt-card" aria-labelledby="review-details-title">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="review-details-title"><i class="bi bi-info-circle" aria-hidden="true"></i>Review details</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>Review details`, headingId: "review-details-title" })}
           <div class="tt-card-body"><dl class="tt-info-list">
             <div class="tt-info-row"><dt>Project</dt><dd><a href="#/projects/${encodeURIComponent(review.project.id)}">${escapeHtml(review.project.name)}</a></dd></div>
             <div class="tt-info-row"><dt>Sprint</dt><dd>${escapeHtml(review.name)}</dd></div>

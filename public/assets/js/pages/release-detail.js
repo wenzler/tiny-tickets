@@ -12,7 +12,7 @@ import { toReleaseView } from '../transformers/view-models.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
-import { infoRow, renderAlert } from '../ui/components.js';
+import { infoRow, renderAlert, renderCardHead } from '../ui/components.js';
 import { incidentStatusBadge } from '../ui/decorators/incidents.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeStatusBadge, releaseOutcomeBadge, releaseOutcomeLabel, releaseStatusBadge, releaseVerificationBadge, releaseVerificationLabel } from '../ui/decorators/changes.js';
@@ -101,25 +101,14 @@ function detailHtml(vm) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-changes-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-changes-title"><i class="bi bi-diagram-2" aria-hidden="true"></i>Linked changes (${escapeHtml(String(changes.length))})</h2>
-              <p class="tt-card-subtitle">All linked changes must be approved before deployment. New or changed links can be edited while planned or ready.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-2" aria-hidden="true"></i>Linked changes (${escapeHtml(String(changes.length))})`, subtitleHtml: `All linked changes must be approved before deployment. New or changed links can be edited while planned or ready.`, headingId: "release-changes-title" })}
           <div class="tt-card-body pt-1">
             ${changes.length ? `<div class="tt-list-tight">${changes.map(changeLinkCard).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No changes are linked yet. Edit the release to select approved changes." })}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-gonogo-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-gonogo-title"><i class="bi bi-clipboard-check" aria-hidden="true"></i>Go/no-go checklist</h2>
-              <p class="tt-card-subtitle">All checks must be complete before marking the release ready and starting deployment. ${escapeHtml(String(doneCount))} of ${escapeHtml(String(goNoGo.length))} complete.</p>
-            </div>
-            <div>${goNoGo.length && doneCount === goNoGo.length ? badge('All checks complete', 'success', 'bi-check2-circle') : badge(`${goNoGo.length - doneCount} remaining`, 'warning', 'bi-hourglass-split')}</div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard-check" aria-hidden="true"></i>Go/no-go checklist`, subtitleHtml: `All checks must be complete before marking the release ready and starting deployment. ${escapeHtml(String(doneCount))} of ${escapeHtml(String(goNoGo.length))} complete.`, actionsHtml: `<div>${goNoGo.length && doneCount === goNoGo.length ? badge('All checks complete', 'success', 'bi-check2-circle') : badge(`${goNoGo.length - doneCount} remaining`, 'warning', 'bi-hourglass-split')}</div>`, headingId: "release-gonogo-title" })}
           <div class="tt-card-body pt-1" data-release-gonogo>
             ${goNoGo.length ? `<div class="tt-list-tight">${goNoGo.map((item) => `
               <label class="d-flex align-items-start gap-2 border-bottom py-2 mb-0" for="gng_${escapeHtml(item.id)}">
@@ -130,16 +119,10 @@ function detailHtml(vm) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-followup-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-followup-title"><i class="bi bi-journal-text" aria-hidden="true"></i>PIRs &amp; improvement actions</h2>
-              <p class="tt-card-subtitle">Post-incident reviews and improvement actions linked to this release, its changes or its incidents. Use these for failed or rolled-back deployments.</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2">
+          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>PIRs &amp; improvement actions`, subtitleHtml: `Post-incident reviews and improvement actions linked to this release, its changes or its incidents. Use these for failed or rolled-back deployments.`, actionsHtml: `<div class="d-flex flex-wrap gap-2">
               ${vm.permissions?.canLinkPir ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-pir"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>Create draft PIR</button>' : ''}
               ${vm.permissions?.canLinkImprovement ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Improvement action</button>' : ''}
-            </div>
-          </div>
+            </div>`, headingId: "release-followup-title" })}
           <div class="tt-card-body pt-1">
             <div class="small fw-semibold text-body-secondary mb-2">Post-incident reviews (${escapeHtml(String(pirs.length))})</div>
             ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">Open improvement workspace</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No PIRs linked to this release yet." })}
@@ -149,19 +132,14 @@ function detailHtml(vm) {
         </section>
 
         <section class="tt-card" aria-labelledby="release-timeline-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-timeline-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline</h2>
-              <p class="tt-card-subtitle">Creation, edits, readiness, deployment start, outcome/rollback and cancellation events.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline`, subtitleHtml: `Creation, edits, readiness, deployment start, outcome/rollback and cancellation events.`, headingId: "release-timeline-title" })}
           <div class="tt-card-body pt-2">${timelineHtml(vm.timeline)}</div>
         </section>
       </div>
 
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="release-schedule-title">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="release-schedule-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Deployment schedule</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Deployment schedule`, headingId: "release-schedule-title" })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-0">
               ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}
@@ -178,12 +156,7 @@ function detailHtml(vm) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="release-warnings-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-warnings-title"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Deployment checks</h2>
-              <p class="tt-card-subtitle">Collisions across linked changes and freeze windows overlapping the release window.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Deployment checks`, subtitleHtml: `Collisions across linked changes and freeze windows overlapping the release window.`, headingId: "release-warnings-title" })}
           <div class="tt-card-body pt-1">
             ${collisions.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `<strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'}.</strong> Linked changes overlap other approved/in-progress changes on shared CIs. Deployment is blocked until resolved.` })}<div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? 'Another change is already in progress on this CI' : (collision.reason === 'overlap' ? 'Planned windows overlap on this CI' : (collision.reason || '')))}</div></div>`).join('')}</div>` : renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-3", contentHtml: `No change collisions block this release.` })}
             ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(String(freezes.length))} freeze conflict${freezes.length === 1 ? '' : 's'}.</strong> Move the release outside the freeze before deploying.` })}${freezes.map((freeze) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}` })}`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the release window." })}
@@ -192,12 +165,7 @@ function detailHtml(vm) {
         </section>
 
         <section class="tt-card" aria-labelledby="release-incidents-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="release-incidents-title"><i class="bi bi-link-45deg" aria-hidden="true"></i>Linked incidents</h2>
-              <p class="tt-card-subtitle">Post-release incidents linked when recording the deployment outcome.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-link-45deg" aria-hidden="true"></i>Linked incidents`, subtitleHtml: `Post-release incidents linked when recording the deployment outcome.`, headingId: "release-incidents-title" })}
           <div class="tt-card-body pt-1">
             ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No incidents linked." })}
           </div>

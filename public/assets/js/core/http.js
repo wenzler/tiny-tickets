@@ -2,7 +2,7 @@
  * Low-level JSON HTTP client. Adds the CSRF token to mutating requests,
  * parses the API error envelope and normalises network failures.
  */
-import { localizeApiError, localizedValidationSummary } from '../i18n/errors.js';
+import { localizeApiError, localizeFieldErrors, localizedValidationSummary } from '../i18n/errors.js';
 
 export class ApiError extends Error {
   constructor(status, code, message, details = null, fields = null) {
@@ -74,7 +74,8 @@ export class HttpClient {
 
     if (!response.ok) {
       const error = payload && payload.error ? payload.error : {};
-      const fields = error.details && error.details.fields ? error.details.fields : null;
+      const rawFields = error.details && error.details.fields ? error.details.fields : null;
+      const fields = localizeFieldErrors(rawFields, error.details && error.details.fieldErrors);
       const code = error.code || 'http_error';
       const fallbackMessage = error.message || `The request failed (HTTP ${response.status}).`;
       const apiError = new ApiError(
@@ -137,7 +138,8 @@ export class HttpClient {
     }
     if (!response.ok) {
       const error = payload && payload.error ? payload.error : {};
-      const fields = error.details && error.details.fields ? error.details.fields : null;
+      const rawFields = error.details && error.details.fields ? error.details.fields : null;
+      const fields = localizeFieldErrors(rawFields, error.details && error.details.fieldErrors);
       const code = error.code || 'http_error';
       const fallbackMessage = error.message || `The upload failed (HTTP ${response.status}).`;
       const apiError = new ApiError(response.status, code, localizeApiError({ code, details: error.details || null, message: fallbackMessage, status: response.status }), error.details || null, fields);

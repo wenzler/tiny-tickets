@@ -7,7 +7,7 @@ import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -140,12 +140,12 @@ export async function renderDrawerPagePage(navCtx) {
   const rendered = revision ? renderMarkdownHtml(revision.markdown || '', { connectorSnapshots: revision.connectorSnapshots || [] }) : { html: '', headings: [] };
   const headings = rendered.headings || [];
   const tocHtml = headings.length ? `<section class="tt-card tt-drawer-toc mb-3" aria-labelledby="drawer-toc-title">
-      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-toc-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Section index</h2></div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-list-ol" aria-hidden="true"></i>Section index`, headingId: "drawer-toc-title" })}
       <div class="tt-card-body"><ul class="tt-drawer-toc-list">${headings.map((h) => `<li class="tt-drawer-toc-level-${escapeHtml(String(h.level))}"><a href="#${escapeHtml(h.id)}" data-drawer-anchor="${escapeHtml(h.id)}">${escapeHtml(h.text)}</a></li>`).join('')}</ul></div>
     </section>` : '';
   const children = (data.node.children || []).filter((c) => !c.archived);
   const childHtml = children.length ? `<section class="tt-card tt-drawer-children-index mb-3" aria-labelledby="drawer-children-title">
-      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-children-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Contents ${renderChip({ contentHtml: `${escapeHtml(String(children.length))}` })}</h2></div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Contents ${renderChip({ contentHtml: `${escapeHtml(String(children.length))}` })}`, headingId: "drawer-children-title" })}
       <div class="tt-card-body"><ul class="tt-drawer-child-list">${children.map((child) => {
         const href = child.type === 'page' ? `#/drawer/pages/${encodeURIComponent(child.id)}` : child.type === 'file' ? `#/drawer/files/${encodeURIComponent(child.id)}` : '';
         const icon = child.type === 'page' ? 'bi-file-earmark-richtext' : child.type === 'folder' ? 'bi-folder2' : 'bi-file-earmark-arrow-down';
@@ -154,7 +154,7 @@ export async function renderDrawerPagePage(navCtx) {
     </section>` : '';
   const attachments = revision?.attachments || [];
   const attachmentsHtml = attachments.length ? `<section class="tt-card tt-drawer-attachments mt-3" aria-labelledby="drawer-attach-title">
-      <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-attach-title"><i class="bi bi-paperclip" aria-hidden="true"></i>Referenced files ${renderChip({ contentHtml: `${escapeHtml(String(attachments.length))}` })}</h2></div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-paperclip" aria-hidden="true"></i>Referenced files ${renderChip({ contentHtml: `${escapeHtml(String(attachments.length))}` })}`, headingId: "drawer-attach-title" })}
       <div class="tt-card-body">${attachments.map((att) => `<div class="d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small"><span><i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(att.filename || att.id)}</span><a href="${escapeHtml(fileContentUrl(att.id, true))}">Download</a></div>`).join('')}</div>
     </section>` : '';
 
@@ -189,14 +189,14 @@ export async function renderDrawerPagePage(navCtx) {
       </div>
       <div class="col-xl-4 tt-drawer-index-rail">
         <section class="tt-card mb-3" aria-labelledby="drawer-manifests-title" data-drawer-manifests-card>
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-manifests-title"><i class="bi bi-file-earmark-check" aria-hidden="true"></i>Signed snapshots ${renderChip({ dataAttrs: {"data-drawer-manifest-count": ""}, contentHtml: `0` })}</h2><p class="tt-card-subtitle">Immutable revision manifests, PDF snapshot hashes, approval audit signatures and optional cryptographic ES256 signatures.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-check" aria-hidden="true"></i>Signed snapshots ${renderChip({ dataAttrs: {"data-drawer-manifest-count": ""}, contentHtml: `0` })}`, subtitleHtml: `Immutable revision manifests, PDF snapshot hashes, approval audit signatures and optional cryptographic ES256 signatures.`, headingId: "drawer-manifests-title" })}
           <div class="tt-card-body">
             <div data-drawer-manifest-toolbar></div>
             <div data-drawer-manifests><div class="small text-body-secondary">Loading snapshot manifests...</div></div>
           </div>
         </section>
         <section class="tt-card mb-3" aria-labelledby="drawer-comments-title" data-drawer-comments-card>
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-comments-title"><i class="bi bi-chat-dots" aria-hidden="true"></i>Comments ${renderChip({ dataAttrs: {"data-drawer-comment-count": ""}, contentHtml: `0` })}</h2><p class="tt-card-subtitle">Page and inline review threads; comments never change the immutable revision content.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-chat-dots" aria-hidden="true"></i>Comments ${renderChip({ dataAttrs: {"data-drawer-comment-count": ""}, contentHtml: `0` })}`, subtitleHtml: `Page and inline review threads; comments never change the immutable revision content.`, headingId: "drawer-comments-title" })}
           <div class="tt-card-body">
             <div data-drawer-comment-toolbar></div>
             <div data-drawer-comments><div class="small text-body-secondary">Loading comments...</div></div>

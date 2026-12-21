@@ -11,7 +11,7 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel, apiTokenTypeLabel } from '../ui/meta.js';
-import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function downloadMailBlob(filename, blob) {
   const url = window.URL.createObjectURL(blob);
@@ -346,19 +346,13 @@ export async function renderMailPage(navCtx) {
     contentHtml: `
       ${renderAlert({ tone: "info", icon: "bi-envelope-arrow-up", contentHtml: `<div><strong>Mail accounts</strong> are central sender/mailbox identities: each account has one From/mailbox address, capabilities (outbound, optionally inbound) and an enabled/default flag. They are not support queues and do not store SMTP/IMAP credentials. Core writes messages to the outbox; a CLI <code>mail-agent</code> configured with an account's mailbox credentials and a <strong>Message Gateway</strong> token leases matching outbox messages, sends them via SMTP, retries transient failures and reports sent/failed status (IMAP is used for DSN bounce checks). Configure gateway tokens under <a href="#/admin/users">Users &amp; roles → API tokens</a>. Applications choose which mail accounts to use for their notifications; Tiny Tickets support-queue bindings live under Tiny Tickets → Notification settings. Use <strong>Import</strong>/<strong>Export CSV</strong> or <strong>Export JSON</strong> for bulk onboarding or backups; imports match existing accounts by mailbox address and update them, creating new accounts otherwise. <strong>Agent config</strong> generates a ready-to-fill <code>mail-agent.json</code> for the selected gateway service account and mailboxes.</div>` })}
       <section class="tt-card tt-table-card mb-3" aria-labelledby="queues-title">
-        <div class="tt-card-head"><div>
-          <h2 class="tt-card-title" id="queues-title"><i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>Mail accounts</h2>
-          <p class="tt-card-subtitle">One account = one sender/mailbox address. Outbox messages are the actual delivery queue.</p>
-        </div></div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>Mail accounts`, subtitleHtml: `One account = one sender/mailbox address. Outbox messages are the actual delivery queue.`, headingId: "queues-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="mail-queues-host">${renderTableSkeleton()}</div>
         </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="agents-title">
-        <div class="tt-card-head"><div>
-          <h2 class="tt-card-title" id="agents-title"><i class="bi bi-hdd-network" aria-hidden="true"></i>Delivery agents &amp; heartbeats</h2>
-          <p class="tt-card-subtitle">Last contact and accounts reported by mail agents using this tenant’s gateway tokens. Run one agent per mailbox to avoid lease races.</p>
-        </div></div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network" aria-hidden="true"></i>Delivery agents &amp; heartbeats`, subtitleHtml: `Last contact and accounts reported by mail agents using this tenant’s gateway tokens. Run one agent per mailbox to avoid lease races.`, headingId: "agents-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="mail-agents-host">${renderTableSkeleton()}</div>
         </div>
@@ -381,9 +375,9 @@ export async function renderMailPage(navCtx) {
       searchPlaceholder: 'Search queues…',
       columns: [
         { field: 'name', title: 'Mail account', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)} ${r.isDefault ? badge('Default', 'primary', 'bi-star-fill') : ''}</span><span class="tt-cell-sub tt-mono">${escapeHtml(r.id)}</span>` },
-        { field: 'email', title: 'From / mailbox address', sortable: true, formatter: (v) => `<span class="tt-mono">${escapeHtml(v)}</span>` },
+        { field: 'email', title: 'From / mailbox address', sortable: true, cell: { renderer: 'mono' } },
         { field: 'outboundEnabled', title: 'Capabilities', sortable: false, formatter: (v, r) => `${v ? badge('Outbound', 'success', 'bi-send') : badge('No outbound', 'secondary', 'bi-dash')} ${r.inboundEnabled ? badge('Inbound capable', 'info', 'bi-inbox') : ''}` },
-        { field: 'enabled', title: 'Status', sortable: true, width: 120, formatter: (v) => v ? badge('Enabled', 'success', 'bi-check-circle') : badge('Disabled', 'secondary', 'bi-pause-circle') },
+        { field: 'enabled', title: 'Status', sortable: true, width: 120, cell: { renderer: 'booleanBadge', trueLabel: 'Enabled', falseLabel: 'Disabled', trueIcon: 'bi-check-circle', falseIcon: 'bi-pause-circle' } },
         {
           field: 'id', title: '', align: 'right', sortable: false, width: 90,
           formatter: (v, r) => canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Edit mail account" aria-label="Edit ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : '',
@@ -403,7 +397,7 @@ export async function renderMailPage(navCtx) {
       pagination: agents.length > 10,
       search: false,
       columns: [
-        { field: 'agentName', title: 'Agent', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)}</span><span class="tt-cell-sub">${escapeHtml(r.version || '')}</span>` },
+        { field: 'agentName', title: 'Agent', sortable: true, cell: { renderer: 'mainSub', subField: 'version' } },
         { field: 'accounts', title: 'Accounts', sortable: false, formatter: (v) => Array.isArray(v) && v.length ? v.map((a) => `${renderChip({ className: "me-1 mb-1", contentHtml: `<span class="tt-mono">${escapeHtml(a)}</span>` })}`).join('') : '<span class="text-body-secondary">—</span>' },
         { field: 'lastSeenAt', title: 'Last heartbeat', sortable: true, formatter: (v) => `<span class="tt-cell-main fw-normal">${escapeHtml(relativeTime(v, store.nowMs(), store.timezone()))}</span><span class="tt-cell-sub">${escapeHtml(formatDateTime(v, store.timezone()))}</span>` },
         { field: 'lastError', title: 'Last error', sortable: false, formatter: (v) => v ? `<span class="text-danger small">${escapeHtml(v)}</span>` : '<span class="text-body-secondary">—</span>' },

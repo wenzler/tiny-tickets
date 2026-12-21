@@ -8,23 +8,24 @@ import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { escapeHtml, setButtonLoading } from '../core/dom.js';
 import { mainAppHash } from '../core/main-app.js';
+import { t } from '../i18n/messages.js';
 
 export function renderLoginPage() {
   const loginContext = store.state.loginContext || {};
   const companyName = String(loginContext.companyName || '').trim();
   const modules = Array.isArray(loginContext.modules) ? loginContext.modules : [];
   const headingText = companyName ? `${companyName} - ITSM` : 'ITSM';
-  const safeCompany = escapeHtml(companyName || 'this workspace');
+
   const app = renderPublicLayout({
     showBrand: false,
     footerNote: headingText,
     contentHtml: `
       <div class="tt-auth-wrap">
         <section class="tt-auth-hero" aria-label="${escapeHtml(headingText)}">
-          <span class="tt-eyebrow"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Welcome</span>
+          <span class="tt-eyebrow"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.welcome'))}</span>
           <h1 data-login-heading>${companyName ? `${escapeHtml(companyName)} - <span>ITSM</span>` : '<span>ITSM</span>'}</h1>
-          <p>Welcome to ${safeCompany}. Sign in to use the modules enabled for this workspace.</p>
-          ${modules.length ? `<div class="tt-hero-points" data-login-modules aria-label="Enabled modules">
+          <p>${escapeHtml(t('pages.login.welcomeTo', { company: companyName || t('pages.login.thisWorkspace') }))}</p>
+          ${modules.length ? `<div class="tt-hero-points" data-login-modules aria-label="${escapeHtml(t('pages.login.enabledModules'))}">
             ${modules.map((module) => `
               <div class="tt-hero-point" data-login-module="${escapeHtml(module.id || '')}">
                 <i class="bi ${escapeHtml(module.icon || 'bi-grid')}" aria-hidden="true"></i>
@@ -33,31 +34,31 @@ export function renderLoginPage() {
           </div>` : ''}
         </section>
         <section class="tt-auth-card" aria-labelledby="login-title">
-          <h2 id="login-title">Welcome</h2>
-          <p class="tt-auth-lead">Sign in with your work email and password to continue.</p>
+          <h2 id="login-title">${escapeHtml(t('pages.login.welcome'))}</h2>
+          <p class="tt-auth-lead">${escapeHtml(t('pages.login.lead'))}</p>
           <div class="alert alert-danger d-none" id="login-error" role="alert"></div>
           <form id="login-form" novalidate>
             <div class="mb-3">
-              <label class="form-label" for="login-email">Work email</label>
+              <label class="form-label" for="login-email">${escapeHtml(t('pages.login.workEmail'))}</label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-envelope" aria-hidden="true"></i></span>
                 <input type="email" class="form-control" id="login-email" name="email" autocomplete="username" placeholder="you@example.com" required>
               </div>
             </div>
             <div class="mb-3">
-              <label class="form-label" for="login-password">Password</label>
+              <label class="form-label" for="login-password">${escapeHtml(t('pages.login.password'))}</label>
               <div class="input-group">
                 <span class="input-group-text"><i class="bi bi-key" aria-hidden="true"></i></span>
-                <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" placeholder="Your password" required>
+                <input type="password" class="form-control" id="login-password" name="password" autocomplete="current-password" placeholder="${escapeHtml(t('pages.login.passwordPlaceholder'))}" required>
               </div>
             </div>
             <button type="submit" class="btn btn-primary w-100 mt-2" id="login-submit">
-              <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Sign in
+              <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.signIn'))}
             </button>
           </form>
           <div class="tt-auth-switch">
-            Trouble signing in? Contact your administrator.
-            <br><a href="#/privacy">Privacy &amp; data</a>
+            ${escapeHtml(t('pages.login.trouble'))}
+            <br><a href="#/privacy">${escapeHtml(t('pages.login.privacy'))}</a>
           </div>
         </section>
       </div>`,
@@ -90,11 +91,11 @@ export function renderLoginPage() {
     const email = emailInput.value.trim();
     const password = passwordInput.value;
     if (!email || !password) {
-      showError('Enter your email address and password.');
+      showError(t('pages.login.credentialsRequired'));
       if (!email) emailInput.focus(); else passwordInput.focus();
       return;
     }
-    setButtonLoading(submitBtn, true, 'Signing in…');
+    setButtonLoading(submitBtn, true, t('pages.login.signingIn'));
     try {
       const context = await dataSource.login(email, password);
       store.applyContext(context);
@@ -116,7 +117,7 @@ export function renderLoginPage() {
       }
     } catch (error) {
       setButtonLoading(submitBtn, false);
-      showError(error && error.message ? error.message : 'Sign-in failed. Please try again.');
+      showError(error && error.message ? error.message : t('pages.login.failed'));
       passwordInput.select();
     }
   });

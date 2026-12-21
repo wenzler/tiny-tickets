@@ -55,6 +55,17 @@
   </div>
 </template>
 
+<template id="tt-card-head">
+  <div class="tt-card-head" data-tt-class="headClass" data-tt-data-attrs="dataAttrs">
+    <div>
+      <h2 class="tt-card-title" data-tt-class="titleClass" data-tt-attr="id:headingId" data-tt-if="titleHtml" data-tt-slot="titleHtml"></h2>
+      <p class="tt-card-subtitle" data-tt-if="subtitleHtml" data-tt-slot="subtitleHtml"></p>
+      <div data-tt-if="extraHtml" data-tt-slot="extraHtml"></div>
+    </div>
+    <div class="tt-card-actions" data-tt-if="actionsHtml" data-tt-slot="actionsHtml"></div>
+  </div>
+</template>
+
 <template id="tt-alert">
   <div class="alert tt-alert" data-tt-class="alertClass" data-tt-attr="role:role" data-tt-data-attrs="dataAttrs">
     <i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i>

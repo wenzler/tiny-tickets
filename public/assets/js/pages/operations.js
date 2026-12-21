@@ -12,6 +12,7 @@ import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { priorityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
 
+import { renderCardHead } from '../ui/components.js';
 function label(v) { return String(v || '').replace(/_/g, ' '); }
 function text(v, fallback = '—') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
 function hrefFor(type, id) {
@@ -66,14 +67,14 @@ export async function renderOperationsPage(navCtx) {
       <div class="row g-4">
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-ops-risks>
-            <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Top risks across services (${risks.length})</h2><p class="tt-card-subtitle">Derived from CMDB deadlines/compliance, vulnerabilities, KCS gaps, major incidents and open SLA breaches.</p></div></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Top risks across services (${risks.length})`, subtitleHtml: `Derived from CMDB deadlines/compliance, vulnerabilities, KCS gaps, major incidents and open SLA breaches.` })}
             <div class="tt-card-body">
               ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No service risks detected in your visible scope.</span>'}
             </div>
           </section>
 
           <section class="tt-card mb-4" data-ops-risk-summary>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-pie-chart me-2" aria-hidden="true"></i>Reliability summary</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-pie-chart me-2" aria-hidden="true"></i>Reliability summary` })}
             <div class="tt-card-body">
               <div class="d-flex flex-wrap gap-2 mb-3">
                 ${badge(`${rc.high ?? 0} high risks`, 'danger', 'bi-exclamation-octagon')}
@@ -90,7 +91,7 @@ export async function renderOperationsPage(navCtx) {
           </section>
 
           <section class="tt-card mb-4" data-ops-workload>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-people me-2" aria-hidden="true"></i>Support workload</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-people me-2" aria-hidden="true"></i>Support workload` })}
             <div class="tt-card-body">
               ${groups.length ? `<div class="mb-3">${groups.map((g) => `<div class="mb-2" data-workload-group="${escapeHtml(g.groupId || 'unrouted')}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small"><span class="fw-semibold">${escapeHtml(g.groupName || 'Unrouted')}</span><span>${escapeHtml(String(g.open))} open${g.unassigned ? ` · ${escapeHtml(String(g.unassigned))} unassigned` : ''}${g.major ? ` · ${escapeHtml(String(g.major))} major` : ''}${g.onHold ? ` · ${escapeHtml(String(g.onHold))} on hold` : ''}</span></div><div class="tt-progress mt-1"><span style="width:${Math.round((g.open / maxGroup) * 100)}%"></span></div></div>`).join('')}</div>` : '<span class="text-body-secondary small">No open incidents in your visible scope.</span>'}
               ${assignees.length ? `<div class="small text-body-secondary">Top assignees: ${assignees.slice(0, 6).map((a) => `${escapeHtml(a.name)} (${escapeHtml(String(a.open))})`).join(' · ')}</div>` : ''}
@@ -100,17 +101,17 @@ export async function renderOperationsPage(navCtx) {
 
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-ops-incidents>
-            <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>Priority incidents (${incidents.length})</h2><p class="tt-card-subtitle">Major, SLA-breached, unassigned and high-priority open incidents linked to visible services.</p></div></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>Priority incidents (${incidents.length})`, subtitleHtml: `Major, SLA-breached, unassigned and high-priority open incidents linked to visible services.` })}
             ${incidents.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-priority-incidents-table" aria-label="Priority incidents"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No open incidents in your visible service scope.</span></div>'}
           </section>
 
           <section class="tt-card mb-4" data-ops-services>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Service health (${services.length})</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>Service health (${services.length})` })}
             ${services.length ? '<div class="tt-card-body tt-card-body-flush"><table id="ops-service-health-table" aria-label="Service health"></table></div>' : '<div class="tt-card-body"><span class="text-body-secondary small">No visible services.</span></div>'}
           </section>
 
           <section class="tt-card mb-4" data-ops-changes>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>Active change pipeline (${changes.length})</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>Active change pipeline (${changes.length})` })}
             <div class="tt-card-body">
               ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">No active changes linked to visible services.</span>'}
             </div>

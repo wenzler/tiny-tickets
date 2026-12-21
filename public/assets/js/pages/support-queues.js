@@ -40,8 +40,8 @@ export async function renderSupportQueuesPage(navCtx) {
     { field: 'memberCount', title: 'Members', sortable: true, width: 100 },
     { field: 'routingStrategy', title: 'Default strategy', sortable: true, formatter: (v, r) => `${renderChip({ contentHtml: `<i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(strategyLabel(r.routingStrategy, v))}` })}` },
     { field: 'mailAccountId', title: 'Linked mail account', sortable: false, formatter: (v, r) => { const label = mailAccountLabel(r.mailAccountId || v); return label ? `<span>${escapeHtml(label)}</span>` : '<span class="text-body-secondary">Uses app default</span>'; } },
-    { field: 'inboundEnabled', title: 'Inbound', sortable: false, width: 110, formatter: (v) => v ? badge('Enabled', 'info', 'bi-inbox') : '<span class="text-body-secondary">Off</span>' },
-    { field: 'active', title: 'Status', sortable: true, width: 110, formatter: (v) => v ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle') },
+    { field: 'inboundEnabled', title: 'Inbound', sortable: false, width: 110, cell: { renderer: 'booleanBadge', trueLabel: 'Enabled', falseLabel: 'Off', trueTone: 'info', falseTone: 'secondary', trueIcon: 'bi-inbox', falseIcon: '' } },
+    { field: 'active', title: 'Status', sortable: true, width: 110, cell: { renderer: 'booleanBadge', trueLabel: 'Active', falseLabel: 'Inactive' } },
     { field: 'id', title: '', align: 'right', sortable: false, width: 72, formatter: (v, r) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Configure support queue" aria-label="Configure ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` },
   ];
   const { shell, setRows } = await renderListScreen('support-queues', navCtx, {

@@ -18,7 +18,7 @@ import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { infoRow, renderAlert, renderChip } from '../ui/components.js';
+import { infoRow, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
@@ -83,13 +83,7 @@ function changeSlaHtml(sla) {
   const sourceLabels = { change_policy: 'Change policy', contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA' };
   return `
     <section class="tt-card mb-4" aria-labelledby="change-sla-title" data-change-sla>
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title" id="change-sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Implementation SLA clock</h2>
-          <p class="tt-card-subtitle">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Change policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</p>
-        </div>
-        ${renderDecoration(slaStateBadge(sla.resolutionState, { icon: 'bi-stopwatch' }))}
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-hourglass-split" aria-hidden="true"></i>Implementation SLA clock`, subtitleHtml: `${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Change policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})`, actionsHtml: `${renderDecoration(slaStateBadge(sla.resolutionState, { icon: 'bi-stopwatch' }))}`, headingId: "change-sla-title" })}
       <div class="tt-card-body pt-1">
         <div class="d-flex flex-wrap gap-2 mb-2">
           ${badge(`Implementation target ${sla.resolutionTargetMinutes} min`, 'secondary', 'bi-clock')}
@@ -174,12 +168,7 @@ function fullDetailHtml(vm) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-plans-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="change-plans-title"><i class="bi bi-list-check" aria-hidden="true"></i>Plans</h2>
-              <p class="tt-card-subtitle">Implementation, back-out and verification plans. Visible to change roles only.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>Plans`, subtitleHtml: `Implementation, back-out and verification plans. Visible to change roles only.`, headingId: "change-plans-title" })}
           <div class="tt-card-body pt-1">
             <div class="row g-3">
               ${planCard('Implementation plan', 'bi-tools', vm.implementationPlan)}
@@ -192,12 +181,7 @@ function fullDetailHtml(vm) {
         ${changeSlaHtml(vm.sla)}
 
         <section class="tt-card mb-4" aria-labelledby="change-approval-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="change-approval-title"><i class="bi bi-patch-check" aria-hidden="true"></i>Approval &amp; implementation</h2>
-              <p class="tt-card-subtitle">Four-eyes approval by a change manager. Another eligible change manager must review your change; a sole eligible change manager may self-approve with an audit flag, unless strict four-eyes is enabled for the workspace.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>Approval &amp; implementation`, subtitleHtml: `Four-eyes approval by a change manager. Another eligible change manager must review your change; a sole eligible change manager may self-approve with an audit flag, unless strict four-eyes is enabled for the workspace.`, headingId: "change-approval-title" })}
           <div class="tt-card-body pt-1">
             ${statusAlert}
             <dl class="tt-info-list mb-0">${approvalRows}</dl>
@@ -205,12 +189,7 @@ function fullDetailHtml(vm) {
         </section>
 
         <section class="tt-card" aria-labelledby="change-timeline-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="change-timeline-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline</h2>
-              <p class="tt-card-subtitle">Every submission, decision and implementation event, in chronological order.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Audit timeline`, subtitleHtml: `Every submission, decision and implementation event, in chronological order.`, headingId: "change-timeline-title" })}
           <div class="tt-card-body pt-2">
             ${timelineHtml(vm.timeline)}
           </div>
@@ -219,9 +198,7 @@ function fullDetailHtml(vm) {
 
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="change-schedule-title">
-          <div class="tt-card-head">
-            <h2 class="tt-card-title" id="change-schedule-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; affected CIs</h2>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; affected CIs`, headingId: "change-schedule-title" })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-3">
               ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}
@@ -236,24 +213,14 @@ function fullDetailHtml(vm) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-collisions-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="change-collisions-title"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collisions</h2>
-              <p class="tt-card-subtitle">Overlap check against other approved or in-progress changes on the same CIs.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>Collisions`, subtitleHtml: `Overlap check against other approved or in-progress changes on the same CIs.`, headingId: "change-collisions-title" })}
           <div class="tt-card-body pt-1">
             ${collisionsHtml(vm)}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="change-freezes-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="change-freezes-title"><i class="bi bi-snow" aria-hidden="true"></i>Change freezes</h2>
-              <p class="tt-card-subtitle">Global or CI-specific freeze windows that overlap this change.</p>
-            </div>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-snow" aria-hidden="true"></i>Change freezes`, subtitleHtml: `Global or CI-specific freeze windows that overlap this change.`, headingId: "change-freezes-title" })}
           <div class="tt-card-body pt-1">
             ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the planned window." })}
             <a class="small" href="#/change-calendar">Open change calendar →</a>
@@ -285,9 +252,7 @@ function basicDetailHtml(vm) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card">
-          <div class="tt-card-head">
-            <h2 class="tt-card-title"><i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; your CIs</h2>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>Schedule &amp; your CIs` })}
           <div class="tt-card-body pt-1">
             <dl class="tt-info-list mb-3">
               ${infoRow('Planned start (UTC)', escapeHtml(vm.plannedStartLabel))}

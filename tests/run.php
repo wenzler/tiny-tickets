@@ -14763,6 +14763,25 @@ test('offline API label-field migration strips stored approval labels and CI sna
     @rmdir($dir);
 });
 
+
+test('validation errors include stable field codes and params', function () use ($app) {
+    $described = \TinyTickets\Support\ValidationFieldErrors::describeFields([
+        'title' => 'Must be between 5 and 160 characters.',
+        'phone' => 'Phone must be 60 characters or fewer.',
+        'priority' => 'Select a valid priority.',
+        'custom' => 'Some bespoke prose rule.',
+    ]);
+    same('validation.between', $described['title']['code'] ?? null, 'between rule described');
+    same(5, $described['title']['params']['min'] ?? null, 'between min param');
+    same('validation.maxLengthField', $described['phone']['code'] ?? null, 'max length field rule described');
+    same(60, $described['phone']['params']['max'] ?? null, 'max length param');
+    same('validation.selectValid', $described['priority']['code'] ?? null, 'select rule described');
+    ok(!isset($described['custom']), 'unknown prose is kept as fallback only');
+    $e = HttpException::validation(['title' => 'Must be between 5 and 160 characters.']);
+    same('validation_failed', $e->errorCode, 'validation exception code');
+    same('validation.between', $e->details['fieldErrors']['title']['code'] ?? null, 'exception carries fieldErrors');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

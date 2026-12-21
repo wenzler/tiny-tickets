@@ -10,7 +10,7 @@ import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.j
 import { toTicketView } from '../transformers/view-models.js';
 import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderLoadingCard, renderChip } from '../ui/components.js';
+import { renderStatCard, renderLoadingCard, renderChip, renderCardHead } from '../ui/components.js';
 
 function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
@@ -96,13 +96,7 @@ export async function renderDashboardPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-7">
         <section class="tt-card tt-table-card" aria-labelledby="recent-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="recent-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Recent incidents</h2>
-              <p class="tt-card-subtitle">Latest activity in your scope, most recently updated first.</p>
-            </div>
-            <a class="btn btn-sm btn-outline-secondary" href="#/tickets">View all</a>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Recent incidents`, subtitleHtml: `Latest activity in your scope, most recently updated first.`, actionsHtml: `<a class="btn btn-sm btn-outline-secondary" href="#/tickets">View all</a>`, headingId: "recent-title" })}
           <div class="tt-card-body tt-card-body-flush">
             <table id="dash-recent" aria-label="Recent incidents"></table>
           </div>
@@ -110,38 +104,20 @@ export async function renderDashboardPage(navCtx) {
       </div>
       <div class="col-xl-5">
         <section class="tt-card mb-4" aria-labelledby="major-incidents-title" data-dashboard-major-incidents>
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="major-incidents-title"><i class="bi bi-exclamation-octagon-fill text-danger" aria-hidden="true"></i>Major incidents</h2>
-              <p class="tt-card-subtitle">Open declared major incidents in your scope, with command status and next update.</p>
-            </div>
-            ${majorIncidents.length ? badge(`${majorIncidents.length} open`, 'danger', 'bi-exclamation-octagon') : badge('None', 'secondary', 'bi-check2-circle')}
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon-fill text-danger" aria-hidden="true"></i>Major incidents`, subtitleHtml: `Open declared major incidents in your scope, with command status and next update.`, actionsHtml: `${majorIncidents.length ? badge(`${majorIncidents.length} open`, 'danger', 'bi-exclamation-octagon') : badge('None', 'secondary', 'bi-check2-circle')}`, headingId: "major-incidents-title" })}
           <div class="tt-card-body pt-1">
             ${majorIncidents.length ? majorIncidents.map(majorIncidentItem).join('') : emptyState('bi-shield-check', 'No open major incidents', 'Declared major incidents in your scope appear here for command and communications tracking.')}
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="attention-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="attention-title"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Needs attention</h2>
-              <p class="tt-card-subtitle">Breached or at-risk open incidents, most urgent first.</p>
-            </div>
-            ${(stats.breached || 0) + (stats.atRisk || 0) > 0 ? badge(`${(stats.breached || 0) + (stats.atRisk || 0)} flagged`, 'danger', 'bi-flag-fill') : ''}
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>Needs attention`, subtitleHtml: `Breached or at-risk open incidents, most urgent first.`, actionsHtml: `${(stats.breached || 0) + (stats.atRisk || 0) > 0 ? badge(`${(stats.breached || 0) + (stats.atRisk || 0)} flagged`, 'danger', 'bi-flag-fill') : ''}`, headingId: "attention-title" })}
           <div class="tt-card-body pt-1">
             ${attention.length ? attention.map(sideTicketItem).join('') : emptyState('bi-shield-check', 'Nothing needs attention', 'No breached or at-risk incidents in your scope right now.')}
           </div>
         </section>
         ${isStaff ? `
         <section class="tt-card" aria-labelledby="mine-title">
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="mine-title"><i class="bi bi-person-check" aria-hidden="true"></i>Assigned to you</h2>
-              <p class="tt-card-subtitle">${escapeHtml(String(stats.myOpen ?? 0))} open incident${(stats.myOpen ?? 0) === 1 ? '' : 's'} in your queue.</p>
-            </div>
-            <a class="btn btn-sm btn-outline-secondary" href="#/tickets?assigneeId=me">Open queue</a>
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-person-check" aria-hidden="true"></i>Assigned to you`, subtitleHtml: `${escapeHtml(String(stats.myOpen ?? 0))} open incident${(stats.myOpen ?? 0) === 1 ? '' : 's'} in your queue.`, actionsHtml: `<a class="btn btn-sm btn-outline-secondary" href="#/tickets?assigneeId=me">Open queue</a>`, headingId: "mine-title" })}
           <div class="tt-card-body pt-1">
             ${myOpen.length ? myOpen.map(sideTicketItem).join('') : emptyState('bi-inbox', 'Your queue is clear', 'Nothing is currently assigned to you.')}
           </div>

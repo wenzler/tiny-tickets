@@ -225,6 +225,7 @@ export class FormRenderer {
             let label = item.label ?? item.name;
             if (item.reference && item.title) label = `${item.reference} · ${item.title}`;
             else if (item.number && item.title) label = `${item.number} · ${item.title}`;
+            else if (item.ciNumber && item.name) label = `${item.ciNumber} · ${item.name}`;
             else if (item.name && item.start && item.end && item.label === undefined) {
               label = `${item.name} · ${String(item.start).slice(0, 16).replace('T', ' ')} → ${String(item.end).slice(11, 16)} UTC`;
             }

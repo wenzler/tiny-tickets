@@ -15,7 +15,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { prince2StatusBadge } from '../ui/decorators/projects.js';
 import { priorityBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderCardHead } from '../ui/components.js';
 
 function label(value) {
   return String(value || '').replace(/_/g, ' ');
@@ -144,10 +144,7 @@ export async function renderProjectPrince2Page(navCtx) {
         </div>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-tailoring-title">
-          <div class="tt-card-head">
-            <div><h2 class="tt-card-title" id="prince2-tailoring-title"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Tailoring and principles</h2><p class="tt-card-subtitle">${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} delivery wrapped with PRINCE2 v7 governance. Sprints, boards, standups and existing ceremonies stay available.</p></div>
-            ${permissions.canManage && !archived ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-prince2-settings"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit tailoring, roles and tolerances</button>' : ''}
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>Tailoring and principles`, subtitleHtml: `${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))} delivery wrapped with PRINCE2 v7 governance. Sprints, boards, standups and existing ceremonies stay available.`, actionsHtml: `${permissions.canManage && !archived ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-prince2-settings"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit tailoring, roles and tolerances</button>' : ''}`, headingId: "prince2-tailoring-title" })}
           <div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 mb-3">
               ${badge(`Approach: ${metaLabel('projectTypes', project.type, project.type || '')}`, 'primary', 'bi-kanban')}
@@ -161,46 +158,46 @@ export async function renderProjectPrince2Page(navCtx) {
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-processes-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-processes-title"><i class="bi bi-easel me-1" aria-hidden="true"></i>PRINCE2 processes as ceremonies</h2><p class="tt-card-subtitle">Facilitate each process in the existing ceremony panel; completed sessions become immutable ceremony records.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-easel me-1" aria-hidden="true"></i>PRINCE2 processes as ceremonies`, subtitleHtml: `Facilitate each process in the existing ceremony panel; completed sessions become immutable ceremony records.`, headingId: "prince2-processes-title" })}
           <div class="tt-card-body"><div class="row g-3" data-prince2-processes>${processCards || '<div class="small text-body-secondary">No PRINCE2 process definitions configured.</div>'}</div></div>
         </section>
 
         <div class="row g-4">
           <div class="col-xl-6">
             <section class="tt-card mb-4" aria-labelledby="prince2-roles-title">
-              <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-roles-title"><i class="bi bi-people me-1" aria-hidden="true"></i>Roles and responsibilities</h2><p class="tt-card-subtitle">Project board, project manager, team manager, assurance and optional change authority mapped to tenant users.</p></div></div>
+              ${renderCardHead({ titleHtml: `<i class="bi bi-people me-1" aria-hidden="true"></i>Roles and responsibilities`, subtitleHtml: `Project board, project manager, team manager, assurance and optional change authority mapped to tenant users.`, headingId: "prince2-roles-title" })}
               <div class="tt-card-body" data-prince2-roles>${roleCards || '<div class="small text-body-secondary">No PRINCE2 roles configured.</div>'}</div>
             </section>
           </div>
           <div class="col-xl-6">
             <section class="tt-card mb-4" aria-labelledby="prince2-tolerances-title">
-              <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-tolerances-title"><i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>Tolerances and escalation</h2><p class="tt-card-subtitle">Time, cost, scope, quality, risk and benefit thresholds with live forecasts and register counts.</p></div></div>
+              ${renderCardHead({ titleHtml: `<i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>Tolerances and escalation`, subtitleHtml: `Time, cost, scope, quality, risk and benefit thresholds with live forecasts and register counts.`, headingId: "prince2-tolerances-title" })}
               <div class="tt-card-body" data-prince2-tolerances>${toleranceCards || '<div class="small text-body-secondary">No tolerances configured.</div>'}</div>
             </section>
           </div>
         </div>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-products-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-products-title"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Management products and reports</h2><p class="tt-card-subtitle">Project brief/PID, business case, plans, product descriptions and breakdowns, reports and benefits tracking.</p></div>${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-product"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New product</button>' : ''}</div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Management products and reports`, subtitleHtml: `Project brief/PID, business case, plans, product descriptions and breakdowns, reports and benefits tracking.`, actionsHtml: `${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-product"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New product</button>' : ''}`, headingId: "prince2-products-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-products>
             ${products.length ? '<table id="prince2-products-table" aria-label="PRINCE2 management products"></table>' : emptyBlock('bi-file-earmark-plus', 'No management products yet', 'Create a PID, business case, plans or reports to baseline governance products.')}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-registers-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-registers-title"><i class="bi bi-journal-check me-1" aria-hidden="true"></i>Registers and logs</h2><p class="tt-card-subtitle">Quality, risk, issue, change, lessons and benefit registers linked to work items, products and service management records.</p></div>${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-register"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New register entry</button>' : ''}</div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-check me-1" aria-hidden="true"></i>Registers and logs`, subtitleHtml: `Quality, risk, issue, change, lessons and benefit registers linked to work items, products and service management records.`, actionsHtml: `${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-register"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New register entry</button>' : ''}`, headingId: "prince2-registers-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-registers>
             ${registers.length ? '<table id="prince2-registers-table" aria-label="PRINCE2 registers"></table>' : emptyBlock('bi-journal-plus', 'No register entries yet', 'Add risks, issues, quality checks, changes, lessons or benefits to the project registers.')}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-decisions-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="prince2-decisions-title"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Stage gates, exceptions and board decisions</h2><p class="tt-card-subtitle">Auditable proposals with tolerance snapshots; decided items are immutable and exception approvals require a board role.</p></div>${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-decision"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Propose decision</button>' : ''}</div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Stage gates, exceptions and board decisions`, subtitleHtml: `Auditable proposals with tolerance snapshots; decided items are immutable and exception approvals require a board role.`, actionsHtml: `${permissions.canEdit && !archived ? '<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-decision"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Propose decision</button>' : ''}`, headingId: "prince2-decisions-title" })}
           <div class="tt-card-body" data-prince2-decisions>${decisionCards || emptyBlock('bi-signpost', 'No decisions yet', 'Propose a stage gate, exception report or project board decision.')}</div>
         </section>
 
         <section class="tt-card" aria-labelledby="prince2-events-title">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="prince2-events-title"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>Governance audit history</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history me-1" aria-hidden="true"></i>Governance audit history`, headingId: "prince2-events-title" })}
           <div class="tt-card-body" data-prince2-events>${(data.events || []).length ? `<div class="tt-list-tight">${(data.events || []).slice(0, 12).map((ev) => `<div class="border-bottom py-2 small"><span class="text-body-secondary">${escapeHtml(String(ev.at || '').replace('T', ' ').slice(0, 19))} UTC</span> - <strong>${escapeHtml(ev.summary || ev.type || '')}</strong> <span class="text-body-secondary">by ${escapeHtml(ev.byName || ev.by || 'System')}</span></div>`).join('')}</div>` : '<div class="small text-body-secondary">No governance events recorded yet.</div>'}</div>
         </section>
       </div>`;

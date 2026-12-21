@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Core;
 
 use RuntimeException;
+use TinyTickets\Support\ValidationFieldErrors;
 
 /**
  * An expected API error. The application turns it into a JSON error envelope
@@ -50,7 +51,12 @@ final class HttpException extends RuntimeException
 
     public static function validation(array $fields, string $message = 'Please correct the highlighted fields.'): self
     {
-        return new self(422, 'validation_failed', $message, ['fields' => $fields]);
+        $fieldErrors = ValidationFieldErrors::describeFields($fields);
+        $details = ['fields' => $fields];
+        if ($fieldErrors !== []) {
+            $details['fieldErrors'] = $fieldErrors;
+        }
+        return new self(422, 'validation_failed', $message, $details);
     }
 
     public static function tooMany(string $message = 'Too many attempts. Please try again later.', string $code = 'too_many_requests'): self

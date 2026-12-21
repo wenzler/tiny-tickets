@@ -25,7 +25,7 @@ Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a
 - Attachments keep numeric byte sizes; timestamps are ISO UTC; monetary Sale Sail reports keep `{currency, value, weighted}`.
 - Project forecast config prose `note` was removed from project/forecast payloads; the overview renders localized method copy (`projects.forecast.method`).
 - Ticket/change timeline events keep structured `meta` (`from`/`to`, `resolutionCode`, `field`, `fromName`/`toName`, `status`, `reason`, etc.); the browser composes common event prose from `timeline.*` keys and metadata, using server `message` only when no structured sentence applies.
-- API errors expose stable `code` + HTTP status + `details`/`details.fields`; `i18n/errors.js` localizes known codes, while unknown/specific codes and field validation text fall back to `error.message`/field messages.
+- API errors expose stable `code` + HTTP status + `details`/`details.fields`; validation responses also include `details.fieldErrors` (`{code, params}`) for common rules, and `i18n/errors.js`/`HttpClient` localize both summary codes and known field errors, while unknown/specific codes and unmatched field validation text fall back to `error.message`/field messages.
 
 ### Removed presentation compatibility fields
 

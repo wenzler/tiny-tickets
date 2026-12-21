@@ -6,7 +6,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { loadDrawerNavigation } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function lineDiff(baseText, nextText) {
   const a = String(baseText || '').replace(/\r\n/g, '\n').split('\n');
@@ -68,7 +68,7 @@ export async function renderDrawerHistoryPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-4">
         <section class="tt-card" aria-labelledby="drawer-revisions-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-revisions-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Revisions ${renderChip({ contentHtml: `${escapeHtml(String(revisions.length))}` })}</h2><p class="tt-card-subtitle">Every save is an immutable snapshot.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Revisions ${renderChip({ contentHtml: `${escapeHtml(String(revisions.length))}` })}`, subtitleHtml: `Every save is an immutable snapshot.`, headingId: "drawer-revisions-title" })}
           <div class="tt-card-body">
             <div class="tt-drawer-revision-list">${revisions.length ? revisions.map((rev) => `<div class="tt-drawer-revision-item${rev.id === currentId ? ' is-current' : ''}" data-revision-id="${escapeHtml(rev.id)}" data-revision-status="${escapeHtml(rev.status || 'draft')}">
               <div class="d-flex flex-wrap justify-content-between gap-2 mb-1"><strong>r${escapeHtml(String(rev.revisionNumber))}</strong><span class="d-flex flex-wrap gap-1">${renderDecoration(drawerWorkflowStatusBadge(rev.status))}${rev.isPublished ? badge('Published version', 'success', 'bi-globe2') : ''}${rev.isCurrent && !rev.isPublished ? badge('Latest draft', 'secondary', 'bi-pencil') : ''}</span></div>
@@ -83,7 +83,7 @@ export async function renderDrawerHistoryPage(navCtx) {
       </div>
       <div class="col-xl-8">
         <section class="tt-card" aria-labelledby="drawer-diff-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-diff-title"><i class="bi bi-file-earmark-diff" aria-hidden="true"></i>Compare revisions</h2><p class="tt-card-subtitle">Line-by-line difference between two immutable revisions.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-diff" aria-hidden="true"></i>Compare revisions`, subtitleHtml: `Line-by-line difference between two immutable revisions.`, headingId: "drawer-diff-title" })}
           <div class="tt-card-body">
             <div class="row g-2 align-items-end mb-3">
               <div class="col-md-5"><label class="form-label small fw-semibold" for="diff-from">From</label><select class="form-select form-select-sm" id="diff-from" data-diff-from>${options}</select></div>

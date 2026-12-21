@@ -9,7 +9,7 @@ import { store } from '../core/store.js';
 
 import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { renderAlert } from '../ui/components.js';
+import { renderAlert, renderCardHead } from '../ui/components.js';
 import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
 
 export async function renderTicketNewPage(navCtx) {
@@ -47,12 +47,7 @@ export async function renderTicketNewPage(navCtx) {
   const aside = screen.asideHost;
   aside.innerHTML = `
     <div class="tt-card mb-4">
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>How priority is calculated</h2>
-          <p class="tt-card-subtitle">A 3×3 impact/urgency matrix. Major incidents are always P1 Critical.</p>
-        </div>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>How priority is calculated`, subtitleHtml: `A 3×3 impact/urgency matrix. Major incidents are always P1 Critical.` })}
       <div class="tt-card-body pt-0">
         <div class="table-responsive">
           <table class="table table-sm align-middle mb-2 tt-matrix-table" aria-label="Priority matrix">
@@ -87,9 +82,7 @@ export async function renderTicketNewPage(navCtx) {
       </div>
     </div>
     <div class="tt-card">
-      <div class="tt-card-head">
-        <h2 class="tt-card-title"><i class="bi bi-shield-check" aria-hidden="true"></i>What happens next</h2>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>What happens next` })}
       <div class="tt-card-body pt-0">
         <div class="tt-info-list">
           <div class="d-flex gap-2"><i class="bi bi-1-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Priority and SLA clocks start</div><div class="small text-body-secondary">Response and resolution targets are set from the calculated priority.</div></div></div>

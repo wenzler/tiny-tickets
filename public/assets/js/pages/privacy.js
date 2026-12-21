@@ -12,7 +12,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { openModal } from '../ui/modal.js';
 import { formatDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function supportLabel(supportEmail, publicView) {
   return supportEmail
@@ -79,7 +79,7 @@ function privacyCards(supportEmail, publicView) {
     },
   ].map((card) => `
     <section class="tt-card tt-privacy-card">
-      <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi ${card.icon}" aria-hidden="true"></i>${card.title}</h2></div>
+      ${renderCardHead({ titleHtml: `<i class="bi ${card.icon}" aria-hidden="true"></i>${card.title}` })}
       <div class="tt-card-body pt-0">
         <ul>${card.items.map((item) => `<li>${item}</li>`).join('')}</ul>
         ${card.footer ? `<p class="small text-body-secondary mt-3 mb-0">${card.footer}</p>` : ''}
@@ -508,11 +508,11 @@ export function renderPrivacyPage() {
   const tenantSlug = query.get('tenant') || (authenticated ? (store.state.tenant?.slug || '') : '');
   const canManage = authenticated && store.can('app:tiny_tickets:privacy.manage');
   const statusCard = token
-    ? `<section class="tt-card mb-4" aria-labelledby="privacy-status-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="privacy-status-title"><i class="bi bi-shield-check" aria-hidden="true"></i>Privacy request status</h2><p class="tt-card-subtitle">Signed status link - no internal notes or other people's data are shown.</p></div></div><div class="tt-card-body" data-privacy-status-host><div class="small text-body-secondary">Loading privacy request status...</div></div></section>`
+    ? `<section class="tt-card mb-4" aria-labelledby="privacy-status-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>Privacy request status`, subtitleHtml: `Signed status link - no internal notes or other people's data are shown.`, headingId: "privacy-status-title" })}<div class="tt-card-body" data-privacy-status-host><div class="small text-body-secondary">Loading privacy request status...</div></div></section>`
     : '';
-  const requestCard = `<section class="tt-card mb-4" aria-labelledby="privacy-request-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="privacy-request-title"><i class="bi bi-envelope-paper" aria-hidden="true"></i>Make a privacy request</h2><p class="tt-card-subtitle">Access, export, erasure, rectification, restriction, objection, consent withdrawal or complaint.</p></div></div><div class="tt-card-body" data-privacy-request-form-host><div class="small text-body-secondary">Loading request form...</div></div></section>`;
+  const requestCard = `<section class="tt-card mb-4" aria-labelledby="privacy-request-title">${renderCardHead({ titleHtml: `<i class="bi bi-envelope-paper" aria-hidden="true"></i>Make a privacy request`, subtitleHtml: `Access, export, erasure, rectification, restriction, objection, consent withdrawal or complaint.`, headingId: "privacy-request-title" })}<div class="tt-card-body" data-privacy-request-form-host><div class="small text-body-secondary">Loading request form...</div></div></section>`;
   const staffCard = canManage
-    ? `<section class="tt-card mb-4" aria-labelledby="privacy-staff-title" data-privacy-staff-section><div class="tt-card-head"><div><h2 class="tt-card-title" id="privacy-staff-title"><i class="bi bi-person-lock" aria-hidden="true"></i>Privacy request queue</h2><p class="tt-card-subtitle">Authorised privacy handlers only: verification, statutory deadlines, exports, erasure preview and audit history.</p></div></div><div class="tt-card-body" data-privacy-staff-host><div class="small text-body-secondary">Loading privacy request queue...</div></div></section>`
+    ? `<section class="tt-card mb-4" aria-labelledby="privacy-staff-title" data-privacy-staff-section>${renderCardHead({ titleHtml: `<i class="bi bi-person-lock" aria-hidden="true"></i>Privacy request queue`, subtitleHtml: `Authorised privacy handlers only: verification, statutory deadlines, exports, erasure preview and audit history.`, headingId: "privacy-staff-title" })}<div class="tt-card-body" data-privacy-staff-host><div class="small text-body-secondary">Loading privacy request queue...</div></div></section>`
     : '';
   const interactive = `<div data-privacy-request-centre>${statusCard}${requestCard}${staffCard}</div>`;
   const content = `

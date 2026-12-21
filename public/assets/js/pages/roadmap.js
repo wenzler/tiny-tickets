@@ -14,7 +14,7 @@ import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
+import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -250,7 +250,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
     </div>
     ${epics.length ? `<div class="tt-roadmap-list">${rows}</div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', 'No epics on the roadmap yet', portfolio ? 'Clear portfolio filters or create an epic inside a project backlog.' : 'Create an epic inside this project backlog or from the New epic button to track an outcome.')}</div></div>`}
     <section class="tt-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>
-      <div class="tt-card-head"><div><h2 class="tt-card-title" id="roadmap-dependencies-title"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Dependency view</h2><p class="tt-card-subtitle">Explicit depends-on links between work items and epics. Cross-project links highlight shared delivery risk.</p></div>${renderChip({ contentHtml: `${escapeHtml(String(dependencies.length))} link(s)` })}</div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>Dependency view`, subtitleHtml: `Explicit depends-on links between work items and epics. Cross-project links highlight shared delivery risk.`, actionsHtml: `${renderChip({ contentHtml: `${escapeHtml(String(dependencies.length))} link(s)` })}`, headingId: "roadmap-dependencies-title" })}
       <div class="tt-card-body">${dependenciesHtml(dependencies)}</div>
     </section>`;
 

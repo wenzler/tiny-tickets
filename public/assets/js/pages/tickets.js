@@ -7,7 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
-import { renderFilterBar, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderChip, renderCardHead } from '../ui/components.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { toTicketView } from '../transformers/view-models.js';
 import { slaCellHtml } from '../ui/ticket-widgets.js';
@@ -98,13 +98,7 @@ export async function renderTicketsPage(navCtx) {
         actionsHtml: '<button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>',
       })}
       <section class="tt-card tt-table-card" aria-labelledby="queue-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="queue-title"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>Incident queue</h2>
-            <p class="tt-card-subtitle">${isStaff ? 'Agents see incidents assigned to them, routed to their support groups, or requested by them unless they can view all.' : 'Only incidents requested with your email address are shown.'}</p>
-          </div>
-          ${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge('Filtered view', 'info', 'bi-funnel-fill') : ''}
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>Incident queue`, subtitleHtml: `${isStaff ? 'Agents see incidents assigned to them, routed to their support groups, or requested by them unless they can view all.' : 'Only incidents requested with your email address are shown.'}`, actionsHtml: `${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge('Filtered view', 'info', 'bi-funnel-fill') : ''}`, headingId: "queue-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <table id="tickets-table" aria-label="Incidents"></table>
         </div>

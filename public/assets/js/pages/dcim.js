@@ -11,7 +11,7 @@ import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
 import { openModal, openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel } from '../ui/meta.js';
-import { renderEmptyState, renderAlert } from '../ui/components.js';
+import { renderEmptyState, renderAlert, renderCardHead } from '../ui/components.js';
 
 function roomCountry(room) {
   if (room.country) return room.country;
@@ -189,12 +189,7 @@ export async function renderDcimPage(navCtx) {
     }
     const occupiedU = occupants.reduce((sum, n) => sum + Math.max(1, Number(n.heightU) || 1), 0);
     return `<section class="tt-card mb-4 tt-rack-card" data-dcim-rack="${escapeHtml(rack.id)}" data-rack-id="${escapeHtml(rack.id)}">
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title"><i class="bi bi-hdd-rack" aria-hidden="true"></i>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}</h2>
-          <p class="tt-card-subtitle">${room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · Room: ${escapeHtml(room.name)}` : 'No room assigned'} · ${cap}U capacity · ${occupants.length} device${occupants.length === 1 ? '' : 's'} (${occupiedU}U used)</p>
-        </div>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-rack" aria-hidden="true"></i>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}`, subtitleHtml: `${room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · Room: ${escapeHtml(room.name)}` : 'No room assigned'} · ${cap}U capacity · ${occupants.length} device${occupants.length === 1 ? '' : 's'} (${occupiedU}U used)` })}
       <div class="tt-card-body">
         <div class="tt-rack-wrap">
           <div class="tt-rack-scale" aria-hidden="true"><span>U${cap}</span><span>U${Math.round(cap / 2)}</span><span>U1</span></div>
@@ -208,12 +203,7 @@ export async function renderDcimPage(navCtx) {
     if (!canManage || !d.unracked.length) return '';
     const sorted = [...d.unracked].sort((a, b) => String(a.ciNumber || '').localeCompare(String(b.ciNumber || ''), undefined, { numeric: true }));
     return `<section class="tt-card mb-3" data-dcim-unracked-panel>
-      <div class="tt-card-head">
-        <div>
-          <h2 class="tt-card-title"><i class="bi bi-inbox" aria-hidden="true"></i>Unracked servers &amp; switches (${sorted.length})</h2>
-          <p class="tt-card-subtitle">Drag a device onto an empty rack slot, or click a rack slot to create a new CI or place any existing server/switch.</p>
-        </div>
-      </div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>Unracked servers &amp; switches (${sorted.length})`, subtitleHtml: `Drag a device onto an empty rack slot, or click a rack slot to create a new CI or place any existing server/switch.` })}
       <div class="tt-card-body pt-1">
         <details${sorted.length <= 8 ? ' open' : ''}>
           <summary class="small text-body-secondary mb-2">Show unracked devices</summary>

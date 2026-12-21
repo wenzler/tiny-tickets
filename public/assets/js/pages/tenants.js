@@ -4,7 +4,7 @@
  * organisation settings (branding, timezone and service desk contact email).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -36,11 +36,11 @@ export async function renderTenantsPage(navCtx) {
           ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo@northwind.example / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
           : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>` })}
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
-        <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-plugins-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins</h2><p class="tt-card-subtitle">Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.</p></div></div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins`, subtitleHtml: `Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.`, headingId: "workspace-plugins-title" })}
         <div class="tt-card-body" id="workspace-plugins-host"></div>
       </section>
       <section class="tt-card mb-4" aria-labelledby="workspace-approval-policy-title" id="workspace-approval-policy-card">
-        <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-approval-policy-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Approval policy</h2><p class="tt-card-subtitle">Control whether a sole eligible approver may approve their own submission.</p></div></div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>Approval policy`, subtitleHtml: `Control whether a sole eligible approver may approve their own submission.`, headingId: "workspace-approval-policy-title" })}
         <div class="tt-card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
             <div class="small text-body-secondary tt-max-w-62rem">
@@ -52,12 +52,7 @@ export async function renderTenantsPage(navCtx) {
         </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="tenants-title"><i class="bi bi-buildings" aria-hidden="true"></i>${isMaster ? 'Workspaces' : 'Your workspace'}</h2>
-            <p class="tt-card-subtitle">The service desk email is shown as the privacy contact. Authentication and directory configuration are managed under Administration → Authentication.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings" aria-hidden="true"></i>${isMaster ? 'Workspaces' : 'Your workspace'}`, subtitleHtml: `The service desk email is shown as the privacy contact. Authentication and directory configuration are managed under Administration → Authentication.`, headingId: "tenants-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="tenants-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -87,7 +82,7 @@ export async function renderTenantsPage(navCtx) {
         field: 'timezoneLabel',
         title: 'Timezone',
         sortable: false,
-        formatter: (value) => `${renderChip({ contentHtml: `<i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(value)}` })}`,
+        cell: { renderer: 'chip', icon: 'bi-globe2' },
       },
       {
         field: 'brandColor',

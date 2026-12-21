@@ -183,6 +183,22 @@ export function renderLoadingCard({ lines = [70, 100, 85], className = '', title
   return `<div class="${classNames('tt-card', className)}"><div class="tt-card-body">${title ? `<div class="small fw-semibold text-body-secondary mb-2">${escape(title)}</div>` : ''}${renderSkeletonLines(lines)}</div></div>`;
 }
 
+export function renderCardHead({ titleHtml = '', subtitleHtml = '', extraHtml = '', actionsHtml = '', headingId = '', titleClass = '', headClass = '', dataAttrs = {} } = {}) {
+  const html = renderTemplateHtml('tt-card-head', {
+    titleHtml,
+    subtitleHtml,
+    extraHtml,
+    actionsHtml,
+    headingId,
+    titleClass: classNames(titleClass),
+    headClass: classNames(headClass),
+    dataAttrs,
+  });
+  if (html !== null) return html;
+  const headExtra = Object.entries(dataAttrs || {}).filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name)).map(([name, value]) => ` ${name}="${escape(value)}"`).join('');
+  return `<div class="${classNames('tt-card-head', headClass)}"${headExtra}><div>${titleHtml ? `<h2 class="${classNames('tt-card-title', titleClass)}"${headingId ? ` id="${escape(headingId)}"` : ''}>${titleHtml}</h2>` : ''}${subtitleHtml ? `<p class="tt-card-subtitle">${subtitleHtml}</p>` : ''}${extraHtml ? `<div>${extraHtml}</div>` : ''}</div>${actionsHtml ? `<div class="tt-card-actions">${actionsHtml}</div>` : ''}</div>`;
+}
+
 export function renderCard({ title = '', titleHtml = '', subtitle = '', icon = null, actionsHtml = '', contentHtml = '', headingId = '', className = '', bodyClass = '', dataAttrs = {} } = {}) {
   const safeIcon = normalizeIcon(icon);
   const iconClass = safeIcon || '';

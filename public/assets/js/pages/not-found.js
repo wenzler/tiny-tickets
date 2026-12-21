@@ -1,6 +1,8 @@
 import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { renderErrorPage } from '../ui/page-error.js';
+import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 function currentHashPath() {
   const raw = window.location.hash ? window.location.hash.slice(1) : '/';
@@ -13,7 +15,7 @@ export function renderNotFoundPage(ctx = {}) {
     return renderErrorPage({
       path,
       kind: 'not-found',
-      notFoundLabel: 'Page',
+      notFoundLabel: t('pages.notFound.entity'),
       pluginId: ctx?.pluginId || '',
     });
   }
@@ -21,9 +23,9 @@ export function renderNotFoundPage(ctx = {}) {
     contentHtml: `
       <div class="tt-public-card text-center">
         <div class="display-4 text-body-secondary mb-2">404</div>
-        <h1>Page not found</h1>
-        <p>The page you were looking for does not exist.</p>
-        <a class="btn btn-primary mt-2" href="#/login">Go to sign in</a>
+        <h1>${escapeHtml(t('pages.notFound.title'))}</h1>
+        <p>${escapeHtml(t('pages.notFound.message'))}</p>
+        <a class="btn btn-primary mt-2" href="#/login">${escapeHtml(t('pages.notFound.goSignIn'))}</a>
       </div>`,
   });
 }

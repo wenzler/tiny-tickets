@@ -15,7 +15,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
 import { formatShortDateTimeUtc } from '../ui/formatters.js';
-import { renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
+import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -149,13 +149,13 @@ function artifactHtml(record) {
     <div class="row g-4">
       <div class="col-lg-6">
         <section class="tt-card h-100" data-artifact-actions>
-          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-check2-square" aria-hidden="true"></i>Action items ${renderChip({ contentHtml: `${escapeHtml(String((record.actionItems || []).length))}` })}</h2><p class="tt-card-subtitle">Owned follow-ups captured during the ceremony.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>Action items ${renderChip({ contentHtml: `${escapeHtml(String((record.actionItems || []).length))}` })}`, subtitleHtml: `Owned follow-ups captured during the ceremony.` })}
           <div class="tt-card-body">${actionItems || '<span class="small text-body-secondary">No action items were recorded.</span>'}</div>
         </section>
       </div>
       <div class="col-lg-6">
         <section class="tt-card h-100" data-artifact-decisions>
-          <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-signpost-split" aria-hidden="true"></i>Decisions &amp; refined items ${renderChip({ contentHtml: `${escapeHtml(String((record.decisionLog || []).length))}` })}</h2><p class="tt-card-subtitle">Decision log and work items refined during the ceremony.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split" aria-hidden="true"></i>Decisions &amp; refined items ${renderChip({ contentHtml: `${escapeHtml(String((record.decisionLog || []).length))}` })}`, subtitleHtml: `Decision log and work items refined during the ceremony.` })}
           <div class="tt-card-body">${decisionLog || '<span class="small text-body-secondary">No decisions or refined items were recorded.</span>'}</div>
         </section>
       </div>
@@ -223,7 +223,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
       </div></div>
     ` })}
     ${records.length ? `<div class="tt-record-layout">
-      <aside aria-label="Ceremony record list"><section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-archive" aria-hidden="true"></i>Records ${renderChip({ label: String(records.length) })}</h2><p class="tt-card-subtitle">Select a record to inspect the read-only artifact.</p></div></div><div class="tt-card-body">${listHtml}</div></section></aside>
+      <aside aria-label="Ceremony record list"><section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-archive" aria-hidden="true"></i>Records ${renderChip({ label: String(records.length) })}`, subtitleHtml: `Select a record to inspect the read-only artifact.` })}<div class="tt-card-body">${listHtml}</div></section></aside>
       <div class="tt-record-detail">${selectedRecord ? artifactHtml(selectedRecord) : emptyBlock('bi-archive', 'Select a record', 'Choose a ceremony record from the list.')}</div>
     </div>` : `<div class="tt-card"><div class="tt-card-body">${listHtml}</div></div>`}`;
 

@@ -7,7 +7,7 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
-const { renderBadge, renderChip, renderLinkChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, renderCard, renderSkeletonLines, renderLoadingCard, renderAlert, infoRow } = await import('../../public/assets/js/ui/components.js');
+const { renderBadge, renderChip, renderLinkChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, renderCard, renderCardHead, renderSkeletonLines, renderLoadingCard, renderAlert, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { metaLabel } = await import('../../public/assets/js/ui/meta.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanizeKey } = await import('../../public/assets/js/ui/formatters.js');
@@ -15,7 +15,7 @@ const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shap
 const { loadCatalog, setLocale, t, tp, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
 const { FormRenderer } = await import('../../public/assets/js/ui/form-renderer.js');
 const { toTimelineItem, timelineEventMessage } = await import('../../public/assets/js/transformers/view-models.js');
-const { localizeApiError } = await import('../../public/assets/js/i18n/errors.js');
+const { localizeApiError, localizeFieldErrors } = await import('../../public/assets/js/i18n/errors.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
 const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
@@ -298,6 +298,12 @@ test('API error codes localize in the browser and timeline events compose from s
   assert.equal(localizeApiError({ code: 'forbidden', message: 'Server fallback' }), 'Sie haben keine Berechtigung für diese Aktion.');
   assert.equal(localizeApiError({ code: 'custom_specific_code', message: 'Specific fallback' }), 'Specific fallback');
   assert.equal(localizeApiError({ code: 'validation_failed', message: 'Server fallback' }), 'Bitte korrigieren Sie die markierten Felder.');
+  const localizedFields = localizeFieldErrors(
+    { title: 'Must be between 5 and 160 characters.', custom: 'Bespoke fallback' },
+    { title: { code: 'validation.between', params: { min: 5, max: 160 } } },
+  );
+  assert.equal(localizedFields.title, 'Muss zwischen 5 und 160 Zeichen lang sein.');
+  assert.equal(localizedFields.custom, 'Bespoke fallback');
   store.state.meta = {
     ...store.state.meta,
     statuses: [{ id: 'new', label: 'New' }, { id: 'in_progress', label: 'In progress' }],
@@ -359,4 +365,15 @@ test('link chip component renders safe anchors with shared markup and data attri
   const content = renderLinkChip({ href: '#/x', contentHtml: '<i class="bi bi-x"></i>Go', title: 'Tip' });
   assert.match(content, /<i class="bi bi-x"><\/i>Go/);
   assert.match(content, /title="Tip"/);
+});
+
+test('card head component renders title, subtitle, extras and actions in shared structure', () => {
+  const html = renderCardHead({ titleHtml: '<i class="bi bi-box"></i>Card title', subtitleHtml: 'Subtitle <strong>note</strong>', extraHtml: '<span>Extra</span>', actionsHtml: '<button data-action="x">Go</button>', headingId: 'card-title', titleClass: 'mb-0' });
+  assert.match(html, /class="tt-card-head"/);
+  assert.match(html, /<h2 class="tt-card-title mb-0"[^>]*id="card-title">/);
+  assert.match(html, /<i class="bi bi-box"><\/i>Card title/);
+  assert.match(html, /Subtitle <strong>note<\/strong>/);
+  assert.match(html, /<span>Extra<\/span>/);
+  assert.match(html, /class="tt-card-actions"/);
+  assert.match(html, /data-action="x"/);
 });

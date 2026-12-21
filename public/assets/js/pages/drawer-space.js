@@ -11,7 +11,7 @@ import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
   openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
 } from '../ui/drawer-common.js';
-import { renderAlert, renderChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function nodeAccessButton(node) {
   if (!['folder', 'page'].includes(node.type)) return '';
@@ -223,7 +223,7 @@ export async function renderDrawerSpacePage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card" aria-labelledby="drawer-tree-title">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="drawer-tree-title"><i class="bi bi-diagram-3" aria-hidden="true"></i>Pages &amp; files</h2><p class="tt-card-subtitle">Section index for this drawer.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>Pages &amp; files`, subtitleHtml: `Section index for this drawer.`, headingId: "drawer-tree-title" })}
           <div class="tt-card-body">
             ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage)}</ul>` : emptyBlock('bi-journal-plus', 'This drawer is empty', canEdit ? 'Create a document or folder to get started.' : 'No documents have been added yet.')}
           </div>
@@ -231,7 +231,7 @@ export async function renderDrawerSpacePage(navCtx) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card" aria-labelledby="drawer-recent-title">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="drawer-recent-title"><i class="bi bi-clock-history" aria-hidden="true"></i>Recently updated</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>Recently updated`, headingId: "drawer-recent-title" })}
           <div class="tt-card-body">
             ${(data.recentPages || []).length ? data.recentPages.map((page) => `<div class="py-2 border-bottom"><a class="fw-semibold" href="#/drawer/pages/${encodeURIComponent(page.id)}">${escapeHtml(page.title)}</a><div class="small text-body-secondary">${escapeHtml(String(page.updatedAt || '').slice(0, 16).replace('T', ' '))} UTC</div></div>`).join('') : '<span class="small text-body-secondary">No documents yet.</span>'}
           </div>

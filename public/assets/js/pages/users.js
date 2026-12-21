@@ -4,7 +4,7 @@
  * Create/edit dialogs are rendered from config/forms/user.json.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -46,12 +46,7 @@ export async function renderUsersPage(navCtx) {
           : 'This tenant uses <strong>local accounts</strong> stored in <code>secrets.json</code> with hashed passwords. '}
           Users can hold multiple roles with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong>. <strong>Service accounts</strong> are API-key-only principals with no interactive login. Master administrators alone grant Tenant Administrator / Master Administrator roles and configure directories. API tokens are shown once and stored hashed.</div>` })}
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="users-title"><i class="bi bi-people" aria-hidden="true"></i>People in ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">Only master administrators can grant or revoke the master administrator role. Nobody can change their own role or deactivate themselves.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>People in ${escapeHtml(store.state.tenant.name)}`, subtitleHtml: `Only master administrators can grant or revoke the master administrator role. Nobody can change their own role or deactivate themselves.`, headingId: "users-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="users-table-host">${renderTableSkeleton()}</div>
         </div>

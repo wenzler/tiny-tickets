@@ -87,6 +87,17 @@ const BUILT_IN_RENDERERS = {
     const rawClass = options.bold ? 'fw-semibold ' : 'fw-normal ';
     return { kind: 'html', html: `<span class="tt-cell-main ${rawClass}${escapeHtml(options.className || '')}">${escapeHtml(raw ?? options.empty ?? '')}</span>` };
   },
+  codePill(value, row, options = {}) {
+    const raw = options.field ? rowField(row, options.field, value) : value;
+    const prefix = options.prefix ?? '';
+    return { kind: 'html', html: `<span class="tt-code-pill">${escapeHtml(prefix)}${escapeHtml(raw ?? '')}</span>` };
+  },
+  mainSub(value, row, options = {}) {
+    const main = options.mainField ? rowField(row, options.mainField, value) : (options.field ? rowField(row, options.field, value) : value);
+    const sub = options.subField ? rowField(row, options.subField, options.subFallback ?? '') : (options.sub ?? '');
+    const mainClass = options.bold ? 'tt-cell-main fw-semibold' : 'tt-cell-main';
+    return { kind: 'html', html: `<span class="${mainClass}">${escapeHtml(main ?? options.empty ?? '')}</span><span class="tt-cell-sub">${escapeHtml(sub ?? '')}</span>` };
+  },
   booleanBadge(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
     const truthy = Boolean(raw);

@@ -4,7 +4,7 @@
  * dry-run with the template-driven "Test routing" dialog.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton, renderAlert, renderChip } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -30,12 +30,7 @@ export async function renderRoutingPage(navCtx) {
       ${renderAlert({ tone: "info", icon: "bi-signpost-split", contentHtml: `<div>Rules target a support queue and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>` })}
       ${!hasActiveGroup ? renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>There are no active support groups yet. Create one under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div>` }) : ''}
       <section class="tt-card tt-table-card" aria-labelledby="rules-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="rules-title"><i class="bi bi-signpost-split" aria-hidden="true"></i>Rules in ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">Rules whose target group is inactive are skipped, so routing falls through to the next matching rule.</p>
-          </div>
-        </div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split" aria-hidden="true"></i>Rules in ${escapeHtml(store.state.tenant.name)}`, subtitleHtml: `Rules whose target group is inactive are skipped, so routing falls through to the next matching rule.`, headingId: "rules-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="rules-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -60,13 +55,13 @@ export async function renderRoutingPage(navCtx) {
           title: 'Order',
           sortable: true,
           width: 76,
-          formatter: (value) => `<span class="tt-code-pill">#${escapeHtml(String(value))}</span>`,
+          cell: { renderer: 'codePill', prefix: '#' },
         },
         {
           field: 'name',
           title: 'Rule',
           sortable: true,
-          formatter: (value, row) => `<span class="tt-cell-main">${escapeHtml(value)}</span><span class="tt-cell-sub">${escapeHtml(row.description || 'No description')}</span>`,
+          cell: { renderer: 'mainSub', subField: 'description', subFallback: 'No description' },
         },
         {
           field: 'conditions',

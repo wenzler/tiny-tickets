@@ -10,7 +10,7 @@ import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
 import { openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
-import { infoRow, renderEmptyState } from '../ui/components.js';
+import { infoRow, renderEmptyState, renderCardHead } from '../ui/components.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { criticalityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
 import { improvementActionStatusBadge, improvementPirStatusBadge } from '../ui/decorators/improvement.js';
@@ -188,11 +188,11 @@ export async function renderServiceProfilePage(navCtx) {
     : '<span class="text-body-secondary small">None</span>';
   const backlogSection = (title, key) => {
     const rows = Array.isArray(backlog[key]) ? backlog[key] : [];
-    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${renderDecoration(workflowStatusBadge(x.status))}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
+    return `<div class="tt-card mb-3">${renderCardHead({ titleHtml: `${escapeHtml(title)} (${rows.length})` })}<div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${renderDecoration(workflowStatusBadge(x.status))}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
   };
   const recentSection = (title, key) => {
     const rows = Array.isArray(recent[key]) ? recent[key] : [];
-    return `<div class="tt-card mb-3"><div class="tt-card-head"><h2 class="tt-card-title">${escapeHtml(title)} (${rows.length})</h2></div><div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${x.status ? renderDecoration(workflowStatusBadge(x.status)) : ''}${x.updatedAt ? ` <span class="text-body-secondary small">${escapeHtml(formatDateTime(x.updatedAt, store.timezone()))}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
+    return `<div class="tt-card mb-3">${renderCardHead({ titleHtml: `${escapeHtml(title)} (${rows.length})` })}<div class="tt-card-body">${rows.length ? `<div class="tt-report-list">${rows.map((x) => `<a class="tt-report-item" href="${itemHref(key, x.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(x.reference || x.id)}</strong> &middot; ${escapeHtml(x.title || '')} ${x.status ? renderDecoration(workflowStatusBadge(x.status)) : ''}${x.updatedAt ? ` <span class="text-body-secondary small">${escapeHtml(formatDateTime(x.updatedAt, store.timezone()))}</span>` : ''}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : '<span class="text-body-secondary small">None</span>'}</div></div>`;
   };
 
   shell.contentEl.innerHTML = `
@@ -231,14 +231,14 @@ export async function renderServiceProfilePage(navCtx) {
       <div class="row g-4">
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-profile-risks>
-            <div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Attention &amp; risks (${risks.length})</h2><p class="tt-card-subtitle">Live signals from CMDB dates, compliance, vulnerabilities, SLA and knowledge coverage.</p></div></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle me-2" aria-hidden="true"></i>Attention &amp; risks (${risks.length})`, subtitleHtml: `Live signals from CMDB dates, compliance, vulnerabilities, SLA and knowledge coverage.` })}
             <div class="tt-card-body">
               ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><strong>${escapeHtml(r.title)}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : '<span class="text-body-secondary small">No attention items detected.</span>'}
             </div>
           </section>
 
           <section class="tt-card mb-4" data-profile-commitments>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-file-earmark-check me-2" aria-hidden="true"></i>Commitments &amp; contract</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-check me-2" aria-hidden="true"></i>Commitments &amp; contract` })}
             <div class="tt-card-body">
               <dl class="tt-info-list mb-0">
                 ${infoRow('SLA level', p.slaLevel ? `${escapeHtml(p.slaLevel.name)} &middot; ${escapeHtml(String(p.slaLevel.responseMinutes))}m response / ${escapeHtml(String(p.slaLevel.resolutionMinutes))}m resolution${p.slaLevel.availabilityTarget ? ' &middot; ' + escapeHtml(p.slaLevel.availabilityTarget) : ''}` : text(null, 'Not configured'))}
@@ -253,7 +253,7 @@ export async function renderServiceProfilePage(navCtx) {
           </section>
 
           <section class="tt-card mb-4" data-profile-dependencies>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-diagram-2 me-2" aria-hidden="true"></i>Dependencies</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-2 me-2" aria-hidden="true"></i>Dependencies` })}
             <div class="tt-card-body">
               <div class="small fw-semibold mb-1">Depends on (${dependencies.dependsOn?.length || 0})</div>
               ${dependencyList(dependencies.dependsOn || [])}
@@ -263,7 +263,7 @@ export async function renderServiceProfilePage(navCtx) {
           </section>
 
           <section class="tt-card mb-4" data-profile-vulnerabilities>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Vulnerabilities (service + dependencies)</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>Vulnerabilities (service + dependencies)` })}
             <div class="tt-card-body">
               ${(p.vulnerabilities?.findings || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>CVE</th><th>Severity</th><th>CI</th><th>Summary</th></tr></thead><tbody>${(p.vulnerabilities.findings || []).slice(0, 12).map((f) => `<tr><td class="tt-mono">${escapeHtml(f.cveId)}</td><td>${renderDecoration(severityBadge(f.severity, `${label(f.severity)}${f.cvssScore !== null && f.cvssScore !== undefined ? ' - ' + Number(f.cvssScore).toFixed(1) : ''}`))}</td><td><a href="${assetHref(f.asset.id)}"><span class="tt-mono">${escapeHtml(f.asset.ciNumber)}</span> &middot; ${escapeHtml(f.asset.name)}</a></td><td class="small">${escapeHtml(f.title || '')}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No vulnerability findings match this service or its dependencies.</span>'}
             </div>
@@ -272,7 +272,7 @@ export async function renderServiceProfilePage(navCtx) {
 
         <div class="col-xl-6">
           <section class="tt-card mb-4" data-profile-kcs>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-journal-bookmark me-2" aria-hidden="true"></i>Knowledge &amp; PIRs</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-journal-bookmark me-2" aria-hidden="true"></i>Knowledge &amp; PIRs` })}
             <div class="tt-card-body">
               <div class="small mb-2">${p.kcs?.missingCoverage ? badge('Missing KCS coverage', 'danger', 'bi-exclamation-triangle') : badge('Published knowledge covers this service', 'success', 'bi-check-circle')} <span class="text-body-secondary">${escapeHtml(String(c.knowledgePublished ?? 0))} published &middot; ${escapeHtml(String(c.knowledgeDraft ?? 0))} draft/in review</span></div>
               ${(p.kcs?.published || []).length ? `<div class="tt-report-list mb-2">${p.kcs.published.slice(0, 5).map((k) => `<a class="tt-report-item" href="#/knowledge"><span class="tt-report-item-main"><span class="tt-mono">${escapeHtml(k.reference || '')}</span> &middot; ${escapeHtml(k.title)}</span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : ''}
@@ -282,14 +282,14 @@ export async function renderServiceProfilePage(navCtx) {
           </section>
 
           <section class="tt-card mb-4" data-profile-actions>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-clipboard2-check me-2" aria-hidden="true"></i>Improvement actions (${actions.length})</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check me-2" aria-hidden="true"></i>Improvement actions (${actions.length})` })}
             <div class="tt-card-body">
               ${actions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>Action</th><th>Owner</th><th>Status</th><th>Due</th></tr></thead><tbody>${actions.map((a) => `<tr class="${a.overdue ? 'table-danger' : ''}"><td><div class="fw-semibold small">${escapeHtml(a.title)}</div><div class="small text-body-secondary">${escapeHtml(a.sourceLabel || label(a.sourceType))}</div></td><td class="small">${text(a.ownerName, 'Unassigned')}</td><td>${renderDecoration(improvementActionStatusBadge(a.status))}</td><td class="small">${escapeHtml(a.dueDate || '-')}${a.overdue ? '<div class="text-danger">Overdue</div>' : ''}</td></tr>`).join('')}</tbody></table></div>` : '<span class="text-body-secondary small">No improvement actions linked to this service yet.</span>'}
             </div>
           </section>
 
           <section class="tt-card mb-4" data-profile-backlog>
-            <div class="tt-card-head"><h2 class="tt-card-title"><i class="bi bi-list-task me-2" aria-hidden="true"></i>Current backlog &amp; recent activity</h2></div>
+            ${renderCardHead({ titleHtml: `<i class="bi bi-list-task me-2" aria-hidden="true"></i>Current backlog &amp; recent activity` })}
             <div class="tt-card-body">
               <div class="small text-body-secondary mb-2">Open incidents ${escapeHtml(String(c.openIncidents ?? 0))} &middot; Active changes ${escapeHtml(String(c.activeChanges ?? 0))} &middot; Open problems ${escapeHtml(String(c.openProblems ?? 0))} &middot; Open requests ${escapeHtml(String(c.openServiceRequests ?? 0))}</div>
               ${backlogSection('Open incidents', 'incidents')}

@@ -15,7 +15,7 @@ import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { standupStatusBadge } from '../ui/decorators/projects.js';
-import { renderFilterBar, renderAlert, renderChip } from '../ui/components.js';
+import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';
@@ -90,18 +90,12 @@ export async function renderProjectStandupPage(navCtx) {
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card tt-standup-stage mb-4" aria-labelledby="standup-stage-title" data-standup-session>
-          <div class="tt-card-head">
-            <div>
-              <h2 class="tt-card-title" id="standup-stage-title"><i class="bi bi-broadcast" aria-hidden="true"></i>Shared-screen facilitator</h2>
-              <p class="tt-card-subtitle">Only the current speaker's notes appear here. Notes stay private until their turn starts.</p>
-            </div>
-            <div class="d-flex flex-wrap gap-2 align-items-center">
+          ${renderCardHead({ titleHtml: `<i class="bi bi-broadcast" aria-hidden="true"></i>Shared-screen facilitator`, subtitleHtml: `Only the current speaker's notes appear here. Notes stay private until their turn starts.`, actionsHtml: `<div class="d-flex flex-wrap gap-2 align-items-center">
               ${canModerate ? `<button type="button" class="btn btn-sm btn-primary" data-session-action="start"><i class="bi bi-play-fill me-1" aria-hidden="true"></i>${session.status === 'planned' || !session.id ? 'Start session' : 'Restart round'}</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-session-action="previous"><i class="bi bi-skip-backward" aria-hidden="true"></i> Previous</button>
               <button type="button" class="btn btn-sm btn-success" data-session-action="advance"><i class="bi bi-skip-forward" aria-hidden="true"></i> Next speaker</button>
               <button type="button" class="btn btn-sm btn-outline-secondary" data-session-action="close"><i class="bi bi-stop-fill" aria-hidden="true"></i> Close</button>` : ''}
-            </div>
-          </div>
+            </div>`, headingId: "standup-stage-title" })}
           <div class="tt-card-body">
             <div class="tt-standup-stage-grid">
               <div class="tt-standup-now">
@@ -128,7 +122,7 @@ export async function renderProjectStandupPage(navCtx) {
         <div class="row g-4">
           <div class="col-lg-6">
             <section class="tt-card h-100" aria-labelledby="standup-order-title">
-              <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-order-title"><i class="bi bi-list-ol" aria-hidden="true"></i>Speak order ${renderChip({ contentHtml: `${escapeHtml(String(order.length))}` })}</h2><p class="tt-card-subtitle">Team-decided order; anyone in the team can adjust it.</p></div></div>
+              ${renderCardHead({ titleHtml: `<i class="bi bi-list-ol" aria-hidden="true"></i>Speak order ${renderChip({ contentHtml: `${escapeHtml(String(order.length))}` })}`, subtitleHtml: `Team-decided order; anyone in the team can adjust it.`, headingId: "standup-order-title" })}
               <div class="tt-card-body">
                 <ol class="tt-order-list" data-order-list>${orderHtml}</ol>
                 ${canSetOrder ? `<div class="d-flex flex-wrap gap-2 mt-3">
@@ -140,7 +134,7 @@ export async function renderProjectStandupPage(navCtx) {
           </div>
           <div class="col-lg-6">
             <section class="tt-card h-100" aria-labelledby="standup-team-title">
-              <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-team-title"><i class="bi bi-people" aria-hidden="true"></i>Team preparation</h2><p class="tt-card-subtitle">Notes are private; this only shows who is ready.</p></div></div>
+              ${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>Team preparation`, subtitleHtml: `Notes are private; this only shows who is ready.`, headingId: "standup-team-title" })}
               <div class="tt-card-body">
                 ${team.length ? `<div class="tt-team-status">${team.map((member) => `<div class="tt-team-row${member.isCurrent ? ' is-current' : ''}"><span><strong>${escapeHtml(member.name)}</strong>${member.isMember ? ' ${renderChip({ contentHtml: `Team` })}' : ''}${store.state.user?.id === member.id ? ' ${renderChip({ contentHtml: `You` })}' : ''}</span><span class="d-flex gap-1">${member.isCurrent ? badge('Speaking', 'primary', 'bi-mic') : member.isSpoken ? badge('Spoken', 'success', 'bi-check2') : ''}${member.prepared ? badge('Prepared', 'success', 'bi-check2-circle') : badge('Not prepared', 'secondary', 'bi-hourglass')}</span></div>`).join('')}</div>` : '<span class="small text-body-secondary">No active team members.</span>'}
               </div>
@@ -150,18 +144,15 @@ export async function renderProjectStandupPage(navCtx) {
       </div>
       <div class="col-xl-4">
         <section class="tt-card mb-4" aria-labelledby="standup-own-title">
-          <div class="tt-card-head">
-            <div><h2 class="tt-card-title" id="standup-own-title"><i class="bi bi-lock" aria-hidden="true"></i>My private prep notes</h2><p class="tt-card-subtitle">Only visible to you until you start speaking.</p></div>
-            ${canPrepare ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="prepare-notes"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${own ? 'Edit' : 'Prepare'}</button>` : ''}
-          </div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-lock" aria-hidden="true"></i>My private prep notes`, subtitleHtml: `Only visible to you until you start speaking.`, actionsHtml: `${canPrepare ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="prepare-notes"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${own ? 'Edit' : 'Prepare'}</button>` : ''}`, headingId: "standup-own-title" })}
           <div class="tt-card-body">${own ? notesHtml(own, { own: true }) : '<span class="small text-body-secondary">No notes prepared for this date yet. Prepare what you completed, what you will do today and any blockers.</span>'}</div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="standup-checklist">
-          <div class="tt-card-head"><div><h2 class="tt-card-title" id="standup-checklist"><i class="bi bi-list-check" aria-hidden="true"></i>Standup checklist</h2><p class="tt-card-subtitle">Keep the round short and focused.</p></div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>Standup checklist`, subtitleHtml: `Keep the round short and focused.`, headingId: "standup-checklist" })}
           <div class="tt-card-body"><ol class="tt-standup-checklist small ps-3 mb-0">${checklist.map((item) => `<li><strong>${escapeHtml(item.label || item.id)}</strong>${item.placeholder ? `<span class="d-block text-body-secondary">${escapeHtml(item.placeholder)}</span>` : ''}</li>`).join('') || '<li>Yesterday · Today · Blockers</li>'}</ol></div>
         </section>
         <section class="tt-card" aria-labelledby="standup-recent">
-          <div class="tt-card-head"><h2 class="tt-card-title" id="standup-recent"><i class="bi bi-clock-history" aria-hidden="true"></i>My recent prep</h2></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>My recent prep`, headingId: "standup-recent" })}
           <div class="tt-card-body">
             ${(data.recent || []).length ? (data.recent || []).map((r) => `<div class="d-flex justify-content-between gap-2 py-2 border-bottom small"><span><strong>${escapeHtml(r.userName)}</strong> · ${escapeHtml(formatDate(r.date))}</span>${r.hasBlockers ? badge('Blocker', 'danger', 'bi-exclamation-triangle') : badge('Clear', 'success', 'bi-check')}</div>`).join('') : '<span class="small text-body-secondary">No recent preparation notes.</span>'}
           </div>

@@ -41,10 +41,7 @@ final class AssetModule implements ModuleInterface
     {
         $rows = $meta['assets'] ?? [];
         $pick = static function (array $types) use ($rows): array {
-            return array_map(
-                static fn (array $a): array => ['id' => $a['id'], 'label' => $a['label']],
-                array_values(array_filter($rows, static fn (array $a): bool => in_array($a['type'] ?? '', $types, true)))
-            );
+            return array_values(array_filter($rows, static fn (array $a): bool => in_array($a['type'] ?? '', $types, true)));
         };
         $meta['assetRooms'] = $pick(['room']);
         $meta['assetRacks'] = $pick(['rack']);

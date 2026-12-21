@@ -8,7 +8,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderEmptyState, renderLoadingCard, renderAlert, renderChip } from '../ui/components.js';
+import { renderEmptyState, renderLoadingCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 
 function renderPolicyOptions(selected) {
   const options = [['create_lead', 'Create an isolated lead from unknown domains'], ['ignore', 'Ignore messages from unknown domains']];
@@ -43,10 +43,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
   shell.contentEl.innerHTML = `<div data-sale-sail-mail-settings>
     ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>Sale Sail mail is plain text.</strong> Messages are stored without HTML, inbound HTML mail is converted to text on import and protected attachments are supported. Sale Sail uses the framework’s shared mail accounts; configure SMTP/IMAP delivery with the external <code>mail-agent</code> process (set <code>"mailProfile": "sale_sail"</code>) and create a <strong>Sale Sail mail gateway</strong> token under <a href="#/admin/users">Users &amp; roles → API tokens</a>.</div>` })}
     <section class="tt-card mb-3" data-sale-sail-mail-settings-form-card>
-      <div class="tt-card-head"><div>
-        <h2 class="tt-card-title"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Sender and inbound policy</h2>
-        <p class="tt-card-subtitle">Choose the default shared mail account for composing Sale Sail mail and how unknown sender domains are handled.</p>
-      </div></div>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>Sender and inbound policy`, subtitleHtml: `Choose the default shared mail account for composing Sale Sail mail and how unknown sender domains are handled.` })}
       <div class="tt-card-body">
         <form data-sale-sail-mail-settings-form novalidate>
           <div class="row g-3">
@@ -80,10 +77,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
     </section>
     <div class="row g-3">
       <div class="col-lg-7"><section class="tt-card h-100" data-sale-sail-known-domains>
-        <div class="tt-card-head"><div>
-          <h2 class="tt-card-title"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>Known prospect domains (${escapeHtml(String(known.length))})</h2>
-          <p class="tt-card-subtitle">Derived from prospect company websites and linked contact/lead emails. Inbound mail from any colleague at these domains is matched to the existing company context.</p>
-        </div></div>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-globe2 me-1" aria-hidden="true"></i>Known prospect domains (${escapeHtml(String(known.length))})`, subtitleHtml: `Derived from prospect company websites and linked contact/lead emails. Inbound mail from any colleague at these domains is matched to the existing company context.` })}
         <div class="tt-card-body">
           ${known.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
             <thead><tr><th scope="col">Domain</th><th scope="col">Matched prospect companies</th></tr></thead>
@@ -93,19 +87,13 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
       </section></div>
       <div class="col-lg-5">
         <section class="tt-card mb-3" data-sale-sail-mail-accounts>
-          <div class="tt-card-head"><div>
-            <h2 class="tt-card-title"><i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>Shared mail accounts (${escapeHtml(String(accounts.length))})</h2>
-            <p class="tt-card-subtitle">Central framework accounts available for Sale Sail outbound mail.</p>
-          </div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>Shared mail accounts (${escapeHtml(String(accounts.length))})`, subtitleHtml: `Central framework accounts available for Sale Sail outbound mail.` })}
           <div class="tt-card-body">
             ${accounts.length ? `<div class="list-group list-group-flush">${accounts.map((account) => `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2"><div class="min-w-0"><strong>${escapeHtml(account.name || account.email)}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(account.email || '')}</div></div><div class="d-flex flex-wrap align-items-center gap-1">${account.enabled ? badge('Enabled', 'success', 'bi-check-circle') : badge('Disabled', 'secondary', 'bi-pause-circle')}${account.outboundEnabled ? badge('Outbound', 'primary', 'bi-send') : ''}${account.inboundEnabled ? badge('Inbound', 'info', 'bi-inbox') : ''}</div></div>`).join('')}</div>` : '<div class="tt-small text-body-secondary">No shared mail accounts yet. <a href="#/admin/mail">Add a mail account</a> first.</div>'}
           </div>
         </section>
         <section class="tt-card" data-sale-sail-mail-agents>
-          <div class="tt-card-head"><div>
-            <h2 class="tt-card-title"><i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Sale Sail mail agents (${escapeHtml(String(agents.length))})</h2>
-            <p class="tt-card-subtitle">Heartbeats from agents configured with <code>"mailProfile": "sale_sail"</code>.</p>
-          </div></div>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>Sale Sail mail agents (${escapeHtml(String(agents.length))})`, subtitleHtml: `Heartbeats from agents configured with <code>"mailProfile": "sale_sail"</code>.` })}
           <div class="tt-card-body">
             ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || 'agent')}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || 'No accounts reported')} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : '<div class="small text-body-secondary">No Sale Sail mail agent heartbeats yet. Configure <code>bin/mail-agent</code> with <code>"mailProfile": "sale_sail"</code> and a Sale Sail mail gateway token.</div>'}
           </div>
