@@ -6,6 +6,7 @@
  * changes affecting configuration items they own.
  */
 import { dataSource } from '../data/index.js';
+import { normalizePagedRows } from '../ui/data-shapes.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
@@ -21,17 +22,6 @@ const TAB_META = {
   upcoming: { label: 'Upcoming', icon: 'bi-calendar2-range' },
   past: { label: 'Past', icon: 'bi-clock-history' },
 };
-
-function normalizePage(data, bucket) {
-  const rows = Array.isArray(data?.rows)
-    ? data.rows
-    : Array.isArray(data?.items)
-      ? data.items
-      : Array.isArray(data?.[bucket])
-        ? data[bucket]
-        : [];
-  return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
-}
 
 function changeColumns(scope) {
   const full = scope === 'full';
@@ -201,7 +191,7 @@ export async function renderChangesPage(navCtx) {
     rowAttributes: (row) => ({ 'data-change-row': row.id }),
     rowHref: (row) => `#/changes/${encodeURIComponent(row.id)}`,
     queryParams: () => ({ ...openedFilter, bucket: activeTab }),
-    fetchPage: (params) => dataSource.listChanges({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePage(page, activeTab)),
+    fetchPage: (params) => dataSource.listChanges({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePagedRows(page, activeTab)),
     onError: (error) => {
       if (error && error.status !== 401) window.console.error('Unable to load changes', error);
     },

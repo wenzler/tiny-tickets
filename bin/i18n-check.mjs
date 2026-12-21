@@ -86,6 +86,34 @@ for (const locale of locales) {
   }
 }
 
+// Validate descriptor labelKey prefixes against configured metadata IDs.
+const metadataMappings = [
+  ['incidents.json', 'statuses', 'domain.incident.status'],
+  ['incidents.json', 'priorities', 'domain.incident.priority'],
+  ['changes.json', 'changeTypes', 'domain.change.type'],
+  ['changes.json', 'changeRisks', 'domain.change.risk'],
+  ['changes.json', 'changeStatuses', 'domain.change.status'],
+  ['changes.json', 'releaseStatuses', 'domain.release.status'],
+  ['assets.json', 'assetTypes', 'domain.asset.type'],
+  ['assets.json', 'assetLifecycleStatuses', 'domain.asset.lifecycle'],
+  ['assets.json', 'criticalities', 'domain.priority'],
+  ['projects.json', 'projectTypes', 'domain.project.type'],
+  ['projects.json', 'projectStatuses', 'domain.project.status'],
+  ['projects.json', 'workItemTypes', 'domain.workItem.type'],
+  ['projects.json', 'workItemStatuses', 'domain.workItem.status'],
+  ['projects.json', 'sprintStatuses', 'domain.sprint.status'],
+];
+for (const [file, listName, prefix] of metadataMappings) {
+  const config = JSON.parse(fs.readFileSync(path.join(root, 'config/itsm', file), 'utf8'));
+  for (const item of config[listName] || []) {
+    const key = `${prefix}.${item.id}`;
+    if (!(key in catalogs.en)) {
+      console.error(`Missing metadata descriptor key ${key} (${file}:${listName})`);
+      process.exitCode = 1;
+    }
+  }
+}
+
 if (!process.exitCode) {
-  console.log(`i18n-check: ${enKeys.size} keys in ${locales.join('/')}, ${referenced.size} referenced keys verified.`);
+  console.log(`i18n-check: ${enKeys.size} keys in ${locales.join('/')}, ${referenced.size} referenced keys and metadata descriptor keys verified.`);
 }

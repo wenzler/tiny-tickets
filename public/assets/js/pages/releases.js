@@ -4,6 +4,7 @@
  * go/no-go checks, deployment start, outcome/rollback and linked PIRs/actions.
  */
 import { dataSource } from '../data/index.js';
+import { normalizePagedRows } from '../ui/data-shapes.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
@@ -14,11 +15,6 @@ import { openReleaseEditor } from '../ui/release-editor.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { releaseStatusBadge } from '../ui/decorators/changes.js';
-
-function normalizePage(data) {
-  const rows = Array.isArray(data?.rows) ? data.rows : Array.isArray(data?.items) ? data.items : [];
-  return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
-}
 
 export async function renderReleasesPage(navCtx) {
   const canManage = store.can('app:tiny_tickets:changes.manage');
@@ -126,7 +122,7 @@ export async function renderReleasesPage(navCtx) {
     rowAttributes: (row) => ({ 'data-release-card': row.id }),
     rowHref: (row) => `#/releases/${encodeURIComponent(row.id)}`,
     queryParams: () => ({ tab: activeTab }),
-    fetchPage: (params) => dataSource.listReleases({ ...params, table: '1', tab: activeTab }).then(normalizePage),
+    fetchPage: (params) => dataSource.listReleases({ ...params, table: '1', tab: activeTab }).then(normalizePagedRows),
     onError: (error) => {
       if (error && error.status !== 401) window.console.error('Unable to load releases', error);
     },

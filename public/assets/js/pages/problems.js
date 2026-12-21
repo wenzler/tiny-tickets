@@ -1,4 +1,5 @@
 import { dataSource } from '../data/index.js';
+import { normalizePagedRows } from '../ui/data-shapes.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
@@ -17,17 +18,6 @@ const TABS = [
 function normalizeBucket(value) {
   if (value === 'known_errors' || value === 'knownErrors') return 'knownErrors';
   return TABS.some(([key]) => key === value) ? value : 'open';
-}
-
-function normalizePage(data, bucket) {
-  const rows = Array.isArray(data?.rows)
-    ? data.rows
-    : Array.isArray(data?.items)
-      ? data.items
-      : Array.isArray(data?.[bucket])
-        ? data[bucket]
-        : [];
-  return { total: typeof data?.total === 'number' ? data.total : rows.length, rows };
 }
 
 export async function renderProblemsPage(navCtx) {
@@ -115,7 +105,7 @@ export async function renderProblemsPage(navCtx) {
     queryParams: () => ({ ...openedFilter, bucket: activeTab }),
     rowAttributes: (row) => ({ 'data-problem-row': row.id }),
     rowHref: (row) => `#/problems/${encodeURIComponent(row.id)}`,
-    fetchPage: (params) => dataSource.listProblems({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePage(page, activeTab)),
+    fetchPage: (params) => dataSource.listProblems({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePagedRows(page, activeTab)),
     onError: (error) => {
       if (error && error.status !== 401) window.console.error('Unable to load problems', error);
     },

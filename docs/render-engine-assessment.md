@@ -8,32 +8,34 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 - Shared layout templates used by authenticated and public shells, plus component templates for badges, chips, alerts, empty states, info rows, stat cards, table cards and row-action wrappers.
 - Semantic design tokens and component/plugin CSS split (`tokens.css`, `app.css`, `components.css`, `plugins.css`).
 - Decoration descriptors and metadata-first domain decorators; all page-local `*Badge` helpers and `*_TONE(S)` maps gone from `pages/*.js`.
-- Raw API value cleanup: KPI `metricFormats`/raw numbers/CSV units from metadata, raw change-template schedule fields, raw follow-up dates, raw PRINCE2 tolerance values/units without prose `message`, raw project-insight projection/target/cost values without server `message`/`note`/`fallbackNote`.
-- Key-based browser i18n runtime/catalogs/selector/checker for shared shell/navigation/static domain labels.
-- Standard list-screen helper + static descriptors; notifications/email log migrated as first descriptor-driven screen.
-- Unified `Intl` number/money/unit/short-date/hours formatters; project widgets and Sale Sail delegate to them.
-- `npm run test:all`: 156 PHP tests, 161 DOM tests, `bin/i18n-check.mjs` (108 keys × en/de/ru).
+- Raw API value cleanup: KPI `metricFormats`/raw numbers/CSV units from metadata, raw change-template schedule fields, raw follow-up dates, raw PRINCE2 tolerance values/units without prose `message`, raw project-insight projection/target/cost values without server `message`/`note`/`fallbackNote`; email outbox raw status/kind codes without display labels/colors.
+- Key-based browser i18n runtime/catalogs/selector/checker (194 keys × en/de/ru), plural helper, FormRenderer message-key support and metadata descriptor-key validation for mapped core ITSM lists.
+- Standard list-screen helper + static descriptors; notifications/email log and Support queues migrated (server-side and client-side table modes).
+- Unified `Intl` number/money/unit/short-date/hours/clock/SLA-target/humanize helpers and shared `normalizePagedRows`; project widgets and Sale Sail delegate to them; duplicated table loading skeletons use `renderTableSkeleton`.
+- Shared SLA state decorator; superseded legacy `.tt-badge-neutral/muted` and unused `.tt-page*`/`.tt-plugin-page` CSS removed.
+- `docs/api-contract.md` records raw-value rules and deprecated compatibility label fields.
+- `npm run test:all`: 156 PHP tests, 162 DOM tests, `bin/i18n-check.mjs` (194 keys × en/de/ru, 52 referenced keys + metadata descriptor keys).
 
 ## A. Leftover legacy code and structures
 
 ### Page rendering
-- 63 page modules / ~22.4k lines still assemble page-specific HTML in JS template literals. Only notifications uses the descriptor-driven list controller; there are no detail/form/metadata page controllers yet.
-- 169 `formatter:` callbacks remain across 22 pages. Most are composite row cards/stacked cells/action buttons, but some are plain dates, links, booleans or badges that should be `cell` descriptors or named cell components.
+- 61 of 63 page modules still assemble page-specific HTML in JS template literals (notifications and support queues use descriptors). There are no detail/form/metadata page controllers yet; client-list mode is implemented in `list-screen`.
+- ~169 `formatter:` callbacks remain across 22 pages. Most are composite row cards/stacked cells/action buttons, but some are plain dates, links, booleans or badges that should be `cell` descriptors or named cell components.
 - No page-type templates for custom dashboard/board/editor/portal pages beyond the shared page layout; page-level repeated structures are still inline:
   - filter bars: 14 pages / 14 occurrences
   - raw `tt-empty` blocks: 16 pages / 50 occurrences
-  - raw `tt-skeleton` loading blocks: 11 pages / 46 occurrences
+  - raw `tt-skeleton` loading blocks: ~9 pages (table-host copies migrated to `renderTableSkeleton`)
   - raw `tt-chip` spans: 43 pages / 175 occurrences
-  - Bootstrap alerts: 43 pages / 155 occurrences
+  - Bootstrap alerts: ~40+ pages
   - raw `tt-card-head`/`tt-card-title` pairs: 41/43 pages
-  - inline `style="..."` attributes: 92 occurrences (mostly custom colour variables/widths)
+  - inline `style="..."` attributes: ~90 occurrences (mostly custom colour variables/widths)
 - Shell chrome/sidebar/topbar remain JS template literals; only the page header/body and public layout shells use templates. Plugin sidebars are still string builders.
 - Very large pages remain (`sale-sail.js`, `ticket-detail.js`, `work-plaza.js`, `platform.js`, `drawer-common.js`), mixing loading, state, markup and event wiring.
 
 ### i18n
-- Only 108 keys cover shell chrome/navigation/theme/locale labels and a subset of static decorator labels. Page prose, form metadata (1,024 label/help/placeholder/validation strings in `config/forms/*.json`), base ITSM metadata labels from `config/itsm/*.json`/API transformers, validation/error messages and timeline/email prose are still English.
-- `FormRenderer` does not yet resolve message keys; the locale selector reloads the page rather than reactively re-rendering; message runtime has no plural helper yet.
-- `bin/i18n-check.mjs` validates static references and catalog parity; it does not yet catch dynamic key construction or form descriptor keys.
+- 194 keys cover shell chrome/navigation/theme/locale labels, static decorator labels and mapped core ITSM metadata descriptors. Page prose, form metadata (1,024 label/help/placeholder/validation strings in `config/forms/*.json`), remaining metadata lists (roles, categories, channels, impacts, urgencies, asset environment/license/compliance, Sale Sail/Work Plaza/Doc Drawer lists), validation/error messages and timeline/email prose are still English.
+- `FormRenderer` supports message keys but existing config/forms are not migrated yet; the locale selector reloads the page rather than reactively re-rendering.
+- `bin/i18n-check.mjs` validates static references, catalog/placeholder parity and mapped metadata descriptor keys; it does not yet scan form descriptors or dynamic key construction.
 
 ### API contract
 - Transformers still return resolved display labels/tones/icons (`statusLabel`, `priorityLabel`, `categoryLabel`, `*Color`, `*Icon`, etc.) alongside stable IDs. Decorators prefer metadata/IDs, but these fields remain compatibility fallbacks and duplicate presentation truth. `ViewService`, `OutboxTransformer` and `AssetTransformer::toOption()` still build display labels/colours server-side.

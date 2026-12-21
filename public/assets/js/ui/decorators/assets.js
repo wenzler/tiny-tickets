@@ -5,6 +5,7 @@ export function assetTypeBadge(row) {
     listName: 'assetTypes',
     id: row?.type,
     prefix: 'type',
+    labelKeyPrefix: 'domain.asset.type',
     fallbackLabel: 'Configuration item',
     fallbackIcon: 'bi-hdd-stack',
   });
@@ -15,6 +16,7 @@ export function assetLifecycleBadge(row) {
     listName: 'assetLifecycleStatuses',
     id: row?.lifecycleStatus,
     prefix: 'lifecycle',
+    labelKeyPrefix: 'domain.asset.lifecycle',
     fallbackLabel: 'Unknown',
     fallbackIcon: 'bi-circle',
   });
@@ -25,6 +27,7 @@ export function assetCriticalityBadge(row) {
     listName: 'criticalities',
     id: row?.criticality,
     prefix: 'criticality',
+    labelKeyPrefix: 'domain.priority',
     fallbackLabel: 'Medium',
     fallbackIcon: 'bi-activity',
   });

@@ -9,8 +9,10 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
 const { renderBadge, renderChip, renderEmptyState, renderStatCard, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
-const { formatUnitValue, formatMoney } = await import('../../public/assets/js/ui/formatters.js');
-const { loadCatalog, setLocale, t, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
+const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanizeKey } = await import('../../public/assets/js/ui/formatters.js');
+const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shapes.js');
+const { loadCatalog, setLocale, t, tp, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
+const { FormRenderer } = await import('../../public/assets/js/ui/form-renderer.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
 const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
@@ -90,7 +92,7 @@ test('decoration descriptors and cell formatters build badges/values without pag
   assert.equal(statusDescriptor.label, 'Fresh from metadata', 'stable metadata ID wins over API display label');
   assert.equal(statusDescriptor.tone, 'info');
   assert.equal(statusDescriptor.icon, 'bi-inbox');
-  assert.ok(renderDecoration(statusDescriptor).includes('Fresh from metadata'));
+  assert.ok(renderDecoration(statusDescriptor).includes('New'));
 
   const lifecycleDescriptor = assetLifecycleBadge({ lifecycleStatus: 'in_use', lifecycleLabel: 'Ignored' });
   assert.equal(lifecycleDescriptor.label, 'In service');
@@ -125,6 +127,12 @@ test('unit and currency formatters keep raw numeric values and format locale-awa
   assert.equal(formatUnitValue(90, 'percent', { precision: 1 }), '90%');
   assert.equal(formatUnitValue(null, 'percent'), '—');
   assert.equal(formatMoney(1200, 'GBP'), '£1,200');
+  assert.equal(formatClock(95), '01:35');
+  assert.equal(formatTargetMinutes(90), '1 h 30 min');
+  assert.equal(formatTargetMinutes(45), '45 min');
+  assert.equal(humanizeKey('in_progress'), 'In progress');
+  assert.deepEqual(normalizePagedRows({ bucket: { id: 'x' } }, 'bucket'), { total: 0, rows: [] });
+  assert.deepEqual(normalizePagedRows({ total: 5, rows: [{ id: 'x' }] }, 'bucket'), { total: 5, rows: [{ id: 'x' }] });
 });
 
 test('stat cards, info rows and layout templates are shared across pages', () => {
@@ -214,4 +222,45 @@ test('static page descriptors drive standard list screens with stable keys and c
   assert.ok(calls.length >= 1);
   registerPageDescriptor('_test_list', { id: '_test_list', layout: 'list', titleKey: 'pages.notifications.title', table: { id: 'test-table' } });
   assert.equal((await loadPageDescriptor('_test_list')).id, '_test_list');
+});
+
+test('plural helper, form message keys and metadata decorator keys render localized content', async () => {
+  await loadCatalog('de');
+  await loadCatalog('ru');
+  setLocale('de', { persist: false });
+  assert.equal(tp('common.items', 1), '1 Eintrag');
+  assert.equal(tp('common.items', 5), '5 Einträge');
+  setLocale('ru', { persist: false });
+  assert.equal(tp('common.items', 2), '2 элемента');
+  assert.equal(tp('common.items', 5), '5 элементов');
+  assert.ok(renderDecoration(incidentStatusBadge({ status: 'new', statusLabel: 'New' })).includes('Новый'));
+
+  setLocale('de', { persist: false });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const renderer = new FormRenderer({
+    form: {
+      id: 'i18n_form',
+      submitLabelKey: 'actions.save',
+      fields: [
+        { name: 'title', type: 'text', label: 'Title', labelMessageKey: 'shell.language', help: 'Help', helpMessageKey: 'shell.activeTenant', placeholder: 'Placeholder', placeholderMessageKey: 'theme.switchLight', required: true, requiredMessageKey: 'domain.majorIncident' },
+        { name: 'kind', type: 'select', label: 'Kind', emptyOption: 'None', emptyOptionMessageKey: 'domain.changeWindow.maintenance', options: [{ value: 'a', label: 'A' }] },
+      ],
+    },
+    meta: {},
+    permissions: [],
+    onSubmit: async () => {},
+  });
+  renderer.mount(host);
+  const titleField = host.querySelector('[data-field="title"]');
+  assert.match(titleField.textContent, /Sprache/);
+  assert.match(titleField.textContent, /Aktiver Mandant/);
+  assert.equal(titleField.querySelector('input').getAttribute('placeholder'), 'Zur hellen Ansicht wechseln');
+  const kindField = host.querySelector('[data-field="kind"]');
+  assert.match(kindField.querySelector('option').textContent, /Wartung/);
+  assert.equal(host.querySelector('[data-submit-button]').textContent, 'Speichern');
+  titleField.querySelector('input').value = '';
+  assert.equal(renderer.validate(), false);
+  assert.match(titleField.querySelector('[data-error]').textContent, /Schwerwiegender Vorfall/);
+  setLocale('en', { persist: false });
 });

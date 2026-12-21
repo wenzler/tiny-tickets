@@ -1,24 +1,22 @@
 /** Tiny Tickets support queue settings: routing strategy + mail account/inbound binding. */
 import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
-import { initDataTable } from '../ui/table.js';
 import { openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderListScreen } from '../ui/list-screen.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderSupportQueuesPage(navCtx) {
-  const shell = renderShell({
-    path: '/data/support-queues',
-    title: 'Support queues',
-    subtitle: 'Tiny Tickets app settings layered over shared teams: routing strategy and mail account/inbound bindings.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/data/groups"><i class="bi bi-people me-1" aria-hidden="true"></i>Teams &amp; groups</a>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading support queues…</div></div>',
-  });
   let data;
   try {
     data = await dataSource.listSupportQueues();
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load support queues');
+    if (navCtx.isCurrent()) {
+      const shell = renderShell({ path: '/data/support-queues', title: t('pages.supportQueues.title'), subtitle: t('pages.supportQueues.subtitle'), contentHtml: '' });
+      shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load support queues');
+    }
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -31,36 +29,22 @@ export async function renderSupportQueuesPage(navCtx) {
     return hit?.label || fallback || id;
   };
 
-  function renderTable() {
-    shell.contentEl.innerHTML = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-inbox mt-1" aria-hidden="true"></i>
-        <div><strong>Support queues</strong> are Tiny Tickets workflow queues backed by shared Teams &amp; groups. They route/own incidents and can optionally reference a central <button type="button" class="btn btn-link btn-sm p-0 align-baseline" data-action="open-mail">mail account</button> from Setup for outbound notifications or inbound eligibility. Inbound-capable mail delivery still uses the gateway agent; the built-in inbound agent only handles existing-incident replies.</div>
-      </div>
-      <section class="tt-card tt-table-card" aria-labelledby="support-queues-title">
-        <div class="tt-card-head"><div><h2 class="tt-card-title" id="support-queues-title"><i class="bi bi-inboxes-fill" aria-hidden="true"></i>Support queues in ${escapeHtml(storeTenantName())}</h2>
-        <p class="tt-card-subtitle">Assignment strategy applies when routing rules use <span class="tt-mono">group_default</span>. Edit team identity/membership in Teams &amp; groups.</p></div></div>
-        <div class="tt-card-body tt-card-body-flush"><table id="support-queues-table" aria-label="Support queues"></table></div>
-      </section>`;
-    initDataTable('#support-queues-table', {
-      entityLabel: 'support queues',
-      data: rows,
-      pageSize: 10,
-      searchPlaceholder: 'Search support queues…',
-      columns: [
-        { field: 'name', title: 'Queue', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)} <span class="tt-code-pill ms-1">${escapeHtml(r.code || '')}</span></span><span class="tt-cell-sub">${escapeHtml(r.description || 'No description')}</span>` },
-        { field: 'memberCount', title: 'Members', sortable: true, width: 100 },
-        { field: 'routingStrategyLabel', title: 'Default strategy', sortable: true, formatter: (v, r) => `<span class="tt-chip"><i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(strategyLabel(r.routingStrategy, v))}</span>` },
-        { field: 'mailAccountLabel', title: 'Linked mail account', sortable: false, formatter: (v) => v ? `<span>${escapeHtml(v)}</span>` : '<span class="text-body-secondary">Uses app default</span>' },
-        { field: 'inboundEnabled', title: 'Inbound', sortable: false, width: 110, formatter: (v) => v ? badge('Enabled', 'info', 'bi-inbox') : '<span class="text-body-secondary">Off</span>' },
-        { field: 'active', title: 'Status', sortable: true, width: 110, formatter: (v) => v ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle') },
-        { field: 'id', title: '', align: 'right', sortable: false, width: 72, formatter: (v, r) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Configure support queue" aria-label="Configure ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` },
-      ],
-    });
-  }
-  function storeTenantName() {
-    return document.querySelector('.tt-brand-tenant')?.textContent || 'this workspace';
-  }
-  renderTable();
+  const introHtml = `${escapeHtml(t('pages.supportQueues.intro'))} <a class="fw-semibold" href="#/admin/mail">${escapeHtml(t('shell.mailAccounts'))}</a>`;
+  const columns = [
+    { field: 'name', title: 'Queue', sortable: true, formatter: (v, r) => `<span class="tt-cell-main">${escapeHtml(v)} <span class="tt-code-pill ms-1">${escapeHtml(r.code || '')}</span></span><span class="tt-cell-sub">${escapeHtml(r.description || 'No description')}</span>` },
+    { field: 'memberCount', title: 'Members', sortable: true, width: 100 },
+    { field: 'routingStrategyLabel', title: 'Default strategy', sortable: true, formatter: (v, r) => `<span class="tt-chip"><i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(strategyLabel(r.routingStrategy, v))}</span>` },
+    { field: 'mailAccountLabel', title: 'Linked mail account', sortable: false, formatter: (v) => v ? `<span>${escapeHtml(v)}</span>` : '<span class="text-body-secondary">Uses app default</span>' },
+    { field: 'inboundEnabled', title: 'Inbound', sortable: false, width: 110, formatter: (v) => v ? badge('Enabled', 'info', 'bi-inbox') : '<span class="text-body-secondary">Off</span>' },
+    { field: 'active', title: 'Status', sortable: true, width: 110, formatter: (v) => v ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle') },
+    { field: 'id', title: '', align: 'right', sortable: false, width: 72, formatter: (v, r) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-queue" data-queue-id="${escapeHtml(r.id)}" title="Configure support queue" aria-label="Configure ${escapeHtml(r.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` },
+  ];
+  const { shell, setRows } = await renderListScreen('support-queues', navCtx, {
+    params: { tenant: store.state.tenant.name },
+    data: rows,
+    columns,
+    introHtml,
+  });
 
   function accountOptionsHtml(selected = '') {
     const usable = accounts.filter((a) => a.enabled);
@@ -108,7 +92,7 @@ export async function renderSupportQueuesPage(navCtx) {
         toast('Support queue updated.', { type: 'success' });
         data = await dataSource.listSupportQueues();
         rows = data.queues || [];
-        renderTable();
+        setRows(rows);
       } catch (error) {
         const fields = error?.fields || {};
         errorEl.textContent = Object.values(fields)[0] || error?.message || 'Unable to save support queue.';
@@ -119,10 +103,6 @@ export async function renderSupportQueuesPage(navCtx) {
   }
 
   shell.app.addEventListener('click', (event) => {
-    if (event.target.closest('[data-action="open-mail"]')) {
-      window.location.hash = '#/admin/mail';
-      return;
-    }
     const btn = event.target.closest('[data-action="edit-queue"]');
     if (!btn) return;
     const queue = rows.find((q) => q.id === btn.dataset.queueId);

@@ -4,6 +4,7 @@
  * approval inbox, feedback links and published help articles.
  */
 import { dataSource } from '../data/index.js';
+import { humanizeKey } from '../ui/formatters.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
@@ -18,10 +19,6 @@ import { workflowStatusBadge } from '../ui/decorators/operations.js';
 
 const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
-
-function humanizeKey(key) {
-  return String(key || '').replace(/_/g, ' ').replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
-}
 
 function formatValue(value) {
   if (value === null || value === undefined) return '-';

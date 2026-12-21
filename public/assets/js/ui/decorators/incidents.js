@@ -5,6 +5,7 @@ export function incidentStatusBadge(row) {
     listName: 'statuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.incident.status',
     fallbackLabel: 'Unknown',
     fallbackIcon: 'bi-circle',
   });
@@ -15,6 +16,7 @@ export function incidentPriorityBadge(row) {
     listName: 'priorities',
     id: row?.priority,
     prefix: 'priority',
+    labelKeyPrefix: 'domain.incident.priority',
     fallbackLabel: 'Medium',
     fallbackIcon: 'bi-flag',
   });

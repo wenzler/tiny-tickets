@@ -61,6 +61,23 @@ export function t(key, params = {}) {
 }
 
 /** Translate only when the key exists in the active or English catalog. */
+/** Translate a plural message using `<key>.one|few|many|other` catalog entries. */
+export function tp(key, count, params = {}) {
+  const number = Number(count) || 0;
+  let category = 'other';
+  try {
+    category = new Intl.PluralRules(currentLocale).select(number);
+  } catch (error) {
+    category = number === 1 ? 'one' : 'other';
+  }
+  const candidates = [`${key}.${category}`, `${key}.other`, key];
+  for (const candidate of candidates) {
+    const value = tOptional(candidate, { ...params, count });
+    if (value !== null) return value;
+  }
+  return String(key);
+}
+
 export function tOptional(key, params = {}) {
   const messageKey = String(key ?? '');
   if (!messageKey) return null;

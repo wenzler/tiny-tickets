@@ -1,5 +1,6 @@
 /** Manager KPI report: bounded reporting read model with date/filter controls and CSV export. */
 import { dataSource } from '../data/index.js';
+import { humanizeKey } from '../ui/formatters.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge } from '../core/dom.js';
@@ -34,15 +35,6 @@ function formatMetricValue(metricKey, value, formats = {}) {
     return formatUnitValue(value, unit, { precision });
   }
   return displayScalar(value);
-}
-
-function humanizeKey(key) {
-  return String(key)
-    .replace(/_/g, ' ')
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .replace(/^./, (c) => c.toUpperCase());
 }
 
 const KPI_METRIC_LABELS = {

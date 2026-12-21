@@ -240,18 +240,6 @@ a:hover {
   letter-spacing: 0.01em;
 }
 
-.tt-badge-neutral {
-  background: color-mix(in srgb, var(--tt-muted) 20%, transparent);
-  color: var(--tt-text);
-  border: 1px solid var(--tt-border);
-}
-
-.tt-badge-muted {
-  background: color-mix(in srgb, var(--tt-muted) 12%, transparent);
-  color: var(--tt-muted);
-  border: 1px solid var(--tt-border);
-}
-
 .badge {
   font-weight: 600;
   letter-spacing: 0.01em;

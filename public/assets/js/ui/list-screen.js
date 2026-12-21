@@ -9,7 +9,7 @@
 import { t } from '../i18n/messages.js';
 import { escapeHtml } from '../core/dom.js';
 import { renderShell } from './shell.js';
-import { initServerTable } from './table.js';
+import { initDataTable, initServerTable } from './table.js';
 import { renderAlert, renderTableCard } from './components.js';
 import { loadPageDescriptor, registerPageDescriptor } from './page-descriptors.js';
 
@@ -26,10 +26,12 @@ function actionHtml(action, params) {
 export async function renderListScreen(name, navCtx, {
   params = {},
   columns = [],
-  fetchPage,
+  fetchPage = null,
+  data = null,
   tableOptions = {},
   onError = null,
   shellOptions = {},
+  introHtml = null,
 } = {}) {
   const descriptor = await loadPageDescriptor(name);
   const table = descriptor.table || {};
@@ -40,13 +42,19 @@ export async function renderListScreen(name, navCtx, {
   const shell = renderShell({ path, title, subtitle, actionsHtml, contentHtml: '', ...shellOptions });
   const tableId = table.id || `${descriptor.id}-table`;
   const headingId = `${tableId}-title`;
-  const introHtml = descriptor.introKey
+  const resolvedIntroHtml = introHtml !== null
     ? renderAlert({
       tone: descriptor.introTone || 'info',
       icon: descriptor.introIcon || 'bi-info-circle',
-      contentHtml: escapeHtml(t(descriptor.introKey, params)),
+      contentHtml: introHtml,
     })
-    : '';
+    : descriptor.introKey
+      ? renderAlert({
+        tone: descriptor.introTone || 'info',
+        icon: descriptor.introIcon || 'bi-info-circle',
+        contentHtml: escapeHtml(t(descriptor.introKey, params)),
+      })
+      : '';
   const tableHtml = renderTableCard({
     id: table.sectionId || '',
     headingId,
@@ -55,18 +63,33 @@ export async function renderListScreen(name, navCtx, {
     icon: table.icon || null,
     contentHtml: `<table id="${escapeHtml(tableId)}" aria-label="${escapeHtml(table.ariaLabelKey ? t(table.ariaLabelKey, params) : (table.ariaLabel || title))}"></table>`,
   });
-  shell.contentEl.innerHTML = `${introHtml}${tableHtml}`;
+  shell.contentEl.innerHTML = `${resolvedIntroHtml}${tableHtml}`;
   const entityLabel = table.entityLabelKey ? t(table.entityLabelKey, params) : (table.entityLabel || 'records');
-  initServerTable(`#${tableId}`, {
+  const common = {
     entityLabel,
     tableClass: table.tableClass || '',
     columns,
-    fetchPage,
     sortName: table.sortName || 'updatedAt',
     sortOrder: table.sortOrder || 'desc',
     pageSize: table.pageSize || 10,
     searchPlaceholder: table.searchPlaceholderKey ? t(table.searchPlaceholderKey, params) : (table.searchPlaceholder || 'Search…'),
     ...tableOptions,
+  };
+  if (table.mode === 'client' || Array.isArray(data)) {
+    const setRows = (nextData = []) => {
+      initDataTable(`#${tableId}`, {
+        ...common,
+        data: Array.isArray(nextData) ? nextData : [],
+        sortName: table.sortName || null,
+        sortOrder: table.sortOrder || 'asc',
+      });
+    };
+    setRows(data || []);
+    return { shell, descriptor, tableId, setRows };
+  }
+  initServerTable(`#${tableId}`, {
+    ...common,
+    fetchPage,
     onError: (error) => {
       if (typeof onError === 'function') onError(error);
     },

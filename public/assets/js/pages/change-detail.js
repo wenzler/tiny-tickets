@@ -21,6 +21,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { infoRow } from '../ui/components.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 import { assetLifecycleBadge } from '../ui/decorators/assets.js';
+import { slaStateBadge } from '../ui/decorators/sla.js';
 
 
 function assetCardsHtml(vm, linkable) {
@@ -84,8 +85,6 @@ function planCard(title, iconName, text) {
 function changeSlaHtml(sla) {
   if (!sla) return '';
   const sourceLabels = { change_policy: 'Change policy', contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA' };
-  const stateLabel = (v) => v === 'pending' ? 'Running' : v === 'met' ? 'Met' : v === 'breached' ? 'Breached' : v === 'cancelled' ? 'Cancelled' : String(v || '—');
-  const tone = (v) => v === 'breached' ? 'danger' : v === 'met' ? 'success' : v === 'cancelled' ? 'secondary' : 'info';
   return `
     <section class="tt-card mb-4" aria-labelledby="change-sla-title" data-change-sla>
       <div class="tt-card-head">
@@ -93,7 +92,7 @@ function changeSlaHtml(sla) {
           <h2 class="tt-card-title" id="change-sla-title"><i class="bi bi-hourglass-split" aria-hidden="true"></i>Implementation SLA clock</h2>
           <p class="tt-card-subtitle">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Change policy')} · Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</p>
         </div>
-        ${badge(stateLabel(sla.resolutionState), tone(sla.resolutionState), 'bi-stopwatch')}
+        ${renderDecoration(slaStateBadge(sla.resolutionState, { icon: 'bi-stopwatch' }))}
       </div>
       <div class="tt-card-body pt-1">
         <div class="d-flex flex-wrap gap-2 mb-2">

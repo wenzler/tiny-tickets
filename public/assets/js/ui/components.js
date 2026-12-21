@@ -104,6 +104,10 @@ export function renderInfoRow({ label = '', labelKey = null, valueHtml = '', mut
   return `<div class="tt-info-row"><dt>${escape(label)}</dt><dd${valueClass ? ` class="${valueClass}"` : ''}>${valueHtml ?? ''}</dd></div>`;
 }
 
+export function renderTableSkeleton() {
+  return renderTemplateHtml('tt-table-skeleton', {}) ?? '<div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton mb-2" style="width:88%"></div><div class="tt-skeleton" style="width:72%"></div></div>';
+}
+
 export function renderTableCard({ id = '', headingId = '', title = '', subtitle = '', icon = null, contentHtml = '' } = {}) {
   const safeIcon = normalizeIcon(icon);
   const iconClass = safeIcon || '';

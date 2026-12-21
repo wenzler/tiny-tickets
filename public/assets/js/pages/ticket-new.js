@@ -4,22 +4,13 @@
  * the priority matrix, SLA targets and email privacy behaviour.
  */
 import { dataSource } from '../data/index.js';
+import { formatTargetMinutes as formatTarget } from '../ui/formatters.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-
-function formatTarget(minutes) {
-  const m = Number(minutes) || 0;
-  if (m >= 60) {
-    const hours = Math.floor(m / 60);
-    const mins = m % 60;
-    return mins ? `${hours} h ${mins} min` : `${hours} h`;
-  }
-  return `${m} min`;
-}
 
 export async function renderTicketNewPage(navCtx) {
   const shell = renderShell({

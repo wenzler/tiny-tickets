@@ -13,12 +13,11 @@ import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
 import { incidentPriorityBadge } from '../ui/decorators/incidents.js';
+import { slaStateBadge } from '../ui/decorators/sla.js';
 
 function serviceRequestSlaHtml(sla) {
   if (!sla) return '';
   const sourceLabels = { service_request_policy: 'Service request policy', contract: 'Contract entitlement', priority_sla: 'Priority SLA' };
-  const stateLabel = (v) => v === 'pending' ? 'Running' : v === 'met' ? 'Met' : v === 'breached' ? 'Breached' : v === 'cancelled' ? 'Cancelled' : v === 'not_applicable' ? 'Not applicable' : String(v || '-');
-  const tone = (v) => v === 'breached' ? 'danger' : v === 'met' ? 'success' : v === 'cancelled' ? 'secondary' : 'info';
   const tz = store.timezone();
   return `<div class="tt-rule-test-result mt-3" data-service-request-sla>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
@@ -26,8 +25,8 @@ function serviceRequestSlaHtml(sla) {
       <span class="small text-body-secondary">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || 'Service request policy')} &middot; Calendar: ${escapeHtml(sla.calendarName || '24/7 fallback')} (${escapeHtml(sla.calendarTimezone || 'UTC')})</span>
     </div>
     <div class="d-flex flex-wrap gap-2 mb-2">
-      ${badge(`Response ${sla.responseTargetMinutes} min - ${stateLabel(sla.responseState)}`, tone(sla.responseState), 'bi-reply')}
-      ${badge(`Fulfilment ${sla.resolutionTargetMinutes} min - ${stateLabel(sla.resolutionState)}`, tone(sla.resolutionState), 'bi-check2-circle')}
+      ${(() => { const b = slaStateBadge(sla.responseState, { icon: 'bi-reply' }); return renderDecoration({ ...b, label: `Response ${sla.responseTargetMinutes} min - ${b.label}` }); })()}
+      ${(() => { const b = slaStateBadge(sla.resolutionState, { icon: 'bi-check2-circle' }); return renderDecoration({ ...b, label: `Fulfilment ${sla.resolutionTargetMinutes} min - ${b.label}` }); })()}
       ${sla.paused ? badge(`Paused ${formatDuration(sla.pausedMs || 0)}`, 'warning', 'bi-pause-circle') : ''}
       ${sla.nearBreach ? badge('Near breach', 'warning', 'bi-hourglass-split') : ''}
     </div>

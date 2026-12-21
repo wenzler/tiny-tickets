@@ -6,6 +6,7 @@
  * sessions become immutable ceremony records shown read-only on the records page.
  */
 import { dataSource } from '../data/index.js';
+import { formatClock } from '../ui/formatters.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -15,11 +16,6 @@ import {
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
-
-function formatClock(seconds) {
-  const s = Math.max(0, Math.round(Number(seconds) || 0));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;

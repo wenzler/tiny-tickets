@@ -5,6 +5,7 @@
  * notes are never rendered until that speaker's turn begins.
  */
 import { dataSource } from '../data/index.js';
+import { formatClock } from '../ui/formatters.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
@@ -14,11 +15,6 @@ import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { standupStatusBadge } from '../ui/decorators/projects.js';
-
-function formatClock(seconds) {
-  const s = Math.max(0, Math.round(Number(seconds) || 0));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';

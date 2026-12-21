@@ -9,9 +9,28 @@
 import { ApiError } from '../core/http.js';
 import { store } from '../core/store.js';
 import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function fieldLabel(field) {
+  return field.labelMessageKey ? t(field.labelMessageKey) : (field.label || field.name || '');
+}
+function fieldHelp(field) {
+  return field.helpMessageKey ? t(field.helpMessageKey) : (field.help || '');
+}
+function fieldPlaceholder(field) {
+  if (field.placeholderMessageKey) return t(field.placeholderMessageKey);
+  return field.placeholder;
+}
+function fieldEmptyOption(field) {
+  if (field.emptyOptionMessageKey) return t(field.emptyOptionMessageKey);
+  return field.emptyOption;
+}
+function hasEmptyOption(field) {
+  return field.emptyOption !== undefined || Boolean(field.emptyOptionMessageKey);
+}
 
 export class FormRenderer {
   /**
@@ -36,7 +55,7 @@ export class FormRenderer {
     this.localDateTime = Boolean(options.localDateTime);
     this.onSubmit = options.onSubmit || (async () => {});
     this.formId = options.formId || `tt-form-${this.uid}`;
-    this.submitLabel = options.submitLabel || this.form.submitLabel || 'Save';
+    this.submitLabel = options.submitLabel || (this.form.submitLabelKey ? t(this.form.submitLabelKey) : this.form.submitLabel) || t('actions.save');
     this.fields = this.selectFields();
     this.wrappers = {};
     this.values = {};
@@ -122,7 +141,7 @@ export class FormRenderer {
         return current;
       }
       if (!exists) {
-        current = field.emptyOption !== undefined ? '' : (options.length ? String(options[0].value) : '');
+        current = hasEmptyOption(field) ? '' : (options.length ? String(options[0].value) : '');
       }
       return current;
     }
@@ -226,10 +245,10 @@ export class FormRenderer {
 
   selectOptionsHtml(field, options, selectedValue) {
     const parts = [];
-    if (field.emptyOption !== undefined) {
-      parts.push(`<option value="">${escapeHtml(field.emptyOption)}</option>`);
+    if (hasEmptyOption(field)) {
+      parts.push(`<option value="">${escapeHtml(fieldEmptyOption(field))}</option>`);
     }
-    if (!options.length && field.emptyOption === undefined) {
+    if (!options.length && !hasEmptyOption(field)) {
       parts.push('<option value="">No options available</option>');
     }
     options.forEach((option) => {
@@ -258,13 +277,13 @@ export class FormRenderer {
     wrapper.dataset.field = field.name;
 
     if (field.type === 'computed') {
-      wrapper.innerHTML = `<span class="form-label tt-label d-block">${escapeHtml(field.label || '')}</span><div class="tt-computed" data-computed></div>`;
+      wrapper.innerHTML = `<span class="form-label tt-label d-block">${escapeHtml(fieldLabel(field))}</span><div class="tt-computed" data-computed></div>`;
       return wrapper;
     }
 
     if (field.type === 'role-assignments') {
-      const label = escapeHtml(field.label || field.name);
-      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      const label = escapeHtml(fieldLabel(field));
+      const help = fieldHelp(field) ? `<div class="form-text">${escapeHtml(fieldHelp(field))}</div>` : '';
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-assignment-rows" data-role-assignments></div>
@@ -276,8 +295,8 @@ export class FormRenderer {
     }
 
     if (field.type === 'key-value') {
-      const label = escapeHtml(field.label || field.name);
-      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      const label = escapeHtml(fieldLabel(field));
+      const help = fieldHelp(field) ? `<div class="form-text">${escapeHtml(fieldHelp(field))}</div>` : '';
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-kv-rows" data-kv-rows></div>
@@ -289,8 +308,8 @@ export class FormRenderer {
     }
 
     if (field.type === 'list') {
-      const label = escapeHtml(field.label || field.name);
-      const help = field.help ? `<div class="form-text">${escapeHtml(field.help)}</div>` : '';
+      const label = escapeHtml(fieldLabel(field));
+      const help = fieldHelp(field) ? `<div class="form-text">${escapeHtml(fieldHelp(field))}</div>` : '';
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-list-rows" data-list-rows></div>
@@ -304,14 +323,15 @@ export class FormRenderer {
     const controlId = this.controlId(field);
     const helpId = `${controlId}_help`;
     const errorId = `${controlId}_error`;
-    const describedBy = field.help ? `${helpId} ${errorId}` : errorId;
-    const helpHtml = field.help ? `<div class="form-text" id="${helpId}">${escapeHtml(field.help)}</div>` : '';
+    const helpText = fieldHelp(field);
+    const describedBy = helpText ? `${helpId} ${errorId}` : errorId;
+    const helpHtml = helpText ? `<div class="form-text" id="${helpId}">${escapeHtml(helpText)}</div>` : '';
 
     if (field.type === 'checkbox') {
       wrapper.innerHTML = `
         <div class="form-check ${field.switch ? 'form-switch' : ''} tt-check-single">
           <input class="form-check-input" type="checkbox" role="${field.switch ? 'switch' : 'checkbox'}" id="${controlId}" name="${escapeHtml(field.name)}" ${this.values[field.name] ? 'checked' : ''} aria-describedby="${describedBy}">
-          <label class="form-check-label" for="${controlId}">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</label>
+          <label class="form-check-label" for="${controlId}">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</label>
         </div>
         ${helpHtml}
         <div class="invalid-feedback" id="${errorId}" data-error></div>`;
@@ -330,8 +350,8 @@ export class FormRenderer {
         </div>`;
       }).join('');
       wrapper.innerHTML = `
-        <span class="form-label tt-label d-block">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</span>
-        <div class="tt-check-grid" role="group" aria-label="${escapeHtml(field.label || field.name)}" aria-describedby="${describedBy}">
+        <span class="form-label tt-label d-block">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</span>
+        <div class="tt-check-grid" role="group" aria-label="${escapeHtml(fieldLabel(field))}" aria-describedby="${describedBy}">
           ${items || '<span class="text-body-secondary small">No options available yet.</span>'}
         </div>
         ${helpHtml}
@@ -339,8 +359,9 @@ export class FormRenderer {
       return wrapper;
     }
 
-    const labelHtml = `<label class="form-label tt-label" for="${controlId}">${escapeHtml(field.label || field.name)} ${this.requiredMark()}</label>`;
-    const placeholder = field.placeholder !== undefined ? ` placeholder="${escapeHtml(field.placeholder)}"` : '';
+    const labelHtml = `<label class="form-label tt-label" for="${controlId}">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</label>`;
+    const placeholderValue = fieldPlaceholder(field);
+    const placeholder = placeholderValue !== undefined ? ` placeholder="${escapeHtml(placeholderValue)}"` : '';
     const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
     const value = this.values[field.name] ?? '';
 
@@ -463,15 +484,15 @@ export class FormRenderer {
 
   listSubfieldHtml(sub, value) {
     const col = Number(sub.col) || 3;
-    const label = `<label class="visually-hidden">${escapeHtml(sub.label || sub.name)}</label>`;
+    const label = `<label class="visually-hidden">${escapeHtml(fieldLabel(sub))}</label>`;
     if (sub.type === 'select') {
       const options = this.optionsFor(sub);
       const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '' }, options, value ?? '');
-      return `<div class="col-12 col-md-${col}">${label}<select class="form-select form-select-sm" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(sub.label || sub.name)}">${selectHtml}</select></div>`;
+      return `<div class="col-12 col-md-${col}">${label}<select class="form-select form-select-sm" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(fieldLabel(sub))}">${selectHtml}</select></div>`;
     }
     const inputType = ['number', 'email', 'url', 'date', 'text'].includes(sub.type) ? sub.type : 'text';
     const extra = inputType === 'number' ? ` step="${escapeHtml(sub.step !== undefined ? sub.step : 'any')}"${sub.min !== undefined ? ` min="${escapeHtml(sub.min)}"` : ''}${sub.max !== undefined ? ` max="${escapeHtml(sub.max)}"` : ''}` : '';
-    return `<div class="col-12 col-md-${col}">${label}<input class="form-control form-control-sm" type="${inputType}" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(sub.label || sub.name)}" placeholder="${escapeHtml(sub.placeholder || '')}" value="${escapeHtml(value ?? '')}"${extra}></div>`;
+    return `<div class="col-12 col-md-${col}">${label}<input class="form-control form-control-sm" type="${inputType}" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(fieldLabel(sub))}" placeholder="${escapeHtml(fieldPlaceholder(sub) ?? '')}" value="${escapeHtml(value ?? '')}"${extra}></div>`;
   }
 
   listRowHtml(field, row = {}) {
@@ -844,7 +865,7 @@ export class FormRenderer {
     const options = this.optionsFor(field);
     let selected = String(this.values[field.name] ?? '');
     if (!options.some((option) => String(option.value) === selected)) {
-      selected = field.emptyOption !== undefined ? '' : (options.length ? String(options[0].value) : '');
+      selected = hasEmptyOption(field) ? '' : (options.length ? String(options[0].value) : '');
     }
     this.values[field.name] = selected;
     select.innerHTML = this.selectOptionsHtml(field, options, selected);
@@ -1040,11 +1061,11 @@ export class FormRenderer {
 
       const text = String(value);
       if (field.minLength && text.length < Number(field.minLength)) {
-        errors[field.name] = `${field.label} must be at least ${Number(field.minLength)} characters.`;
+        errors[field.name] = `${fieldLabel(field)} must be at least ${Number(field.minLength)} characters.`;
         return;
       }
       if (field.maxLength && text.length > Number(field.maxLength)) {
-        errors[field.name] = `${field.label} must be ${Number(field.maxLength)} characters or fewer.`;
+        errors[field.name] = `${fieldLabel(field)} must be ${Number(field.maxLength)} characters or fewer.`;
         return;
       }
       if (field.pattern) {
@@ -1055,7 +1076,7 @@ export class FormRenderer {
           pattern = null;
         }
         if (pattern && !pattern.test(text)) {
-          errors[field.name] = field.patternMessage || `${field.label} has an invalid format.`;
+          errors[field.name] = field.patternMessageKey ? t(field.patternMessageKey) : (field.patternMessage || `${fieldLabel(field)} has an invalid format.`);
           return;
         }
       }
@@ -1066,20 +1087,20 @@ export class FormRenderer {
       if (field.type === 'number') {
         const numeric = Number(text);
         if (!Number.isFinite(numeric)) {
-          errors[field.name] = `${field.label} must be a number.`;
+          errors[field.name] = `${fieldLabel(field)} must be a number.`;
           return;
         }
         if (field.min !== undefined && numeric < Number(field.min)) {
-          errors[field.name] = `${field.label} must be ${field.min} or more.`;
+          errors[field.name] = `${fieldLabel(field)} must be ${field.min} or more.`;
           return;
         }
         if (field.max !== undefined && numeric > Number(field.max)) {
-          errors[field.name] = `${field.label} must be ${field.max} or less.`;
+          errors[field.name] = `${fieldLabel(field)} must be ${field.max} or less.`;
           return;
         }
       }
       if (field.matchField && text !== String(this.values[field.matchField] ?? '')) {
-        errors[field.name] = field.matchMessage || 'Values do not match.';
+        errors[field.name] = field.matchMessageKey ? t(field.matchMessageKey) : (field.matchMessage || 'Values do not match.');
       }
     });
 
@@ -1092,10 +1113,11 @@ export class FormRenderer {
   }
 
   requiredMessage(field) {
+    if (field.requiredMessageKey) return t(field.requiredMessageKey);
     if (field.requiredMessage) return field.requiredMessage;
-    if (field.type === 'select' || field.type === 'ci-select') return `Select ${String(field.label || 'an option').toLowerCase()}.`;
+    if (field.type === 'select' || field.type === 'ci-select') return `Select ${String(fieldLabel(field) || 'an option').toLowerCase()}.`;
     if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return 'Select at least one option.';
-    return `${field.label || 'This field'} is required.`;
+    return `${fieldLabel(field) || 'This field'} is required.`;
   }
 
   setErrors(errors) {

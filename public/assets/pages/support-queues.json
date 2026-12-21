@@ -1,0 +1,27 @@
+{
+  "id": "support-queues",
+  "layout": "list",
+  "path": "/data/support-queues",
+  "titleKey": "pages.supportQueues.title",
+  "subtitleKey": "pages.supportQueues.subtitle",
+  "actions": [
+    {
+      "href": "#/data/groups",
+      "labelKey": "pages.supportQueues.actionTeams",
+      "icon": "bi-people",
+      "className": "btn-outline-secondary"
+    }
+  ],
+  "introKey": "pages.supportQueues.intro",
+  "introIcon": "bi-inbox",
+  "table": {
+    "id": "support-queues-table",
+    "mode": "client",
+    "ariaLabelKey": "pages.supportQueues.tableAria",
+    "titleKey": "pages.supportQueues.cardTitle",
+    "titleParam": "tenant",
+    "subtitleKey": "pages.supportQueues.cardSubtitle",
+    "entityLabelKey": "pages.supportQueues.entity",
+    "searchPlaceholderKey": "pages.supportQueues.searchPlaceholder"
+  }
+}

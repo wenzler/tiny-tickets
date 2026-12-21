@@ -4,6 +4,7 @@
  * dry-run with the template-driven "Test routing" dialog.
  */
 import { dataSource } from '../data/index.js';
+import { renderTableSkeleton } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -38,7 +39,7 @@ export async function renderRoutingPage(navCtx) {
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
-          <div id="rules-table-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton mb-2" style="width:88%"></div><div class="tt-skeleton" style="width:72%"></div></div></div>
+          <div id="rules-table-host">${renderTableSkeleton()}</div>
         </div>
       </section>`,
   });

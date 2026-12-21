@@ -5,6 +5,7 @@ export function projectStatusBadge(row) {
     listName: 'projectStatuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.project.status',
     fallbackLabel: 'Active',
     fallbackTone: 'success',
     fallbackIcon: 'bi-play-circle',
@@ -16,6 +17,7 @@ export function projectTypeBadge(row) {
     listName: 'projectTypes',
     id: row?.type,
     prefix: 'type',
+    labelKeyPrefix: 'domain.project.type',
     fallbackLabel: 'Project',
     fallbackTone: 'primary',
     fallbackIcon: 'bi-kanban',
@@ -27,6 +29,7 @@ export function workItemStatusBadge(row) {
     listName: 'workItemStatuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.workItem.status',
     fallbackLabel: 'Backlog',
     fallbackIcon: 'bi-circle',
   });
@@ -37,6 +40,7 @@ export function workItemTypeBadge(row) {
     listName: 'workItemTypes',
     id: row?.type,
     prefix: 'type',
+    labelKeyPrefix: 'domain.workItem.type',
     fallbackLabel: 'Item',
     fallbackIcon: 'bi-check2-square',
   });
@@ -47,6 +51,7 @@ export function workItemPriorityBadge(row) {
     listName: 'priorities',
     id: row?.priority,
     prefix: 'priority',
+    labelKeyPrefix: 'domain.priority',
     fallbackLabel: 'Medium',
     fallbackIcon: 'bi-flag',
   });
@@ -112,6 +117,7 @@ export function sprintStatusBadge(row) {
     listName: 'sprintStatuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.sprint.status',
     fallbackLabel: 'Planned',
     fallbackTone: 'secondary',
     fallbackIcon: 'bi-calendar',

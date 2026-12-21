@@ -4,6 +4,7 @@
  * Create/edit dialogs are rendered from config/forms/user.json.
  */
 import { dataSource } from '../data/index.js';
+import { renderTableSkeleton } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -42,7 +43,7 @@ export async function renderUsersPage(navCtx) {
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
-          <div id="users-table-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton mb-2" style="width:88%"></div><div class="tt-skeleton" style="width:72%"></div></div></div>
+          <div id="users-table-host">${renderTableSkeleton()}</div>
         </div>
       </section>`,
   });

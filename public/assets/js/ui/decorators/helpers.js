@@ -16,12 +16,12 @@ export function catalogEntry(listName, id) {
   return list.find((item) => String(item.id ?? item.value) === String(id)) || null;
 }
 
-export function badgeDescriptor({ label = '', tone = 'secondary', icon = null, className = '' } = {}) {
-  return { kind: 'badge', label, tone, icon, className };
+export function badgeDescriptor({ label = '', labelKey = null, tone = 'secondary', icon = null, className = '' } = {}) {
+  return { kind: 'badge', label, labelKey, tone, icon, className };
 }
 
-export function chipDescriptor({ label = '', tone = null, icon = null, className = '' } = {}) {
-  return { kind: 'chip', label, tone, icon, className };
+export function chipDescriptor({ label = '', labelKey = null, tone = null, icon = null, className = '' } = {}) {
+  return { kind: 'chip', label, labelKey, tone, icon, className };
 }
 
 /**
@@ -29,10 +29,11 @@ export function chipDescriptor({ label = '', tone = null, icon = null, className
  * fallback. `prefix` is e.g. status/type/risk; row fields are `${prefix}Label`,
  * `${prefix}Color`, `${prefix}Icon`; metadata fields are label/color/icon.
  */
-export function catalogOrRowBadge(row, { listName, id, fallbackLabel = '', fallbackTone = 'secondary', fallbackIcon = null, prefix = '' } = {}) {
+export function catalogOrRowBadge(row, { listName, id, fallbackLabel = '', fallbackTone = 'secondary', fallbackIcon = null, prefix = '', labelKeyPrefix = null } = {}) {
   const entry = id !== undefined && id !== null ? catalogEntry(listName, id) : null;
   const label = entry?.label ?? (prefix && row ? row[`${prefix}Label`] : null) ?? row?.label ?? fallbackLabel ?? (id ? humanize(id) : '');
   const tone = entry?.color ?? (prefix && row ? row[`${prefix}Color`] : null) ?? row?.color ?? fallbackTone;
   const icon = entry?.icon ?? (prefix && row ? row[`${prefix}Icon`] : null) ?? row?.icon ?? fallbackIcon;
-  return badgeDescriptor({ label, tone, icon });
+  const labelKey = labelKeyPrefix && id !== undefined && id !== null ? `${labelKeyPrefix}.${id}` : null;
+  return badgeDescriptor({ label, labelKey, tone, icon });
 }

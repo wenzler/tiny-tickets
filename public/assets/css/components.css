@@ -63,27 +63,6 @@
   border-color: color-mix(in srgb, var(--tt-tone-purple-bg) 36%, var(--tt-card-border));
 }
 
-/* Layout template primitives (used by templates/layouts.html). */
-.tt-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tt-page-gap);
-}
-
-.tt-page-main {
-  min-width: 0;
-}
-
-.tt-page-aside {
-  min-width: 0;
-}
-
-.tt-plugin-page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--tt-page-gap);
-}
-
 .tt-stat-secondary { --stat-color: var(--tt-muted, #8fa1bb); }
 .tt-stat-info { --stat-color: var(--tt-tone-info-bg); }
 

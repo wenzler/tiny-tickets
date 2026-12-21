@@ -5,6 +5,7 @@ export function changeTypeBadge(row) {
     listName: 'changeTypes',
     id: row?.type,
     prefix: 'type',
+    labelKeyPrefix: 'domain.change.type',
     fallbackLabel: 'Change',
     fallbackTone: 'primary',
     fallbackIcon: 'bi-arrow-left-right',
@@ -16,6 +17,7 @@ export function changeStatusBadge(row) {
     listName: 'changeStatuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.change.status',
     fallbackLabel: 'Unknown',
     fallbackIcon: 'bi-circle',
   });
@@ -26,6 +28,7 @@ export function changeRiskBadge(row) {
     listName: 'changeRisks',
     id: row?.risk,
     prefix: 'risk',
+    labelKeyPrefix: 'domain.change.risk',
     fallbackLabel: 'Medium',
     fallbackIcon: 'bi-shield-exclamation',
   });
@@ -37,6 +40,7 @@ export function releaseStatusBadge(row) {
     listName: 'releaseStatuses',
     id: row?.status,
     prefix: 'status',
+    labelKeyPrefix: 'domain.release.status',
     fallbackLabel: 'Planned',
     fallbackIcon: 'bi-calendar2-plus',
   });

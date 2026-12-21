@@ -80,3 +80,29 @@ export function formatMoneyCode(amount, currency = '', { precision = 2, locale =
   }).format(number);
   return `${String(currency || '').toUpperCase()} ${formatted}`.trim();
 }
+
+/** mm:ss countdown/clocks for stand-ups and ceremonies. */
+export function formatClock(seconds) {
+  const s = Math.max(0, Math.round(Number(seconds) || 0));
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Human-readable SLA target from minutes, e.g. "1 h 30 min" or "45 min". */
+export function formatTargetMinutes(minutes) {
+  const m = Number(minutes) || 0;
+  if (m >= 60) {
+    const hours = Math.floor(m / 60);
+    const mins = m % 60;
+    return mins ? `${hours} h ${mins} min` : `${hours} h`;
+  }
+  return `${m} min`;
+}
+
+export function humanizeKey(key) {
+  return String(key || '')
+    .replace(/_/g, ' ')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase());
+}
