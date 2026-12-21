@@ -31,7 +31,7 @@
       "required": true,
       "maxLength": 190,
       "requiredMessage": "Enter an email address.",
-      "labelMessageKey": "form.sale_sail_referral.f.email.label",
+      "labelMessageKey": "fields.email",
       "requiredMessageKey": "form.sale_sail_referral.f.email.requiredMessage"
     },
     {
@@ -40,7 +40,7 @@
       "type": "tel",
       "col": 6,
       "maxLength": 60,
-      "labelMessageKey": "form.sale_sail_referral.f.phone.label"
+      "labelMessageKey": "fields.phone"
     },
     {
       "name": "notes",

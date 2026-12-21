@@ -24,7 +24,7 @@
       "col": 4,
       "maxLength": 200,
       "placeholder": "e.g. Managed Service Desk",
-      "labelMessageKey": "form.sale_sail_campaign.f.product.label",
+      "labelMessageKey": "fields.product",
       "placeholderMessageKey": "form.sale_sail_campaign.f.product.placeholder"
     },
     {
@@ -35,7 +35,7 @@
       "rows": 4,
       "maxLength": 5000,
       "placeholder": "Campaign brief: target pain, reason for calling, what to lead with...",
-      "labelMessageKey": "form.sale_sail_campaign.f.context.label",
+      "labelMessageKey": "fields.context",
       "placeholderMessageKey": "form.sale_sail_campaign.f.context.placeholder"
     },
     {
@@ -46,7 +46,7 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": "The 2-3 messages the rep should land",
-      "labelMessageKey": "form.sale_sail_campaign.f.keyMessages.label",
+      "labelMessageKey": "fields.keyMessages",
       "placeholderMessageKey": "form.sale_sail_campaign.f.keyMessages.placeholder"
     },
     {
@@ -57,7 +57,7 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": "Common objections and helpful responses",
-      "labelMessageKey": "form.sale_sail_campaign.f.objectionHandling.label",
+      "labelMessageKey": "fields.objectionHandling",
       "placeholderMessageKey": "form.sale_sail_campaign.f.objectionHandling.placeholder"
     },
     {
@@ -68,7 +68,7 @@
       "rows": 6,
       "maxLength": 5000,
       "placeholder": "Base script with placeholders: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}...",
-      "labelMessageKey": "form.sale_sail_campaign.f.callScript.label",
+      "labelMessageKey": "fields.callScript",
       "placeholderMessageKey": "form.sale_sail_campaign.f.callScript.placeholder"
     },
     {
@@ -79,7 +79,7 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": "Managed service one-pager | https://example.com/one-pager\nSecurity overview | https://example.com/security",
-      "labelMessageKey": "form.sale_sail_campaign.f.materials.label",
+      "labelMessageKey": "fields.materials",
       "placeholderMessageKey": "form.sale_sail_campaign.f.materials.placeholder"
     },
     {
@@ -89,7 +89,7 @@
       "col": 6,
       "maxLength": 200,
       "placeholder": "Information pack for {{company}}",
-      "labelMessageKey": "form.sale_sail_campaign.f.infoPackageSubject.label",
+      "labelMessageKey": "fields.infoPackageSubject",
       "placeholderMessageKey": "form.sale_sail_campaign.f.infoPackageSubject.placeholder"
     },
     {
@@ -100,7 +100,7 @@
       "rows": 4,
       "maxLength": 5000,
       "placeholder": "Hi {{firstName}}, as discussed here is the information pack...",
-      "labelMessageKey": "form.sale_sail_campaign.f.infoPackageBody.label",
+      "labelMessageKey": "fields.infoPackageBody",
       "placeholderMessageKey": "form.sale_sail_campaign.f.infoPackageBody.placeholder"
     }
   ],

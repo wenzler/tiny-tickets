@@ -28,7 +28,7 @@
           "labelMessageKey": "form.release_outcome.f.outcome.option.failed"
         }
       ],
-      "labelMessageKey": "form.release_outcome.f.outcome.label",
+      "labelMessageKey": "fields.outcome",
       "requiredMessageKey": "form.release_outcome.f.outcome.requiredMessage"
     },
     {
@@ -54,7 +54,7 @@
           "labelMessageKey": "form.release_outcome.f.verificationResult.option.not_verified"
         }
       ],
-      "labelMessageKey": "form.release_outcome.f.verificationResult.label"
+      "labelMessageKey": "fields.verificationResult"
     },
     {
       "name": "outcomeNotes",
@@ -64,7 +64,7 @@
       "maxLength": 5000,
       "rows": 3,
       "placeholder": "What happened during deployment and post-deployment verification?",
-      "labelMessageKey": "form.release_outcome.f.outcomeNotes.label",
+      "labelMessageKey": "fields.outcomeNotes",
       "placeholderMessageKey": "form.release_outcome.f.outcomeNotes.placeholder"
     },
     {
@@ -76,7 +76,7 @@
       "rows": 2,
       "help": "Required when the outcome is rolled back or failed.",
       "placeholder": "Why was the release rolled back or marked failed?",
-      "labelMessageKey": "form.release_outcome.f.rollbackReason.label",
+      "labelMessageKey": "fields.rollbackReason",
       "helpMessageKey": "form.release_outcome.f.rollbackReason.help",
       "placeholderMessageKey": "form.release_outcome.f.rollbackReason.placeholder"
     },
@@ -87,7 +87,7 @@
       "col": 12,
       "optionsSource": "releaseIncidents",
       "help": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release.",
-      "labelMessageKey": "form.release_outcome.f.incidentIds.label",
+      "labelMessageKey": "fields.incidentIds",
       "helpMessageKey": "form.release_outcome.f.incidentIds.help"
     }
   ],

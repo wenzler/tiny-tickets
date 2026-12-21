@@ -68,9 +68,26 @@ function scanFormNode(node, file) {
     scanFormNode(value, file);
   }
 }
+function scanFormFieldNames(node, file) {
+  if (Array.isArray(node)) {
+    for (const item of node) scanFormFieldNames(item, file);
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  if (typeof node.name === 'string' && (typeof node.label === 'string' || typeof node.labelMessageKey === 'string')) {
+    const key = `fields.${node.name}`;
+    if (!(key in catalogs.en)) {
+      console.error(`Missing shared field key ${key} (${file})`);
+      process.exitCode = 1;
+    }
+  }
+  for (const value of Object.values(node)) scanFormFieldNames(value, file);
+}
 for (const file of formFiles) {
   const full = path.join(root, 'config/forms', file);
-  scanFormNode(JSON.parse(fs.readFileSync(full, 'utf8')), full);
+  const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
+  scanFormNode(parsed, full);
+  scanFormFieldNames(parsed, full);
 }
 
 // Validate config metadata label keys (base lists, option lists, categories).
@@ -130,6 +147,7 @@ for (const locale of locales) {
       console.error(`Locale ${locale} has extra key not in English: ${key}`);
       process.exitCode = 1;
     }
+    if (locale !== 'en' && String(catalogs[locale][key] ?? '').trim() === '') continue;
     if (placeholders(catalogs[locale][key]) !== placeholders(catalogs.en[key])) {
       console.error(`Placeholder mismatch for ${locale}/${key}`);
       process.exitCode = 1;

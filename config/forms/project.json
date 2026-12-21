@@ -45,7 +45,7 @@
       "required": true,
       "optionsSource": "projectStatuses",
       "default": "active",
-      "labelMessageKey": "form.project.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "governanceFramework",
@@ -66,7 +66,7 @@
         }
       ],
       "help": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology.",
-      "labelMessageKey": "form.project.f.governanceFramework.label",
+      "labelMessageKey": "fields.governanceFramework",
       "helpMessageKey": "form.project.f.governanceFramework.help"
     },
     {
@@ -85,21 +85,21 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "projectUsers",
-      "labelMessageKey": "form.project.f.memberIds.label"
+      "labelMessageKey": "fields.memberIds"
     },
     {
       "name": "startDate",
       "label": "Start date",
       "type": "date",
       "col": 4,
-      "labelMessageKey": "form.project.f.startDate.label"
+      "labelMessageKey": "fields.startDate"
     },
     {
       "name": "targetDate",
       "label": "Target date",
       "type": "date",
       "col": 4,
-      "labelMessageKey": "form.project.f.targetDate.label"
+      "labelMessageKey": "fields.targetDate"
     },
     {
       "name": "sprintLengthDays",
@@ -109,7 +109,7 @@
       "min": 1,
       "max": 60,
       "default": 10,
-      "labelMessageKey": "form.project.f.sprintLengthDays.label"
+      "labelMessageKey": "fields.sprintLengthDays"
     },
     {
       "name": "hourlyRate",
@@ -121,7 +121,7 @@
       "placeholder": "75",
       "help": "Blended hourly rate used for this project's cost forecast, shown in the configured cost currency per hour. Leave empty to use the tenant default.",
       "unit": "{currency} per hour",
-      "labelMessageKey": "form.project.f.hourlyRate.label",
+      "labelMessageKey": "fields.hourlyRate",
       "helpMessageKey": "form.project.f.hourlyRate.help",
       "placeholderMessageKey": "form.project.f.hourlyRate.placeholder"
     },
@@ -148,7 +148,7 @@
         "field": "type",
         "equals": "waterfall"
       },
-      "labelMessageKey": "form.project.f.currentPhase.label",
+      "labelMessageKey": "fields.currentPhase",
       "emptyOptionMessageKey": "form.project.f.currentPhase.emptyOption"
     },
     {
@@ -171,7 +171,7 @@
         "field": "type",
         "equals": "kanban"
       },
-      "labelMessageKey": "form.project.f.wipLimits.label",
+      "labelMessageKey": "fields.wipLimits",
       "helpMessageKey": "form.project.f.wipLimits.help",
       "addLabelMessageKey": "form.project.f.wipLimits.addLabel",
       "keyPlaceholderMessageKey": "form.project.f.wipLimits.keyPlaceholder",
@@ -185,7 +185,7 @@
       "col": 12,
       "maxLength": 4000,
       "rows": 3,
-      "labelMessageKey": "form.project.f.description.label"
+      "labelMessageKey": "fields.description"
     }
   ],
   "titleKey": "form.project.title",

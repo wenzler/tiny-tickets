@@ -13,7 +13,7 @@
       "minLength": 2,
       "maxLength": 100,
       "autocomplete": "off",
-      "labelMessageKey": "form.user.f.name.label"
+      "labelMessageKey": "fields.name"
     },
     {
       "name": "email",
@@ -51,7 +51,7 @@
       "placeholder": "e.g. London office / Manchester DC2",
       "autocomplete": "off",
       "help": "Office or primary work location shown in contact cards.",
-      "labelMessageKey": "form.user.f.location.label",
+      "labelMessageKey": "fields.location",
       "helpMessageKey": "form.user.f.location.help",
       "placeholderMessageKey": "form.user.f.location.placeholder"
     },
@@ -65,7 +65,7 @@
       "placeholder": "e.g. +44 20 7946 0958",
       "autocomplete": "off",
       "help": "Contact phone shown in contact cards and requester autofill.",
-      "labelMessageKey": "form.user.f.phone.label",
+      "labelMessageKey": "fields.phone",
       "helpMessageKey": "form.user.f.phone.help",
       "placeholderMessageKey": "form.user.f.phone.placeholder"
     },
@@ -89,7 +89,7 @@
         }
       ],
       "help": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind.",
-      "labelMessageKey": "form.user.f.accountType.label",
+      "labelMessageKey": "fields.accountType",
       "helpMessageKey": "form.user.f.accountType.help"
     },
     {
@@ -100,7 +100,7 @@
       "default": false,
       "switch": true,
       "help": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts.",
-      "labelMessageKey": "form.user.f.apiOnly.label",
+      "labelMessageKey": "fields.apiOnly",
       "helpMessageKey": "form.user.f.apiOnly.help"
     },
     {
@@ -115,7 +115,7 @@
       ],
       "requiredMessage": "Select at least one role.",
       "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
-      "labelMessageKey": "form.user.f.roles.label",
+      "labelMessageKey": "fields.roles",
       "helpMessageKey": "form.user.f.roles.help",
       "requiredMessageKey": "form.user.f.roles.requiredMessage"
     },
@@ -125,7 +125,7 @@
       "type": "role-assignments",
       "col": 12,
       "help": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
-      "labelMessageKey": "form.user.f.assignments.label",
+      "labelMessageKey": "fields.assignments",
       "helpMessageKey": "form.user.f.assignments.help"
     },
     {
@@ -135,7 +135,7 @@
       "col": 12,
       "optionsSource": "groups",
       "help": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access.",
-      "labelMessageKey": "form.user.f.groupIds.label",
+      "labelMessageKey": "fields.groupIds",
       "helpMessageKey": "form.user.f.groupIds.help"
     },
     {
@@ -163,7 +163,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.user.f.password.label",
+      "labelMessageKey": "fields.password",
       "helpMessageKey": "form.user.f.password.help"
     },
     {
@@ -191,7 +191,7 @@
         ]
       },
       "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
-      "labelMessageKey": "form.user.f.passwordConfirm.label",
+      "labelMessageKey": "fields.passwordConfirm",
       "helpMessageKey": "form.user.f.passwordConfirm.help",
       "matchMessageKey": "form.user.f.passwordConfirm.matchMessage"
     },

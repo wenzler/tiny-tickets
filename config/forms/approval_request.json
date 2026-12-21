@@ -10,7 +10,7 @@
       "type": "text",
       "col": 12,
       "maxLength": 200,
-      "labelMessageKey": "form.approval_request.f.title.label"
+      "labelMessageKey": "fields.title"
     },
     {
       "name": "chainName",
@@ -21,7 +21,7 @@
       "minLength": 2,
       "maxLength": 120,
       "default": "Approval chain",
-      "labelMessageKey": "form.approval_request.f.chainName.label"
+      "labelMessageKey": "fields.chainName"
     },
     {
       "name": "mode",
@@ -31,7 +31,7 @@
       "required": true,
       "optionsSource": "approvalModes",
       "default": "all",
-      "labelMessageKey": "form.approval_request.f.mode.label"
+      "labelMessageKey": "fields.mode"
     },
     {
       "name": "dueAt",
@@ -39,7 +39,7 @@
       "type": "text",
       "col": 6,
       "placeholder": "YYYY-MM-DD or date-time",
-      "labelMessageKey": "form.approval_request.f.dueAt.label",
+      "labelMessageKey": "fields.dueAt",
       "placeholderMessageKey": "form.approval_request.f.dueAt.placeholder"
     }
   ],

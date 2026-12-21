@@ -11,7 +11,7 @@
       "col": 6,
       "required": true,
       "optionsSource": "dataListKeys",
-      "labelMessageKey": "form.data_list_item.f.listKey.label"
+      "labelMessageKey": "fields.listKey"
     },
     {
       "name": "id",
@@ -21,7 +21,7 @@
       "required": false,
       "maxLength": 60,
       "help": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing).",
-      "labelMessageKey": "form.data_list_item.f.id.label",
+      "labelMessageKey": "fields.id",
       "helpMessageKey": "form.data_list_item.f.id.help"
     },
     {
@@ -32,7 +32,7 @@
       "required": true,
       "minLength": 1,
       "maxLength": 100,
-      "labelMessageKey": "form.data_list_item.f.label.label"
+      "labelMessageKey": "fields.label"
     },
     {
       "name": "description",
@@ -41,7 +41,7 @@
       "col": 6,
       "required": false,
       "maxLength": 200,
-      "labelMessageKey": "form.data_list_item.f.description.label"
+      "labelMessageKey": "fields.description"
     },
     {
       "name": "icon",
@@ -52,7 +52,7 @@
       "maxLength": 60,
       "placeholder": "bi-tag",
       "help": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display).",
-      "labelMessageKey": "form.data_list_item.f.icon.label",
+      "labelMessageKey": "fields.icon",
       "helpMessageKey": "form.data_list_item.f.icon.help",
       "placeholderMessageKey": "form.data_list_item.f.icon.placeholder"
     },
@@ -99,7 +99,7 @@
           "labelMessageKey": "form.data_list_item.f.color.option.info"
         }
       ],
-      "labelMessageKey": "form.data_list_item.f.color.label"
+      "labelMessageKey": "fields.color"
     },
     {
       "name": "sortOrder",
@@ -111,7 +111,7 @@
       "max": 9999,
       "step": 1,
       "default": 100,
-      "labelMessageKey": "form.data_list_item.f.sortOrder.label"
+      "labelMessageKey": "fields.sortOrder"
     }
   ],
   "titleKey": "form.data_list_item.title",

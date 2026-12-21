@@ -124,7 +124,7 @@
       "default": "active",
       "requiredMessage": "Select a lifecycle status.",
       "help": "Retiring a CI is done with the Decommission action on the asset register.",
-      "labelMessageKey": "form.asset.f.lifecycleStatus.label",
+      "labelMessageKey": "fields.lifecycleStatus",
       "helpMessageKey": "form.asset.f.lifecycleStatus.help",
       "requiredMessageKey": "form.asset.f.lifecycleStatus.requiredMessage"
     },
@@ -138,7 +138,7 @@
       "optionsSource": "criticalities",
       "default": "medium",
       "requiredMessage": "Select a criticality.",
-      "labelMessageKey": "form.asset.f.criticality.label",
+      "labelMessageKey": "fields.criticality",
       "requiredMessageKey": "form.asset.f.criticality.requiredMessage"
     },
     {
@@ -151,7 +151,7 @@
       "optionsSource": "environments",
       "default": "production",
       "requiredMessage": "Select an environment.",
-      "labelMessageKey": "form.asset.f.environment.label",
+      "labelMessageKey": "fields.environment",
       "requiredMessageKey": "form.asset.f.environment.requiredMessage"
     },
     {
@@ -177,7 +177,7 @@
       },
       "optionsSource": "assetVendors",
       "emptyOption": "Not specified",
-      "labelMessageKey": "form.asset.f.vendor.label",
+      "labelMessageKey": "fields.vendor",
       "helpMessageKey": "form.asset.f.vendor.help",
       "emptyOptionMessageKey": "form.asset.f.vendor.emptyOption"
     },
@@ -191,7 +191,7 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": "What does this CI provide, and who relies on it?",
-      "labelMessageKey": "form.asset.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.asset.f.description.placeholder"
     },
     {
@@ -218,7 +218,7 @@
       "optionsSource": "groups",
       "emptyOption": "No support group",
       "help": "Team that supports this CI.",
-      "labelMessageKey": "form.asset.f.supportGroupId.label",
+      "labelMessageKey": "fields.supportGroupId",
       "helpMessageKey": "form.asset.f.supportGroupId.help",
       "emptyOptionMessageKey": "form.asset.f.supportGroupId.emptyOption"
     },
@@ -244,7 +244,7 @@
       "section": "ownership",
       "col": 6,
       "required": false,
-      "labelMessageKey": "form.asset.f.goLiveDate.label"
+      "labelMessageKey": "fields.goLiveDate"
     },
     {
       "name": "endOfSupportDate",
@@ -254,7 +254,7 @@
       "col": 6,
       "required": false,
       "help": "Cannot be earlier than the go-live date.",
-      "labelMessageKey": "form.asset.f.endOfSupportDate.label",
+      "labelMessageKey": "fields.endOfSupportDate",
       "helpMessageKey": "form.asset.f.endOfSupportDate.help"
     },
     {
@@ -264,7 +264,7 @@
       "section": "ownership",
       "col": 6,
       "required": false,
-      "labelMessageKey": "form.asset.f.reviewDate.label"
+      "labelMessageKey": "fields.reviewDate"
     },
     {
       "name": "notes",
@@ -276,7 +276,7 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": "Maintenance windows, dependencies, contracts…",
-      "labelMessageKey": "form.asset.f.notes.label",
+      "labelMessageKey": "fields.notes",
       "placeholderMessageKey": "form.asset.f.notes.placeholder"
     },
     {
@@ -294,7 +294,7 @@
       "optionsSource": "serviceHours",
       "emptyOption": "Not specified",
       "help": "Managed list of supported service windows.",
-      "labelMessageKey": "form.asset.f.serviceHours.label",
+      "labelMessageKey": "fields.serviceHours",
       "helpMessageKey": "form.asset.f.serviceHours.help",
       "emptyOptionMessageKey": "form.asset.f.serviceHours.emptyOption"
     },
@@ -313,7 +313,7 @@
       "optionsSource": "availabilityTargets",
       "emptyOption": "No formal target",
       "help": "Availability / SLA target from the managed SLA target list.",
-      "labelMessageKey": "form.asset.f.availabilityTarget.label",
+      "labelMessageKey": "fields.availabilityTarget",
       "helpMessageKey": "form.asset.f.availabilityTarget.help",
       "emptyOptionMessageKey": "form.asset.f.availabilityTarget.emptyOption"
     },
@@ -330,7 +330,7 @@
         "field": "type",
         "equals": "software"
       },
-      "labelMessageKey": "form.asset.f.version.label",
+      "labelMessageKey": "fields.version",
       "placeholderMessageKey": "form.asset.f.version.placeholder"
     },
     {
@@ -346,7 +346,7 @@
         "field": "type",
         "equals": "software"
       },
-      "labelMessageKey": "form.asset.f.licenseType.label",
+      "labelMessageKey": "fields.licenseType",
       "emptyOptionMessageKey": "form.asset.f.licenseType.emptyOption"
     },
     {
@@ -363,7 +363,7 @@
         "field": "type",
         "equals": "software"
       },
-      "labelMessageKey": "form.asset.f.licenseCount.label",
+      "labelMessageKey": "fields.licenseCount",
       "helpMessageKey": "form.asset.f.licenseCount.help"
     },
     {
@@ -377,7 +377,7 @@
         "field": "type",
         "equals": "software"
       },
-      "labelMessageKey": "form.asset.f.licenseExpiry.label"
+      "labelMessageKey": "fields.licenseExpiry"
     },
     {
       "name": "hostname",
@@ -400,7 +400,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.hostname.label",
+      "labelMessageKey": "fields.hostname",
       "placeholderMessageKey": "form.asset.f.hostname.placeholder"
     },
     {
@@ -424,7 +424,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.ipAddress.label",
+      "labelMessageKey": "fields.ipAddress",
       "placeholderMessageKey": "form.asset.f.ipAddress.placeholder"
     },
     {
@@ -449,7 +449,7 @@
       },
       "optionsSource": "operatingSystems",
       "emptyOption": "Not specified",
-      "labelMessageKey": "form.asset.f.operatingSystem.label",
+      "labelMessageKey": "fields.operatingSystem",
       "emptyOptionMessageKey": "form.asset.f.operatingSystem.emptyOption"
     },
     {
@@ -473,7 +473,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.model.label",
+      "labelMessageKey": "fields.model",
       "placeholderMessageKey": "form.asset.f.model.placeholder"
     },
     {
@@ -496,7 +496,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.serialNumber.label"
+      "labelMessageKey": "fields.serialNumber"
     },
     {
       "name": "assetTag",
@@ -520,7 +520,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.assetTag.label",
+      "labelMessageKey": "fields.assetTag",
       "helpMessageKey": "form.asset.f.assetTag.help",
       "placeholderMessageKey": "form.asset.f.assetTag.placeholder"
     },
@@ -550,7 +550,7 @@
         "field": "type",
         "equals": "room"
       },
-      "labelMessageKey": "form.asset.f.country.label",
+      "labelMessageKey": "fields.country",
       "helpMessageKey": "form.asset.f.country.help",
       "emptyOptionMessageKey": "form.asset.f.country.emptyOption"
     },
@@ -567,7 +567,7 @@
         "field": "type",
         "equals": "rack"
       },
-      "labelMessageKey": "form.asset.f.roomId.label",
+      "labelMessageKey": "fields.roomId",
       "emptyOptionMessageKey": "form.asset.f.roomId.emptyOption"
     },
     {
@@ -584,7 +584,7 @@
         "field": "type",
         "equals": "rack"
       },
-      "labelMessageKey": "form.asset.f.rackCapacityU.label"
+      "labelMessageKey": "fields.rackCapacityU"
     },
     {
       "name": "rackCapacity",
@@ -599,7 +599,7 @@
         "field": "type",
         "equals": "room"
       },
-      "labelMessageKey": "form.asset.f.rackCapacity.label"
+      "labelMessageKey": "fields.rackCapacity"
     },
     {
       "name": "rackId",
@@ -622,7 +622,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.rackId.label",
+      "labelMessageKey": "fields.rackId",
       "emptyOptionMessageKey": "form.asset.f.rackId.emptyOption"
     },
     {
@@ -647,7 +647,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.heightU.label"
+      "labelMessageKey": "fields.heightU"
     },
     {
       "name": "rackPositionU",
@@ -670,7 +670,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.rackPositionU.label"
+      "labelMessageKey": "fields.rackPositionU"
     },
     {
       "name": "powerDrawWatts",
@@ -693,7 +693,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.powerDrawWatts.label"
+      "labelMessageKey": "fields.powerDrawWatts"
     },
     {
       "name": "networkId",
@@ -720,7 +720,7 @@
           }
         ]
       },
-      "labelMessageKey": "form.asset.f.networkId.label",
+      "labelMessageKey": "fields.networkId",
       "emptyOptionMessageKey": "form.asset.f.networkId.emptyOption"
     },
     {
@@ -736,7 +736,7 @@
         "field": "type",
         "equals": "switch"
       },
-      "labelMessageKey": "form.asset.f.portCount.label"
+      "labelMessageKey": "fields.portCount"
     },
     {
       "name": "refreshDate",
@@ -745,7 +745,7 @@
       "section": "compliance",
       "col": 4,
       "required": false,
-      "labelMessageKey": "form.asset.f.refreshDate.label"
+      "labelMessageKey": "fields.refreshDate"
     },
     {
       "name": "vendorSupportEndDate",
@@ -754,7 +754,7 @@
       "section": "compliance",
       "col": 4,
       "required": false,
-      "labelMessageKey": "form.asset.f.vendorSupportEndDate.label"
+      "labelMessageKey": "fields.vendorSupportEndDate"
     },
     {
       "name": "lastVerifiedAt",
@@ -763,7 +763,7 @@
       "section": "compliance",
       "col": 4,
       "required": false,
-      "labelMessageKey": "form.asset.f.lastVerifiedAt.label"
+      "labelMessageKey": "fields.lastVerifiedAt"
     },
     {
       "name": "complianceStatus",
@@ -774,7 +774,7 @@
       "required": false,
       "optionsSource": "complianceStatuses",
       "emptyOption": "Not set",
-      "labelMessageKey": "form.asset.f.complianceStatus.label",
+      "labelMessageKey": "fields.complianceStatus",
       "emptyOptionMessageKey": "form.asset.f.complianceStatus.emptyOption"
     },
     {
@@ -784,7 +784,7 @@
       "section": "compliance",
       "col": 4,
       "required": false,
-      "labelMessageKey": "form.asset.f.complianceExpiry.label"
+      "labelMessageKey": "fields.complianceExpiry"
     },
     {
       "name": "dependsOnIds",
@@ -820,7 +820,7 @@
           "type": "text",
           "col": 2,
           "placeholder": "aa:bb:cc:dd:ee:ff",
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.mac.label",
+          "labelMessageKey": "fields.mac",
           "placeholderMessageKey": "form.asset.f.networkInterfaces.items.mac.placeholder"
         },
         {
@@ -829,7 +829,7 @@
           "type": "text",
           "col": 2,
           "placeholder": "10.0.0.10",
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.ipAddress.label",
+          "labelMessageKey": "fields.ipAddress",
           "placeholderMessageKey": "form.asset.f.networkInterfaces.items.ipAddress.placeholder"
         },
         {
@@ -839,7 +839,7 @@
           "col": 1,
           "min": 0,
           "max": 1000000,
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.speedMbps.label"
+          "labelMessageKey": "fields.speedMbps"
         },
         {
           "name": "connectedSwitchId",
@@ -848,7 +848,7 @@
           "col": 3,
           "optionsSource": "assetSwitches",
           "emptyOption": "Not connected",
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.connectedSwitchId.label",
+          "labelMessageKey": "fields.connectedSwitchId",
           "emptyOptionMessageKey": "form.asset.f.networkInterfaces.items.connectedSwitchId.emptyOption"
         },
         {
@@ -857,11 +857,11 @@
           "type": "text",
           "col": 2,
           "placeholder": "Gi1/0/1",
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.switchPort.label",
+          "labelMessageKey": "fields.switchPort",
           "placeholderMessageKey": "form.asset.f.networkInterfaces.items.switchPort.placeholder"
         }
       ],
-      "labelMessageKey": "form.asset.f.networkInterfaces.label",
+      "labelMessageKey": "fields.networkInterfaces",
       "helpMessageKey": "form.asset.f.networkInterfaces.help",
       "addLabelMessageKey": "form.asset.f.networkInterfaces.addLabel"
     },
@@ -876,7 +876,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.asset.f.customerOrganisationId.label",
+      "labelMessageKey": "fields.customerOrganisationId",
       "emptyOptionMessageKey": "form.asset.f.customerOrganisationId.emptyOption"
     },
     {
@@ -890,7 +890,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.asset.f.siteId.label",
+      "labelMessageKey": "fields.siteId",
       "emptyOptionMessageKey": "form.asset.f.siteId.emptyOption"
     },
     {
@@ -904,7 +904,7 @@
       "visibleIf": {
         "permission": "contracts.view"
       },
-      "labelMessageKey": "form.asset.f.contractId.label",
+      "labelMessageKey": "fields.contractId",
       "emptyOptionMessageKey": "form.asset.f.contractId.emptyOption"
     },
     {
@@ -918,7 +918,7 @@
       "keyPlaceholder": "Field name (e.g. costCentre)",
       "valuePlaceholder": "Value",
       "help": "Editable name / value lines stored as a JSON object for API and reporting use.",
-      "labelMessageKey": "form.asset.f.customFields.label",
+      "labelMessageKey": "fields.customFields",
       "helpMessageKey": "form.asset.f.customFields.help",
       "addLabelMessageKey": "form.asset.f.customFields.addLabel",
       "keyPlaceholderMessageKey": "form.asset.f.customFields.keyPlaceholder",

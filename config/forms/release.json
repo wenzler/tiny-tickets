@@ -51,7 +51,7 @@
       "maxLength": 60,
       "default": "1.0",
       "placeholder": "e.g. 2026.12",
-      "labelMessageKey": "form.release.f.version.label",
+      "labelMessageKey": "fields.version",
       "placeholderMessageKey": "form.release.f.version.placeholder"
     },
     {
@@ -63,7 +63,7 @@
       "rows": 2,
       "maxLength": 5000,
       "placeholder": "What is included in this release and why?",
-      "labelMessageKey": "form.release.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.release.f.description.placeholder"
     },
     {
@@ -86,7 +86,7 @@
       "col": 6,
       "optionsSource": "releaseSupportGroups",
       "emptyOption": "No support group",
-      "labelMessageKey": "form.release.f.supportGroupId.label",
+      "labelMessageKey": "fields.supportGroupId",
       "emptyOptionMessageKey": "form.release.f.supportGroupId.emptyOption"
     },
     {
@@ -97,7 +97,7 @@
       "col": 6,
       "required": true,
       "requiredMessage": "Enter the planned start date and time.",
-      "labelMessageKey": "form.release.f.plannedStart.label",
+      "labelMessageKey": "fields.plannedStart",
       "requiredMessageKey": "form.release.f.plannedStart.requiredMessage"
     },
     {
@@ -108,7 +108,7 @@
       "col": 6,
       "required": true,
       "requiredMessage": "Enter the planned end date and time.",
-      "labelMessageKey": "form.release.f.plannedEnd.label",
+      "labelMessageKey": "fields.plannedEnd",
       "requiredMessageKey": "form.release.f.plannedEnd.requiredMessage"
     },
     {
@@ -120,7 +120,7 @@
       "optionsSource": "releaseMaintenanceWindows",
       "emptyOption": "No linked maintenance window",
       "help": "Optional active maintenance window in the same tenant.",
-      "labelMessageKey": "form.release.f.maintenanceWindowId.label",
+      "labelMessageKey": "fields.maintenanceWindowId",
       "helpMessageKey": "form.release.f.maintenanceWindowId.help",
       "emptyOptionMessageKey": "form.release.f.maintenanceWindowId.emptyOption"
     },
@@ -132,7 +132,7 @@
       "col": 12,
       "optionsSource": "releaseChanges",
       "help": "At least one linked change is required before marking the release ready. Every linked change must be approved to deploy.",
-      "labelMessageKey": "form.release.f.changeIds.label",
+      "labelMessageKey": "fields.changeIds",
       "helpMessageKey": "form.release.f.changeIds.help"
     },
     {
@@ -145,7 +145,7 @@
       "maxLength": 8000,
       "placeholder": "[ ] Release notes and rollback plan reviewed\n[ ] Change owners confirmed readiness\n[ ] Go/no-go meeting complete",
       "help": "Prefix completed items with [x] or mark them on the release detail page. All checks must be complete before the release can be marked ready.",
-      "labelMessageKey": "form.release.f.goNoGo.label",
+      "labelMessageKey": "fields.goNoGo",
       "helpMessageKey": "form.release.f.goNoGo.help",
       "placeholderMessageKey": "form.release.f.goNoGo.placeholder"
     }

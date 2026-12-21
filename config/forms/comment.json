@@ -13,7 +13,7 @@
       "optionsSource": "commentVisibilities",
       "default": "public",
       "help": "Internal notes require incident coordinator permissions and are never emailed.",
-      "labelMessageKey": "form.comment.f.visibility.label",
+      "labelMessageKey": "fields.visibility",
       "helpMessageKey": "form.comment.f.visibility.help"
     },
     {
@@ -43,7 +43,7 @@
         "equals": "public"
       },
       "help": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back.",
-      "labelMessageKey": "form.comment.f.viaEmail.label",
+      "labelMessageKey": "fields.viaEmail",
       "helpMessageKey": "form.comment.f.viaEmail.help"
     }
   ],

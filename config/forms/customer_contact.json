@@ -12,7 +12,7 @@
       "optionsSource": "customerOrganisations",
       "emptyOption": "Select an organisation…",
       "requiredMessage": "Select an organisation.",
-      "labelMessageKey": "form.customer_contact.f.organisationId.label",
+      "labelMessageKey": "fields.organisationId",
       "emptyOptionMessageKey": "form.customer_contact.f.organisationId.emptyOption",
       "requiredMessageKey": "form.customer_contact.f.organisationId.requiredMessage"
     },
@@ -24,7 +24,7 @@
       "optionsSource": "assignableUsers",
       "emptyOption": "Not linked",
       "help": "Optional: link this contact to an existing tenant user (requester/agent).",
-      "labelMessageKey": "form.customer_contact.f.userId.label",
+      "labelMessageKey": "fields.userId",
       "helpMessageKey": "form.customer_contact.f.userId.help",
       "emptyOptionMessageKey": "form.customer_contact.f.userId.emptyOption"
     },
@@ -37,7 +37,7 @@
       "minLength": 2,
       "maxLength": 120,
       "requiredMessage": "Enter a name.",
-      "labelMessageKey": "form.customer_contact.f.name.label",
+      "labelMessageKey": "fields.name",
       "requiredMessageKey": "form.customer_contact.f.name.requiredMessage"
     },
     {
@@ -48,7 +48,7 @@
       "required": true,
       "maxLength": 190,
       "requiredMessage": "Enter an email.",
-      "labelMessageKey": "form.customer_contact.f.email.label",
+      "labelMessageKey": "fields.email",
       "requiredMessageKey": "form.customer_contact.f.email.requiredMessage"
     },
     {
@@ -57,7 +57,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 100,
-      "labelMessageKey": "form.customer_contact.f.jobTitle.label"
+      "labelMessageKey": "fields.jobTitle"
     },
     {
       "name": "phone",
@@ -65,7 +65,7 @@
       "type": "tel",
       "col": 4,
       "maxLength": 60,
-      "labelMessageKey": "form.customer_contact.f.phone.label"
+      "labelMessageKey": "fields.phone"
     },
     {
       "name": "location",
@@ -73,7 +73,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 120,
-      "labelMessageKey": "form.customer_contact.f.location.label"
+      "labelMessageKey": "fields.location"
     },
     {
       "name": "preferredContactMethod",
@@ -98,7 +98,7 @@
           "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.portal"
         }
       ],
-      "labelMessageKey": "form.customer_contact.f.preferredContactMethod.label"
+      "labelMessageKey": "fields.preferredContactMethod"
     },
     {
       "name": "vip",
@@ -107,7 +107,7 @@
       "switch": true,
       "col": 4,
       "default": false,
-      "labelMessageKey": "form.customer_contact.f.vip.label"
+      "labelMessageKey": "fields.vip"
     },
     {
       "name": "active",
@@ -116,7 +116,7 @@
       "switch": true,
       "col": 4,
       "default": true,
-      "labelMessageKey": "form.customer_contact.f.active.label"
+      "labelMessageKey": "fields.active"
     },
     {
       "name": "notes",
@@ -125,7 +125,7 @@
       "col": 12,
       "rows": 2,
       "maxLength": 2000,
-      "labelMessageKey": "form.customer_contact.f.notes.label"
+      "labelMessageKey": "fields.notes"
     }
   ],
   "titleKey": "form.customer_contact.title",

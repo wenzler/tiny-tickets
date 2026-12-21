@@ -49,7 +49,7 @@
         }
       ],
       "default": "portal",
-      "labelMessageKey": "form.major_incident_update.f.channel.label"
+      "labelMessageKey": "fields.channel"
     },
     {
       "name": "visibility",
@@ -76,7 +76,7 @@
       ],
       "default": "public",
       "help": "Internal updates are never included in stakeholder or email channels.",
-      "labelMessageKey": "form.major_incident_update.f.visibility.label",
+      "labelMessageKey": "fields.visibility",
       "helpMessageKey": "form.major_incident_update.f.visibility.help"
     },
     {

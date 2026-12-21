@@ -94,7 +94,7 @@
       "optionsSource": "changeCategories",
       "default": "other",
       "requiredMessage": "Select a category.",
-      "labelMessageKey": "form.change.f.category.label",
+      "labelMessageKey": "fields.category",
       "requiredMessageKey": "form.change.f.category.requiredMessage"
     },
     {
@@ -108,7 +108,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.change.f.customerOrganisationId.label",
+      "labelMessageKey": "fields.customerOrganisationId",
       "emptyOptionMessageKey": "form.change.f.customerOrganisationId.emptyOption"
     },
     {
@@ -122,7 +122,7 @@
       "visibleIf": {
         "permission": "contracts.view"
       },
-      "labelMessageKey": "form.change.f.contractId.label",
+      "labelMessageKey": "fields.contractId",
       "emptyOptionMessageKey": "form.change.f.contractId.emptyOption"
     },
     {
@@ -166,7 +166,7 @@
       "required": true,
       "requiredMessage": "Enter the planned start date and time.",
       "help": "Entered and displayed in UTC.",
-      "labelMessageKey": "form.change.f.plannedStart.label",
+      "labelMessageKey": "fields.plannedStart",
       "helpMessageKey": "form.change.f.plannedStart.help",
       "requiredMessageKey": "form.change.f.plannedStart.requiredMessage"
     },
@@ -179,7 +179,7 @@
       "required": true,
       "requiredMessage": "Enter the planned end date and time.",
       "help": "Must be after the planned start.",
-      "labelMessageKey": "form.change.f.plannedEnd.label",
+      "labelMessageKey": "fields.plannedEnd",
       "helpMessageKey": "form.change.f.plannedEnd.help",
       "requiredMessageKey": "form.change.f.plannedEnd.requiredMessage"
     },
@@ -194,7 +194,7 @@
       "activeOnly": true,
       "requiredMessage": "Select at least one affected configuration item.",
       "help": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "form.change.f.assetIds.label",
+      "labelMessageKey": "fields.assetIds",
       "helpMessageKey": "form.change.f.assetIds.help",
       "requiredMessageKey": "form.change.f.assetIds.requiredMessage"
     },
@@ -210,7 +210,7 @@
       "rows": 3,
       "requiredMessage": "Enter the implementation plan.",
       "placeholder": "Step-by-step plan, including maintenance window and communications.",
-      "labelMessageKey": "form.change.f.implementationPlan.label",
+      "labelMessageKey": "fields.implementationPlan",
       "placeholderMessageKey": "form.change.f.implementationPlan.placeholder",
       "requiredMessageKey": "form.change.f.implementationPlan.requiredMessage"
     },
@@ -226,7 +226,7 @@
       "rows": 3,
       "requiredMessage": "Enter the rollback plan.",
       "placeholder": "How will the change be reversed if it fails or causes an incident?",
-      "labelMessageKey": "form.change.f.rollbackPlan.label",
+      "labelMessageKey": "fields.rollbackPlan",
       "placeholderMessageKey": "form.change.f.rollbackPlan.placeholder",
       "requiredMessageKey": "form.change.f.rollbackPlan.requiredMessage"
     },
@@ -242,7 +242,7 @@
       "rows": 3,
       "requiredMessage": "Enter the test plan.",
       "placeholder": "How will success be verified after implementation?",
-      "labelMessageKey": "form.change.f.testPlan.label",
+      "labelMessageKey": "fields.testPlan",
       "placeholderMessageKey": "form.change.f.testPlan.placeholder",
       "requiredMessageKey": "form.change.f.testPlan.requiredMessage"
     }

@@ -14,7 +14,7 @@
       "maxLength": 10,
       "placeholder": "OPS",
       "help": "2–10 uppercase letters or digits, starting with a letter. Immutable after creation.",
-      "labelMessageKey": "form.drawer.f.key.label",
+      "labelMessageKey": "fields.key",
       "helpMessageKey": "form.drawer.f.key.help",
       "placeholderMessageKey": "form.drawer.f.key.placeholder"
     },
@@ -39,7 +39,7 @@
       "maxLength": 2000,
       "rows": 3,
       "placeholder": "What belongs in this drawer?",
-      "labelMessageKey": "form.drawer.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.drawer.f.description.placeholder"
     },
     {

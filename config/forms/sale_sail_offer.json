@@ -24,7 +24,7 @@
       "required": true,
       "default": "formal",
       "optionsSource": "saleSailOfferTypes",
-      "labelMessageKey": "form.sale_sail_offer.f.offerType.label"
+      "labelMessageKey": "fields.offerType"
     },
     {
       "name": "opportunityId",
@@ -34,7 +34,7 @@
       "required": true,
       "optionsSource": "saleSailOpportunities",
       "optionFilter": "opportunityIds",
-      "labelMessageKey": "form.sale_sail_offer.f.opportunityId.label"
+      "labelMessageKey": "fields.opportunityId"
     },
     {
       "name": "amount",
@@ -44,7 +44,7 @@
       "required": true,
       "min": 0,
       "step": "0.01",
-      "labelMessageKey": "form.sale_sail_offer.f.amount.label"
+      "labelMessageKey": "fields.amount"
     },
     {
       "name": "currency",
@@ -53,7 +53,7 @@
       "col": 4,
       "default": "EUR",
       "optionsSource": "saleSailCurrencies",
-      "labelMessageKey": "form.sale_sail_offer.f.currency.label"
+      "labelMessageKey": "fields.currency"
     },
     {
       "name": "bodyText",
@@ -65,7 +65,7 @@
       "maxLength": 10000,
       "rows": 5,
       "placeholder": "Wording the customer will see in the offer…",
-      "labelMessageKey": "form.sale_sail_offer.f.bodyText.label",
+      "labelMessageKey": "fields.bodyText",
       "placeholderMessageKey": "form.sale_sail_offer.f.bodyText.placeholder"
     },
     {

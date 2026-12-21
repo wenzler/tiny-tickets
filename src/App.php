@@ -43,6 +43,7 @@ use TinyTickets\Modules\NotificationSettingsModule;
 use TinyTickets\Modules\SaleSailModule;
 use TinyTickets\Modules\SupportQueueModule;
 use TinyTickets\Modules\PlatformModule;
+use TinyTickets\Modules\I18nModule;
 use TinyTickets\Modules\ServiceRequestModule;
 use TinyTickets\Modules\ServiceCatalogModule;
 use TinyTickets\Modules\SlaModule;
@@ -671,6 +672,7 @@ final class App
         $this->modules->register(new SupportQueueModule());
         $this->modules->register(new WorkflowModule());
         $this->modules->register(new PlatformModule());
+        $this->modules->register(new I18nModule());
         $this->modules->register(new ServiceRequestModule());
         $this->modules->register(new ServiceCatalogModule());
         $this->modules->register(new KnowledgeModule());

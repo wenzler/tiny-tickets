@@ -6564,7 +6564,7 @@
       "consequences": [
         "API consumers receive raw values/units plus metadata and stable identifiers; legacy presentation label/color/icon fields and composite CI labels are removed, with stored snapshot/approval labels migrated offline by bin/migrate-remove-api-label-fields; server prose cleanup continues for events/errors",
         "Templates/components/decorators are the presentation layer; 169 composite table formatters and remaining raw markup patterns are migration candidates",
-        "i18n catalogs are browser-cached static modules with a checker; shell/form metadata, config metadata lists, Sale Sail status codes, validation field codes, visual editor keys and core page copy (login/not-found/groups/tickets/problems/problem-detail/releases/changes/knowledge) are covered and translated, while bespoke page prose, remaining dynamic labels and uncommon validation prose remain to expand",
+        "i18n catalogs are browser-cached static modules with a checker; shell/form metadata, config metadata lists, Sale Sail status codes, validation field codes, visual editor keys and core page copy (login/not-found/groups/tickets/problems/problem-detail/releases/changes/knowledge/routing), shared data-layout fields.<name> labels and an installation translation catalog editor are covered and translated, while bespoke page prose, remaining dynamic labels and uncommon validation prose remain to expand",
         "Page descriptors and detail/form controllers standardize repetitive screens; the visual request-form fields editor makes catalogue forms user-administrable, while bespoke workspaces remain modular JS components"
       ]
     }

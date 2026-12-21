@@ -55,6 +55,8 @@ export class HttpDataSource {
   async rotatePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/rotate`, {})).data; }
   async revokePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/revoke`, {})).data; }
   async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
+  async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
+  async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }
 
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {

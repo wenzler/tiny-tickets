@@ -16,6 +16,7 @@ const { renderServicesPage } = await import('../../public/assets/js/pages/servic
 const { renderKpiReportPage } = await import('../../public/assets/js/pages/report-kpis.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
+const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -559,4 +560,43 @@ test('403 page for a disabled app uses that app brand with a neutral sidebar and
   assert.ok(sidebar.querySelector('.tt-brand-name').textContent.includes('Doc Drawer'));
   assert.equal(document.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
   assert.match(document.querySelector('[data-error-page]').textContent, /This app is disabled for the current tenant/);
+});
+
+test('Translations admin page lists catalog keys, filters gaps and saves edited locales', async () => {
+  store.state.user = { id: 'usr_master', name: 'Mara Master', email: 'master', roles: ['core:master_administrator'], roleLabel: 'Master Administrator', assignments: [] };
+  store.state.permissions = ['*'];
+  const catalog = {
+    locales: [{ id: 'en', label: 'English' }, { id: 'de', label: 'Deutsch' }, { id: 'ru', label: 'Русский' }],
+    stats: {
+      en: { total: 3, missing: 0, stub: 0, mismatch: 0 },
+      de: { total: 3, missing: 0, stub: 1, mismatch: 0 },
+      ru: { total: 3, missing: 1, stub: 0, mismatch: 1 },
+    },
+    keys: [
+      { key: 'fields.status', values: { en: 'Status', de: 'Status', ru: 'Статус' }, states: { en: 'ok', de: 'stub', ru: 'ok' } },
+      { key: 'fields.owner', values: { en: 'Owner', de: 'Eigentümer', ru: 'Owner' }, states: { en: 'ok', de: 'ok', ru: 'stub' } },
+      { key: 'form.sample.f.title.label', values: { en: 'Title', de: 'Titel', ru: 'Заголовок' }, states: { en: 'ok', de: 'ok', ru: 'ok' } },
+    ],
+  };
+  const saves = [];
+  stubDataSource({
+    getI18nCatalog: async () => JSON.parse(JSON.stringify(catalog)),
+    updateI18nLocale: async (locale, translations) => { saves.push({ locale, translations }); return { locale, updated: Object.keys(translations).length, catalogSize: 3 }; },
+  });
+  await renderI18nPage({ path: '/admin/i18n', params: {}, query: {}, isCurrent: () => true });
+  const table = await waitFor(() => document.querySelector('[data-i18n-table]'));
+  assert.match(table.textContent, /fields\.status/);
+  assert.match(table.textContent, /Stub/);
+  const filter = document.querySelector('#i18n-filter');
+  filter.value = 'gaps';
+  filter.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => document.querySelectorAll('[data-i18n-row]').length === 2);
+  const input = document.querySelector('[data-i18n-input][data-locale="de"][data-key="fields.status"]');
+  input.value = 'Status';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(document.querySelector('[data-i18n-save]').disabled, false);
+  document.querySelector('[data-i18n-save]').click();
+  await waitFor(() => saves.length === 1);
+  assert.equal(saves[0].locale, 'de');
+  assert.equal(saves[0].translations['fields.status'], 'Status');
 });

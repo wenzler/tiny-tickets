@@ -54,8 +54,9 @@ export function t(key, params = {}) {
   if (!messageKey) return '';
   const active = catalogs.get(currentLocale);
   const fallback = catalogs.get('en');
-  const template = active && Object.prototype.hasOwnProperty.call(active, messageKey)
-    ? active[messageKey]
+  const activeValue = active && Object.prototype.hasOwnProperty.call(active, messageKey) ? active[messageKey] : '';
+  const template = typeof activeValue === 'string' && activeValue.trim() !== ''
+    ? activeValue
     : (fallback && Object.prototype.hasOwnProperty.call(fallback, messageKey) ? fallback[messageKey] : messageKey);
   return interpolate(template, params);
 }
@@ -83,7 +84,7 @@ export function tOptional(key, params = {}) {
   if (!messageKey) return null;
   const active = catalogs.get(currentLocale);
   const fallback = catalogs.get('en');
-  if (active && Object.prototype.hasOwnProperty.call(active, messageKey)) return interpolate(active[messageKey], params);
+  if (active && Object.prototype.hasOwnProperty.call(active, messageKey) && String(active[messageKey] ?? '').trim() !== '') return interpolate(active[messageKey], params);
   if (fallback && Object.prototype.hasOwnProperty.call(fallback, messageKey)) return interpolate(fallback[messageKey], params);
   return null;
 }

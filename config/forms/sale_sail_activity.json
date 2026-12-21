@@ -66,7 +66,7 @@
           "labelMessageKey": "form.sale_sail_activity.f.type.option.transfer"
         }
       ],
-      "labelMessageKey": "form.sale_sail_activity.f.type.label"
+      "labelMessageKey": "fields.type"
     },
     {
       "name": "direction",
@@ -91,7 +91,7 @@
           "labelMessageKey": "form.sale_sail_activity.f.direction.option.value"
         }
       ],
-      "labelMessageKey": "form.sale_sail_activity.f.direction.label"
+      "labelMessageKey": "fields.direction"
     },
     {
       "name": "dueAt",
@@ -108,7 +108,7 @@
       "required": true,
       "maxLength": 200,
       "requiredMessage": "Enter a subject.",
-      "labelMessageKey": "form.sale_sail_activity.f.subject.label",
+      "labelMessageKey": "fields.subject",
       "requiredMessageKey": "form.sale_sail_activity.f.subject.requiredMessage"
     },
     {
@@ -118,7 +118,7 @@
       "col": 6,
       "optionsSource": "saleSailLeads",
       "emptyOption": "No lead",
-      "labelMessageKey": "form.sale_sail_activity.f.leadId.label",
+      "labelMessageKey": "fields.leadId",
       "emptyOptionMessageKey": "form.sale_sail_activity.f.leadId.emptyOption"
     },
     {
@@ -128,7 +128,7 @@
       "col": 6,
       "optionsSource": "saleSailOpportunities",
       "emptyOption": "No opportunity",
-      "labelMessageKey": "form.sale_sail_activity.f.opportunityId.label",
+      "labelMessageKey": "fields.opportunityId",
       "emptyOptionMessageKey": "form.sale_sail_activity.f.opportunityId.emptyOption"
     },
     {

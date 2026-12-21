@@ -12,7 +12,7 @@
       "optionsSource": "customerOrganisations",
       "emptyOption": "Select an organisation…",
       "requiredMessage": "Select an organisation.",
-      "labelMessageKey": "form.customer_site.f.organisationId.label",
+      "labelMessageKey": "fields.organisationId",
       "emptyOptionMessageKey": "form.customer_site.f.organisationId.emptyOption",
       "requiredMessageKey": "form.customer_site.f.organisationId.requiredMessage"
     },
@@ -36,7 +36,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 100,
-      "labelMessageKey": "form.customer_site.f.country.label"
+      "labelMessageKey": "fields.country"
     },
     {
       "name": "location",
@@ -53,7 +53,7 @@
       "col": 4,
       "optionsSource": "timezones",
       "emptyOption": "Inherit tenant timezone",
-      "labelMessageKey": "form.customer_site.f.timezone.label",
+      "labelMessageKey": "fields.timezone",
       "emptyOptionMessageKey": "form.customer_site.f.timezone.emptyOption"
     },
     {
@@ -63,7 +63,7 @@
       "col": 12,
       "rows": 2,
       "maxLength": 500,
-      "labelMessageKey": "form.customer_site.f.address.label"
+      "labelMessageKey": "fields.address"
     },
     {
       "name": "serviceHours",
@@ -73,7 +73,7 @@
       "optionsSource": "serviceHours",
       "emptyOption": "Not set",
       "help": "Managed in Data management → Service hours.",
-      "labelMessageKey": "form.customer_site.f.serviceHours.label",
+      "labelMessageKey": "fields.serviceHours",
       "helpMessageKey": "form.customer_site.f.serviceHours.help",
       "emptyOptionMessageKey": "form.customer_site.f.serviceHours.emptyOption"
     },
@@ -84,7 +84,7 @@
       "switch": true,
       "col": 12,
       "default": true,
-      "labelMessageKey": "form.customer_site.f.active.label"
+      "labelMessageKey": "fields.active"
     }
   ],
   "titleKey": "form.customer_site.title",

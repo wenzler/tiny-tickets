@@ -38,7 +38,7 @@
       "maxLength": 60,
       "requiredMessage": "Enter a contract reference.",
       "placeholder": "e.g. CTR-2026-001",
-      "labelMessageKey": "form.customer_contract.f.reference.label",
+      "labelMessageKey": "fields.reference",
       "placeholderMessageKey": "form.customer_contract.f.reference.placeholder",
       "requiredMessageKey": "form.customer_contract.f.reference.requiredMessage"
     },
@@ -70,7 +70,7 @@
           "labelMessageKey": "form.customer_contract.f.status.option.cancelled"
         }
       ],
-      "labelMessageKey": "form.customer_contract.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "ownerId",
@@ -87,14 +87,14 @@
       "label": "Start date",
       "type": "date",
       "col": 6,
-      "labelMessageKey": "form.customer_contract.f.startDate.label"
+      "labelMessageKey": "fields.startDate"
     },
     {
       "name": "endDate",
       "label": "End date",
       "type": "date",
       "col": 6,
-      "labelMessageKey": "form.customer_contract.f.endDate.label"
+      "labelMessageKey": "fields.endDate"
     },
     {
       "name": "serviceHours",
@@ -121,7 +121,7 @@
       "optionsSource": "availabilityTargets",
       "emptyOption": "Not set",
       "help": "Managed in Data management → Availability targets.",
-      "labelMessageKey": "form.customer_contract.f.availabilityTarget.label",
+      "labelMessageKey": "fields.availabilityTarget",
       "helpMessageKey": "form.customer_contract.f.availabilityTarget.help",
       "placeholderMessageKey": "form.customer_contract.f.availabilityTarget.placeholder",
       "emptyOptionMessageKey": "form.customer_contract.f.availabilityTarget.emptyOption"
@@ -134,7 +134,7 @@
       "min": 1,
       "max": 525600,
       "help": "Optional: overrides the priority SLA response target for incidents linked to this contract.",
-      "labelMessageKey": "form.customer_contract.f.incidentResponseMinutes.label",
+      "labelMessageKey": "fields.incidentResponseMinutes",
       "helpMessageKey": "form.customer_contract.f.incidentResponseMinutes.help"
     },
     {
@@ -144,7 +144,7 @@
       "col": 6,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.customer_contract.f.incidentResolutionMinutes.label"
+      "labelMessageKey": "fields.incidentResolutionMinutes"
     },
     {
       "name": "coveredAssetIds",
@@ -153,7 +153,7 @@
       "col": 12,
       "optionsSource": "assets",
       "help": "Leave empty to cover all CIs for the organisation.",
-      "labelMessageKey": "form.customer_contract.f.coveredAssetIds.label",
+      "labelMessageKey": "fields.coveredAssetIds",
       "helpMessageKey": "form.customer_contract.f.coveredAssetIds.help"
     },
     {
@@ -163,7 +163,7 @@
       "col": 12,
       "rows": 2,
       "maxLength": 3000,
-      "labelMessageKey": "form.customer_contract.f.notes.label"
+      "labelMessageKey": "fields.notes"
     }
   ],
   "titleKey": "form.customer_contract.title",

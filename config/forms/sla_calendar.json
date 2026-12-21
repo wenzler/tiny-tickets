@@ -26,7 +26,7 @@
       "required": true,
       "optionsSource": "timezones",
       "default": "UTC",
-      "labelMessageKey": "form.sla_calendar.f.timezone.label"
+      "labelMessageKey": "fields.timezone"
     },
     {
       "name": "isDefault",
@@ -47,7 +47,7 @@
       "col": 3,
       "default": false,
       "help": "When on, clocks run continuously and ignore intervals/holidays.",
-      "labelMessageKey": "form.sla_calendar.f.is24x7.label",
+      "labelMessageKey": "fields.is24x7",
       "helpMessageKey": "form.sla_calendar.f.is24x7.help"
     },
     {
@@ -57,7 +57,7 @@
       "switch": true,
       "col": 3,
       "default": true,
-      "labelMessageKey": "form.sla_calendar.f.active.label"
+      "labelMessageKey": "fields.active"
     },
     {
       "name": "intervals",
@@ -108,7 +108,7 @@
               "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.6"
             }
           ],
-          "labelMessageKey": "form.sla_calendar.f.intervals.items.day.label"
+          "labelMessageKey": "fields.day"
         },
         {
           "name": "start",
@@ -116,7 +116,7 @@
           "type": "text",
           "col": 3,
           "placeholder": "08:00",
-          "labelMessageKey": "form.sla_calendar.f.intervals.items.start.label",
+          "labelMessageKey": "fields.start",
           "placeholderMessageKey": "form.sla_calendar.f.intervals.items.start.placeholder"
         },
         {
@@ -125,11 +125,11 @@
           "type": "text",
           "col": 5,
           "placeholder": "18:00",
-          "labelMessageKey": "form.sla_calendar.f.intervals.items.end.label",
+          "labelMessageKey": "fields.end",
           "placeholderMessageKey": "form.sla_calendar.f.intervals.items.end.placeholder"
         }
       ],
-      "labelMessageKey": "form.sla_calendar.f.intervals.label",
+      "labelMessageKey": "fields.intervals",
       "addLabelMessageKey": "form.sla_calendar.f.intervals.addLabel"
     },
     {
@@ -141,7 +141,7 @@
       "maxLength": 12000,
       "placeholder": "2026-12-25, Christmas Day\n2027-01-01, New Year's Day",
       "help": "One date per line. Optional label after a comma, dash or colon.",
-      "labelMessageKey": "form.sla_calendar.f.holidays.label",
+      "labelMessageKey": "fields.holidays",
       "helpMessageKey": "form.sla_calendar.f.holidays.help",
       "placeholderMessageKey": "form.sla_calendar.f.holidays.placeholder"
     },
@@ -151,7 +151,7 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "slaSupportGroups",
-      "labelMessageKey": "form.sla_calendar.f.supportGroupIds.label"
+      "labelMessageKey": "fields.supportGroupIds"
     },
     {
       "name": "assetIds",
@@ -167,7 +167,7 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "slaContracts",
-      "labelMessageKey": "form.sla_calendar.f.contractIds.label"
+      "labelMessageKey": "fields.contractIds"
     }
   ],
   "titleKey": "form.sla_calendar.title",

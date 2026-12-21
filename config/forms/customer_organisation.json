@@ -47,7 +47,7 @@
           "labelMessageKey": "form.customer_organisation.f.status.option.inactive"
         }
       ],
-      "labelMessageKey": "form.customer_organisation.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "accountManagerId",
@@ -56,7 +56,7 @@
       "col": 8,
       "optionsSource": "assetOwners",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.customer_organisation.f.accountManagerId.label",
+      "labelMessageKey": "fields.accountManagerId",
       "emptyOptionMessageKey": "form.customer_organisation.f.accountManagerId.emptyOption"
     },
     {
@@ -66,7 +66,7 @@
       "col": 12,
       "rows": 2,
       "maxLength": 1000,
-      "labelMessageKey": "form.customer_organisation.f.description.label"
+      "labelMessageKey": "fields.description"
     }
   ],
   "titleKey": "form.customer_organisation.title",

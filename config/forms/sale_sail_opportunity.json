@@ -34,7 +34,7 @@
       "minLength": 2,
       "maxLength": 160,
       "requiredMessage": "Enter a company name.",
-      "labelMessageKey": "form.sale_sail_opportunity.f.companyName.label",
+      "labelMessageKey": "fields.companyName",
       "requiredMessageKey": "form.sale_sail_opportunity.f.companyName.requiredMessage"
     },
     {
@@ -43,7 +43,7 @@
       "type": "text",
       "col": 3,
       "maxLength": 120,
-      "labelMessageKey": "form.sale_sail_opportunity.f.contactName.label"
+      "labelMessageKey": "fields.contactName"
     },
     {
       "name": "email",
@@ -51,7 +51,7 @@
       "type": "email",
       "col": 3,
       "maxLength": 190,
-      "labelMessageKey": "form.sale_sail_opportunity.f.email.label"
+      "labelMessageKey": "fields.email"
     },
     {
       "name": "stage",
@@ -100,7 +100,7 @@
       "col": 4,
       "min": 0,
       "step": "0.01",
-      "labelMessageKey": "form.sale_sail_opportunity.f.amount.label"
+      "labelMessageKey": "fields.amount"
     },
     {
       "name": "currency",
@@ -110,7 +110,7 @@
       "default": "EUR",
       "maxLength": 3,
       "placeholder": "EUR",
-      "labelMessageKey": "form.sale_sail_opportunity.f.currency.label",
+      "labelMessageKey": "fields.currency",
       "placeholderMessageKey": "form.sale_sail_opportunity.f.currency.placeholder"
     },
     {
@@ -121,7 +121,7 @@
       "min": 0,
       "max": 100,
       "help": "Leave blank to use the stage default.",
-      "labelMessageKey": "form.sale_sail_opportunity.f.probability.label",
+      "labelMessageKey": "fields.probability",
       "helpMessageKey": "form.sale_sail_opportunity.f.probability.help"
     },
     {
@@ -129,7 +129,7 @@
       "label": "Expected close date",
       "type": "date",
       "col": 4,
-      "labelMessageKey": "form.sale_sail_opportunity.f.expectedCloseDate.label"
+      "labelMessageKey": "fields.expectedCloseDate"
     },
     {
       "name": "ownerId",
@@ -138,7 +138,7 @@
       "col": 4,
       "optionsSource": "saleSailOwners",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.sale_sail_opportunity.f.ownerId.label",
+      "labelMessageKey": "fields.ownerId",
       "emptyOptionMessageKey": "form.sale_sail_opportunity.f.ownerId.emptyOption"
     },
     {
@@ -147,7 +147,7 @@
       "type": "text",
       "col": 12,
       "maxLength": 300,
-      "labelMessageKey": "form.sale_sail_opportunity.f.nextStep.label"
+      "labelMessageKey": "fields.nextStep"
     },
     {
       "name": "lostReason",
@@ -156,7 +156,7 @@
       "col": 6,
       "maxLength": 500,
       "help": "Only used when the stage is Lost.",
-      "labelMessageKey": "form.sale_sail_opportunity.f.lostReason.label",
+      "labelMessageKey": "fields.lostReason",
       "helpMessageKey": "form.sale_sail_opportunity.f.lostReason.help"
     },
     {
@@ -167,7 +167,7 @@
       "rows": 2,
       "maxLength": 500,
       "placeholder": "Why the offer was accepted — price, fit, service, timing...",
-      "labelMessageKey": "form.sale_sail_opportunity.f.winReason.label",
+      "labelMessageKey": "fields.winReason",
       "placeholderMessageKey": "form.sale_sail_opportunity.f.winReason.placeholder"
     },
     {
@@ -177,7 +177,7 @@
       "col": 12,
       "rows": 3,
       "maxLength": 5000,
-      "labelMessageKey": "form.sale_sail_opportunity.f.notes.label"
+      "labelMessageKey": "fields.notes"
     }
   ],
   "titleKey": "form.sale_sail_opportunity.title",

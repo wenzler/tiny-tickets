@@ -14,7 +14,7 @@
       "rows": 3,
       "requiredMessage": "Enter a reason.",
       "help": "Recorded with your name and the time in the change audit timeline.",
-      "labelMessageKey": "form.change_reason.f.reason.label",
+      "labelMessageKey": "fields.reason",
       "helpMessageKey": "form.change_reason.f.reason.help",
       "requiredMessageKey": "form.change_reason.f.reason.requiredMessage"
     }

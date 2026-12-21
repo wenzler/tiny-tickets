@@ -14782,6 +14782,36 @@ test('validation errors include stable field codes and params', function () use 
     same('validation.between', $e->details['fieldErrors']['title']['code'] ?? null, 'exception carries fieldErrors');
 });
 
+
+test('i18n catalog editor lists keys, flags gaps and writes validated locale updates', function () use ($adminCtx, $tenantAdmin, $app, $tmp): void {
+    $root = $tmp . '/i18n-root';
+    $dir = $root . '/public/assets/js/i18n/locales';
+    mkdir($dir, 0770, true);
+    file_put_contents($dir . '/en.js', "export default {\n  \"a.one\": \"Hello {name}\",\n  \"a.two\": \"Save\",\n  \"a.three\": \"Third\"\n};\n");
+    file_put_contents($dir . '/de.js', "export default {\n  \"a.one\": \"Hallo {name}\",\n  \"a.two\": \"Save\",\n  \"a.three\": \"\"\n};\n");
+    file_put_contents($dir . '/ru.js', "export default {\n  \"a.one\": \"Привет {name}\",\n  \"a.two\": \"Сохранить\",\n  \"a.three\": \"Third\"\n};\n");
+    $service = new \TinyTickets\Services\I18nCatalogService($root);
+    $overview = $service->overview($adminCtx);
+    same(3, $overview['stats']['en']['total'], 'all keys listed');
+    same(1, $overview['stats']['de']['stub'], 'stub detected when German equals English');
+    same(1, $overview['stats']['de']['missing'], 'empty German value detected');
+    $byKey = [];
+    foreach ($overview['keys'] as $row) $byKey[$row['key']] = $row;
+    same('stub', $byKey['a.two']['states']['de'] ?? null, 'German save is flagged as stub');
+    same('missing', $byKey['a.three']['states']['de'] ?? null, 'empty third key is missing');
+    $result = $service->update($adminCtx, 'de', ['translations' => ['a.two' => 'Speichern', 'a.three' => '']]);
+    same(2, $result['updated'], 'updates counted');
+    $after = $service->overview($adminCtx);
+    same(0, $after['stats']['de']['missing'], 'still parity after stub fill');
+    $deSource = file_get_contents($dir . '/de.js');
+    ok(str_contains($deSource, '"a.two": "Speichern"'), 'German translation written to locale file');
+    ok(str_contains($deSource, '"a.three": "Third"'), 'empty value stored as English stub');
+    $e = expectHttp(fn () => $service->update($adminCtx, 'de', ['translations' => ['a.one' => 'Hallo']]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['translations']), 'placeholder mismatch rejected');
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    expectHttp(fn () => $service->overview($tenantCtx), 403, 'forbidden');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

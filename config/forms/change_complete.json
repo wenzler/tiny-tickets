@@ -35,7 +35,7 @@
       "maxLength": 2000,
       "rows": 3,
       "placeholder": "What happened during implementation? Note any deviations, issues or follow-up actions.",
-      "labelMessageKey": "form.change_complete.f.implementationNotes.label",
+      "labelMessageKey": "fields.implementationNotes",
       "placeholderMessageKey": "form.change_complete.f.implementationNotes.placeholder"
     }
   ],

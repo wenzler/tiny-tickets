@@ -12,7 +12,7 @@
       "required": false,
       "optionsSource": "categories",
       "emptyOption": "Other (default for a blank incident)",
-      "labelMessageKey": "form.routing_test.f.category.label",
+      "labelMessageKey": "fields.category",
       "emptyOptionMessageKey": "form.routing_test.f.category.emptyOption"
     },
     {
@@ -23,7 +23,7 @@
       "required": false,
       "optionsSource": "priorities",
       "emptyOption": "Medium (default)",
-      "labelMessageKey": "form.routing_test.f.priority.label",
+      "labelMessageKey": "fields.priority",
       "emptyOptionMessageKey": "form.routing_test.f.priority.emptyOption"
     },
     {
@@ -34,7 +34,7 @@
       "required": false,
       "optionsSource": "channels",
       "emptyOption": "Self-service portal (default)",
-      "labelMessageKey": "form.routing_test.f.channel.label",
+      "labelMessageKey": "fields.channel",
       "emptyOptionMessageKey": "form.routing_test.f.channel.emptyOption"
     },
     {

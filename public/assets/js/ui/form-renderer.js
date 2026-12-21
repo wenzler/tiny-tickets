@@ -10,12 +10,13 @@ import { ApiError } from '../core/http.js';
 import { store } from '../core/store.js';
 import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
 import { t, tOptional } from '../i18n/messages.js';
+import { fieldLabelOrName } from './field-labels.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fieldLabel(field) {
-  return field.labelMessageKey ? t(field.labelMessageKey) : (field.label || field.name || '');
+  return fieldLabelOrName(field);
 }
 function fieldHelp(field) {
   return field.helpMessageKey ? t(field.helpMessageKey) : (field.help || '');

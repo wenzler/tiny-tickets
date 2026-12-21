@@ -10,7 +10,7 @@
       "type": "date",
       "col": 4,
       "required": true,
-      "labelMessageKey": "form.standup.f.date.label"
+      "labelMessageKey": "fields.date"
     },
     {
       "name": "yesterday",
@@ -20,7 +20,7 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": "What did you complete yesterday?",
-      "labelMessageKey": "form.standup.f.yesterday.label",
+      "labelMessageKey": "fields.yesterday",
       "placeholderMessageKey": "form.standup.f.yesterday.placeholder"
     },
     {
@@ -33,7 +33,7 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": "What will you work on today?",
-      "labelMessageKey": "form.standup.f.today.label",
+      "labelMessageKey": "fields.today",
       "placeholderMessageKey": "form.standup.f.today.placeholder"
     },
     {
@@ -44,7 +44,7 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": "Anything blocking progress?",
-      "labelMessageKey": "form.standup.f.blockers.label",
+      "labelMessageKey": "fields.blockers",
       "placeholderMessageKey": "form.standup.f.blockers.placeholder"
     }
   ],

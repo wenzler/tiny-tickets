@@ -47,7 +47,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.requesterName.label",
+      "labelMessageKey": "fields.requesterName",
       "placeholderMessageKey": "form.ticket_create.f.requesterName.placeholder"
     },
     {
@@ -61,7 +61,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.requesterEmail.label",
+      "labelMessageKey": "fields.requesterEmail",
       "placeholderMessageKey": "form.ticket_create.f.requesterEmail.placeholder"
     },
     {
@@ -75,7 +75,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.requesterJobTitle.label",
+      "labelMessageKey": "fields.requesterJobTitle",
       "placeholderMessageKey": "form.ticket_create.f.requesterJobTitle.placeholder"
     },
     {
@@ -89,7 +89,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.requesterPhone.label",
+      "labelMessageKey": "fields.requesterPhone",
       "placeholderMessageKey": "form.ticket_create.f.requesterPhone.placeholder"
     },
     {
@@ -103,7 +103,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.requesterLocation.label",
+      "labelMessageKey": "fields.requesterLocation",
       "placeholderMessageKey": "form.ticket_create.f.requesterLocation.placeholder"
     },
     {
@@ -115,7 +115,7 @@
       "optionsSource": "categories",
       "default": "other",
       "icon": "bi-tags",
-      "labelMessageKey": "form.ticket_create.f.category.label"
+      "labelMessageKey": "fields.category"
     },
     {
       "name": "subcategory",
@@ -127,7 +127,7 @@
       "parentField": "category",
       "emptyOption": "Not sure / none",
       "icon": "bi-tag",
-      "labelMessageKey": "form.ticket_create.f.subcategory.label",
+      "labelMessageKey": "fields.subcategory",
       "emptyOptionMessageKey": "form.ticket_create.f.subcategory.emptyOption"
     },
     {
@@ -141,7 +141,7 @@
       "help": "How much of the business is affected?",
       "icon": "bi-broadcast",
       "labelKey": "shortLabel",
-      "labelMessageKey": "form.ticket_create.f.impact.label",
+      "labelMessageKey": "fields.impact",
       "helpMessageKey": "form.ticket_create.f.impact.help"
     },
     {
@@ -155,7 +155,7 @@
       "help": "How quickly does this need to be resolved?",
       "icon": "bi-stopwatch",
       "labelKey": "shortLabel",
-      "labelMessageKey": "form.ticket_create.f.urgency.label",
+      "labelMessageKey": "fields.urgency",
       "helpMessageKey": "form.ticket_create.f.urgency.help"
     },
     {
@@ -170,7 +170,7 @@
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
       },
-      "labelMessageKey": "form.ticket_create.f.channel.label"
+      "labelMessageKey": "fields.channel"
     },
     {
       "name": "majorIncident",
@@ -181,7 +181,7 @@
       "switch": true,
       "help": "Escalates the priority to P1 Critical and marks the ticket for special attention.",
       "icon": "bi-exclamation-octagon",
-      "labelMessageKey": "form.ticket_create.f.majorIncident.label",
+      "labelMessageKey": "fields.majorIncident",
       "helpMessageKey": "form.ticket_create.f.majorIncident.help"
     },
     {
@@ -193,7 +193,7 @@
       "switch": true,
       "help": "Transactional updates only. Internal notes are never sent, and every email includes an unsubscribe link.",
       "icon": "bi-envelope-check",
-      "labelMessageKey": "form.ticket_create.f.notifyRequester.label",
+      "labelMessageKey": "fields.notifyRequester",
       "helpMessageKey": "form.ticket_create.f.notifyRequester.help"
     },
     {
@@ -207,7 +207,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_create.f.customerOrganisationId.label",
+      "labelMessageKey": "fields.customerOrganisationId",
       "emptyOptionMessageKey": "form.ticket_create.f.customerOrganisationId.emptyOption"
     },
     {
@@ -221,7 +221,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_create.f.customerContactId.label",
+      "labelMessageKey": "fields.customerContactId",
       "emptyOptionMessageKey": "form.ticket_create.f.customerContactId.emptyOption"
     },
     {
@@ -235,7 +235,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_create.f.siteId.label",
+      "labelMessageKey": "fields.siteId",
       "emptyOptionMessageKey": "form.ticket_create.f.siteId.emptyOption"
     },
     {
@@ -250,7 +250,7 @@
         "permission": "contracts.view"
       },
       "help": "Applicable active contract is selected automatically when exactly one matches.",
-      "labelMessageKey": "form.ticket_create.f.contractId.label",
+      "labelMessageKey": "fields.contractId",
       "helpMessageKey": "form.ticket_create.f.contractId.help",
       "emptyOptionMessageKey": "form.ticket_create.f.contractId.emptyOption"
     },
@@ -266,7 +266,7 @@
         "permission": "tickets.update"
       },
       "help": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "form.ticket_create.f.assetIds.label",
+      "labelMessageKey": "fields.assetIds",
       "helpMessageKey": "form.ticket_create.f.assetIds.help"
     },
     {
@@ -275,7 +275,7 @@
       "type": "computed",
       "compute": "priority",
       "col": 12,
-      "labelMessageKey": "form.ticket_create.f.priorityPreview.label"
+      "labelMessageKey": "fields.priorityPreview"
     },
     {
       "name": "projectId",
@@ -289,7 +289,7 @@
       "visibleIf": {
         "permission": "tickets.update"
       },
-      "labelMessageKey": "form.ticket_create.f.projectId.label",
+      "labelMessageKey": "fields.projectId",
       "helpMessageKey": "form.ticket_create.f.projectId.help",
       "emptyOptionMessageKey": "form.ticket_create.f.projectId.emptyOption"
     },
@@ -305,7 +305,7 @@
       "visibleIf": {
         "permission": "tickets.update"
       },
-      "labelMessageKey": "form.ticket_create.f.workItemId.label",
+      "labelMessageKey": "fields.workItemId",
       "helpMessageKey": "form.ticket_create.f.workItemId.help",
       "emptyOptionMessageKey": "form.ticket_create.f.workItemId.emptyOption"
     }

@@ -12,7 +12,7 @@
       "required": true,
       "minLength": 3,
       "maxLength": 200,
-      "labelMessageKey": "form.work_item.f.title.label"
+      "labelMessageKey": "fields.title"
     },
     {
       "name": "type",
@@ -22,7 +22,7 @@
       "required": true,
       "optionsSource": "workItemTypes",
       "default": "story",
-      "labelMessageKey": "form.work_item.f.type.label"
+      "labelMessageKey": "fields.type"
     },
     {
       "name": "status",
@@ -32,7 +32,7 @@
       "required": true,
       "optionsSource": "workItemStatuses",
       "default": "backlog",
-      "labelMessageKey": "form.work_item.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "priority",
@@ -43,7 +43,7 @@
       "optionsSource": "priorities",
       "labelKey": "label",
       "default": "medium",
-      "labelMessageKey": "form.work_item.f.priority.label"
+      "labelMessageKey": "fields.priority"
     },
     {
       "name": "epicId",
@@ -52,7 +52,7 @@
       "col": 6,
       "optionsSource": "projectEpics",
       "emptyOption": "No epic",
-      "labelMessageKey": "form.work_item.f.epicId.label",
+      "labelMessageKey": "fields.epicId",
       "emptyOptionMessageKey": "form.work_item.f.epicId.emptyOption"
     },
     {
@@ -62,7 +62,7 @@
       "col": 6,
       "optionsSource": "parentItems",
       "emptyOption": "No parent",
-      "labelMessageKey": "form.work_item.f.parentId.label",
+      "labelMessageKey": "fields.parentId",
       "emptyOptionMessageKey": "form.work_item.f.parentId.emptyOption"
     },
     {
@@ -72,7 +72,7 @@
       "col": 4,
       "optionsSource": "projectUsers",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.work_item.f.assigneeId.label",
+      "labelMessageKey": "fields.assigneeId",
       "emptyOptionMessageKey": "form.work_item.f.assigneeId.emptyOption"
     },
     {
@@ -82,7 +82,7 @@
       "col": 4,
       "optionsSource": "projectSprints",
       "emptyOption": "Backlog (no sprint)",
-      "labelMessageKey": "form.work_item.f.sprintId.label",
+      "labelMessageKey": "fields.sprintId",
       "emptyOptionMessageKey": "form.work_item.f.sprintId.emptyOption"
     },
     {
@@ -93,7 +93,7 @@
       "min": 0,
       "max": 100,
       "step": 1,
-      "labelMessageKey": "form.work_item.f.storyPoints.label"
+      "labelMessageKey": "fields.storyPoints"
     },
     {
       "name": "estimateHours",
@@ -103,7 +103,7 @@
       "min": 0,
       "max": 10000,
       "step": 0.5,
-      "labelMessageKey": "form.work_item.f.estimateHours.label"
+      "labelMessageKey": "fields.estimateHours"
     },
     {
       "name": "remainingHours",
@@ -113,21 +113,21 @@
       "min": 0,
       "max": 10000,
       "step": 0.5,
-      "labelMessageKey": "form.work_item.f.remainingHours.label"
+      "labelMessageKey": "fields.remainingHours"
     },
     {
       "name": "startDate",
       "label": "Start date",
       "type": "date",
       "col": 4,
-      "labelMessageKey": "form.work_item.f.startDate.label"
+      "labelMessageKey": "fields.startDate"
     },
     {
       "name": "dueDate",
       "label": "Due date",
       "type": "date",
       "col": 4,
-      "labelMessageKey": "form.work_item.f.dueDate.label"
+      "labelMessageKey": "fields.dueDate"
     },
     {
       "name": "phase",
@@ -136,7 +136,7 @@
       "col": 4,
       "optionsSource": "waterfallPhases",
       "emptyOption": "No specific phase",
-      "labelMessageKey": "form.work_item.f.phase.label",
+      "labelMessageKey": "fields.phase",
       "emptyOptionMessageKey": "form.work_item.f.phase.emptyOption"
     },
     {
@@ -147,7 +147,7 @@
       "optionsSource": "projectWorkItems",
       "activeOnly": true,
       "help": "Optional explicit dependency links to work items in this or another accessible project. Cross-project links appear on the portfolio dependency view; cycles, self-links and inaccessible targets are rejected. Dependencies do not schedule dates automatically.",
-      "labelMessageKey": "form.work_item.f.dependsOnIds.label",
+      "labelMessageKey": "fields.dependsOnIds",
       "helpMessageKey": "form.work_item.f.dependsOnIds.help"
     },
     {
@@ -157,7 +157,7 @@
       "col": 8,
       "placeholder": "frontend, payments, security",
       "help": "Comma-separated labels.",
-      "labelMessageKey": "form.work_item.f.labels.label",
+      "labelMessageKey": "fields.labels",
       "helpMessageKey": "form.work_item.f.labels.help",
       "placeholderMessageKey": "form.work_item.f.labels.placeholder"
     },
@@ -168,7 +168,7 @@
       "col": 12,
       "maxLength": 10000,
       "rows": 4,
-      "labelMessageKey": "form.work_item.f.description.label"
+      "labelMessageKey": "fields.description"
     },
     {
       "name": "acceptanceCriteria",
@@ -177,7 +177,7 @@
       "col": 12,
       "maxLength": 5000,
       "rows": 3,
-      "labelMessageKey": "form.work_item.f.acceptanceCriteria.label"
+      "labelMessageKey": "fields.acceptanceCriteria"
     }
   ],
   "titleKey": "form.work_item.title",

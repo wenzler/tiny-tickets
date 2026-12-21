@@ -10,7 +10,7 @@
       "col": 6,
       "optionsSource": "saleSailCompanies",
       "emptyOption": "No company (independent contact)",
-      "labelMessageKey": "form.sale_sail_contact.f.companyId.label",
+      "labelMessageKey": "fields.companyId",
       "emptyOptionMessageKey": "form.sale_sail_contact.f.companyId.emptyOption"
     },
     {
@@ -22,7 +22,7 @@
       "minLength": 2,
       "maxLength": 120,
       "requiredMessage": "Enter a name.",
-      "labelMessageKey": "form.sale_sail_contact.f.name.label",
+      "labelMessageKey": "fields.name",
       "requiredMessageKey": "form.sale_sail_contact.f.name.requiredMessage"
     },
     {
@@ -31,7 +31,7 @@
       "type": "email",
       "col": 6,
       "maxLength": 190,
-      "labelMessageKey": "form.sale_sail_contact.f.email.label"
+      "labelMessageKey": "fields.email"
     },
     {
       "name": "phone",
@@ -39,7 +39,7 @@
       "type": "tel",
       "col": 3,
       "maxLength": 60,
-      "labelMessageKey": "form.sale_sail_contact.f.phone.label"
+      "labelMessageKey": "fields.phone"
     },
     {
       "name": "jobTitle",
@@ -47,7 +47,7 @@
       "type": "text",
       "col": 3,
       "maxLength": 100,
-      "labelMessageKey": "form.sale_sail_contact.f.jobTitle.label"
+      "labelMessageKey": "fields.jobTitle"
     },
     {
       "name": "notes",
@@ -56,7 +56,7 @@
       "col": 12,
       "rows": 2,
       "maxLength": 2000,
-      "labelMessageKey": "form.sale_sail_contact.f.notes.label"
+      "labelMessageKey": "fields.notes"
     }
   ],
   "titleKey": "form.sale_sail_contact.title",

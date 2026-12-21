@@ -170,7 +170,8 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
   const mkLink = (href, linkPath, label, icon, permissions, group = '', labelKey = null) => ({ href, path: linkPath, label, labelKey, icon, permissions, group });
   const installationLinksVisible = store.isMasterAdmin()
-    ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants')]
+    ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants'),
+      mkLink('#/admin/i18n', '/admin/i18n', 'Translations', 'bi-translate', ['core:admin.i18n'], 'Installation', 'shell.translations')]
         .filter((link) => canAnyPermission(link.permissions))
         .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }))
     : [];

@@ -24,7 +24,7 @@
       "min": 0,
       "max": 10000,
       "step": 1,
-      "labelMessageKey": "form.sprint.f.capacityPoints.label"
+      "labelMessageKey": "fields.capacityPoints"
     },
     {
       "name": "startDate",
@@ -32,7 +32,7 @@
       "type": "date",
       "col": 6,
       "required": true,
-      "labelMessageKey": "form.sprint.f.startDate.label"
+      "labelMessageKey": "fields.startDate"
     },
     {
       "name": "endDate",
@@ -40,7 +40,7 @@
       "type": "date",
       "col": 6,
       "required": true,
-      "labelMessageKey": "form.sprint.f.endDate.label"
+      "labelMessageKey": "fields.endDate"
     },
     {
       "name": "goal",
@@ -49,7 +49,7 @@
       "col": 12,
       "maxLength": 1000,
       "rows": 2,
-      "labelMessageKey": "form.sprint.f.goal.label"
+      "labelMessageKey": "fields.goal"
     }
   ],
   "titleKey": "form.sprint.title",

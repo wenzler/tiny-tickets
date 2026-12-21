@@ -12,7 +12,7 @@
       "required": false,
       "optionsSource": "majorIncidentUsers",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.major_incident_command.f.incidentCommanderId.label",
+      "labelMessageKey": "fields.incidentCommanderId",
       "emptyOptionMessageKey": "form.major_incident_command.f.incidentCommanderId.emptyOption"
     },
     {
@@ -23,7 +23,7 @@
       "required": false,
       "optionsSource": "majorIncidentUsers",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.major_incident_command.f.commsLeadId.label",
+      "labelMessageKey": "fields.commsLeadId",
       "emptyOptionMessageKey": "form.major_incident_command.f.commsLeadId.emptyOption"
     },
     {
@@ -34,7 +34,7 @@
       "required": false,
       "optionsSource": "majorIncidentUsers",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.major_incident_command.f.scribeId.label",
+      "labelMessageKey": "fields.scribeId",
       "emptyOptionMessageKey": "form.major_incident_command.f.scribeId.emptyOption"
     },
     {
@@ -66,7 +66,7 @@
         }
       ],
       "help": "Tracks the command status while the incident itself follows the normal incident workflow.",
-      "labelMessageKey": "form.major_incident_command.f.majorStatus.label",
+      "labelMessageKey": "fields.majorStatus",
       "helpMessageKey": "form.major_incident_command.f.majorStatus.help"
     },
     {
@@ -76,7 +76,7 @@
       "col": 4,
       "required": false,
       "help": "Used to track the next scheduled stakeholder communication.",
-      "labelMessageKey": "form.major_incident_command.f.nextUpdateDueAt.label",
+      "labelMessageKey": "fields.nextUpdateDueAt",
       "helpMessageKey": "form.major_incident_command.f.nextUpdateDueAt.help"
     },
     {
@@ -88,7 +88,7 @@
       "maxLength": 2000,
       "rows": 3,
       "placeholder": "Customer-safe summary of impact, current actions and the next update.",
-      "labelMessageKey": "form.major_incident_command.f.stakeholderSummary.label",
+      "labelMessageKey": "fields.stakeholderSummary",
       "placeholderMessageKey": "form.major_incident_command.f.stakeholderSummary.placeholder"
     }
   ],

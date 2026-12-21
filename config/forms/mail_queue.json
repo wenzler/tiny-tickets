@@ -37,7 +37,7 @@
       "default": true,
       "switch": true,
       "help": "Disabled accounts are not offered to delivery agents and applications cannot select them.",
-      "labelMessageKey": "form.mail_queue.f.enabled.label",
+      "labelMessageKey": "fields.enabled",
       "helpMessageKey": "form.mail_queue.f.enabled.help"
     },
     {
@@ -48,7 +48,7 @@
       "default": false,
       "switch": true,
       "help": "Used when an application has no explicit mail account binding; only one account per tenant is default.",
-      "labelMessageKey": "form.mail_queue.f.isDefault.label",
+      "labelMessageKey": "fields.isDefault",
       "helpMessageKey": "form.mail_queue.f.isDefault.help"
     },
     {
@@ -59,7 +59,7 @@
       "default": true,
       "switch": true,
       "help": "Messages may be queued for delivery from this account.",
-      "labelMessageKey": "form.mail_queue.f.outboundEnabled.label",
+      "labelMessageKey": "fields.outboundEnabled",
       "helpMessageKey": "form.mail_queue.f.outboundEnabled.help"
     },
     {
@@ -70,7 +70,7 @@
       "default": false,
       "switch": true,
       "help": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton.",
-      "labelMessageKey": "form.mail_queue.f.inboundEnabled.label",
+      "labelMessageKey": "fields.inboundEnabled",
       "helpMessageKey": "form.mail_queue.f.inboundEnabled.help"
     }
   ],

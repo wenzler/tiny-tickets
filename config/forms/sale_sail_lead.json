@@ -12,7 +12,7 @@
       "minLength": 2,
       "maxLength": 160,
       "requiredMessage": "Enter a company name.",
-      "labelMessageKey": "form.sale_sail_lead.f.companyName.label",
+      "labelMessageKey": "fields.companyName",
       "requiredMessageKey": "form.sale_sail_lead.f.companyName.requiredMessage"
     },
     {
@@ -22,7 +22,7 @@
       "col": 4,
       "maxLength": 80,
       "placeholder": "e.g. Software, Retail, Logistics",
-      "labelMessageKey": "form.sale_sail_lead.f.industry.label",
+      "labelMessageKey": "fields.industry",
       "placeholderMessageKey": "form.sale_sail_lead.f.industry.placeholder"
     },
     {
@@ -32,7 +32,7 @@
       "col": 4,
       "maxLength": 200,
       "placeholder": "https://example.com",
-      "labelMessageKey": "form.sale_sail_lead.f.website.label",
+      "labelMessageKey": "fields.website",
       "placeholderMessageKey": "form.sale_sail_lead.f.website.placeholder"
     },
     {
@@ -41,7 +41,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "labelMessageKey": "form.sale_sail_lead.f.city.label"
+      "labelMessageKey": "fields.city"
     },
     {
       "name": "country",
@@ -49,7 +49,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "labelMessageKey": "form.sale_sail_lead.f.country.label"
+      "labelMessageKey": "fields.country"
     },
     {
       "name": "companyDescription",
@@ -59,7 +59,7 @@
       "rows": 2,
       "maxLength": 2000,
       "placeholder": "Products, sites, systems and likely needs",
-      "labelMessageKey": "form.sale_sail_lead.f.companyDescription.label",
+      "labelMessageKey": "fields.companyDescription",
       "placeholderMessageKey": "form.sale_sail_lead.f.companyDescription.placeholder"
     },
     {
@@ -71,7 +71,7 @@
       "minLength": 2,
       "maxLength": 120,
       "requiredMessage": "Enter a contact name.",
-      "labelMessageKey": "form.sale_sail_lead.f.contactName.label",
+      "labelMessageKey": "fields.contactName",
       "requiredMessageKey": "form.sale_sail_lead.f.contactName.requiredMessage"
     },
     {
@@ -82,7 +82,7 @@
       "required": true,
       "maxLength": 190,
       "requiredMessage": "Enter an email address.",
-      "labelMessageKey": "form.sale_sail_lead.f.email.label",
+      "labelMessageKey": "fields.email",
       "requiredMessageKey": "form.sale_sail_lead.f.email.requiredMessage"
     },
     {
@@ -91,7 +91,7 @@
       "type": "tel",
       "col": 3,
       "maxLength": 60,
-      "labelMessageKey": "form.sale_sail_lead.f.phone.label"
+      "labelMessageKey": "fields.phone"
     },
     {
       "name": "jobTitle",
@@ -99,7 +99,7 @@
       "type": "text",
       "col": 3,
       "maxLength": 100,
-      "labelMessageKey": "form.sale_sail_lead.f.jobTitle.label"
+      "labelMessageKey": "fields.jobTitle"
     },
     {
       "name": "campaignId",
@@ -108,7 +108,7 @@
       "col": 12,
       "optionsSource": "saleSailCampaigns",
       "emptyOption": "No campaign",
-      "labelMessageKey": "form.sale_sail_lead.f.campaignId.label",
+      "labelMessageKey": "fields.campaignId",
       "emptyOptionMessageKey": "form.sale_sail_lead.f.campaignId.emptyOption"
     },
     {
@@ -119,7 +119,7 @@
       "rows": 2,
       "maxLength": 5000,
       "placeholder": "Your personal notes about the company",
-      "labelMessageKey": "form.sale_sail_lead.f.companyNotes.label",
+      "labelMessageKey": "fields.companyNotes",
       "placeholderMessageKey": "form.sale_sail_lead.f.companyNotes.placeholder"
     },
     {
@@ -130,7 +130,7 @@
       "rows": 2,
       "maxLength": 5000,
       "placeholder": "Your personal notes about the person you are calling",
-      "labelMessageKey": "form.sale_sail_lead.f.contactNotes.label",
+      "labelMessageKey": "fields.contactNotes",
       "placeholderMessageKey": "form.sale_sail_lead.f.contactNotes.placeholder"
     },
     {
@@ -176,7 +176,7 @@
           "labelMessageKey": "form.sale_sail_lead.f.source.option.existing_customer"
         }
       ],
-      "labelMessageKey": "form.sale_sail_lead.f.source.label"
+      "labelMessageKey": "fields.source"
     },
     {
       "name": "status",
@@ -206,7 +206,7 @@
           "labelMessageKey": "form.sale_sail_lead.f.status.option.disqualified"
         }
       ],
-      "labelMessageKey": "form.sale_sail_lead.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "rating",
@@ -231,7 +231,7 @@
           "labelMessageKey": "form.sale_sail_lead.f.rating.option.cold"
         }
       ],
-      "labelMessageKey": "form.sale_sail_lead.f.rating.label"
+      "labelMessageKey": "fields.rating"
     },
     {
       "name": "ownerId",
@@ -240,7 +240,7 @@
       "col": 4,
       "optionsSource": "saleSailOwners",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.sale_sail_lead.f.ownerId.label",
+      "labelMessageKey": "fields.ownerId",
       "emptyOptionMessageKey": "form.sale_sail_lead.f.ownerId.emptyOption"
     },
     {
@@ -250,7 +250,7 @@
       "col": 4,
       "min": 0,
       "step": "0.01",
-      "labelMessageKey": "form.sale_sail_lead.f.estimatedValue.label"
+      "labelMessageKey": "fields.estimatedValue"
     },
     {
       "name": "currency",
@@ -260,7 +260,7 @@
       "default": "EUR",
       "maxLength": 3,
       "placeholder": "EUR",
-      "labelMessageKey": "form.sale_sail_lead.f.currency.label",
+      "labelMessageKey": "fields.currency",
       "placeholderMessageKey": "form.sale_sail_lead.f.currency.placeholder"
     },
     {
@@ -270,7 +270,7 @@
       "col": 12,
       "maxLength": 300,
       "placeholder": "e.g. Book discovery call for Tuesday",
-      "labelMessageKey": "form.sale_sail_lead.f.nextStep.label",
+      "labelMessageKey": "fields.nextStep",
       "placeholderMessageKey": "form.sale_sail_lead.f.nextStep.placeholder"
     },
     {
@@ -311,14 +311,14 @@
           "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.meeting"
         }
       ],
-      "labelMessageKey": "form.sale_sail_lead.f.nextActionType.label"
+      "labelMessageKey": "fields.nextActionType"
     },
     {
       "name": "nextActionAt",
       "label": "Next action time",
       "type": "datetime-local",
       "col": 8,
-      "labelMessageKey": "form.sale_sail_lead.f.nextActionAt.label"
+      "labelMessageKey": "fields.nextActionAt"
     },
     {
       "name": "interest",
@@ -328,7 +328,7 @@
       "rows": 2,
       "maxLength": 1000,
       "placeholder": "What are they interested in, priorities and buying signals?",
-      "labelMessageKey": "form.sale_sail_lead.f.interest.label",
+      "labelMessageKey": "fields.interest",
       "placeholderMessageKey": "form.sale_sail_lead.f.interest.placeholder"
     },
     {
@@ -338,7 +338,7 @@
       "col": 12,
       "rows": 3,
       "maxLength": 5000,
-      "labelMessageKey": "form.sale_sail_lead.f.notes.label"
+      "labelMessageKey": "fields.notes"
     },
     {
       "name": "bestCallTime",
@@ -347,7 +347,7 @@
       "col": 4,
       "maxLength": 120,
       "placeholder": "e.g. Tue-Thu 09:00-11:00",
-      "labelMessageKey": "form.sale_sail_lead.f.bestCallTime.label",
+      "labelMessageKey": "fields.bestCallTime",
       "placeholderMessageKey": "form.sale_sail_lead.f.bestCallTime.placeholder"
     },
     {
@@ -357,7 +357,7 @@
       "col": 4,
       "min": 0,
       "step": 1,
-      "labelMessageKey": "form.sale_sail_lead.f.callAttempts.label"
+      "labelMessageKey": "fields.callAttempts"
     },
     {
       "name": "doNotCall",
@@ -366,7 +366,7 @@
       "switch": true,
       "col": 4,
       "default": false,
-      "labelMessageKey": "form.sale_sail_lead.f.doNotCall.label"
+      "labelMessageKey": "fields.doNotCall"
     },
     {
       "name": "currentSolution",
@@ -376,7 +376,7 @@
       "rows": 2,
       "maxLength": 1000,
       "placeholder": "What they use today and who else they are considering",
-      "labelMessageKey": "form.sale_sail_lead.f.currentSolution.label",
+      "labelMessageKey": "fields.currentSolution",
       "placeholderMessageKey": "form.sale_sail_lead.f.currentSolution.placeholder"
     },
     {
@@ -387,7 +387,7 @@
       "rows": 2,
       "maxLength": 1000,
       "placeholder": "Finance, IT, operations, procurement, names/roles",
-      "labelMessageKey": "form.sale_sail_lead.f.stakeholders.label",
+      "labelMessageKey": "fields.stakeholders",
       "placeholderMessageKey": "form.sale_sail_lead.f.stakeholders.placeholder"
     },
     {
@@ -396,7 +396,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 120,
-      "labelMessageKey": "form.sale_sail_lead.f.employees.label"
+      "labelMessageKey": "fields.employees"
     },
     {
       "name": "annualTurnover",
@@ -404,7 +404,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 120,
-      "labelMessageKey": "form.sale_sail_lead.f.annualTurnover.label"
+      "labelMessageKey": "fields.annualTurnover"
     },
     {
       "name": "profitTrend",
@@ -412,7 +412,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 200,
-      "labelMessageKey": "form.sale_sail_lead.f.profitTrend.label"
+      "labelMessageKey": "fields.profitTrend"
     },
     {
       "name": "keyPeople",
@@ -422,7 +422,7 @@
       "rows": 2,
       "maxLength": 1000,
       "placeholder": "CEO — Name; CFO — Name; Head of IT — Name",
-      "labelMessageKey": "form.sale_sail_lead.f.keyPeople.label",
+      "labelMessageKey": "fields.keyPeople",
       "placeholderMessageKey": "form.sale_sail_lead.f.keyPeople.placeholder"
     },
     {
@@ -433,7 +433,7 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": "Leave empty to use the campaign call script",
-      "labelMessageKey": "form.sale_sail_lead.f.callScriptOverride.label",
+      "labelMessageKey": "fields.callScriptOverride",
       "placeholderMessageKey": "form.sale_sail_lead.f.callScriptOverride.placeholder"
     },
     {
@@ -442,7 +442,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 160,
-      "labelMessageKey": "form.sale_sail_lead.f.referrerName.label"
+      "labelMessageKey": "fields.referrerName"
     },
     {
       "name": "referrerEmail",
@@ -450,7 +450,7 @@
       "type": "email",
       "col": 4,
       "maxLength": 190,
-      "labelMessageKey": "form.sale_sail_lead.f.referrerEmail.label"
+      "labelMessageKey": "fields.referrerEmail"
     },
     {
       "name": "referrerPhone",
@@ -458,7 +458,7 @@
       "type": "tel",
       "col": 4,
       "maxLength": 60,
-      "labelMessageKey": "form.sale_sail_lead.f.referrerPhone.label"
+      "labelMessageKey": "fields.referrerPhone"
     }
   ],
   "titleKey": "form.sale_sail_lead.title",

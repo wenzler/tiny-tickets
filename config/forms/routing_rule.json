@@ -29,7 +29,7 @@
       "default": 100,
       "help": "Lower first.",
       "requiredMessage": "Enter an evaluation order.",
-      "labelMessageKey": "form.routing_rule.f.order.label",
+      "labelMessageKey": "fields.order",
       "helpMessageKey": "form.routing_rule.f.order.help",
       "requiredMessageKey": "form.routing_rule.f.order.requiredMessage"
     },
@@ -40,7 +40,7 @@
       "col": 2,
       "default": true,
       "switch": true,
-      "labelMessageKey": "form.routing_rule.f.active.label"
+      "labelMessageKey": "fields.active"
     },
     {
       "name": "description",
@@ -51,7 +51,7 @@
       "maxLength": 500,
       "rows": 2,
       "placeholder": "Why does this rule exist?",
-      "labelMessageKey": "form.routing_rule.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.routing_rule.f.description.placeholder"
     },
     {
@@ -62,7 +62,7 @@
       "required": true,
       "optionsSource": "ruleMatchModes",
       "default": "all",
-      "labelMessageKey": "form.routing_rule.f.match.label"
+      "labelMessageKey": "fields.match"
     },
     {
       "name": "category",
@@ -106,7 +106,7 @@
       "maxLength": 300,
       "placeholder": "vpn, wifi, router",
       "help": "Comma-separated; matched in title and description.",
-      "labelMessageKey": "form.routing_rule.f.keywords.label",
+      "labelMessageKey": "fields.keywords",
       "helpMessageKey": "form.routing_rule.f.keywords.help",
       "placeholderMessageKey": "form.routing_rule.f.keywords.placeholder"
     },
@@ -132,7 +132,7 @@
       "default": "group_default",
       "help": "Use the group's own default, or override it for this rule. Group queue leaves the incident unassigned in the group inbox.",
       "requiredMessage": "Select an assignment strategy.",
-      "labelMessageKey": "form.routing_rule.f.strategy.label",
+      "labelMessageKey": "fields.strategy",
       "helpMessageKey": "form.routing_rule.f.strategy.help",
       "requiredMessageKey": "form.routing_rule.f.strategy.requiredMessage"
     }

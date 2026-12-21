@@ -20,7 +20,7 @@
       "col": 6,
       "required": true,
       "placeholder": "ldap.example.org",
-      "labelMessageKey": "form.directory.f.host.label",
+      "labelMessageKey": "fields.host",
       "placeholderMessageKey": "form.directory.f.host.placeholder"
     },
     {
@@ -32,7 +32,7 @@
       "default": 389,
       "min": 1,
       "max": 65535,
-      "labelMessageKey": "form.directory.f.port.label"
+      "labelMessageKey": "fields.port"
     },
     {
       "name": "encryption",
@@ -58,7 +58,7 @@
           "labelMessageKey": "form.directory.f.encryption.option.none"
         }
       ],
-      "labelMessageKey": "form.directory.f.encryption.label"
+      "labelMessageKey": "fields.encryption"
     },
     {
       "name": "tlsVerify",
@@ -67,7 +67,7 @@
       "col": 12,
       "default": true,
       "switch": true,
-      "labelMessageKey": "form.directory.f.tlsVerify.label"
+      "labelMessageKey": "fields.tlsVerify"
     },
     {
       "name": "baseDn",
@@ -76,7 +76,7 @@
       "col": 6,
       "required": true,
       "placeholder": "dc=example,dc=org",
-      "labelMessageKey": "form.directory.f.baseDn.label",
+      "labelMessageKey": "fields.baseDn",
       "placeholderMessageKey": "form.directory.f.baseDn.placeholder"
     },
     {
@@ -86,7 +86,7 @@
       "col": 6,
       "required": false,
       "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org",
-      "labelMessageKey": "form.directory.f.bindDn.label",
+      "labelMessageKey": "fields.bindDn",
       "placeholderMessageKey": "form.directory.f.bindDn.placeholder"
     },
     {
@@ -97,7 +97,7 @@
       "required": false,
       "autocomplete": "new-password",
       "help": "Leave blank when editing to keep the stored password.",
-      "labelMessageKey": "form.directory.f.bindPassword.label",
+      "labelMessageKey": "fields.bindPassword",
       "helpMessageKey": "form.directory.f.bindPassword.help"
     },
     {
@@ -108,7 +108,7 @@
       "required": true,
       "default": "(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))",
       "help": "Use {login} where the sign-in email/username is substituted.",
-      "labelMessageKey": "form.directory.f.userFilter.label",
+      "labelMessageKey": "fields.userFilter",
       "helpMessageKey": "form.directory.f.userFilter.help"
     },
     {
@@ -118,7 +118,7 @@
       "col": 4,
       "required": true,
       "default": "displayName",
-      "labelMessageKey": "form.directory.f.nameAttribute.label"
+      "labelMessageKey": "fields.nameAttribute"
     },
     {
       "name": "emailAttribute",
@@ -127,7 +127,7 @@
       "col": 4,
       "required": true,
       "default": "mail",
-      "labelMessageKey": "form.directory.f.emailAttribute.label"
+      "labelMessageKey": "fields.emailAttribute"
     },
     {
       "name": "idAttribute",
@@ -136,7 +136,7 @@
       "col": 4,
       "required": true,
       "default": "entryUUID",
-      "labelMessageKey": "form.directory.f.idAttribute.label"
+      "labelMessageKey": "fields.idAttribute"
     },
     {
       "name": "locationAttribute",
@@ -146,7 +146,7 @@
       "required": false,
       "default": "physicalDeliveryOfficeName",
       "help": "LDAP attribute mapped to office/location.",
-      "labelMessageKey": "form.directory.f.locationAttribute.label",
+      "labelMessageKey": "fields.locationAttribute",
       "helpMessageKey": "form.directory.f.locationAttribute.help"
     },
     {
@@ -157,7 +157,7 @@
       "required": false,
       "default": "telephoneNumber",
       "help": "LDAP attribute mapped to phone.",
-      "labelMessageKey": "form.directory.f.phoneAttribute.label",
+      "labelMessageKey": "fields.phoneAttribute",
       "helpMessageKey": "form.directory.f.phoneAttribute.help"
     },
     {
@@ -168,7 +168,7 @@
       "required": false,
       "default": "title",
       "help": "LDAP attribute mapped to job title.",
-      "labelMessageKey": "form.directory.f.titleAttribute.label",
+      "labelMessageKey": "fields.titleAttribute",
       "helpMessageKey": "form.directory.f.titleAttribute.help"
     },
     {
@@ -179,7 +179,7 @@
       "col": 12,
       "default": true,
       "help": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically.",
-      "labelMessageKey": "form.directory.f.autoProvision.label",
+      "labelMessageKey": "fields.autoProvision",
       "helpMessageKey": "form.directory.f.autoProvision.help"
     },
     {
@@ -256,7 +256,7 @@
         }
       ],
       "help": "Used when no AD/LDAP group-to-role mapping matches.",
-      "labelMessageKey": "form.directory.f.defaultRole.label",
+      "labelMessageKey": "fields.defaultRole",
       "helpMessageKey": "form.directory.f.defaultRole.help"
     },
     {
@@ -267,7 +267,7 @@
       "maxLength": 120,
       "placeholder": "e.g. Contoso Manufacturing",
       "help": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name.",
-      "labelMessageKey": "form.directory.f.organisationName.label",
+      "labelMessageKey": "fields.organisationName",
       "helpMessageKey": "form.directory.f.organisationName.help",
       "placeholderMessageKey": "form.directory.f.organisationName.placeholder"
     },
@@ -279,7 +279,7 @@
       "default": "company",
       "placeholder": "company",
       "help": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name.",
-      "labelMessageKey": "form.directory.f.organisationAttribute.label",
+      "labelMessageKey": "fields.organisationAttribute",
       "helpMessageKey": "form.directory.f.organisationAttribute.help",
       "placeholderMessageKey": "form.directory.f.organisationAttribute.placeholder"
     },
@@ -291,7 +291,7 @@
       "default": "memberOf",
       "placeholder": "memberOf",
       "help": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
-      "labelMessageKey": "form.directory.f.groupAttribute.label",
+      "labelMessageKey": "fields.groupAttribute",
       "helpMessageKey": "form.directory.f.groupAttribute.help",
       "placeholderMessageKey": "form.directory.f.groupAttribute.placeholder"
     }

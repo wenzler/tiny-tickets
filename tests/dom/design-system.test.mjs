@@ -350,7 +350,7 @@ test('metadata labels and form metadata resolve through locale catalogs', () => 
   assert.equal(t('form.change.title'), 'Änderungsantrag');
   setLocale('ru', { persist: false });
   assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Главный администратор');
-  assert.equal(t('form.asset.f.environment.label'), 'Среда');
+  assert.equal(t('fields.environment'), 'Среда');
   setLocale('en', { persist: false });
   assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Master Administrator');
 });

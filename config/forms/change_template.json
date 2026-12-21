@@ -52,7 +52,7 @@
       "optionsSource": "changeTypes",
       "default": "standard",
       "requiredMessage": "Select a change type.",
-      "labelMessageKey": "form.change_template.f.changeType.label",
+      "labelMessageKey": "fields.changeType",
       "requiredMessageKey": "form.change_template.f.changeType.requiredMessage"
     },
     {
@@ -65,7 +65,7 @@
       "optionsSource": "changeRisks",
       "default": "low",
       "requiredMessage": "Select a risk level.",
-      "labelMessageKey": "form.change_template.f.risk.label",
+      "labelMessageKey": "fields.risk",
       "requiredMessageKey": "form.change_template.f.risk.requiredMessage"
     },
     {
@@ -79,7 +79,7 @@
       "labelKey": "shortLabel",
       "default": "low",
       "requiredMessage": "Select an impact level.",
-      "labelMessageKey": "form.change_template.f.impact.label",
+      "labelMessageKey": "fields.impact",
       "requiredMessageKey": "form.change_template.f.impact.requiredMessage"
     },
     {
@@ -92,7 +92,7 @@
       "optionsSource": "changeCategories",
       "default": "other",
       "requiredMessage": "Select a category.",
-      "labelMessageKey": "form.change_template.f.category.label",
+      "labelMessageKey": "fields.category",
       "requiredMessageKey": "form.change_template.f.category.requiredMessage"
     },
     {
@@ -118,7 +118,7 @@
       "maxLength": 160,
       "requiredMessage": "Enter the prefilled title.",
       "placeholder": "Monthly OS patching — ${service}",
-      "labelMessageKey": "form.change_template.f.titleTemplate.label",
+      "labelMessageKey": "fields.titleTemplate",
       "placeholderMessageKey": "form.change_template.f.titleTemplate.placeholder",
       "requiredMessageKey": "form.change_template.f.titleTemplate.requiredMessage"
     },
@@ -133,7 +133,7 @@
       "maxLength": 5000,
       "rows": 2,
       "requiredMessage": "Enter the prefilled description.",
-      "labelMessageKey": "form.change_template.f.descriptionTemplate.label",
+      "labelMessageKey": "fields.descriptionTemplate",
       "requiredMessageKey": "form.change_template.f.descriptionTemplate.requiredMessage"
     },
     {
@@ -147,7 +147,7 @@
       "maxLength": 2000,
       "rows": 2,
       "requiredMessage": "Enter the prefilled reason.",
-      "labelMessageKey": "form.change_template.f.reasonTemplate.label",
+      "labelMessageKey": "fields.reasonTemplate",
       "requiredMessageKey": "form.change_template.f.reasonTemplate.requiredMessage"
     },
     {
@@ -161,7 +161,7 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the implementation plan.",
-      "labelMessageKey": "form.change_template.f.implementationPlan.label",
+      "labelMessageKey": "fields.implementationPlan",
       "requiredMessageKey": "form.change_template.f.implementationPlan.requiredMessage"
     },
     {
@@ -175,7 +175,7 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the rollback plan.",
-      "labelMessageKey": "form.change_template.f.rollbackPlan.label",
+      "labelMessageKey": "fields.rollbackPlan",
       "requiredMessageKey": "form.change_template.f.rollbackPlan.requiredMessage"
     },
     {
@@ -189,7 +189,7 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the test plan.",
-      "labelMessageKey": "form.change_template.f.testPlan.label",
+      "labelMessageKey": "fields.testPlan",
       "requiredMessageKey": "form.change_template.f.testPlan.requiredMessage"
     },
     {
@@ -201,7 +201,7 @@
       "col": 12,
       "default": false,
       "help": "Only standard changes can be pre-approved. Applying the template creates an approved change directly and records a pre-approval audit event.",
-      "labelMessageKey": "form.change_template.f.preApproved.label",
+      "labelMessageKey": "fields.preApproved",
       "helpMessageKey": "form.change_template.f.preApproved.help"
     },
     {
@@ -248,7 +248,7 @@
           "labelMessageKey": "form.change_template.f.scheduleDay.option.6"
         }
       ],
-      "labelMessageKey": "form.change_template.f.scheduleDay.label",
+      "labelMessageKey": "fields.scheduleDay",
       "emptyOptionMessageKey": "form.change_template.f.scheduleDay.emptyOption"
     },
     {
@@ -259,7 +259,7 @@
       "col": 4,
       "placeholder": "22:00",
       "help": "Set weekday, start time and duration together, or leave all blank.",
-      "labelMessageKey": "form.change_template.f.scheduleStartTime.label",
+      "labelMessageKey": "fields.scheduleStartTime",
       "helpMessageKey": "form.change_template.f.scheduleStartTime.help",
       "placeholderMessageKey": "form.change_template.f.scheduleStartTime.placeholder"
     },
@@ -272,7 +272,7 @@
       "min": 15,
       "max": 10080,
       "placeholder": "240",
-      "labelMessageKey": "form.change_template.f.scheduleDurationMinutes.label",
+      "labelMessageKey": "fields.scheduleDurationMinutes",
       "placeholderMessageKey": "form.change_template.f.scheduleDurationMinutes.placeholder"
     }
   ],

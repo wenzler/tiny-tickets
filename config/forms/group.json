@@ -29,7 +29,7 @@
       "patternMessage": "Use letters, numbers and hyphens only.",
       "placeholder": "NETWORK",
       "help": "Generated from the name if left blank.",
-      "labelMessageKey": "form.group.f.code.label",
+      "labelMessageKey": "fields.code",
       "helpMessageKey": "form.group.f.code.help",
       "placeholderMessageKey": "form.group.f.code.placeholder",
       "patternMessageKey": "form.group.f.code.patternMessage"
@@ -44,7 +44,7 @@
       "default": "round_robin",
       "help": "Used when a routing rule targets this group. A rule can override it.",
       "requiredMessage": "Select an assignment strategy.",
-      "labelMessageKey": "form.group.f.routingStrategy.label",
+      "labelMessageKey": "fields.routingStrategy",
       "helpMessageKey": "form.group.f.routingStrategy.help",
       "requiredMessageKey": "form.group.f.routingStrategy.requiredMessage"
     },
@@ -70,7 +70,7 @@
       "maxLength": 500,
       "rows": 2,
       "placeholder": "What should be routed to this group?",
-      "labelMessageKey": "form.group.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.group.f.description.placeholder"
     },
     {

@@ -42,7 +42,7 @@
           "labelMessageKey": "form.category.f.objectType.option.knowledge"
         }
       ],
-      "labelMessageKey": "form.category.f.objectType.label"
+      "labelMessageKey": "fields.objectType"
     },
     {
       "name": "id",
@@ -52,7 +52,7 @@
       "required": false,
       "maxLength": 40,
       "help": "Lowercase slug; generated from label if blank.",
-      "labelMessageKey": "form.category.f.id.label",
+      "labelMessageKey": "fields.id",
       "helpMessageKey": "form.category.f.id.help"
     },
     {
@@ -63,7 +63,7 @@
       "required": true,
       "minLength": 2,
       "maxLength": 80,
-      "labelMessageKey": "form.category.f.label.label"
+      "labelMessageKey": "fields.label"
     },
     {
       "name": "description",
@@ -72,7 +72,7 @@
       "col": 6,
       "required": false,
       "maxLength": 200,
-      "labelMessageKey": "form.category.f.description.label"
+      "labelMessageKey": "fields.description"
     }
   ],
   "titleKey": "form.category.title",

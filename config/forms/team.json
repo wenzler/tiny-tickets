@@ -29,7 +29,7 @@
       "patternMessage": "Use letters, numbers and hyphens only.",
       "placeholder": "NETWORK",
       "help": "Generated from the name if left blank.",
-      "labelMessageKey": "form.team.f.code.label",
+      "labelMessageKey": "fields.code",
       "helpMessageKey": "form.team.f.code.help",
       "placeholderMessageKey": "form.team.f.code.placeholder",
       "patternMessageKey": "form.team.f.code.patternMessage"
@@ -43,7 +43,7 @@
       "maxLength": 500,
       "rows": 2,
       "placeholder": "Who belongs to this team and what shared access does it represent?",
-      "labelMessageKey": "form.team.f.description.label",
+      "labelMessageKey": "fields.description",
       "placeholderMessageKey": "form.team.f.description.placeholder"
     },
     {

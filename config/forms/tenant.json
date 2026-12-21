@@ -28,7 +28,7 @@
       "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
       "help": "Unique workspace identifier.",
       "requiredMessage": "Enter a slug.",
-      "labelMessageKey": "form.tenant.f.slug.label",
+      "labelMessageKey": "fields.slug",
       "helpMessageKey": "form.tenant.f.slug.help",
       "requiredMessageKey": "form.tenant.f.slug.requiredMessage",
       "patternMessageKey": "form.tenant.f.slug.patternMessage"
@@ -42,7 +42,7 @@
       "maxLength": 190,
       "placeholder": "servicedesk@example.com",
       "help": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes.",
-      "labelMessageKey": "form.tenant.f.supportEmail.label",
+      "labelMessageKey": "fields.supportEmail",
       "helpMessageKey": "form.tenant.f.supportEmail.help",
       "placeholderMessageKey": "form.tenant.f.supportEmail.placeholder"
     },
@@ -54,7 +54,7 @@
       "required": true,
       "optionsSource": "timezones",
       "default": "UTC",
-      "labelMessageKey": "form.tenant.f.timezone.label"
+      "labelMessageKey": "fields.timezone"
     },
     {
       "name": "brandColor",
@@ -63,7 +63,7 @@
       "col": 4,
       "default": "#4f8cff",
       "help": "Used for buttons, links and highlights in this tenant's workspace.",
-      "labelMessageKey": "form.tenant.f.brandColor.label",
+      "labelMessageKey": "fields.brandColor",
       "helpMessageKey": "form.tenant.f.brandColor.help"
     },
     {
@@ -74,7 +74,7 @@
       "col": 12,
       "default": false,
       "help": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved.",
-      "labelMessageKey": "form.tenant.f.strictFourEyes.label",
+      "labelMessageKey": "fields.strictFourEyes",
       "helpMessageKey": "form.tenant.f.strictFourEyes.help"
     }
   ],

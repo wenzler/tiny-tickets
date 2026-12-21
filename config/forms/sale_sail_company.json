@@ -38,7 +38,7 @@
           "labelMessageKey": "form.sale_sail_company.f.status.option.dormant"
         }
       ],
-      "labelMessageKey": "form.sale_sail_company.f.status.label"
+      "labelMessageKey": "fields.status"
     },
     {
       "name": "website",
@@ -47,7 +47,7 @@
       "col": 6,
       "maxLength": 200,
       "placeholder": "https://example.com",
-      "labelMessageKey": "form.sale_sail_company.f.website.label",
+      "labelMessageKey": "fields.website",
       "placeholderMessageKey": "form.sale_sail_company.f.website.placeholder"
     },
     {
@@ -56,7 +56,7 @@
       "type": "text",
       "col": 6,
       "maxLength": 80,
-      "labelMessageKey": "form.sale_sail_company.f.industry.label"
+      "labelMessageKey": "fields.industry"
     },
     {
       "name": "phone",
@@ -64,7 +64,7 @@
       "type": "tel",
       "col": 4,
       "maxLength": 60,
-      "labelMessageKey": "form.sale_sail_company.f.phone.label"
+      "labelMessageKey": "fields.phone"
     },
     {
       "name": "city",
@@ -72,7 +72,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "labelMessageKey": "form.sale_sail_company.f.city.label"
+      "labelMessageKey": "fields.city"
     },
     {
       "name": "country",
@@ -80,7 +80,7 @@
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "labelMessageKey": "form.sale_sail_company.f.country.label"
+      "labelMessageKey": "fields.country"
     },
     {
       "name": "description",
@@ -89,7 +89,7 @@
       "col": 12,
       "rows": 3,
       "maxLength": 2000,
-      "labelMessageKey": "form.sale_sail_company.f.description.label"
+      "labelMessageKey": "fields.description"
     }
   ],
   "titleKey": "form.sale_sail_company.title",

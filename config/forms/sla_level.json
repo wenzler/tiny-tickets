@@ -22,7 +22,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_level.f.responseMinutes.label"
+      "labelMessageKey": "fields.responseMinutes"
     },
     {
       "name": "resolutionMinutes",
@@ -32,7 +32,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_level.f.resolutionMinutes.label"
+      "labelMessageKey": "fields.resolutionMinutes"
     },
     {
       "name": "availabilityTarget",
@@ -43,7 +43,7 @@
       "optionsSource": "availabilityTargets",
       "emptyOption": "No availability target",
       "help": "Managed SLA target from data management.",
-      "labelMessageKey": "form.sla_level.f.availabilityTarget.label",
+      "labelMessageKey": "fields.availabilityTarget",
       "helpMessageKey": "form.sla_level.f.availabilityTarget.help",
       "emptyOptionMessageKey": "form.sla_level.f.availabilityTarget.emptyOption"
     }

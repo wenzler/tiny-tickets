@@ -41,7 +41,7 @@
       "section": "pause",
       "col": 12,
       "optionsSource": "statuses",
-      "labelMessageKey": "form.sla_policy.f.incidentPauseStatuses.label"
+      "labelMessageKey": "fields.incidentPauseStatuses"
     },
     {
       "name": "requestPauseStatuses",
@@ -50,7 +50,7 @@
       "section": "pause",
       "col": 6,
       "optionsSource": "slaRequestStatuses",
-      "labelMessageKey": "form.sla_policy.f.requestPauseStatuses.label"
+      "labelMessageKey": "fields.requestPauseStatuses"
     },
     {
       "name": "changePauseStatuses",
@@ -59,7 +59,7 @@
       "section": "pause",
       "col": 6,
       "optionsSource": "changeStatuses",
-      "labelMessageKey": "form.sla_policy.f.changePauseStatuses.label"
+      "labelMessageKey": "fields.changePauseStatuses"
     },
     {
       "name": "requestResponseCritical",
@@ -70,7 +70,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestResponseCritical.label"
+      "labelMessageKey": "fields.requestResponseCritical"
     },
     {
       "name": "requestResponseHigh",
@@ -81,7 +81,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestResponseHigh.label"
+      "labelMessageKey": "fields.requestResponseHigh"
     },
     {
       "name": "requestResponseMedium",
@@ -92,7 +92,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestResponseMedium.label"
+      "labelMessageKey": "fields.requestResponseMedium"
     },
     {
       "name": "requestResponseLow",
@@ -103,7 +103,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestResponseLow.label"
+      "labelMessageKey": "fields.requestResponseLow"
     },
     {
       "name": "requestFulfilmentCritical",
@@ -114,7 +114,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestFulfilmentCritical.label"
+      "labelMessageKey": "fields.requestFulfilmentCritical"
     },
     {
       "name": "requestFulfilmentHigh",
@@ -125,7 +125,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestFulfilmentHigh.label"
+      "labelMessageKey": "fields.requestFulfilmentHigh"
     },
     {
       "name": "requestFulfilmentMedium",
@@ -136,7 +136,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestFulfilmentMedium.label"
+      "labelMessageKey": "fields.requestFulfilmentMedium"
     },
     {
       "name": "requestFulfilmentLow",
@@ -147,7 +147,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.requestFulfilmentLow.label"
+      "labelMessageKey": "fields.requestFulfilmentLow"
     },
     {
       "name": "changeImplementationEmergency",
@@ -158,7 +158,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.changeImplementationEmergency.label"
+      "labelMessageKey": "fields.changeImplementationEmergency"
     },
     {
       "name": "changeImplementationNormal",
@@ -169,7 +169,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.changeImplementationNormal.label"
+      "labelMessageKey": "fields.changeImplementationNormal"
     },
     {
       "name": "changeImplementationStandard",
@@ -180,7 +180,7 @@
       "required": true,
       "min": 1,
       "max": 525600,
-      "labelMessageKey": "form.sla_policy.f.changeImplementationStandard.label"
+      "labelMessageKey": "fields.changeImplementationStandard"
     },
     {
       "name": "nearBreachPercent",
@@ -192,7 +192,7 @@
       "min": 1,
       "max": 100,
       "default": 20,
-      "labelMessageKey": "form.sla_policy.f.nearBreachPercent.label"
+      "labelMessageKey": "fields.nearBreachPercent"
     }
   ],
   "titleKey": "form.sla_policy.title",

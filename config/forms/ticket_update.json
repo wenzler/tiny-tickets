@@ -26,7 +26,7 @@
       "maxLength": 5000,
       "rows": 4,
       "requiredMessage": "Enter a description.",
-      "labelMessageKey": "form.ticket_update.f.description.label",
+      "labelMessageKey": "fields.description",
       "requiredMessageKey": "form.ticket_update.f.description.requiredMessage"
     },
     {
@@ -39,7 +39,7 @@
       "optionFilter": "statusOptions",
       "help": "Moving a Resolved or Closed incident back to In progress reopens it. On hold pauses the resolution SLA clock.",
       "requiredMessage": "Select a status.",
-      "labelMessageKey": "form.ticket_update.f.status.label",
+      "labelMessageKey": "fields.status",
       "helpMessageKey": "form.ticket_update.f.status.help",
       "requiredMessageKey": "form.ticket_update.f.status.requiredMessage"
     },
@@ -51,7 +51,7 @@
       "required": false,
       "optionsSource": "groups",
       "emptyOption": "No group / general queue",
-      "labelMessageKey": "form.ticket_update.f.groupId.label",
+      "labelMessageKey": "fields.groupId",
       "emptyOptionMessageKey": "form.ticket_update.f.groupId.emptyOption"
     },
     {
@@ -62,7 +62,7 @@
       "required": false,
       "optionsSource": "assignableUsers",
       "emptyOption": "Unassigned",
-      "labelMessageKey": "form.ticket_update.f.assigneeId.label",
+      "labelMessageKey": "fields.assigneeId",
       "emptyOptionMessageKey": "form.ticket_update.f.assigneeId.emptyOption"
     },
     {
@@ -73,7 +73,7 @@
       "required": true,
       "optionsSource": "categories",
       "requiredMessage": "Select a category.",
-      "labelMessageKey": "form.ticket_update.f.category.label",
+      "labelMessageKey": "fields.category",
       "requiredMessageKey": "form.ticket_update.f.category.requiredMessage"
     },
     {
@@ -85,7 +85,7 @@
       "optionsSource": "subcategories",
       "parentField": "category",
       "emptyOption": "None",
-      "labelMessageKey": "form.ticket_update.f.subcategory.label",
+      "labelMessageKey": "fields.subcategory",
       "emptyOptionMessageKey": "form.ticket_update.f.subcategory.emptyOption"
     },
     {
@@ -97,7 +97,7 @@
       "optionsSource": "impacts",
       "labelKey": "shortLabel",
       "requiredMessage": "Select an impact.",
-      "labelMessageKey": "form.ticket_update.f.impact.label",
+      "labelMessageKey": "fields.impact",
       "requiredMessageKey": "form.ticket_update.f.impact.requiredMessage"
     },
     {
@@ -109,7 +109,7 @@
       "optionsSource": "urgencies",
       "labelKey": "shortLabel",
       "requiredMessage": "Select an urgency.",
-      "labelMessageKey": "form.ticket_update.f.urgency.label",
+      "labelMessageKey": "fields.urgency",
       "requiredMessageKey": "form.ticket_update.f.urgency.requiredMessage"
     },
     {
@@ -119,7 +119,7 @@
       "col": 6,
       "switch": true,
       "help": "Major incidents are always prioritised as P1 Critical.",
-      "labelMessageKey": "form.ticket_update.f.majorIncident.label",
+      "labelMessageKey": "fields.majorIncident",
       "helpMessageKey": "form.ticket_update.f.majorIncident.help"
     },
     {
@@ -128,7 +128,7 @@
       "type": "computed",
       "compute": "priority",
       "col": 6,
-      "labelMessageKey": "form.ticket_update.f.priorityPreview.label"
+      "labelMessageKey": "fields.priorityPreview"
     },
     {
       "name": "customerOrganisationId",
@@ -141,7 +141,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_update.f.customerOrganisationId.label",
+      "labelMessageKey": "fields.customerOrganisationId",
       "emptyOptionMessageKey": "form.ticket_update.f.customerOrganisationId.emptyOption"
     },
     {
@@ -155,7 +155,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_update.f.customerContactId.label",
+      "labelMessageKey": "fields.customerContactId",
       "emptyOptionMessageKey": "form.ticket_update.f.customerContactId.emptyOption"
     },
     {
@@ -169,7 +169,7 @@
       "visibleIf": {
         "permission": "customers.view"
       },
-      "labelMessageKey": "form.ticket_update.f.siteId.label",
+      "labelMessageKey": "fields.siteId",
       "emptyOptionMessageKey": "form.ticket_update.f.siteId.emptyOption"
     },
     {
@@ -184,7 +184,7 @@
         "permission": "contracts.view"
       },
       "help": "Applicable active contract is selected automatically when exactly one matches.",
-      "labelMessageKey": "form.ticket_update.f.contractId.label",
+      "labelMessageKey": "fields.contractId",
       "helpMessageKey": "form.ticket_update.f.contractId.help",
       "emptyOptionMessageKey": "form.ticket_update.f.contractId.emptyOption"
     },
@@ -200,7 +200,7 @@
         "permission": "tickets.update"
       },
       "help": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "form.ticket_update.f.assetIds.label",
+      "labelMessageKey": "fields.assetIds",
       "helpMessageKey": "form.ticket_update.f.assetIds.help"
     },
     {
@@ -225,7 +225,7 @@
         ]
       },
       "requiredMessage": "Select a resolution code.",
-      "labelMessageKey": "form.ticket_update.f.resolutionCode.label",
+      "labelMessageKey": "fields.resolutionCode",
       "emptyOptionMessageKey": "form.ticket_update.f.resolutionCode.emptyOption",
       "requiredMessageKey": "form.ticket_update.f.resolutionCode.requiredMessage"
     },
@@ -254,7 +254,7 @@
         ]
       },
       "requiredMessage": "Enter resolution notes.",
-      "labelMessageKey": "form.ticket_update.f.resolutionNotes.label",
+      "labelMessageKey": "fields.resolutionNotes",
       "helpMessageKey": "form.ticket_update.f.resolutionNotes.help",
       "placeholderMessageKey": "form.ticket_update.f.resolutionNotes.placeholder",
       "requiredMessageKey": "form.ticket_update.f.resolutionNotes.requiredMessage"
@@ -268,7 +268,7 @@
       "optionsSource": "projects",
       "emptyOption": "No linked project",
       "help": "Optional one-way pointer to a Scope Crepe delivery project.",
-      "labelMessageKey": "form.ticket_update.f.projectId.label",
+      "labelMessageKey": "fields.projectId",
       "helpMessageKey": "form.ticket_update.f.projectId.help",
       "emptyOptionMessageKey": "form.ticket_update.f.projectId.emptyOption"
     },
@@ -281,7 +281,7 @@
       "optionsSource": "projectWorkItems",
       "emptyOption": "No linked work item",
       "help": "Optional work item delivering the change needed to resolve this record.",
-      "labelMessageKey": "form.ticket_update.f.workItemId.label",
+      "labelMessageKey": "fields.workItemId",
       "helpMessageKey": "form.ticket_update.f.workItemId.help",
       "emptyOptionMessageKey": "form.ticket_update.f.workItemId.emptyOption"
     }

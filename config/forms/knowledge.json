@@ -12,7 +12,7 @@
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "labelMessageKey": "form.knowledge.f.title.label"
+      "labelMessageKey": "fields.title"
     },
     {
       "name": "summary",
@@ -32,7 +32,7 @@
       "required": true,
       "optionsSource": "knowledgeCategories",
       "default": "howto",
-      "labelMessageKey": "form.knowledge.f.category.label"
+      "labelMessageKey": "fields.category"
     },
     {
       "name": "audience",
@@ -54,7 +54,7 @@
           "labelMessageKey": "form.knowledge.f.audience.option.end_user"
         }
       ],
-      "labelMessageKey": "form.knowledge.f.audience.label",
+      "labelMessageKey": "fields.audience",
       "helpMessageKey": "form.knowledge.f.audience.help"
     },
     {
@@ -64,7 +64,7 @@
       "col": 6,
       "required": false,
       "maxLength": 500,
-      "labelMessageKey": "form.knowledge.f.tags.label"
+      "labelMessageKey": "fields.tags"
     },
     {
       "name": "assetIds",
@@ -83,7 +83,7 @@
       "minLength": 20,
       "maxLength": 20000,
       "rows": 8,
-      "labelMessageKey": "form.knowledge.f.body.label"
+      "labelMessageKey": "fields.body"
     }
   ],
   "titleKey": "form.knowledge.title",
