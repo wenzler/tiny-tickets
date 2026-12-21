@@ -97,7 +97,7 @@ export async function renderChangeCalendarPage(navCtx) {
       <div class="tt-cal-day${inMonth ? '' : ' tt-cal-day-outside'}${isToday ? ' tt-cal-day-today' : ''}" data-cal-day="${day}">
         <div class="tt-cal-day-num">${escapeHtml(String(date.getUTCDate()))}</div>
         <div class="tt-cal-day-items">
-          ${dayWindows.map((w) => `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(changeWindowTypeBadge(w.type).label)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`).join('')}
+          ${dayWindows.map((w) => { const typeBadge = changeWindowTypeBadge(w.type); const typeLabel = typeBadge.labelKey ? t(typeBadge.labelKey) : typeBadge.label; return `<span class="tt-cal-event tt-cal-${escapeHtml(w.type)}" title="${escapeHtml(w.name)} (${escapeHtml(typeLabel)})"><i class="bi ${w.type === 'freeze' ? 'bi-snow' : 'bi-tools'}" aria-hidden="true"></i>${escapeHtml(w.name)}</span>`; }).join('')}
           ${dayReleases.map((r) => `<a class="tt-cal-event tt-cal-release" href="#/releases/${encodeURIComponent(r.id)}" data-cal-release="${escapeHtml(r.id)}" title="${escapeHtml(t('pages.changeCalendar.releaseEventTitle', {
             reference: r.reference,
             name: r.name,

@@ -10,10 +10,15 @@ const WORKFLOW_TONES = {
   rolled_back: 'danger', verified: 'info', awaiting_requester: 'warning', rejected: 'danger', withdrawn: 'secondary',
 };
 
+const SEVERITY_KEYS = new Set(['critical', 'high', 'medium', 'low']);
+const PRIORITY_KEYS = new Set(['critical', 'high', 'medium', 'low']);
+const WORKFLOW_KEYS = new Set([...Object.keys(WORKFLOW_TONES), 'pending']);
+
 export function severityBadge(severity, labelOverride = null) {
   const key = String(severity || 'unknown');
   return badgeDescriptor({
     label: labelOverride || humanize(key),
+    labelKey: !labelOverride && SEVERITY_KEYS.has(key) ? `domain.severity.${key}` : null,
     tone: SEVERITY_TONES[key] || 'secondary',
     icon: 'bi-shield-exclamation',
   });
@@ -23,6 +28,7 @@ export function criticalityBadge(criticality, { label = null, icon = 'bi-exclama
   const key = String(criticality || 'medium');
   return badgeDescriptor({
     label: label || humanize(key),
+    labelKey: !label && PRIORITY_KEYS.has(key) ? `domain.priority.${key}` : null,
     tone: CRITICALITY_TONES[key] || 'secondary',
     icon,
   });
@@ -32,6 +38,7 @@ export function workflowStatusBadge(status, { label = null, tone = null, icon = 
   const key = String(status || '');
   return badgeDescriptor({
     label: label || humanize(key) || 'Unknown',
+    labelKey: !label && WORKFLOW_KEYS.has(key) ? `domain.workflow.status.${key}` : null,
     tone: tone || WORKFLOW_TONES[key] || 'secondary',
     icon,
   });
@@ -43,6 +50,7 @@ export function priorityBadge(priority, { label = null, icon = 'bi-flag' } = {})
   const key = String(priority || 'medium');
   return badgeDescriptor({
     label: label || humanize(key),
+    labelKey: !label && PRIORITY_KEYS.has(key) ? `domain.priority.${key}` : null,
     tone: PRIORITY_TONES[key] || 'secondary',
     icon,
   });

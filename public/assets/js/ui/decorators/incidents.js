@@ -40,12 +40,14 @@ const MAJOR_VISIBILITY = {
 
 export function majorStatusBadge(panel) {
   const status = String(panel?.majorStatus || 'declared');
+  const known = Object.prototype.hasOwnProperty.call(MAJOR_STATUS, status);
   const [label, tone, icon] = MAJOR_STATUS[status] || [String(status || 'Declared'), 'danger', 'bi-exclamation-octagon-fill'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: known ? `domain.majorIncident.status.${status}` : null, tone, icon });
 }
 
 export function majorUpdateVisibilityBadge(update) {
   const visibility = String(update?.visibility || 'public');
+  const known = Object.prototype.hasOwnProperty.call(MAJOR_VISIBILITY, visibility);
   const [label, tone, icon] = MAJOR_VISIBILITY[visibility] || [String(visibility || 'Public'), 'secondary', 'bi-broadcast'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: known ? `domain.majorIncident.visibility.${visibility}` : null, tone, icon });
 }

@@ -1,4 +1,5 @@
 import { badgeDescriptor, humanize } from './helpers.js';
+import { tOptional } from '../../i18n/messages.js';
 
 const LEAD_STATUS_TONES = { new: 'info', working: 'primary', qualified: 'success', converted: 'dark', disqualified: 'secondary' };
 const LEAD_RATING_TONES = { hot: 'danger', warm: 'warning', cold: 'info' };
@@ -92,9 +93,8 @@ export function saleSailFollowUpBadge(item, kindLabel) {
   const overdue = Boolean(item?.overdue);
   const kind = item?.kind;
   const tone = overdue ? 'warning' : (kind === 'callback' ? 'warning' : (kind === 'opportunity_close' ? 'info' : 'primary'));
-  return badgeDescriptor({
-    label: overdue ? `${kindLabel} overdue` : kindLabel,
-    tone,
-    icon: 'bi-clock',
-  });
+  const label = overdue
+    ? (tOptional('domain.saleSail.followUpOverdue', { label: kindLabel }) ?? `${kindLabel} overdue`)
+    : kindLabel;
+  return badgeDescriptor({ label, tone, icon: 'bi-clock' });
 }

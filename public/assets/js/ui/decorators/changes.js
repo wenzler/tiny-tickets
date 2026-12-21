@@ -1,4 +1,5 @@
 import { badgeDescriptor, catalogOrRowBadge } from './helpers.js';
+import { tOptional } from '../../i18n/messages.js';
 
 export function changeTypeBadge(row) {
   return catalogOrRowBadge(row, {
@@ -24,6 +25,7 @@ export function changeStatusBadge(row) {
 }
 
 export function changeRiskBadge(row) {
+  const key = String(row?.risk || '');
   const descriptor = catalogOrRowBadge(row, {
     listName: 'changeRisks',
     id: row?.risk,
@@ -32,7 +34,11 @@ export function changeRiskBadge(row) {
     fallbackLabel: 'Medium',
     fallbackIcon: 'bi-shield-exclamation',
   });
-  return { ...descriptor, label: `Risk: ${descriptor.label}` };
+  return {
+    ...descriptor,
+    label: `Risk: ${descriptor.label}`,
+    labelKey: ['low', 'medium', 'high', 'critical'].includes(key) ? `domain.change.riskBadge.${key}` : descriptor.labelKey,
+  };
 }
 
 export function releaseStatusBadge(row) {
@@ -54,7 +60,9 @@ const OUTCOME_LABELS = {
 
 export function releaseOutcomeLabel(outcome) {
   const key = String(outcome || '');
-  return OUTCOME_LABELS[key] || (key ? key.replace(/_/g, ' ') : '');
+  if (!key) return '';
+  const fallback = OUTCOME_LABELS[key] || key.replace(/_/g, ' ');
+  return tOptional(`domain.release.outcome.${key}`) ?? fallback;
 }
 
 export function releaseOutcomeBadge(row) {
@@ -64,6 +72,7 @@ export function releaseOutcomeBadge(row) {
   const success = outcome === 'deployed';
   return badgeDescriptor({
     label,
+    labelKey: Object.prototype.hasOwnProperty.call(OUTCOME_LABELS, outcome) ? `domain.release.outcome.${outcome}` : null,
     tone: success ? 'success' : 'danger',
     icon: success ? 'bi-check2-circle' : 'bi-arrow-counterclockwise',
   });
@@ -77,15 +86,18 @@ const VERIFICATION_LABELS = {
 
 export function releaseVerificationLabel(result) {
   const key = String(result || '');
-  return VERIFICATION_LABELS[key] || key;
+  if (!key) return '';
+  return tOptional(`domain.release.verification.${key}`) ?? (VERIFICATION_LABELS[key] || key);
 }
 
 export function releaseVerificationBadge(row) {
   const result = String(row?.verificationResult || '');
   const label = releaseVerificationLabel(result);
   if (!label) return null;
+  const known = Object.prototype.hasOwnProperty.call(VERIFICATION_LABELS, result);
   return badgeDescriptor({
     label: `Verification: ${label}`,
+    labelKey: known ? `domain.release.verificationBadge.${result}` : null,
     tone: result === 'verified' ? 'success' : 'danger',
     icon: 'bi-patch-check',
   });

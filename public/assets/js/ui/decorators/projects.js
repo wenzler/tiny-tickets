@@ -100,6 +100,8 @@ export function standupStatusBadge(status) {
   return badgeDescriptor({ label, labelKey: `catalog.projects.standupStatus.${key}`, tone, icon });
 }
 
+const PRINCE2_STATUS_KEYS = ['within', 'warning', 'exceeded', 'draft', 'in_review', 'approved', 'baselined', 'closed', 'open', 'in_progress', 'deferred', 'realised', 'pending', 'rejected'];
+
 export function prince2StatusBadge(kind, status, labelOverride = null) {
   const key = String(status || '');
   const tones = PRINCE2_TONES[kind] || {};
@@ -107,6 +109,7 @@ export function prince2StatusBadge(kind, status, labelOverride = null) {
   const icon = typeof icons === 'string' ? icons : (icons && icons[key]) || null;
   return badgeDescriptor({
     label: labelOverride || humanize(key),
+    labelKey: PRINCE2_STATUS_KEYS.includes(key) ? `domain.prince2.status.${key}` : null,
     tone: tones[key] || 'secondary',
     icon,
   });

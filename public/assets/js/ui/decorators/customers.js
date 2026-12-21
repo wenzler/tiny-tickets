@@ -5,6 +5,7 @@ export function customerOrganisationStatusBadge(status) {
   const tone = key === 'active' ? 'success' : key === 'draft' ? 'info' : key === 'expired' ? 'warning' : 'secondary';
   return badgeDescriptor({
     label: humanize(key),
+    labelKey: ['active', 'inactive', 'draft', 'expired'].includes(key) ? `domain.customer.status.${key}` : null,
     tone,
     icon: key === 'active' ? 'bi-check-circle' : 'bi-dash-circle',
   });

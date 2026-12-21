@@ -4140,6 +4140,9 @@ test('privacy request centre supports public intake, verification, exports, eras
     ok($app->privacy->isRestrictedEmail($tenantId, $subjectEmail));
     $restrictedTicket = $app->ticketsRepo->find($tenantId, $ticketId);
     ok($restrictedTicket->requester->processingRestricted);
+    $restrictionEvent = null;
+    foreach ($restrictedTicket->events as $eventRow) { if ($eventRow->type === 'privacy_restriction') { $restrictionEvent = $eventRow; } }
+    same($restriction->reference, $restrictionEvent?->meta['reference'] ?? null, 'privacy restriction ticket event carries structured request reference');
     same(null, $app->notifications->queue($restrictedTicket, $tenant, 'status_changed', ['toStatus' => 'in_progress']), 'restricted requester notifications suppressed');
     $restrictedContact = $app->customerContactsRepo->find($tenantId, $contact->id);
     ok($restrictedContact->processingRestricted);
@@ -4388,6 +4391,9 @@ test('standard change templates prefill fields, schedule next window, snapshot v
     same('Pre-approved standard change template: Monthly OS patching window v1.', $detail['decisionNote']);
     $types = array_column($detail['events'], 'type');
     ok(in_array('change_preapproved', $types, true), 'pre-approval audit event recorded');
+    $preapprovedEvent = null;
+    foreach ($detail['events'] as $eventRow) { if (($eventRow['type'] ?? '') === 'change_preapproved') { $preapprovedEvent = $eventRow; break; } }
+    same('Monthly OS patching window', $preapprovedEvent['meta']['templateName'] ?? null, 'pre-approval event exposes structured template name');
     ok(!in_array('change_submitted', $types, true), 'pre-approved flow skips manual submission');
 
     // Updating the template increments its version but never rewrites the existing change snapshot.
@@ -4471,6 +4477,9 @@ test('change freeze windows block submission/approval/pre-approval and maintenan
     ok($blocked->preApproved, 'template still records that it is a pre-approved model');
     $blockedDetail = $app->changeService->show($changeAgentCtx, $blocked->id);
     ok(in_array('change_preapproval_blocked', array_column($blockedDetail['events'], 'type'), true));
+    $blockedEvent = null;
+    foreach ($blockedDetail['events'] as $eventRow) { if (($eventRow['type'] ?? '') === 'change_preapproval_blocked') { $blockedEvent = $eventRow; break; } }
+    ok(($blockedEvent['meta']['freezeName'] ?? '') !== '', 'blocked pre-approval event exposes structured freeze name');
 
     // Calendar feed returns changes and active windows, and maintenance windows are editable/deletable.
     $cal = $app->changeService->calendar($changeManagerCtx, '2028-03-01', '2028-03-31');

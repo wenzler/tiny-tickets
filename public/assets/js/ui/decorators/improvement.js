@@ -15,7 +15,7 @@ const ACTION_STATUS = {
 };
 
 export function improvementScoreBadge(score) {
-  if (!score) return badgeDescriptor({ label: 'No score', tone: 'secondary', icon: 'bi-dash' });
+  if (!score) return badgeDescriptor({ label: 'No score', labelKey: 'domain.improvement.score.none', tone: 'secondary', icon: 'bi-dash' });
   const numeric = Number(score);
   const tone = numeric >= 4 ? 'success' : numeric === 3 ? 'warning' : 'danger';
   return badgeDescriptor({ label: `${score} / 5`, tone, icon: 'bi-star-fill' });

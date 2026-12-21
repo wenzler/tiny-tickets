@@ -1319,7 +1319,7 @@ final class PrivacyRequestService
             if (array_key_exists('phone', $changes)) { $ticket->requester->phone = $changes['phone'] !== '' ? $changes['phone'] : null; }
             if (array_key_exists('jobTitle', $changes)) { $ticket->requester->jobTitle = $changes['jobTitle'] !== '' ? $changes['jobTitle'] : null; }
             if (array_key_exists('location', $changes)) { $ticket->requester->location = $changes['location'] !== '' ? $changes['location'] : null; }
-            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_rectification', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Requester personal details corrected under privacy request %s.', $request->reference), ['requestId' => $request->id, 'fields' => array_keys($changes)]);
+            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_rectification', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Requester personal details corrected under privacy request %s.', $request->reference), ['requestId' => $request->id, 'reference' => $request->reference, 'fields' => array_keys($changes)]);
             $ticket->version++;
             $ticket->updatedAt = $now;
             $this->tickets->save($ticket);
@@ -1394,7 +1394,7 @@ final class PrivacyRequestService
                 continue;
             }
             $ticket->requester->processingRestricted = true;
-            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_restriction', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Processing restricted and outbound notifications suppressed under privacy request %s.', $request->reference), ['requestId' => $request->id]);
+            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_restriction', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Processing restricted and outbound notifications suppressed under privacy request %s.', $request->reference), ['requestId' => $request->id, 'reference' => $request->reference]);
             $ticket->version++;
             $ticket->updatedAt = $now;
             $this->tickets->save($ticket);
@@ -1434,7 +1434,7 @@ final class PrivacyRequestService
                 continue;
             }
             $ticket->requester->processingRestricted = false;
-            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_restriction_lifted', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Processing restriction lifted under privacy request %s.', $request->reference), ['requestId' => $request->id]);
+            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'privacy_restriction_lifted', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, sprintf('Processing restriction lifted under privacy request %s.', $request->reference), ['requestId' => $request->id, 'reference' => $request->reference]);
             $ticket->version++;
             $ticket->updatedAt = $now;
             $this->tickets->save($ticket);
@@ -1470,7 +1470,7 @@ final class PrivacyRequestService
             $ticket->requester->notifyRequester = false;
             $ticket->requester->emailPreferenceUpdatedAt = $now;
             $ticket->requester->emailPreferenceSource = 'privacy_request';
-            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'email_unsubscribed', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_PUBLIC, 'Email updates were turned off under a privacy request.', ['requestId' => $request->id]);
+            $ticket->events[] = new TimelineEventDTO(Ids::new('evt'), 'email_unsubscribed', $now, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_PUBLIC, 'Email updates were turned off under a privacy request.', ['requestId' => $request->id, 'reference' => $request->reference]);
             $ticket->version++;
             $ticket->updatedAt = $now;
             $this->tickets->save($ticket);

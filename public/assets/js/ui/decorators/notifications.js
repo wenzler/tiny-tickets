@@ -11,6 +11,7 @@ export function outboxStatusBadge(row) {
           : 'bi-hourglass-split';
   return badgeDescriptor({
     label: humanize(status),
+    labelKey: FALLBACK_TONES[status] ? `domain.outbox.status.${status}` : null,
     tone: FALLBACK_TONES[status] || 'secondary',
     icon,
   });
@@ -26,6 +27,7 @@ const KIND_LABELS = {
 
 export function outboxKindBadge(row) {
   const kind = String(row?.kind || 'created');
+  const known = Object.prototype.hasOwnProperty.call(KIND_LABELS, kind);
   const [label, icon] = KIND_LABELS[kind] || [humanize(kind), 'bi-arrow-repeat'];
-  return { kind: 'chip', label, icon };
+  return { kind: 'chip', label, labelKey: known ? `domain.outbox.kind.${kind}` : null, icon };
 }

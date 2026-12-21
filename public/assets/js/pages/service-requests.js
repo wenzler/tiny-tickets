@@ -39,8 +39,8 @@ function serviceRequestSlaHtml(sla) {
       <span class="small text-body-secondary">${escapeHtml(sourceLabels[sla.policySource] || sla.policySource || t('pages.serviceRequests.sourceServiceRequestPolicy'))} &middot; ${escapeHtml(t('pages.serviceRequests.slaCalendar', { calendar: sla.calendarName || t('pages.serviceRequests.fallbackCalendar'), timezone: sla.calendarTimezone || 'UTC' }))}</span>
     </div>
     <div class="d-flex flex-wrap gap-2 mb-2">
-      ${(() => { const b = slaStateBadge(sla.responseState, { icon: 'bi-reply' }); return renderDecoration({ ...b, label: t('pages.serviceRequests.slaResponse', { target: sla.responseTargetMinutes, label: b.label }) }); })()}
-      ${(() => { const b = slaStateBadge(sla.resolutionState, { icon: 'bi-check2-circle' }); return renderDecoration({ ...b, label: t('pages.serviceRequests.slaFulfilment', { target: sla.resolutionTargetMinutes, label: b.label }) }); })()}
+      ${(() => { const b = slaStateBadge(sla.responseState, { icon: 'bi-reply' }); const stateLabel = b.labelKey ? t(b.labelKey) : b.label; return renderDecoration({ ...b, label: t('pages.serviceRequests.slaResponse', { target: sla.responseTargetMinutes, label: stateLabel }), labelKey: null }); })()}
+      ${(() => { const b = slaStateBadge(sla.resolutionState, { icon: 'bi-check2-circle' }); const stateLabel = b.labelKey ? t(b.labelKey) : b.label; return renderDecoration({ ...b, label: t('pages.serviceRequests.slaFulfilment', { target: sla.resolutionTargetMinutes, label: stateLabel }), labelKey: null }); })()}
       ${sla.paused ? badge(t('pages.serviceRequests.slaPaused', { duration: formatDuration(sla.pausedMs || 0) }), 'warning', 'bi-pause-circle') : ''}
       ${sla.nearBreach ? badge(t('pages.serviceRequests.nearBreach'), 'warning', 'bi-hourglass-split') : ''}
     </div>

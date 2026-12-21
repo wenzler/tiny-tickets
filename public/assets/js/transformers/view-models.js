@@ -126,6 +126,24 @@ const EVENT_META = {
   major_incident_update_posted: { icon: 'bi-megaphone', label: 'Major incident update posted', eventKey: 'events.major_incident_update_posted' },
   major_incident_child_linked: { icon: 'bi-link-45deg', label: 'Child incident linked', eventKey: 'events.major_incident_child_linked' },
   major_incident_child_unlinked: { icon: 'bi-link-45deg', label: 'Child incident unlinked', eventKey: 'events.major_incident_child_unlinked' },
+  customer_links_changed: { icon: 'bi-building', label: 'Customer links updated', eventKey: 'events.customer_links_changed' },
+  project_pointer_changed: { icon: 'bi-link-45deg', label: 'Project link updated', eventKey: 'events.project_pointer_changed' },
+  change_preapproved: { icon: 'bi-shield-check', label: 'Standard change pre-approved', eventKey: 'events.change_preapproved' },
+  change_preapproval_blocked: { icon: 'bi-shield-exclamation', label: 'Pre-approval blocked', eventKey: 'events.change_preapproval_blocked' },
+  privacy_erasure: { icon: 'bi-person-x', label: 'Personal data erased', eventKey: 'events.privacy_erasure' },
+  privacy_rectification: { icon: 'bi-pencil-square', label: 'Personal data corrected', eventKey: 'events.privacy_rectification' },
+  privacy_restriction: { icon: 'bi-slash-circle', label: 'Processing restricted', eventKey: 'events.privacy_restriction' },
+  privacy_restriction_lifted: { icon: 'bi-check-circle', label: 'Processing restriction lifted', eventKey: 'events.privacy_restriction_lifted' },
+  feedback_received: { icon: 'bi-chat-heart', label: 'Feedback received', eventKey: 'events.feedback_received' },
+  service_request_created: { icon: 'bi-cart-plus', label: 'Service request created', eventKey: 'events.service_request_created' },
+  service_request_approval_requested: { icon: 'bi-hourglass-split', label: 'Service request submitted for approval', eventKey: 'events.service_request_approval_requested' },
+  service_request_approved: { icon: 'bi-check-circle', label: 'Service request approved', eventKey: 'events.service_request_approved' },
+  service_request_rejected: { icon: 'bi-x-circle', label: 'Service request rejected', eventKey: 'events.service_request_rejected' },
+  service_request_started: { icon: 'bi-lightning-charge', label: 'Service request started', eventKey: 'events.service_request_started' },
+  service_request_fulfilled: { icon: 'bi-check2-all', label: 'Service request fulfilled', eventKey: 'events.service_request_fulfilled' },
+  service_request_cancelled: { icon: 'bi-slash-circle', label: 'Service request cancelled', eventKey: 'events.service_request_cancelled' },
+  service_request_reopened: { icon: 'bi-arrow-counterclockwise', label: 'Service request reopened', eventKey: 'events.service_request_reopened' },
+  service_request_message: { icon: 'bi-chat-left-text', label: 'Requester follow-up', eventKey: 'events.service_request_message' },
 };
 
 function timelineMetaLabel(list, id, fallback = '') {
@@ -237,6 +255,30 @@ export function timelineEventMessage(item) {
   }
   if (type === 'sla_resumed' && meta.domain === 'service_request') {
     const message = optional('timeline.service_request_sla_resumed');
+    if (message !== null) return message;
+  }
+  if (type === 'customer_links_changed') {
+    const message = optional('timeline.customer_links_changed');
+    if (message !== null) return message;
+  }
+  if (type === 'project_pointer_changed') {
+    const message = optional('timeline.project_pointer_changed');
+    if (message !== null) return message;
+  }
+  if (type === 'change_preapproved' && has('templateName')) {
+    const message = optional('timeline.change_preapproved', { name: String(meta.templateName), version: meta.templateVersion ?? '' });
+    if (message !== null) return message;
+  }
+  if (type === 'change_preapproval_blocked' && has('freezeName')) {
+    const message = optional('timeline.change_preapproval_blocked', { name: String(meta.freezeName || '') });
+    if (message !== null) return message;
+  }
+  if ((type === 'privacy_erasure' || type === 'privacy_rectification' || type === 'privacy_restriction' || type === 'privacy_restriction_lifted') && has('reference')) {
+    const message = optional(`timeline.${type}`, { reference: String(meta.reference) });
+    if (message !== null) return message;
+  }
+  if (type === 'feedback_received' && has('score')) {
+    const message = optional('timeline.feedback_received', { score: meta.score });
     if (message !== null) return message;
   }
   if (type === 'change_submitted' || type === 'change_started' || type === 'change_completed' || type === 'change_failed') {

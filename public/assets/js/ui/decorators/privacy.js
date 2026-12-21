@@ -1,4 +1,5 @@
 import { badgeDescriptor } from './helpers.js';
+import { tOptional } from '../../i18n/messages.js';
 
 export const PRIVACY_REQUEST_STATUSES = ['submitted', 'identity_pending', 'verified', 'in_progress', 'awaiting_requester', 'completed', 'rejected', 'withdrawn'];
 const STATUS_TONES = {
@@ -7,7 +8,9 @@ const STATUS_TONES = {
 };
 
 export function privacyRequestStatusLabel(status) {
-  return String(status || 'submitted').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  const key = String(status || 'submitted');
+  const fallback = key.replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+  return tOptional(`domain.privacy.status.${key}`) ?? fallback;
 }
 
 export function privacyRequestStatusBadge(status) {

@@ -509,7 +509,7 @@ final class ChangeService
                     'change_preapproved',
                     $ctx,
                     'Standard change pre-approved by template: ' . $template->name . ' v' . $template->version . '.',
-                    ['templateId' => $template->id, 'templateVersion' => $template->version],
+                    ['templateId' => $template->id, 'templateName' => $template->name, 'templateVersion' => $template->version],
                     $now
                 );
             } else {
@@ -518,7 +518,7 @@ final class ChangeService
                     'change_preapproval_blocked',
                     $ctx,
                     'Standard change template is pre-approved, but the planned window falls inside a change freeze: ' . $freezes[0]['name'] . '.',
-                    ['freezes' => $freezes],
+                    ['freezes' => $freezes, 'freezeName' => (string) ($freezes[0]['name'] ?? '')],
                     $now
                 );
             }

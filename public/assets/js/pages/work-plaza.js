@@ -19,7 +19,7 @@ import { workflowStatusBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
 import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
 import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 import { TABS, VISIBILITY_LABELS, pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from '../ui/work-plaza-widgets.js';
 
 export async function renderWorkPlazaPage(navCtx) {
@@ -333,7 +333,7 @@ export async function renderWorkPlazaPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.offeringLabel'))}</dt><dd>${escapeHtml(request.catalogueItemName || t('pages.workPlaza.serviceRequestFallback'))}</dd></div>
           ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.estimatedCostLabel'))}</dt><dd>${escapeHtml(String(request.estimatedCost))} ${escapeHtml(request.currency || '')}</dd></div>` : ''}
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.statusLabel'))}</dt><dd>${escapeHtml(workPlazaRequestStatusBadge(request).label)}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.statusLabel'))}</dt><dd>${escapeHtml(tOptional(workPlazaRequestStatusBadge(request).labelKey) ?? workPlazaRequestStatusBadge(request).label)}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.workPlaza.submittedLabel'))}</dt><dd>${escapeHtml(formatDateTime(request.createdAt, store.timezone()))}</dd></div>
         </dl>
         ${formDataRowsHtml(request.formData)}
