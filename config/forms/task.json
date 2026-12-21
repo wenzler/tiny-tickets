@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "minLength": 3,
-      "maxLength": 200
+      "maxLength": 200,
+      "labelMessageKey": "form.task.f.title.label"
     },
     {
       "name": "description",
@@ -19,7 +20,8 @@
       "type": "textarea",
       "col": 12,
       "maxLength": 4000,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.task.f.description.label"
     },
     {
       "name": "status",
@@ -28,7 +30,8 @@
       "col": 6,
       "required": true,
       "optionsSource": "taskStatuses",
-      "default": "todo"
+      "default": "todo",
+      "labelMessageKey": "form.task.f.status.label"
     },
     {
       "name": "assigneeId",
@@ -36,7 +39,9 @@
       "type": "select",
       "col": 6,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.task.f.assigneeId.label",
+      "emptyOptionMessageKey": "form.task.f.assigneeId.emptyOption"
     },
     {
       "name": "groupId",
@@ -44,14 +49,18 @@
       "type": "select",
       "col": 6,
       "optionsSource": "groups",
-      "emptyOption": "No group"
+      "emptyOption": "No group",
+      "labelMessageKey": "form.task.f.groupId.label",
+      "emptyOptionMessageKey": "form.task.f.groupId.emptyOption"
     },
     {
       "name": "dueAt",
       "label": "Due",
       "type": "text",
       "col": 6,
-      "placeholder": "YYYY-MM-DD or date-time"
+      "placeholder": "YYYY-MM-DD or date-time",
+      "labelMessageKey": "form.task.f.dueAt.label",
+      "placeholderMessageKey": "form.task.f.dueAt.placeholder"
     },
     {
       "name": "checklist",
@@ -59,7 +68,11 @@
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 4000
+      "maxLength": 4000,
+      "labelMessageKey": "form.task.f.checklist.label"
     }
-  ]
+  ],
+  "titleKey": "form.task.title",
+  "descriptionKey": "form.task.description",
+  "submitLabelKey": "form.task.submitLabel"
 }

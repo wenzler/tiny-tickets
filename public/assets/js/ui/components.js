@@ -76,7 +76,7 @@ export function renderChip({ label = '', labelKey = null, tone = null, icon = nu
   return `<span class="${classNames('tt-chip', rootClass)}">${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${escape(label)}</span></span>`;
 }
 
-export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, actionsHtml = '', className = '', dataAttrs = {} } = {}) {
+export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, contentHtml = '', actionsHtml = '', className = '', dataAttrs = {} } = {}) {
   title = resolveLabel(title, titleKey);
   message = resolveLabel(message, messageKey);
   const safeIcon = normalizeIcon(icon) || 'bi-inbox';
@@ -87,6 +87,7 @@ export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = nul
     message: message === null || message === undefined ? '' : message,
     rootClass,
     iconClass,
+    contentHtml,
     actions: actionsHtml,
     dataAttrs,
   });
@@ -95,7 +96,7 @@ export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = nul
     .filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name))
     .map(([name, value]) => ` ${name}="${escape(value)}"`)
     .join('');
-  return `<div class="${classNames('tt-empty text-center py-4', rootClass)}"${extra}><i class="bi ${escape(iconClass)}" aria-hidden="true"></i><div class="fw-semibold text-body mb-1">${escape(title)}</div>${message ? `<div class="small">${escape(message)}</div>` : ''}${actionsHtml ? `<div class="mt-3">${actionsHtml}</div>` : ''}</div>`;
+  return `<div class="${classNames('tt-empty text-center py-4', rootClass)}"${extra}><i class="bi ${escape(iconClass)}" aria-hidden="true"></i>${title ? `<div class="fw-semibold text-body mb-1">${escape(title)}</div>` : ''}${message ? `<div class="small">${escape(message)}</div>` : ''}${contentHtml || ''}${actionsHtml ? `<div class="mt-3">${actionsHtml}</div>` : ''}</div>`;
 }
 
 export function renderInfoRow({ label = '', labelKey = null, valueHtml = '', muted = false } = {}) {
@@ -146,6 +147,37 @@ export function renderLinkStatCard({ label = '', value = '', tone = 'primary', i
     .map(([name, val]) => ` ${name}="${escape(val)}"`)
     .join('');
   return `<div class="col-6 col-xl-3"><a class="tt-card h-100 d-block text-decoration-none text-reset" href="${escape(href)}"${extra}><div class="tt-card-body d-flex align-items-center gap-3"><span class="tt-stat-icon ${toneClass}" aria-hidden="true"><i class="bi ${escape(iconClass)}"></i></span><div><div class="fs-4 fw-bold">${escape(value)}</div><div class="small text-body-secondary">${escape(label)}</div></div></div></a></div>`;
+}
+
+export function renderSkeletonLines(lines = [70, 100, 85], { className = '' } = {}) {
+  const widths = Array.isArray(lines) && lines.length ? lines : [70, 100, 85];
+  return `<div class="${classNames(className)}">${widths.map((width) => `<div class="tt-skeleton mb-2" aria-hidden="true" style="width:${Math.max(5, Math.min(100, Number(width) || 100))}%"></div>`).join('')}</div>`;
+}
+
+export function renderLoadingCard({ lines = [70, 100, 85], className = '', title = '' } = {}) {
+  return `<div class="${classNames('tt-card', className)}"><div class="tt-card-body">${title ? `<div class="small fw-semibold text-body-secondary mb-2">${escape(title)}</div>` : ''}${renderSkeletonLines(lines)}</div></div>`;
+}
+
+export function renderCard({ title = '', titleHtml = '', subtitle = '', icon = null, actionsHtml = '', contentHtml = '', headingId = '', className = '', bodyClass = '', dataAttrs = {} } = {}) {
+  const safeIcon = normalizeIcon(icon);
+  const iconClass = safeIcon || '';
+  const heading = titleHtml || escape(title || '');
+  const hasHead = Boolean(title || titleHtml || subtitle || actionsHtml);
+  const html = renderTemplateHtml('tt-section-card', {
+    headingId,
+    rootClass: classNames(className),
+    dataAttrs,
+    hasHead,
+    icon: safeIcon,
+    iconClass,
+    title: heading,
+    subtitle,
+    actions: actionsHtml,
+    bodyClass: classNames(bodyClass),
+    content: contentHtml,
+  });
+  if (html !== null) return html;
+  return `<section class="${classNames('tt-card', className)}"${headingId ? ` aria-labelledby="${escape(headingId)}"` : ''}>${hasHead ? `<div class="tt-card-head"><div>${title ? `<h2 class="tt-card-title"${headingId ? ` id="${escape(headingId)}"` : ''}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}${heading}</h2>` : ''}${subtitle ? `<p class="tt-card-subtitle">${escape(subtitle)}</p>` : ''}</div>${actionsHtml ? `<div class="tt-card-actions">${actionsHtml}</div>` : ''}</div>` : ''}<div class="${classNames('tt-card-body', bodyClass)}">${contentHtml}</div></section>`;
 }
 
 export function renderTableSkeleton() {

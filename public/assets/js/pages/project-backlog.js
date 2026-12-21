@@ -12,6 +12,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   projectHeaderHtml, workItemRowHtml, workItemFormValues, emptyBlock, workItemStatusBadge,
 } from '../ui/project-widgets.js';
+import { renderFilterBar, renderAlert } from '../ui/components.js';
 
 export async function renderProjectBacklogPage(navCtx) {
   const id = navCtx.params.id;
@@ -60,12 +61,11 @@ export async function renderProjectBacklogPage(navCtx) {
   const activeSprint = (data.sprints || []).find((s) => s.status === 'active') || null;
   renderProjectSidebar(shell, project, 'backlog', { sprint: activeSprint ? { id: activeSprint.id, name: activeSprint.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'backlog')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
-    <div class="tt-filter-bar" role="search" aria-label="Filter work items">
-      <div class="tt-filter"><label for="backlog-type">Type</label><select class="form-select" id="backlog-type"><option value="">All types</option>${(data.capabilities?.workItemTypes || ['epic', 'story', 'task', 'bug', 'subtask']).map((t) => `<option value="${t}">${escapeHtml(t === 'subtask' ? 'Sub-task' : t[0].toUpperCase() + t.slice(1))}</option>`).join('')}</select></div>
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
+    ${renderFilterBar({ ariaLabel: "Filter work items", filtersHtml: `      <div class="tt-filter"><label for="backlog-type">Type</label><select class="form-select" id="backlog-type"><option value="">All types</option>${(data.capabilities?.workItemTypes || ['epic', 'story', 'task', 'bug', 'subtask']).map((t) => `<option value="${t}">${escapeHtml(t === 'subtask' ? 'Sub-task' : t[0].toUpperCase() + t.slice(1))}</option>`).join('')}</select></div>
       <div class="tt-filter"><label for="backlog-status">Status</label><select class="form-select" id="backlog-status"><option value="">All statuses</option>${['backlog', 'ready', 'in_progress', 'review', 'done'].map((s) => `<option value="${s}">${escapeHtml(s.replace(/_/g, ' '))}</option>`).join('')}</select></div>
       <div class="tt-filter tt-filter-grow"><label for="backlog-search">Search</label><input class="form-control" id="backlog-search" type="search" placeholder="Reference or title"></div>
-    </div>
+    ` })}
     <div data-backlog-groups>${renderList()}</div>`;
 
   const itemsHost = shell.contentEl.querySelector('[data-backlog-items]');

@@ -15,6 +15,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { prince2StatusBadge } from '../ui/decorators/projects.js';
 import { priorityBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderAlert } from '../ui/components.js';
 
 function label(value) {
   return String(value || '').replace(/_/g, ' ');
@@ -132,7 +133,7 @@ export async function renderProjectPrince2Page(navCtx) {
     </div>`).join('');
 
     shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
-      ${archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only.</div>' : ''}
+      ${archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "This project is archived and read-only." }) : ''}
       <div data-prince2-workspace data-prince2-project="${escapeHtml(project.id)}">
         ${escalations.length ? `<div class="alert alert-danger" role="alert" data-prince2-escalations><strong><i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>Tolerance escalation required</strong><ul class="mb-0 mt-1">${escalations.map((tol) => `<li>${escapeHtml(tol.label)}: ${escapeHtml(toleranceMessage(tol) || `${tol.actual} exceeds ${tol.threshold}`)}</li>`).join('')}</ul></div>` : ''}
         <div class="row g-3 mb-4">

@@ -10,6 +10,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderEmptyState } from '../ui/components.js';
 
 const DAY_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const PRIORITIES = ['critical', 'high', 'medium', 'low'];
@@ -154,7 +155,7 @@ export async function renderSlaPage(navCtx) {
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>
                 <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-sla-calendar" data-calendar-id="${escapeHtml(calendar.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
               </div>` : ''}
-            </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No business calendars yet. All SLA clocks currently run 24/7. Create a calendar to define working hours, timezone and holidays.</div>'}
+            </div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No business calendars yet. All SLA clocks currently run 24/7. Create a calendar to define working hours, timezone and holidays." })}
         </div>
       </section>
 
@@ -212,7 +213,7 @@ export async function renderSlaPage(navCtx) {
               <td class="small">${escapeHtml(String(alert.details?.dueAt || '—').slice(0, 16).replace('T', ' '))}</td>
               <td class="small">${escapeHtml(alert.details?.policySource || '—')}${alert.details?.calendarName ? ' · ' + escapeHtml(alert.details.calendarName) : ''}</td>
               <td class="small">${escapeHtml(String(alert.triggeredAt || '').slice(0, 16).replace('T', ' '))}</td>
-            </tr>`).join('')}</tbody></table></div>` : '<div class="tt-empty text-center py-4 small">No escalation alerts recorded yet. Run <code>php bin/sla-check</code> from cron to detect near-breach/breach clocks.</div>'}
+            </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No escalation alerts recorded yet. Run <code>php bin/sla-check</code> from cron to detect near-breach/breach clocks." })}
         </div>
       </section>
 

@@ -12,7 +12,9 @@
       "required": true,
       "optionsSource": "commentVisibilities",
       "default": "public",
-      "help": "Internal notes require incident coordinator permissions and are never emailed."
+      "help": "Internal notes require incident coordinator permissions and are never emailed.",
+      "labelMessageKey": "form.comment.f.visibility.label",
+      "helpMessageKey": "form.comment.f.visibility.help"
     },
     {
       "name": "body",
@@ -24,7 +26,10 @@
       "maxLength": 5000,
       "rows": 5,
       "placeholder": "Write an update or reply…",
-      "requiredMessage": "Enter a message."
+      "requiredMessage": "Enter a message.",
+      "labelMessageKey": "form.comment.f.body.label",
+      "placeholderMessageKey": "form.comment.f.body.placeholder",
+      "requiredMessageKey": "form.comment.f.body.requiredMessage"
     },
     {
       "name": "viaEmail",
@@ -37,7 +42,12 @@
         "field": "visibility",
         "equals": "public"
       },
-      "help": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back."
+      "help": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back.",
+      "labelMessageKey": "form.comment.f.viaEmail.label",
+      "helpMessageKey": "form.comment.f.viaEmail.help"
     }
-  ]
+  ],
+  "titleKey": "form.comment.title",
+  "descriptionKey": "form.comment.description",
+  "submitLabelKey": "form.comment.submitLabel"
 }

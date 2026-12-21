@@ -7210,6 +7210,7 @@ test('projects support per-project currencies across forecasts, charts, insights
     same('EUR', $forecast['currency']);
     same(800.0, (float) $forecast['forecastCost']);
     same(80.0, (float) $forecast['hourlyRate']);
+    ok(!array_key_exists('note', $forecast), 'project forecast exposes raw numbers without config prose note');
     $show = $app->projectService->show($tessaCtx, $eur->id);
     same('EUR', $show['currency']);
     same('EUR', $show['effectiveCurrency']);
@@ -11089,6 +11090,10 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     ok(isset($e->details['fields']['code']));
     $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad field', 'code' => 'bad-field-' . strtolower($tag), 'formFields' => [['name' => 'x', 'label' => 'X', 'type' => 'script']]]), 422, 'validation_failed');
     ok(isset($e->details['fields']['formFields']));
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Empty options', 'code' => 'empty-options-' . strtolower($tag), 'supportGroupId' => $catalogueGroup->id, 'formFields' => [['name' => 'choice', 'label' => 'Choice', 'type' => 'select']]]), 422, 'validation_failed');
+    same('Field choice needs at least one option.', $e->details['fields']['formFields'] ?? null);
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Duplicate options', 'code' => 'dup-options-' . strtolower($tag), 'supportGroupId' => $catalogueGroup->id, 'formFields' => [['name' => 'choice', 'label' => 'Choice', 'type' => 'select', 'options' => [['value' => 'a', 'label' => 'A'], ['value' => 'a', 'label' => 'Again']]]]]), 422, 'validation_failed');
+    same('Field choice has duplicate option value: a.', $e->details['fields']['formFields'] ?? null);
     expectHttp(fn () => $app->serviceCatalogService->create($requesterCtx, ['name' => 'Nope', 'code' => 'nope-' . strtolower($tag)]), 403, 'forbidden');
 
     // Requesters see eligible public items and form data is validated/sanitised server-side.

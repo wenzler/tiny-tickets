@@ -4,6 +4,10 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { openRequestFieldsEditor, requestFieldsSummaryHtml } from '../ui/request-fields-editor.js';
+import { t } from '../i18n/messages.js';
+import { formatItemPricing } from '../ui/pricing.js';
+import { renderAlert } from '../ui/components.js';
 
 const TYPES = [['incident','Incidents'],['change','Changes'],['asset','Assets / CIs'],['problem','Problems'],['service_request','Service requests'],['knowledge','Knowledge']];
 
@@ -57,7 +61,7 @@ export async function renderCategoriesPage(navCtx) {
 
   function renderCategories() {
     const rows = categoryData?.categories || [];
-    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">Object type</label><select id="cat-type" class="form-select form-select-sm" style="max-width:220px">${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${l}</option>`).join('')}</select></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-cat" data-id="${escapeHtml(r.id)}" data-label="${escapeHtml(r.label)}" data-desc="${escapeHtml(r.description||'')}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-cat" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">Object type</label><select id="cat-type" class="form-select form-select-sm tt-max-w-220" >${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${l}</option>`).join('')}</select></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-cat" data-id="${escapeHtml(r.id)}" data-label="${escapeHtml(r.label)}" data-desc="${escapeHtml(r.description||'')}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-cat" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
   function renderLists() {
@@ -68,7 +72,7 @@ export async function renderCategoriesPage(navCtx) {
       if (!r.icon && !r.color && !(r.sortOrder && r.sortOrder !== 100)) return '<span class="text-body-secondary">-</span>';
       return `<span class="d-inline-flex align-items-center gap-2"><span class="tt-stat-icon" style="--stat-color: var(--bs-${escapeHtml(r.color || 'primary')});width:28px;height:28px;font-size:.8rem;"><i class="bi ${escapeHtml(r.icon || 'bi-tag')}" aria-hidden="true"></i></span><span class="tt-mono small">${escapeHtml(String(r.sortOrder ?? 100))}</span></span>`;
     };
-    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">Option list</label><select id="list-key" class="form-select form-select-sm" style="max-width:300px">${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Appearance</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${entries.map(r=>`<tr data-list-entry="${escapeHtml(r.id)}"><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${appearance(r)}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(r.id)}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card"><div class="tt-card-head"><div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">Option list</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div></div><div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>Key</th><th>Label</th><th>Description</th><th>Appearance</th><th>Source</th><th>Status</th><th></th></tr></thead><tbody>${entries.map(r=>`<tr data-list-entry="${escapeHtml(r.id)}"><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${appearance(r)}</td><td>${r.base?badge('Base','secondary','bi-lock'):badge('Custom','primary','bi-tag')}</td><td>${r.active?badge('Active','success'):badge('Inactive','secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(r.id)}">Edit</button> <button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(r.id)}">Deactivate</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
   }
 
   function renderSla() {
@@ -79,21 +83,14 @@ export async function renderCategoriesPage(navCtx) {
     const items = catalogueData?.items || [];
     const groupNames = new Map((store.state.meta?.groups || []).map((g) => [g.id, g.name]));
     const categoryLabels = new Map((store.state.meta?.serviceCatalogCategories || []).map((c) => [String(c.id), c.label || c.id]));
-    const pricingLabel = (i) => {
-      const lines = Array.isArray(i.pricing) && i.pricing.length ? i.pricing : (i.cost !== null && i.cost !== undefined && i.cost !== '' ? [{ unit: 'currency', amount: i.cost, cadence: i.billingModel === 'subscription' ? 'monthly' : 'one_time', perSeat: false, currency: i.currency || '' }] : []);
-      if (!lines.length) return '-';
-      return lines.map((line) => {
-        const unit = line.unit === 'token' ? `${line.amount} token${Number(line.amount) === 1 ? '' : 's'}` : `${line.amount} ${line.currency || ''}`.trim();
-        return `${unit}${line.perSeat ? '/seat' : ''} ${line.cadence === 'monthly' ? '/ month' : 'one-time'}`;
-      }).join(' + ');
-    };
+    const pricingLabel = (i) => formatItemPricing(i);
     const ownScope = catalogueData?.permissions?.canManage === false && catalogueData?.permissions?.canManageOwn;
-    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-box-seam mt-1" aria-hidden="true"></i><div>${ownScope ? 'You can create and edit the catalogue offerings you own. Changes are submitted for Data Manager approval; other offerings stay with catalogue managers.' : 'Service catalogue items define custom request forms, eligibility rules, pricing (token or currency), billing cadence, product hooks and fulfilment metadata. Every item is owned by a support queue. Changes are submitted for Data Manager approval.'}</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">${ownScope ? 'My catalogue offerings' : 'Service catalogue items'}</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Support queue</th><th>Visibility</th><th>Priority</th><th>Pricing</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> &middot; v${escapeHtml(String(i.version ?? 1))}${i.billingModel === 'subscription' ? ' &middot; subscription' : ''}</div></td><td>${escapeHtml(categoryLabels.get(String(i.category || 'other')) || i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '-')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td class="small">${escapeHtml(pricingLabel(i))}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="9" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${ownScope ? 'You can create and edit the catalogue offerings you own. Changes are submitted for Data Manager approval; other offerings stay with catalogue managers.' : 'Service catalogue items define custom request forms, eligibility rules, pricing (token or currency), billing cadence, product hooks and fulfilment metadata. Every item is owned by a support queue. Changes are submitted for Data Manager approval.'}</div>` })}<div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">${ownScope ? 'My catalogue offerings' : 'Service catalogue items'}</h2></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Service catalogue items"><thead><tr><th>Item</th><th>Category</th><th>Support queue</th><th>Visibility</th><th>Priority</th><th>Pricing</th><th>Form fields</th><th>Status</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> &middot; v${escapeHtml(String(i.version ?? 1))}${i.billingModel === 'subscription' ? ' &middot; subscription' : ''}</div></td><td>${escapeHtml(categoryLabels.get(String(i.category || 'other')) || i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '-')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td class="small">${escapeHtml(pricingLabel(i))}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge('Active', 'success', 'bi-check-circle') : badge('Inactive', 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">Edit</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">Deactivate</button>` : ''}</td></tr>`).join('') : '<tr><td colspan="9" class="text-center text-body-secondary py-4">No service catalogue items yet.</td></tr>'}</tbody></table></div></div></div>`;
   }
 
   function renderApprovals() {
     const changes = changesData?.changes || [];
-    host.innerHTML = `${tabsHtml()}<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-shield-check mt-1" aria-hidden="true"></i><div>All data-management changes go through approval. Data administrators submit changes; the Data Manager approves or rejects them. Approved changes are applied automatically.</div></div><div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">Data change approvals</h2><p class="tt-card-subtitle">${canApprove ? 'Pending changes awaiting your decision.' : 'Changes you submitted and their approval status.'}</p></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Data change approvals"><thead><tr><th>Change</th><th>Submitted by</th><th>Status</th><th>Decision</th><th></th></tr></thead><tbody>${changes.length?changes.map(c=>`<tr data-data-change="${escapeHtml(c.id)}"><td><strong>${escapeHtml(c.summary||'Data change')}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(c.method||'')} ${escapeHtml(c.path||'')}</div></td><td class="small">${escapeHtml(c.submittedByName||'')}<div class="text-body-secondary">${escapeHtml(String(c.submittedAt||'').slice(0,16).replace('T',' '))}</div></td><td>${c.status==='pending'?badge('Pending','warning','bi-hourglass-split'):c.status==='approved'?badge('Approved','success','bi-check2-circle'):badge('Rejected','danger','bi-x-circle')}</td><td class="small">${escapeHtml(c.decidedByName||'—')}${c.decisionNote?`<div class="text-body-secondary">${escapeHtml(c.decisionNote)}</div>`:''}</td><td class="text-end">${canApprove && c.status==='pending'?`<button class="btn btn-sm btn-primary" data-action="approve-change" data-id="${escapeHtml(c.id)}">Approve</button> <button class="btn btn-sm btn-outline-danger" data-action="reject-change" data-id="${escapeHtml(c.id)}">Reject</button>`:''}</td></tr>`).join(''):'<tr><td colspan="5" class="text-center text-body-secondary py-4">No data change requests.</td></tr>'}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>All data-management changes go through approval. Data administrators submit changes; the Data Manager approves or rejects them. Approved changes are applied automatically.</div>` })}<div class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title">Data change approvals</h2><p class="tt-card-subtitle">${canApprove ? 'Pending changes awaiting your decision.' : 'Changes you submitted and their approval status.'}</p></div></div><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="Data change approvals"><thead><tr><th>Change</th><th>Submitted by</th><th>Status</th><th>Decision</th><th></th></tr></thead><tbody>${changes.length?changes.map(c=>`<tr data-data-change="${escapeHtml(c.id)}"><td><strong>${escapeHtml(c.summary||'Data change')}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(c.method||'')} ${escapeHtml(c.path||'')}</div></td><td class="small">${escapeHtml(c.submittedByName||'')}<div class="text-body-secondary">${escapeHtml(String(c.submittedAt||'').slice(0,16).replace('T',' '))}</div></td><td>${c.status==='pending'?badge('Pending','warning','bi-hourglass-split'):c.status==='approved'?badge('Approved','success','bi-check2-circle'):badge('Rejected','danger','bi-x-circle')}</td><td class="small">${escapeHtml(c.decidedByName||'—')}${c.decisionNote?`<div class="text-body-secondary">${escapeHtml(c.decisionNote)}</div>`:''}</td><td class="text-end">${canApprove && c.status==='pending'?`<button class="btn btn-sm btn-primary" data-action="approve-change" data-id="${escapeHtml(c.id)}">Approve</button> <button class="btn btn-sm btn-outline-danger" data-action="reject-change" data-id="${escapeHtml(c.id)}">Reject</button>`:''}</td></tr>`).join(''):'<tr><td colspan="5" class="text-center text-body-secondary py-4">No data change requests.</td></tr>'}</tbody></table></div></div></div>`;
   }
 
   async function load() {
@@ -194,9 +191,59 @@ export async function renderCategoriesPage(navCtx) {
           <div class="col-md-6"><label class="form-label small" for="cat-knowledge">Reference knowledge article</label><input class="form-control" id="cat-knowledge" name="referenceKnowledgeArticleId" value="${escapeHtml(v.referenceKnowledgeArticleId)}"></div>
           <div class="col-md-6"><label class="form-label small" for="cat-checklist">Fulfilment checklist (one per line)</label><textarea class="form-control" id="cat-checklist" name="fulfilmentChecklist" rows="4">${escapeHtml(v.fulfilmentChecklist)}</textarea></div>
           <div class="col-md-6"><label class="form-label small" for="cat-eligibility">Eligibility rules (JSON)</label><textarea class="form-control tt-mono" id="cat-eligibility" name="eligibility" rows="4">${escapeHtml(v.eligibility)}</textarea><div class="form-text">Keys: mode (all/any), roles, groups, organisations, contracts, locations, ciIds.</div></div>
-          <div class="col-12"><label class="form-label small" for="cat-fields">Request form fields (JSON)</label><textarea class="form-control tt-mono" id="cat-fields" name="formFields" rows="8">${escapeHtml(v.formFields)}</textarea><div class="form-text">Array of FormRenderer field definitions (name, label, type, required, col, options, default, minLength, maxLength, rows). Use type ci-select or ci-multiselect for CMDB CI pickers.</div></div>
+          <div class="col-12">
+            <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
+              <div>
+                <span class="form-label small mb-1 d-block">${escapeHtml(t('catalogue.fields.title'))}</span>
+                <div class="form-text mt-0">${escapeHtml(t('catalogue.fields.summaryHelp'))}</div>
+              </div>
+              <button type="button" class="btn btn-sm btn-outline-primary" data-edit-request-fields title="${escapeHtml(t('catalogue.fields.buttonHelp'))}"><i class="bi bi-ui-checks-grid me-1" aria-hidden="true"></i>${escapeHtml(t('catalogue.fields.editButton'))}</button>
+            </div>
+            <div class="mt-2" data-request-fields-summary></div>
+            <details class="mt-2">
+              <summary class="small text-body-secondary">${escapeHtml(t('catalogue.fields.advancedJson'))}</summary>
+              <label class="form-label small mt-2" for="cat-fields">${escapeHtml(t('catalogue.fields.title'))} JSON</label>
+              <textarea class="form-control tt-mono" id="cat-fields" name="formFields" rows="6">${escapeHtml(v.formFields)}</textarea>
+              <div class="form-text">Array of FormRenderer field definitions (name, label, type, required, col, options, default, minLength, maxLength, rows). Use type ci-select or ci-multiselect for CMDB CI pickers.</div>
+            </details>
+          </div>
         </div></form>`,
       footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button><button type="button" class="btn btn-primary" data-save-catalogue><i class="bi bi-check2 me-1" aria-hidden="true"></i>Submit catalogue item</button>',
+    });
+    const fieldsTextarea = modal.el.querySelector('#cat-fields');
+    const fieldsSummary = modal.el.querySelector('[data-request-fields-summary]');
+    const fieldsError = modal.el.querySelector('[data-cat-error]');
+    const updateFieldsSummary = () => {
+      try {
+        const parsed = JSON.parse(fieldsTextarea.value || '[]');
+        if (!Array.isArray(parsed)) throw new Error('not array');
+        fieldsSummary.innerHTML = requestFieldsSummaryHtml(parsed);
+      } catch (error) {
+        fieldsSummary.innerHTML = `<div class="small text-warning-emphasis">${escapeHtml(t('catalogue.fields.invalidJson'))}</div>`;
+      }
+    };
+    fieldsTextarea.addEventListener('input', updateFieldsSummary);
+    updateFieldsSummary();
+    modal.el.querySelector('[data-edit-request-fields]').addEventListener('click', () => {
+      let fields;
+      try {
+        fields = JSON.parse(fieldsTextarea.value || '[]');
+        if (!Array.isArray(fields)) throw new Error('not array');
+      } catch (error) {
+        fieldsError.textContent = t('catalogue.fields.invalidJson');
+        fieldsError.classList.remove('d-none');
+        return;
+      }
+      fieldsError.classList.add('d-none');
+      const name = modal.el.querySelector('#cat-name')?.value?.trim();
+      openRequestFieldsEditor({
+        fields,
+        title: name ? `${t('catalogue.fields.title')} — ${name}` : t('catalogue.fields.title'),
+        onSave: (nextFields) => {
+          fieldsTextarea.value = JSON.stringify(nextFields, null, 2);
+          updateFieldsSummary();
+        },
+      });
     });
     modal.el.querySelector('[data-save-catalogue]').addEventListener('click', async () => {
       const form = modal.el.querySelector('[data-catalogue-form]');

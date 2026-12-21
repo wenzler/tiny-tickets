@@ -10,7 +10,8 @@
       "type": "select",
       "col": 6,
       "required": true,
-      "optionsSource": "dataListKeys"
+      "optionsSource": "dataListKeys",
+      "labelMessageKey": "form.data_list_item.f.listKey.label"
     },
     {
       "name": "id",
@@ -19,7 +20,9 @@
       "col": 6,
       "required": false,
       "maxLength": 60,
-      "help": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing)."
+      "help": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing).",
+      "labelMessageKey": "form.data_list_item.f.id.label",
+      "helpMessageKey": "form.data_list_item.f.id.help"
     },
     {
       "name": "label",
@@ -28,7 +31,8 @@
       "col": 6,
       "required": true,
       "minLength": 1,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.data_list_item.f.label.label"
     },
     {
       "name": "description",
@@ -36,7 +40,8 @@
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 200
+      "maxLength": 200,
+      "labelMessageKey": "form.data_list_item.f.description.label"
     },
     {
       "name": "icon",
@@ -46,7 +51,10 @@
       "required": false,
       "maxLength": 60,
       "placeholder": "bi-tag",
-      "help": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display)."
+      "help": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display).",
+      "labelMessageKey": "form.data_list_item.f.icon.label",
+      "helpMessageKey": "form.data_list_item.f.icon.help",
+      "placeholderMessageKey": "form.data_list_item.f.icon.placeholder"
     },
     {
       "name": "color",
@@ -57,33 +65,41 @@
       "options": [
         {
           "value": "",
-          "label": "Default"
+          "label": "Default",
+          "labelMessageKey": "form.data_list_item.f.color.option.value"
         },
         {
           "value": "primary",
-          "label": "Primary"
+          "label": "Primary",
+          "labelMessageKey": "form.data_list_item.f.color.option.primary"
         },
         {
           "value": "secondary",
-          "label": "Secondary"
+          "label": "Secondary",
+          "labelMessageKey": "form.data_list_item.f.color.option.secondary"
         },
         {
           "value": "success",
-          "label": "Success"
+          "label": "Success",
+          "labelMessageKey": "form.data_list_item.f.color.option.success"
         },
         {
           "value": "danger",
-          "label": "Danger"
+          "label": "Danger",
+          "labelMessageKey": "form.data_list_item.f.color.option.danger"
         },
         {
           "value": "warning",
-          "label": "Warning"
+          "label": "Warning",
+          "labelMessageKey": "form.data_list_item.f.color.option.warning"
         },
         {
           "value": "info",
-          "label": "Info"
+          "label": "Info",
+          "labelMessageKey": "form.data_list_item.f.color.option.info"
         }
-      ]
+      ],
+      "labelMessageKey": "form.data_list_item.f.color.label"
     },
     {
       "name": "sortOrder",
@@ -94,7 +110,11 @@
       "min": 0,
       "max": 9999,
       "step": 1,
-      "default": 100
+      "default": 100,
+      "labelMessageKey": "form.data_list_item.f.sortOrder.label"
     }
-  ]
+  ],
+  "titleKey": "form.data_list_item.title",
+  "descriptionKey": "form.data_list_item.description",
+  "submitLabelKey": "form.data_list_item.submitLabel"
 }

@@ -11,6 +11,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderFilterBar } from '../ui/components.js';
 
 function projectCard(p) {
   const stats = p.stats || {};
@@ -41,7 +42,7 @@ function projectCard(p) {
             <span><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(String((p.members || []).length))} member${(p.members || []).length === 1 ? '' : 's'}</span>
           </div>
         </div>
-        <div class="tt-project-progress" style="min-width:190px">
+        <div class="tt-project-progress tt-min-w-190">
           <div class="d-flex justify-content-between small mb-1"><span>Delivery progress</span><strong>${escapeHtml(String(stats.progress ?? 0))}%</strong></div>
           ${progressBarHtml(stats.progress ?? 0, stats.progress >= 100 ? 'success' : 'primary', `${p.name} progress`)}
           <div class="small text-body-secondary mt-1">${escapeHtml(String(stats.done ?? 0))} of ${escapeHtml(String(stats.total ?? 0))} work items done${stats.pointsTotal ? ` · ${escapeHtml(String(stats.pointsDone ?? 0))}/${escapeHtml(String(stats.pointsTotal))} pts` : ''}</div>
@@ -96,8 +97,7 @@ export async function renderProjectsPage(navCtx) {
       <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/roadmap"><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>Portfolio roadmap</a>
       <a class="btn btn-sm btn-outline-secondary" href="#/portfolio/report"><i class="bi bi-clipboard-data me-1" aria-hidden="true"></i>Delivery report</a>
     </div>
-    <div class="tt-filter-bar" role="search" aria-label="Filter projects">
-    <div class="tt-filter">
+    ${renderFilterBar({ ariaLabel: "Filter projects", filtersHtml: `    <div class="tt-filter">
       <label for="projects-type">Methodology</label>
       <select class="form-select" id="projects-type">
         <option value="">All methodologies</option>
@@ -118,7 +118,7 @@ export async function renderProjectsPage(navCtx) {
       <label for="projects-search">Search</label>
       <input class="form-control" id="projects-search" type="search" value="${escapeHtml(search)}" placeholder="Name, key or description">
     </div>
-  </div>
+  ` })}
   <div class="d-flex flex-wrap gap-2 mb-3">
     <span class="tt-chip"><i class="bi bi-kanban" aria-hidden="true"></i>${escapeHtml(String(data.total ?? projects.length))} shown</span>
     <span class="tt-chip"><i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(String(counts.scrum ?? 0))} Scrum</span>

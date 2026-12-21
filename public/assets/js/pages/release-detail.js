@@ -5,18 +5,19 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
+import { createDetailScreen } from '../ui/detail-screen.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { toReleaseView } from '../transformers/view-models.js';
 import { timelineHtml } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
-import { infoRow } from '../ui/components.js';
+import { infoRow, renderAlert } from '../ui/components.js';
 import { incidentStatusBadge } from '../ui/decorators/incidents.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeStatusBadge, releaseOutcomeBadge, releaseOutcomeLabel, releaseStatusBadge, releaseVerificationBadge, releaseVerificationLabel } from '../ui/decorators/changes.js';
 import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
+import { renderEmptyState } from '../ui/components.js';
 
 
 function changeLinkCard(change) {
@@ -49,16 +50,16 @@ function statusAlertHtml(vm) {
     return `<div class="alert ${vm.readiness?.canDeploy ? 'alert-success' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note"><i class="bi bi-clipboard-check mt-1" aria-hidden="true"></i><div><strong>Ready for deployment.</strong>${vm.readiness?.canDeploy ? ' All linked changes are approved and no collisions or freezes block the release window.' : escapeHtml(blockerText || ' Resolve readiness blockers before starting deployment.')}</div></div>`;
   }
   if (vm.status === 'deploying') {
-    return `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="note"><i class="bi bi-rocket-takeoff mt-1" aria-hidden="true"></i><div><strong>Deployment in progress.</strong> Linked changes moved to in progress. Record the deployment outcome when finished.</div></div>`;
+    return renderAlert({ tone: "warning", icon: "bi-rocket-takeoff", contentHtml: `<div><strong>Deployment in progress.</strong> Linked changes moved to in progress. Record the deployment outcome when finished.</div>` });
   }
   if (vm.status === 'deployed') {
-    return `<div class="alert alert-success small d-flex gap-2 align-items-start" role="note"><i class="bi bi-check2-circle mt-1" aria-hidden="true"></i><div><strong>Deployment completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div></div>`;
+    return renderAlert({ tone: "success", icon: "bi-check2-circle", contentHtml: `<div><strong>Deployment completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div>` });
   }
   if (vm.status === 'rolled_back') {
-    return `<div class="alert alert-danger small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-arrow-counterclockwise mt-1" aria-hidden="true"></i><div><strong>${escapeHtml(releaseOutcomeLabel(vm.outcome) || 'Rolled back')}</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.rollbackReason ? ' Reason: ' + escapeHtml(vm.rollbackReason) : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div></div>`;
+    return renderAlert({ tone: "danger", icon: "bi-arrow-counterclockwise", role: "alert", contentHtml: `<div><strong>${escapeHtml(releaseOutcomeLabel(vm.outcome) || 'Rolled back')}</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.verificationResult ? ' Verification: ' + escapeHtml(releaseVerificationLabel(vm.verificationResult)) + '.' : ''}${vm.rollbackReason ? ' Reason: ' + escapeHtml(vm.rollbackReason) : ''}${vm.outcomeNotes ? ' ' + escapeHtml(vm.outcomeNotes) : ''}</div>` });
   }
   if (vm.status === 'cancelled') {
-    return `<div class="alert alert-secondary small d-flex gap-2 align-items-start" role="note"><i class="bi bi-slash-circle mt-1" aria-hidden="true"></i><div><strong>Cancelled.</strong> ${escapeHtml(vm.cancelReason || '')}</div></div>`;
+    return renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>Cancelled.</strong> ${escapeHtml(vm.cancelReason || '')}</div>` });
   }
   return '';
 }
@@ -107,7 +108,7 @@ function detailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${changes.length ? `<div class="tt-list-tight">${changes.map(changeLinkCard).join('')}</div>` : '<div class="tt-empty small py-3">No changes are linked yet. Edit the release to select approved changes.</div>'}
+            ${changes.length ? `<div class="tt-list-tight">${changes.map(changeLinkCard).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No changes are linked yet. Edit the release to select approved changes." })}
           </div>
         </section>
 
@@ -124,7 +125,7 @@ function detailHtml(vm) {
               <label class="d-flex align-items-start gap-2 border-bottom py-2 mb-0" for="gng_${escapeHtml(item.id)}">
                 <input class="form-check-input mt-1" type="checkbox" id="gng_${escapeHtml(item.id)}" data-go-no-go-item="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${permissions.canEdit ? '' : ' disabled'}>
                 <span><span class="fw-semibold small ${item.done ? 'text-decoration-line-through text-body-secondary' : ''}">${escapeHtml(item.label)}</span>${item.notes ? `<span class="d-block small text-body-secondary">${escapeHtml(item.notes)}</span>` : ''}</span>
-              </label>`).join('')}</div>` : '<div class="tt-empty small py-3">No go/no-go checks yet. Edit the release to add checks.</div>'}
+              </label>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No go/no-go checks yet. Edit the release to add checks." })}
           </div>
         </section>
 
@@ -141,9 +142,9 @@ function detailHtml(vm) {
           </div>
           <div class="tt-card-body pt-1">
             <div class="small fw-semibold text-body-secondary mb-2">Post-incident reviews (${escapeHtml(String(pirs.length))})</div>
-            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">Open improvement workspace</a></div>`).join('')}</div>` : '<div class="tt-empty small py-2 mb-3">No PIRs linked to this release yet.</div>'}
+            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">Open improvement workspace</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No PIRs linked to this release yet." })}
             <div class="small fw-semibold text-body-secondary mb-2">Improvement actions (${escapeHtml(String(actions.length))})</div>
-            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' · ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ' · due ' + escapeHtml(action.dueDate) : ''}</div></div></div>`).join('')}</div>` : '<div class="tt-empty small py-2">No improvement actions linked to this release or its changes yet.</div>'}
+            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' · ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ' · due ' + escapeHtml(action.dueDate) : ''}</div></div></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No improvement actions linked to this release or its changes yet." })}
           </div>
         </section>
 
@@ -184,8 +185,8 @@ function detailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${collisions.length ? `<div class="alert alert-danger small" role="alert"><strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'}.</strong> Linked changes overlap other approved/in-progress changes on shared CIs. Deployment is blocked until resolved.</div><div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? 'Another change is already in progress on this CI' : (collision.reason === 'overlap' ? 'Planned windows overlap on this CI' : (collision.reason || '')))}</div></div>`).join('')}</div>` : `<div class="alert alert-success small mb-3" role="note"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>No change collisions block this release.</div>`}
-            ${freezes.length ? `<div class="alert alert-danger small mb-2" role="alert"><strong>${escapeHtml(String(freezes.length))} freeze conflict${freezes.length === 1 ? '' : 's'}.</strong> Move the release outside the freeze before deploying.</div>${freezes.map((freeze) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}</div>`).join('')}` : '<div class="tt-empty small py-2">No change freeze overlaps the release window.</div>'}
+            ${collisions.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `<strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'}.</strong> Linked changes overlap other approved/in-progress changes on shared CIs. Deployment is blocked until resolved.` })}<div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? 'Another change is already in progress on this CI' : (collision.reason === 'overlap' ? 'Planned windows overlap on this CI' : (collision.reason || '')))}</div></div>`).join('')}</div>` : renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-3", contentHtml: `No change collisions block this release.` })}
+            ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(String(freezes.length))} freeze conflict${freezes.length === 1 ? '' : 's'}.</strong> Move the release outside the freeze before deploying.` })}${freezes.map((freeze) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}</div>`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the release window." })}
             <a class="small" href="#/change-calendar">Open change calendar →</a>
           </div>
         </section>
@@ -198,7 +199,7 @@ function detailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : '<div class="tt-empty small py-3">No incidents linked.</div>'}
+            ${incidents.length ? `<div class="tt-list-tight">${incidents.map((incident) => `<a class="d-block border-bottom py-2 text-decoration-none" href="#/tickets/${encodeURIComponent(incident.id)}" data-release-incident="${escapeHtml(incident.id)}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><span class="tt-ticket-number">${escapeHtml(incident.number)}</span>${renderDecoration(incidentStatusBadge(incident))}</div><div class="small fw-semibold mt-1">${escapeHtml(incident.title)}</div></a>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No incidents linked." })}
           </div>
         </section>
       </div>
@@ -218,13 +219,13 @@ function headerActions(vm) {
 
 export async function renderReleaseDetailPage(navCtx) {
   const id = navCtx.params.id;
-  const shell = renderShell({
+  const screen = createDetailScreen({
     path: '/releases',
     title: 'Release',
     subtitle: 'Loading release…',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Releases</a>',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading release…</div></div>',
   });
+  const shell = screen.shell;
 
   let current = null;
 
@@ -236,7 +237,7 @@ export async function renderReleaseDetailPage(navCtx) {
       subtitle: `${vm.reference}${vm.version ? ' · v' + vm.version : ''} · ${vm.windowLabel} (UTC)`,
       actionsHtml: headerActions(vm),
     });
-    shell.contentEl.innerHTML = detailHtml(vm);
+    screen.setContent(detailHtml(vm));
   }
 
   async function refresh({ silent = false } = {}) {
@@ -253,7 +254,7 @@ export async function renderReleaseDetailPage(navCtx) {
           subtitle: 'It may not exist or you may not have access to it.',
           actionsHtml: '<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to releases</a>',
         });
-        shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to open this release');
+        screen.showError(error, 'Unable to open this release');
       }
     }
   }
@@ -358,7 +359,7 @@ export async function renderReleaseDetailPage(navCtx) {
           formName: 'release_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: `<div class="alert alert-warning small"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Cancelling “${escapeHtml(current.name)}” closes the release without deployment. Linked changes are not modified.</div>`,
+          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: `Cancelling “${escapeHtml(current.name)}” closes the release without deployment. Linked changes are not modified.` }),
           submitLabel: 'Cancel release',
           busyLabel: 'Cancelling…',
           onSubmit: async (values) => dataSource.cancelRelease(current.id, { reason: values.reason }),

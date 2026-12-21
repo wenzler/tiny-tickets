@@ -11,6 +11,7 @@ import {
   loadDrawerNavigation, openNewFolderModal, openUploadFileModal, openDrawerModal, parentOptionsHtml,
   openNodeAccessModal, effectiveAccessPreviewHtml, accessEventsHtml,
 } from '../ui/drawer-common.js';
+import { renderAlert } from '../ui/components.js';
 
 function nodeAccessButton(node) {
   if (!['folder', 'page'].includes(node.type)) return '';
@@ -108,9 +109,7 @@ function openAccessModal(drawer) {
     size: 'modal-xl',
     scrollable: true,
     bodyHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-people mt-1" aria-hidden="true"></i>
-        <div>
+      ${renderAlert({ tone: "info", icon: "bi-people", contentHtml: `<div>
           Drawer roles inherit to every folder, page and file in this drawer. <strong>Tenant-wide read</strong> makes published content readable by every user in the tenant; mark the drawer <strong>restricted</strong> (or mark individual pages restricted) to require a drawer role.
           <ul class="mb-0 mt-1 ps-3">
             <li><strong>Reader</strong>: view published content in restricted drawers/pages</li>
@@ -119,8 +118,7 @@ function openAccessModal(drawer) {
             <li><strong>Publisher</strong>: edit, review, approve and publish</li>
             <li><strong>Admin</strong>: manage drawer settings/access and approve restricted content (tenant admins can always act as higher-tier admins)</li>
           </ul>
-        </div>
-      </div>
+        </div>` })}
       <div class="small text-body-secondary mb-2">AD/LDAP groups are matched against directory groups refreshed on next sign-in or by an administrator from Administration -> Authentication (Refresh directory groups). Manual drawer role assignments on the Users page are also honoured. Folder and page overrides are restrict-only allowlists configured per node from the drawer tree.</div>
       ${(drawer.warnings || []).length ? `<div class="alert alert-warning small" role="note" data-drawer-access-warning><strong>Access coverage</strong><ul class="mb-0 mt-1">${drawer.warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('')}</ul></div>` : ''}
       <div class="alert alert-danger small d-none" data-access-error role="alert"></div>
@@ -215,7 +213,7 @@ export async function renderDrawerSpacePage(navCtx) {
 
   const counts = data.counts || {};
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><span class="tt-mono">${escapeHtml(data.key)}</span></div>
-    ${data.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This drawer is archived and read-only.</div>' : ''}
+    ${data.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "This drawer is archived and read-only." }) : ''}
     <div class="d-flex flex-wrap gap-2 mb-4">
       <span class="tt-chip"><i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(String(counts.pages || 0))} pages</span>
       <span class="tt-chip"><i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(String(counts.folders || 0))} folders</span>

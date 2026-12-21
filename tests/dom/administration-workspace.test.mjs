@@ -382,6 +382,95 @@ test('Data management service catalogue admin creates an item with JSON form fie
   assert.deepEqual(created[0].fulfilmentChecklist, ['Pick device', 'Ship device']);
 });
 
+test('visual request form fields editor builds catalogue fields and writes JSON into the catalogue form', async () => {
+  store.state.permissions = ['app:tiny_tickets:service_catalog.manage'];
+  store.state.meta = {
+    ...store.state.meta,
+    groups: [{ id: 'grp_1', name: 'Service Desk', active: true }],
+    assetOwners: [],
+    assignableUsers: [],
+    assetTypes: [{ id: 'server', label: 'Server' }, { id: 'service', label: 'Service' }],
+    ciReferences: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll', type: 'server' }],
+  };
+  const created = [];
+  stubDataSource({
+    getServiceCatalog: async () => ({ items: [], permissions: { canManage: true } }),
+    createServiceCatalogItem: async (payload) => { created.push(payload); return { id: 'cat_new', version: 1, ...payload }; },
+  });
+  await renderCategoriesPage({ query: { tab: 'catalogue' }, params: {}, isCurrent: () => true });
+  document.querySelector('[data-action="add-catalogue"]').click();
+  const outer = await waitFor(() => document.querySelector('.modal.show'));
+  outer.querySelector('#cat-name').value = 'Equipment request';
+  outer.querySelector('#cat-code').value = 'equipment-request';
+  outer.querySelector('#cat-group').value = 'grp_1';
+  assert.match(outer.querySelector('[data-request-fields-summary]').textContent, /No request fields/);
+
+  outer.querySelector('[data-edit-request-fields]').click();
+  const editorModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('[data-rfe-root]')));
+  editorModal.querySelector('[data-rfe-add]').click();
+  editorModal.querySelector('[data-rfe-label]').value = 'Equipment';
+  editorModal.querySelector('[data-rfe-label]').dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(editorModal.querySelector('[data-rfe-name]').value, 'equipment');
+  editorModal.querySelector('[data-rfe-type]').value = 'select';
+  editorModal.querySelector('[data-rfe-type]').dispatchEvent(new Event('change', { bubbles: true }));
+  editorModal.querySelector('[data-rfe-col]').value = '6';
+  editorModal.querySelector('[data-rfe-required]').checked = true;
+  editorModal.querySelector('[data-rfe-placeholder]').value = 'Choose equipment';
+  editorModal.querySelector('[data-rfe-help]').value = 'Pick one standard device.';
+  const firstOption = editorModal.querySelector('[data-rfe-option-row]');
+  firstOption.querySelector('[data-rfe-option-value]').value = 'laptop';
+  firstOption.querySelector('[data-rfe-option-label]').value = 'Laptop';
+  editorModal.querySelector('[data-rfe-option-add]').click();
+  const optionRows = editorModal.querySelectorAll('[data-rfe-option-row]');
+  optionRows[1].querySelector('[data-rfe-option-value]').value = 'desktop';
+  optionRows[1].querySelector('[data-rfe-option-label]').value = 'Desktop';
+  editorModal.querySelector('[data-rfe-save-field]').click();
+  await waitFor(() => editorModal.querySelectorAll('[data-rfe-item]').length === 1);
+  assert.equal(editorModal.querySelector('[data-rfe-editor]').classList.contains('d-none'), true);
+  assert.match(editorModal.querySelector('[data-rfe-item]').textContent, /Equipment/);
+
+  editorModal.querySelector('[data-rfe-add]').click();
+  editorModal.querySelector('[data-rfe-label]').value = 'Target CI';
+  editorModal.querySelector('[data-rfe-label]').dispatchEvent(new Event('input', { bubbles: true }));
+  editorModal.querySelector('[data-rfe-type]').value = 'ci-select';
+  editorModal.querySelector('[data-rfe-type]').dispatchEvent(new Event('change', { bubbles: true }));
+  const ciType = Array.from(editorModal.querySelectorAll('[data-rfe-ci-type]')).find((input) => input.value === 'server');
+  ciType.checked = true;
+  editorModal.querySelector('[data-rfe-save-field]').click();
+  await waitFor(() => editorModal.querySelectorAll('[data-rfe-item]').length === 2);
+
+  // Reorder the two fields with the move-up control before saving.
+  editorModal.querySelector('[data-rfe-move="-1"][data-rfe-index="1"]').click();
+  assert.match(editorModal.querySelector('[data-rfe-item="0"]').textContent, /Target CI/);
+  assert.match(editorModal.querySelector('[data-rfe-preview]').textContent, /Equipment/);
+
+  // Duplicate and delete also stay inside the visual model.
+  editorModal.querySelector('[data-rfe-duplicate="0"]').click();
+  await waitFor(() => editorModal.querySelectorAll('[data-rfe-item]').length === 3);
+  editorModal.querySelector('[data-rfe-delete="1"]').click();
+  await waitFor(() => editorModal.querySelectorAll('[data-rfe-item]').length === 2);
+
+  editorModal.querySelector('[data-rfe-save]').click();
+  await waitFor(() => !document.querySelector('[data-rfe-root]'));
+  const fields = JSON.parse(outer.querySelector('#cat-fields').value);
+  assert.equal(fields.length, 2);
+  assert.equal(fields[0].name, 'target_ci');
+  assert.equal(fields[0].type, 'ci-select');
+  assert.deepEqual(fields[0].ciTypes, ['server']);
+  assert.equal(fields[1].name, 'equipment');
+  assert.equal(fields[1].type, 'select');
+  assert.equal(fields[1].required, true);
+  assert.equal(fields[1].col, 6);
+  assert.deepEqual(fields[1].options, [{ value: 'laptop', label: 'Laptop' }, { value: 'desktop', label: 'Desktop' }]);
+  assert.match(outer.querySelector('[data-request-fields-summary]').textContent, /Equipment/);
+  assert.match(outer.querySelector('[data-request-fields-summary]').textContent, /Target CI/);
+
+  outer.querySelector('[data-save-catalogue]').click();
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].formFields.length, 2);
+  assert.equal(created[0].formFields[1].options.length, 2);
+});
+
 test('Service requester sidebar shows only own submissions entry points and no KCS/change workspaces', () => {
   store.state.permissions = ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.viewOwn'];
   renderShell({ path: '/dashboard', title: 'Dashboard', subtitle: '', contentHtml: '' });

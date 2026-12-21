@@ -12,7 +12,10 @@
       "minLength": 2,
       "maxLength": 120,
       "requiredMessage": "Enter an organisation name.",
-      "placeholder": "e.g. Contoso Manufacturing"
+      "placeholder": "e.g. Contoso Manufacturing",
+      "labelMessageKey": "form.customer_organisation.f.name.label",
+      "placeholderMessageKey": "form.customer_organisation.f.name.placeholder",
+      "requiredMessageKey": "form.customer_organisation.f.name.requiredMessage"
     },
     {
       "name": "code",
@@ -21,7 +24,10 @@
       "col": 4,
       "maxLength": 32,
       "placeholder": "e.g. CONTOSO",
-      "help": "Optional short code; derived from the name when blank."
+      "help": "Optional short code; derived from the name when blank.",
+      "labelMessageKey": "form.customer_organisation.f.code.label",
+      "helpMessageKey": "form.customer_organisation.f.code.help",
+      "placeholderMessageKey": "form.customer_organisation.f.code.placeholder"
     },
     {
       "name": "status",
@@ -32,13 +38,16 @@
       "options": [
         {
           "value": "active",
-          "label": "Active"
+          "label": "Active",
+          "labelMessageKey": "form.customer_organisation.f.status.option.active"
         },
         {
           "value": "inactive",
-          "label": "Inactive"
+          "label": "Inactive",
+          "labelMessageKey": "form.customer_organisation.f.status.option.inactive"
         }
-      ]
+      ],
+      "labelMessageKey": "form.customer_organisation.f.status.label"
     },
     {
       "name": "accountManagerId",
@@ -46,7 +55,9 @@
       "type": "select",
       "col": 8,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.customer_organisation.f.accountManagerId.label",
+      "emptyOptionMessageKey": "form.customer_organisation.f.accountManagerId.emptyOption"
     },
     {
       "name": "description",
@@ -54,7 +65,10 @@
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 1000
+      "maxLength": 1000,
+      "labelMessageKey": "form.customer_organisation.f.description.label"
     }
-  ]
+  ],
+  "titleKey": "form.customer_organisation.title",
+  "submitLabelKey": "form.customer_organisation.submitLabel"
 }

@@ -12,7 +12,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "requiredMessage": "Enter a tenant name."
+      "requiredMessage": "Enter a tenant name.",
+      "labelMessageKey": "form.tenant.f.name.label",
+      "requiredMessageKey": "form.tenant.f.name.requiredMessage"
     },
     {
       "name": "slug",
@@ -25,7 +27,11 @@
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
       "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
       "help": "Unique workspace identifier.",
-      "requiredMessage": "Enter a slug."
+      "requiredMessage": "Enter a slug.",
+      "labelMessageKey": "form.tenant.f.slug.label",
+      "helpMessageKey": "form.tenant.f.slug.help",
+      "requiredMessageKey": "form.tenant.f.slug.requiredMessage",
+      "patternMessageKey": "form.tenant.f.slug.patternMessage"
     },
     {
       "name": "supportEmail",
@@ -35,7 +41,10 @@
       "required": false,
       "maxLength": 190,
       "placeholder": "servicedesk@example.com",
-      "help": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes."
+      "help": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes.",
+      "labelMessageKey": "form.tenant.f.supportEmail.label",
+      "helpMessageKey": "form.tenant.f.supportEmail.help",
+      "placeholderMessageKey": "form.tenant.f.supportEmail.placeholder"
     },
     {
       "name": "timezone",
@@ -44,7 +53,8 @@
       "col": 5,
       "required": true,
       "optionsSource": "timezones",
-      "default": "UTC"
+      "default": "UTC",
+      "labelMessageKey": "form.tenant.f.timezone.label"
     },
     {
       "name": "brandColor",
@@ -52,7 +62,9 @@
       "type": "color",
       "col": 4,
       "default": "#4f8cff",
-      "help": "Used for buttons, links and highlights in this tenant's workspace."
+      "help": "Used for buttons, links and highlights in this tenant's workspace.",
+      "labelMessageKey": "form.tenant.f.brandColor.label",
+      "helpMessageKey": "form.tenant.f.brandColor.help"
     },
     {
       "name": "strictFourEyes",
@@ -61,7 +73,12 @@
       "switch": true,
       "col": 12,
       "default": false,
-      "help": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved."
+      "help": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved.",
+      "labelMessageKey": "form.tenant.f.strictFourEyes.label",
+      "helpMessageKey": "form.tenant.f.strictFourEyes.help"
     }
-  ]
+  ],
+  "titleKey": "form.tenant.title",
+  "descriptionKey": "form.tenant.description",
+  "submitLabelKey": "form.tenant.submitLabel"
 }

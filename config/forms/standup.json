@@ -9,7 +9,8 @@
       "label": "Date",
       "type": "date",
       "col": 4,
-      "required": true
+      "required": true,
+      "labelMessageKey": "form.standup.f.date.label"
     },
     {
       "name": "yesterday",
@@ -18,7 +19,9 @@
       "col": 12,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "What did you complete yesterday?"
+      "placeholder": "What did you complete yesterday?",
+      "labelMessageKey": "form.standup.f.yesterday.label",
+      "placeholderMessageKey": "form.standup.f.yesterday.placeholder"
     },
     {
       "name": "today",
@@ -29,7 +32,9 @@
       "minLength": 3,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "What will you work on today?"
+      "placeholder": "What will you work on today?",
+      "labelMessageKey": "form.standup.f.today.label",
+      "placeholderMessageKey": "form.standup.f.today.placeholder"
     },
     {
       "name": "blockers",
@@ -38,7 +43,12 @@
       "col": 12,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "Anything blocking progress?"
+      "placeholder": "Anything blocking progress?",
+      "labelMessageKey": "form.standup.f.blockers.label",
+      "placeholderMessageKey": "form.standup.f.blockers.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.standup.title",
+  "descriptionKey": "form.standup.description",
+  "submitLabelKey": "form.standup.submitLabel"
 }

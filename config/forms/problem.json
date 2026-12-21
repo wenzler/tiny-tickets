@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160
+      "maxLength": 160,
+      "labelMessageKey": "form.problem.f.title.label"
     },
     {
       "name": "description",
@@ -21,7 +22,8 @@
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
-      "rows": 3
+      "rows": 3,
+      "labelMessageKey": "form.problem.f.description.label"
     },
     {
       "name": "category",
@@ -30,7 +32,8 @@
       "col": 4,
       "required": true,
       "optionsSource": "problemCategories",
-      "default": "other"
+      "default": "other",
+      "labelMessageKey": "form.problem.f.category.label"
     },
     {
       "name": "priority",
@@ -40,7 +43,8 @@
       "required": true,
       "optionsSource": "priorities",
       "default": "medium",
-      "labelKey": "label"
+      "labelKey": "label",
+      "labelMessageKey": "form.problem.f.priority.label"
     },
     {
       "name": "supportGroupId",
@@ -49,7 +53,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.problem.f.supportGroupId.label",
+      "emptyOptionMessageKey": "form.problem.f.supportGroupId.emptyOption"
     },
     {
       "name": "ownerId",
@@ -58,14 +64,17 @@
       "col": 12,
       "required": false,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.problem.f.ownerId.label",
+      "emptyOptionMessageKey": "form.problem.f.ownerId.emptyOption"
     },
     {
       "name": "assetIds",
       "label": "Affected CIs / services",
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets"
+      "optionsSource": "assets",
+      "labelMessageKey": "form.problem.f.assetIds.label"
     },
     {
       "name": "customerOrganisationId",
@@ -76,7 +85,9 @@
       "emptyOption": "No customer organisation",
       "visibleIf": {
         "permission": "customers.view"
-      }
+      },
+      "labelMessageKey": "form.problem.f.customerOrganisationId.label",
+      "emptyOptionMessageKey": "form.problem.f.customerOrganisationId.emptyOption"
     },
     {
       "name": "contractId",
@@ -87,7 +98,9 @@
       "emptyOption": "No contract",
       "visibleIf": {
         "permission": "contracts.view"
-      }
+      },
+      "labelMessageKey": "form.problem.f.contractId.label",
+      "emptyOptionMessageKey": "form.problem.f.contractId.emptyOption"
     },
     {
       "name": "symptoms",
@@ -96,7 +109,8 @@
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.problem.f.symptoms.label"
     },
     {
       "name": "workaround",
@@ -105,7 +119,8 @@
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.problem.f.workaround.label"
     },
     {
       "name": "rootCause",
@@ -114,7 +129,8 @@
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.problem.f.rootCause.label"
     },
     {
       "name": "resolutionNotes",
@@ -123,7 +139,8 @@
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.problem.f.resolutionNotes.label"
     },
     {
       "name": "projectId",
@@ -133,7 +150,10 @@
       "required": false,
       "optionsSource": "projects",
       "emptyOption": "No linked project",
-      "help": "Optional one-way pointer to a Scope Crepe delivery project."
+      "help": "Optional one-way pointer to a Scope Crepe delivery project.",
+      "labelMessageKey": "form.problem.f.projectId.label",
+      "helpMessageKey": "form.problem.f.projectId.help",
+      "emptyOptionMessageKey": "form.problem.f.projectId.emptyOption"
     },
     {
       "name": "workItemId",
@@ -143,7 +163,13 @@
       "required": false,
       "optionsSource": "projectWorkItems",
       "emptyOption": "No linked work item",
-      "help": "Optional work item delivering the change needed to resolve this record."
+      "help": "Optional work item delivering the change needed to resolve this record.",
+      "labelMessageKey": "form.problem.f.workItemId.label",
+      "helpMessageKey": "form.problem.f.workItemId.help",
+      "emptyOptionMessageKey": "form.problem.f.workItemId.emptyOption"
     }
-  ]
+  ],
+  "titleKey": "form.problem.title",
+  "descriptionKey": "form.problem.description",
+  "submitLabelKey": "form.problem.submitLabel"
 }

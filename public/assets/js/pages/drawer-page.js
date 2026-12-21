@@ -7,6 +7,7 @@ import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerManifestStatusBadge, drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
+import { renderAlert } from '../ui/components.js';
 
 function crumbsHtml(data) {
   const { node, drawer } = data;
@@ -263,7 +264,7 @@ export async function renderDrawerPagePage(navCtx) {
     const eligible = eligibleManifestRevisions();
     manifestsToolbar.innerHTML = perms.canCreate === false ? '' : (eligible.length
       ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-manifest-new><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>Create snapshot manifest</button></div>`
-      : (manifests.length ? '' : '<div class="alert alert-info small py-2">Approve or publish this revision before creating a signed snapshot manifest.</div>'));
+      : (manifests.length ? '' : renderAlert({ tone: "info", icon: null, className: "py-2", contentHtml: "Approve or publish this revision before creating a signed snapshot manifest." })));
     if (!manifests.length) {
       manifestsHost.innerHTML = '<div class="small text-body-secondary">No snapshot manifests yet. Create one from an approved or published revision, optionally binding a browser-generated PDF.</div>';
       return;
@@ -393,7 +394,7 @@ export async function renderDrawerPagePage(navCtx) {
       title: 'Add cryptographic signature',
       submitLabel: 'Sign manifest',
       bodyHtml: `<p class="small text-body-secondary">A browser-generated ECDSA P-256 (Web Crypto) key signs the lowercase hex manifest hash. This is distinct from the approval audit signatures, which only record approved identity, role and time.</p>
-        <div class="alert alert-info small mb-2">Manifest hash: <span class="tt-mono">${escapeHtml(manifest.hash || '')}</span></div>
+        ${renderAlert({ tone: "info", icon: null, className: "mb-2", contentHtml: `Manifest hash: <span class="tt-mono">${escapeHtml(manifest.hash || '')}</span>` })}
         <label class="form-label fw-semibold" for="drawer-manifest-key-label">Signing key label</label>
         <input class="form-control" id="drawer-manifest-key-label" maxlength="100" value="Browser signing key">`,
       onSubmit: async (form) => {
@@ -474,7 +475,7 @@ export async function renderDrawerPagePage(navCtx) {
     openDrawerModal({
       title: labels[mode] || 'Comment',
       submitLabel: mode === 'reply' ? 'Post reply' : 'Post comment',
-      bodyHtml: `${mode === 'inline' ? `<div class="alert alert-info small"><i class="bi bi-quote me-1" aria-hidden="true"></i>Anchored text: "${escapeHtml(payload.anchor.quote)}"</div>` : ''}
+      bodyHtml: `${mode === 'inline' ? renderAlert({ tone: "info", icon: "bi-quote", contentHtml: `Anchored text: "${escapeHtml(payload.anchor.quote)}"` }) : ''}
         <label class="form-label fw-semibold" for="drawer-comment-body">Comment</label>
         <textarea class="form-control" id="drawer-comment-body" rows="4" maxlength="4000" required></textarea>
         <div class="form-text">Comments are stored separately from the immutable Markdown revisions and are visible with the page review workflow.</div>`,

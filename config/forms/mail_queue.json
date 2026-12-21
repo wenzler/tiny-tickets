@@ -12,7 +12,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Northwind notifications"
+      "placeholder": "Northwind notifications",
+      "labelMessageKey": "form.mail_queue.f.name.label",
+      "placeholderMessageKey": "form.mail_queue.f.name.placeholder"
     },
     {
       "name": "email",
@@ -22,7 +24,10 @@
       "required": true,
       "maxLength": 190,
       "placeholder": "no-reply@example.org",
-      "help": "Must be unique within this tenant. A delivery agent's configured account email matches this address to lease messages."
+      "help": "Must be unique within this tenant. A delivery agent's configured account email matches this address to lease messages.",
+      "labelMessageKey": "form.mail_queue.f.email.label",
+      "helpMessageKey": "form.mail_queue.f.email.help",
+      "placeholderMessageKey": "form.mail_queue.f.email.placeholder"
     },
     {
       "name": "enabled",
@@ -31,7 +36,9 @@
       "col": 6,
       "default": true,
       "switch": true,
-      "help": "Disabled accounts are not offered to delivery agents and applications cannot select them."
+      "help": "Disabled accounts are not offered to delivery agents and applications cannot select them.",
+      "labelMessageKey": "form.mail_queue.f.enabled.label",
+      "helpMessageKey": "form.mail_queue.f.enabled.help"
     },
     {
       "name": "isDefault",
@@ -40,7 +47,9 @@
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Used when an application has no explicit mail account binding; only one account per tenant is default."
+      "help": "Used when an application has no explicit mail account binding; only one account per tenant is default.",
+      "labelMessageKey": "form.mail_queue.f.isDefault.label",
+      "helpMessageKey": "form.mail_queue.f.isDefault.help"
     },
     {
       "name": "outboundEnabled",
@@ -49,7 +58,9 @@
       "col": 6,
       "default": true,
       "switch": true,
-      "help": "Messages may be queued for delivery from this account."
+      "help": "Messages may be queued for delivery from this account.",
+      "labelMessageKey": "form.mail_queue.f.outboundEnabled.label",
+      "helpMessageKey": "form.mail_queue.f.outboundEnabled.help"
     },
     {
       "name": "inboundEnabled",
@@ -58,7 +69,12 @@
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton."
+      "help": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton.",
+      "labelMessageKey": "form.mail_queue.f.inboundEnabled.label",
+      "helpMessageKey": "form.mail_queue.f.inboundEnabled.help"
     }
-  ]
+  ],
+  "titleKey": "form.mail_queue.title",
+  "descriptionKey": "form.mail_queue.description",
+  "submitLabelKey": "form.mail_queue.submitLabel"
 }

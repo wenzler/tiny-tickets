@@ -14,8 +14,9 @@ import {
 } from '../ui/project-widgets.js';
 import { lineChartHtml, barChartHtml } from '../ui/delivery-charts.js';
 import { openProjectAccessModal } from '../ui/project-access-modal.js';
-import { renderStatCard, infoRow as detailRow } from '../ui/components.js';
+import { renderStatCard, infoRow as detailRow, renderAlert } from '../ui/components.js';
 import { metaLabel, ceremonyLabel } from '../ui/meta.js';
+import { t } from '../i18n/messages.js';
 
 
 
@@ -112,7 +113,7 @@ function projectInsightsBodyHtml(data) {
       ? 'All current scope is already completed.'
       : 'Not enough completed-sprint history to project a completion range. Complete a sprint with estimated work to establish velocity.';
   const insufficientAlert = insufficient
-    ? `<div class="alert alert-warning" role="note" data-insights-insufficient><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${escapeHtml(insufficientMessage)}</div>`
+    ? renderAlert({ tone: "warning", icon: "bi-info-circle", dataAttrs: { "data-insights-insufficient": "" }, contentHtml: `${escapeHtml(insufficientMessage)}` })
     : '';
 
   const burnupHtml = lineChartHtml({
@@ -238,7 +239,7 @@ export async function renderProjectOverviewPage(navCtx) {
 
   renderProjectSidebar(shell, project, 'overview', { sprint: active ? { id: active.id, name: active.name } : null, recordCount: project.ceremonyRecordCount ?? null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'overview')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>This project is archived and read-only. Restore it to create or move work.</div>' : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "This project is archived and read-only. Restore it to create or move work." }) : ''}
     <div class="tt-pm-stat-grid mb-4">
       ${renderStatCard({ label: 'Work items', value: stats.total ?? 0, hint: `${stats.done ?? 0} done - ${stats.inProgress ?? 0} in progress`, tone: 'primary', icon: 'bi-list-check' })}
       ${renderStatCard({ label: 'Delivery progress', value: `${stats.progress ?? 0}%`, hint: stats.pointsTotal ? `${stats.pointsDone ?? 0}/${stats.pointsTotal} story points` : 'Based on completed items', tone: 'success', icon: 'bi-graph-up-arrow' })}
@@ -267,7 +268,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${detailRow('Cost currency', escapeHtml(project.effectiveCurrency || project.currency || forecast.currency || 'EUR'))}
               ${detailRow('Total forecast', `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(String(forecast.unestimatedItems))} unestimated item(s)</span>` : ''}`)}
             </dl>
-            ${forecast.note ? `<p class="small text-body-secondary mb-0 mt-2">${escapeHtml(forecast.note)}</p>` : ''}
+            <p class="small text-body-secondary mb-0 mt-2">${escapeHtml(t('projects.forecast.method'))}</p>
           </div>
         </section>
         <section class="tt-card mb-4" aria-labelledby="overview-insights">
@@ -348,7 +349,7 @@ export async function renderProjectOverviewPage(navCtx) {
     } catch (error) {
       if (!navCtx.isCurrent()) return;
       if (modeChip) modeChip.textContent = 'Unavailable';
-      host.innerHTML = `<div class="alert alert-secondary mb-0" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Delivery charts could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}</div>`;
+      host.innerHTML = renderAlert({ tone: "secondary", icon: "bi-info-circle", className: "mb-0", contentHtml: `Delivery charts could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}` });
     }
   }
   loadProjectInsights();

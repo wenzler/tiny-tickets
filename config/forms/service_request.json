@@ -12,7 +12,9 @@
       "required": true,
       "default": "other",
       "optionsSource": "serviceCatalog",
-      "emptyOption": "Select a catalogue item…"
+      "emptyOption": "Select a catalogue item…",
+      "labelMessageKey": "form.service_request.f.catalogItem.label",
+      "emptyOptionMessageKey": "form.service_request.f.catalogItem.emptyOption"
     },
     {
       "name": "category",
@@ -21,7 +23,8 @@
       "col": 6,
       "required": true,
       "optionsSource": "serviceRequestCategories",
-      "default": "other"
+      "default": "other",
+      "labelMessageKey": "form.service_request.f.category.label"
     },
     {
       "name": "title",
@@ -30,7 +33,8 @@
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160
+      "maxLength": 160,
+      "labelMessageKey": "form.service_request.f.title.label"
     },
     {
       "name": "description",
@@ -40,7 +44,8 @@
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
-      "rows": 3
+      "rows": 3,
+      "labelMessageKey": "form.service_request.f.description.label"
     },
     {
       "name": "priority",
@@ -50,7 +55,8 @@
       "required": true,
       "optionsSource": "priorities",
       "default": "medium",
-      "labelKey": "label"
+      "labelKey": "label",
+      "labelMessageKey": "form.service_request.f.priority.label"
     },
     {
       "name": "supportGroupId",
@@ -60,14 +66,18 @@
       "required": false,
       "optionsSource": "groups",
       "emptyOption": "Use the owning queue default (Service Desk)",
-      "help": "Requests are always bound to a support queue. Leave blank for the default Service Desk queue."
+      "help": "Requests are always bound to a support queue. Leave blank for the default Service Desk queue.",
+      "labelMessageKey": "form.service_request.f.supportGroupId.label",
+      "helpMessageKey": "form.service_request.f.supportGroupId.help",
+      "emptyOptionMessageKey": "form.service_request.f.supportGroupId.emptyOption"
     },
     {
       "name": "assetIds",
       "label": "Related CIs",
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets"
+      "optionsSource": "assets",
+      "labelMessageKey": "form.service_request.f.assetIds.label"
     },
     {
       "name": "customerOrganisationId",
@@ -79,7 +89,9 @@
       "emptyOption": "No customer organisation",
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.customerOrganisationId.label",
+      "emptyOptionMessageKey": "form.service_request.f.customerOrganisationId.emptyOption"
     },
     {
       "name": "customerContactId",
@@ -91,7 +103,9 @@
       "emptyOption": "No customer contact",
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.customerContactId.label",
+      "emptyOptionMessageKey": "form.service_request.f.customerContactId.emptyOption"
     },
     {
       "name": "siteId",
@@ -103,7 +117,9 @@
       "emptyOption": "No site",
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.siteId.label",
+      "emptyOptionMessageKey": "form.service_request.f.siteId.emptyOption"
     },
     {
       "name": "contractId",
@@ -116,7 +132,10 @@
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Applicable active contract is selected automatically when exactly one matches."
+      "help": "Applicable active contract is selected automatically when exactly one matches.",
+      "labelMessageKey": "form.service_request.f.contractId.label",
+      "helpMessageKey": "form.service_request.f.contractId.help",
+      "emptyOptionMessageKey": "form.service_request.f.contractId.emptyOption"
     },
     {
       "name": "requesterName",
@@ -128,7 +147,9 @@
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Only used when raising a request on behalf of someone else."
+      "help": "Only used when raising a request on behalf of someone else.",
+      "labelMessageKey": "form.service_request.f.requesterName.label",
+      "helpMessageKey": "form.service_request.f.requesterName.help"
     },
     {
       "name": "requesterEmail",
@@ -140,7 +161,9 @@
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Only used when raising a request on behalf of someone else."
+      "help": "Only used when raising a request on behalf of someone else.",
+      "labelMessageKey": "form.service_request.f.requesterEmail.label",
+      "helpMessageKey": "form.service_request.f.requesterEmail.help"
     },
     {
       "name": "requesterJobTitle",
@@ -151,7 +174,8 @@
       "maxLength": 100,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.requesterJobTitle.label"
     },
     {
       "name": "requesterPhone",
@@ -162,7 +186,8 @@
       "maxLength": 60,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.requesterPhone.label"
     },
     {
       "name": "requesterLocation",
@@ -173,7 +198,11 @@
       "maxLength": 120,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      }
+      },
+      "labelMessageKey": "form.service_request.f.requesterLocation.label"
     }
-  ]
+  ],
+  "titleKey": "form.service_request.title",
+  "descriptionKey": "form.service_request.description",
+  "submitLabelKey": "form.service_request.submitLabel"
 }

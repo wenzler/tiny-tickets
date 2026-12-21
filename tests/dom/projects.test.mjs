@@ -315,7 +315,8 @@ test('project overview renders stats, forecast, ceremonies and creates a work it
   assert.match(body.textContent, /Atlas Replatform/);
   assert.match(body.textContent, /Forecast cost/);
   assert.match(body.textContent, /£2,550/);
-  assert.match(body.textContent, /Planning estimate only/);
+  assert.match(body.textContent, /Forecast = \(explicit estimate hours or story points × hours per point\) × blended hourly rate\./);
+  assert.doesNotMatch(body.textContent, /Planning estimate only/, 'forecast note comes from local i18n copy, not API prose');
   assert.match(body.textContent, /Hands of Five/);
   assert.match(body.textContent, /Tested and reviewed/);
   assert.match(body.textContent, /Ship portal status/);

@@ -106,3 +106,17 @@ export function humanizeKey(key) {
     .trim()
     .replace(/^./, (c) => c.toUpperCase());
 }
+
+/** Short UTC date + HH:mm for audit/record headers. */
+export function formatShortDateTimeUtc(value) {
+  if (!value) return '—';
+  const date = formatShortDate(value);
+  const time = String(value).slice(11, 16);
+  return time ? `${date} ${time} UTC` : date;
+}
+
+/** Compact UTC timestamp for privacy/audit summaries. */
+export function formatDateTimeUtc(value) {
+  if (!value) return '-';
+  return `${String(value).slice(0, 16).replace('T', ' ')} UTC`;
+}

@@ -11,7 +11,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter a company name."
+      "requiredMessage": "Enter a company name.",
+      "labelMessageKey": "form.sale_sail_lead.f.companyName.label",
+      "requiredMessageKey": "form.sale_sail_lead.f.companyName.requiredMessage"
     },
     {
       "name": "industry",
@@ -19,7 +21,9 @@
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "placeholder": "e.g. Software, Retail, Logistics"
+      "placeholder": "e.g. Software, Retail, Logistics",
+      "labelMessageKey": "form.sale_sail_lead.f.industry.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.industry.placeholder"
     },
     {
       "name": "website",
@@ -27,21 +31,25 @@
       "type": "url",
       "col": 4,
       "maxLength": 200,
-      "placeholder": "https://example.com"
+      "placeholder": "https://example.com",
+      "labelMessageKey": "form.sale_sail_lead.f.website.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.website.placeholder"
     },
     {
       "name": "city",
       "label": "City",
       "type": "text",
       "col": 4,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.sale_sail_lead.f.city.label"
     },
     {
       "name": "country",
       "label": "Country",
       "type": "text",
       "col": 4,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.sale_sail_lead.f.country.label"
     },
     {
       "name": "companyDescription",
@@ -50,7 +58,9 @@
       "col": 12,
       "rows": 2,
       "maxLength": 2000,
-      "placeholder": "Products, sites, systems and likely needs"
+      "placeholder": "Products, sites, systems and likely needs",
+      "labelMessageKey": "form.sale_sail_lead.f.companyDescription.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.companyDescription.placeholder"
     },
     {
       "name": "contactName",
@@ -60,7 +70,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a contact name."
+      "requiredMessage": "Enter a contact name.",
+      "labelMessageKey": "form.sale_sail_lead.f.contactName.label",
+      "requiredMessageKey": "form.sale_sail_lead.f.contactName.requiredMessage"
     },
     {
       "name": "email",
@@ -69,21 +81,25 @@
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email address."
+      "requiredMessage": "Enter an email address.",
+      "labelMessageKey": "form.sale_sail_lead.f.email.label",
+      "requiredMessageKey": "form.sale_sail_lead.f.email.requiredMessage"
     },
     {
       "name": "phone",
       "label": "Phone",
       "type": "tel",
       "col": 3,
-      "maxLength": 60
+      "maxLength": 60,
+      "labelMessageKey": "form.sale_sail_lead.f.phone.label"
     },
     {
       "name": "jobTitle",
       "label": "Job title",
       "type": "text",
       "col": 3,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.sale_sail_lead.f.jobTitle.label"
     },
     {
       "name": "campaignId",
@@ -91,7 +107,9 @@
       "type": "select",
       "col": 12,
       "optionsSource": "saleSailCampaigns",
-      "emptyOption": "No campaign"
+      "emptyOption": "No campaign",
+      "labelMessageKey": "form.sale_sail_lead.f.campaignId.label",
+      "emptyOptionMessageKey": "form.sale_sail_lead.f.campaignId.emptyOption"
     },
     {
       "name": "companyNotes",
@@ -100,7 +118,9 @@
       "col": 6,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "Your personal notes about the company"
+      "placeholder": "Your personal notes about the company",
+      "labelMessageKey": "form.sale_sail_lead.f.companyNotes.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.companyNotes.placeholder"
     },
     {
       "name": "contactNotes",
@@ -109,7 +129,9 @@
       "col": 6,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "Your personal notes about the person you are calling"
+      "placeholder": "Your personal notes about the person you are calling",
+      "labelMessageKey": "form.sale_sail_lead.f.contactNotes.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.contactNotes.placeholder"
     },
     {
       "name": "source",
@@ -120,33 +142,41 @@
       "options": [
         {
           "value": "outbound_call",
-          "label": "Outbound cold call"
+          "label": "Outbound cold call",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.outbound_call"
         },
         {
           "value": "inbound_email",
-          "label": "Inbound email"
+          "label": "Inbound email",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.inbound_email"
         },
         {
           "value": "referral",
-          "label": "Referral"
+          "label": "Referral",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.referral"
         },
         {
           "value": "web",
-          "label": "Website / inbound"
+          "label": "Website / inbound",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.web"
         },
         {
           "value": "event",
-          "label": "Event"
+          "label": "Event",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.event"
         },
         {
           "value": "manual",
-          "label": "Other / manual"
+          "label": "Other / manual",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.manual"
         },
         {
           "value": "existing_customer",
-          "label": "Existing Tiny Tickets customer"
+          "label": "Existing Tiny Tickets customer",
+          "labelMessageKey": "form.sale_sail_lead.f.source.option.existing_customer"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_lead.f.source.label"
     },
     {
       "name": "status",
@@ -157,21 +187,26 @@
       "options": [
         {
           "value": "new",
-          "label": "New"
+          "label": "New",
+          "labelMessageKey": "form.sale_sail_lead.f.status.option.new"
         },
         {
           "value": "working",
-          "label": "Working"
+          "label": "Working",
+          "labelMessageKey": "form.sale_sail_lead.f.status.option.working"
         },
         {
           "value": "qualified",
-          "label": "Qualified"
+          "label": "Qualified",
+          "labelMessageKey": "form.sale_sail_lead.f.status.option.qualified"
         },
         {
           "value": "disqualified",
-          "label": "Disqualified"
+          "label": "Disqualified",
+          "labelMessageKey": "form.sale_sail_lead.f.status.option.disqualified"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_lead.f.status.label"
     },
     {
       "name": "rating",
@@ -182,17 +217,21 @@
       "options": [
         {
           "value": "hot",
-          "label": "Hot"
+          "label": "Hot",
+          "labelMessageKey": "form.sale_sail_lead.f.rating.option.hot"
         },
         {
           "value": "warm",
-          "label": "Warm"
+          "label": "Warm",
+          "labelMessageKey": "form.sale_sail_lead.f.rating.option.warm"
         },
         {
           "value": "cold",
-          "label": "Cold"
+          "label": "Cold",
+          "labelMessageKey": "form.sale_sail_lead.f.rating.option.cold"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_lead.f.rating.label"
     },
     {
       "name": "ownerId",
@@ -200,7 +239,9 @@
       "type": "select",
       "col": 4,
       "optionsSource": "saleSailOwners",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.sale_sail_lead.f.ownerId.label",
+      "emptyOptionMessageKey": "form.sale_sail_lead.f.ownerId.emptyOption"
     },
     {
       "name": "estimatedValue",
@@ -208,7 +249,8 @@
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": "0.01"
+      "step": "0.01",
+      "labelMessageKey": "form.sale_sail_lead.f.estimatedValue.label"
     },
     {
       "name": "currency",
@@ -217,7 +259,9 @@
       "col": 4,
       "default": "EUR",
       "maxLength": 3,
-      "placeholder": "EUR"
+      "placeholder": "EUR",
+      "labelMessageKey": "form.sale_sail_lead.f.currency.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.currency.placeholder"
     },
     {
       "name": "nextStep",
@@ -225,7 +269,9 @@
       "type": "text",
       "col": 12,
       "maxLength": 300,
-      "placeholder": "e.g. Book discovery call for Tuesday"
+      "placeholder": "e.g. Book discovery call for Tuesday",
+      "labelMessageKey": "form.sale_sail_lead.f.nextStep.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.nextStep.placeholder"
     },
     {
       "name": "nextActionType",
@@ -236,35 +282,43 @@
       "options": [
         {
           "value": "call",
-          "label": "Call"
+          "label": "Call",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.call"
         },
         {
           "value": "email",
-          "label": "Email"
+          "label": "Email",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.email"
         },
         {
           "value": "info_email",
-          "label": "Send info email"
+          "label": "Send info email",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.info_email"
         },
         {
           "value": "offering",
-          "label": "Send offering"
+          "label": "Send offering",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.offering"
         },
         {
           "value": "follow_up",
-          "label": "Follow-up"
+          "label": "Follow-up",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.follow_up"
         },
         {
           "value": "meeting",
-          "label": "Meeting"
+          "label": "Meeting",
+          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.meeting"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_lead.f.nextActionType.label"
     },
     {
       "name": "nextActionAt",
       "label": "Next action time",
       "type": "datetime-local",
-      "col": 8
+      "col": 8,
+      "labelMessageKey": "form.sale_sail_lead.f.nextActionAt.label"
     },
     {
       "name": "interest",
@@ -273,7 +327,9 @@
       "col": 12,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "What are they interested in, priorities and buying signals?"
+      "placeholder": "What are they interested in, priorities and buying signals?",
+      "labelMessageKey": "form.sale_sail_lead.f.interest.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.interest.placeholder"
     },
     {
       "name": "notes",
@@ -281,7 +337,8 @@
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 5000
+      "maxLength": 5000,
+      "labelMessageKey": "form.sale_sail_lead.f.notes.label"
     },
     {
       "name": "bestCallTime",
@@ -289,7 +346,9 @@
       "type": "text",
       "col": 4,
       "maxLength": 120,
-      "placeholder": "e.g. Tue-Thu 09:00-11:00"
+      "placeholder": "e.g. Tue-Thu 09:00-11:00",
+      "labelMessageKey": "form.sale_sail_lead.f.bestCallTime.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.bestCallTime.placeholder"
     },
     {
       "name": "callAttempts",
@@ -297,7 +356,8 @@
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": 1
+      "step": 1,
+      "labelMessageKey": "form.sale_sail_lead.f.callAttempts.label"
     },
     {
       "name": "doNotCall",
@@ -305,7 +365,8 @@
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": false
+      "default": false,
+      "labelMessageKey": "form.sale_sail_lead.f.doNotCall.label"
     },
     {
       "name": "currentSolution",
@@ -314,7 +375,9 @@
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "What they use today and who else they are considering"
+      "placeholder": "What they use today and who else they are considering",
+      "labelMessageKey": "form.sale_sail_lead.f.currentSolution.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.currentSolution.placeholder"
     },
     {
       "name": "stakeholders",
@@ -323,28 +386,33 @@
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "Finance, IT, operations, procurement, names/roles"
+      "placeholder": "Finance, IT, operations, procurement, names/roles",
+      "labelMessageKey": "form.sale_sail_lead.f.stakeholders.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.stakeholders.placeholder"
     },
     {
       "name": "employees",
       "label": "Employees / company size",
       "type": "text",
       "col": 4,
-      "maxLength": 120
+      "maxLength": 120,
+      "labelMessageKey": "form.sale_sail_lead.f.employees.label"
     },
     {
       "name": "annualTurnover",
       "label": "Annual turnover",
       "type": "text",
       "col": 4,
-      "maxLength": 120
+      "maxLength": 120,
+      "labelMessageKey": "form.sale_sail_lead.f.annualTurnover.label"
     },
     {
       "name": "profitTrend",
       "label": "Declared profit trend",
       "type": "text",
       "col": 4,
-      "maxLength": 200
+      "maxLength": 200,
+      "labelMessageKey": "form.sale_sail_lead.f.profitTrend.label"
     },
     {
       "name": "keyPeople",
@@ -353,7 +421,9 @@
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name"
+      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name",
+      "labelMessageKey": "form.sale_sail_lead.f.keyPeople.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.keyPeople.placeholder"
     },
     {
       "name": "callScriptOverride",
@@ -362,28 +432,35 @@
       "col": 12,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "Leave empty to use the campaign call script"
+      "placeholder": "Leave empty to use the campaign call script",
+      "labelMessageKey": "form.sale_sail_lead.f.callScriptOverride.label",
+      "placeholderMessageKey": "form.sale_sail_lead.f.callScriptOverride.placeholder"
     },
     {
       "name": "referrerName",
       "label": "Referred by",
       "type": "text",
       "col": 4,
-      "maxLength": 160
+      "maxLength": 160,
+      "labelMessageKey": "form.sale_sail_lead.f.referrerName.label"
     },
     {
       "name": "referrerEmail",
       "label": "Referrer email",
       "type": "email",
       "col": 4,
-      "maxLength": 190
+      "maxLength": 190,
+      "labelMessageKey": "form.sale_sail_lead.f.referrerEmail.label"
     },
     {
       "name": "referrerPhone",
       "label": "Referrer phone",
       "type": "tel",
       "col": 4,
-      "maxLength": 60
+      "maxLength": 60,
+      "labelMessageKey": "form.sale_sail_lead.f.referrerPhone.label"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_lead.title",
+  "submitLabelKey": "form.sale_sail_lead.submitLabel"
 }

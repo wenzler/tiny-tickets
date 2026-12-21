@@ -10,8 +10,11 @@
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation\u2026",
-      "requiredMessage": "Select an organisation."
+      "emptyOption": "Select an organisation…",
+      "requiredMessage": "Select an organisation.",
+      "labelMessageKey": "form.customer_site.f.organisationId.label",
+      "emptyOptionMessageKey": "form.customer_site.f.organisationId.emptyOption",
+      "requiredMessageKey": "form.customer_site.f.organisationId.requiredMessage"
     },
     {
       "name": "name",
@@ -22,21 +25,26 @@
       "minLength": 2,
       "maxLength": 120,
       "requiredMessage": "Enter a site name.",
-      "placeholder": "e.g. London HQ"
+      "placeholder": "e.g. London HQ",
+      "labelMessageKey": "form.customer_site.f.name.label",
+      "placeholderMessageKey": "form.customer_site.f.name.placeholder",
+      "requiredMessageKey": "form.customer_site.f.name.requiredMessage"
     },
     {
       "name": "country",
       "label": "Country",
       "type": "text",
       "col": 4,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.customer_site.f.country.label"
     },
     {
       "name": "location",
       "label": "City / location",
       "type": "text",
       "col": 4,
-      "maxLength": 120
+      "maxLength": 120,
+      "labelMessageKey": "form.customer_site.f.location.label"
     },
     {
       "name": "timezone",
@@ -44,7 +52,9 @@
       "type": "select",
       "col": 4,
       "optionsSource": "timezones",
-      "emptyOption": "Inherit tenant timezone"
+      "emptyOption": "Inherit tenant timezone",
+      "labelMessageKey": "form.customer_site.f.timezone.label",
+      "emptyOptionMessageKey": "form.customer_site.f.timezone.emptyOption"
     },
     {
       "name": "address",
@@ -52,7 +62,8 @@
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 500
+      "maxLength": 500,
+      "labelMessageKey": "form.customer_site.f.address.label"
     },
     {
       "name": "serviceHours",
@@ -61,7 +72,10 @@
       "col": 12,
       "optionsSource": "serviceHours",
       "emptyOption": "Not set",
-      "help": "Managed in Data management \u2192 Service hours."
+      "help": "Managed in Data management → Service hours.",
+      "labelMessageKey": "form.customer_site.f.serviceHours.label",
+      "helpMessageKey": "form.customer_site.f.serviceHours.help",
+      "emptyOptionMessageKey": "form.customer_site.f.serviceHours.emptyOption"
     },
     {
       "name": "active",
@@ -69,7 +83,10 @@
       "type": "checkbox",
       "switch": true,
       "col": 12,
-      "default": true
+      "default": true,
+      "labelMessageKey": "form.customer_site.f.active.label"
     }
-  ]
+  ],
+  "titleKey": "form.customer_site.title",
+  "submitLabelKey": "form.customer_site.submitLabel"
 }

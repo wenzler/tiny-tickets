@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160
+      "maxLength": 160,
+      "labelMessageKey": "form.knowledge.f.title.label"
     },
     {
       "name": "summary",
@@ -20,7 +21,8 @@
       "col": 12,
       "required": false,
       "maxLength": 500,
-      "rows": 2
+      "rows": 2,
+      "labelMessageKey": "form.knowledge.f.summary.label"
     },
     {
       "name": "category",
@@ -29,7 +31,8 @@
       "col": 6,
       "required": true,
       "optionsSource": "knowledgeCategories",
-      "default": "howto"
+      "default": "howto",
+      "labelMessageKey": "form.knowledge.f.category.label"
     },
     {
       "name": "audience",
@@ -40,9 +43,19 @@
       "default": "internal",
       "help": "Only published End users articles appear in Work Plaza Help. Internal articles stay in the staff KCS workspace.",
       "options": [
-        { "value": "internal", "label": "Internal — agents only" },
-        { "value": "end_user", "label": "End users — Work Plaza Help" }
-      ]
+        {
+          "value": "internal",
+          "label": "Internal — agents only",
+          "labelMessageKey": "form.knowledge.f.audience.option.internal"
+        },
+        {
+          "value": "end_user",
+          "label": "End users — Work Plaza Help",
+          "labelMessageKey": "form.knowledge.f.audience.option.end_user"
+        }
+      ],
+      "labelMessageKey": "form.knowledge.f.audience.label",
+      "helpMessageKey": "form.knowledge.f.audience.help"
     },
     {
       "name": "tags",
@@ -50,14 +63,16 @@
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 500
+      "maxLength": 500,
+      "labelMessageKey": "form.knowledge.f.tags.label"
     },
     {
       "name": "assetIds",
       "label": "Related services / CIs",
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets"
+      "optionsSource": "assets",
+      "labelMessageKey": "form.knowledge.f.assetIds.label"
     },
     {
       "name": "body",
@@ -67,7 +82,11 @@
       "required": true,
       "minLength": 20,
       "maxLength": 20000,
-      "rows": 8
+      "rows": 8,
+      "labelMessageKey": "form.knowledge.f.body.label"
     }
-  ]
+  ],
+  "titleKey": "form.knowledge.title",
+  "descriptionKey": "form.knowledge.description",
+  "submitLabelKey": "form.knowledge.submitLabel"
 }

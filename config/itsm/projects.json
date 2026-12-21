@@ -377,8 +377,7 @@
     "unit": "currency",
     "currency": "EUR",
     "hourlyRate": 75,
-    "pointsToHours": 4,
-    "note": "Forecast = (explicit estimate hours or story points × hours per point) × blended hourly rate."
+    "pointsToHours": 4
   },
   "ceremonyDefinitions": [
     {

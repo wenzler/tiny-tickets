@@ -13,7 +13,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import {
   workItemTypeBadge, workItemStatusBadge, workItemPriorityBadge, workItemFormValues, formatDate, formatHours, emptyBlock,
 } from '../ui/project-widgets.js';
-import { infoRow } from '../ui/components.js';
+import { infoRow, renderAlert } from '../ui/components.js';
 import { metaLabel } from '../ui/meta.js';
 
 
@@ -111,7 +111,7 @@ export async function renderWorkItemDetailPage(navCtx) {
               <label class="form-label small fw-semibold mb-0" for="wi-comment">Add a comment</label>
               <textarea class="form-control" id="wi-comment" rows="3" maxlength="4000" placeholder="Share an update, question or decision"></textarea>
               <div class="d-flex justify-content-end"><button type="button" class="btn btn-primary btn-sm" data-action="add-comment"><i class="bi bi-send me-1" aria-hidden="true"></i>Post comment</button></div>
-            </div>` : '<div class="alert alert-secondary small mb-0 mt-3" role="note"><i class="bi bi-lock me-1" aria-hidden="true"></i>Comments are read-only for your role.</div>'}
+            </div>` : renderAlert({ tone: "secondary", icon: "bi-lock", className: "mb-0 mt-3", contentHtml: "Comments are read-only for your role." })}
           </div>
         </section>
         <section class="tt-card" aria-labelledby="wi-timeline">

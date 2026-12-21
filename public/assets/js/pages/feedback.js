@@ -5,6 +5,7 @@
 import { dataSource } from '../data/index.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { escapeHtml, setButtonLoading } from '../core/dom.js';
+import { renderAlert } from '../ui/components.js';
 
 function cardHtml({ iconName, tone, title, message, body = '' }) {
   return `
@@ -40,7 +41,7 @@ export function renderFeedbackPage(navCtx) {
       mount(cardHtml({
         iconName: 'bi-check-circle-fill', tone: '#2fbf8f', title: 'Thank you for your feedback',
         message: `We already received your rating for incident <strong class="text-body">${escapeHtml(feedback.ticketNumber)}</strong>${feedback.score ? ` (${escapeHtml(String(feedback.score))} / 5)` : ''}.`,
-        body: feedback.comment ? `<div class="alert alert-secondary small mt-3 mb-0">${escapeHtml(feedback.comment)}</div>` : '',
+        body: feedback.comment ? renderAlert({ tone: "secondary", icon: null, className: "mt-3 mb-0", contentHtml: `${escapeHtml(feedback.comment)}` }) : '',
       }));
       return;
     }

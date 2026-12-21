@@ -12,7 +12,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard, renderFilterBar } from '../ui/components.js';
+import { renderStatCard, renderFilterBar, renderAlert } from '../ui/components.js';
 import { metaLabel, metaIcon } from '../ui/meta.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
@@ -127,7 +127,7 @@ export async function renderChangesPage(navCtx) {
     shell.contentEl.innerHTML = `
       <div class="tt-card">
         <div class="tt-card-body tt-error-page">
-          <span class="tt-stat-icon mx-auto mb-3" style="--stat-color:#4f8cff;width:56px;height:56px;font-size:1.5rem;"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
+          <span class="tt-stat-icon tt-stat-icon-hero mx-auto mb-3"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
           <h2 class="h5 fw-bold mb-2">You do not own any configuration items yet</h2>
           <p class="text-body-secondary mb-0">CI owners receive basic information here about approved and past changes that affect their services, software or servers. Ask an asset manager to record you as the owner of a CI.</p>
         </div>
@@ -146,10 +146,7 @@ export async function renderChangesPage(navCtx) {
         ${renderStatCard({ tone: 'success', icon: 'bi-clock-history', label: 'Past', value: counts.past || 0, hint: 'Completed, failed, rejected, cancelled', columnClass: 'col-6 col-xl-3' })}
         ${renderStatCard({ tone: collisionCount > 0 ? 'danger' : 'primary', icon: 'bi-exclamation-octagon', label: 'Collisions', value: collisionCount, hint: collisionCount > 0 ? 'Active changes sharing CIs in overlapping windows' : 'No collisions in current or upcoming changes', columnClass: 'col-6 col-xl-3' })}
       </div>`
-    : `<div class="alert alert-info small d-flex gap-2 align-items-start mb-4" role="note">
-        <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-        <div>You are seeing <strong>basic information only</strong>: changes that are approved, in progress, completed or failed and affect a CI you own. Implementation plans, risk assessments, approval notes, collisions and audit history are visible to change management roles. Only your own CIs are listed.</div>
-      </div>`;
+    : renderAlert({ tone: "info", icon: "bi-info-circle", className: "mb-4", contentHtml: `<div>You are seeing <strong>basic information only</strong>: changes that are approved, in progress, completed or failed and affect a CI you own. Implementation plans, risk assessments, approval notes, collisions and audit history are visible to change management roles. Only your own CIs are listed.</div>` });
 
   const tabsHtml = ['current', 'upcoming', 'past'].map((key) => `
     <button type="button" class="tt-change-tab${activeTab === key ? ' active' : ''}" data-change-tab="${key}" role="tab" aria-selected="${activeTab === key ? 'true' : 'false'}">

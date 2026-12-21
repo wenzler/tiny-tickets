@@ -7,7 +7,7 @@
  * incident create/edit forms (ticket_create.json / ticket_update.json).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton } from '../ui/components.js';
+import { renderTableSkeleton, renderFilterBar, renderAlert } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -141,14 +141,11 @@ function assetDetailHtml(asset) {
     : '';
 
   const decommissionBlock = asset.isDecommissioned
-    ? `<div class="alert alert-secondary d-flex gap-2 align-items-start mb-3" role="note">
-         <i class="bi bi-archive-fill mt-1" aria-hidden="true"></i>
-         <div>
+    ? renderAlert({ tone: "secondary", icon: "bi-archive-fill", className: "mb-3", contentHtml: `<div>
            <div class="fw-semibold">Decommissioned ${escapeHtml(asset.decommissionedLabel)}${asset.decommissionedByName ? ' by ' + escapeHtml(asset.decommissionedByName) : ''}</div>
            <div class="small mt-1"><strong>Reason:</strong> ${escapeHtml(asset.decommissionReason || '—')}</div>
            <div class="small text-body-secondary mt-1">This CI is read-only, cannot be selected for new incident links, and can be reactivated by an asset manager if needed.</div>
-         </div>
-       </div>`
+         </div>` })
     : '';
 
   return `
@@ -277,8 +274,7 @@ export async function renderAssetsPage(navCtx) {
                Only asset managers can edit or decommission a CI.`}
         </div>
       </div>
-      <div class="tt-filter-bar" role="search" aria-label="Filter configuration items">
-        <div class="tt-filter">
+      ${renderFilterBar({ ariaLabel: "Filter configuration items", filtersHtml: `        <div class="tt-filter">
           <label for="asset-filter-type">CI type</label>
           <select class="form-select" id="asset-filter-type">
             <option value="">All types</option>
@@ -309,7 +305,7 @@ export async function renderAssetsPage(navCtx) {
         <div class="tt-filter-actions">
           <button type="button" class="btn btn-outline-secondary" id="asset-filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
         </div>
-      </div>
+      ` })}
       <section class="tt-card tt-table-card" aria-labelledby="assets-title">
         <div class="tt-card-head">
           <div>
@@ -525,7 +521,7 @@ export async function renderAssetsPage(navCtx) {
         formName: 'decommission_asset',
         size: 'modal-lg',
         values: { reason: '' },
-        intro: `<div class="alert alert-warning small d-flex gap-2 align-items-start"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>You are about to decommission <strong>${escapeHtml(asset.ciNumber)} · ${escapeHtml(asset.name)}</strong>. It will be read-only and cannot be selected for new incident links. Historical links are kept. An asset manager can reactivate it later if needed.</div></div>`,
+        intro: renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>You are about to decommission <strong>${escapeHtml(asset.ciNumber)} · ${escapeHtml(asset.name)}</strong>. It will be read-only and cannot be selected for new incident links. Historical links are kept. An asset manager can reactivate it later if needed.</div>` }),
         submitLabel: 'Decommission CI',
         busyLabel: 'Decommissioning…',
         onSubmit: async (values) => dataSource.decommissionAsset(asset.id, values),

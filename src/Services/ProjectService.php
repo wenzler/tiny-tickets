@@ -641,7 +641,6 @@ final class ProjectService
             'completedCost' => round($doneHours * $rate, 2),
             'remainingCost' => round($remainingHours * $rate, 2),
             'unestimatedItems' => $unestimated,
-            'note' => $cfg['note'],
         ];
     }
 

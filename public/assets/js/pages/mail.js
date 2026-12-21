@@ -11,6 +11,7 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel, apiTokenTypeLabel } from '../ui/meta.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 
 function downloadMailBlob(filename, blob) {
   const url = window.URL.createObjectURL(blob);
@@ -113,12 +114,9 @@ function mailAgentSetupHtml(setup) {
     </label>`).join('');
   const serviceAccountControl = serviceAccounts.length
     ? `<select class="form-select form-select-sm" data-mail-agent-service-account aria-label="Gateway service account">${serviceAccounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)} · ${escapeHtml(account.email)}</option>`).join('')}</select>`
-    : `<div class="alert alert-warning small mb-0">No active API-only service account holds the <strong>${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))}</strong> role. <a href="#/admin/users">Create one in Users &amp; roles</a>.</div>`;
+    : renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `No active API-only service account holds the <strong>${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))}</strong> role. <a href="#/admin/users">Create one in Users &amp; roles</a>.` });
   return `<div data-mail-agent-setup data-profile="${escapeHtml(setup.profile)}">
-    <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-      <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-      <div><strong>Generated config is built in your browser.</strong> SMTP/IMAP passwords are never sent to or stored in core; the generated file contains password placeholders to fill locally. The plaintext gateway token is shown once when created — copy or download the config before closing this modal.</div>
-    </div>
+    ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div><strong>Generated config is built in your browser.</strong> SMTP/IMAP passwords are never sent to or stored in core; the generated file contains password placeholders to fill locally. The plaintext gateway token is shown once when created — copy or download the config before closing this modal.</div>` })}
     <div class="row g-2">
       <div class="col-12 col-md-4"><label class="form-label small" for="mail-agent-profile">Profile</label><select class="form-select form-select-sm" id="mail-agent-profile" data-mail-agent-profile>${profileOptions}</select><div class="form-text">${escapeHtml(profileMeta.description || '')}</div></div>
       <div class="col-12 col-md-4"><label class="form-label small" for="mail-agent-api-url">API URL</label><input class="form-control form-control-sm" id="mail-agent-api-url" data-mail-agent-api-url value="${escapeHtml(setup.apiUrl || '')}" placeholder="https://tickets.example.org/api"></div>
@@ -146,7 +144,7 @@ function mailAgentSetupHtml(setup) {
         <h3 class="h6 mb-0"><i class="bi bi-inboxes me-1" aria-hidden="true"></i>Mailboxes <span class="text-body-secondary fw-normal">(${accounts.length})</span></h3>
         ${accounts.length ? '<label class="small text-body-secondary"><input class="form-check-input me-1" type="checkbox" checked data-mail-agent-select-all> Select all enabled outbound accounts</label>' : ''}
       </div>
-      ${accounts.length ? `<div class="list-group" data-mail-agent-accounts>${accountRows}</div>` : '<div class="alert alert-warning small mb-0">No enabled outbound mail accounts exist for this tenant. <a href="#/admin/mail">Add a mail account</a> first.</div>'}
+      ${accounts.length ? `<div class="list-group" data-mail-agent-accounts>${accountRows}</div>` : renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: "No enabled outbound mail accounts exist for this tenant. <a href=\"#/admin/mail\">Add a mail account</a> first." })}
     </div>
 
     <div class="border rounded p-3 mt-3">
@@ -192,7 +190,7 @@ function mailAgentSetupHtml(setup) {
         <h3 class="h6 mb-0"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>Preview</h3>
         <span class="small text-danger d-none" data-mail-agent-validation role="alert"></span>
       </div>
-      <pre class="bg-body-tertiary border rounded p-2 small mb-1" style="max-height:260px;overflow:auto" data-mail-agent-preview></pre>
+      <pre class="bg-body-tertiary border rounded p-2 small mb-1 tt-code-preview" data-mail-agent-preview></pre>
       <div class="form-text">Passwords are generated as <code>&lt;FILL_SMTP_PASSWORD&gt;</code> / <code>&lt;FILL_IMAP_PASSWORD&gt;</code>. Save as <code>/etc/tiny-tickets/mail-agent.json</code>, run <code>chmod 600</code>, fill the passwords, then test with <code>php bin/mail-agent --config /etc/tiny-tickets/mail-agent.json test</code>.</div>
     </div>
   </div>`;
@@ -235,7 +233,7 @@ function openMailAgentConfigModal() {
       root.innerHTML = mailAgentSetupHtml(setup);
       syncPreview();
     } catch (error) {
-      root.innerHTML = `<div class="alert alert-danger small mb-0" role="alert">Unable to load mail agent setup: ${escapeHtml(error.message || 'Unknown error')}</div>`;
+      root.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `Unable to load mail agent setup: ${escapeHtml(error.message || 'Unknown error')}` });
     }
   };
 
@@ -346,17 +344,14 @@ export async function renderMailPage(navCtx) {
     subtitle: 'Central sender mail accounts, delivery agents and their mailbox bindings.',
     actionsHtml: canManage ? '<button type="button" class="btn btn-outline-secondary" data-action="agent-config"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>Agent config</button> <button type="button" class="btn btn-outline-secondary" data-action="import-queues"><i class="bi bi-upload me-1" aria-hidden="true"></i>Import</button> <button type="button" class="btn btn-outline-secondary" data-action="export-queues"><i class="bi bi-download me-1" aria-hidden="true"></i>Export CSV</button> <button type="button" class="btn btn-outline-secondary" data-action="export-queues-json"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>Export JSON</button> <button type="button" class="btn btn-primary" data-action="add-queue"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mail account</button>' : '',
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-envelope-arrow-up mt-1" aria-hidden="true"></i>
-        <div><strong>Mail accounts</strong> are central sender/mailbox identities: each account has one From/mailbox address, capabilities (outbound, optionally inbound) and an enabled/default flag. They are not support queues and do not store SMTP/IMAP credentials. Core writes messages to the outbox; a CLI <code>mail-agent</code> configured with an account's mailbox credentials and a <strong>Message Gateway</strong> token leases matching outbox messages, sends them via SMTP, retries transient failures and reports sent/failed status (IMAP is used for DSN bounce checks). Configure gateway tokens under <a href="#/admin/users">Users &amp; roles → API tokens</a>. Applications choose which mail accounts to use for their notifications; Tiny Tickets support-queue bindings live under Tiny Tickets → Notification settings. Use <strong>Import</strong>/<strong>Export CSV</strong> or <strong>Export JSON</strong> for bulk onboarding or backups; imports match existing accounts by mailbox address and update them, creating new accounts otherwise. <strong>Agent config</strong> generates a ready-to-fill <code>mail-agent.json</code> for the selected gateway service account and mailboxes.</div>
-      </div>
+      ${renderAlert({ tone: "info", icon: "bi-envelope-arrow-up", contentHtml: `<div><strong>Mail accounts</strong> are central sender/mailbox identities: each account has one From/mailbox address, capabilities (outbound, optionally inbound) and an enabled/default flag. They are not support queues and do not store SMTP/IMAP credentials. Core writes messages to the outbox; a CLI <code>mail-agent</code> configured with an account's mailbox credentials and a <strong>Message Gateway</strong> token leases matching outbox messages, sends them via SMTP, retries transient failures and reports sent/failed status (IMAP is used for DSN bounce checks). Configure gateway tokens under <a href="#/admin/users">Users &amp; roles → API tokens</a>. Applications choose which mail accounts to use for their notifications; Tiny Tickets support-queue bindings live under Tiny Tickets → Notification settings. Use <strong>Import</strong>/<strong>Export CSV</strong> or <strong>Export JSON</strong> for bulk onboarding or backups; imports match existing accounts by mailbox address and update them, creating new accounts otherwise. <strong>Agent config</strong> generates a ready-to-fill <code>mail-agent.json</code> for the selected gateway service account and mailboxes.</div>` })}
       <section class="tt-card tt-table-card mb-3" aria-labelledby="queues-title">
         <div class="tt-card-head"><div>
           <h2 class="tt-card-title" id="queues-title"><i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>Mail accounts</h2>
           <p class="tt-card-subtitle">One account = one sender/mailbox address. Outbox messages are the actual delivery queue.</p>
         </div></div>
         <div class="tt-card-body tt-card-body-flush">
-          <div id="mail-queues-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:70%"></div></div></div>
+          <div id="mail-queues-host">${renderTableSkeleton()}</div>
         </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="agents-title">
@@ -365,7 +360,7 @@ export async function renderMailPage(navCtx) {
           <p class="tt-card-subtitle">Last contact and accounts reported by mail agents using this tenant’s gateway tokens. Run one agent per mailbox to avoid lease races.</p>
         </div></div>
         <div class="tt-card-body tt-card-body-flush">
-          <div id="mail-agents-host"><div class="p-4"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:60%"></div></div></div>
+          <div id="mail-agents-host">${renderTableSkeleton()}</div>
         </div>
       </section>`,
   });

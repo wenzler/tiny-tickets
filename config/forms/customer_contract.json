@@ -10,8 +10,11 @@
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation\u2026",
-      "requiredMessage": "Select an organisation."
+      "emptyOption": "Select an organisation…",
+      "requiredMessage": "Select an organisation.",
+      "labelMessageKey": "form.customer_contract.f.organisationId.label",
+      "emptyOptionMessageKey": "form.customer_contract.f.organisationId.emptyOption",
+      "requiredMessageKey": "form.customer_contract.f.organisationId.requiredMessage"
     },
     {
       "name": "name",
@@ -21,7 +24,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a contract name."
+      "requiredMessage": "Enter a contract name.",
+      "labelMessageKey": "form.customer_contract.f.name.label",
+      "requiredMessageKey": "form.customer_contract.f.name.requiredMessage"
     },
     {
       "name": "reference",
@@ -32,7 +37,10 @@
       "minLength": 2,
       "maxLength": 60,
       "requiredMessage": "Enter a contract reference.",
-      "placeholder": "e.g. CTR-2026-001"
+      "placeholder": "e.g. CTR-2026-001",
+      "labelMessageKey": "form.customer_contract.f.reference.label",
+      "placeholderMessageKey": "form.customer_contract.f.reference.placeholder",
+      "requiredMessageKey": "form.customer_contract.f.reference.requiredMessage"
     },
     {
       "name": "status",
@@ -43,21 +51,26 @@
       "options": [
         {
           "value": "draft",
-          "label": "Draft"
+          "label": "Draft",
+          "labelMessageKey": "form.customer_contract.f.status.option.draft"
         },
         {
           "value": "active",
-          "label": "Active"
+          "label": "Active",
+          "labelMessageKey": "form.customer_contract.f.status.option.active"
         },
         {
           "value": "expired",
-          "label": "Expired"
+          "label": "Expired",
+          "labelMessageKey": "form.customer_contract.f.status.option.expired"
         },
         {
           "value": "cancelled",
-          "label": "Cancelled"
+          "label": "Cancelled",
+          "labelMessageKey": "form.customer_contract.f.status.option.cancelled"
         }
-      ]
+      ],
+      "labelMessageKey": "form.customer_contract.f.status.label"
     },
     {
       "name": "ownerId",
@@ -65,19 +78,23 @@
       "type": "select",
       "col": 4,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.customer_contract.f.ownerId.label",
+      "emptyOptionMessageKey": "form.customer_contract.f.ownerId.emptyOption"
     },
     {
       "name": "startDate",
       "label": "Start date",
       "type": "date",
-      "col": 6
+      "col": 6,
+      "labelMessageKey": "form.customer_contract.f.startDate.label"
     },
     {
       "name": "endDate",
       "label": "End date",
       "type": "date",
-      "col": 6
+      "col": 6,
+      "labelMessageKey": "form.customer_contract.f.endDate.label"
     },
     {
       "name": "serviceHours",
@@ -85,10 +102,14 @@
       "type": "select",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "e.g. 24x7 or Mon\u2013Fri 08:00\u201318:00",
+      "placeholder": "e.g. 24x7 or Mon–Fri 08:00–18:00",
       "optionsSource": "serviceHours",
       "emptyOption": "Not set",
-      "help": "Managed in Data management \u2192 Service hours (tenant entries can be added there)."
+      "help": "Managed in Data management → Service hours (tenant entries can be added there).",
+      "labelMessageKey": "form.customer_contract.f.serviceHours.label",
+      "helpMessageKey": "form.customer_contract.f.serviceHours.help",
+      "placeholderMessageKey": "form.customer_contract.f.serviceHours.placeholder",
+      "emptyOptionMessageKey": "form.customer_contract.f.serviceHours.emptyOption"
     },
     {
       "name": "availabilityTarget",
@@ -99,7 +120,11 @@
       "placeholder": "e.g. 99.9%",
       "optionsSource": "availabilityTargets",
       "emptyOption": "Not set",
-      "help": "Managed in Data management \u2192 Availability targets."
+      "help": "Managed in Data management → Availability targets.",
+      "labelMessageKey": "form.customer_contract.f.availabilityTarget.label",
+      "helpMessageKey": "form.customer_contract.f.availabilityTarget.help",
+      "placeholderMessageKey": "form.customer_contract.f.availabilityTarget.placeholder",
+      "emptyOptionMessageKey": "form.customer_contract.f.availabilityTarget.emptyOption"
     },
     {
       "name": "incidentResponseMinutes",
@@ -108,7 +133,9 @@
       "col": 6,
       "min": 1,
       "max": 525600,
-      "help": "Optional: overrides the priority SLA response target for incidents linked to this contract."
+      "help": "Optional: overrides the priority SLA response target for incidents linked to this contract.",
+      "labelMessageKey": "form.customer_contract.f.incidentResponseMinutes.label",
+      "helpMessageKey": "form.customer_contract.f.incidentResponseMinutes.help"
     },
     {
       "name": "incidentResolutionMinutes",
@@ -116,7 +143,8 @@
       "type": "number",
       "col": 6,
       "min": 1,
-      "max": 525600
+      "max": 525600,
+      "labelMessageKey": "form.customer_contract.f.incidentResolutionMinutes.label"
     },
     {
       "name": "coveredAssetIds",
@@ -124,7 +152,9 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "assets",
-      "help": "Leave empty to cover all CIs for the organisation."
+      "help": "Leave empty to cover all CIs for the organisation.",
+      "labelMessageKey": "form.customer_contract.f.coveredAssetIds.label",
+      "helpMessageKey": "form.customer_contract.f.coveredAssetIds.help"
     },
     {
       "name": "notes",
@@ -132,7 +162,10 @@
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 3000
+      "maxLength": 3000,
+      "labelMessageKey": "form.customer_contract.f.notes.label"
     }
-  ]
+  ],
+  "titleKey": "form.customer_contract.title",
+  "submitLabelKey": "form.customer_contract.submitLabel"
 }

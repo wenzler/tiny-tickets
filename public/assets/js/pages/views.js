@@ -18,6 +18,7 @@ import { problemStatusBadge } from '../ui/decorators/problems.js';
 import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
 import { knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 import { assetLifecycleBadge, assetCriticalityBadge } from '../ui/decorators/assets.js';
+import { renderEmptyState, renderAlert } from '../ui/components.js';
 
 const ENTITY_OPTIONS = [
   ['tickets', 'Incidents'], ['changes', 'Changes'], ['problems', 'Problems'],
@@ -99,14 +100,14 @@ export async function renderViewsPage(navCtx) {
       </button>`).join('') : '<div class="small text-body-secondary p-2">No views yet.</div>';
     let main = '';
     if (!views.length) {
-      main = `<div class="tt-empty text-center py-5"><i class="bi bi-collection fs-1 d-block mb-2"></i><div class="fw-semibold mb-1">No saved views</div><div class="small text-body-secondary mb-3">Create a view that combines unassigned incidents across support groups, changes awaiting approval and more.</div>${canManage ? '<button type="button" class="btn btn-primary" data-action="new-view"><i class="bi bi-plus-lg me-1"></i>New view</button>' : ''}</div>`;
+      main = renderEmptyState({ icon: "bi-collection", contentHtml: "<div class=\"fw-semibold mb-1\">No saved views</div><div class=\"small text-body-secondary mb-3\">Create a view that combines unassigned incidents across support groups, changes awaiting approval and more.</div>${canManage ? '<button type=\"button\" class=\"btn btn-primary\" data-action=\"new-view\"><i class=\"bi bi-plus-lg me-1\"></i>New view</button>' : ''}", className: 'py-2' });
     } else {
       const active = views.find((v) => v.id === activeId);
       const sectionHtml = results?.sections?.length ? results.sections.map((s) => `
         <section class="tt-card mb-3" data-view-section="${escapeHtml(s.entity)}">
           <div class="tt-card-head"><div><h2 class="tt-card-title">${escapeHtml(s.label || (ENTITY_OPTIONS.find(([value]) => value === s.entity) || [s.entity, s.entity])[1])} ${badge(String(s.total), 'secondary')}</h2><p class="tt-card-subtitle">${escapeHtml(filterSummary(s))}</p></div></div>
           <div class="tt-card-body pt-1">
-            ${s.error ? `<div class="alert alert-warning small mb-0">${escapeHtml(s.error)}</div>` : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">Showing first ${s.rows.length} of ${s.total}.</div>` : ''}` : '<div class="small text-body-secondary">Nothing matches this section right now.</div>'}
+            ${s.error ? renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(s.error)}` }) : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">Showing first ${s.rows.length} of ${s.total}.</div>` : ''}` : '<div class="small text-body-secondary">Nothing matches this section right now.</div>'}
           </div>
         </section>`).join('') : '<div class="tt-card"><div class="tt-card-body py-4 text-center text-body-secondary">Loading view…</div></div>';
       main = `

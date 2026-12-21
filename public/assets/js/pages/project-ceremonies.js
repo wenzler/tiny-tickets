@@ -17,6 +17,7 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { metaLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
+import { renderFilterBar, renderAlert } from '../ui/components.js';
 
 export async function renderProjectCeremoniesPage(navCtx) {
   const id = navCtx.params.id;
@@ -149,7 +150,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
         <button type="button" class="btn btn-primary" data-ceremony-save-step><i class="bi bi-save me-1" aria-hidden="true"></i>Save step</button>
         <button type="button" class="btn btn-outline-secondary" data-ceremony-action="previous"${stepIndex === 0 ? ' disabled' : ''}><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Previous</button>
         <button type="button" class="btn btn-success" data-ceremony-action="next"><i class="bi bi-arrow-right me-1" aria-hidden="true"></i>${stepIndex >= steps.length - 1 ? 'Finish ceremony' : 'Next step'}</button>
-      </div>` : '<div class="alert alert-secondary small mt-3 mb-0" role="note"><i class="bi bi-lock me-1" aria-hidden="true"></i>This ceremony panel is read-only for your role on this project.</div>'}
+      </div>` : renderAlert({ tone: "secondary", icon: "bi-lock", className: "mt-3 mb-0", contentHtml: "This ceremony panel is read-only for your role on this project." })}
     </section>`;
   }
 
@@ -175,10 +176,9 @@ export async function renderProjectCeremoniesPage(navCtx) {
     </div>`).join('') : '<span class="small text-body-secondary">No work items in scope.</span>';
 
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'ceremonies')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
     <div class="tt-ceremony-tabs" role="tablist" aria-label="Ceremonies">${definitionTabs}</div>
-    <div class="tt-filter-bar" role="search" aria-label="Ceremony context">
-      <div class="tt-filter">
+    ${renderFilterBar({ ariaLabel: "Ceremony context", filtersHtml: `      <div class="tt-filter">
         <label for="ceremony-sprint">Sprint context</label>
         <select class="form-select" id="ceremony-sprint" data-ceremony-sprint>
           <option value="">No sprint (dated session)</option>
@@ -191,7 +191,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
         <span class="tt-chip"><i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))}</span>
         ${selectedSprint ? `<span class="tt-chip"><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(selectedSprint.name)} · ${escapeHtml(formatDate(selectedSprint.startDate))} – ${escapeHtml(formatDate(selectedSprint.endDate))}</span>` : ''}
       </div></div>
-    </div>
+    ` })}
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card tt-ceremony-panel mb-4" aria-labelledby="ceremony-panel-title" data-ceremony-panel>
@@ -210,7 +210,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
                 <button type="button" class="btn btn-sm btn-outline-primary" data-ceremony-timer-toggle><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start timer</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary" data-ceremony-timer-reset><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset</button>
               </div>
-              ${canEdit ? `<div class="input-group input-group-sm" style="max-width:210px"><span class="input-group-text">Seconds</span><input class="form-control" type="number" min="15" max="14400" step="15" value="${escapeHtml(String(timerSeconds))}" data-ceremony-timer-seconds aria-label="Ceremony timer seconds"></div>` : ''}
+              ${canEdit ? `<div class="input-group input-group-sm tt-max-w-210" ><span class="input-group-text">Seconds</span><input class="form-control" type="number" min="15" max="14400" step="15" value="${escapeHtml(String(timerSeconds))}" data-ceremony-timer-seconds aria-label="Ceremony timer seconds"></div>` : ''}
             </div>` : ''}
             ${stepBody || emptyBlock('bi-stars', 'No steps configured', 'Add ceremony steps in config/itsm/projects.json.')}
             ${session.summary && !isRecord ? `<div class="tt-ceremony-summary mt-3"><div class="small text-body-secondary text-uppercase mb-1">Session summary</div><div class="tt-prose">${escapeHtml(session.summary)}</div></div>` : ''}

@@ -10,6 +10,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { authHandlerLabel, providerLabel } from '../ui/meta.js';
+import { renderAlert } from '../ui/components.js';
 
 const SECTIONS = {
   '/admin/overview': {
@@ -271,7 +272,7 @@ export async function renderPlatformPage(navCtx) {
       html = `<section class="tt-card" aria-labelledby="platform-auth-title"><div class="tt-card-head"><div><h2 class="tt-card-title" id="platform-auth-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Authentication handler</h2><p class="tt-card-subtitle">The shell authenticates users and plugins share the resulting user and tenant context.</p></div></div><div class="tt-card-body pt-1">${authSummaryHtml(overview)}</div></section>`;
     } else if (section === '/apps') {
       const canManage = Boolean(overview.permissions?.canManagePlugins);
-      html = `${canManage ? '' : '<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Only master administrators or tenant administrators can enable or disable workspace plugins.</div>'}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
+      html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: "Only master administrators or tenant administrators can enable or disable workspace plugins." })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
     } else {
       html = overviewHtml(overview);
     }
@@ -302,8 +303,8 @@ export async function renderPlatformPage(navCtx) {
     const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
-      <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
-      <select class="form-select form-select-sm" style="max-width:260px" data-map-role><option value="">Select role…</option>${roleOptions}</select>
+      <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
+      <select class="form-select form-select-sm tt-max-w-260"  data-map-role><option value="">Select role…</option>${roleOptions}</select>
       <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="Remove mapping" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
     const modal = openModal({
@@ -311,10 +312,7 @@ export async function renderPlatformPage(navCtx) {
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-diagram-2 mt-1" aria-hidden="true"></i>
-          <div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>
-        </div>
+        ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>` })}
         <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
@@ -358,7 +356,7 @@ export async function renderPlatformPage(navCtx) {
     const modal = openModal({
       title: rotated ? 'Client credential rotated' : 'Client credential created',
       size: 'modal-lg',
-      bodyHtml: `<div class="alert alert-warning small" role="note"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>The client secret is shown only once. Store it now; it cannot be retrieved later.</div>
+      bodyHtml: `${renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", contentHtml: `The client secret is shown only once. Store it now; it cannot be retrieved later.` })}
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>Name</dt><dd>${escapeHtml(credential.name || '')}</dd></div>
           <div class="tt-info-row"><dt>Provider</dt><dd>${escapeHtml(providerLabel(credential.provider || ''))}</dd></div>
@@ -478,7 +476,7 @@ export async function renderPlatformPage(navCtx) {
     } catch (error) {
       const fields = error?.fields || {};
       const message = Object.values(fields)[0] || error.message || 'Unable to refresh directory groups.';
-      if (resultEl) resultEl.innerHTML = `<div class="alert alert-danger small mb-0" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+      if (resultEl) resultEl.innerHTML = renderAlert({ tone: "danger", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(message)}` });
       toast(message, { type: 'danger', title: 'Directory sync failed' });
     } finally {
       if (button.isConnected) button.disabled = false;
@@ -496,7 +494,7 @@ export async function renderPlatformPage(navCtx) {
       resultEl.innerHTML = `<div class="alert alert-${ok ? 'success' : 'danger'} small mb-0" role="${ok ? 'status' : 'alert'}"><i class="bi ${ok ? 'bi-check2-circle' : 'bi-exclamation-triangle'} me-1" aria-hidden="true"></i>${escapeHtml(result?.message || (ok ? 'Connection successful.' : 'Connection failed.'))}</div>`;
     } catch (error) {
       const fields = error?.fields || {};
-      resultEl.innerHTML = `<div class="alert alert-danger small mb-0" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(Object.values(fields)[0] || error.message || 'Directory test failed.')}</div>`;
+      resultEl.innerHTML = renderAlert({ tone: "danger", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(Object.values(fields)[0] || error.message || 'Directory test failed.')}` });
     } finally {
       button.disabled = false;
     }
@@ -516,12 +514,9 @@ export async function renderPlatformPage(navCtx) {
     const modal = openModal({
       title: `Switch to local sign-in — ${overview.tenant.name}`,
       size: 'modal-lg',
-      bodyHtml: `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i>
-          <div>Switching to local accounts disables this tenant’s LDAP / Active Directory connection and converts the selected tenant administrator to a local password account. Other directory-sourced accounts will no longer be able to sign in until an administrator re-provisions them as local accounts.</div>
-        </div>
+      bodyHtml: `${renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", contentHtml: `<div>Switching to local accounts disables this tenant’s LDAP / Active Directory connection and converts the selected tenant administrator to a local password account. Other directory-sourced accounts will no longer be able to sign in until an administrator re-provisions them as local accounts.</div>` })}
         <div class="alert alert-danger small d-none" data-switch-local-error role="alert"></div>
-        ${candidates.length ? '' : '<div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>No active tenant administrator accounts were found. Add or restore one from the directory before switching to local accounts.</div>'}
+        ${candidates.length ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: "No active tenant administrator accounts were found. Add or restore one from the directory before switching to local accounts." })}
         <div class="mb-3"><label class="form-label fw-semibold" for="auth-local-admin">Tenant administrator keeping local access</label>
           <select class="form-select" id="auth-local-admin"${candidates.length ? '' : ' disabled'}>${options || '<option value="">No active tenant administrator</option>'}</select>
         </div>

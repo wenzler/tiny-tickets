@@ -4,20 +4,153 @@
   "description": "Group approved changes into a release with a planned UTC deployment window, owner, support group, maintenance window and go/no-go checks. One go/no-go check per line; prefix done items with [x].",
   "submitLabel": "Save release",
   "sections": [
-    { "id": "identity", "title": "Release identity", "description": "Name the release, record its version and nominate the owner and support group." },
-    { "id": "schedule", "title": "Deployment window & changes", "description": "Plan the UTC deployment window and link approved changes." },
-    { "id": "gonogo", "title": "Go/no-go checks", "description": "Checklist reviewed before marking the release ready and starting deployment." }
+    {
+      "id": "identity",
+      "title": "Release identity",
+      "description": "Name the release, record its version and nominate the owner and support group.",
+      "titleKey": "form.release.section.identity.title",
+      "descriptionKey": "form.release.section.identity.description"
+    },
+    {
+      "id": "schedule",
+      "title": "Deployment window & changes",
+      "description": "Plan the UTC deployment window and link approved changes.",
+      "titleKey": "form.release.section.schedule.title",
+      "descriptionKey": "form.release.section.schedule.description"
+    },
+    {
+      "id": "gonogo",
+      "title": "Go/no-go checks",
+      "description": "Checklist reviewed before marking the release ready and starting deployment.",
+      "titleKey": "form.release.section.gonogo.title",
+      "descriptionKey": "form.release.section.gonogo.description"
+    }
   ],
   "fields": [
-    { "name": "name", "label": "Release name", "type": "text", "section": "identity", "col": 8, "required": true, "minLength": 3, "maxLength": 160, "requiredMessage": "Enter a release name.", "placeholder": "e.g. December payroll & portal service pack" },
-    { "name": "version", "label": "Version", "type": "text", "section": "identity", "col": 4, "maxLength": 60, "default": "1.0", "placeholder": "e.g. 2026.12" },
-    { "name": "description", "label": "Description", "type": "textarea", "section": "identity", "col": 12, "rows": 2, "maxLength": 5000, "placeholder": "What is included in this release and why?" },
-    { "name": "ownerId", "label": "Release owner", "type": "select", "section": "identity", "col": 6, "optionsSource": "releaseOwners", "required": true, "requiredMessage": "Select a release owner." },
-    { "name": "supportGroupId", "label": "Support group", "type": "select", "section": "identity", "col": 6, "optionsSource": "releaseSupportGroups", "emptyOption": "No support group" },
-    { "name": "plannedStart", "label": "Planned start (UTC)", "type": "datetime-local", "section": "schedule", "col": 6, "required": true, "requiredMessage": "Enter the planned start date and time." },
-    { "name": "plannedEnd", "label": "Planned end (UTC)", "type": "datetime-local", "section": "schedule", "col": 6, "required": true, "requiredMessage": "Enter the planned end date and time." },
-    { "name": "maintenanceWindowId", "label": "Maintenance window", "type": "select", "section": "schedule", "col": 12, "optionsSource": "releaseMaintenanceWindows", "emptyOption": "No linked maintenance window", "help": "Optional active maintenance window in the same tenant." },
-    { "name": "changeIds", "label": "Linked changes", "type": "checkbox-group", "section": "schedule", "col": 12, "optionsSource": "releaseChanges", "help": "At least one linked change is required before marking the release ready. Every linked change must be approved to deploy." },
-    { "name": "goNoGo", "label": "Go/no-go checklist (one per line)", "type": "textarea", "section": "gonogo", "col": 12, "rows": 4, "maxLength": 8000, "placeholder": "[ ] Release notes and rollback plan reviewed\n[ ] Change owners confirmed readiness\n[ ] Go/no-go meeting complete", "help": "Prefix completed items with [x] or mark them on the release detail page. All checks must be complete before the release can be marked ready." }
-  ]
+    {
+      "name": "name",
+      "label": "Release name",
+      "type": "text",
+      "section": "identity",
+      "col": 8,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 160,
+      "requiredMessage": "Enter a release name.",
+      "placeholder": "e.g. December payroll & portal service pack",
+      "labelMessageKey": "form.release.f.name.label",
+      "placeholderMessageKey": "form.release.f.name.placeholder",
+      "requiredMessageKey": "form.release.f.name.requiredMessage"
+    },
+    {
+      "name": "version",
+      "label": "Version",
+      "type": "text",
+      "section": "identity",
+      "col": 4,
+      "maxLength": 60,
+      "default": "1.0",
+      "placeholder": "e.g. 2026.12",
+      "labelMessageKey": "form.release.f.version.label",
+      "placeholderMessageKey": "form.release.f.version.placeholder"
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "section": "identity",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "placeholder": "What is included in this release and why?",
+      "labelMessageKey": "form.release.f.description.label",
+      "placeholderMessageKey": "form.release.f.description.placeholder"
+    },
+    {
+      "name": "ownerId",
+      "label": "Release owner",
+      "type": "select",
+      "section": "identity",
+      "col": 6,
+      "optionsSource": "releaseOwners",
+      "required": true,
+      "requiredMessage": "Select a release owner.",
+      "labelMessageKey": "form.release.f.ownerId.label",
+      "requiredMessageKey": "form.release.f.ownerId.requiredMessage"
+    },
+    {
+      "name": "supportGroupId",
+      "label": "Support group",
+      "type": "select",
+      "section": "identity",
+      "col": 6,
+      "optionsSource": "releaseSupportGroups",
+      "emptyOption": "No support group",
+      "labelMessageKey": "form.release.f.supportGroupId.label",
+      "emptyOptionMessageKey": "form.release.f.supportGroupId.emptyOption"
+    },
+    {
+      "name": "plannedStart",
+      "label": "Planned start (UTC)",
+      "type": "datetime-local",
+      "section": "schedule",
+      "col": 6,
+      "required": true,
+      "requiredMessage": "Enter the planned start date and time.",
+      "labelMessageKey": "form.release.f.plannedStart.label",
+      "requiredMessageKey": "form.release.f.plannedStart.requiredMessage"
+    },
+    {
+      "name": "plannedEnd",
+      "label": "Planned end (UTC)",
+      "type": "datetime-local",
+      "section": "schedule",
+      "col": 6,
+      "required": true,
+      "requiredMessage": "Enter the planned end date and time.",
+      "labelMessageKey": "form.release.f.plannedEnd.label",
+      "requiredMessageKey": "form.release.f.plannedEnd.requiredMessage"
+    },
+    {
+      "name": "maintenanceWindowId",
+      "label": "Maintenance window",
+      "type": "select",
+      "section": "schedule",
+      "col": 12,
+      "optionsSource": "releaseMaintenanceWindows",
+      "emptyOption": "No linked maintenance window",
+      "help": "Optional active maintenance window in the same tenant.",
+      "labelMessageKey": "form.release.f.maintenanceWindowId.label",
+      "helpMessageKey": "form.release.f.maintenanceWindowId.help",
+      "emptyOptionMessageKey": "form.release.f.maintenanceWindowId.emptyOption"
+    },
+    {
+      "name": "changeIds",
+      "label": "Linked changes",
+      "type": "checkbox-group",
+      "section": "schedule",
+      "col": 12,
+      "optionsSource": "releaseChanges",
+      "help": "At least one linked change is required before marking the release ready. Every linked change must be approved to deploy.",
+      "labelMessageKey": "form.release.f.changeIds.label",
+      "helpMessageKey": "form.release.f.changeIds.help"
+    },
+    {
+      "name": "goNoGo",
+      "label": "Go/no-go checklist (one per line)",
+      "type": "textarea",
+      "section": "gonogo",
+      "col": 12,
+      "rows": 4,
+      "maxLength": 8000,
+      "placeholder": "[ ] Release notes and rollback plan reviewed\n[ ] Change owners confirmed readiness\n[ ] Go/no-go meeting complete",
+      "help": "Prefix completed items with [x] or mark them on the release detail page. All checks must be complete before the release can be marked ready.",
+      "labelMessageKey": "form.release.f.goNoGo.label",
+      "helpMessageKey": "form.release.f.goNoGo.help",
+      "placeholderMessageKey": "form.release.f.goNoGo.placeholder"
+    }
+  ],
+  "titleKey": "form.release.title",
+  "descriptionKey": "form.release.description",
+  "submitLabelKey": "form.release.submitLabel"
 }

@@ -128,6 +128,104 @@ const EVENT_META = {
   major_incident_child_unlinked: { icon: 'bi-link-45deg', label: 'Child incident unlinked', eventKey: 'events.major_incident_child_unlinked' },
 };
 
+function timelineMetaLabel(list, id, fallback = '') {
+  if (id === null || id === undefined || id === '') return fallback;
+  return metaLabel(list, id, fallback);
+}
+
+/** Compose event prose from stable type + structured meta when possible. */
+export function timelineEventMessage(item) {
+  if (!item || typeof item !== 'object') return null;
+  const meta = item.meta && typeof item.meta === 'object' ? item.meta : {};
+  const type = String(item.type || '');
+  const has = (key) => Object.prototype.hasOwnProperty.call(meta, key);
+  const statusLabel = (id, list = 'statuses') => timelineMetaLabel(list, id, String(id ?? ''));
+  const optional = (key, params) => tOptional(key, params);
+  if (type === 'status_changed' && has('from') && has('to')) {
+    const message = optional('timeline.status_changed', { from: statusLabel(meta.from), to: statusLabel(meta.to) });
+    if (message !== null) return message;
+  }
+  if (type === 'priority_changed' && has('from') && has('to')) {
+    const message = optional('timeline.priority_changed', { from: timelineMetaLabel('priorities', meta.from, String(meta.from)), to: timelineMetaLabel('priorities', meta.to, String(meta.to)) });
+    if (message !== null) return message;
+  }
+  if (type === 'reopened' && has('from')) {
+    const message = optional('timeline.reopened', { from: statusLabel(meta.from) });
+    if (message !== null) return message;
+  }
+  if (type === 'cancelled' && has('from')) {
+    const message = optional('timeline.cancelled', { from: statusLabel(meta.from) });
+    if (message !== null) return message;
+  }
+  if (type === 'resolved' && meta.resolutionCode) {
+    const message = optional('timeline.resolved', { code: timelineMetaLabel('resolutionCodes', meta.resolutionCode, String(meta.resolutionCode)) });
+    if (message !== null) return message;
+  }
+  if (type === 'closed') {
+    const message = optional('timeline.closed');
+    if (message !== null) return message;
+  }
+  if (type === 'assigned' && has('toName')) {
+    if (!meta.to) {
+      const message = optional('timeline.unassigned');
+      if (message !== null) return message;
+    } else {
+      const message = optional('timeline.assigned', { from: meta.fromName || meta.from || '', to: meta.toName || meta.to || '' });
+      if (message !== null) return message;
+    }
+  }
+  if (type === 'group_changed' && has('fromName') && has('toName')) {
+    const message = optional('timeline.group_changed', { from: meta.fromName, to: meta.toName });
+    if (message !== null) return message;
+  }
+  if (type === 'field_changed') {
+    const field = String(meta.field || '');
+    if (field === 'title' || field === 'description' || field === 'resolution') {
+      const message = optional(`timeline.field.${field}`);
+      if (message !== null) return message;
+    }
+    if (field === 'majorIncident' && typeof meta.to === 'boolean') {
+      const message = optional(meta.to ? 'timeline.field.majorIncidentOn' : 'timeline.field.majorIncidentOff');
+      if (message !== null) return message;
+    }
+    if (field === 'channel' && has('from') && has('to')) {
+      const message = optional('timeline.field.channel', { from: timelineMetaLabel('channels', meta.from, String(meta.from)), to: timelineMetaLabel('channels', meta.to, String(meta.to)) });
+      if (message !== null) return message;
+    }
+    if (field === 'category' && has('from') && has('to')) {
+      const message = optional('timeline.field.category', { from: timelineMetaLabel('categories', meta.from, String(meta.from)), to: timelineMetaLabel('categories', meta.to, String(meta.to)) });
+      if (message !== null) return message;
+    }
+    if (field === 'groupId' && has('fromName')) {
+      const from = meta.fromName || meta.from || '';
+      const message = meta.to ? optional('timeline.group_changed', { from, to: meta.toName || meta.to }) : optional('timeline.groupCleared', { from });
+      if (message !== null) return message;
+    }
+  }
+  if (type === 'change_submitted' || type === 'change_started' || type === 'change_completed' || type === 'change_failed') {
+    const key = `timeline.${type}`;
+    const message = optional(key);
+    if (message !== null) return message;
+  }
+  if (type === 'change_approved') {
+    const message = optional('timeline.change_approved');
+    if (message !== null) return message;
+  }
+  if ((type === 'change_rejected' || type === 'change_cancelled') && meta.reason) {
+    const message = optional(`timeline.${type}`, { reason: String(meta.reason) });
+    if (message !== null) return message;
+  }
+  if (type === 'sla_paused' && meta.status) {
+    const message = optional('timeline.sla_paused', { status: statusLabel(meta.status, 'changeStatuses') });
+    if (message !== null) return message;
+  }
+  if (type === 'sla_resumed') {
+    const message = optional('timeline.sla_resumed');
+    if (message !== null) return message;
+  }
+  return null;
+}
+
 export function toTimelineItem(item) {
   const tz = store.timezone();
   const now = store.nowMs();
@@ -142,6 +240,7 @@ export function toTimelineItem(item) {
     isInternalEvent: !isComment && item.visibility === 'internal',
     authorInitials: item.actorInitials || initials(item.actorName || 'System'),
     eventTitle: tOptional(titleKey) ?? fallbackTitle,
+    message: isComment ? item.message : (timelineEventMessage(item) ?? item.message),
     actorRoleLabel: item.actorRole ? metaLabel('roles', item.actorRole, '') : '',
     eventIcon: isComment ? (item.visibility === 'internal' ? 'bi-lock' : 'bi-chat-left-text') : meta.icon,
     atLabel: formatDateTime(item.at, tz),

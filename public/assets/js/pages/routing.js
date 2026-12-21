@@ -4,7 +4,7 @@
  * dry-run with the template-driven "Test routing" dialog.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -27,11 +27,8 @@ export async function renderRoutingPage(navCtx) {
       <button type="button" class="btn btn-outline-secondary" data-action="test-routing"><i class="bi bi-shuffle me-1" aria-hidden="true"></i>Test routing</button>
       <button type="button" class="btn btn-primary" data-action="add-rule"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add rule</button>`,
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-signpost-split mt-1" aria-hidden="true"></i>
-        <div>Rules target a support queue and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>
-      </div>
-      ${!hasActiveGroup ? `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-triangle mt-1" aria-hidden="true"></i><div>There are no active support groups yet. Create one under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div></div>` : ''}
+      ${renderAlert({ tone: "info", icon: "bi-signpost-split", contentHtml: `<div>Rules target a support queue and choose an assignment strategy. With <strong>All conditions</strong> every filled-in condition must match; with <strong>Any condition</strong> one is enough. Keywords are matched case-insensitively in the summary and description; blank conditions act as wildcards.</div>` })}
+      ${!hasActiveGroup ? renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>There are no active support groups yet. Create one under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> before adding routing rules.</div>` }) : ''}
       <section class="tt-card tt-table-card" aria-labelledby="rules-title">
         <div class="tt-card-head">
           <div>
@@ -223,7 +220,7 @@ export async function renderRoutingPage(navCtx) {
               : 'No active eligible members are in the group, so it would stay in the group queue unassigned.'}</p>
         </div>`;
     } else {
-      container.innerHTML = `<div class="alert alert-warning mb-0"><i class="bi bi-shuffle me-1" aria-hidden="true"></i>${escapeHtml(result && result.message ? result.message : 'No rule would match.')}</div>`;
+      container.innerHTML = renderAlert({ tone: "warning", icon: "bi-shuffle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(result && result.message ? result.message : 'No rule would match.')}` });
     }
   }
 

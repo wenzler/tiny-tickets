@@ -10,6 +10,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
+import { renderEmptyState } from '../ui/components.js';
 
 const TABS = [
   { id: 'organisations', label: 'Organisations', icon: 'bi-buildings' },
@@ -239,7 +240,7 @@ export async function renderCustomersPage(navCtx) {
     return columns;
   }
 
-  const emptyState = (icon, title, text) => `<div class="tt-empty text-center py-5"><i class="bi ${icon} fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">${title}</div><div class="small text-body-secondary">${text}</div></div>`;
+  const emptyState = (icon, title, text) => renderEmptyState({ icon: "${icon}", contentHtml: "<div class=\"fw-semibold mb-1\">${title}</div><div class=\"small text-body-secondary\">${text}</div>", className: 'py-2' });
 
   function render() {
     const counts = { organisations: data.organisations.length, contacts: data.contacts.length, sites: data.sites.length, contracts: data.contracts.length };

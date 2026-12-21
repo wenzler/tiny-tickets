@@ -12,6 +12,7 @@ import {
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import { openModal } from '../ui/modal.js';
 import { confirmDialog } from '../core/dom.js';
+import { renderAlert } from '../ui/components.js';
 
 function drawerCard(drawer) {
   const counts = drawer.counts || {};
@@ -137,7 +138,7 @@ function openConnectorManager() {
       <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-auth-mode">Authentication</label><select class="form-select" id="connector-auth-mode" name="authMode">${[['none', 'None'], ['bearer', 'Bearer token'], ['basic', 'Basic username + password/token'], ['api_key', 'API key header']].map(([value, label]) => `<option value="${value}"${(connector?.authMode || 'none') === value ? ' selected' : ''}>${label}</option>`).join('')}</select></div>
       <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-api-key-header">API key header</label><input class="form-control" id="connector-api-key-header" name="apiKeyHeader" maxlength="60" placeholder="X-API-Key" value="${escapeHtml(connector?.apiKeyHeader || '')}"></div>
       <div class="col-md-4"><label class="form-label fw-semibold small" for="connector-rate-limit">Rate limit (calls/minute)</label><input class="form-control" id="connector-rate-limit" name="rateLimitPerMinute" type="number" min="1" max="600" value="${escapeHtml(String(connector?.rateLimitPerMinute || payload.security?.rateLimitPerMinute || 30))}"></div>
-      <div class="col-12"><div class="alert alert-secondary small mb-0">${connector?.hasCredentials ? 'Credentials are stored encrypted and write-only; leave credential fields blank to keep the existing values.' : 'Credentials are encrypted at rest (AES-256-GCM with the app secret) and never returned by the API.'}</div></div>
+      <div class="col-12">${renderAlert({ tone: "secondary", icon: null, className: "mb-0", contentHtml: `${connector?.hasCredentials ? 'Credentials are stored encrypted and write-only; leave credential fields blank to keep the existing values.' : 'Credentials are encrypted at rest (AES-256-GCM with the app secret) and never returned by the API.'}` })}</div>
       <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-token">Bearer token</label><input class="form-control" id="connector-cred-token" name="credential_token" type="password" autocomplete="new-password" placeholder="Leave blank to keep"></div>
       <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-username">Basic username</label><input class="form-control" id="connector-cred-username" name="credential_username" autocomplete="off" placeholder="Leave blank to keep"></div>
       <div class="col-md-3"><label class="form-label fw-semibold small" for="connector-cred-password">Basic password / API token</label><input class="form-control" id="connector-cred-password" name="credential_password" type="password" autocomplete="new-password" placeholder="Leave blank to keep"></div>
@@ -163,7 +164,7 @@ function openConnectorManager() {
       <div class="d-flex gap-1"><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-test-row="${escapeHtml(c.id)}" title="Test with first operation" aria-label="Test ${escapeHtml(c.name)}"><i class="bi bi-lightning-charge" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-edit="${escapeHtml(c.id)}" title="Edit connector" aria-label="Edit ${escapeHtml(c.name)}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger" data-connector-delete="${escapeHtml(c.id)}" title="Delete connector" aria-label="Delete ${escapeHtml(c.name)}"><i class="bi bi-trash" aria-hidden="true"></i></button></div>
     </div>`).join('');
     const auditRows = audit.slice(0, 15).map((a) => `<tr><td class="small">${escapeHtml(String(a.at || '').slice(0, 16).replace('T', ' '))}</td><td class="small">${escapeHtml(a.action || '')}</td><td class="small">${escapeHtml(a.connectorName || a.connectorId || '')}</td><td class="small">${escapeHtml(a.summary || '')}</td><td class="small">${escapeHtml(a.byName || '')}</td><td class="small">${a.ok === false ? badge('Failed', 'danger', 'bi-x-circle') : badge('OK', 'success', 'bi-check2')}</td></tr>`).join('');
-    host.innerHTML = `<div class="alert alert-secondary small">External connectors are admin-managed, tenant-scoped definitions. Credentials are encrypted at rest and never returned; document content can only reference a configured connector/operation and params, never an arbitrary URL. Proxy calls enforce HTTPS/SSRF guards, header allowlists, timeouts, response size caps and per-connector rate limits.</div>
+    host.innerHTML = `${renderAlert({ tone: "secondary", icon: null, contentHtml: `External connectors are admin-managed, tenant-scoped definitions. Credentials are encrypted at rest and never returned; document content can only reference a configured connector/operation and params, never an arbitrary URL. Proxy calls enforce HTTPS/SSRF guards, header allowlists, timeouts, response size caps and per-connector rate limits.` })}
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small text-body-secondary">${escapeHtml(String(connectors.length))} configured connector(s)</div><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New connector</button></div>
       <div class="mb-3" data-connector-list>${rows || '<div class="small text-body-secondary">No connectors configured yet.</div>'}</div>
       ${formHtml(editing)}
@@ -186,7 +187,7 @@ function openConnectorManager() {
       payload = { ...list, audit: Array.isArray(audit?.items) ? audit.items : [] };
       renderManager();
     } catch (error) {
-      host.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(Object.values(error?.fields || {})[0] || error?.message || 'Unable to load connectors.')}</div>`;
+      host.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(Object.values(error?.fields || {})[0] || error?.message || 'Unable to load connectors.')}` });
     }
   };
 
@@ -367,7 +368,7 @@ function openTemplateManager() {
     const editing = editingId ? templates.find((t) => t.id === editingId) : null;
     host.innerHTML = `<div class="small text-body-secondary mb-2">Built-in templates are configured in config/itsm/drawer.json. Tenant custom templates can be created, edited and disabled here; all templates remain plain Markdown scaffolds.</div>
       <div class="mb-3" data-template-list>${rows || '<div class="small text-body-secondary">No templates configured.</div>'}</div>
-      ${canManage ? formHtml(editing) : '<div class="alert alert-secondary small">Template management requires drawer manage permission.</div>'}`;
+      ${canManage ? formHtml(editing) : renderAlert({ tone: "secondary", icon: null, contentHtml: "Template management requires drawer manage permission." })}`;
   };
 
   const load = async () => {
@@ -377,7 +378,7 @@ function openTemplateManager() {
       loaded = true;
       renderManager();
     } catch (error) {
-      host.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(error.message || 'Unable to load templates.')}</div>`;
+      host.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'Unable to load templates.')}` });
     }
   };
 

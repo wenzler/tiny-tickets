@@ -14,13 +14,8 @@ import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { ceremonyKindBadge } from '../ui/decorators/projects.js';
 import { ceremonyLabel, ceremonyStepNotesLabel } from '../ui/meta.js';
-
-function formatDateTime(value) {
-  if (!value) return '—';
-  const date = formatDate(value);
-  const time = String(value).slice(11, 16);
-  return time ? `${date} ${time} UTC` : date;
-}
+import { formatShortDateTimeUtc } from '../ui/formatters.js';
+import { renderFilterBar } from '../ui/components.js';
 
 function recordDownload(filename, content, type) {
   const blob = new Blob([content], { type });
@@ -133,7 +128,7 @@ function artifactHtml(record) {
           <p class="tt-card-subtitle mb-1">${record.ceremonyDescription ? escapeHtml(record.ceremonyDescription) : 'Read-only record of a completed ceremony session.'}</p>
           <div class="tt-record-meta">
             ${record.sprintName || record.contextId ? `<span><i class="bi bi-calendar2-range me-1" aria-hidden="true"></i>${escapeHtml(record.sprintName || record.contextId)}</span>` : ''}
-            <span><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Completed ${escapeHtml(formatDateTime(record.completedAt))}</span>
+            <span><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Completed ${escapeHtml(formatShortDateTimeUtc(record.completedAt))}</span>
             <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(record.facilitatorName || 'Facilitator not recorded')}</span>
           </div>
         </div>
@@ -208,15 +203,14 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
     if (filterSprintId) linkParams.set('sprintId', filterSprintId);
     return `<a class="tt-record-item${active ? ' active' : ''}" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?${linkParams.toString()}" data-record-id="${escapeHtml(record.id || '')}">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1"><strong>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || 'Ceremony'))}</strong>${badge('Recorded', 'success', 'bi-archive')}</div>
-      <div class="small text-body-secondary mb-1">${escapeHtml(formatDateTime(record.completedAt))}${record.sprintName ? ` · ${escapeHtml(record.sprintName)}` : ''}</div>
+      <div class="small text-body-secondary mb-1">${escapeHtml(formatShortDateTimeUtc(record.completedAt))}${record.sprintName ? ` · ${escapeHtml(record.sprintName)}` : ''}</div>
       <div class="tt-record-meta"><span><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(String((record.actionItems || []).length))} action(s)</span><span><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(String((record.decisionLog || []).length))} log item(s)</span></div>
       ${record.summary ? `<div class="small mt-1 text-truncate">${escapeHtml(record.summary)}</div>` : ''}
     </a>`;
   }).join('')}</div>` : emptyBlock('bi-archive', 'No ceremony records yet', 'Complete a ceremony panel to freeze its notes, decisions and actions into a read-only artifact.');
 
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'ceremonies')}
-    <div class="tt-filter-bar" role="search" aria-label="Ceremony record filters">
-      <div class="tt-filter">
+    ${renderFilterBar({ ariaLabel: "Ceremony record filters", filtersHtml: `      <div class="tt-filter">
         <label for="records-sprint">Sprint</label>
         <select class="form-select" id="records-sprint" data-records-sprint>
           <option value="">All sprints / dated sessions</option>
@@ -227,7 +221,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
         ${badge(`${records.length} record${records.length === 1 ? '' : 's'}`, 'primary', 'bi-archive')}
         ${filterSprintId ? `<a class="tt-chip text-decoration-none" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records"><i class="bi bi-x-lg me-1" aria-hidden="true"></i>Clear sprint filter</a>` : ''}
       </div></div>
-    </div>
+    ` })}
     ${records.length ? `<div class="tt-record-layout">
       <aside aria-label="Ceremony record list"><section class="tt-card"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi bi-archive" aria-hidden="true"></i>Records <span class="tt-chip">${escapeHtml(String(records.length))}</span></h2><p class="tt-card-subtitle">Select a record to inspect the read-only artifact.</p></div></div><div class="tt-card-body">${listHtml}</div></section></aside>
       <div class="tt-record-detail">${selectedRecord ? artifactHtml(selectedRecord) : emptyBlock('bi-archive', 'Select a record', 'Choose a ceremony record from the list.')}</div>

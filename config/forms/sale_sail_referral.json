@@ -11,14 +11,17 @@
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter the referred contact name."
+      "requiredMessage": "Enter the referred contact name.",
+      "labelMessageKey": "form.sale_sail_referral.f.contactName.label",
+      "requiredMessageKey": "form.sale_sail_referral.f.contactName.requiredMessage"
     },
     {
       "name": "jobTitle",
       "label": "Role",
       "type": "text",
       "col": 6,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.sale_sail_referral.f.jobTitle.label"
     },
     {
       "name": "email",
@@ -27,14 +30,17 @@
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email address."
+      "requiredMessage": "Enter an email address.",
+      "labelMessageKey": "form.sale_sail_referral.f.email.label",
+      "requiredMessageKey": "form.sale_sail_referral.f.email.requiredMessage"
     },
     {
       "name": "phone",
       "label": "Phone",
       "type": "tel",
       "col": 6,
-      "maxLength": 60
+      "maxLength": 60,
+      "labelMessageKey": "form.sale_sail_referral.f.phone.label"
     },
     {
       "name": "notes",
@@ -43,7 +49,11 @@
       "col": 12,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "What were you told about the person and the opportunity?"
+      "placeholder": "What were you told about the person and the opportunity?",
+      "labelMessageKey": "form.sale_sail_referral.f.notes.label",
+      "placeholderMessageKey": "form.sale_sail_referral.f.notes.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_referral.title",
+  "submitLabelKey": "form.sale_sail_referral.submitLabel"
 }

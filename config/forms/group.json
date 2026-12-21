@@ -13,7 +13,10 @@
       "minLength": 2,
       "maxLength": 80,
       "placeholder": "Network Team",
-      "requiredMessage": "Enter a group name."
+      "requiredMessage": "Enter a group name.",
+      "labelMessageKey": "form.group.f.name.label",
+      "placeholderMessageKey": "form.group.f.name.placeholder",
+      "requiredMessageKey": "form.group.f.name.requiredMessage"
     },
     {
       "name": "code",
@@ -25,7 +28,11 @@
       "pattern": "^[A-Za-z0-9\\-]*$",
       "patternMessage": "Use letters, numbers and hyphens only.",
       "placeholder": "NETWORK",
-      "help": "Generated from the name if left blank."
+      "help": "Generated from the name if left blank.",
+      "labelMessageKey": "form.group.f.code.label",
+      "helpMessageKey": "form.group.f.code.help",
+      "placeholderMessageKey": "form.group.f.code.placeholder",
+      "patternMessageKey": "form.group.f.code.patternMessage"
     },
     {
       "name": "routingStrategy",
@@ -36,7 +43,10 @@
       "optionsSource": "routingStrategies",
       "default": "round_robin",
       "help": "Used when a routing rule targets this group. A rule can override it.",
-      "requiredMessage": "Select an assignment strategy."
+      "requiredMessage": "Select an assignment strategy.",
+      "labelMessageKey": "form.group.f.routingStrategy.label",
+      "helpMessageKey": "form.group.f.routingStrategy.help",
+      "requiredMessageKey": "form.group.f.routingStrategy.requiredMessage"
     },
     {
       "name": "email",
@@ -46,7 +56,10 @@
       "required": false,
       "maxLength": 190,
       "placeholder": "network-team@example.com",
-      "help": "Informational only. Tiny Tickets does not send email to groups."
+      "help": "Informational only. Tiny Tickets does not send email to groups.",
+      "labelMessageKey": "form.group.f.email.label",
+      "helpMessageKey": "form.group.f.email.help",
+      "placeholderMessageKey": "form.group.f.email.placeholder"
     },
     {
       "name": "description",
@@ -56,7 +69,9 @@
       "required": false,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "What should be routed to this group?"
+      "placeholder": "What should be routed to this group?",
+      "labelMessageKey": "form.group.f.description.label",
+      "placeholderMessageKey": "form.group.f.description.placeholder"
     },
     {
       "name": "active",
@@ -69,7 +84,12 @@
         "context": "isCreate",
         "equals": false
       },
-      "help": "Inactive groups are skipped by routing and cannot be selected for new assignments. Existing incidents keep their group."
+      "help": "Inactive groups are skipped by routing and cannot be selected for new assignments. Existing incidents keep their group.",
+      "labelMessageKey": "form.group.f.active.label",
+      "helpMessageKey": "form.group.f.active.help"
     }
-  ]
+  ],
+  "titleKey": "form.group.title",
+  "descriptionKey": "form.group.description",
+  "submitLabelKey": "form.group.submitLabel"
 }

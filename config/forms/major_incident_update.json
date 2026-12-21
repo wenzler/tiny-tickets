@@ -11,7 +11,9 @@
       "col": 8,
       "required": false,
       "maxLength": 160,
-      "placeholder": "Short update headline"
+      "placeholder": "Short update headline",
+      "labelMessageKey": "form.major_incident_update.f.title.label",
+      "placeholderMessageKey": "form.major_incident_update.f.title.placeholder"
     },
     {
       "name": "channel",
@@ -20,13 +22,34 @@
       "col": 4,
       "required": true,
       "options": [
-        { "value": "portal", "label": "Self-service portal" },
-        { "value": "email", "label": "Email" },
-        { "value": "phone", "label": "Phone" },
-        { "value": "status_page", "label": "Status page" },
-        { "value": "other", "label": "Other" }
+        {
+          "value": "portal",
+          "label": "Self-service portal",
+          "labelMessageKey": "form.major_incident_update.f.channel.option.portal"
+        },
+        {
+          "value": "email",
+          "label": "Email",
+          "labelMessageKey": "form.major_incident_update.f.channel.option.email"
+        },
+        {
+          "value": "phone",
+          "label": "Phone",
+          "labelMessageKey": "form.major_incident_update.f.channel.option.phone"
+        },
+        {
+          "value": "status_page",
+          "label": "Status page",
+          "labelMessageKey": "form.major_incident_update.f.channel.option.status_page"
+        },
+        {
+          "value": "other",
+          "label": "Other",
+          "labelMessageKey": "form.major_incident_update.f.channel.option.other"
+        }
       ],
-      "default": "portal"
+      "default": "portal",
+      "labelMessageKey": "form.major_incident_update.f.channel.label"
     },
     {
       "name": "visibility",
@@ -35,19 +58,34 @@
       "col": 4,
       "required": true,
       "options": [
-        { "value": "public", "label": "Public" },
-        { "value": "stakeholder", "label": "Stakeholder" },
-        { "value": "internal", "label": "Internal only" }
+        {
+          "value": "public",
+          "label": "Public",
+          "labelMessageKey": "form.major_incident_update.f.visibility.option.public"
+        },
+        {
+          "value": "stakeholder",
+          "label": "Stakeholder",
+          "labelMessageKey": "form.major_incident_update.f.visibility.option.stakeholder"
+        },
+        {
+          "value": "internal",
+          "label": "Internal only",
+          "labelMessageKey": "form.major_incident_update.f.visibility.option.internal"
+        }
       ],
       "default": "public",
-      "help": "Internal updates are never included in stakeholder or email channels."
+      "help": "Internal updates are never included in stakeholder or email channels.",
+      "labelMessageKey": "form.major_incident_update.f.visibility.label",
+      "helpMessageKey": "form.major_incident_update.f.visibility.help"
     },
     {
       "name": "nextUpdateDueAt",
       "label": "Next update due (UTC)",
       "type": "datetime-local",
       "col": 4,
-      "required": false
+      "required": false,
+      "labelMessageKey": "form.major_incident_update.f.nextUpdateDueAt.label"
     },
     {
       "name": "body",
@@ -59,7 +97,13 @@
       "maxLength": 5000,
       "rows": 4,
       "requiredMessage": "Enter the update text.",
-      "placeholder": "What is the current impact, what are we doing, and when is the next update?"
+      "placeholder": "What is the current impact, what are we doing, and when is the next update?",
+      "labelMessageKey": "form.major_incident_update.f.body.label",
+      "placeholderMessageKey": "form.major_incident_update.f.body.placeholder",
+      "requiredMessageKey": "form.major_incident_update.f.body.requiredMessage"
     }
-  ]
+  ],
+  "titleKey": "form.major_incident_update.title",
+  "descriptionKey": "form.major_incident_update.description",
+  "submitLabelKey": "form.major_incident_update.submitLabel"
 }

@@ -12,10 +12,24 @@
       "required": true,
       "requiredMessage": "Select the deployment outcome.",
       "options": [
-        { "value": "deployed", "label": "Deployed successfully" },
-        { "value": "rolled_back", "label": "Rolled back" },
-        { "value": "failed", "label": "Failed and rolled back" }
-      ]
+        {
+          "value": "deployed",
+          "label": "Deployed successfully",
+          "labelMessageKey": "form.release_outcome.f.outcome.option.deployed"
+        },
+        {
+          "value": "rolled_back",
+          "label": "Rolled back",
+          "labelMessageKey": "form.release_outcome.f.outcome.option.rolled_back"
+        },
+        {
+          "value": "failed",
+          "label": "Failed and rolled back",
+          "labelMessageKey": "form.release_outcome.f.outcome.option.failed"
+        }
+      ],
+      "labelMessageKey": "form.release_outcome.f.outcome.label",
+      "requiredMessageKey": "form.release_outcome.f.outcome.requiredMessage"
     },
     {
       "name": "verificationResult",
@@ -24,10 +38,23 @@
       "col": 12,
       "default": "verified",
       "options": [
-        { "value": "verified", "label": "Verified / passed" },
-        { "value": "failed", "label": "Verification failed" },
-        { "value": "not_verified", "label": "Not verified yet" }
-      ]
+        {
+          "value": "verified",
+          "label": "Verified / passed",
+          "labelMessageKey": "form.release_outcome.f.verificationResult.option.verified"
+        },
+        {
+          "value": "failed",
+          "label": "Verification failed",
+          "labelMessageKey": "form.release_outcome.f.verificationResult.option.failed"
+        },
+        {
+          "value": "not_verified",
+          "label": "Not verified yet",
+          "labelMessageKey": "form.release_outcome.f.verificationResult.option.not_verified"
+        }
+      ],
+      "labelMessageKey": "form.release_outcome.f.verificationResult.label"
     },
     {
       "name": "outcomeNotes",
@@ -36,7 +63,9 @@
       "col": 12,
       "maxLength": 5000,
       "rows": 3,
-      "placeholder": "What happened during deployment and post-deployment verification?"
+      "placeholder": "What happened during deployment and post-deployment verification?",
+      "labelMessageKey": "form.release_outcome.f.outcomeNotes.label",
+      "placeholderMessageKey": "form.release_outcome.f.outcomeNotes.placeholder"
     },
     {
       "name": "rollbackReason",
@@ -46,7 +75,10 @@
       "maxLength": 2000,
       "rows": 2,
       "help": "Required when the outcome is rolled back or failed.",
-      "placeholder": "Why was the release rolled back or marked failed?"
+      "placeholder": "Why was the release rolled back or marked failed?",
+      "labelMessageKey": "form.release_outcome.f.rollbackReason.label",
+      "helpMessageKey": "form.release_outcome.f.rollbackReason.help",
+      "placeholderMessageKey": "form.release_outcome.f.rollbackReason.placeholder"
     },
     {
       "name": "incidentIds",
@@ -54,7 +86,12 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "releaseIncidents",
-      "help": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release."
+      "help": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release.",
+      "labelMessageKey": "form.release_outcome.f.incidentIds.label",
+      "helpMessageKey": "form.release_outcome.f.incidentIds.help"
     }
-  ]
+  ],
+  "titleKey": "form.release_outcome.title",
+  "descriptionKey": "form.release_outcome.description",
+  "submitLabelKey": "form.release_outcome.submitLabel"
 }

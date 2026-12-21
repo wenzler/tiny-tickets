@@ -9,7 +9,7 @@
 import { ApiError } from '../core/http.js';
 import { store } from '../core/store.js';
 import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
-import { t } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -30,6 +30,24 @@ function fieldEmptyOption(field) {
 }
 function hasEmptyOption(field) {
   return field.emptyOption !== undefined || Boolean(field.emptyOptionMessageKey);
+}
+function fieldAddLabel(field) {
+  return field.addLabelMessageKey ? t(field.addLabelMessageKey) : (field.addLabel || 'Add row');
+}
+function fieldKeyPlaceholder(field) {
+  return field.keyPlaceholderMessageKey ? t(field.keyPlaceholderMessageKey) : (field.keyPlaceholder || 'Field name');
+}
+function fieldValuePlaceholder(field) {
+  return field.valuePlaceholderMessageKey ? t(field.valuePlaceholderMessageKey) : (field.valuePlaceholder || 'Value');
+}
+function fieldValueError(field) {
+  return field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a whole number for every value.');
+}
+function sectionTitle(section) {
+  return section.titleKey ? t(section.titleKey) : (section.title || '');
+}
+function sectionDescription(section) {
+  return section.descriptionKey ? t(section.descriptionKey) : (section.description || '');
 }
 
 export class FormRenderer {
@@ -209,6 +227,7 @@ export class FormRenderer {
             }
             if (!label) label = item.name ?? String(item.id ?? item.value);
             if (item.active === false) label += ' (inactive)';
+            if (item.labelMessageKey) label = t(item.labelMessageKey);
             return {
               value: item.id ?? item.value,
               label,
@@ -308,7 +327,7 @@ export class FormRenderer {
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-kv-rows" data-kv-rows></div>
-        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-kv-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(field.addLabel || 'Add row')}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-kv-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(fieldAddLabel(field))}</button>
         ${help}
         <div class="invalid-feedback" data-error></div>`;
       this.renderKeyValueRows(wrapper, field);
@@ -321,7 +340,7 @@ export class FormRenderer {
       wrapper.innerHTML = `
         <span class="form-label tt-label d-block">${label}</span>
         <div class="tt-list-rows" data-list-rows></div>
-        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-list-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(field.addLabel || 'Add row')}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-list-add><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(fieldAddLabel(field))}</button>
         ${help}
         <div class="invalid-feedback" data-error></div>`;
       this.renderListRows(wrapper, field);
@@ -448,8 +467,8 @@ export class FormRenderer {
 
   keyValueRowHtml(row = {}, field = {}) {
     const keyOptions = this.keyValueOptionsFor(field);
-    const keyPlaceholder = field.keyPlaceholder || 'Field name';
-    const valuePlaceholder = field.valuePlaceholder || 'Value';
+    const keyPlaceholder = fieldKeyPlaceholder(field);
+    const valuePlaceholder = fieldValuePlaceholder(field);
     const numeric = field.valueType === 'number';
     const valueAttrs = [];
     if (numeric) {
@@ -476,8 +495,8 @@ export class FormRenderer {
     host.hidden = rows.length === 0;
     const keyInputs = host.querySelectorAll('input[data-kv-key]');
     const valInputs = host.querySelectorAll('[data-kv-value]');
-    if (field.keyPlaceholder) keyInputs.forEach((el) => { el.placeholder = field.keyPlaceholder; });
-    if (field.valuePlaceholder) valInputs.forEach((el) => { el.placeholder = field.valuePlaceholder; });
+    if (field.keyPlaceholder || field.keyPlaceholderMessageKey) keyInputs.forEach((el) => { el.placeholder = fieldKeyPlaceholder(field); });
+    if (field.valuePlaceholder || field.valuePlaceholderMessageKey) valInputs.forEach((el) => { el.placeholder = fieldValuePlaceholder(field); });
   }
 
   syncKeyValueFromDom(field, wrapper) {
@@ -495,7 +514,7 @@ export class FormRenderer {
     const label = `<label class="visually-hidden">${escapeHtml(fieldLabel(sub))}</label>`;
     if (sub.type === 'select') {
       const options = this.optionsFor(sub);
-      const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '' }, options, value ?? '');
+      const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '', emptyOptionMessageKey: sub.emptyOptionMessageKey || undefined }, options, value ?? '');
       return `<div class="col-12 col-md-${col}">${label}<select class="form-select form-select-sm" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(fieldLabel(sub))}">${selectHtml}</select></div>`;
     }
     const inputType = ['number', 'email', 'url', 'date', 'text'].includes(sub.type) ? sub.type : 'text';
@@ -625,8 +644,8 @@ export class FormRenderer {
         const fieldset = document.createElement('fieldset');
         fieldset.className = 'tt-form-section';
         fieldset.innerHTML = `
-          <legend class="tt-form-section-title">${escapeHtml(section.title || '')}</legend>
-          ${section.description ? `<p class="tt-form-section-desc">${escapeHtml(section.description)}</p>` : ''}`;
+          <legend class="tt-form-section-title">${escapeHtml(sectionTitle(section))}</legend>
+          ${section.description || section.descriptionKey ? `<p class="tt-form-section-desc">${escapeHtml(sectionDescription(section))}</p>` : ''}`;
         appendRow(fields, fieldset);
         form.appendChild(fieldset);
       });
@@ -1042,12 +1061,12 @@ export class FormRenderer {
           if (field.valueType === 'number') {
             const num = Number(rawValue);
             if (rawValue === '' || !Number.isFinite(num) || !Number.isInteger(num)) {
-              errors[field.name] = field.valueError || 'Enter a whole number for every value.';
+              errors[field.name] = field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a whole number for every value.');
               break;
             }
             if ((field.valueMin !== undefined && num < Number(field.valueMin))
               || (field.valueMax !== undefined && num > Number(field.valueMax))) {
-              errors[field.name] = field.valueError || 'Enter a number within the allowed range.';
+              errors[field.name] = field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a number within the allowed range.');
               break;
             }
           }
@@ -1136,7 +1155,7 @@ export class FormRenderer {
   handleError(error) {
     if (error && error.fields && typeof error.fields === 'object') {
       this.errors = { ...error.fields };
-      this.displayErrors('Please correct the highlighted fields.');
+      this.displayErrors(tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.');
       return;
     }
     this.errors = {};
@@ -1165,7 +1184,7 @@ export class FormRenderer {
     const summary = this.formEl.querySelector('[data-form-summary]');
     if (summary) {
       if (count > 0 || summaryMessage) {
-        summary.textContent = summaryMessage || 'Please correct the highlighted fields.';
+        summary.textContent = summaryMessage || tOptional('errors.code.validation_failed') || 'Please correct the highlighted fields.';
         summary.classList.remove('d-none');
       } else {
         summary.textContent = '';

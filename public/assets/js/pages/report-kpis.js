@@ -8,6 +8,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { formatNumber, formatUnitValue } from '../ui/formatters.js';
+import { renderAlert } from '../ui/components.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -159,7 +160,7 @@ export async function renderKpiReportPage(navCtx) {
         </form>
       </div>
     </div>
-    ${scope.truncated ? '<div class="alert alert-warning small" role="alert"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>One or more datasets reached the row limit. Narrow the date range or filters for exact totals.</div>' : ''}`;
+    ${scope.truncated ? renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: "One or more datasets reached the row limit. Narrow the date range or filters for exact totals." }) : ''}`;
 
   const sections = [
     ['incidents', 'Incidents', 'bi-ticket-perforated'],

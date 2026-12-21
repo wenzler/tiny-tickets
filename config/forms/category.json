@@ -13,29 +13,36 @@
       "options": [
         {
           "value": "incident",
-          "label": "Incidents"
+          "label": "Incidents",
+          "labelMessageKey": "form.category.f.objectType.option.incident"
         },
         {
           "value": "change",
-          "label": "Changes"
+          "label": "Changes",
+          "labelMessageKey": "form.category.f.objectType.option.change"
         },
         {
           "value": "asset",
-          "label": "Assets / CIs"
+          "label": "Assets / CIs",
+          "labelMessageKey": "form.category.f.objectType.option.asset"
         },
         {
           "value": "problem",
-          "label": "Problems"
+          "label": "Problems",
+          "labelMessageKey": "form.category.f.objectType.option.problem"
         },
         {
           "value": "service_request",
-          "label": "Service requests"
+          "label": "Service requests",
+          "labelMessageKey": "form.category.f.objectType.option.service_request"
         },
         {
           "value": "knowledge",
-          "label": "Knowledge"
+          "label": "Knowledge",
+          "labelMessageKey": "form.category.f.objectType.option.knowledge"
         }
-      ]
+      ],
+      "labelMessageKey": "form.category.f.objectType.label"
     },
     {
       "name": "id",
@@ -44,7 +51,9 @@
       "col": 6,
       "required": false,
       "maxLength": 40,
-      "help": "Lowercase slug; generated from label if blank."
+      "help": "Lowercase slug; generated from label if blank.",
+      "labelMessageKey": "form.category.f.id.label",
+      "helpMessageKey": "form.category.f.id.help"
     },
     {
       "name": "label",
@@ -53,7 +62,8 @@
       "col": 6,
       "required": true,
       "minLength": 2,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.category.f.label.label"
     },
     {
       "name": "description",
@@ -61,7 +71,11 @@
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 200
+      "maxLength": 200,
+      "labelMessageKey": "form.category.f.description.label"
     }
-  ]
+  ],
+  "titleKey": "form.category.title",
+  "descriptionKey": "form.category.description",
+  "submitLabelKey": "form.category.submitLabel"
 }

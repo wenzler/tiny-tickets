@@ -10,7 +10,8 @@
       "type": "checkbox",
       "col": 12,
       "default": true,
-      "switch": true
+      "switch": true,
+      "labelMessageKey": "form.directory.f.enabled.label"
     },
     {
       "name": "host",
@@ -18,7 +19,9 @@
       "type": "text",
       "col": 6,
       "required": true,
-      "placeholder": "ldap.example.org"
+      "placeholder": "ldap.example.org",
+      "labelMessageKey": "form.directory.f.host.label",
+      "placeholderMessageKey": "form.directory.f.host.placeholder"
     },
     {
       "name": "port",
@@ -28,7 +31,8 @@
       "required": true,
       "default": 389,
       "min": 1,
-      "max": 65535
+      "max": 65535,
+      "labelMessageKey": "form.directory.f.port.label"
     },
     {
       "name": "encryption",
@@ -40,17 +44,21 @@
       "options": [
         {
           "value": "starttls",
-          "label": "StartTLS"
+          "label": "StartTLS",
+          "labelMessageKey": "form.directory.f.encryption.option.starttls"
         },
         {
           "value": "ldaps",
-          "label": "LDAPS"
+          "label": "LDAPS",
+          "labelMessageKey": "form.directory.f.encryption.option.ldaps"
         },
         {
           "value": "none",
-          "label": "None"
+          "label": "None",
+          "labelMessageKey": "form.directory.f.encryption.option.none"
         }
-      ]
+      ],
+      "labelMessageKey": "form.directory.f.encryption.label"
     },
     {
       "name": "tlsVerify",
@@ -58,7 +66,8 @@
       "type": "checkbox",
       "col": 12,
       "default": true,
-      "switch": true
+      "switch": true,
+      "labelMessageKey": "form.directory.f.tlsVerify.label"
     },
     {
       "name": "baseDn",
@@ -66,7 +75,9 @@
       "type": "text",
       "col": 6,
       "required": true,
-      "placeholder": "dc=example,dc=org"
+      "placeholder": "dc=example,dc=org",
+      "labelMessageKey": "form.directory.f.baseDn.label",
+      "placeholderMessageKey": "form.directory.f.baseDn.placeholder"
     },
     {
       "name": "bindDn",
@@ -74,7 +85,9 @@
       "type": "text",
       "col": 6,
       "required": false,
-      "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org"
+      "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org",
+      "labelMessageKey": "form.directory.f.bindDn.label",
+      "placeholderMessageKey": "form.directory.f.bindDn.placeholder"
     },
     {
       "name": "bindPassword",
@@ -83,7 +96,9 @@
       "col": 6,
       "required": false,
       "autocomplete": "new-password",
-      "help": "Leave blank when editing to keep the stored password."
+      "help": "Leave blank when editing to keep the stored password.",
+      "labelMessageKey": "form.directory.f.bindPassword.label",
+      "helpMessageKey": "form.directory.f.bindPassword.help"
     },
     {
       "name": "userFilter",
@@ -92,7 +107,9 @@
       "col": 12,
       "required": true,
       "default": "(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))",
-      "help": "Use {login} where the sign-in email/username is substituted."
+      "help": "Use {login} where the sign-in email/username is substituted.",
+      "labelMessageKey": "form.directory.f.userFilter.label",
+      "helpMessageKey": "form.directory.f.userFilter.help"
     },
     {
       "name": "nameAttribute",
@@ -100,7 +117,8 @@
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "displayName"
+      "default": "displayName",
+      "labelMessageKey": "form.directory.f.nameAttribute.label"
     },
     {
       "name": "emailAttribute",
@@ -108,7 +126,8 @@
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "mail"
+      "default": "mail",
+      "labelMessageKey": "form.directory.f.emailAttribute.label"
     },
     {
       "name": "idAttribute",
@@ -116,7 +135,8 @@
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "entryUUID"
+      "default": "entryUUID",
+      "labelMessageKey": "form.directory.f.idAttribute.label"
     },
     {
       "name": "locationAttribute",
@@ -125,7 +145,9 @@
       "col": 4,
       "required": false,
       "default": "physicalDeliveryOfficeName",
-      "help": "LDAP attribute mapped to office/location."
+      "help": "LDAP attribute mapped to office/location.",
+      "labelMessageKey": "form.directory.f.locationAttribute.label",
+      "helpMessageKey": "form.directory.f.locationAttribute.help"
     },
     {
       "name": "phoneAttribute",
@@ -134,7 +156,9 @@
       "col": 4,
       "required": false,
       "default": "telephoneNumber",
-      "help": "LDAP attribute mapped to phone."
+      "help": "LDAP attribute mapped to phone.",
+      "labelMessageKey": "form.directory.f.phoneAttribute.label",
+      "helpMessageKey": "form.directory.f.phoneAttribute.help"
     },
     {
       "name": "titleAttribute",
@@ -143,7 +167,9 @@
       "col": 4,
       "required": false,
       "default": "title",
-      "help": "LDAP attribute mapped to job title."
+      "help": "LDAP attribute mapped to job title.",
+      "labelMessageKey": "form.directory.f.titleAttribute.label",
+      "helpMessageKey": "form.directory.f.titleAttribute.help"
     },
     {
       "name": "autoProvision",
@@ -152,7 +178,9 @@
       "switch": true,
       "col": 12,
       "default": true,
-      "help": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically."
+      "help": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically.",
+      "labelMessageKey": "form.directory.f.autoProvision.label",
+      "helpMessageKey": "form.directory.f.autoProvision.help"
     },
     {
       "name": "defaultRole",
@@ -163,58 +191,73 @@
       "options": [
         {
           "value": "app:tiny_tickets:service_requester",
-          "label": "Service requester"
+          "label": "Service requester",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_requester"
         },
         {
           "value": "app:tiny_tickets:incident_coordinator",
-          "label": "Incident coordinator"
+          "label": "Incident coordinator",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_incident_coordinator"
         },
         {
           "value": "app:tiny_tickets:support_agent",
-          "label": "Support agent"
+          "label": "Support agent",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_support_agent"
         },
         {
           "value": "app:tiny_tickets:incident_manager",
-          "label": "Incident manager"
+          "label": "Incident manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_incident_manager"
         },
         {
           "value": "app:tiny_tickets:change_coordinator",
-          "label": "Change coordinator"
+          "label": "Change coordinator",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_change_coordinator"
         },
         {
           "value": "app:tiny_tickets:change_manager",
-          "label": "Change manager"
+          "label": "Change manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_change_manager"
         },
         {
           "value": "app:tiny_tickets:problem_coordinator",
-          "label": "Problem coordinator"
+          "label": "Problem coordinator",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_problem_coordinator"
         },
         {
           "value": "app:tiny_tickets:problem_manager",
-          "label": "Problem manager"
+          "label": "Problem manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_problem_manager"
         },
         {
           "value": "app:tiny_tickets:service_request_coordinator",
-          "label": "Service request coordinator"
+          "label": "Service request coordinator",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_request_coordinator"
         },
         {
           "value": "app:tiny_tickets:service_request_manager",
-          "label": "Service request manager"
+          "label": "Service request manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_request_manager"
         },
         {
           "value": "app:tiny_tickets:knowledge_coordinator",
-          "label": "Knowledge coordinator"
+          "label": "Knowledge coordinator",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_knowledge_coordinator"
         },
         {
           "value": "app:tiny_tickets:knowledge_manager",
-          "label": "Knowledge manager"
+          "label": "Knowledge manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_knowledge_manager"
         },
         {
           "value": "app:tiny_tickets:data_manager",
-          "label": "Data Manager"
+          "label": "Data Manager",
+          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_data_manager"
         }
       ],
-      "help": "Used when no AD/LDAP group-to-role mapping matches."
+      "help": "Used when no AD/LDAP group-to-role mapping matches.",
+      "labelMessageKey": "form.directory.f.defaultRole.label",
+      "helpMessageKey": "form.directory.f.defaultRole.help"
     },
     {
       "name": "organisationName",
@@ -223,7 +266,10 @@
       "col": 6,
       "maxLength": 120,
       "placeholder": "e.g. Contoso Manufacturing",
-      "help": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name."
+      "help": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name.",
+      "labelMessageKey": "form.directory.f.organisationName.label",
+      "helpMessageKey": "form.directory.f.organisationName.help",
+      "placeholderMessageKey": "form.directory.f.organisationName.placeholder"
     },
     {
       "name": "organisationAttribute",
@@ -232,7 +278,10 @@
       "col": 6,
       "default": "company",
       "placeholder": "company",
-      "help": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name."
+      "help": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name.",
+      "labelMessageKey": "form.directory.f.organisationAttribute.label",
+      "helpMessageKey": "form.directory.f.organisationAttribute.help",
+      "placeholderMessageKey": "form.directory.f.organisationAttribute.placeholder"
     },
     {
       "name": "groupAttribute",
@@ -241,7 +290,13 @@
       "col": 6,
       "default": "memberOf",
       "placeholder": "memberOf",
-      "help": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name."
+      "help": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
+      "labelMessageKey": "form.directory.f.groupAttribute.label",
+      "helpMessageKey": "form.directory.f.groupAttribute.help",
+      "placeholderMessageKey": "form.directory.f.groupAttribute.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.directory.title",
+  "descriptionKey": "form.directory.description",
+  "submitLabelKey": "form.directory.submitLabel"
 }

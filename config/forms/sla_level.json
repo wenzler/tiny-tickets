@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "minLength": 2,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.sla_level.f.name.label"
     },
     {
       "name": "responseMinutes",
@@ -20,7 +21,8 @@
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600
+      "max": 525600,
+      "labelMessageKey": "form.sla_level.f.responseMinutes.label"
     },
     {
       "name": "resolutionMinutes",
@@ -29,7 +31,8 @@
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600
+      "max": 525600,
+      "labelMessageKey": "form.sla_level.f.resolutionMinutes.label"
     },
     {
       "name": "availabilityTarget",
@@ -39,7 +42,13 @@
       "required": false,
       "optionsSource": "availabilityTargets",
       "emptyOption": "No availability target",
-      "help": "Managed SLA target from data management."
+      "help": "Managed SLA target from data management.",
+      "labelMessageKey": "form.sla_level.f.availabilityTarget.label",
+      "helpMessageKey": "form.sla_level.f.availabilityTarget.help",
+      "emptyOptionMessageKey": "form.sla_level.f.availabilityTarget.emptyOption"
     }
-  ]
+  ],
+  "titleKey": "form.sla_level.title",
+  "descriptionKey": "form.sla_level.description",
+  "submitLabelKey": "form.sla_level.submitLabel"
 }

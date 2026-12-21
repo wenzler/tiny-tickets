@@ -13,7 +13,10 @@
       "minLength": 2,
       "maxLength": 100,
       "placeholder": "Network incidents to Network Team",
-      "requiredMessage": "Enter a rule name."
+      "requiredMessage": "Enter a rule name.",
+      "labelMessageKey": "form.routing_rule.f.name.label",
+      "placeholderMessageKey": "form.routing_rule.f.name.placeholder",
+      "requiredMessageKey": "form.routing_rule.f.name.requiredMessage"
     },
     {
       "name": "order",
@@ -25,7 +28,10 @@
       "max": 9999,
       "default": 100,
       "help": "Lower first.",
-      "requiredMessage": "Enter an evaluation order."
+      "requiredMessage": "Enter an evaluation order.",
+      "labelMessageKey": "form.routing_rule.f.order.label",
+      "helpMessageKey": "form.routing_rule.f.order.help",
+      "requiredMessageKey": "form.routing_rule.f.order.requiredMessage"
     },
     {
       "name": "active",
@@ -33,7 +39,8 @@
       "type": "checkbox",
       "col": 2,
       "default": true,
-      "switch": true
+      "switch": true,
+      "labelMessageKey": "form.routing_rule.f.active.label"
     },
     {
       "name": "description",
@@ -43,7 +50,9 @@
       "required": false,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "Why does this rule exist?"
+      "placeholder": "Why does this rule exist?",
+      "labelMessageKey": "form.routing_rule.f.description.label",
+      "placeholderMessageKey": "form.routing_rule.f.description.placeholder"
     },
     {
       "name": "match",
@@ -52,7 +61,8 @@
       "col": 6,
       "required": true,
       "optionsSource": "ruleMatchModes",
-      "default": "all"
+      "default": "all",
+      "labelMessageKey": "form.routing_rule.f.match.label"
     },
     {
       "name": "category",
@@ -61,7 +71,9 @@
       "col": 6,
       "required": false,
       "optionsSource": "categories",
-      "emptyOption": "Any category"
+      "emptyOption": "Any category",
+      "labelMessageKey": "form.routing_rule.f.category.label",
+      "emptyOptionMessageKey": "form.routing_rule.f.category.emptyOption"
     },
     {
       "name": "priority",
@@ -70,7 +82,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "priorities",
-      "emptyOption": "Any priority"
+      "emptyOption": "Any priority",
+      "labelMessageKey": "form.routing_rule.f.priority.label",
+      "emptyOptionMessageKey": "form.routing_rule.f.priority.emptyOption"
     },
     {
       "name": "channel",
@@ -79,7 +93,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "channels",
-      "emptyOption": "Any channel"
+      "emptyOption": "Any channel",
+      "labelMessageKey": "form.routing_rule.f.channel.label",
+      "emptyOptionMessageKey": "form.routing_rule.f.channel.emptyOption"
     },
     {
       "name": "keywords",
@@ -89,7 +105,10 @@
       "required": false,
       "maxLength": 300,
       "placeholder": "vpn, wifi, router",
-      "help": "Comma-separated; matched in title and description."
+      "help": "Comma-separated; matched in title and description.",
+      "labelMessageKey": "form.routing_rule.f.keywords.label",
+      "helpMessageKey": "form.routing_rule.f.keywords.help",
+      "placeholderMessageKey": "form.routing_rule.f.keywords.placeholder"
     },
     {
       "name": "groupId",
@@ -99,7 +118,9 @@
       "required": true,
       "optionsSource": "groups",
       "activeOnly": true,
-      "requiredMessage": "Select a support group."
+      "requiredMessage": "Select a support group.",
+      "labelMessageKey": "form.routing_rule.f.groupId.label",
+      "requiredMessageKey": "form.routing_rule.f.groupId.requiredMessage"
     },
     {
       "name": "strategy",
@@ -110,7 +131,13 @@
       "optionsSource": "routingStrategies",
       "default": "group_default",
       "help": "Use the group's own default, or override it for this rule. Group queue leaves the incident unassigned in the group inbox.",
-      "requiredMessage": "Select an assignment strategy."
+      "requiredMessage": "Select an assignment strategy.",
+      "labelMessageKey": "form.routing_rule.f.strategy.label",
+      "helpMessageKey": "form.routing_rule.f.strategy.help",
+      "requiredMessageKey": "form.routing_rule.f.strategy.requiredMessage"
     }
-  ]
+  ],
+  "titleKey": "form.routing_rule.title",
+  "descriptionKey": "form.routing_rule.description",
+  "submitLabelKey": "form.routing_rule.submitLabel"
 }

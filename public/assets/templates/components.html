@@ -17,8 +17,9 @@
 <template id="tt-empty-state">
   <div class="tt-empty text-center py-4" data-tt-class="rootClass" data-tt-data-attrs="dataAttrs">
     <i class="bi" data-tt-class="iconClass" aria-hidden="true"></i>
-    <div class="fw-semibold text-body mb-1" data-tt-text="title"></div>
+    <div class="fw-semibold text-body mb-1" data-tt-if="title" data-tt-text="title"></div>
     <div class="small" data-tt-if="message" data-tt-text="message"></div>
+    <div class="small" data-tt-if="contentHtml" data-tt-slot="content"></div>
     <div class="mt-3" data-tt-if="actions" data-tt-slot="actions"></div>
   </div>
 </template>
@@ -88,4 +89,17 @@
     <span class="tt-filter-slot" data-tt-slot="filters"></span>
     <div class="tt-filter-actions" data-tt-if="actions" data-tt-slot="actions"></div>
   </div>
+</template>
+
+<template id="tt-section-card">
+  <section class="tt-card" data-tt-class="rootClass" data-tt-data-attrs="dataAttrs" data-tt-attr="aria-labelledby:headingId">
+    <div class="tt-card-head" data-tt-if="hasHead">
+      <div>
+        <h2 class="tt-card-title" data-tt-attr="id:headingId" data-tt-if="title"><i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i><span data-tt-slot="title"></span></h2>
+        <p class="tt-card-subtitle" data-tt-if="subtitle" data-tt-text="subtitle"></p>
+      </div>
+      <div class="tt-card-actions" data-tt-if="actions" data-tt-slot="actions"></div>
+    </div>
+    <div class="tt-card-body" data-tt-class="bodyClass" data-tt-slot="content"></div>
+  </section>
 </template>

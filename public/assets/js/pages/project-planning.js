@@ -15,6 +15,7 @@ import {
 } from '../ui/project-widgets.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
+import { renderAlert } from '../ui/components.js';
 
 export async function renderProjectPlanningPage(navCtx) {
   const id = navCtx.params.id;
@@ -96,7 +97,7 @@ export async function renderProjectPlanningPage(navCtx) {
 
   renderProjectSidebar(shell, project, 'planning', { sprint: active ? { id: active.id, name: active.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'planning')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
     <div class="row g-4">
       <div class="col-xl-8">
         ${active ? `<h2 class="tt-section-title"><i class="bi bi-lightning-charge" aria-hidden="true"></i>Active sprint</h2>${sprintCard(active, 'active')}` : `<div class="tt-card mb-3"><div class="tt-card-body">${emptyBlock('bi-lightning-charge', 'No active sprint', canCeremony ? 'Start a planned sprint or create one to begin delivery.' : 'A project coordinator will start the next sprint.')}</div></div>`}

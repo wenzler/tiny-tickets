@@ -11,7 +11,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.major_incident_command.f.incidentCommanderId.label",
+      "emptyOptionMessageKey": "form.major_incident_command.f.incidentCommanderId.emptyOption"
     },
     {
       "name": "commsLeadId",
@@ -20,7 +22,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.major_incident_command.f.commsLeadId.label",
+      "emptyOptionMessageKey": "form.major_incident_command.f.commsLeadId.emptyOption"
     },
     {
       "name": "scribeId",
@@ -29,7 +33,9 @@
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.major_incident_command.f.scribeId.label",
+      "emptyOptionMessageKey": "form.major_incident_command.f.scribeId.emptyOption"
     },
     {
       "name": "majorStatus",
@@ -38,12 +44,30 @@
       "col": 4,
       "required": false,
       "options": [
-        { "value": "declared", "label": "Declared" },
-        { "value": "monitoring", "label": "Monitoring" },
-        { "value": "resolving", "label": "Resolving" },
-        { "value": "resolved", "label": "Resolved" }
+        {
+          "value": "declared",
+          "label": "Declared",
+          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.declared"
+        },
+        {
+          "value": "monitoring",
+          "label": "Monitoring",
+          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.monitoring"
+        },
+        {
+          "value": "resolving",
+          "label": "Resolving",
+          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.resolving"
+        },
+        {
+          "value": "resolved",
+          "label": "Resolved",
+          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.resolved"
+        }
       ],
-      "help": "Tracks the command status while the incident itself follows the normal incident workflow."
+      "help": "Tracks the command status while the incident itself follows the normal incident workflow.",
+      "labelMessageKey": "form.major_incident_command.f.majorStatus.label",
+      "helpMessageKey": "form.major_incident_command.f.majorStatus.help"
     },
     {
       "name": "nextUpdateDueAt",
@@ -51,7 +75,9 @@
       "type": "datetime-local",
       "col": 4,
       "required": false,
-      "help": "Used to track the next scheduled stakeholder communication."
+      "help": "Used to track the next scheduled stakeholder communication.",
+      "labelMessageKey": "form.major_incident_command.f.nextUpdateDueAt.label",
+      "helpMessageKey": "form.major_incident_command.f.nextUpdateDueAt.help"
     },
     {
       "name": "stakeholderSummary",
@@ -61,7 +87,12 @@
       "required": false,
       "maxLength": 2000,
       "rows": 3,
-      "placeholder": "Customer-safe summary of impact, current actions and the next update."
+      "placeholder": "Customer-safe summary of impact, current actions and the next update.",
+      "labelMessageKey": "form.major_incident_command.f.stakeholderSummary.label",
+      "placeholderMessageKey": "form.major_incident_command.f.stakeholderSummary.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.major_incident_command.title",
+  "descriptionKey": "form.major_incident_command.description",
+  "submitLabelKey": "form.major_incident_command.submitLabel"
 }

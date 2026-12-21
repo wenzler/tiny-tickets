@@ -12,7 +12,8 @@
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "autocomplete": "off"
+      "autocomplete": "off",
+      "labelMessageKey": "form.user.f.name.label"
     },
     {
       "name": "email",
@@ -23,7 +24,10 @@
       "maxLength": 190,
       "autocomplete": "off",
       "help": "Must be unique across the installation. Directory accounts sign in with this address or directory login.",
-      "requiredMessage": "Enter an email address."
+      "requiredMessage": "Enter an email address.",
+      "labelMessageKey": "form.user.f.email.label",
+      "helpMessageKey": "form.user.f.email.help",
+      "requiredMessageKey": "form.user.f.email.requiredMessage"
     },
     {
       "name": "title",
@@ -33,7 +37,9 @@
       "required": false,
       "maxLength": 100,
       "placeholder": "e.g. Service Desk Analyst",
-      "autocomplete": "off"
+      "autocomplete": "off",
+      "labelMessageKey": "form.user.f.title.label",
+      "placeholderMessageKey": "form.user.f.title.placeholder"
     },
     {
       "name": "location",
@@ -44,7 +50,10 @@
       "maxLength": 120,
       "placeholder": "e.g. London office / Manchester DC2",
       "autocomplete": "off",
-      "help": "Office or primary work location shown in contact cards."
+      "help": "Office or primary work location shown in contact cards.",
+      "labelMessageKey": "form.user.f.location.label",
+      "helpMessageKey": "form.user.f.location.help",
+      "placeholderMessageKey": "form.user.f.location.placeholder"
     },
     {
       "name": "phone",
@@ -55,7 +64,10 @@
       "maxLength": 60,
       "placeholder": "e.g. +44 20 7946 0958",
       "autocomplete": "off",
-      "help": "Contact phone shown in contact cards and requester autofill."
+      "help": "Contact phone shown in contact cards and requester autofill.",
+      "labelMessageKey": "form.user.f.phone.label",
+      "helpMessageKey": "form.user.f.phone.help",
+      "placeholderMessageKey": "form.user.f.phone.placeholder"
     },
     {
       "name": "accountType",
@@ -67,14 +79,18 @@
       "options": [
         {
           "value": "person",
-          "label": "Person (interactive account)"
+          "label": "Person (interactive account)",
+          "labelMessageKey": "form.user.f.accountType.option.person"
         },
         {
           "value": "service",
-          "label": "Service account (API client)"
+          "label": "Service account (API client)",
+          "labelMessageKey": "form.user.f.accountType.option.service"
         }
       ],
-      "help": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind."
+      "help": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind.",
+      "labelMessageKey": "form.user.f.accountType.label",
+      "helpMessageKey": "form.user.f.accountType.help"
     },
     {
       "name": "apiOnly",
@@ -83,7 +99,9 @@
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts."
+      "help": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts.",
+      "labelMessageKey": "form.user.f.apiOnly.label",
+      "helpMessageKey": "form.user.f.apiOnly.help"
     },
     {
       "name": "roles",
@@ -96,14 +114,19 @@
         "app:tiny_tickets:support_agent"
       ],
       "requiredMessage": "Select at least one role.",
-      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles."
+      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
+      "labelMessageKey": "form.user.f.roles.label",
+      "helpMessageKey": "form.user.f.roles.help",
+      "requiredMessageKey": "form.user.f.roles.requiredMessage"
     },
     {
       "name": "assignments",
       "label": "Scoped role assignments",
       "type": "role-assignments",
       "col": 12,
-      "help": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles."
+      "help": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
+      "labelMessageKey": "form.user.f.assignments.label",
+      "helpMessageKey": "form.user.f.assignments.help"
     },
     {
       "name": "groupIds",
@@ -111,7 +134,9 @@
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "groups",
-      "help": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access."
+      "help": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access.",
+      "labelMessageKey": "form.user.f.groupIds.label",
+      "helpMessageKey": "form.user.f.groupIds.help"
     },
     {
       "name": "password",
@@ -137,7 +162,9 @@
             "notEquals": "service"
           }
         ]
-      }
+      },
+      "labelMessageKey": "form.user.f.password.label",
+      "helpMessageKey": "form.user.f.password.help"
     },
     {
       "name": "passwordConfirm",
@@ -163,7 +190,10 @@
           }
         ]
       },
-      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts."
+      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
+      "labelMessageKey": "form.user.f.passwordConfirm.label",
+      "helpMessageKey": "form.user.f.passwordConfirm.help",
+      "matchMessageKey": "form.user.f.passwordConfirm.matchMessage"
     },
     {
       "name": "active",
@@ -176,7 +206,12 @@
         "context": "isCreate",
         "equals": false
       },
-      "help": "Inactive users cannot sign in and are skipped by routing. Their incident history is kept."
+      "help": "Inactive users cannot sign in and are skipped by routing. Their incident history is kept.",
+      "labelMessageKey": "form.user.f.active.label",
+      "helpMessageKey": "form.user.f.active.help"
     }
-  ]
+  ],
+  "titleKey": "form.user.title",
+  "descriptionKey": "form.user.description",
+  "submitLabelKey": "form.user.submitLabel"
 }

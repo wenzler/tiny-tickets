@@ -7,17 +7,23 @@
     {
       "id": "what",
       "title": "What & why",
-      "description": "Classify the change and explain what will change and why it is needed."
+      "description": "Classify the change and explain what will change and why it is needed.",
+      "titleKey": "form.change.section.what.title",
+      "descriptionKey": "form.change.section.what.description"
     },
     {
       "id": "schedule",
       "title": "Schedule & affected CIs",
-      "description": "When the change will be implemented and which services, software or servers it touches."
+      "description": "When the change will be implemented and which services, software or servers it touches.",
+      "titleKey": "form.change.section.schedule.title",
+      "descriptionKey": "form.change.section.schedule.description"
     },
     {
       "id": "plans",
       "title": "Implementation, rollback & test plans",
-      "description": "How the change will be implemented, how it will be backed out if needed and how success will be verified."
+      "description": "How the change will be implemented, how it will be backed out if needed and how success will be verified.",
+      "titleKey": "form.change.section.plans.title",
+      "descriptionKey": "form.change.section.plans.description"
     }
   ],
   "fields": [
@@ -31,7 +37,10 @@
       "minLength": 5,
       "maxLength": 160,
       "requiredMessage": "Enter a change title.",
-      "placeholder": "e.g. Upgrade payroll database to PostgreSQL 17"
+      "placeholder": "e.g. Upgrade payroll database to PostgreSQL 17",
+      "labelMessageKey": "form.change.f.title.label",
+      "placeholderMessageKey": "form.change.f.title.placeholder",
+      "requiredMessageKey": "form.change.f.title.requiredMessage"
     },
     {
       "name": "type",
@@ -43,7 +52,10 @@
       "optionsSource": "changeTypes",
       "default": "normal",
       "requiredMessage": "Select a change type.",
-      "help": "Standard, normal or emergency."
+      "help": "Standard, normal or emergency.",
+      "labelMessageKey": "form.change.f.type.label",
+      "helpMessageKey": "form.change.f.type.help",
+      "requiredMessageKey": "form.change.f.type.requiredMessage"
     },
     {
       "name": "risk",
@@ -54,7 +66,9 @@
       "required": true,
       "optionsSource": "changeRisks",
       "default": "medium",
-      "requiredMessage": "Select a risk level."
+      "requiredMessage": "Select a risk level.",
+      "labelMessageKey": "form.change.f.risk.label",
+      "requiredMessageKey": "form.change.f.risk.requiredMessage"
     },
     {
       "name": "impact",
@@ -66,7 +80,9 @@
       "optionsSource": "changeImpacts",
       "labelKey": "shortLabel",
       "default": "medium",
-      "requiredMessage": "Select an impact level."
+      "requiredMessage": "Select an impact level.",
+      "labelMessageKey": "form.change.f.impact.label",
+      "requiredMessageKey": "form.change.f.impact.requiredMessage"
     },
     {
       "name": "category",
@@ -77,7 +93,9 @@
       "required": true,
       "optionsSource": "changeCategories",
       "default": "other",
-      "requiredMessage": "Select a category."
+      "requiredMessage": "Select a category.",
+      "labelMessageKey": "form.change.f.category.label",
+      "requiredMessageKey": "form.change.f.category.requiredMessage"
     },
     {
       "name": "customerOrganisationId",
@@ -89,7 +107,9 @@
       "emptyOption": "No customer organisation",
       "visibleIf": {
         "permission": "customers.view"
-      }
+      },
+      "labelMessageKey": "form.change.f.customerOrganisationId.label",
+      "emptyOptionMessageKey": "form.change.f.customerOrganisationId.emptyOption"
     },
     {
       "name": "contractId",
@@ -101,7 +121,9 @@
       "emptyOption": "No contract",
       "visibleIf": {
         "permission": "contracts.view"
-      }
+      },
+      "labelMessageKey": "form.change.f.contractId.label",
+      "emptyOptionMessageKey": "form.change.f.contractId.emptyOption"
     },
     {
       "name": "description",
@@ -114,7 +136,10 @@
       "maxLength": 5000,
       "rows": 2,
       "requiredMessage": "Describe what is changing.",
-      "placeholder": "Describe the technical or service change in plain language."
+      "placeholder": "Describe the technical or service change in plain language.",
+      "labelMessageKey": "form.change.f.description.label",
+      "placeholderMessageKey": "form.change.f.description.placeholder",
+      "requiredMessageKey": "form.change.f.description.requiredMessage"
     },
     {
       "name": "reason",
@@ -127,7 +152,10 @@
       "maxLength": 2000,
       "rows": 2,
       "requiredMessage": "Explain why this change is needed.",
-      "placeholder": "Why is this change needed now? What risk or problem does it address?"
+      "placeholder": "Why is this change needed now? What risk or problem does it address?",
+      "labelMessageKey": "form.change.f.reason.label",
+      "placeholderMessageKey": "form.change.f.reason.placeholder",
+      "requiredMessageKey": "form.change.f.reason.requiredMessage"
     },
     {
       "name": "plannedStart",
@@ -137,7 +165,10 @@
       "col": 6,
       "required": true,
       "requiredMessage": "Enter the planned start date and time.",
-      "help": "Entered and displayed in UTC."
+      "help": "Entered and displayed in UTC.",
+      "labelMessageKey": "form.change.f.plannedStart.label",
+      "helpMessageKey": "form.change.f.plannedStart.help",
+      "requiredMessageKey": "form.change.f.plannedStart.requiredMessage"
     },
     {
       "name": "plannedEnd",
@@ -147,7 +178,10 @@
       "col": 6,
       "required": true,
       "requiredMessage": "Enter the planned end date and time.",
-      "help": "Must be after the planned start."
+      "help": "Must be after the planned start.",
+      "labelMessageKey": "form.change.f.plannedEnd.label",
+      "helpMessageKey": "form.change.f.plannedEnd.help",
+      "requiredMessageKey": "form.change.f.plannedEnd.requiredMessage"
     },
     {
       "name": "assetIds",
@@ -159,7 +193,10 @@
       "optionsSource": "assets",
       "activeOnly": true,
       "requiredMessage": "Select at least one affected configuration item.",
-      "help": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links."
+      "help": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links.",
+      "labelMessageKey": "form.change.f.assetIds.label",
+      "helpMessageKey": "form.change.f.assetIds.help",
+      "requiredMessageKey": "form.change.f.assetIds.requiredMessage"
     },
     {
       "name": "implementationPlan",
@@ -172,7 +209,10 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the implementation plan.",
-      "placeholder": "Step-by-step plan, including maintenance window and communications."
+      "placeholder": "Step-by-step plan, including maintenance window and communications.",
+      "labelMessageKey": "form.change.f.implementationPlan.label",
+      "placeholderMessageKey": "form.change.f.implementationPlan.placeholder",
+      "requiredMessageKey": "form.change.f.implementationPlan.requiredMessage"
     },
     {
       "name": "rollbackPlan",
@@ -185,7 +225,10 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the rollback plan.",
-      "placeholder": "How will the change be reversed if it fails or causes an incident?"
+      "placeholder": "How will the change be reversed if it fails or causes an incident?",
+      "labelMessageKey": "form.change.f.rollbackPlan.label",
+      "placeholderMessageKey": "form.change.f.rollbackPlan.placeholder",
+      "requiredMessageKey": "form.change.f.rollbackPlan.requiredMessage"
     },
     {
       "name": "testPlan",
@@ -198,7 +241,13 @@
       "maxLength": 5000,
       "rows": 3,
       "requiredMessage": "Enter the test plan.",
-      "placeholder": "How will success be verified after implementation?"
+      "placeholder": "How will success be verified after implementation?",
+      "labelMessageKey": "form.change.f.testPlan.label",
+      "placeholderMessageKey": "form.change.f.testPlan.placeholder",
+      "requiredMessageKey": "form.change.f.testPlan.requiredMessage"
     }
-  ]
+  ],
+  "titleKey": "form.change.title",
+  "descriptionKey": "form.change.description",
+  "submitLabelKey": "form.change.submitLabel"
 }

@@ -77,7 +77,7 @@ function bindLocaleSelectors(root) {
     select.dataset.localeBound = '1';
     select.addEventListener('change', () => {
       setLocale(select.value);
-      window.location.reload();
+      window.dispatchEvent(new CustomEvent('tt:locale-changed', { detail: { locale: select.value } }));
     });
   });
 }

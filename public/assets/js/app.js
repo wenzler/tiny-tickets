@@ -187,6 +187,9 @@ async function boot() {
   }
   await Promise.all([templatesReady, i18nReady]);
   router.start();
+  window.addEventListener('tt:locale-changed', () => {
+    router.resolve().catch((error) => console.error('Locale re-render failed', error));
+  });
 }
 
 boot();

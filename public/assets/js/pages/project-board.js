@@ -11,6 +11,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { projectHeaderHtml, workItemTypeBadge, workItemPriorityBadge, emptyBlock, workItemFormValues, formatHours } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderAlert } from '../ui/components.js';
 
 function boardCard(item, canWork, allStatuses, currentColumnId) {
   const meta = [];
@@ -83,7 +84,7 @@ export async function renderProjectBoardPage(navCtx) {
 
   renderProjectSidebar(shell, project, 'board', { sprint: data.activeSprint ? { id: data.activeSprint.id, name: data.activeSprint.name } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'board')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
     <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
       ${data.activeSprint ? badge(`Active sprint: ${active.name}`, 'primary', 'bi-lightning-charge') : badge(data.capabilities?.sprints ? 'Scrum board' : (project.type === 'kanban' ? 'Kanban flow' : 'Waterfall phases'), 'info', 'bi-kanban')}
       <span class="tt-chip"><i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(String(data.total ?? 0))} item(s) on board</span>

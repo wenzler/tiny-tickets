@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderEmptyState, renderLoadingCard, renderAlert } from '../ui/components.js';
 
 function renderPolicyOptions(selected) {
   const options = [['create_lead', 'Create an isolated lead from unknown domains'], ['ignore', 'Ignore messages from unknown domains']];
@@ -19,7 +20,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
     path: '/admin/sale-sail/mail',
     title: 'Sale Sail mail',
     subtitle: 'Plain-text CRM mail settings, shared mail account binding and known-prospect inbound domains',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body"><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:65%"></div></div></div>',
+    contentHtml: renderLoadingCard({ lines: [100, 65] }),
   });
   let settings;
   try {
@@ -40,10 +41,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
   const defaultAccount = accountById.get(settings.defaultAccountId || '');
 
   shell.contentEl.innerHTML = `<div data-sale-sail-mail-settings>
-    <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-      <i class="bi bi-envelope-paper mt-1" aria-hidden="true"></i>
-      <div><strong>Sale Sail mail is plain text.</strong> Messages are stored without HTML, inbound HTML mail is converted to text on import and protected attachments are supported. Sale Sail uses the framework’s shared mail accounts; configure SMTP/IMAP delivery with the external <code>mail-agent</code> process (set <code>"mailProfile": "sale_sail"</code>) and create a <strong>Sale Sail mail gateway</strong> token under <a href="#/admin/users">Users &amp; roles → API tokens</a>.</div>
-    </div>
+    ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>Sale Sail mail is plain text.</strong> Messages are stored without HTML, inbound HTML mail is converted to text on import and protected attachments are supported. Sale Sail uses the framework’s shared mail accounts; configure SMTP/IMAP delivery with the external <code>mail-agent</code> process (set <code>"mailProfile": "sale_sail"</code>) and create a <strong>Sale Sail mail gateway</strong> token under <a href="#/admin/users">Users &amp; roles → API tokens</a>.</div>` })}
     <section class="tt-card mb-3" data-sale-sail-mail-settings-form-card>
       <div class="tt-card-head"><div>
         <h2 class="tt-card-title"><i class="bi bi-sliders me-1" aria-hidden="true"></i>Sender and inbound policy</h2>
@@ -90,7 +88,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
           ${known.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
             <thead><tr><th scope="col">Domain</th><th scope="col">Matched prospect companies</th></tr></thead>
             <tbody>${known.map((row) => `<tr data-sale-sail-known-domain="${escapeHtml(row.domain || '')}"><td><span class="tt-mono">${escapeHtml(row.domain || '')}</span></td><td>${(Array.isArray(row.companies) ? row.companies : []).map((company) => `<a class="me-2" href="#/sale-sail/companies">${escapeHtml(company.name || company.id || '')}</a>`).join('')}</td></tr>`).join('')}</tbody>
-          </table></div>` : '<div class="tt-empty text-center py-4 text-body-secondary">No known prospect domains yet. Add a company website or contact email to a Sale Sail prospect.</div>'}
+          </table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No known prospect domains yet. Add a company website or contact email to a Sale Sail prospect." })}
         </div>
       </section></div>
       <div class="col-lg-5">

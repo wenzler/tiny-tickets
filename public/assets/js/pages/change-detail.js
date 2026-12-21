@@ -8,7 +8,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
+import { createDetailScreen } from '../ui/detail-screen.js';
 import { openFormModal } from '../ui/modal.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { escapeHtml, badge, confirmDialog, toast } from '../core/dom.js';
@@ -18,16 +18,17 @@ import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { contactButton } from '../ui/contacts.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { infoRow } from '../ui/components.js';
+import { infoRow, renderAlert } from '../ui/components.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 import { assetLifecycleBadge } from '../ui/decorators/assets.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
 import { metaLabel, metaIcon } from '../ui/meta.js';
+import { renderEmptyState } from '../ui/components.js';
 
 
 function assetCardsHtml(vm, linkable) {
   const assets = Array.isArray(vm.assets) ? vm.assets : [];
-  if (!assets.length) return '<div class="tt-empty small">No configuration items listed.</div>';
+  if (!assets.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: "No configuration items listed." });
   return `<div class="tt-list-tight">${assets.map((asset) => {
     const inner = `
       <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
@@ -45,20 +46,14 @@ function assetCardsHtml(vm, linkable) {
 
 function collisionsHtml(vm) {
   if (vm.scope === 'full' && vm.isPast) {
-    return '<div class="tt-empty small py-3">Collision checks apply to draft, submitted, approved and in-progress changes.</div>';
+    return renderEmptyState({ icon: "bi-inbox", contentHtml: "Collision checks apply to draft, submitted, approved and in-progress changes." });
   }
   const collisions = Array.isArray(vm.collisions) ? vm.collisions : [];
   if (!collisions.length) {
-    return `<div class="alert alert-success small d-flex gap-2 align-items-start mb-0" role="note">
-      <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div><strong>No collisions.</strong> No other approved or in-progress change overlaps on the affected CIs.</div>
-    </div>`;
+    return renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-0", contentHtml: `<div><strong>No collisions.</strong> No other approved or in-progress change overlaps on the affected CIs.</div>` });
   }
   return `
-    <div class="alert alert-danger small d-flex gap-2 align-items-start mb-3" role="alert">
-      <i class="bi bi-exclamation-octagon-fill mt-1" aria-hidden="true"></i>
-      <div><strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'} detected.</strong> Approval and start are blocked until the schedule or affected CIs no longer conflict with the changes below.</div>
-    </div>
+    ${renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", className: "mb-3", contentHtml: `<div><strong>${escapeHtml(String(collisions.length))} collision${collisions.length === 1 ? '' : 's'} detected.</strong> Approval and start are blocked until the schedule or affected CIs no longer conflict with the changes below.</div>` })}
     <div class="tt-list-tight">
       ${collisions.map((collision) => `
         <a class="tt-collision-item" href="#/changes/${encodeURIComponent(collision.changeId)}">
@@ -116,7 +111,7 @@ function fullDetailHtml(vm) {
 
   let statusAlert = '';
   if (vm.status === 'draft') {
-    statusAlert = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-pencil-square mt-1" aria-hidden="true"></i><div><strong>Draft.</strong> Review the plan, then submit the change for approval by a change manager.${vm.hasFreezeConflict ? ' The planned window currently overlaps a change freeze and cannot be submitted until moved.' : ''}</div></div>`;
+    statusAlert = renderAlert({ tone: "info", icon: "bi-pencil-square", contentHtml: `<div><strong>Draft.</strong> Review the plan, then submit the change for approval by a change manager.${vm.hasFreezeConflict ? ' The planned window currently overlaps a change freeze and cannot be submitted until moved.' : ''}</div>` });
   } else if (vm.status === 'submitted') {
     statusAlert = `<div class="alert ${vm.hasCollisions ? 'alert-danger' : 'alert-warning'} small d-flex gap-2 align-items-start" role="note">
       <i class="bi bi-hourglass-split mt-1" aria-hidden="true"></i>
@@ -128,15 +123,15 @@ function fullDetailHtml(vm) {
       <div><strong>Approved${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> Implementation can start when ready.${vm.hasCollisions ? ' Starting is currently blocked by the collision(s) below.' : ''}${vm.hasFreezeConflict ? ' Starting is currently blocked by a change freeze.' : ''}</div>
     </div>`;
   } else if (vm.status === 'rejected') {
-    statusAlert = `<div class="alert alert-danger small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-x-circle mt-1" aria-hidden="true"></i><div><strong>Rejected${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> ${escapeHtml(vm.decisionNote || 'No reason was recorded.')}<div class="mt-1">Edit the change to return it to draft, then resubmit it for approval.</div></div></div>`;
+    statusAlert = renderAlert({ tone: "danger", icon: "bi-x-circle", role: "alert", contentHtml: `<div><strong>Rejected${vm.decidedByName ? ' by ' + escapeHtml(vm.decidedByName) : ''}.</strong> ${escapeHtml(vm.decisionNote || 'No reason was recorded.')}<div class="mt-1">Edit the change to return it to draft, then resubmit it for approval.</div></div>` });
   } else if (vm.status === 'in_progress') {
-    statusAlert = `<div class="alert alert-warning small d-flex gap-2 align-items-start" role="note"><i class="bi bi-lightning-charge-fill mt-1" aria-hidden="true"></i><div><strong>Implementation in progress</strong>${vm.startedByName ? ' — started by ' + escapeHtml(vm.startedByName) + ' ' + escapeHtml(vm.startedLabel) : ''}. Record the outcome when finished.</div></div>`;
+    statusAlert = renderAlert({ tone: "warning", icon: "bi-lightning-charge-fill", contentHtml: `<div><strong>Implementation in progress</strong>${vm.startedByName ? ' — started by ' + escapeHtml(vm.startedByName) + ' ' + escapeHtml(vm.startedLabel) : ''}. Record the outcome when finished.</div>` });
   } else if (vm.status === 'completed') {
-    statusAlert = `<div class="alert alert-success small d-flex gap-2 align-items-start" role="note"><i class="bi bi-check2-all mt-1" aria-hidden="true"></i><div><strong>Implementation completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div></div>`;
+    statusAlert = renderAlert({ tone: "success", icon: "bi-check2-all", contentHtml: `<div><strong>Implementation completed</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
   } else if (vm.status === 'failed') {
-    statusAlert = `<div class="alert alert-danger small d-flex gap-2 align-items-start" role="alert"><i class="bi bi-exclamation-octagon-fill mt-1" aria-hidden="true"></i><div><strong>Implementation failed or was rolled back</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div></div>`;
+    statusAlert = renderAlert({ tone: "danger", icon: "bi-exclamation-octagon-fill", role: "alert", contentHtml: `<div><strong>Implementation failed or was rolled back</strong> ${escapeHtml(vm.actualEndLabel)}.${vm.implementationNotes ? ' ' + escapeHtml(vm.implementationNotes) : ''}</div>` });
   } else if (vm.status === 'cancelled') {
-    statusAlert = `<div class="alert alert-secondary small d-flex gap-2 align-items-start" role="note"><i class="bi bi-slash-circle mt-1" aria-hidden="true"></i><div><strong>Cancelled</strong>${vm.cancelledByName ? ' by ' + escapeHtml(vm.cancelledByName) : ''} ${escapeHtml(vm.cancelledLabel)}. ${escapeHtml(vm.cancelReason || '')}</div></div>`;
+    statusAlert = renderAlert({ tone: "secondary", icon: "bi-slash-circle", contentHtml: `<div><strong>Cancelled</strong>${vm.cancelledByName ? ' by ' + escapeHtml(vm.cancelledByName) : ''} ${escapeHtml(vm.cancelledLabel)}. ${escapeHtml(vm.cancelReason || '')}</div>` });
   }
 
   const approvalRows = [
@@ -260,7 +255,7 @@ function fullDetailHtml(vm) {
             </div>
           </div>
           <div class="tt-card-body pt-1">
-            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}</div>`).join('') : '<div class="tt-empty small py-3">No change freeze overlaps the planned window.</div>'}
+            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `<div class="alert alert-danger small mb-2" role="alert"><i class="bi bi-snow me-1" aria-hidden="true"></i><strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? 'Applies to every CI' : 'Applies to: ' + (f.assets || []).map((a) => escapeHtml(`${a.ciNumber} ${a.name}`)).join(', ')}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}</div>`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: "No change freeze overlaps the planned window." })}
             <a class="small" href="#/change-calendar">Open change calendar →</a>
           </div>
         </section>
@@ -286,10 +281,7 @@ function basicDetailHtml(vm) {
             <p class="tt-prose mb-0">${escapeHtml(vm.reason || '')}</p>
           </div>
         </section>
-        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-          <div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators.</div>
-        </div>
+        ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div>You are seeing basic information because you own a configuration item affected by this change. Implementation, rollback and test plans, approvals, collisions and audit events are only visible to change management roles (<strong>app:tiny_tickets:change_coordinator</strong>, <strong>app:tiny_tickets:change_manager</strong>) and master administrators.</div>` })}
       </div>
       <div class="col-xl-4">
         <section class="tt-card">
@@ -369,13 +361,13 @@ function collisionReasonLabel(reason) {
 
 export async function renderChangeDetailPage(navCtx) {
   const id = navCtx.params.id;
-  const shell = renderShell({
+  const screen = createDetailScreen({
     path: '/changes',
     title: 'Change',
     subtitle: 'Loading change…',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Changes</a>',
-    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading change…</div></div>`,
   });
+  const shell = screen.shell;
 
   let current = null;
 
@@ -389,7 +381,7 @@ export async function renderChangeDetailPage(navCtx) {
         : `${vm.reference} · ${vm.windowLabel} (UTC)`,
       actionsHtml: headerActions(vm),
     });
-    shell.contentEl.innerHTML = vm.scope === 'basic' ? basicDetailHtml(vm) : fullDetailHtml(vm);
+    screen.setContent(vm.scope === 'basic' ? basicDetailHtml(vm) : fullDetailHtml(vm));
     shell.contentEl.appendChild(createAttachmentsPanel({
       entityType: 'change',
       entityId: data.id,
@@ -412,7 +404,7 @@ export async function renderChangeDetailPage(navCtx) {
           subtitle: 'It may not exist or you may not have access to it.',
           actionsHtml: '<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to changes</a>',
         });
-        shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to open this change');
+        screen.showError(error, 'Unable to open this change');
       }
     }
   }
@@ -446,7 +438,7 @@ export async function renderChangeDetailPage(navCtx) {
           size: 'modal-xl',
           values: editValues(change),
           intro: rejected
-            ? `<div class="alert alert-info small">This change was rejected. Saving your edits returns it to <strong>draft</strong> so it can be resubmitted for approval.</div>`
+            ? renderAlert({ tone: "info", icon: null, contentHtml: `This change was rejected. Saving your edits returns it to <strong>draft</strong> so it can be resubmitted for approval.` })
             : null,
           submitLabel: 'Save change',
           busyLabel: 'Saving change…',
@@ -511,7 +503,7 @@ export async function renderChangeDetailPage(navCtx) {
           formName: 'change_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: `<div class="alert alert-warning small"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Rejecting “${escapeHtml(change.title)}” returns it to the change team with your reason. They can edit it (which returns it to draft) and resubmit.</div>`,
+          intro: renderAlert({ tone: "warning", icon: "bi-x-circle", role: "alert", contentHtml: `Rejecting “${escapeHtml(change.title)}” returns it to the change team with your reason. They can edit it (which returns it to draft) and resubmit.` }),
           submitLabel: 'Reject change',
           busyLabel: 'Rejecting…',
           onSubmit: async (values) => dataSource.rejectChange(change.id, { reason: values.reason }),
@@ -576,7 +568,7 @@ export async function renderChangeDetailPage(navCtx) {
           formName: 'change_reason',
           size: 'modal-lg',
           values: { reason: '' },
-          intro: `<div class="alert alert-warning small"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>Cancelling “${escapeHtml(change.title)}” closes the change without implementation. It moves to Past and cannot be reopened.</div>`,
+          intro: renderAlert({ tone: "warning", icon: "bi-slash-circle", role: "alert", contentHtml: `Cancelling “${escapeHtml(change.title)}” closes the change without implementation. It moves to Past and cannot be reopened.` }),
           submitLabel: 'Cancel change',
           busyLabel: 'Cancelling…',
           onSubmit: async (values) => dataSource.cancelChange(change.id, { reason: values.reason }),

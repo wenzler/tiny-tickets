@@ -11,6 +11,7 @@ import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
 import { openModal, openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderEmptyState, renderAlert } from '../ui/components.js';
 
 function roomCountry(room) {
   if (room.country) return room.country;
@@ -86,13 +87,10 @@ export async function renderDcimPage(navCtx) {
 
   function ensureLayout() {
     shell.contentEl.innerHTML = `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-        <div>${canManage
+      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `<div>${canManage
           ? 'Choose a country, location and room to view its racks, or use the object search. Drag a racked or unracked server/switch onto an empty rack unit — or click an empty slot to create a new CI there or place any existing server/switch (including one from another location). You will be asked to confirm before it is saved; overlap and capacity checks run on the server.'
           : 'Read-only DCIM view: choose a country, location and room, or search for an object. Asset managers can drag/move servers/switches and use empty slots to create or place CIs.'}
-          The view shows only configuration items your role can access (tenant asset viewers see the whole register; scoped/owner-only roles see their permitted CIs).</div>
-      </div>
+          The view shows only configuration items your role can access (tenant asset viewers see the whole register; scoped/owner-only roles see their permitted CIs).</div>` })}
       <div class="tt-card mb-3">
         <div class="tt-card-body">
           <div class="row g-2 align-items-end">
@@ -237,7 +235,7 @@ export async function renderDcimPage(navCtx) {
     if (!resultsEl) return;
     if (!d.rooms.length || !d.racks.length) {
       if (summaryEl) summaryEl.textContent = 'No rooms or racks visible.';
-      resultsEl.innerHTML = unrackedHtml(d) + '<div class="tt-empty text-center py-5">Create room, rack and server/switch CIs in <a href="#/configuration">Assets &amp; CIs</a> to use the DCIM view.</div>';
+      resultsEl.innerHTML = unrackedHtml(d) + renderEmptyState({ icon: "bi-inbox", contentHtml: "Create room, rack and server/switch CIs in <a href=\"#/configuration\">Assets &amp; CIs</a> to use the DCIM view.", className: 'py-2' });
       return;
     }
     const query = state.search.trim().toLowerCase();
@@ -393,7 +391,7 @@ export async function renderDcimPage(navCtx) {
               rackPositionU: String(targetU),
               heightU: '1',
             },
-            intro: `<div class="alert alert-info small"><i class="bi bi-hdd-rack me-1" aria-hidden="true"></i>Creating a CI in <strong>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}</strong> at <strong>U${targetU}</strong>. Fill in the name/hostname and any other details; the rack position is prefilled.</div>`,
+            intro: renderAlert({ tone: "info", icon: "bi-hdd-rack", contentHtml: `Creating a CI in <strong>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}</strong> at <strong>U${targetU}</strong>. Fill in the name/hostname and any other details; the rack position is prefilled.` }),
             submitLabel: 'Create CI in slot',
             busyLabel: 'Creating CI…',
             onSubmit: async (values) => dataSource.createAsset(values),

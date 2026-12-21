@@ -10,7 +10,7 @@ import { escapeHtml, badge, formatDuration, formatDateTime } from '../core/dom.j
 import { toTicketView } from '../transformers/view-models.js';
 import { statusBadge, priorityBadge, majorBadge, emptyState } from '../ui/ticket-widgets.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard } from '../ui/components.js';
+import { renderStatCard, renderLoadingCard } from '../ui/components.js';
 
 function majorIncidentItem(vm) {
   const statusLabel = vm.majorStatus ? String(vm.majorStatus).replace(/_/g, ' ') : 'declared';
@@ -63,9 +63,9 @@ export async function renderDashboardPage(navCtx) {
       ${store.can('app:tiny_tickets:tickets.create') ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>' : ''}`,
     contentHtml: `
       <div class="row g-3 mb-4">
-        ${[1, 2, 3, 4].map(() => '<div class="col-6 col-xl-3"><div class="tt-card tt-stat-card"><div class="tt-skeleton tt-skeleton-lg mb-3" style="width:45%"></div><div class="tt-skeleton" style="width:28%;height:2rem"></div></div></div>').join('')}
+        ${[1, 2, 3, 4].map(() => `<div class="col-6 col-xl-3">${renderLoadingCard({ lines: [45, 28], className: 'tt-stat-card h-100' })}</div>`).join('')}
       </div>
-      <div class="tt-card tt-card-body"><div class="tt-skeleton mb-3" style="width:30%"></div><div class="tt-skeleton mb-2"></div><div class="tt-skeleton mb-2" style="width:88%"></div><div class="tt-skeleton" style="width:72%"></div></div>`,
+      ${renderLoadingCard({ lines: [30, 100, 88, 72] })}`,
   });
 
   let data;

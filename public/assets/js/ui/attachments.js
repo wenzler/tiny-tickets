@@ -6,7 +6,7 @@
  * URLs); filenames and metadata are always escaped in the DOM.
  */
 import { dataSource } from '../data/index.js';
-import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
+import { escapeHtml, toast, confirmDialog, formatDateTime, browserTimeZone } from '../core/dom.js';
 
 function formatBytes(bytes) {
   const n = Number(bytes) || 0;
@@ -26,11 +26,7 @@ function iconFor(mime, extension) {
 
 function formatWhen(iso) {
   if (!iso) return '';
-  try {
-    return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  } catch (error) {
-    return String(iso);
-  }
+  try { return formatDateTime(iso, browserTimeZone()); } catch (error) { return String(iso); }
 }
 
 export function createAttachmentsPanel({ entityType, entityId, canUpload = false, title = 'Attachments' }) {

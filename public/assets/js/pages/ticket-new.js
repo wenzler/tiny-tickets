@@ -6,60 +6,37 @@
 import { dataSource } from '../data/index.js';
 import { formatTargetMinutes as formatTarget } from '../ui/formatters.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { FormRenderer } from '../ui/form-renderer.js';
+
 import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderAlert } from '../ui/components.js';
+import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
 
 export async function renderTicketNewPage(navCtx) {
-  const shell = renderShell({
+  const screen = createFormScreen({
     path: '/tickets',
     title: 'Report an incident',
     subtitle: 'Tell us what is not working. Fields marked with an asterisk are required.',
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to incidents</a>',
-    contentHtml: `
-      <div class="row g-4">
-        <div class="col-xl-8">
-          <div class="tt-card tt-card-body" id="new-ticket-card">
-            <div class="tt-skeleton tt-skeleton-lg mb-3" style="width:40%"></div>
-            <div class="tt-skeleton mb-2"></div>
-            <div class="tt-skeleton mb-2" style="width:85%"></div>
-            <div class="tt-skeleton" style="width:60%"></div>
-          </div>
-        </div>
-        <div class="col-xl-4" id="new-ticket-aside"></div>
-      </div>`,
+    formCardId: 'new-ticket-card',
   });
-
-  let template;
-  try {
-    template = await dataSource.getForm('ticket_create');
-  } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load the incident form');
-    return;
-  }
-  if (!navCtx.isCurrent()) return;
-
+  const shell = screen.shell;
   const meta = store.state.meta;
-  const card = shell.app.querySelector('#new-ticket-card');
-  const host = document.createElement('div');
-  card.replaceChildren(host);
-
-  const renderer = new FormRenderer({
-    form: template,
-    meta,
-    permissions: store.state.permissions,
-    context: {},
-    onSubmit: async (values) => {
-      const created = await dataSource.createTicket(values);
-      toast(`${created.number} has been logged${created.assigneeName ? ' and assigned to ' + created.assigneeName : ''}.`, { type: 'success', title: 'Incident created' });
-      window.location.hash = `#/tickets/${encodeURIComponent(created.id)}`;
-      return created;
+  const renderer = await mountFormScreen(screen, navCtx, {
+    formName: 'ticket_create',
+    errorTitle: 'Unable to load the incident form',
+    formOptions: {
+      context: {},
+      onSubmit: async (values) => {
+        const created = await dataSource.createTicket(values);
+        toast(`${created.number} has been logged${created.assigneeName ? ' and assigned to ' + created.assigneeName : ''}.`, { type: 'success', title: 'Incident created' });
+        window.location.hash = `#/tickets/${encodeURIComponent(created.id)}`;
+        return created;
+      },
     },
+    onMounted: (instance) => { attachRequesterAutocomplete(instance); },
   });
-  renderer.mount(host);
-  attachRequesterAutocomplete(renderer);
+  if (!renderer) return;
 
   // Side panel: priority matrix, SLA targets and privacy notes.
   const impacts = meta.impacts || [];
@@ -67,7 +44,7 @@ export async function renderTicketNewPage(navCtx) {
   const matrix = meta.priorityMatrix || {};
   const priorities = meta.priorities || [];
   const priorityById = Object.fromEntries(priorities.map((p) => [p.id, p]));
-  const aside = shell.app.querySelector('#new-ticket-aside');
+  const aside = screen.asideHost;
   aside.innerHTML = `
     <div class="tt-card mb-4">
       <div class="tt-card-head">
@@ -99,7 +76,7 @@ export async function renderTicketNewPage(navCtx) {
         </div>
         <div class="tt-aside-list mt-3">
           ${priorities.map((p) => `
-            <div class="d-flex align-items-start justify-content-between gap-3 border-top pt-2" style="border-color: var(--tt-border) !important;">
+            <div class="d-flex align-items-start justify-content-between gap-3 border-top pt-2 tt-border-soft" >
               <div>${badge(p.label, p.color, p.icon)}</div>
               <div class="small text-body-secondary text-end">
                 Respond in <strong class="text-body">${escapeHtml(formatTarget(p.responseMinutes))}</strong><br>
@@ -119,9 +96,7 @@ export async function renderTicketNewPage(navCtx) {
           <div class="d-flex gap-2"><i class="bi bi-2-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">Routing rules pick a team</div><div class="small text-body-secondary">The first matching active rule routes the incident and may assign an agent automatically.</div></div></div>
           <div class="d-flex gap-2"><i class="bi bi-3-circle text-primary mt-1" aria-hidden="true"></i><div><div class="fw-semibold small">A minimal acknowledgement email</div><div class="small text-body-secondary">If email updates are enabled, the requester receives the incident number and status only — no internal notes, tracking or marketing. Every email includes an unsubscribe link.</div></div></div>
         </div>
-        <div class="alert alert-info small mt-3 mb-0" role="note">
-          <i class="bi bi-lock me-1" aria-hidden="true"></i>Internal notes and resolution notes are never included in requester emails.
-        </div>
+        ${renderAlert({ tone: "info", icon: "bi-lock", className: "mt-3 mb-0", contentHtml: `Internal notes and resolution notes are never included in requester emails.` })}
       </div>
     </div>`;
 }

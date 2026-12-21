@@ -3,19 +3,146 @@
   "title": "Post-incident review",
   "submitLabel": "Save PIR",
   "sections": [
-    { "id": "overview", "title": "Overview", "description": "Incident, facilitator and current review status." },
-    { "id": "review", "title": "Review findings", "description": "Timeline, root cause and lessons learned feed the improvement register." }
+    {
+      "id": "overview",
+      "title": "Overview",
+      "description": "Incident, facilitator and current review status.",
+      "titleKey": "form.pir.section.overview.title",
+      "descriptionKey": "form.pir.section.overview.description"
+    },
+    {
+      "id": "review",
+      "title": "Review findings",
+      "description": "Timeline, root cause and lessons learned feed the improvement register.",
+      "titleKey": "form.pir.section.review.title",
+      "descriptionKey": "form.pir.section.review.description"
+    }
   ],
   "fields": [
-    { "name": "ticketId", "label": "Linked incident (resolved or closed)", "type": "select", "section": "overview", "col": 8, "emptyOption": "No linked incident" },
-    { "name": "status", "label": "Status", "type": "select", "section": "overview", "col": 4, "default": "draft", "options": [ { "value": "draft", "label": "Draft" }, { "value": "in_review", "label": "In review" }, { "value": "published", "label": "Published" }, { "value": "closed", "label": "Closed" } ] },
-    { "name": "title", "label": "PIR title", "type": "text", "section": "overview", "col": 8, "maxLength": 160, "help": "Leave blank when linking an incident to derive a title." },
-    { "name": "facilitatorId", "label": "Facilitator", "type": "select", "section": "overview", "col": 4, "optionsSource": "assignableUsers", "emptyOption": "Not assigned" },
-    { "name": "summary", "label": "Executive summary", "type": "textarea", "section": "review", "col": 12, "rows": 2, "maxLength": 5000 },
-    { "name": "timelineNotes", "label": "Timeline & detection notes", "type": "textarea", "section": "review", "col": 12, "rows": 3, "maxLength": 10000 },
-    { "name": "rootCause", "label": "Root cause", "type": "textarea", "section": "review", "col": 12, "rows": 2, "maxLength": 5000 },
-    { "name": "whatWentWell", "label": "What went well", "type": "textarea", "section": "review", "col": 6, "rows": 2, "maxLength": 5000 },
-    { "name": "whatWentPoorly", "label": "What went poorly", "type": "textarea", "section": "review", "col": 6, "rows": 2, "maxLength": 5000 },
-    { "name": "lessonsLearned", "label": "Lessons learned / actions", "type": "textarea", "section": "review", "col": 12, "rows": 2, "maxLength": 5000 }
-  ]
+    {
+      "name": "ticketId",
+      "label": "Linked incident (resolved or closed)",
+      "type": "select",
+      "section": "overview",
+      "col": 8,
+      "emptyOption": "No linked incident",
+      "labelMessageKey": "form.pir.f.ticketId.label",
+      "emptyOptionMessageKey": "form.pir.f.ticketId.emptyOption"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "section": "overview",
+      "col": 4,
+      "default": "draft",
+      "options": [
+        {
+          "value": "draft",
+          "label": "Draft",
+          "labelMessageKey": "form.pir.f.status.option.draft"
+        },
+        {
+          "value": "in_review",
+          "label": "In review",
+          "labelMessageKey": "form.pir.f.status.option.in_review"
+        },
+        {
+          "value": "published",
+          "label": "Published",
+          "labelMessageKey": "form.pir.f.status.option.published"
+        },
+        {
+          "value": "closed",
+          "label": "Closed",
+          "labelMessageKey": "form.pir.f.status.option.closed"
+        }
+      ],
+      "labelMessageKey": "form.pir.f.status.label"
+    },
+    {
+      "name": "title",
+      "label": "PIR title",
+      "type": "text",
+      "section": "overview",
+      "col": 8,
+      "maxLength": 160,
+      "help": "Leave blank when linking an incident to derive a title.",
+      "labelMessageKey": "form.pir.f.title.label",
+      "helpMessageKey": "form.pir.f.title.help"
+    },
+    {
+      "name": "facilitatorId",
+      "label": "Facilitator",
+      "type": "select",
+      "section": "overview",
+      "col": 4,
+      "optionsSource": "assignableUsers",
+      "emptyOption": "Not assigned",
+      "labelMessageKey": "form.pir.f.facilitatorId.label",
+      "emptyOptionMessageKey": "form.pir.f.facilitatorId.emptyOption"
+    },
+    {
+      "name": "summary",
+      "label": "Executive summary",
+      "type": "textarea",
+      "section": "review",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.pir.f.summary.label"
+    },
+    {
+      "name": "timelineNotes",
+      "label": "Timeline & detection notes",
+      "type": "textarea",
+      "section": "review",
+      "col": 12,
+      "rows": 3,
+      "maxLength": 10000,
+      "labelMessageKey": "form.pir.f.timelineNotes.label"
+    },
+    {
+      "name": "rootCause",
+      "label": "Root cause",
+      "type": "textarea",
+      "section": "review",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.pir.f.rootCause.label"
+    },
+    {
+      "name": "whatWentWell",
+      "label": "What went well",
+      "type": "textarea",
+      "section": "review",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.pir.f.whatWentWell.label"
+    },
+    {
+      "name": "whatWentPoorly",
+      "label": "What went poorly",
+      "type": "textarea",
+      "section": "review",
+      "col": 6,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.pir.f.whatWentPoorly.label"
+    },
+    {
+      "name": "lessonsLearned",
+      "label": "Lessons learned / actions",
+      "type": "textarea",
+      "section": "review",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.pir.f.lessonsLearned.label"
+    }
+  ],
+  "titleKey": "form.pir.title",
+  "submitLabelKey": "form.pir.submitLabel"
 }

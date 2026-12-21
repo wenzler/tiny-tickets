@@ -6,7 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderLinkStatCard } from '../ui/components.js';
+import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert } from '../ui/components.js';
 import { formatMoneyCode } from '../ui/formatters.js';
 import {
   SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
@@ -113,7 +113,7 @@ function showError(error, title = 'Action failed') {
 
 function progressBar(percent, complete = false) {
   const value = Math.max(0, Math.min(100, Number(percent) || 0));
-  return `<div class="progress tt-sale-progress" role="progressbar" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="100" style="height:8px">
+  return `<div class="progress tt-sale-progress" role="progressbar" aria-valuenow="${value}" aria-valuemin="0" aria-valuemax="100">
     <div class="progress-bar${complete ? ' bg-success' : ''}" style="width:${value}%"></div>
   </div>`;
 }
@@ -427,8 +427,8 @@ async function renderCampaigns(shell) {
       actionsHtml: canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-campaign><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New campaign</button>' : '',
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-campaigns>
-      <div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Set the product/portfolio, owned call script, info materials and email template here. Leads pick a campaign and may override the script per lead.</div>
-      ${campaigns.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-campaigns-table" aria-label="Campaigns"></table></div></div></div>' : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No campaigns yet. Create one before adding campaign leads.</div></div>'}
+      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `Set the product/portfolio, owned call script, info materials and email template here. Leads pick a campaign and may override the script per lead.` })}
+      ${campaigns.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-campaigns-table" aria-label="Campaigns"></table></div></div></div>' : renderEmptyState({ title: 'No campaigns yet. Create one before adding campaign leads.' })}
     </div>`;
     if (campaigns.length) {
       initDataTable('#sale-sail-campaigns-table', {
@@ -448,7 +448,7 @@ async function renderCampaigns(shell) {
           },
           {
             field: 'callScript', title: 'Call script & materials', sortable: false,
-            formatter: (value, campaign) => `<div class="small">${campaign.callScript ? `<details><summary class="fw-semibold" style="cursor:pointer">Call script</summary><div class="mt-1" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(campaign.callScript))}</div></details>` : '<span class="text-body-secondary">No base script yet</span>'}${Array.isArray(campaign.materials) && campaign.materials.length ? `<div class="mt-1"><strong>Materials:</strong> ${campaign.materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}</div>`,
+            formatter: (value, campaign) => `<div class="small">${campaign.callScript ? `<details><summary class="fw-semibold tt-cursor-pointer" >Call script</summary><div class="mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(campaign.callScript))}</div></details>` : '<span class="text-body-secondary">No base script yet</span>'}${Array.isArray(campaign.materials) && campaign.materials.length ? `<div class="mt-1"><strong>Materials:</strong> ${campaign.materials.map((m) => m.url ? `<a class="me-2" href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span class="me-2">${escapeHtml(m.label || '')}</span>`).join('')}</div>` : ''}</div>`,
           },
           ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 96, formatter: (value, campaign) => `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-campaign="${escapeHtml(campaign.id)}" title="Edit campaign"><i class="bi bi-pencil" aria-hidden="true"></i></button> <button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-campaign="${escapeHtml(campaign.id)}" title="Delete campaign"><i class="bi bi-trash3" aria-hidden="true"></i></button>` }] : []),
         ],
@@ -642,7 +642,7 @@ function openChecklistStepModal({ item, attrs = '', onSave, onReopen = null }) {
 
 function activitiesHtml(activities, { showLinks = true } = {}) {
   if (!Array.isArray(activities) || !activities.length) {
-    return '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-activities-empty>No activities logged yet.</div>';
+    return renderEmptyState({ icon: "bi-inbox", contentHtml: "No activities logged yet." });
   }
   return `<div class="list-group list-group-flush" data-sale-sail-activities>${activities.map((activity) => {
     const icon = ACTIVITY_ICONS[activity.type] || 'bi-journal-text';
@@ -660,7 +660,7 @@ function activitiesHtml(activities, { showLinks = true } = {}) {
             ${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}
           </div>
           <div class="fw-semibold">${escapeHtml(activity.subject)}</div>
-          ${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}
+          ${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}
           <div class="small text-body-secondary mt-1">${safeDate(activity.createdAt, true)}${linked ? ` · ${linked}` : ''}${activity.dueAt ? ` · Due ${safeDate(activity.dueAt)}` : ''}${activity.completedAt ? ` · Completed ${safeDate(activity.completedAt, true)}` : ''}</div>
         </div>
         <div class="d-flex flex-wrap gap-1 align-items-start">
@@ -723,10 +723,10 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
           ${offer.opportunityName ? `<span class="small text-body-secondary">${escapeHtml(offer.opportunityName)}</span>` : ''}
         </div>
         <div class="fs-5 fw-semibold">${money(offer.amount, offer.currency)}</div>
-        ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">Wording:</span> <span style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
+        ${offer.bodyText ? `<div class="small mt-1" data-sale-sail-offer-wording><span class="text-body-secondary">Wording:</span> <span class="tt-pre-wrap">${escapeHtml(normaliseMultiline(offer.bodyText))}</span></div>` : ''}
         ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
-        ${offer.notes ? `<div class="small text-body-secondary mt-1" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
-        ${offer.mailError ? `<div class="alert alert-danger py-1 px-2 small mt-1 mb-0" role="alert" data-sale-sail-offer-mail-error>Email delivery failed: ${escapeHtml(offer.mailError)}</div>` : ''}
+        ${offer.notes ? `<div class="small text-body-secondary mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
+        ${offer.mailError ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mt-1 mb-0", dataAttrs: { "data-sale-sail-offer-mail-error": "" }, contentHtml: `Email delivery failed: ${escapeHtml(offer.mailError)}` }) : ''}
         ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' · ')}</div>` : ''}
         ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>Review note:</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
         <div class="small text-body-secondary mt-1">Recorded ${safeDate(offer.createdAt, true)}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · Updated ${safeDate(offer.updatedAt, true)}` : ''}${offer.ownerId === null ? ' · Unassigned' : (offer.ownerName ? ` · Owner ${escapeHtml(offer.ownerName)}` : '')}${offer.leadId && !leadId ? ` · ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
@@ -742,7 +742,7 @@ function offersCardHtml(offers, { canManage = false, canApprove = false, leadId 
         ${canManage && showNew ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-offer data-lead-id="${escapeHtml(leadId)}" data-opportunity-id="${escapeHtml(opportunityId)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New offer</button>` : ''}
       </div>
       <p class="small text-body-secondary mb-2">Priced offers with wording and the offer PDF for this lead${opportunityId ? ' and opportunity' : ''}. Reps prepare drafts and submit them to a sales manager; approved offers stay visible as negotiation and audit history.</p>
-      ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-offers-empty>No priced offers yet. Record an offer to track its monetary value and approval history.</div>'}
+      ${items.length ? `<div class="list-group list-group-flush" data-sale-sail-offer-list>${list}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: "No priced offers yet. Record an offer to track its monetary value and approval history." })}
     </div>
   </div>`;
 }
@@ -892,8 +892,8 @@ function mailMessageHtml(message, { canSend = false } = {}) {
       <div class="d-flex flex-wrap align-items-center gap-1">${renderDecoration(saleSailMailStatusBadge(status))}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
     </div>
     ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
-    <div class="small mb-1" style="white-space:pre-wrap" data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
-    ${message.error ? `<div class="alert alert-danger py-1 px-2 small mb-2" role="alert">${escapeHtml(message.error)}</div>` : ''}
+    <div class="small mb-1 tt-pre-wrap"  data-sale-sail-mail-body>${escapeHtml(normaliseMultiline(message.bodyText || ''))}</div>
+    ${message.error ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mb-2", contentHtml: `${escapeHtml(message.error)}` }) : ''}
     ${attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-mail-attachments>${attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-attachment="${escapeHtml(attachment.id || '')}" title="Download ${escapeHtml(attachment.filename || 'attachment')}"><i class="bi bi-paperclip me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || 'attachment')}</button>`).join('')}</div>` : ''}
     ${actions.length ? `<div class="d-flex flex-wrap gap-1 mt-2">${actions.join('')}</div>` : ''}
   </article>`;
@@ -901,7 +901,7 @@ function mailMessageHtml(message, { canSend = false } = {}) {
 
 function mailThreadsHtml(threads, { canSend = false, showLinks = false } = {}) {
   const list = Array.isArray(threads) ? threads : [];
-  if (!list.length) return '<div class="tt-empty text-center py-4 text-body-secondary" data-sale-sail-mail-empty>No mail yet. Compose a plain-text email to start a thread.</div>';
+  if (!list.length) return renderEmptyState({ icon: "bi-inbox", contentHtml: "No mail yet. Compose a plain-text email to start a thread." });
   return `<div class="d-grid gap-3" data-sale-sail-mail-thread-list>${list.map((thread) => {
     const messages = Array.isArray(thread.messages) ? thread.messages : [];
     const canCompose = thread.permissions ? Boolean(thread.permissions.canCompose) : canSend;
@@ -930,7 +930,7 @@ function mailComposeHtml({ lead = null, thread = null, replyMessage = null, mode
   const meEmail = String(store.state.user?.email || '').trim();
   return `<div data-sale-sail-mail-compose>
     <p class="small text-body-secondary mb-2"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Sale Sail mail is plain text only. HTML bodies are not created or stored; attachments are protected and checked. Sending queues the message through your shared mail account and external mail agent.</p>
-    ${accounts.length ? '' : '<div class="alert alert-warning small" role="alert">No enabled outbound mail account is configured. Add one under <a href="#/admin/mail">Administration → Mail accounts</a> or set the default under <a href="#/admin/sale-sail/mail">Sale Sail mail</a>.</div>'}
+    ${accounts.length ? '' : renderAlert({ tone: "warning", icon: null, role: "alert", contentHtml: "No enabled outbound mail account is configured. Add one under <a href=\"#/admin/mail\">Administration \u2192 Mail accounts</a> or set the default under <a href=\"#/admin/sale-sail/mail\">Sale Sail mail</a>." })}
     <form data-sale-sail-mail-compose-form novalidate>
       <div class="row g-2">
         <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">From account</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">First outbound account</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
@@ -1153,7 +1153,7 @@ async function hydrateLeadMailCard(shell, lead, canSend) {
     bindMailThreadControls(host, { threads, settings, lead, onChanged: () => hydrateLeadMailCard(shell, lead, canSend) });
   } catch (error) {
     if (!host.isConnected) return;
-    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2></div><div class="alert alert-warning small mb-0" role="alert">Sale Sail mail is unavailable: ${escapeHtml(errorMessage(error))}</div>`;
+    host.innerHTML = `<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><h2 class="tt-card-title mb-0"><i class="bi bi-envelope-paper me-1" aria-hidden="true"></i>Email threads</h2></div>${renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `Sale Sail mail is unavailable: ${escapeHtml(errorMessage(error))}` })}`;
   }
 }
 
@@ -1179,15 +1179,12 @@ async function renderMailbox(shell, state = { status: '', ownerId: '' }) {
     const settings = data?.settings || {};
     const statusOptions = [['', 'All statuses'], ['draft', 'Drafts'], ['queued', 'Queued'], ['sent', 'Sent'], ['failed', 'Failed'], ['received', 'Received']];
     shell.contentEl.innerHTML = `<div data-sale-sail-mailbox>
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-envelope-paper mt-1" aria-hidden="true"></i>
-        <div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Reps send their own drafts directly; offers use the separate approvals queue. ${canApproveOffers ? '<a href="#/sale-sail/approvals">Open offer approvals</a>.' : ''} Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>
-      </div>
+      ${renderAlert({ tone: "info", icon: "bi-envelope-paper", contentHtml: `<div><strong>Plain-text CRM mail.</strong> Incoming HTML mail is converted to text on import. Messages from known prospect domains are matched to the existing company and thread, and protected attachments are stored privately. Reps send their own drafts directly; offers use the separate approvals queue. ${canApproveOffers ? '<a href="#/sale-sail/approvals">Open offer approvals</a>.' : ''} Admin settings live under <a href="#/admin/sale-sail/mail">Administration → Sale Sail mail</a>.</div>` })}
       <div class="tt-card mb-3"><div class="tt-card-body py-2"><div class="d-flex flex-wrap gap-2 align-items-center">
         <label class="small text-body-secondary" for="sale-sail-mail-status-filter">Status</label>
-        <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter style="max-width:200px">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
+        <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter class="form-select form-select-sm tt-max-w-200">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${label}</option>`).join('')}</select>
         <label class="small text-body-secondary" for="sale-sail-mail-owner-filter">Owner</label>
-        <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter style="max-width:220px"><option value="">All visible mail</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My mail</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
+        <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter class="tt-max-w-220"><option value="">All visible mail</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My mail</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
       </div></div></div>
       <div class="tt-card"><div class="tt-card-body">
         ${mailThreadsHtml(threads, { canSend: canUse && settings.canSend !== false, showLinks: true })}
@@ -1271,7 +1268,7 @@ async function renderOverview(shell, ctx) {
       <div class="text-end">${renderDecoration(saleSailLeadStatusBadge(lead))}
       <div class="small text-body-secondary mt-1">Checklist ${escapeHtml(String(lead.checklistDone ?? 0))}/${escapeHtml(String(lead.checklistTotal ?? 0))}</div></div>
     </div>
-  </a>`).join('') || '<div class="tt-empty text-center py-4 text-body-secondary">No leads yet. Create the first lead to start calling.</div>';
+  </a>`).join('') || renderEmptyState({ icon: "bi-inbox", contentHtml: "No leads yet. Create the first lead to start calling." });
   const unassignedLeads = Number(counts.unassignedLeads || 0);
   const pendingOfferApprovals = Number(counts.pendingOfferApprovals || 0);
   const canApproveOffers = Boolean(overview.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
@@ -1367,7 +1364,7 @@ async function renderLeads(shell, ctx = {}) {
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center">
             <label class="small text-body-secondary" for="sale-sail-leads-owner">Owner</label>
-            <select class="form-select form-select-sm" id="sale-sail-leads-owner" data-sale-sail-leads-owner-filter style="max-width:220px">
+            <select class="form-select form-select-sm" id="sale-sail-leads-owner" data-sale-sail-leads-owner-filter class="tt-max-w-220">
               <option value=""${state.ownerId === '' ? ' selected' : ''}>All visible leads</option>
               <option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My leads</option>
               <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned leads</option>
@@ -1381,7 +1378,7 @@ async function renderLeads(shell, ctx = {}) {
           <button type="button" class="btn btn-sm ${state.reminder === 'stale' ? 'btn-secondary' : 'btn-outline-secondary'}" data-sale-sail-reminder-filter="stale"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>Stale leads <span class="badge text-bg-light ms-1">${Number(reminderCounts.stale || 0)}</span></button>
         </div>
       </div></div>
-      ${leads.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-leads-table" aria-label="Leads"></table></div></div></div>' : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No leads match your filters.</div></div>'}
+      ${leads.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-leads-table" aria-label="Leads"></table></div></div></div>' : renderEmptyState({ title: 'No leads match your filters.' })}
     </div>`;
     if (leads.length) {
       initDataTable('#sale-sail-leads-table', {
@@ -1493,7 +1490,7 @@ async function renderLeadDetail(shell, id) {
               <div class="col-md-6"><span class="text-body-secondary">Email:</span> <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a></div>
               <div class="col-md-6"><span class="text-body-secondary">Phone:</span> ${lead.phone ? telLink(lead.phone) : '—'}</div>
               <div class="col-md-6"><span class="text-body-secondary">Estimated value:</span> <strong>${money(lead.estimatedValue, lead.currency)}</strong></div>
-              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${lead.ownerId === null ? badge('Unassigned', 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(lead.ownerId, lead.ownerName || ''))}${canAssignLead ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-lead-wrap><select class="form-select form-select-sm" style="max-width:220px" data-sale-sail-assign-lead aria-label="Assign lead owner"><option value=""${!lead.ownerId ? ' selected' : ''}>Unassigned</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${lead.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-lead-save>Assign</button></div>` : ''}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${lead.ownerId === null ? badge('Unassigned', 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(lead.ownerId, lead.ownerName || ''))}${canAssignLead ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-lead-wrap><select class="form-select form-select-sm tt-max-w-220"  data-sale-sail-assign-lead aria-label="Assign lead owner"><option value=""${!lead.ownerId ? ' selected' : ''}>Unassigned</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${lead.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-lead-save>Assign</button></div>` : ''}</div>
               <div class="col-md-6"><span class="text-body-secondary">Last contact:</span> ${safeDate(lead.lastContactAt, true)}</div>
               <div class="col-md-6"><span class="text-body-secondary">Best time to call:</span> ${escapeHtml(lead.bestCallTime || 'Not set')} <span class="text-body-tertiary">· now ${escapeHtml(clockHint)}</span></div>
               <div class="col-md-6"><span class="text-body-secondary">Call attempts:</span> ${escapeHtml(String(lead.callAttempts ?? 0))}</div>
@@ -1515,7 +1512,7 @@ async function renderLeadDetail(shell, id) {
               ${lead.referrerName ? `<div class="col-12"><span class="text-body-secondary">Referred by:</span> ${escapeHtml(lead.referrerName)}${lead.referrerEmail ? ` · <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.referrerEmail)}">${escapeHtml(lead.referrerEmail)}</a>` : ''}${lead.referrerPhone ? ` · ${telLink(lead.referrerPhone)}` : ''}</div>` : ''}
             </div>
           </div></div>
-          ${lead.doNotCall ? '<div class="alert alert-danger" role="alert" data-sale-sail-lead-dnc><strong>Do not call.</strong> This lead is flagged do not call and is excluded from the calling queue. Edit the lead to remove the flag.</div>' : ''}
+          ${lead.doNotCall ? renderAlert({ tone: "danger", icon: null, role: "alert", dataAttrs: { "data-sale-sail-lead-dnc": "" }, contentHtml: "<strong>Do not call.</strong> This lead is flagged do not call and is excluded from the calling queue. Edit the lead to remove the flag." }) : ''}
           ${convertedLinks}
           ${nextAction}
           <div class="tt-card mb-3" data-sale-sail-mail-card><div class="tt-card-body"><div class="d-flex align-items-center gap-2 text-body-secondary small"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span>Loading mail threads…</div></div></div>
@@ -1702,7 +1699,7 @@ async function renderPipelineList(shell, ctx = {}) {
           </div>
           <div class="d-flex flex-wrap gap-2 align-items-center">
             <label class="small text-body-secondary" for="sale-sail-pipeline-owner">Owner</label>
-            <select class="form-select form-select-sm" id="sale-sail-pipeline-owner" data-sale-sail-pipeline-owner-filter style="max-width:220px">
+            <select class="form-select form-select-sm" id="sale-sail-pipeline-owner" data-sale-sail-pipeline-owner-filter class="tt-max-w-220">
               <option value=""${state.ownerId === '' ? ' selected' : ''}>All visible opportunities</option>
               <option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My opportunities</option>
               <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned opportunities</option>
@@ -1711,7 +1708,7 @@ async function renderPipelineList(shell, ctx = {}) {
           </div>
         </div>
       </div></div>
-      ${opportunities.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-opportunities-table" aria-label="Opportunities"></table></div></div></div>' : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No opportunities yet.</div></div>'}
+      ${opportunities.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-opportunities-table" aria-label="Opportunities"></table></div></div></div>' : renderEmptyState({ title: 'No opportunities yet.' })}
     </div>`;
     if (opportunities.length) {
       initDataTable('#sale-sail-opportunities-table', {
@@ -1825,7 +1822,7 @@ async function renderOpportunityDetail(shell, id) {
               <div class="col-md-4"><span class="text-body-secondary">Probability:</span> <strong>${escapeHtml(String(opp.probability))}%</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">Weighted:</span> <strong>${money(opp.weightedAmount ?? 0, opp.currency)}</strong></div>
               <div class="col-md-6"><span class="text-body-secondary">Expected close:</span> ${safeDate(opp.expectedCloseDate)}</div>
-              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${opp.ownerId === null ? badge('Unassigned', 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(opp.ownerId, opp.ownerName || ''))}${canAssignOpp ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-opportunity-wrap><select class="form-select form-select-sm" style="max-width:220px" data-sale-sail-assign-opportunity aria-label="Assign opportunity owner"><option value=""${!opp.ownerId ? ' selected' : ''}>Unassigned</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${opp.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-opportunity-save>Assign</button></div>` : ''}</div>
+              <div class="col-md-6"><span class="text-body-secondary">Owner:</span> ${opp.ownerId === null ? badge('Unassigned', 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(opp.ownerId, opp.ownerName || ''))}${canAssignOpp ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-opportunity-wrap><select class="form-select form-select-sm tt-max-w-220"  data-sale-sail-assign-opportunity aria-label="Assign opportunity owner"><option value=""${!opp.ownerId ? ' selected' : ''}>Unassigned</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${opp.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-opportunity-save>Assign</button></div>` : ''}</div>
               ${opp.closedAt ? `<div class="col-md-6"><span class="text-body-secondary">Closed:</span> ${safeDate(opp.closedAt, true)}</div>` : ''}
               ${opp.winReason ? `<div class="col-12"><span class="text-body-secondary">Win reason:</span> ${escapeHtml(opp.winReason)}</div>` : ''}
               ${opp.lostReason ? `<div class="col-12"><span class="text-body-secondary">Lost reason:</span> ${escapeHtml(opp.lostReason)}</div>` : ''}
@@ -1964,18 +1961,18 @@ async function renderCompanies(shell) {
       actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-import-vcard><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Import vCard</button><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-new-contact><i class="bi bi-person-plus me-1" aria-hidden="true"></i>New contact</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-company><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New company</button>' : '',
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-companies>
-      <div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Prospect companies and contacts are optional directory/dedupe records; leads carry their own company/contact snapshot and profile.</div>
+      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `Prospect companies and contacts are optional directory/dedupe records; leads carry their own company/contact snapshot and profile.` })}
       <div class="tt-card mb-3"><div class="tt-card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <h2 class="tt-card-title mb-0"><i class="bi bi-buildings me-1" aria-hidden="true"></i>Companies <span class="badge text-bg-light">${escapeHtml(String(companyData.total ?? companyRows.length))}</span></h2>
         </div>
-        ${companyRows.length ? '<div class="table-responsive"><table id="sale-sail-companies-table" aria-label="Prospect companies"></table></div>' : '<div class="tt-empty text-center py-4 text-body-secondary">No prospect companies yet.</div>'}
+        ${companyRows.length ? '<div class="table-responsive"><table id="sale-sail-companies-table" aria-label="Prospect companies"></table></div>' : renderEmptyState({ icon: "bi-inbox", contentHtml: "No prospect companies yet." })}
       </div></div>
       <div class="tt-card"><div class="tt-card-body">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
           <h2 class="tt-card-title mb-0"><i class="bi bi-people me-1" aria-hidden="true"></i>Contacts <span class="badge text-bg-light">${escapeHtml(String(contactData.total ?? contactRows.length))}</span></h2>
         </div>
-        ${contactRows.length ? '<div class="table-responsive"><table id="sale-sail-contacts-table" aria-label="Prospect contacts"></table></div>' : '<div class="tt-empty text-center py-4 text-body-secondary">No prospect contacts yet.</div>'}
+        ${contactRows.length ? '<div class="table-responsive"><table id="sale-sail-contacts-table" aria-label="Prospect contacts"></table></div>' : renderEmptyState({ icon: "bi-inbox", contentHtml: "No prospect contacts yet." })}
       </div></div>
     </div>`;
     if (companyRows.length) {
@@ -2276,12 +2273,12 @@ function callScriptHtml(lead, campaignOverride = null, serverScript = null, edit
   const infoSubjectValue = mergeTemplate(infoSubject, lead);
   const infoBodyValue = mergeTemplate(infoBody, lead);
   const materials = Array.isArray(campaign?.materials) ? campaign.materials : [];
-  const sectionBoxes = sections.map((section) => `<div class="col-md-6"><div class="border rounded p-2 h-100"><div class="text-uppercase text-body-secondary small mb-1">${escapeHtml(section.label || '')}</div><div style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(section.text || ''))}</div></div></div>`).join('');
+  const sectionBoxes = sections.map((section) => `<div class="col-md-6"><div class="border rounded p-2 h-100"><div class="text-uppercase text-body-secondary small mb-1">${escapeHtml(section.label || '')}</div><div class="tt-pre-wrap">${escapeHtml(normaliseMultiline(section.text || ''))}</div></div></div>`).join('');
   const materialsBox = materials.length
     ? `<div class="col-md-6"><div class="border rounded p-2 h-100" data-sale-sail-call-materials><div class="text-uppercase text-body-secondary small mb-1">Campaign info materials</div><div class="d-flex flex-wrap gap-2">${materials.map((m) => m.url ? `<a href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(m.label || m.url)}</a>` : `<span>${escapeHtml(m.label || '')}</span>`).join('')}</div></div></div>`
     : '';
   return `<details class="tt-card mb-3" data-sale-sail-call-script ${hasActivity ? '' : 'open'}>
-    <summary class="tt-card-body py-2 fw-semibold" style="cursor:pointer">
+    <summary class="tt-card-body py-2 fw-semibold tt-cursor-pointer" >
       <i class="bi bi-chat-square-quote me-1" aria-hidden="true"></i>${escapeHtml(title)}
       ${campaign?.product ? `<span class="ms-1">${badge(campaign.product, 'primary', 'bi-box')}</span>` : ''}
       ${lead.callScriptOverride ? `<span class="ms-1">${badge('Override', 'info', 'bi-pencil')}</span>` : ''}
@@ -2344,7 +2341,7 @@ function watchlistCardHtml(lead) {
     <div class="tt-card-body py-2">
       <h2 class="tt-card-title mb-2"><i class="bi bi-binoculars me-1" aria-hidden="true"></i>Keep in view</h2>
       <div class="d-grid gap-1 small">
-        ${items.map(([label, value]) => `<div class="border rounded p-2"><div class="text-uppercase text-body-secondary" style="font-size:.7rem">${escapeHtml(label)}</div><div>${escapeHtml(value)}</div></div>`).join('')}
+        ${items.map(([label, value]) => `<div class="border rounded p-2"><div class="text-uppercase text-body-secondary tt-text-2xs" >${escapeHtml(label)}</div><div>${escapeHtml(value)}</div></div>`).join('')}
       </div>
     </div>
   </div>`;
@@ -2516,7 +2513,7 @@ async function renderActivities(shell) {
       actionsHtml: canManage ? '<button type="button" class="btn btn-primary btn-sm" data-sale-sail-log-activity><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Log activity</button>' : '',
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-activity-list>
-      ${activities.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-activities-table" aria-label="Activities"></table></div></div></div>' : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No activities logged yet.</div></div>'}
+      ${activities.length ? '<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-activities-table" aria-label="Activities"></table></div></div></div>' : renderEmptyState({ title: 'No activities logged yet.' })}
     </div>`;
     if (activities.length) {
       const icons = ACTIVITY_ICONS;
@@ -2529,7 +2526,7 @@ async function renderActivities(shell) {
         columns: [
           {
             field: 'subject', title: 'Activity', sortable: true,
-            formatter: (value, activity) => `<div data-sale-sail-activity="${escapeHtml(activity.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><span class="tt-chip"><i class="bi ${icons[activity.type] || 'bi-journal-text'} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}</span>${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}</div><div class="fw-semibold">${escapeHtml(activity.subject)}</div>${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body" style="white-space:pre-wrap">${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}</div>`,
+            formatter: (value, activity) => `<div data-sale-sail-activity="${escapeHtml(activity.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><span class="tt-chip"><i class="bi ${icons[activity.type] || 'bi-journal-text'} me-1" aria-hidden="true"></i>${escapeHtml(titleCase(activity.type))}</span>${activity.direction ? badge(titleCase(activity.direction), 'secondary') : ''}${activity.done ? badge('Done', 'success', 'bi-check2') : badge('Open', 'warning', 'bi-hourglass')}${activity.source === 'inbound_email' ? badge('Inbound email', 'info', 'bi-envelope-arrow-down') : ''}</div><div class="fw-semibold">${escapeHtml(activity.subject)}</div>${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}</div>`,
           },
           {
             field: 'leadId', title: 'Linked to', sortable: false,
@@ -2746,7 +2743,7 @@ async function renderColdCalling(shell) {
           <button type="button" class="btn btn-outline-secondary" data-sale-sail-cold-search-clear title="Clear search" aria-label="Clear search"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
         </div>
         <label class="visually-hidden" for="sale-sail-cold-campaign">Campaign</label>
-        <select class="form-select form-select-sm" id="sale-sail-cold-campaign" style="max-width:240px" data-sale-sail-cold-campaign>
+        <select class="form-select form-select-sm" id="sale-sail-cold-campaign" class="tt-max-w-240" data-sale-sail-cold-campaign>
           <option value="">All campaigns</option>
           ${campaigns.map((c) => `<option value="${escapeHtml(c.id)}" ${campaignFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}${c.product ? ` · ${escapeHtml(c.product)}` : ''}</option>`).join('')}
         </select>
@@ -3045,7 +3042,7 @@ async function renderColdCalling(shell) {
                 </div>
                 <div class="d-flex flex-wrap gap-1">${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaign ? badge(lead.campaign.name, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge('Next action overdue', 'warning', 'bi-alarm') : ''}${lead.stale ? badge(`Stale ${lead.staleDays}d`, 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(`${lead.callAttempts} attempt${Number(lead.callAttempts) === 1 ? '' : 's'}`, 'light', 'bi-telephone') : ''}</div>
               </div>
-              ${blocked ? '<div class="alert alert-danger py-2 mb-2" role="alert" data-sale-sail-cold-dnc><strong>Do not call.</strong> This lead is flagged do not call and cannot be called from the queue. <a href="#/sale-sail/leads/' + encodeURIComponent(lead.id) + '">Open lead to remove the flag</a>.</div>' : ''}
+              ${blocked ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-2 mb-2", dataAttrs: { "data-sale-sail-cold-dnc": "" }, contentHtml: `<strong>Do not call.</strong> This lead is flagged do not call and cannot be called from the queue. <a href="#/sale-sail/leads/${encodeURIComponent(lead.id)}">Open lead to remove the flag</a>.` }) : ''}
               <div class="row g-3 small">
                 <div class="col-md-6">
                   <div class="row g-2 mb-2">
@@ -3095,7 +3092,7 @@ async function renderColdCalling(shell) {
               <div class="row g-3 align-items-stretch">
                 <div class="col-lg-7 d-flex flex-column">
                   <label class="form-label small mb-1" for="sale-sail-cold-notes">Call notes</label>
-                  <textarea class="form-control flex-grow-1" id="sale-sail-cold-notes" rows="12" style="min-height:320px" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
+                  <textarea class="form-control flex-grow-1 tt-cold-notes" id="sale-sail-cold-notes" rows="12" data-sale-sail-cold-notes ${canManage ? '' : 'disabled'} maxlength="5000">${escapeHtml(draft.notes)}</textarea>
                 </div>
                 <div class="col-lg-5 d-flex flex-column">
                   <div class="row g-2 mb-2">
@@ -3286,7 +3283,7 @@ async function renderCustomers(shell) {
     data = await dataSource.getSaleSailCustomers();
   } catch (error) {
     shell.setHeader({ title: 'Tiny Tickets customers', subtitle: 'Current customers, contacts and contracts from Tiny Tickets' });
-    shell.contentEl.innerHTML = `<div class="alert alert-warning" role="alert" data-sale-sail-customers-error><strong>Tiny Tickets customer data is unavailable.</strong> ${escapeHtml(errorMessage(error))}</div>`;
+    shell.contentEl.innerHTML = renderAlert({ tone: "warning", icon: null, role: "alert", dataAttrs: { "data-sale-sail-customers-error": "" }, contentHtml: `<strong>Tiny Tickets customer data is unavailable.</strong> ${escapeHtml(errorMessage(error))}` });
     return;
   }
   const canManage = store.can('app:sale_sail:manage');
@@ -3295,17 +3292,14 @@ async function renderCustomers(shell) {
     subtitle: 'Read-only Tiny Tickets customers, contacts and contracts — start a new lead/deal for an existing customer',
   });
   if (data.available === false && data.reason === 'tiny_tickets_disabled') {
-    shell.contentEl.innerHTML = `<div class="alert alert-info" role="status" data-sale-sail-customers-disabled><strong>Tiny Tickets is disabled for this tenant.</strong> Sale Sail runs as a CRM without Tiny Tickets customer views or conversion. Enable the Tiny Tickets app in <a href="#/admin/apps">Administration → Apps &amp; plugins</a> when you want to transfer or convert records into Tiny Tickets customers.</div>`;
+    shell.contentEl.innerHTML = renderAlert({ tone: "info", icon: null, role: "status", dataAttrs: { "data-sale-sail-customers-disabled": "" }, contentHtml: `<strong>Tiny Tickets is disabled for this tenant.</strong> Sale Sail runs as a CRM without Tiny Tickets customer views or conversion. Enable the Tiny Tickets app in <a href="#/admin/apps">Administration → Apps &amp; plugins</a> when you want to transfer or convert records into Tiny Tickets customers.` });
     return;
   }
   const organisations = Array.isArray(data.organisations) ? data.organisations : [];
   const contacts = Array.isArray(data.contacts) ? data.contacts : [];
   const contracts = Array.isArray(data.contracts) ? data.contracts : [];
   shell.contentEl.innerHTML = `<div data-sale-sail-customers>
-    <div class="alert alert-info d-flex gap-2 align-items-start" role="note">
-      <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div class="small"><strong>Source: Tiny Tickets.</strong> These records are read-only and owned by Tiny Tickets. Use <strong>New lead</strong> on an organisation or contact to open a Sale Sail lead/deal for an existing customer; converting a Won opportunity creates/updates the customer records there.</div>
-    </div>
+    ${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div class="small"><strong>Source: Tiny Tickets.</strong> These records are read-only and owned by Tiny Tickets. Use <strong>New lead</strong> on an organisation or contact to open a Sale Sail lead/deal for an existing customer; converting a Won opportunity creates/updates the customer records there.</div>` })}
     <div class="row g-3 mb-3">
       <div class="col-4"><div class="tt-card"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(data.counts?.organisations ?? organisations.length))}</div><div class="small text-body-secondary">Organisations</div></div></div></div>
       <div class="col-4"><div class="tt-card"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(data.counts?.contacts ?? contacts.length))}</div><div class="small text-body-secondary">Contacts</div></div></div></div>
@@ -3313,16 +3307,16 @@ async function renderCustomers(shell) {
     </div>
     <div class="tt-card mb-3"><div class="tt-card-body">
       <h2 class="tt-card-title mb-2"><i class="bi bi-buildings me-1" aria-hidden="true"></i>Customer organisations</h2>
-      ${organisations.length ? '<div class="table-responsive"><table id="sale-sail-tt-orgs-table" data-sale-sail-tt-organisations aria-label="Tiny Tickets customer organisations"></table></div>' : '<div class="tt-empty text-center py-4 text-body-secondary">No Tiny Tickets organisations are visible to your role.</div>'}
+      ${organisations.length ? '<div class="table-responsive"><table id="sale-sail-tt-orgs-table" data-sale-sail-tt-organisations aria-label="Tiny Tickets customer organisations"></table></div>' : renderEmptyState({ icon: "bi-inbox", contentHtml: "No Tiny Tickets organisations are visible to your role." })}
     </div></div>
     <div class="row g-3">
       <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-people me-1" aria-hidden="true"></i>Customer contacts</h2>
-        ${contacts.length ? '<div class="table-responsive"><table id="sale-sail-tt-contacts-table" data-sale-sail-tt-contacts aria-label="Tiny Tickets customer contacts"></table></div>' : '<div class="tt-empty text-center py-4 text-body-secondary">No Tiny Tickets contacts are visible to your role.</div>'}
+        ${contacts.length ? '<div class="table-responsive"><table id="sale-sail-tt-contacts-table" data-sale-sail-tt-contacts aria-label="Tiny Tickets customer contacts"></table></div>' : renderEmptyState({ icon: "bi-inbox", contentHtml: "No Tiny Tickets contacts are visible to your role." })}
       </div></div></div>
       <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Customer contracts</h2>
-        ${contracts.length ? '<div class="table-responsive"><table id="sale-sail-tt-contracts-table" data-sale-sail-tt-contracts aria-label="Tiny Tickets customer contracts"></table></div>' : '<div class="tt-empty text-center py-4 text-body-secondary">No Tiny Tickets contracts are visible to your role.</div>'}
+        ${contracts.length ? '<div class="table-responsive"><table id="sale-sail-tt-contracts-table" data-sale-sail-tt-contracts aria-label="Tiny Tickets customer contracts"></table></div>' : renderEmptyState({ icon: "bi-inbox", contentHtml: "No Tiny Tickets contracts are visible to your role." })}
       </div></div></div>
     </div>
   </div>`;
@@ -3461,7 +3455,7 @@ async function renderFollowUps(shell) {
   }).join('');
   shell.contentEl.innerHTML = `<div data-sale-sail-follow-ups>
     ${overdueHtml}
-    <div class="row g-3">${daysHtml || '<div class="col-12"><div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No follow-ups found.</div></div></div>'}</div>
+    <div class="row g-3">${daysHtml || '<div class="col-12">' + renderEmptyState({ title: 'No follow-ups found.' }) + '</div>'}</div>
   </div>`;
 }
 
@@ -3474,7 +3468,7 @@ async function renderReports(shell, ctx = {}) {
     try {
       reports = await dataSource.getSaleSailReports({ ownerId: state.ownerId });
     } catch (error) {
-      shell.contentEl.innerHTML = `<div class="alert alert-warning" role="alert" data-sale-sail-reports-error><strong>Sale Sail reports are unavailable.</strong> ${escapeHtml(errorMessage(error))}</div>`;
+      shell.contentEl.innerHTML = renderAlert({ tone: "warning", icon: null, role: "alert", dataAttrs: { "data-sale-sail-reports-error": "" }, contentHtml: `<strong>Sale Sail reports are unavailable.</strong> ${escapeHtml(errorMessage(error))}` });
       return;
     }
     const sources = (reports.leads?.bySource || []).map((row) => `<tr>
@@ -3511,7 +3505,7 @@ async function renderReports(shell, ctx = {}) {
       <div class="tt-card mb-3"><div class="tt-card-body py-2">
         <div class="d-flex flex-wrap gap-2 align-items-center">
           <label class="small text-body-secondary" for="sale-sail-report-owner">Owner / team view</label>
-          <select class="form-select form-select-sm" id="sale-sail-report-owner" data-sale-sail-report-owner-filter style="max-width:260px">
+          <select class="form-select form-select-sm" id="sale-sail-report-owner" data-sale-sail-report-owner-filter class="tt-max-w-260">
             <option value=""${state.ownerId === '' ? ' selected' : ''}>All visible owners</option>
             <option value="me"${state.ownerId === 'me' ? ' selected' : ''}>My records</option>
             <option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>Unassigned</option>
@@ -3579,12 +3573,9 @@ async function renderApprovals(shell) {
   }
   const offers = Array.isArray(offerData?.items) ? offerData.items : [];
   shell.contentEl.innerHTML = `<div data-sale-sail-approvals>
-    <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-      <i class="bi bi-shield-check mt-1" aria-hidden="true"></i>
-      <div><strong>Offer approval queue.</strong> Offers prepared by sales reps wait here until a sales manager reviews the pricing, wording and attached PDF, then approves the offer or requests changes. Approvers cannot approve an offer they submitted themselves unless they are the only eligible approver (audited self-approval); strict four-eyes workspaces always require another approver. Sales mail is sent directly from the mailbox and is not queued for approval.</div>
-    </div>
+    ${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div><strong>Offer approval queue.</strong> Offers prepared by sales reps wait here until a sales manager reviews the pricing, wording and attached PDF, then approves the offer or requests changes. Approvers cannot approve an offer they submitted themselves unless they are the only eligible approver (audited self-approval); strict four-eyes workspaces always require another approver. Sales mail is sent directly from the mailbox and is not queued for approval.</div>` })}
     <div data-sale-sail-approvals-offers>
-      ${canApproveOffers ? offersCardHtml(offers, { canManage: false, canApprove: true, heading: 'Pending offer approvals', showNew: false }) : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-4 text-body-secondary">Your role cannot review offer approvals.</div></div>'}
+      ${canApproveOffers ? offersCardHtml(offers, { canManage: false, canApprove: true, heading: 'Pending offer approvals', showNew: false }) : renderEmptyState({ title: 'Your role cannot review offer approvals.' })}
     </div>
   </div>`;
   const redraw = () => renderApprovals(shell);
@@ -3598,7 +3589,7 @@ export async function renderSaleSailPage(ctx = {}) {
     path: ctx.path || '/sale-sail',
     title: 'Sale Sail',
     subtitle: 'CRM pipeline and cold-call-to-sale assistant',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading Sale Sail…</div></div>',
+    contentHtml: renderLoadingCard({ title: 'Loading Sale Sail…', lines: [65, 100] }),
   });
   renderSaleSailSidebar(shell, route.section, route.id || '');
   if (!store.can('app:sale_sail:view')) {

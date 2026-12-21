@@ -11,7 +11,8 @@
       "col": 8,
       "required": true,
       "minLength": 2,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.project.f.name.label"
     },
     {
       "name": "key",
@@ -21,7 +22,10 @@
       "required": true,
       "pattern": "[A-Z][A-Z0-9]{1,9}",
       "placeholder": "CREPE",
-      "help": "2-10 uppercase letters or digits, used as the work item prefix."
+      "help": "2-10 uppercase letters or digits, used as the work item prefix.",
+      "labelMessageKey": "form.project.f.key.label",
+      "helpMessageKey": "form.project.f.key.help",
+      "placeholderMessageKey": "form.project.f.key.placeholder"
     },
     {
       "name": "type",
@@ -30,7 +34,8 @@
       "col": 4,
       "required": true,
       "optionsSource": "projectTypes",
-      "default": "scrum"
+      "default": "scrum",
+      "labelMessageKey": "form.project.f.type.label"
     },
     {
       "name": "status",
@@ -39,7 +44,8 @@
       "col": 4,
       "required": true,
       "optionsSource": "projectStatuses",
-      "default": "active"
+      "default": "active",
+      "labelMessageKey": "form.project.f.status.label"
     },
     {
       "name": "governanceFramework",
@@ -50,14 +56,18 @@
       "options": [
         {
           "value": "standard",
-          "label": "Standard delivery"
+          "label": "Standard delivery",
+          "labelMessageKey": "form.project.f.governanceFramework.option.standard"
         },
         {
           "value": "prince2",
-          "label": "PRINCE2 v7 governance overlay"
+          "label": "PRINCE2 v7 governance overlay",
+          "labelMessageKey": "form.project.f.governanceFramework.option.prince2"
         }
       ],
-      "help": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology."
+      "help": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology.",
+      "labelMessageKey": "form.project.f.governanceFramework.label",
+      "helpMessageKey": "form.project.f.governanceFramework.help"
     },
     {
       "name": "leadId",
@@ -65,26 +75,31 @@
       "type": "select",
       "col": 4,
       "optionsSource": "projectUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.project.f.leadId.label",
+      "emptyOptionMessageKey": "form.project.f.leadId.emptyOption"
     },
     {
       "name": "memberIds",
       "label": "Project members",
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "projectUsers"
+      "optionsSource": "projectUsers",
+      "labelMessageKey": "form.project.f.memberIds.label"
     },
     {
       "name": "startDate",
       "label": "Start date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.project.f.startDate.label"
     },
     {
       "name": "targetDate",
       "label": "Target date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.project.f.targetDate.label"
     },
     {
       "name": "sprintLengthDays",
@@ -93,7 +108,8 @@
       "col": 4,
       "min": 1,
       "max": 60,
-      "default": 10
+      "default": 10,
+      "labelMessageKey": "form.project.f.sprintLengthDays.label"
     },
     {
       "name": "hourlyRate",
@@ -104,7 +120,10 @@
       "step": 0.01,
       "placeholder": "75",
       "help": "Blended hourly rate used for this project's cost forecast, shown in the configured cost currency per hour. Leave empty to use the tenant default.",
-      "unit": "{currency} per hour"
+      "unit": "{currency} per hour",
+      "labelMessageKey": "form.project.f.hourlyRate.label",
+      "helpMessageKey": "form.project.f.hourlyRate.help",
+      "placeholderMessageKey": "form.project.f.hourlyRate.placeholder"
     },
     {
       "name": "currency",
@@ -113,7 +132,10 @@
       "col": 4,
       "optionsSource": "projectCurrencies",
       "emptyOption": "Use installation default",
-      "help": "Currency used for this project's hourly rate, cost forecast, charts and PRINCE2 cost tolerance. RMB is normalised to CNY."
+      "help": "Currency used for this project's hourly rate, cost forecast, charts and PRINCE2 cost tolerance. RMB is normalised to CNY.",
+      "labelMessageKey": "form.project.f.currency.label",
+      "helpMessageKey": "form.project.f.currency.help",
+      "emptyOptionMessageKey": "form.project.f.currency.emptyOption"
     },
     {
       "name": "currentPhase",
@@ -125,7 +147,9 @@
       "visibleIf": {
         "field": "type",
         "equals": "waterfall"
-      }
+      },
+      "labelMessageKey": "form.project.f.currentPhase.label",
+      "emptyOptionMessageKey": "form.project.f.currentPhase.emptyOption"
     },
     {
       "name": "wipLimits",
@@ -146,7 +170,13 @@
       "visibleIf": {
         "field": "type",
         "equals": "kanban"
-      }
+      },
+      "labelMessageKey": "form.project.f.wipLimits.label",
+      "helpMessageKey": "form.project.f.wipLimits.help",
+      "addLabelMessageKey": "form.project.f.wipLimits.addLabel",
+      "keyPlaceholderMessageKey": "form.project.f.wipLimits.keyPlaceholder",
+      "valuePlaceholderMessageKey": "form.project.f.wipLimits.valuePlaceholder",
+      "valueErrorMessageKey": "form.project.f.wipLimits.valueError"
     },
     {
       "name": "description",
@@ -154,7 +184,11 @@
       "type": "textarea",
       "col": 12,
       "maxLength": 4000,
-      "rows": 3
+      "rows": 3,
+      "labelMessageKey": "form.project.f.description.label"
     }
-  ]
+  ],
+  "titleKey": "form.project.title",
+  "descriptionKey": "form.project.description",
+  "submitLabelKey": "form.project.submitLabel"
 }

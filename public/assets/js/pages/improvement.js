@@ -12,7 +12,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderStatCard, renderEmptyState } from '../ui/components.js';
+import { renderStatCard, renderEmptyState, renderAlert } from '../ui/components.js';
 import {
   improvementPirStatusBadge as statusBadge,
   improvementScoreBadge as scoreBadge,
@@ -264,7 +264,7 @@ export async function renderImprovementPage(navCtx) {
           lessonsLearned: pir.lessonsLearned || '',
         } : { ticketId: tickets[0]?.id || '', status: 'draft', title: '', facilitatorId: '', summary: '', timelineNotes: '', rootCause: '', whatWentWell: '', whatWentPoorly: '', lessonsLearned: '' },
         intro: pir
-          ? `<div class="alert alert-info small">Linked incident: <strong>${escapeHtml(pir.ticketNumber || 'None')}</strong>. Use the improvement register for owned follow-up actions.</div>`
+          ? renderAlert({ tone: "info", icon: null, contentHtml: `Linked incident: <strong>${escapeHtml(pir.ticketNumber || 'None')}</strong>. Use the improvement register for owned follow-up actions.` })
           : `<p class="text-body-secondary small mb-3">Pick a resolved or closed incident. Leave the title blank to derive it from the incident. Adding a PIR automatically links it to the incident record.</p>`,
         submitLabel: pir ? 'Save PIR' : 'Create PIR',
         onRenderer: (renderer) => populatePirTicketOptions(renderer, tickets, pir),

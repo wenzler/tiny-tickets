@@ -6,6 +6,7 @@ import { renderPluginLoadError } from '../ui/page-error.js';
 import { loadDrawerNavigation } from '../ui/drawer-common.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerWorkflowStatusBadge } from '../ui/decorators/drawer.js';
+import { renderAlert } from '../ui/components.js';
 
 function lineDiff(baseText, nextText) {
   const a = String(baseText || '').replace(/\r\n/g, '\n').split('\n');
@@ -121,7 +122,7 @@ export async function renderDrawerHistoryPage(navCtx) {
       diffView.innerHTML = `<div class="d-flex flex-wrap gap-2 mb-2"><span class="tt-chip text-success-emphasis">+${escapeHtml(String(added))} added</span><span class="tt-chip text-danger-emphasis">-${escapeHtml(String(removed))} removed</span><span class="tt-chip">r${escapeHtml(String(fromRev.revisionNumber))} → r${escapeHtml(String(toRev.revisionNumber))}</span></div>
         <div class="tt-diff-lines" role="table" aria-label="Revision difference">${rows.map((row) => `<div class="tt-diff-line tt-diff-${row.type}"><span class="tt-diff-sign">${row.type === 'added' ? '+' : row.type === 'removed' ? '-' : ' '}</span><span class="tt-diff-text">${escapeHtml(row.text)}</span></div>`).join('')}</div>`;
     } catch (error) {
-      diffView.innerHTML = `<div class="alert alert-danger small mb-0">${escapeHtml(error.message || 'Unable to load revision diff.')}</div>`;
+      diffView.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'Unable to load revision diff.')}` });
     }
   };
   shell.contentEl.addEventListener('click', (event) => {

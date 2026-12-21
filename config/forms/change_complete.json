@@ -12,9 +12,19 @@
       "required": true,
       "requiredMessage": "Select the implementation outcome.",
       "options": [
-        { "value": "completed", "label": "Completed successfully" },
-        { "value": "failed", "label": "Failed / rolled back" }
-      ]
+        {
+          "value": "completed",
+          "label": "Completed successfully",
+          "labelMessageKey": "form.change_complete.f.outcome.option.completed"
+        },
+        {
+          "value": "failed",
+          "label": "Failed / rolled back",
+          "labelMessageKey": "form.change_complete.f.outcome.option.failed"
+        }
+      ],
+      "labelMessageKey": "form.change_complete.f.outcome.label",
+      "requiredMessageKey": "form.change_complete.f.outcome.requiredMessage"
     },
     {
       "name": "implementationNotes",
@@ -24,7 +34,12 @@
       "required": false,
       "maxLength": 2000,
       "rows": 3,
-      "placeholder": "What happened during implementation? Note any deviations, issues or follow-up actions."
+      "placeholder": "What happened during implementation? Note any deviations, issues or follow-up actions.",
+      "labelMessageKey": "form.change_complete.f.implementationNotes.label",
+      "placeholderMessageKey": "form.change_complete.f.implementationNotes.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.change_complete.title",
+  "descriptionKey": "form.change_complete.description",
+  "submitLabelKey": "form.change_complete.submitLabel"
 }

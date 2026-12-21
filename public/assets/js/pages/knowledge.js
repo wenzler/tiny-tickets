@@ -6,7 +6,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderEmptyState } from '../ui/components.js';
+import { renderEmptyState, renderFilterBar } from '../ui/components.js';
 import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 
 export async function renderKnowledgePage(navCtx) {
@@ -30,10 +30,9 @@ export async function renderKnowledgePage(navCtx) {
   if (!navCtx.isCurrent()) return;
   function render() {
     const items = data.items || [];
-    shell.contentEl.innerHTML = `<div class="tt-filter-bar" role="search" aria-label="Filter knowledge">
-      <div class="tt-filter"><label for="kb-mine">Authored by</label><select class="form-select" id="kb-mine"><option value="">Anyone</option><option value="mine"${mine ? ' selected' : ''}>Authored by me</option></select></div>
+    shell.contentEl.innerHTML = `${renderFilterBar({ ariaLabel: "Filter knowledge", filtersHtml: `      <div class="tt-filter"><label for="kb-mine">Authored by</label><select class="form-select" id="kb-mine"><option value="">Anyone</option><option value="mine"${mine ? ' selected' : ''}>Authored by me</option></select></div>
       <div class="tt-filter"><label for="kb-audience">Audience</label><select class="form-select" id="kb-audience"><option value="">All audiences</option><option value="internal"${audience === 'internal' ? ' selected' : ''}>Agents only</option><option value="end_user"${audience === 'end_user' ? ' selected' : ''}>End user (Work Plaza Help)</option></select></div>
-    </div>${items.length ? `<div class="tt-change-list">${items.map((a) => `
+    ` })}${items.length ? `<div class="tt-change-list">${items.map((a) => `
       <div class="tt-change-card" role="button" tabindex="0" data-action="open-kb" data-id="${escapeHtml(a.id)}">
         <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
@@ -52,7 +51,7 @@ export async function renderKnowledgePage(navCtx) {
       if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-success" data-kb-action="publish">Publish</button>');
       if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push('<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">Archive</button>');
       if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">Reopen</button>');
-      const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose" style="white-space:pre-wrap">${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</a>`).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>`<a class="tt-chip me-1" href="#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</a>`).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'knowledge',
         entityId: a.id,

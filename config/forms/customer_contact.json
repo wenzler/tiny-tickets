@@ -10,8 +10,11 @@
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation\u2026",
-      "requiredMessage": "Select an organisation."
+      "emptyOption": "Select an organisation…",
+      "requiredMessage": "Select an organisation.",
+      "labelMessageKey": "form.customer_contact.f.organisationId.label",
+      "emptyOptionMessageKey": "form.customer_contact.f.organisationId.emptyOption",
+      "requiredMessageKey": "form.customer_contact.f.organisationId.requiredMessage"
     },
     {
       "name": "userId",
@@ -20,7 +23,10 @@
       "col": 6,
       "optionsSource": "assignableUsers",
       "emptyOption": "Not linked",
-      "help": "Optional: link this contact to an existing tenant user (requester/agent)."
+      "help": "Optional: link this contact to an existing tenant user (requester/agent).",
+      "labelMessageKey": "form.customer_contact.f.userId.label",
+      "helpMessageKey": "form.customer_contact.f.userId.help",
+      "emptyOptionMessageKey": "form.customer_contact.f.userId.emptyOption"
     },
     {
       "name": "name",
@@ -30,7 +36,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a name."
+      "requiredMessage": "Enter a name.",
+      "labelMessageKey": "form.customer_contact.f.name.label",
+      "requiredMessageKey": "form.customer_contact.f.name.requiredMessage"
     },
     {
       "name": "email",
@@ -39,28 +47,33 @@
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email."
+      "requiredMessage": "Enter an email.",
+      "labelMessageKey": "form.customer_contact.f.email.label",
+      "requiredMessageKey": "form.customer_contact.f.email.requiredMessage"
     },
     {
       "name": "jobTitle",
       "label": "Job title",
       "type": "text",
       "col": 4,
-      "maxLength": 100
+      "maxLength": 100,
+      "labelMessageKey": "form.customer_contact.f.jobTitle.label"
     },
     {
       "name": "phone",
       "label": "Phone",
       "type": "tel",
       "col": 4,
-      "maxLength": 60
+      "maxLength": 60,
+      "labelMessageKey": "form.customer_contact.f.phone.label"
     },
     {
       "name": "location",
       "label": "Location / office",
       "type": "text",
       "col": 4,
-      "maxLength": 120
+      "maxLength": 120,
+      "labelMessageKey": "form.customer_contact.f.location.label"
     },
     {
       "name": "preferredContactMethod",
@@ -71,17 +84,21 @@
       "options": [
         {
           "value": "email",
-          "label": "Email"
+          "label": "Email",
+          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.email"
         },
         {
           "value": "phone",
-          "label": "Phone"
+          "label": "Phone",
+          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.phone"
         },
         {
           "value": "portal",
-          "label": "Portal"
+          "label": "Portal",
+          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.portal"
         }
-      ]
+      ],
+      "labelMessageKey": "form.customer_contact.f.preferredContactMethod.label"
     },
     {
       "name": "vip",
@@ -89,7 +106,8 @@
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": false
+      "default": false,
+      "labelMessageKey": "form.customer_contact.f.vip.label"
     },
     {
       "name": "active",
@@ -97,7 +115,8 @@
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": true
+      "default": true,
+      "labelMessageKey": "form.customer_contact.f.active.label"
     },
     {
       "name": "notes",
@@ -105,7 +124,10 @@
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 2000
+      "maxLength": 2000,
+      "labelMessageKey": "form.customer_contact.f.notes.label"
     }
-  ]
+  ],
+  "titleKey": "form.customer_contact.title",
+  "submitLabelKey": "form.customer_contact.submitLabel"
 }

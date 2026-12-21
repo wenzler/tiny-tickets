@@ -906,15 +906,32 @@ final class ServiceCatalogService
             }
             if (in_array($type, ['select', 'checkbox-group'], true)) {
                 $options = [];
+                $seenOptions = [];
                 foreach ((is_array($field['options'] ?? null) ? $field['options'] : []) as $option) {
                     if (is_array($option)) {
                         $value = $option['value'] ?? $option['id'] ?? null;
-                        if ($value !== null && is_scalar($value)) {
-                            $options[] = ['value' => (string) $value, 'label' => (string) ($option['label'] ?? $option['name'] ?? $value)];
+                        if ($value !== null && is_scalar($value) && trim((string) $value) !== '') {
+                            $optionValue = (string) $value;
+                            if (isset($seenOptions[$optionValue])) {
+                                $errors['formFields'] = 'Field ' . $name . ' has duplicate option value: ' . $optionValue . '.';
+                                continue;
+                            }
+                            $seenOptions[$optionValue] = true;
+                            $options[] = ['value' => $optionValue, 'label' => (string) ($option['label'] ?? $option['name'] ?? $optionValue)];
                         }
                     } elseif (is_scalar($option) && trim((string) $option) !== '') {
-                        $options[] = ['value' => (string) $option, 'label' => (string) $option];
+                        $optionValue = (string) $option;
+                        if (isset($seenOptions[$optionValue])) {
+                            $errors['formFields'] = 'Field ' . $name . ' has duplicate option value: ' . $optionValue . '.';
+                            continue;
+                        }
+                        $seenOptions[$optionValue] = true;
+                        $options[] = ['value' => $optionValue, 'label' => $optionValue];
                     }
+                }
+                if ($options === []) {
+                    $errors['formFields'] = 'Field ' . $name . ' needs at least one option.';
+                    continue;
                 }
                 $clean['options'] = $options;
             }

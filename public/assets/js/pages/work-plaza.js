@@ -17,6 +17,8 @@ import { workPlazaRequestStatusBadge } from '../ui/decorators/work-plaza.js';
 import { incidentPriorityBadge, incidentStatusBadge } from '../ui/decorators/incidents.js';
 import { workflowStatusBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
+import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
+import { renderEmptyState, renderAlert } from '../ui/components.js';
 
 const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 const VISIBILITY_LABELS = { public: 'Public', stakeholder: 'Stakeholder', internal: 'Internal' };
@@ -33,24 +35,11 @@ function formatValue(value) {
   return String(value);
 }
 
-function pricingLines(item) {
-  if (Array.isArray(item?.pricing) && item.pricing.length) return item.pricing;
-  if (item?.cost !== null && item?.cost !== undefined && item?.cost !== '') {
-    return [{ unit: 'currency', amount: Number(item.cost), cadence: item.billingModel === 'subscription' ? 'monthly' : 'one_time', perSeat: false, currency: item.currency || '' }];
-  }
-  return [];
-}
-
 function pricingChipsHtml(item, dataAttrs = '') {
-  const lines = pricingLines(item);
+  const lines = pricingLinesForItem(item);
   if (!lines.length) return '';
   return lines.map((line) => {
-    const amount = Number(line.amount);
-    const amountLabel = Number.isFinite(amount) ? (Number.isInteger(amount) ? String(amount) : String(Number(amount.toFixed(2)))) : String(line.amount ?? '');
-    const unitLabel = line.unit === 'token' ? `${amountLabel} token${amount === 1 ? '' : 's'}` : `${amountLabel} ${line.currency || ''}`.trim();
-    const seatLabel = line.perSeat ? ' / seat' : '';
-    const cadenceLabel = line.cadence === 'monthly' ? ' / month' : ' one-time';
-    return `<span class="tt-chip"${dataAttrs} data-plaza-price="${escapeHtml(line.unit || 'currency')}"><i class="bi ${line.unit === 'token' ? 'bi-coin' : 'bi-cash-coin'}" aria-hidden="true"></i>${escapeHtml(unitLabel + seatLabel + cadenceLabel)}</span>`;
+    return `<span class="tt-chip"${dataAttrs} data-plaza-price="${escapeHtml(line.unit || 'currency')}"><i class="bi ${line.unit === 'token' ? 'bi-coin' : 'bi-cash-coin'}" aria-hidden="true"></i>${escapeHtml(formatPricingLine(line))}</span>`;
   }).join('');
 }
 
@@ -147,7 +136,7 @@ function timelineHtml(items) {
   if (!Array.isArray(items) || !items.length) return '<div class="small text-body-secondary">No updates yet.</div>';
   return `<div class="tt-timeline">${items.map((item) => `<div class="py-2 border-bottom" data-plaza-timeline-item="${escapeHtml(item.kind || 'event')}">
       <div class="d-flex flex-wrap justify-content-between gap-2 small text-body-secondary"><span>${escapeHtml(item.authorName || (item.kind === 'reply' ? 'Reply' : 'Update'))}</span><span>${escapeHtml(formatDateTime(item.at, store.timezone()))}</span></div>
-      <div class="small mt-1" style="white-space:pre-wrap">${escapeHtml(item.kind === 'reply' ? (item.body || '') : (item.message || ''))}</div>
+      <div class="small mt-1 tt-pre-wrap" >${escapeHtml(item.kind === 'reply' ? (item.body || '') : (item.message || ''))}</div>
     </div>`).join('')}</div>`;
 }
 
@@ -225,7 +214,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const countEl = shell.contentEl.querySelector('#plaza-offering-count');
     if (countEl) countEl.textContent = `${offeringState.total} offering${offeringState.total === 1 ? '' : 's'}`;
     if (!offeringState.items.length) {
-      host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No offerings match this category or search.</div>';
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No offerings match this category or search." });
       return;
     }
     host.innerHTML = `<div class="row g-3">${offeringCardsHtml()}</div>${offeringState.items.length < offeringState.total ? '<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>Load more offerings</button></div>' : ''}`;
@@ -254,7 +243,7 @@ export async function renderWorkPlazaPage(navCtx) {
             <p class="small text-body-secondary mb-0">${escapeHtml(c.description || '')}</p>
           </div>
         </a>
-      </div>`).join('')}</div>` : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No catalogue categories have been configured yet.</div></div>'}
+      </div>`).join('')}</div>` : renderEmptyState({ title: 'No catalogue categories have been configured yet.' })}
     </div>`;
   }
 
@@ -267,7 +256,7 @@ export async function renderWorkPlazaPage(navCtx) {
       offeringState.items = Array.isArray(data.items) ? data.items : [];
       offeringState.total = Number(data.total || offeringState.items.length);
     } catch (error) {
-      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings"><div class="alert alert-danger" role="alert">${escapeHtml(error.message || 'Unable to load offerings.')}</div></div>`;
+      shell.contentEl.innerHTML = `<div data-work-plaza-tab="offerings">${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `${escapeHtml(error.message || 'Unable to load offerings.')}` })}</div>`;
       return;
     }
     const categoryMeta = categories.find((c) => String(c.id) === String(category));
@@ -285,7 +274,7 @@ export async function renderWorkPlazaPage(navCtx) {
           <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">Search offerings</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="Search offerings by name or description"></div>
           <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>Search</button></div>
         </form>
-        ${overview?.permissions?.canSubmitRequests ? '' : '<div class="alert alert-warning small mt-3 mb-0" role="note">Your account does not have permission to submit requests.</div>'}
+        ${overview?.permissions?.canSubmitRequests ? '' : renderAlert({ tone: "warning", icon: null, className: "mt-3 mb-0", contentHtml: "Your account does not have permission to submit requests." })}
       </div></div>
       <div id="plaza-offering-list"></div>
     </div>`;
@@ -297,7 +286,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const host = shell.contentEl.querySelector('#plaza-products-list');
     if (!host) return;
     if (!products.length) {
-      host.innerHTML = `<div class="tt-empty text-center py-4 text-body-secondary">${productScope === 'all' ? 'No product inventory entries in this tenant.' : 'You have no active or removed products yet.'}</div>`;
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "${productScope === 'all' ? 'No product inventory entries in this tenant.' : 'You have no active or removed products yet.'}" });
       return;
     }
     host.innerHTML = products.map((product) => productCardHtml(product, productScope === 'all', overview?.permissions?.canSubmitRequests !== false)).join('');
@@ -360,7 +349,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const search = (shell.contentEl.querySelector('#plaza-help-search')?.value || '').trim().toLowerCase();
     const filtered = helpArticles.filter((a) => !search || `${a.title} ${a.summary} ${a.category} ${(a.tags || []).join(' ')}`.toLowerCase().includes(search));
     if (!filtered.length) {
-      host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No help articles match your search.</div>';
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No help articles match your search." });
       return;
     }
     host.innerHTML = `<div class="tt-change-list">${filtered.map((a) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(a.id)}" data-plaza-help-open="${escapeHtml(a.id)}">
@@ -377,7 +366,7 @@ export async function renderWorkPlazaPage(navCtx) {
     const host = shell.contentEl.querySelector('#plaza-approvals-list');
     if (!host) return;
     if (!approvals.length) {
-      host.innerHTML = '<div class="tt-empty text-center py-4 text-body-secondary">No service requests are waiting for your approval.</div>';
+      host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: "No service requests are waiting for your approval." });
       return;
     }
     host.innerHTML = approvals.map((row) => {
@@ -541,7 +530,7 @@ export async function renderWorkPlazaPage(navCtx) {
           ${incident.expectedResolutionAt ? `<div class="tt-info-row"><dt>Expected resolution</dt><dd>${escapeHtml(formatDateTime(incident.expectedResolutionAt, store.timezone()))}</dd></div>` : ''}
           ${incident.resolvedAt ? `<div class="tt-info-row"><dt>Resolved</dt><dd>${escapeHtml(formatDateTime(incident.resolvedAt, store.timezone()))}</dd></div>` : ''}
         </dl>
-        ${feedback?.url ? `<div class="alert alert-info small d-flex flex-wrap align-items-center justify-content-between gap-2 mt-3"><span>How did we do? Share post-closure feedback for this incident.</span><a class="btn btn-sm btn-primary" href="${escapeHtml(feedback.url)}">Give feedback</a></div>` : ''}
+        ${feedback?.url ? renderAlert({ tone: "info", icon: null, className: "justify-content-between mt-3", contentHtml: `<span>How did we do? Share post-closure feedback for this incident.</span><a class="btn btn-sm btn-primary" href="${escapeHtml(feedback.url)}">Give feedback</a>` }) : ''}
         <div class="mt-3"><h3 class="h6 fw-bold">Updates &amp; public replies</h3>${timelineHtml(incident.timeline || [])}</div>
         ${incident.permissions?.canReply ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-incident-reply">Reply to the service desk</label><textarea class="form-control form-control-sm" id="plaza-incident-reply" rows="3" maxlength="5000" placeholder="Add an update or ask a question"></textarea>${incident.permissions.replyReopens ? '<div class="form-text">Replying to a resolved or closed incident reopens it automatically.</div>' : ''}<div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-incident-reply="${escapeHtml(incident.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>Send reply</button></div>` : ''}`,
       footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
@@ -611,7 +600,7 @@ export async function renderWorkPlazaPage(navCtx) {
         scrollable: true,
         bodyHtml: `<div class="d-flex flex-wrap gap-2 mb-2"><span class="tt-chip">${escapeHtml(humanizeKey(article.category || 'other'))}</span><span class="small text-body-secondary">${escapeHtml(article.reference || '')}</span></div>
           ${article.summary ? `<p class="text-body-secondary">${escapeHtml(article.summary)}</p>` : ''}
-          <div class="small" style="white-space:pre-wrap">${escapeHtml(article.body || '')}</div>`,
+          <div class="small tt-pre-wrap" >${escapeHtml(article.body || '')}</div>`,
         footerHtml: '<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>',
       });
       modal.show();
@@ -653,7 +642,7 @@ export async function renderWorkPlazaPage(navCtx) {
       requests = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="requests">
         <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>My requests <span class="tt-chip">${escapeHtml(String(requests.length))}</span></h2>
-        ${requests.length ? requests.map(requestCardHtml).join('') : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">You have not submitted any service requests yet. <a href="#/plaza">Browse offerings</a> to get started.</div></div>'}
+        ${requests.length ? requests.map(requestCardHtml).join('') : renderEmptyState({ title: 'You have not submitted any service requests yet.', actionsHtml: '<a class="btn btn-sm btn-primary" href="#/plaza">Browse offerings</a>' })}
       </div>`;
       return;
     }
@@ -678,13 +667,13 @@ export async function renderWorkPlazaPage(navCtx) {
       incidents = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="incidents">
         <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>My incidents <span class="tt-chip">${escapeHtml(String(incidents.length))}</span></h2>
-        ${incidents.length ? incidents.map(incidentCardHtml).join('') : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No incidents have been reported with your email address.</div></div>'}
+        ${incidents.length ? incidents.map(incidentCardHtml).join('') : renderEmptyState({ title: 'No incidents have been reported with your email address.' })}
       </div>`;
       return;
     }
     if (activeTab === 'approvals') {
       if (!overview?.permissions?.canViewApprovals) {
-        shell.contentEl.innerHTML = '<div data-work-plaza-tab="approvals"><div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">The manager approval inbox is not available for your account.</div></div></div>';
+        shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">${renderEmptyState({ title: 'The manager approval inbox is not available for your account.' })}</div>`;
         return;
       }
       const data = await dataSource.listPlazaApprovals();
@@ -702,7 +691,7 @@ export async function renderWorkPlazaPage(navCtx) {
       feedback = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="feedback">
         <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>Feedback <span class="tt-chip">${escapeHtml(String(feedback.length))}</span></h2>
-        ${feedback.length ? feedback.map(feedbackCardHtml).join('') : '<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5 text-body-secondary">No feedback invitations or responses for your incidents yet.</div></div>'}
+        ${feedback.length ? feedback.map(feedbackCardHtml).join('') : renderEmptyState({ title: 'No feedback invitations or responses for your incidents yet.' })}
       </div>`;
       return;
     }

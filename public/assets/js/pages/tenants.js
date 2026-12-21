@@ -4,7 +4,7 @@
  * organisation settings (branding, timezone and service desk contact email).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -32,12 +32,9 @@ export async function renderTenantsPage(navCtx) {
       : 'Branding, timezone and service desk contact details for your workspace.',
     actionsHtml: isMaster ? '<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>Clone from bundle</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>Add demo tenant</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add tenant</button>' : '',
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-buildings mt-1" aria-hidden="true"></i>
-        <div>${isMaster
+      ${renderAlert({ tone: "info", icon: "bi-buildings", contentHtml: `<div>${isMaster
           ? 'A new tenant starts empty apart from its settings. Use the Administration tenant switcher to manage it, then configure its workspace settings, users and apps. Tenant data never crosses tenant boundaries in the API. The Demo tenant (if created) is a normal isolated workspace with sample data and a demo@northwind.example / demo login; it can be removed permanently with all its records. <strong>Export / import / clone</strong> transfers tenant layouts as integrity-checked JSON bundles without passwords, API tokens or LDAP bind secrets; imported local users must have a password set before signing in.'
-          : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>
-      </div>
+          : 'Changes apply to your workspace immediately. Your role cannot create tenants or switch workspaces. You can export your own organisation layout (no passwords or tokens) as a JSON bundle.'}</div>` })}
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
         <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-plugins-title"><i class="bi bi-puzzle" aria-hidden="true"></i>Workspace plugins</h2><p class="tt-card-subtitle">Optional Tiny Tickets workspace apps for the current workspace. Disabled plugins hide their navigation, routes and metadata.</p></div></div>
         <div class="tt-card-body" id="workspace-plugins-host"></div>
@@ -46,7 +43,7 @@ export async function renderTenantsPage(navCtx) {
         <div class="tt-card-head"><div><h2 class="tt-card-title" id="workspace-approval-policy-title"><i class="bi bi-shield-lock" aria-hidden="true"></i>Approval policy</h2><p class="tt-card-subtitle">Control whether a sole eligible approver may approve their own submission.</p></div></div>
         <div class="tt-card-body">
           <div class="d-flex flex-wrap justify-content-between align-items-start gap-3">
-            <div class="small text-body-secondary" style="max-width:62rem">
+            <div class="small text-body-secondary tt-max-w-62rem">
               <strong class="text-body">Strict four-eyes approvals</strong><br>
               When off (default), self-approval is blocked whenever another active human approver is eligible for the same record and scope. If you are the only eligible approver, self-approval is allowed and recorded as <em>self-approved — sole approver</em> in the audit trail. When on, self-approval is always blocked — even when only one eligible approver exists — so another change manager, sales manager/approver, drawer admin/publisher or approval-chain approver must review it. Applies to Sale Sail offers, Tiny Tickets changes and service requests/approval chains, and Doc Drawer revisions.
             </div>
@@ -261,8 +258,8 @@ export async function renderTenantsPage(navCtx) {
     const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
-      <input class="form-control form-control-sm flex-grow-1" style="min-width:220px" data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
-      <select class="form-select form-select-sm" style="max-width:260px" data-map-role><option value="">Select role…</option>${roleOptions}</select>
+      <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="AD group name or DN (e.g. TinyTickets-Agents)" value="${escapeHtml(mapping.group || '')}">
+      <select class="form-select form-select-sm tt-max-w-260"  data-map-role><option value="">Select role…</option>${roleOptions}</select>
       <button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-remove-mapping aria-label="Remove mapping" title="Remove"><i class="bi bi-x-lg" aria-hidden="true"></i></button>
     </div>`;
     const modal = openModal({
@@ -270,10 +267,7 @@ export async function renderTenantsPage(navCtx) {
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-diagram-2 mt-1" aria-hidden="true"></i>
-          <div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>
-        </div>
+        ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>When a directory user signs in or is selected by an agent, their <code>${escapeHtml(current.groupAttribute || 'memberOf')}</code> groups are matched against these entries and the mapped tenant roles are applied automatically. Mappings match a full group DN or the group CN/name (case-insensitive). Manual role assignments are preserved. Directory users are never bulk-imported; only users who sign in or are added through an agent action are created. Privileged roles (master/tenant administrator) cannot be mapped here.</div>` })}
         <div class="small text-body-secondary mb-2">Directory scope: <span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span> · default role when no mapping matches: <strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add mapping</button>`,
@@ -392,10 +386,7 @@ export async function renderTenantsPage(navCtx) {
       size: 'modal-xl',
       scrollable: true,
       bodyHtml: `
-        <div class="alert alert-warning small d-flex gap-2 align-items-start" role="note">
-          <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-          <div>Bundles are integrity-checked JSON exports. They never contain password hashes, API tokens or LDAP bind secrets. Imported local users receive unguessable passwords and must have a password set by an administrator before signing in. Imported records are re-keyed and references remapped; master roles are stripped. ${isClone ? 'Cloning creates a brand-new tenant; if you cancel or an error occurs the new tenant is rolled back.' : 'Importing merges/upserts into this existing tenant; dry-run first to preview counts and warnings.'}</div>
-        </div>
+        ${renderAlert({ tone: "warning", icon: "bi-shield-lock", contentHtml: `<div>Bundles are integrity-checked JSON exports. They never contain password hashes, API tokens or LDAP bind secrets. Imported local users receive unguessable passwords and must have a password set by an administrator before signing in. Imported records are re-keyed and references remapped; master roles are stripped. ${isClone ? 'Cloning creates a brand-new tenant; if you cancel or an error occurs the new tenant is rolled back.' : 'Importing merges/upserts into this existing tenant; dry-run first to preview counts and warnings.'}</div>` })}
         ${isClone ? `<div class="row g-3 mb-3">
           <div class="col-md-6"><label class="form-label tt-label" for="transfer-name">New tenant name</label><input class="form-control" id="transfer-name" placeholder="e.g. Northwind (staging)"></div>
           <div class="col-md-6"><label class="form-label tt-label" for="transfer-slug">Slug (optional)</label><input class="form-control" id="transfer-slug" placeholder="northwind-staging"><div class="form-text">Lowercase letters, numbers and hyphens; leave blank to derive automatically.</div></div>
@@ -434,13 +425,13 @@ export async function renderTenantsPage(navCtx) {
     });
     const parseAndRead = () => {
       if (!jsonInput.value.trim()) {
-        resultHost.innerHTML = '<div class="alert alert-danger small mb-0">Choose a bundle file or paste the export JSON first.</div>';
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: "Choose a bundle file or paste the export JSON first." });
         return null;
       }
       try {
         return JSON.parse(jsonInput.value);
       } catch (error) {
-        resultHost.innerHTML = '<div class="alert alert-danger small mb-0">The bundle is not valid JSON. Check that the whole export file was selected.</div>';
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: "The bundle is not valid JSON. Check that the whole export file was selected." });
         return null;
       }
     };
@@ -489,7 +480,7 @@ export async function renderTenantsPage(navCtx) {
           await loadTenants();
         }
       } catch (error) {
-        resultHost.innerHTML = `<div class="alert alert-danger small mb-0"><strong>Transfer failed.</strong><div class="mt-1">${escapeHtml(error.message || 'The bundle could not be processed.')}</div></div>`;
+        resultHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `<strong>Transfer failed.</strong><div class="mt-1">${escapeHtml(error.message || 'The bundle could not be processed.')}</div>` });
       } finally {
         buttons.forEach((b) => { b.disabled = false; });
       }

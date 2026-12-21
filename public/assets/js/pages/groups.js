@@ -4,7 +4,7 @@
  * in the Tiny Tickets app (Support queues).
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -20,10 +20,7 @@ export async function renderGroupsPage(navCtx) {
     subtitle: 'Shared team/group identity used for membership, scoped permissions and application ACLs.',
     actionsHtml: '<button type="button" class="btn btn-primary" data-action="add-group"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>Add team</button>',
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-info-circle mt-1" aria-hidden="true"></i>
-        <div>Teams/groups are shared identity records used for membership, scoped role assignments and application ACLs (for example Doc Drawer group access). Add people on <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>. Tiny Tickets routing strategies, support-queue mail bindings and inbound policy are configured inside the Tiny Tickets app under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> when it is enabled.</div>
-      </div>
+      ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `<div>Teams/groups are shared identity records used for membership, scoped role assignments and application ACLs (for example Doc Drawer group access). Add people on <a href="#/admin/users" class="fw-semibold">Users &amp; roles</a>. Tiny Tickets routing strategies, support-queue mail bindings and inbound policy are configured inside the Tiny Tickets app under <a href="#/data/support-queues" class="fw-semibold">Support queues</a> when it is enabled.</div>` })}
       <section class="tt-card tt-table-card" aria-labelledby="groups-title">
         <div class="tt-card-head">
           <div>

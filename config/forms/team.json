@@ -13,7 +13,10 @@
       "minLength": 2,
       "maxLength": 80,
       "placeholder": "Network Team",
-      "requiredMessage": "Enter a team or group name."
+      "requiredMessage": "Enter a team or group name.",
+      "labelMessageKey": "form.team.f.name.label",
+      "placeholderMessageKey": "form.team.f.name.placeholder",
+      "requiredMessageKey": "form.team.f.name.requiredMessage"
     },
     {
       "name": "code",
@@ -25,7 +28,11 @@
       "pattern": "^[A-Za-z0-9\\-]*$",
       "patternMessage": "Use letters, numbers and hyphens only.",
       "placeholder": "NETWORK",
-      "help": "Generated from the name if left blank."
+      "help": "Generated from the name if left blank.",
+      "labelMessageKey": "form.team.f.code.label",
+      "helpMessageKey": "form.team.f.code.help",
+      "placeholderMessageKey": "form.team.f.code.placeholder",
+      "patternMessageKey": "form.team.f.code.patternMessage"
     },
     {
       "name": "description",
@@ -35,7 +42,9 @@
       "required": false,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "Who belongs to this team and what shared access does it represent?"
+      "placeholder": "Who belongs to this team and what shared access does it represent?",
+      "labelMessageKey": "form.team.f.description.label",
+      "placeholderMessageKey": "form.team.f.description.placeholder"
     },
     {
       "name": "active",
@@ -48,7 +57,12 @@
         "context": "isCreate",
         "equals": false
       },
-      "help": "Inactive teams are skipped by scoped app features and cannot be selected for new assignments. Existing records keep their reference."
+      "help": "Inactive teams are skipped by scoped app features and cannot be selected for new assignments. Existing records keep their reference.",
+      "labelMessageKey": "form.team.f.active.label",
+      "helpMessageKey": "form.team.f.active.help"
     }
-  ]
+  ],
+  "titleKey": "form.team.title",
+  "descriptionKey": "form.team.description",
+  "submitLabelKey": "form.team.submitLabel"
 }

@@ -4,7 +4,7 @@
  * Create/edit dialogs are rendered from config/forms/user.json.
  */
 import { dataSource } from '../data/index.js';
-import { renderTableSkeleton } from '../ui/components.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
@@ -41,13 +41,10 @@ export async function renderUsersPage(navCtx) {
     subtitle: 'Control who can sign in, service accounts, scoped roles and API access.',
     actionsHtml: actions.join(' '),
     contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-shield-lock mt-1" aria-hidden="true"></i>
-        <div>${isLdapTenant
+      ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div>${isLdapTenant
           ? 'This tenant uses <strong>LDAP / Active Directory</strong>: all non-master accounts — people and service accounts — must be provisioned from the directory; only <strong>Master Administrators</strong> remain local break-glass accounts. '
           : 'This tenant uses <strong>local accounts</strong> stored in <code>secrets.json</code> with hashed passwords. '}
-          Users can hold multiple roles with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong>. <strong>Service accounts</strong> are API-key-only principals with no interactive login. Master administrators alone grant Tenant Administrator / Master Administrator roles and configure directories. API tokens are shown once and stored hashed.</div>
-      </div>
+          Users can hold multiple roles with scopes — <strong>tenant</strong>, <strong>support queue</strong> or <strong>CI</strong>. <strong>Service accounts</strong> are API-key-only principals with no interactive login. Master administrators alone grant Tenant Administrator / Master Administrator roles and configure directories. API tokens are shown once and stored hashed.</div>` })}
       <section class="tt-card tt-table-card" aria-labelledby="users-title">
         <div class="tt-card-head">
           <div>
@@ -284,7 +281,7 @@ export async function renderUsersPage(navCtx) {
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `
-        <div class="alert alert-info small">Tokens inherit the user’s roles and are restricted by type. The plaintext token is shown once; only its hash is stored. Revoke unused tokens immediately.</div>
+        ${renderAlert({ tone: "info", icon: null, contentHtml: `Tokens inherit the user’s roles and are restricted by type. The plaintext token is shown once; only its hash is stored. Revoke unused tokens immediately.` })}
         <div class="alert alert-danger d-none" data-token-error role="alert"></div>
         <div class="alert alert-warning d-none" data-token-created role="status"></div>
         <div class="row g-2 align-items-end mb-3">

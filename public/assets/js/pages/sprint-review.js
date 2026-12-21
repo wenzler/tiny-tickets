@@ -14,7 +14,7 @@ import {
 import { renderDecoration } from '../ui/decoration.js';
 import { sprintStatusBadge } from '../ui/decorators/projects.js';
 import { lineChartHtml } from '../ui/delivery-charts.js';
-import { renderStatCard } from '../ui/components.js';
+import { renderStatCard, renderAlert } from '../ui/components.js';
 
 function burndownNumber(value) {
   if (value === null || value === undefined || value === '') return '';
@@ -156,7 +156,7 @@ export async function renderSprintReviewPage(navCtx) {
           </select>
           <div class="form-text">Items in a done-status stay completed. Unfinished items are moved when the sprint is completed.</div>
         </div>
-        <div class="alert alert-info small" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Completion is final and locks this sprint's review and retrospective notes.</div>
+        ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `Completion is final and locks this sprint's review and retrospective notes.` })}
         <button type="button" class="btn btn-success" data-action="complete-sprint"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>Complete sprint</button>
       </div>
     </section>` : '';
@@ -203,8 +203,8 @@ export async function renderSprintReviewPage(navCtx) {
         </div></section>` : ''}
       </div>
       <div class="col-xl-4">
-        ${!active && !completed ? `<div class="alert alert-secondary" role="note"><i class="bi bi-calendar" aria-hidden="true"></i> This sprint is planned. Start it from sprint planning before completing the review.</div>` : ''}
-        ${active && !canManage ? `<div class="alert alert-secondary" role="note"><i class="bi bi-lock" aria-hidden="true"></i> Review and completion are available to project coordinators and managers.</div>` : ''}
+        ${!active && !completed ? renderAlert({ tone: "secondary", icon: "bi-calendar", contentHtml: `This sprint is planned. Start it from sprint planning before completing the review.` }) : ''}
+        ${active && !canManage ? renderAlert({ tone: "secondary", icon: "bi-lock", contentHtml: `Review and completion are available to project coordinators and managers.` }) : ''}
         <section class="tt-card mb-4" aria-labelledby="retro-prompts-title">
           <div class="tt-card-head"><div><h2 class="tt-card-title" id="retro-prompts-title"><i class="bi bi-chat-left-text" aria-hidden="true"></i>Retrospective prompts</h2><p class="tt-card-subtitle">Use these to guide the team conversation.</p></div></div>
           <div class="tt-card-body"><ol class="small ps-3 mb-0">${prompts.map((p) => `<li class="mb-1">${escapeHtml(typeof p === 'string' ? p : p.label || '')}</li>`).join('') || '<li>What went well? What can we improve?</li>'}</ol></div>
@@ -252,7 +252,7 @@ export async function renderSprintReviewPage(navCtx) {
     } catch (error) {
       if (!navCtx.isCurrent() || !host.isConnected) return;
       if (modeChip) modeChip.textContent = 'Unavailable';
-      host.innerHTML = `<div class="alert alert-secondary mb-0" role="note"><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Sprint burndown could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}</div>`;
+      host.innerHTML = renderAlert({ tone: "secondary", icon: "bi-info-circle", className: "mb-0", contentHtml: `Sprint burndown could not be loaded. ${escapeHtml(error.message || 'Try again shortly.')}` });
     }
   }
   loadSprintBurndown();

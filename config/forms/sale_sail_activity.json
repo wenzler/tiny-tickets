@@ -12,49 +12,61 @@
       "options": [
         {
           "value": "call",
-          "label": "Call"
+          "label": "Call",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.call"
         },
         {
           "value": "email",
-          "label": "Email"
+          "label": "Email",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.email"
         },
         {
           "value": "meeting",
-          "label": "Meeting"
+          "label": "Meeting",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.meeting"
         },
         {
           "value": "note",
-          "label": "Note"
+          "label": "Note",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.note"
         },
         {
           "value": "task",
-          "label": "Task"
+          "label": "Task",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.task"
         },
         {
           "value": "info_email",
-          "label": "Info email"
+          "label": "Info email",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.info_email"
         },
         {
           "value": "offering",
-          "label": "Offering"
+          "label": "Offering",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.offering"
         },
         {
           "value": "follow_up",
-          "label": "Follow-up"
+          "label": "Follow-up",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.follow_up"
         },
         {
           "value": "info_package",
-          "label": "Info package"
+          "label": "Info package",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.info_package"
         },
         {
           "value": "recap",
-          "label": "Recap email"
+          "label": "Recap email",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.recap"
         },
         {
           "value": "transfer",
-          "label": "Transfer lead"
+          "label": "Transfer lead",
+          "labelMessageKey": "form.sale_sail_activity.f.type.option.transfer"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_activity.f.type.label"
     },
     {
       "name": "direction",
@@ -65,23 +77,28 @@
       "options": [
         {
           "value": "outbound",
-          "label": "Outbound"
+          "label": "Outbound",
+          "labelMessageKey": "form.sale_sail_activity.f.direction.option.outbound"
         },
         {
           "value": "inbound",
-          "label": "Inbound"
+          "label": "Inbound",
+          "labelMessageKey": "form.sale_sail_activity.f.direction.option.inbound"
         },
         {
           "value": "",
-          "label": "Not applicable"
+          "label": "Not applicable",
+          "labelMessageKey": "form.sale_sail_activity.f.direction.option.value"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_activity.f.direction.label"
     },
     {
       "name": "dueAt",
       "label": "Due date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.sale_sail_activity.f.dueAt.label"
     },
     {
       "name": "subject",
@@ -90,7 +107,9 @@
       "col": 12,
       "required": true,
       "maxLength": 200,
-      "requiredMessage": "Enter a subject."
+      "requiredMessage": "Enter a subject.",
+      "labelMessageKey": "form.sale_sail_activity.f.subject.label",
+      "requiredMessageKey": "form.sale_sail_activity.f.subject.requiredMessage"
     },
     {
       "name": "leadId",
@@ -98,7 +117,9 @@
       "type": "select",
       "col": 6,
       "optionsSource": "saleSailLeads",
-      "emptyOption": "No lead"
+      "emptyOption": "No lead",
+      "labelMessageKey": "form.sale_sail_activity.f.leadId.label",
+      "emptyOptionMessageKey": "form.sale_sail_activity.f.leadId.emptyOption"
     },
     {
       "name": "opportunityId",
@@ -106,7 +127,9 @@
       "type": "select",
       "col": 6,
       "optionsSource": "saleSailOpportunities",
-      "emptyOption": "No opportunity"
+      "emptyOption": "No opportunity",
+      "labelMessageKey": "form.sale_sail_activity.f.opportunityId.label",
+      "emptyOptionMessageKey": "form.sale_sail_activity.f.opportunityId.emptyOption"
     },
     {
       "name": "body",
@@ -114,7 +137,10 @@
       "type": "textarea",
       "col": 12,
       "rows": 4,
-      "maxLength": 5000
+      "maxLength": 5000,
+      "labelMessageKey": "form.sale_sail_activity.f.body.label"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_activity.title",
+  "submitLabelKey": "form.sale_sail_activity.submitLabel"
 }

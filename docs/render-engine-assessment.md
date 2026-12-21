@@ -1,6 +1,6 @@
 # Render engine migration assessment
 
-Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7982f9`, `f8d91db`).
+Date: 2026-12-21. Baseline: `f8d91db` plus the cleanup/design-system commits through `f918150` and the current migration pass.
 
 ## Completed foundation
 
@@ -9,43 +9,44 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 - Semantic design tokens and component/plugin CSS split (`tokens.css`, `app.css`, `components.css`, `plugins.css`).
 - Decoration descriptors and metadata-first domain decorators; all page-local `*Badge` helpers and `*_TONE(S)` maps gone from `pages/*.js`.
 - Raw API value cleanup: KPI `metricFormats`/raw numbers/CSV units from metadata, raw change-template schedule fields, raw follow-up dates, raw PRINCE2 tolerance values/units without prose `message`, raw project-insight projection/target/cost values without server `message`/`note`/`fallbackNote`; email outbox raw status/kind codes without display labels/colors.
-- Key-based browser i18n runtime/catalogs/selector/checker (194 keys × en/de/ru), plural helper, FormRenderer message-key support and metadata descriptor-key validation for mapped core ITSM lists.
+- Key-based browser i18n runtime/catalogs/selector/checker (1,749 keys × en/de/ru), plural helper, reactive locale re-render, FormRenderer message-key support, all 55 form descriptors keyed (1,381 form keys), visual editor keys and metadata/form descriptor validation.
 - Standard list-screen helper + static descriptors; notifications/email log and Support queues migrated (server-side and client-side table modes).
 - Unified `Intl` number/money/unit/short-date/hours/clock/SLA-target/humanize helpers and shared `normalizePagedRows`; project widgets and Sale Sail delegate to them; duplicated table loading skeletons use `renderTableSkeleton`.
 - Shared SLA state decorator; superseded legacy `.tt-badge-neutral/muted` and unused `.tt-page*`/`.tt-plugin-page` CSS removed.
-- Shared filter-bar component migrated on tickets/changes/problems/service-requests; link stat cards migrated for Sale Sail (inline `--bs-*` colour style removed); raw empty states migrated in ticket timeline, tables, knowledge, change calendar, improvement and services; timeline event titles localized from `events.<type>` keys.
+- Shared filter-bar component migrated on all 14 list pages; link stat cards migrated for Sale Sail; all 12 pages of raw empty states migrated to `renderEmptyState` (49 calls); all page loading skeletons migrated to `renderTableSkeleton`/`renderLoadingCard`; 116 raw alerts migrated to `renderAlert` (38 remaining are hidden JS target containers or genuinely bespoke rich notices); timeline event titles localized from `events.<type>` keys.
 - Raw API presentation pass complete: all legacy `*Label`/`*Color`/`*Icon` response fields and composite CI/catalogue labels removed across transformers, services, portal APIs and admin/plugin projections; browser metadata/decorators are the sole presentation mapping; `bin/migrate-remove-api-label-fields` rewrites stored approval/CI-snapshot labels offline; `docs/api-contract.md` records raw-value rules and the removal/migration policy.
-- `npm run test:all`: 157 PHP tests, 163 DOM tests, `bin/i18n-check.mjs` (239 keys × en/de/ru, 95 referenced keys + metadata descriptor keys).
+- API error envelopes localize known stable codes in the browser (`i18n/errors.js`); common ticket/change timeline sentences compose from structured event `meta` + metadata with server prose as archive fallback; project forecast config `note` removed from API responses.
+- `npm run test:all`: 157 PHP tests, 166 DOM tests, `bin/i18n-check.mjs` (1,749 keys × en/de/ru, 1,526 referenced keys + form/metadata descriptor keys).
 
 ## A. Leftover legacy code and structures
 
 ### Page rendering
-- 61 of 63 page modules still assemble page-specific HTML in JS template literals (notifications and support queues use descriptors). There are no detail/form/metadata page controllers yet; client-list mode is implemented in `list-screen`.
+- 61 of 63 page modules still assemble page-specific HTML in JS template literals (notifications and support queues use descriptors; detail/form controllers are used by problem/change/release detail and incident/change create pages). Standard detail/form controllers and client-list mode exist; broader CRUD page migration remains incremental.
 - ~168 `formatter:` callbacks remain across 22 pages. Most are composite row cards/stacked cells/action buttons, but some are plain dates, links, booleans or badges that should be `cell` descriptors or named cell components.
 - No page-type templates for custom dashboard/board/editor/portal pages beyond the shared page layout; page-level repeated structures are still inline:
-  - filter bars: 10 pages remain raw after migrating 4 pages to `renderFilterBar`
-  - raw `tt-empty` blocks: 12 pages / 43 occurrences (batch migrated to `renderEmptyState`)
-  - raw `tt-skeleton` loading blocks: 6 pages
-  - raw `tt-chip` spans: 43 pages / 175 occurrences
-  - Bootstrap alerts: 43 pages / 154 occurrences
-  - raw `tt-card-head`/`tt-card-title` pairs: 41/43 pages
-  - inline `style="..."` attributes: ~81 occurrences (mostly custom colour variables/widths)
+  - filter bars: 0 raw (14 migrated to `renderFilterBar`)
+  - raw `tt-empty` blocks: 0 raw (49 `renderEmptyState` calls)
+  - raw `tt-skeleton` loading blocks: 0 raw pages (9 `renderTableSkeleton` calls + loading cards)
+  - raw `tt-chip` spans: 43 pages / 174 occurrences (mostly rich icon/interpolation chips; candidate for `renderChip`/descriptor migration)
+  - Bootstrap alerts: 22 pages / 38 occurrences remaining (10 hidden JS error containers + 28 bespoke rich alerts); 116 converted to `renderAlert`
+  - raw `tt-card-head`/`tt-card-title` pairs: 40/43 pages
+  - inline `style="..."` attributes: 15 occurrences (dynamic progress/rack geometry, dynamic colour variables, colour swatch)
 - Shell chrome/sidebar/topbar remain JS template literals; only the page header/body and public layout shells use templates. Plugin sidebars are still string builders.
 - Very large pages remain (`sale-sail.js`, `ticket-detail.js`, `work-plaza.js`, `platform.js`, `drawer-common.js`), mixing loading, state, markup and event wiring.
 
 ### i18n
-- 239 keys cover shell chrome/navigation/theme/locale labels, static decorator labels, mapped core ITSM metadata descriptors and timeline event titles. Page prose, form metadata (1,024 label/help/placeholder/validation strings in `config/forms/*.json`), remaining metadata lists (roles, categories, channels, impacts, urgencies, asset environment/license/compliance, Sale Sail/Work Plaza/Doc Drawer lists), validation/error messages and timeline/email message prose are still English.
-- `FormRenderer` supports message keys but existing config/forms are not migrated yet; the locale selector reloads the page rather than reactively re-rendering.
-- `bin/i18n-check.mjs` validates static references, catalog/placeholder parity and mapped metadata descriptor keys; it does not yet scan form descriptors or dynamic key construction.
+- 1,749 keys cover shell chrome/navigation/theme/locale labels, static decorator labels, mapped core ITSM metadata descriptors, timeline event titles/sentences, API error codes, the visual request-form editor and all 55 form descriptors (1,381 keys). Page prose, remaining metadata lists (roles, categories, channels, impacts, urgencies, asset environment/license/compliance, Sale Sail/Work Plaza/Doc Drawer lists), validation/error prose and timeline/email message prose are still English.
+- `FormRenderer` and `modal.js` resolve form/section/field/option/description keys; extracted form entries currently carry English baseline values in `de`/`ru` and need translation refinement. The locale selector now re-renders the current route reactively without a full reload.
+- `bin/i18n-check.mjs` validates static references, form descriptor `*Key` references, dynamic visual-editor field-type keys, catalog/placeholder parity and mapped metadata descriptor keys; dynamic key construction outside the editor remains a candidate for stronger checks.
 
 ### API contract
-- Legacy presentation fields are removed from API responses: stable IDs/codes and raw values are the contract; browser metadata/decorators resolve labels/tones/icons; `ViewService` rows, bank/outbox/project/portal/admin projections and CMDB reference options no longer ship display labels. Stored legacy approval labels and CI snapshot labels are migrated offline by `bin/migrate-remove-api-label-fields`.
-- Timeline/event messages, validation/error prose, generated emails and several insight/summary strings remain server-language English (some are audit/internal fallback text).
-- `ProjectService` forecast notes come from config; remaining preformatted unit/label strings should be audited when form/metadata keys are introduced.
+- Legacy presentation fields are removed from API responses: stable IDs/codes and raw values are the contract; browser metadata/decorators resolve labels/tones/icons; `ViewService` rows, outbox/project/portal/admin projections and CMDB reference options no longer ship display labels. Stored legacy approval labels and CI snapshot labels are migrated offline by `bin/migrate-remove-api-label-fields`.
+- Known API error codes localize client-side; common timeline status/change/assignment/resolution events compose from structured `meta` + metadata with server messages as archive fallback; project forecast config `note` was removed from API output.
+- Remaining server-language prose: field-level validation/error messages (need per-rule codes/params), unknown/legacy timeline and email templates, and some insight/summary fallback text.
 
 ### CSS
-- ~86 CSS class names found in CSS are not referenced literally in JS/templates (some are dynamic tone classes like `tt-badge--${tone}`, so this is a candidate list, not all dead). Confirmed legacy/superseded: old `.tt-badge-neutral`/`.tt-badge-muted` styles, old `.tt-page`/`.tt-page-main`/`.tt-page-aside`/`.tt-plugin-page` layout classes from the earlier scaffold, and some old `.tt-cal-freeze`/`.tt-sla-info` variants.
-- Pages still mix Bootstrap utility/colour classes (`bg-*`, `text-*`, `text-bg-*`, `--bs-*`) with semantic tokens; a few sale-sail stat cards still use `--bs-${tone}` inline.
+- Legacy `.tt-badge-neutral`/`.tt-badge-muted` and `.tt-plugin-page` rules are gone; `.tt-page-head/title/subtitle/actions` remain active shell styles. `.tt-sla-info` and `.tt-cal-freeze` are dynamic tone/event classes and remain intentionally.
+- Pages still mix Bootstrap utility/colour classes (`bg-*`, `text-*`, `text-bg-*`, `--bs-*`) with semantic tokens; 15 inline styles remain for dynamic progress/rack geometry, dynamic colour variables and a colour swatch. Static pre-wrap/max-width/border/icon-size styles moved to component CSS utilities.
 
 ## B. Near-duplicate elements and unification/simplification candidates
 
@@ -59,19 +60,19 @@ Date: 2026-12-21. Baseline: `f8d91db` plus the accompanying cleanup commits (`b7
 | Cards/headers | 160 `tt-card-head` and 195 `tt-card-title` occurrences; local stat/card helpers in sale-sail/public pages | Add `renderCard`/`renderSectionCard` and standard card header/actions slots; keep templates for special cards. |
 | Badge/chip raw markup | 175 raw `tt-chip` spans and 312 `badge()` calls; `renderChip` component exists but few pages use it | Use `renderChip`/decoration descriptors for domain chips/tags; keep `badge()` for ad-hoc contextual flags or migrate to `renderBadge` descriptors. |
 | Status/flag conditionals still in pages | SLA state badges in ticket/change/service-requests, Work Plaza active/feedback/approval badges, project ceremony record status, reports health status, dashboard SLA marker, Doc Drawer signature/manifest flags, PRINCE2 principles/roles | Create small domain decorators for SLA state, approval/boolean/verification flags and shared marker/status components. |
-| Pricing formatting | `sale-sail.money`, Work Plaza `pricingChipsHtml`, categories `pricingLabel`, service-catalog/service profile pricing displays | Add shared `ui/pricing.js` formatter/chip renderer (token vs currency, per-seat, cadence) with one locale-aware implementation. |
-| Date/time formatting | `core/dom.formatDateTime/formatDate/relativeTime/formatDuration`, `ui/formatters.formatShortDate/formatHours`, sale-sail `safeDate`, project-ceremony-records local `formatDateTime`, privacy `formatWhen` | Move all date/duration formatting into `ui/formatters.js` (or one shared module) and have `core/dom` re-export; remove page-local date helpers. |
+| Pricing formatting | Resolved for catalogue/Work Plaza: shared `ui/pricing.js` (`formatPricingLine`, `formatItemPricing`, `pricingLinesForItem`); Sale Sail still has local money helper for code-prefixed amounts. | Use shared pricing helpers for any remaining catalog/product displays and keep money formatting in `formatters.js`. |
+| Date/time formatting | Mostly unified: project-ceremony-records/privacy use `ui/formatters` UTC helpers; attachments use `core/dom.formatDateTime`; sale-sail `safeDate` remains a thin timezone/date-only wrapper. | Move remaining wrapper helpers into `ui/formatters.js` if they grow; keep one shared date/duration implementation. |
 | Error/public cards | `page-error.js` error cards, feedback/unsubscribe local `cardHtml`, drawer-common modal/error helpers | Shared `renderMessageCard`/`renderErrorCard` component with icon/tone/title/body/action slots. |
 | Table formatters | 169 `formatter:` callbacks across 22 pages; repeated "stacked title + link + badges + sub" and "row actions" shapes | Build shared `ui/cells/` components (row link stack, stacked meta, action buttons) and descriptor names; keep `formatter` only for truly one-off cells. |
-| Page shell/controller boilerplate | Repeated `renderShell` + loading/error + `initServerTable` in pages; `normalizePage` in 3 pages; client-side `renderTable` patterns in 6 pages | Extend `list-screen` with client-table and filter/filter-query modes; add `detail-screen`/`form-screen` controllers and descriptors for standard CRUD pages. |
+| Page shell/controller boilerplate | `ui/detail-screen.js` and `ui/form-screen.js` now standardize detail/form loading/error/mounting (used by problem/change/release details and incident/change create pages); standard CRUD/list pages still repeat shell/table boilerplate. | Extend descriptors/controllers to more standard CRUD pages and add filter-query descriptors where useful. |
 | Server display labels vs client decorators | Resolved: API returns stable IDs/raw values; metadata carries base definitions and client decorators own presentation mapping. Remaining duplication is only within metadata/decorator fallback catalogs. | Keep metadata as the single label/icon source; use local decorator fallback catalogs only for controlled codes absent from metadata. |
 | CSS tone classes vs Bootstrap utilities | Semantic `.tt-badge--*`/`.tt-chip--*` plus old `.tt-badge-neutral`/`.tt-badge-muted` and inline `--bs-*`/colour utility usage | Finish token-only components; remove superseded classes after all dynamic tone usage is mapped; move remaining inline colour styles to component variants. |
 | Layout CSS leftovers | `.tt-page`, `.tt-page-main`, `.tt-page-aside`, `.tt-plugin-page` definitions no longer used by layouts | Remove once confirmed unused; keep only active shell/template primitives. |
 
 ## Recommended next sequence
 
-1. **Finish API raw contract (remaining)**: convert errors/timeline events to codes + structured params; audit remaining config notes/prose fallbacks.
-2. **i18n expansion**: key form metadata, base ITSM metadata IDs and common page actions/notices; add plural support and descriptor-key validation; convert shell sidebar/plugin sidebar strings.
-3. **Shared primitives migration**: empty states, alerts, filter bars, skeletons, card headers, date/time/pricing helpers, SLA/flag decorators.
-4. **Page controllers**: add client-list mode, filters, `detail-screen`, `form-screen`; migrate standard CRUD pages first; split the largest bespoke pages into components.
-5. **Cleanup**: remove legacy CSS classes, migrate remaining inline styles/utility colour mixes, then rerun the assessment to shrink the duplicate list.
+1. **Translation and remaining prose**: translate the new form metadata entries in `de`/`ru`; add per-rule validation codes/params so field errors localize; localize remaining page prose and metadata lists; extend dynamic-key checking.
+2. **Continue controller/primitives rollout**: migrate remaining standard CRUD/list pages to `list-screen`/descriptors or `detail-screen`/`form-screen`; migrate composite table cells into shared `ui/cells` components; migrate remaining raw cards/chips to `renderCard`/`renderChip` descriptors.
+3. **Finish bespoke alert/card cleanup**: convert the remaining 28 rich alerts where shared slot markup fits; migrate repeated card headers to `renderCard`; reduce the 159 `tt-card-head` and 174 raw `tt-chip` counts.
+4. **Split large workspaces**: break up `sale-sail.js`, `ticket-detail.js`, `work-plaza.js`, `platform.js` and `drawer-common.js` into components/controllers.
+5. **Re-run assessment**: track remaining metrics after the controller/primitives rollout.

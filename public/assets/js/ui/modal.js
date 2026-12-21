@@ -6,6 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { escapeHtml } from '../core/dom.js';
+import { t } from '../i18n/messages.js';
 import { FormRenderer } from './form-renderer.js';
 
 export function openModal({
@@ -112,8 +113,8 @@ export async function openFormModal({
 }) {
   const template = await dataSource.getForm(formName);
   const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-  const label = submitLabel || template.submitLabel || 'Save';
-  const introHtml = intro === null ? (template.description ? `<p class="text-body-secondary small mb-3">${escapeHtml(template.description)}</p>` : '') : intro;
+  const label = submitLabel || (template.submitLabelKey ? t(template.submitLabelKey) : template.submitLabel) || t('actions.save');
+  const introHtml = intro === null ? ((template.description || template.descriptionKey) ? `<p class="text-body-secondary small mb-3">${escapeHtml(template.descriptionKey ? t(template.descriptionKey) : template.description)}</p>` : '') : intro;
   const controller = openModal({
     title,
     size,

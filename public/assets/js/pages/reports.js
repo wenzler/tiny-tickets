@@ -7,6 +7,7 @@ import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { severityBadge } from '../ui/decorators/operations.js';
+import { renderEmptyState } from '../ui/components.js';
 
 export async function renderReportsPage(navCtx) {
   const serviceId = navCtx.query?.serviceId || '';
@@ -49,7 +50,7 @@ export async function renderReportsPage(navCtx) {
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
       <div><h2 class="h5 fw-bold mb-1">Service reports</h2><p class="small text-body-secondary mb-0">Detailed service performance, SLO trends, CSAT, vulnerabilities and backlog for visible services.</p></div>
       <div class="d-flex align-items-center gap-2"><label class="form-label small fw-semibold mb-0" for="reports-service-select">Service</label>
-        <select class="form-select form-select-sm" id="reports-service-select" style="max-width:320px" aria-label="Select service report"><option value="">All visible services</option>${serviceOptions}</select>
+        <select class="form-select form-select-sm" id="reports-service-select" class="tt-max-w-320" aria-label="Select service report"><option value="">All visible services</option>${serviceOptions}</select>
       </div>
     </div>`;
 
@@ -104,7 +105,7 @@ export async function renderReportsPage(navCtx) {
     <h2 class="h5 fw-bold mb-3">Owned services &amp; SLO trends</h2>
     ${services.length
       ? `<section class="tt-card tt-table-card mb-4" aria-label="Owned services"><div class="tt-card-body tt-card-body-flush"><table id="report-services-table" aria-label="Owned services and SLO trends"></table></div></section>`
-      : '<div class="tt-card mb-4"><div class="tt-card-body tt-empty text-center py-4">You do not own any service CIs yet.</div></div>'}
+      : `<div class="tt-card mb-4"><div class="tt-card-body">${renderEmptyState({ title: 'You do not own any service CIs yet.' })}</div></div>`}
     <h2 class="h5 fw-bold mb-3">KCS coverage gaps</h2>
     <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => `<a class="tt-chip me-1 mb-1" href="${assetHref(s.id)}">${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}</a>`).join('') : '<span class="text-body-secondary">All owned services have published knowledge coverage.</span>'}</div></div>
     <h2 class="h5 fw-bold mb-3">Vulnerability management &mdash; NIST NVD findings</h2>

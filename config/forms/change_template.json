@@ -4,28 +4,279 @@
   "description": "Templates prefill change fields and can pre-approve repeatable standard changes. Placeholders: ${date}, ${service}, ${title}.",
   "submitLabel": "Save template",
   "sections": [
-    { "id": "identity", "title": "Template & classification", "description": "Name the template, choose the change type and default risk/impact." },
-    { "id": "prefill", "title": "Prefilled change content", "description": "These values populate a new change. Placeholders: ${date}, ${service}, ${title}." },
-    { "id": "schedule", "title": "Recurring window & pre-approval", "description": "Optional weekly UTC schedule used when the template is applied without dates." }
+    {
+      "id": "identity",
+      "title": "Template & classification",
+      "description": "Name the template, choose the change type and default risk/impact.",
+      "titleKey": "form.change_template.section.identity.title",
+      "descriptionKey": "form.change_template.section.identity.description"
+    },
+    {
+      "id": "prefill",
+      "title": "Prefilled change content",
+      "description": "These values populate a new change. Placeholders: ${date}, ${service}, ${title}.",
+      "titleKey": "form.change_template.section.prefill.title",
+      "descriptionKey": "form.change_template.section.prefill.description"
+    },
+    {
+      "id": "schedule",
+      "title": "Recurring window & pre-approval",
+      "description": "Optional weekly UTC schedule used when the template is applied without dates.",
+      "titleKey": "form.change_template.section.schedule.title",
+      "descriptionKey": "form.change_template.section.schedule.description"
+    }
   ],
   "fields": [
-    { "name": "name", "label": "Template name", "type": "text", "section": "identity", "col": 6, "required": true, "minLength": 3, "maxLength": 120, "requiredMessage": "Enter a template name.", "placeholder": "e.g. Monthly OS patching — standard window" },
-    { "name": "changeType", "label": "Change type", "type": "select", "section": "identity", "col": 3, "required": true, "optionsSource": "changeTypes", "default": "standard", "requiredMessage": "Select a change type." },
-    { "name": "risk", "label": "Risk", "type": "select", "section": "identity", "col": 3, "required": true, "optionsSource": "changeRisks", "default": "low", "requiredMessage": "Select a risk level." },
-    { "name": "impact", "label": "Impact", "type": "select", "section": "identity", "col": 3, "required": true, "optionsSource": "changeImpacts", "labelKey": "shortLabel", "default": "low", "requiredMessage": "Select an impact level." },
-    { "name": "category", "label": "Category", "type": "select", "section": "identity", "col": 3, "required": true, "optionsSource": "changeCategories", "default": "other", "requiredMessage": "Select a category." },
-    { "name": "description", "label": "Template description", "type": "textarea", "section": "identity", "col": 12, "maxLength": 500, "rows": 2, "placeholder": "When should coordinators use this template?" },
-    { "name": "titleTemplate", "label": "Change title", "type": "text", "section": "prefill", "col": 12, "required": true, "minLength": 5, "maxLength": 160, "requiredMessage": "Enter the prefilled title.", "placeholder": "Monthly OS patching — ${service}" },
-    { "name": "descriptionTemplate", "label": "What is changing?", "type": "textarea", "section": "prefill", "col": 12, "required": true, "minLength": 10, "maxLength": 5000, "rows": 2, "requiredMessage": "Enter the prefilled description." },
-    { "name": "reasonTemplate", "label": "Reason for change", "type": "textarea", "section": "prefill", "col": 12, "required": true, "minLength": 5, "maxLength": 2000, "rows": 2, "requiredMessage": "Enter the prefilled reason." },
-    { "name": "implementationPlan", "label": "Implementation plan", "type": "textarea", "section": "prefill", "col": 12, "required": true, "minLength": 10, "maxLength": 5000, "rows": 3, "requiredMessage": "Enter the implementation plan." },
-    { "name": "rollbackPlan", "label": "Rollback / back-out plan", "type": "textarea", "section": "prefill", "col": 12, "required": true, "minLength": 10, "maxLength": 5000, "rows": 3, "requiredMessage": "Enter the rollback plan." },
-    { "name": "testPlan", "label": "Test / verification plan", "type": "textarea", "section": "prefill", "col": 12, "required": true, "minLength": 10, "maxLength": 5000, "rows": 3, "requiredMessage": "Enter the test plan." },
-    { "name": "preApproved", "label": "Pre-approved standard change", "type": "checkbox", "switch": true, "section": "schedule", "col": 12, "default": false, "help": "Only standard changes can be pre-approved. Applying the template creates an approved change directly and records a pre-approval audit event." },
-    { "name": "scheduleDay", "label": "Weekday (UTC)", "type": "select", "section": "schedule", "col": 4, "emptyOption": "No recurring window", "options": [
-      { "value": "0", "label": "Sunday" }, { "value": "1", "label": "Monday" }, { "value": "2", "label": "Tuesday" }, { "value": "3", "label": "Wednesday" }, { "value": "4", "label": "Thursday" }, { "value": "5", "label": "Friday" }, { "value": "6", "label": "Saturday" }
-    ] },
-    { "name": "scheduleStartTime", "label": "Start time (HH:MM UTC)", "type": "text", "section": "schedule", "col": 4, "placeholder": "22:00", "help": "Set weekday, start time and duration together, or leave all blank." },
-    { "name": "scheduleDurationMinutes", "label": "Duration (minutes)", "type": "number", "section": "schedule", "col": 4, "min": 15, "max": 10080, "placeholder": "240" }
-  ]
+    {
+      "name": "name",
+      "label": "Template name",
+      "type": "text",
+      "section": "identity",
+      "col": 6,
+      "required": true,
+      "minLength": 3,
+      "maxLength": 120,
+      "requiredMessage": "Enter a template name.",
+      "placeholder": "e.g. Monthly OS patching — standard window",
+      "labelMessageKey": "form.change_template.f.name.label",
+      "placeholderMessageKey": "form.change_template.f.name.placeholder",
+      "requiredMessageKey": "form.change_template.f.name.requiredMessage"
+    },
+    {
+      "name": "changeType",
+      "label": "Change type",
+      "type": "select",
+      "section": "identity",
+      "col": 3,
+      "required": true,
+      "optionsSource": "changeTypes",
+      "default": "standard",
+      "requiredMessage": "Select a change type.",
+      "labelMessageKey": "form.change_template.f.changeType.label",
+      "requiredMessageKey": "form.change_template.f.changeType.requiredMessage"
+    },
+    {
+      "name": "risk",
+      "label": "Risk",
+      "type": "select",
+      "section": "identity",
+      "col": 3,
+      "required": true,
+      "optionsSource": "changeRisks",
+      "default": "low",
+      "requiredMessage": "Select a risk level.",
+      "labelMessageKey": "form.change_template.f.risk.label",
+      "requiredMessageKey": "form.change_template.f.risk.requiredMessage"
+    },
+    {
+      "name": "impact",
+      "label": "Impact",
+      "type": "select",
+      "section": "identity",
+      "col": 3,
+      "required": true,
+      "optionsSource": "changeImpacts",
+      "labelKey": "shortLabel",
+      "default": "low",
+      "requiredMessage": "Select an impact level.",
+      "labelMessageKey": "form.change_template.f.impact.label",
+      "requiredMessageKey": "form.change_template.f.impact.requiredMessage"
+    },
+    {
+      "name": "category",
+      "label": "Category",
+      "type": "select",
+      "section": "identity",
+      "col": 3,
+      "required": true,
+      "optionsSource": "changeCategories",
+      "default": "other",
+      "requiredMessage": "Select a category.",
+      "labelMessageKey": "form.change_template.f.category.label",
+      "requiredMessageKey": "form.change_template.f.category.requiredMessage"
+    },
+    {
+      "name": "description",
+      "label": "Template description",
+      "type": "textarea",
+      "section": "identity",
+      "col": 12,
+      "maxLength": 500,
+      "rows": 2,
+      "placeholder": "When should coordinators use this template?",
+      "labelMessageKey": "form.change_template.f.description.label",
+      "placeholderMessageKey": "form.change_template.f.description.placeholder"
+    },
+    {
+      "name": "titleTemplate",
+      "label": "Change title",
+      "type": "text",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160,
+      "requiredMessage": "Enter the prefilled title.",
+      "placeholder": "Monthly OS patching — ${service}",
+      "labelMessageKey": "form.change_template.f.titleTemplate.label",
+      "placeholderMessageKey": "form.change_template.f.titleTemplate.placeholder",
+      "requiredMessageKey": "form.change_template.f.titleTemplate.requiredMessage"
+    },
+    {
+      "name": "descriptionTemplate",
+      "label": "What is changing?",
+      "type": "textarea",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 2,
+      "requiredMessage": "Enter the prefilled description.",
+      "labelMessageKey": "form.change_template.f.descriptionTemplate.label",
+      "requiredMessageKey": "form.change_template.f.descriptionTemplate.requiredMessage"
+    },
+    {
+      "name": "reasonTemplate",
+      "label": "Reason for change",
+      "type": "textarea",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 2000,
+      "rows": 2,
+      "requiredMessage": "Enter the prefilled reason.",
+      "labelMessageKey": "form.change_template.f.reasonTemplate.label",
+      "requiredMessageKey": "form.change_template.f.reasonTemplate.requiredMessage"
+    },
+    {
+      "name": "implementationPlan",
+      "label": "Implementation plan",
+      "type": "textarea",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the implementation plan.",
+      "labelMessageKey": "form.change_template.f.implementationPlan.label",
+      "requiredMessageKey": "form.change_template.f.implementationPlan.requiredMessage"
+    },
+    {
+      "name": "rollbackPlan",
+      "label": "Rollback / back-out plan",
+      "type": "textarea",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the rollback plan.",
+      "labelMessageKey": "form.change_template.f.rollbackPlan.label",
+      "requiredMessageKey": "form.change_template.f.rollbackPlan.requiredMessage"
+    },
+    {
+      "name": "testPlan",
+      "label": "Test / verification plan",
+      "type": "textarea",
+      "section": "prefill",
+      "col": 12,
+      "required": true,
+      "minLength": 10,
+      "maxLength": 5000,
+      "rows": 3,
+      "requiredMessage": "Enter the test plan.",
+      "labelMessageKey": "form.change_template.f.testPlan.label",
+      "requiredMessageKey": "form.change_template.f.testPlan.requiredMessage"
+    },
+    {
+      "name": "preApproved",
+      "label": "Pre-approved standard change",
+      "type": "checkbox",
+      "switch": true,
+      "section": "schedule",
+      "col": 12,
+      "default": false,
+      "help": "Only standard changes can be pre-approved. Applying the template creates an approved change directly and records a pre-approval audit event.",
+      "labelMessageKey": "form.change_template.f.preApproved.label",
+      "helpMessageKey": "form.change_template.f.preApproved.help"
+    },
+    {
+      "name": "scheduleDay",
+      "label": "Weekday (UTC)",
+      "type": "select",
+      "section": "schedule",
+      "col": 4,
+      "emptyOption": "No recurring window",
+      "options": [
+        {
+          "value": "0",
+          "label": "Sunday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.0"
+        },
+        {
+          "value": "1",
+          "label": "Monday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.1"
+        },
+        {
+          "value": "2",
+          "label": "Tuesday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.2"
+        },
+        {
+          "value": "3",
+          "label": "Wednesday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.3"
+        },
+        {
+          "value": "4",
+          "label": "Thursday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.4"
+        },
+        {
+          "value": "5",
+          "label": "Friday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.5"
+        },
+        {
+          "value": "6",
+          "label": "Saturday",
+          "labelMessageKey": "form.change_template.f.scheduleDay.option.6"
+        }
+      ],
+      "labelMessageKey": "form.change_template.f.scheduleDay.label",
+      "emptyOptionMessageKey": "form.change_template.f.scheduleDay.emptyOption"
+    },
+    {
+      "name": "scheduleStartTime",
+      "label": "Start time (HH:MM UTC)",
+      "type": "text",
+      "section": "schedule",
+      "col": 4,
+      "placeholder": "22:00",
+      "help": "Set weekday, start time and duration together, or leave all blank.",
+      "labelMessageKey": "form.change_template.f.scheduleStartTime.label",
+      "helpMessageKey": "form.change_template.f.scheduleStartTime.help",
+      "placeholderMessageKey": "form.change_template.f.scheduleStartTime.placeholder"
+    },
+    {
+      "name": "scheduleDurationMinutes",
+      "label": "Duration (minutes)",
+      "type": "number",
+      "section": "schedule",
+      "col": 4,
+      "min": 15,
+      "max": 10080,
+      "placeholder": "240",
+      "labelMessageKey": "form.change_template.f.scheduleDurationMinutes.label",
+      "placeholderMessageKey": "form.change_template.f.scheduleDurationMinutes.placeholder"
+    }
+  ],
+  "titleKey": "form.change_template.title",
+  "descriptionKey": "form.change_template.description",
+  "submitLabelKey": "form.change_template.submitLabel"
 }

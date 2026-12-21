@@ -7,22 +7,30 @@
     {
       "id": "organisation",
       "title": "Organisation",
-      "description": "This becomes your first tenant. Each tenant has its own tickets, users, groups and routing rules."
+      "description": "This becomes your first tenant. Each tenant has its own tickets, users, groups and routing rules.",
+      "titleKey": "form.setup.section.organisation.title",
+      "descriptionKey": "form.setup.section.organisation.description"
     },
     {
       "id": "administrator",
       "title": "Master administrator",
-      "description": "The master administrator can manage every tenant and grants administrative roles to others."
+      "description": "The master administrator can manage every tenant and grants administrative roles to others.",
+      "titleKey": "form.setup.section.administrator.title",
+      "descriptionKey": "form.setup.section.administrator.description"
     },
     {
       "id": "directory",
       "title": "User directory",
-      "description": "Choose whether tenant users sign in with local accounts stored in this installation or with an LDAP / Active Directory connection. The master administrator remains a local break-glass account."
+      "description": "Choose whether tenant users sign in with local accounts stored in this installation or with an LDAP / Active Directory connection. The master administrator remains a local break-glass account.",
+      "titleKey": "form.setup.section.directory.title",
+      "descriptionKey": "form.setup.section.directory.description"
     },
     {
       "id": "group",
       "title": "First support group",
-      "description": "Incidents are routed to support groups. You can add more groups and members later."
+      "description": "Incidents are routed to support groups. You can add more groups and members later.",
+      "titleKey": "form.setup.section.group.title",
+      "descriptionKey": "form.setup.section.group.description"
     }
   ],
   "fields": [
@@ -38,7 +46,10 @@
       "placeholder": "Northwind Traders",
       "icon": "bi-building",
       "autocomplete": "organization",
-      "requiredMessage": "Enter an organisation name."
+      "requiredMessage": "Enter an organisation name.",
+      "labelMessageKey": "form.setup.f.tenantName.label",
+      "placeholderMessageKey": "form.setup.f.tenantName.placeholder",
+      "requiredMessageKey": "form.setup.f.tenantName.requiredMessage"
     },
     {
       "name": "tenantSlug",
@@ -53,7 +64,11 @@
       "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
       "placeholder": "northwind",
       "help": "Generated from the organisation name. Lowercase letters, numbers and hyphens only.",
-      "icon": "bi-link-45deg"
+      "icon": "bi-link-45deg",
+      "labelMessageKey": "form.setup.f.tenantSlug.label",
+      "helpMessageKey": "form.setup.f.tenantSlug.help",
+      "placeholderMessageKey": "form.setup.f.tenantSlug.placeholder",
+      "patternMessageKey": "form.setup.f.tenantSlug.patternMessage"
     },
     {
       "name": "supportEmail",
@@ -65,7 +80,10 @@
       "maxLength": 190,
       "placeholder": "servicedesk@northwind.example",
       "help": "Shown as the service desk/privacy contact and used as the default reply-to hint.",
-      "icon": "bi-envelope-at"
+      "icon": "bi-envelope-at",
+      "labelMessageKey": "form.setup.f.supportEmail.label",
+      "helpMessageKey": "form.setup.f.supportEmail.help",
+      "placeholderMessageKey": "form.setup.f.supportEmail.placeholder"
     },
     {
       "name": "mailQueueEmail",
@@ -77,7 +95,10 @@
       "maxLength": 190,
       "placeholder": "no-reply@northwind.example",
       "help": "Mail queue address associated 1:1 with the outbound mailbox handled by a mail agent. Leave blank to create a placeholder no-reply address you can edit later.",
-      "icon": "bi-envelope-arrow-up"
+      "icon": "bi-envelope-arrow-up",
+      "labelMessageKey": "form.setup.f.mailQueueEmail.label",
+      "helpMessageKey": "form.setup.f.mailQueueEmail.help",
+      "placeholderMessageKey": "form.setup.f.mailQueueEmail.placeholder"
     },
     {
       "name": "timezone",
@@ -89,7 +110,9 @@
       "optionsSource": "timezones",
       "default": "UTC",
       "help": "Used for displaying dates and for future reporting.",
-      "icon": "bi-globe2"
+      "icon": "bi-globe2",
+      "labelMessageKey": "form.setup.f.timezone.label",
+      "helpMessageKey": "form.setup.f.timezone.help"
     },
     {
       "name": "adminName",
@@ -103,7 +126,10 @@
       "placeholder": "Alex Morgan",
       "icon": "bi-person",
       "autocomplete": "name",
-      "requiredMessage": "Enter the administrator’s full name."
+      "requiredMessage": "Enter the administrator’s full name.",
+      "labelMessageKey": "form.setup.f.adminName.label",
+      "placeholderMessageKey": "form.setup.f.adminName.placeholder",
+      "requiredMessageKey": "form.setup.f.adminName.requiredMessage"
     },
     {
       "name": "adminEmail",
@@ -115,7 +141,9 @@
       "maxLength": 190,
       "placeholder": "alex.morgan@northwind.example",
       "icon": "bi-envelope",
-      "autocomplete": "username"
+      "autocomplete": "username",
+      "labelMessageKey": "form.setup.f.adminEmail.label",
+      "placeholderMessageKey": "form.setup.f.adminEmail.placeholder"
     },
     {
       "name": "adminPassword",
@@ -128,7 +156,9 @@
       "maxLength": 200,
       "help": "At least 12 characters, including a letter and a number.",
       "icon": "bi-key",
-      "autocomplete": "new-password"
+      "autocomplete": "new-password",
+      "labelMessageKey": "form.setup.f.adminPassword.label",
+      "helpMessageKey": "form.setup.f.adminPassword.help"
     },
     {
       "name": "adminPasswordConfirm",
@@ -140,7 +170,9 @@
       "matchField": "adminPassword",
       "matchMessage": "Passwords do not match.",
       "icon": "bi-key",
-      "autocomplete": "new-password"
+      "autocomplete": "new-password",
+      "labelMessageKey": "form.setup.f.adminPasswordConfirm.label",
+      "matchMessageKey": "form.setup.f.adminPasswordConfirm.matchMessage"
     },
     {
       "name": "authBackend",
@@ -153,15 +185,19 @@
       "options": [
         {
           "value": "local",
-          "label": "Local accounts (secrets.json)"
+          "label": "Local accounts (secrets.json)",
+          "labelMessageKey": "form.setup.f.authBackend.option.local"
         },
         {
           "value": "ldap",
-          "label": "LDAP / Active Directory"
+          "label": "LDAP / Active Directory",
+          "labelMessageKey": "form.setup.f.authBackend.option.ldap"
         }
       ],
       "help": "Local accounts are managed in the application. LDAP / AD uses a per-tenant directory connection configured by a master administrator.",
-      "icon": "bi-shield-lock"
+      "icon": "bi-shield-lock",
+      "labelMessageKey": "form.setup.f.authBackend.label",
+      "helpMessageKey": "form.setup.f.authBackend.help"
     },
     {
       "name": "ldapHost",
@@ -175,7 +211,9 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "icon": "bi-hdd-network"
+      "icon": "bi-hdd-network",
+      "labelMessageKey": "form.setup.f.ldapHost.label",
+      "placeholderMessageKey": "form.setup.f.ldapHost.placeholder"
     },
     {
       "name": "ldapPort",
@@ -190,7 +228,8 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      }
+      },
+      "labelMessageKey": "form.setup.f.ldapPort.label"
     },
     {
       "name": "ldapEncryption",
@@ -203,21 +242,25 @@
       "options": [
         {
           "value": "starttls",
-          "label": "StartTLS"
+          "label": "StartTLS",
+          "labelMessageKey": "form.setup.f.ldapEncryption.option.starttls"
         },
         {
           "value": "ldaps",
-          "label": "LDAPS"
+          "label": "LDAPS",
+          "labelMessageKey": "form.setup.f.ldapEncryption.option.ldaps"
         },
         {
           "value": "none",
-          "label": "None"
+          "label": "None",
+          "labelMessageKey": "form.setup.f.ldapEncryption.option.none"
         }
       ],
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      }
+      },
+      "labelMessageKey": "form.setup.f.ldapEncryption.label"
     },
     {
       "name": "ldapTlsVerify",
@@ -230,7 +273,8 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      }
+      },
+      "labelMessageKey": "form.setup.f.ldapTlsVerify.label"
     },
     {
       "name": "ldapBaseDn",
@@ -243,7 +287,9 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      }
+      },
+      "labelMessageKey": "form.setup.f.ldapBaseDn.label",
+      "placeholderMessageKey": "form.setup.f.ldapBaseDn.placeholder"
     },
     {
       "name": "ldapBindDn",
@@ -257,7 +303,10 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Optional account used to search users and look up directory entries."
+      "help": "Optional account used to search users and look up directory entries.",
+      "labelMessageKey": "form.setup.f.ldapBindDn.label",
+      "helpMessageKey": "form.setup.f.ldapBindDn.help",
+      "placeholderMessageKey": "form.setup.f.ldapBindDn.placeholder"
     },
     {
       "name": "ldapBindPassword",
@@ -271,7 +320,9 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Encrypted at rest with the application secret."
+      "help": "Encrypted at rest with the application secret.",
+      "labelMessageKey": "form.setup.f.ldapBindPassword.label",
+      "helpMessageKey": "form.setup.f.ldapBindPassword.help"
     },
     {
       "name": "ldapUserFilter",
@@ -285,7 +336,9 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Use {login} where the sign-in email/username should be substituted."
+      "help": "Use {login} where the sign-in email/username should be substituted.",
+      "labelMessageKey": "form.setup.f.ldapUserFilter.label",
+      "helpMessageKey": "form.setup.f.ldapUserFilter.help"
     },
     {
       "name": "groupName",
@@ -298,7 +351,10 @@
       "maxLength": 80,
       "placeholder": "Service Desk",
       "icon": "bi-people",
-      "requiredMessage": "Enter a support group name."
+      "requiredMessage": "Enter a support group name.",
+      "labelMessageKey": "form.setup.f.groupName.label",
+      "placeholderMessageKey": "form.setup.f.groupName.placeholder",
+      "requiredMessageKey": "form.setup.f.groupName.requiredMessage"
     },
     {
       "name": "groupDescription",
@@ -310,7 +366,9 @@
       "maxLength": 300,
       "rows": 2,
       "placeholder": "First-line support for all incidents",
-      "icon": "bi-chat-left-text"
+      "icon": "bi-chat-left-text",
+      "labelMessageKey": "form.setup.f.groupDescription.label",
+      "placeholderMessageKey": "form.setup.f.groupDescription.placeholder"
     },
     {
       "name": "includeDemoTenant",
@@ -320,7 +378,12 @@
       "section": "organisation",
       "col": 12,
       "default": true,
-      "help": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace."
+      "help": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace.",
+      "labelMessageKey": "form.setup.f.includeDemoTenant.label",
+      "helpMessageKey": "form.setup.f.includeDemoTenant.help"
     }
-  ]
+  ],
+  "titleKey": "form.setup.title",
+  "descriptionKey": "form.setup.description",
+  "submitLabelKey": "form.setup.submitLabel"
 }

@@ -4,26 +4,198 @@
   "description": "Tenant SLA policy for service-request response/fulfilment targets by priority, change implementation targets by change type, pause statuses and the near-breach threshold. Minutes are whole numbers (1–525600).",
   "submitLabel": "Save policy",
   "sections": [
-    { "id": "pause", "title": "Pause conditions", "description": "On hold always pauses incident resolution. Add other incident statuses, or statuses for service requests and changes, that should pause clocks." },
-    { "id": "request", "title": "Service request clocks", "description": "Response and fulfilment targets by priority in working minutes." },
-    { "id": "change", "title": "Change implementation clocks", "description": "Implementation targets by change type in working minutes." },
-    { "id": "alerts", "title": "Near-breach threshold", "description": "Percentage of a target remaining at which an open clock is treated as near breach." }
+    {
+      "id": "pause",
+      "title": "Pause conditions",
+      "description": "On hold always pauses incident resolution. Add other incident statuses, or statuses for service requests and changes, that should pause clocks.",
+      "titleKey": "form.sla_policy.section.pause.title",
+      "descriptionKey": "form.sla_policy.section.pause.description"
+    },
+    {
+      "id": "request",
+      "title": "Service request clocks",
+      "description": "Response and fulfilment targets by priority in working minutes.",
+      "titleKey": "form.sla_policy.section.request.title",
+      "descriptionKey": "form.sla_policy.section.request.description"
+    },
+    {
+      "id": "change",
+      "title": "Change implementation clocks",
+      "description": "Implementation targets by change type in working minutes.",
+      "titleKey": "form.sla_policy.section.change.title",
+      "descriptionKey": "form.sla_policy.section.change.description"
+    },
+    {
+      "id": "alerts",
+      "title": "Near-breach threshold",
+      "description": "Percentage of a target remaining at which an open clock is treated as near breach.",
+      "titleKey": "form.sla_policy.section.alerts.title",
+      "descriptionKey": "form.sla_policy.section.alerts.description"
+    }
   ],
   "fields": [
-    { "name": "incidentPauseStatuses", "label": "Incident pause statuses (On hold is always included)", "type": "checkbox-group", "section": "pause", "col": 12, "optionsSource": "statuses" },
-    { "name": "requestPauseStatuses", "label": "Service request pause statuses", "type": "checkbox-group", "section": "pause", "col": 6, "optionsSource": "slaRequestStatuses" },
-    { "name": "changePauseStatuses", "label": "Change pause statuses", "type": "checkbox-group", "section": "pause", "col": 6, "optionsSource": "changeStatuses" },
-    { "name": "requestResponseCritical", "label": "Critical response (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestResponseHigh", "label": "High response (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestResponseMedium", "label": "Medium response (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestResponseLow", "label": "Low response (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestFulfilmentCritical", "label": "Critical fulfilment (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestFulfilmentHigh", "label": "High fulfilment (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestFulfilmentMedium", "label": "Medium fulfilment (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "requestFulfilmentLow", "label": "Low fulfilment (minutes)", "type": "number", "section": "request", "col": 3, "required": true, "min": 1, "max": 525600 },
-    { "name": "changeImplementationEmergency", "label": "Emergency implementation (minutes)", "type": "number", "section": "change", "col": 4, "required": true, "min": 1, "max": 525600 },
-    { "name": "changeImplementationNormal", "label": "Normal implementation (minutes)", "type": "number", "section": "change", "col": 4, "required": true, "min": 1, "max": 525600 },
-    { "name": "changeImplementationStandard", "label": "Standard implementation (minutes)", "type": "number", "section": "change", "col": 4, "required": true, "min": 1, "max": 525600 },
-    { "name": "nearBreachPercent", "label": "Near-breach threshold (%)", "type": "number", "section": "alerts", "col": 4, "required": true, "min": 1, "max": 100, "default": 20 }
-  ]
+    {
+      "name": "incidentPauseStatuses",
+      "label": "Incident pause statuses (On hold is always included)",
+      "type": "checkbox-group",
+      "section": "pause",
+      "col": 12,
+      "optionsSource": "statuses",
+      "labelMessageKey": "form.sla_policy.f.incidentPauseStatuses.label"
+    },
+    {
+      "name": "requestPauseStatuses",
+      "label": "Service request pause statuses",
+      "type": "checkbox-group",
+      "section": "pause",
+      "col": 6,
+      "optionsSource": "slaRequestStatuses",
+      "labelMessageKey": "form.sla_policy.f.requestPauseStatuses.label"
+    },
+    {
+      "name": "changePauseStatuses",
+      "label": "Change pause statuses",
+      "type": "checkbox-group",
+      "section": "pause",
+      "col": 6,
+      "optionsSource": "changeStatuses",
+      "labelMessageKey": "form.sla_policy.f.changePauseStatuses.label"
+    },
+    {
+      "name": "requestResponseCritical",
+      "label": "Critical response (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestResponseCritical.label"
+    },
+    {
+      "name": "requestResponseHigh",
+      "label": "High response (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestResponseHigh.label"
+    },
+    {
+      "name": "requestResponseMedium",
+      "label": "Medium response (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestResponseMedium.label"
+    },
+    {
+      "name": "requestResponseLow",
+      "label": "Low response (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestResponseLow.label"
+    },
+    {
+      "name": "requestFulfilmentCritical",
+      "label": "Critical fulfilment (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestFulfilmentCritical.label"
+    },
+    {
+      "name": "requestFulfilmentHigh",
+      "label": "High fulfilment (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestFulfilmentHigh.label"
+    },
+    {
+      "name": "requestFulfilmentMedium",
+      "label": "Medium fulfilment (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestFulfilmentMedium.label"
+    },
+    {
+      "name": "requestFulfilmentLow",
+      "label": "Low fulfilment (minutes)",
+      "type": "number",
+      "section": "request",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.requestFulfilmentLow.label"
+    },
+    {
+      "name": "changeImplementationEmergency",
+      "label": "Emergency implementation (minutes)",
+      "type": "number",
+      "section": "change",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.changeImplementationEmergency.label"
+    },
+    {
+      "name": "changeImplementationNormal",
+      "label": "Normal implementation (minutes)",
+      "type": "number",
+      "section": "change",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.changeImplementationNormal.label"
+    },
+    {
+      "name": "changeImplementationStandard",
+      "label": "Standard implementation (minutes)",
+      "type": "number",
+      "section": "change",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 525600,
+      "labelMessageKey": "form.sla_policy.f.changeImplementationStandard.label"
+    },
+    {
+      "name": "nearBreachPercent",
+      "label": "Near-breach threshold (%)",
+      "type": "number",
+      "section": "alerts",
+      "col": 4,
+      "required": true,
+      "min": 1,
+      "max": 100,
+      "default": 20,
+      "labelMessageKey": "form.sla_policy.f.nearBreachPercent.label"
+    }
+  ],
+  "titleKey": "form.sla_policy.title",
+  "descriptionKey": "form.sla_policy.description",
+  "submitLabelKey": "form.sla_policy.submitLabel"
 }

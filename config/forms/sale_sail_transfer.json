@@ -9,7 +9,9 @@
       "type": "text",
       "col": 8,
       "maxLength": 160,
-      "placeholder": "Leave blank to use company and contact"
+      "placeholder": "Leave blank to use company and contact",
+      "labelMessageKey": "form.sale_sail_transfer.f.opportunityName.label",
+      "placeholderMessageKey": "form.sale_sail_transfer.f.opportunityName.placeholder"
     },
     {
       "name": "stage",
@@ -20,25 +22,31 @@
       "options": [
         {
           "value": "prospecting",
-          "label": "Prospecting"
+          "label": "Prospecting",
+          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.prospecting"
         },
         {
           "value": "qualification",
-          "label": "Qualification"
+          "label": "Qualification",
+          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.qualification"
         },
         {
           "value": "proposal",
-          "label": "Proposal"
+          "label": "Proposal",
+          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.proposal"
         },
         {
           "value": "negotiation",
-          "label": "Negotiation"
+          "label": "Negotiation",
+          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.negotiation"
         },
         {
           "value": "won",
-          "label": "Won — offer accepted"
+          "label": "Won — offer accepted",
+          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.won"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_transfer.f.stage.label"
     },
     {
       "name": "amount",
@@ -46,7 +54,8 @@
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": "0.01"
+      "step": "0.01",
+      "labelMessageKey": "form.sale_sail_transfer.f.amount.label"
     },
     {
       "name": "probability",
@@ -54,20 +63,23 @@
       "type": "number",
       "col": 4,
       "min": 0,
-      "max": 100
+      "max": 100,
+      "labelMessageKey": "form.sale_sail_transfer.f.probability.label"
     },
     {
       "name": "expectedCloseDate",
       "label": "Expected close date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.sale_sail_transfer.f.expectedCloseDate.label"
     },
     {
       "name": "nextStep",
       "label": "Next step",
       "type": "text",
       "col": 12,
-      "maxLength": 300
+      "maxLength": 300,
+      "labelMessageKey": "form.sale_sail_transfer.f.nextStep.label"
     },
     {
       "name": "createContract",
@@ -75,7 +87,8 @@
       "type": "checkbox",
       "switch": true,
       "col": 12,
-      "default": false
+      "default": false,
+      "labelMessageKey": "form.sale_sail_transfer.f.createContract.label"
     },
     {
       "name": "contractName",
@@ -83,7 +96,9 @@
       "type": "text",
       "col": 6,
       "maxLength": 120,
-      "placeholder": "e.g. Managed service desk"
+      "placeholder": "e.g. Managed service desk",
+      "labelMessageKey": "form.sale_sail_transfer.f.contractName.label",
+      "placeholderMessageKey": "form.sale_sail_transfer.f.contractName.placeholder"
     },
     {
       "name": "contractReference",
@@ -91,7 +106,11 @@
       "type": "text",
       "col": 6,
       "maxLength": 60,
-      "placeholder": "e.g. CTR-2026-014"
+      "placeholder": "e.g. CTR-2026-014",
+      "labelMessageKey": "form.sale_sail_transfer.f.contractReference.label",
+      "placeholderMessageKey": "form.sale_sail_transfer.f.contractReference.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_transfer.title",
+  "submitLabelKey": "form.sale_sail_transfer.submitLabel"
 }

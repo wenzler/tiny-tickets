@@ -3,16 +3,184 @@
   "title": "Improvement action",
   "submitLabel": "Save action",
   "fields": [
-    { "name": "title", "label": "Action title", "type": "text", "col": 8, "required": true, "minLength": 5, "maxLength": 160, "requiredMessage": "Enter an action title." },
-    { "name": "sourceType", "label": "Source", "type": "select", "col": 4, "default": "other", "options": [ { "value": "pir", "label": "Post-incident review" }, { "value": "problem", "label": "Problem / known error" }, { "value": "feedback", "label": "Customer feedback" }, { "value": "change_failure", "label": "Failed change / rollback" }, { "value": "release_failure", "label": "Failed / rolled-back release" }, { "value": "audit", "label": "Audit / compliance finding" }, { "value": "other", "label": "Other" } ] },
-    { "name": "sourceLabel", "label": "Source reference", "type": "text", "col": 6, "maxLength": 160, "placeholder": "e.g. PIR-… or INC-000123" },
-    { "name": "sourceId", "label": "Source record id", "type": "text", "col": 6, "maxLength": 100, "help": "Optional internal id of the PIR, problem, ticket, change or release." },
-    { "name": "priority", "label": "Priority", "type": "select", "col": 4, "default": "medium", "options": [ { "value": "low", "label": "Low" }, { "value": "medium", "label": "Medium" }, { "value": "high", "label": "High" } ] },
-    { "name": "status", "label": "Status", "type": "select", "col": 4, "default": "open", "options": [ { "value": "open", "label": "Open" }, { "value": "in_progress", "label": "In progress" }, { "value": "done", "label": "Done" }, { "value": "cancelled", "label": "Cancelled" } ] },
-    { "name": "ownerId", "label": "Owner", "type": "select", "col": 4, "optionsSource": "assignableUsers", "emptyOption": "Unassigned" },
-    { "name": "dueDate", "label": "Due date", "type": "date", "col": 4 },
-    { "name": "benefit", "label": "Expected benefit", "type": "text", "col": 8, "maxLength": 1000, "placeholder": "e.g. Reduce repeat incidents by 30%" },
-    { "name": "description", "label": "Description", "type": "textarea", "col": 12, "rows": 2, "maxLength": 5000 },
-    { "name": "progressNotes", "label": "Progress notes", "type": "textarea", "col": 12, "rows": 2, "maxLength": 4000 }
-  ]
+    {
+      "name": "title",
+      "label": "Action title",
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "minLength": 5,
+      "maxLength": 160,
+      "requiredMessage": "Enter an action title.",
+      "labelMessageKey": "form.improvement_action.f.title.label",
+      "requiredMessageKey": "form.improvement_action.f.title.requiredMessage"
+    },
+    {
+      "name": "sourceType",
+      "label": "Source",
+      "type": "select",
+      "col": 4,
+      "default": "other",
+      "options": [
+        {
+          "value": "pir",
+          "label": "Post-incident review",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.pir"
+        },
+        {
+          "value": "problem",
+          "label": "Problem / known error",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.problem"
+        },
+        {
+          "value": "feedback",
+          "label": "Customer feedback",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.feedback"
+        },
+        {
+          "value": "change_failure",
+          "label": "Failed change / rollback",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.change_failure"
+        },
+        {
+          "value": "release_failure",
+          "label": "Failed / rolled-back release",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.release_failure"
+        },
+        {
+          "value": "audit",
+          "label": "Audit / compliance finding",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.audit"
+        },
+        {
+          "value": "other",
+          "label": "Other",
+          "labelMessageKey": "form.improvement_action.f.sourceType.option.other"
+        }
+      ],
+      "labelMessageKey": "form.improvement_action.f.sourceType.label"
+    },
+    {
+      "name": "sourceLabel",
+      "label": "Source reference",
+      "type": "text",
+      "col": 6,
+      "maxLength": 160,
+      "placeholder": "e.g. PIR-… or INC-000123",
+      "labelMessageKey": "form.improvement_action.f.sourceLabel.label",
+      "placeholderMessageKey": "form.improvement_action.f.sourceLabel.placeholder"
+    },
+    {
+      "name": "sourceId",
+      "label": "Source record id",
+      "type": "text",
+      "col": 6,
+      "maxLength": 100,
+      "help": "Optional internal id of the PIR, problem, ticket, change or release.",
+      "labelMessageKey": "form.improvement_action.f.sourceId.label",
+      "helpMessageKey": "form.improvement_action.f.sourceId.help"
+    },
+    {
+      "name": "priority",
+      "label": "Priority",
+      "type": "select",
+      "col": 4,
+      "default": "medium",
+      "options": [
+        {
+          "value": "low",
+          "label": "Low",
+          "labelMessageKey": "form.improvement_action.f.priority.option.low"
+        },
+        {
+          "value": "medium",
+          "label": "Medium",
+          "labelMessageKey": "form.improvement_action.f.priority.option.medium"
+        },
+        {
+          "value": "high",
+          "label": "High",
+          "labelMessageKey": "form.improvement_action.f.priority.option.high"
+        }
+      ],
+      "labelMessageKey": "form.improvement_action.f.priority.label"
+    },
+    {
+      "name": "status",
+      "label": "Status",
+      "type": "select",
+      "col": 4,
+      "default": "open",
+      "options": [
+        {
+          "value": "open",
+          "label": "Open",
+          "labelMessageKey": "form.improvement_action.f.status.option.open"
+        },
+        {
+          "value": "in_progress",
+          "label": "In progress",
+          "labelMessageKey": "form.improvement_action.f.status.option.in_progress"
+        },
+        {
+          "value": "done",
+          "label": "Done",
+          "labelMessageKey": "form.improvement_action.f.status.option.done"
+        },
+        {
+          "value": "cancelled",
+          "label": "Cancelled",
+          "labelMessageKey": "form.improvement_action.f.status.option.cancelled"
+        }
+      ],
+      "labelMessageKey": "form.improvement_action.f.status.label"
+    },
+    {
+      "name": "ownerId",
+      "label": "Owner",
+      "type": "select",
+      "col": 4,
+      "optionsSource": "assignableUsers",
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.improvement_action.f.ownerId.label",
+      "emptyOptionMessageKey": "form.improvement_action.f.ownerId.emptyOption"
+    },
+    {
+      "name": "dueDate",
+      "label": "Due date",
+      "type": "date",
+      "col": 4,
+      "labelMessageKey": "form.improvement_action.f.dueDate.label"
+    },
+    {
+      "name": "benefit",
+      "label": "Expected benefit",
+      "type": "text",
+      "col": 8,
+      "maxLength": 1000,
+      "placeholder": "e.g. Reduce repeat incidents by 30%",
+      "labelMessageKey": "form.improvement_action.f.benefit.label",
+      "placeholderMessageKey": "form.improvement_action.f.benefit.placeholder"
+    },
+    {
+      "name": "description",
+      "label": "Description",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 5000,
+      "labelMessageKey": "form.improvement_action.f.description.label"
+    },
+    {
+      "name": "progressNotes",
+      "label": "Progress notes",
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 4000,
+      "labelMessageKey": "form.improvement_action.f.progressNotes.label"
+    }
+  ],
+  "titleKey": "form.improvement_action.title",
+  "submitLabelKey": "form.improvement_action.submitLabel"
 }

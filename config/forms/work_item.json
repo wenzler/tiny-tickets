@@ -11,7 +11,8 @@
       "col": 12,
       "required": true,
       "minLength": 3,
-      "maxLength": 200
+      "maxLength": 200,
+      "labelMessageKey": "form.work_item.f.title.label"
     },
     {
       "name": "type",
@@ -20,7 +21,8 @@
       "col": 4,
       "required": true,
       "optionsSource": "workItemTypes",
-      "default": "story"
+      "default": "story",
+      "labelMessageKey": "form.work_item.f.type.label"
     },
     {
       "name": "status",
@@ -29,7 +31,8 @@
       "col": 4,
       "required": true,
       "optionsSource": "workItemStatuses",
-      "default": "backlog"
+      "default": "backlog",
+      "labelMessageKey": "form.work_item.f.status.label"
     },
     {
       "name": "priority",
@@ -39,7 +42,8 @@
       "required": true,
       "optionsSource": "priorities",
       "labelKey": "label",
-      "default": "medium"
+      "default": "medium",
+      "labelMessageKey": "form.work_item.f.priority.label"
     },
     {
       "name": "epicId",
@@ -47,7 +51,9 @@
       "type": "select",
       "col": 6,
       "optionsSource": "projectEpics",
-      "emptyOption": "No epic"
+      "emptyOption": "No epic",
+      "labelMessageKey": "form.work_item.f.epicId.label",
+      "emptyOptionMessageKey": "form.work_item.f.epicId.emptyOption"
     },
     {
       "name": "parentId",
@@ -55,7 +61,9 @@
       "type": "select",
       "col": 6,
       "optionsSource": "parentItems",
-      "emptyOption": "No parent"
+      "emptyOption": "No parent",
+      "labelMessageKey": "form.work_item.f.parentId.label",
+      "emptyOptionMessageKey": "form.work_item.f.parentId.emptyOption"
     },
     {
       "name": "assigneeId",
@@ -63,7 +71,9 @@
       "type": "select",
       "col": 4,
       "optionsSource": "projectUsers",
-      "emptyOption": "Unassigned"
+      "emptyOption": "Unassigned",
+      "labelMessageKey": "form.work_item.f.assigneeId.label",
+      "emptyOptionMessageKey": "form.work_item.f.assigneeId.emptyOption"
     },
     {
       "name": "sprintId",
@@ -71,7 +81,9 @@
       "type": "select",
       "col": 4,
       "optionsSource": "projectSprints",
-      "emptyOption": "Backlog (no sprint)"
+      "emptyOption": "Backlog (no sprint)",
+      "labelMessageKey": "form.work_item.f.sprintId.label",
+      "emptyOptionMessageKey": "form.work_item.f.sprintId.emptyOption"
     },
     {
       "name": "storyPoints",
@@ -80,7 +92,8 @@
       "col": 4,
       "min": 0,
       "max": 100,
-      "step": 1
+      "step": 1,
+      "labelMessageKey": "form.work_item.f.storyPoints.label"
     },
     {
       "name": "estimateHours",
@@ -89,7 +102,8 @@
       "col": 4,
       "min": 0,
       "max": 10000,
-      "step": 0.5
+      "step": 0.5,
+      "labelMessageKey": "form.work_item.f.estimateHours.label"
     },
     {
       "name": "remainingHours",
@@ -98,19 +112,22 @@
       "col": 4,
       "min": 0,
       "max": 10000,
-      "step": 0.5
+      "step": 0.5,
+      "labelMessageKey": "form.work_item.f.remainingHours.label"
     },
     {
       "name": "startDate",
       "label": "Start date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.work_item.f.startDate.label"
     },
     {
       "name": "dueDate",
       "label": "Due date",
       "type": "date",
-      "col": 4
+      "col": 4,
+      "labelMessageKey": "form.work_item.f.dueDate.label"
     },
     {
       "name": "phase",
@@ -118,7 +135,9 @@
       "type": "select",
       "col": 4,
       "optionsSource": "waterfallPhases",
-      "emptyOption": "No specific phase"
+      "emptyOption": "No specific phase",
+      "labelMessageKey": "form.work_item.f.phase.label",
+      "emptyOptionMessageKey": "form.work_item.f.phase.emptyOption"
     },
     {
       "name": "dependsOnIds",
@@ -127,7 +146,9 @@
       "col": 12,
       "optionsSource": "projectWorkItems",
       "activeOnly": true,
-      "help": "Optional explicit dependency links to work items in this or another accessible project. Cross-project links appear on the portfolio dependency view; cycles, self-links and inaccessible targets are rejected. Dependencies do not schedule dates automatically."
+      "help": "Optional explicit dependency links to work items in this or another accessible project. Cross-project links appear on the portfolio dependency view; cycles, self-links and inaccessible targets are rejected. Dependencies do not schedule dates automatically.",
+      "labelMessageKey": "form.work_item.f.dependsOnIds.label",
+      "helpMessageKey": "form.work_item.f.dependsOnIds.help"
     },
     {
       "name": "labels",
@@ -135,7 +156,10 @@
       "type": "text",
       "col": 8,
       "placeholder": "frontend, payments, security",
-      "help": "Comma-separated labels."
+      "help": "Comma-separated labels.",
+      "labelMessageKey": "form.work_item.f.labels.label",
+      "helpMessageKey": "form.work_item.f.labels.help",
+      "placeholderMessageKey": "form.work_item.f.labels.placeholder"
     },
     {
       "name": "description",
@@ -143,7 +167,8 @@
       "type": "textarea",
       "col": 12,
       "maxLength": 10000,
-      "rows": 4
+      "rows": 4,
+      "labelMessageKey": "form.work_item.f.description.label"
     },
     {
       "name": "acceptanceCriteria",
@@ -151,7 +176,11 @@
       "type": "textarea",
       "col": 12,
       "maxLength": 5000,
-      "rows": 3
+      "rows": 3,
+      "labelMessageKey": "form.work_item.f.acceptanceCriteria.label"
     }
-  ]
+  ],
+  "titleKey": "form.work_item.title",
+  "descriptionKey": "form.work_item.description",
+  "submitLabelKey": "form.work_item.submitLabel"
 }

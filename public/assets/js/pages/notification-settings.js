@@ -3,6 +3,7 @@ import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
+import { renderAlert } from '../ui/components.js';
 
 export async function renderNotificationSettingsPage(navCtx) {
   const shell = renderShell({
@@ -40,10 +41,7 @@ export async function renderNotificationSettingsPage(navCtx) {
         <td class="text-center"><input class="form-check-input" type="checkbox" data-ns-inbound${binding.inboundEnabled ? ' checked' : ''} aria-label="Inbound eligible for ${escapeHtml(g.name)}"></td>
       </tr>`;
     }).join('');
-    shell.contentEl.innerHTML = `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-envelope-at-fill mt-1" aria-hidden="true"></i>
-        <div>Mail accounts, delivery agents and outbox delivery are shared kernel services configured in <a href="#/admin/mail" class="fw-semibold">Administration → Messaging</a>. Here Tiny Tickets chooses its default account and optional per-support-queue account/inbound binding. If no explicit account is chosen, the tenant default account is used, then the first enabled outbound account.</div>
-      </div>
+    shell.contentEl.innerHTML = `${renderAlert({ tone: "info", icon: "bi-envelope-at-fill", contentHtml: `<div>Mail accounts, delivery agents and outbox delivery are shared kernel services configured in <a href="#/admin/mail" class="fw-semibold">Administration → Messaging</a>. Here Tiny Tickets chooses its default account and optional per-support-queue account/inbound binding. If no explicit account is chosen, the tenant default account is used, then the first enabled outbound account.</div>` })}
       <div class="alert alert-danger small d-none" data-ns-error role="alert"></div>
       <section class="tt-card mb-4" aria-labelledby="ns-default-title">
         <div class="tt-card-head"><div><h2 class="tt-card-title" id="ns-default-title"><i class="bi bi-star-fill" aria-hidden="true"></i>Tiny Tickets default notification account</h2><p class="tt-card-subtitle">Used for customer and staff notifications when a support queue has no linked account.</p></div></div>

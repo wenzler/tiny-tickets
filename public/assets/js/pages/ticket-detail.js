@@ -22,6 +22,7 @@ import { improvementPirStatusBadge } from '../ui/decorators/improvement.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { metaLabel, metaSubcategoryLabel, metaIcon } from '../ui/meta.js';
+import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 
 const MAJOR_CHANNEL_LABELS = {
   portal: 'Self-service portal',
@@ -113,7 +114,7 @@ function slaCardHtml(vm) {
   };
 
   const pausedNote = sla.paused && sla.pausedAt
-    ? `<div class="alert alert-warning small mt-3 mb-0 py-2" role="note"><i class="bi bi-pause-circle me-1" aria-hidden="true"></i>Resolution clock paused at ${escapeHtml(formatDateTime(sla.pausedAt, store.timezone()))} · ${escapeHtml(formatDuration(sla.pausedMs))} paused so far.</div>`
+    ? renderAlert({ tone: "warning", icon: "bi-pause-circle", className: "mt-3 mb-0 py-2", contentHtml: `Resolution clock paused at ${escapeHtml(formatDateTime(sla.pausedAt, store.timezone()))} · ${escapeHtml(formatDuration(sla.pausedMs))} paused so far.` })
     : '';
   const sourceLabels = { contract: 'Contract entitlement', service_ci_matrix: 'Service / CI SLA matrix', priority_sla: 'Priority SLA', service_request_policy: 'Service request policy', change_policy: 'Change policy' };
   const basisLabel = `${sourceLabels[sla.policySource] || sla.policySource || 'Priority SLA'} · Calendar: ${sla.calendarName || '24/7 fallback'} (${sla.calendarTimezone || 'UTC'})`;
@@ -155,7 +156,7 @@ function resolutionHtml(vm) {
     ? `<div class="tt-prose">${escapeHtml(vm.resolutionNotes)}</div>`
     : `<p class="small text-body-secondary mb-0">This incident was marked as resolved. If the issue returns, add a public reply and it will be reopened automatically.</p>`;
   return `
-    <div class="mt-4 pt-4 border-top" style="border-color: var(--tt-border) !important;">
+    <div class="mt-4 pt-4 border-top tt-border-soft" >
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
         <h2 class="tt-card-title mb-0"><i class="bi bi-patch-check" aria-hidden="true"></i>Resolution</h2>
         ${vm.resolutionCode ? `<span class="tt-chip"><i class="bi bi-check2" aria-hidden="true"></i>${escapeHtml(metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode))}</span>` : ''}
@@ -217,7 +218,7 @@ function majorUpdateHtml(update) {
       </div>
       <span class="small text-body-secondary">${escapeHtml(update.authorName || 'Unknown')} · ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
     </div>
-    <div class="small" style="white-space:pre-wrap">${escapeHtml(update.body || '')}</div>
+    <div class="small tt-pre-wrap" >${escapeHtml(update.body || '')}</div>
     ${update.nextUpdateDueAt ? `<div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>Next update due ${escapeHtml(formatDateTime(update.nextUpdateDueAt, store.timezone()))}</div>` : ''}
   </article>`;
 }
@@ -285,7 +286,7 @@ function majorIncidentPanelHtml(panel) {
     </div>`).join('') : '<span class="small text-body-secondary">No child or duplicate incidents linked.</span>';
 
   const linkComposer = perms.canManage ? `<div class="d-flex flex-wrap gap-2 align-items-end mt-2" data-major-child-link>
-      <div class="flex-grow-1" style="min-width:220px"><label class="form-label small mb-1" for="major-child-select">Link child / duplicate incident</label>
+      <div class="flex-grow-1 tt-min-w-220" ><label class="form-label small mb-1" for="major-child-select">Link child / duplicate incident</label>
         <select class="form-select form-select-sm" id="major-child-select"${availableChildren.length ? '' : ' disabled'}><option value="">Select incident…</option>${availableChildren.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.reference || c.id)} · ${escapeHtml(c.title)}</option>`).join('')}</select></div>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-action="link-major-child"${availableChildren.length ? '' : ' disabled'}><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>Link incident</button>
     </div>` : '';
@@ -315,7 +316,7 @@ function majorIncidentPanelHtml(panel) {
       </div>
     </div>
     <div class="tt-card-body pt-1">
-      ${panel.stakeholderSummary ? `<div class="alert alert-warning small mb-3" role="note" data-major-summary><strong>Stakeholder summary:</strong> ${escapeHtml(panel.stakeholderSummary)}</div>` : ''}
+      ${panel.stakeholderSummary ? renderAlert({ tone: "warning", icon: null, className: "mb-3", dataAttrs: { "data-major-summary": "" }, contentHtml: `<strong>Stakeholder summary:</strong> ${escapeHtml(panel.stakeholderSummary)}` }) : ''}
       <div class="row g-3 mb-3">
         <div class="col-lg-5"><dl class="tt-info-list mb-0">
           ${roleRows}
@@ -345,7 +346,7 @@ function detailHtml(vm) {
            : 'Reply to the service desk. Replying to a resolved or closed incident reopens it automatically.'}</span>
          <button type="button" class="btn btn-primary btn-sm" data-action="comment"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${canSeeInternal ? 'Add update' : 'Reply'}</button>
        </div>`
-    : `<div class="alert alert-secondary small mb-3" role="note"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>This incident is cancelled and can no longer receive comments.</div>`;
+    : renderAlert({ tone: "secondary", icon: "bi-slash-circle", className: "mb-3", contentHtml: `This incident is cancelled and can no longer receive comments.` });
 
   const resolution = resolutionHtml(vm);
   const clarificationRows = [
@@ -388,7 +389,7 @@ function detailHtml(vm) {
               <span><i class="bi bi-clock" aria-hidden="true"></i>Created ${escapeHtml(vm.createdLabel)}</span>
               <span><i class="bi bi-arrow-repeat" aria-hidden="true"></i>Updated ${escapeHtml(vm.updatedFull)}</span>
             </div>
-            <hr class="my-3" style="border-color: var(--tt-border); opacity: 1;">
+            <hr class="my-3 tt-hr-soft">
             <h2 class="tt-card-title mb-2" id="summary-title"><i class="bi bi-card-text" aria-hidden="true"></i>Description</h2>
             <div class="tt-prose">${escapeHtml(vm.description || '')}</div>
             ${resolution}
@@ -538,8 +539,8 @@ export async function renderTicketDetailPage(navCtx) {
     actionsHtml: '<a class="btn btn-outline-secondary" href="#/tickets"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Incidents</a>',
     contentHtml: `
       <div class="row g-4">
-        <div class="col-xl-8"><div class="tt-card tt-card-body mb-4"><div class="tt-skeleton tt-skeleton-lg mb-3" style="width:38%"></div><div class="tt-skeleton mb-2" style="width:70%"></div><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:82%"></div></div></div>
-        <div class="col-xl-4"><div class="tt-card tt-card-body"><div class="tt-skeleton mb-3" style="width:45%"></div><div class="tt-skeleton mb-2"></div><div class="tt-skeleton" style="width:70%"></div></div></div>
+        <div class="col-xl-8"><div class="tt-card tt-card-body mb-4">${renderTableSkeleton()}</div></div>
+        <div class="col-xl-4"><div class="tt-card tt-card-body">${renderTableSkeleton()}</div></div>
       </div>`,
   });
 

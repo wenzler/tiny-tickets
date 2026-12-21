@@ -5,6 +5,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { loadDrawerNavigation, fileContentUrl, formatBytes } from '../ui/drawer-common.js';
+import { renderEmptyState, renderAlert } from '../ui/components.js';
 
 export async function renderDrawerFilePage(navCtx) {
   const id = navCtx.params.id;
@@ -37,7 +38,7 @@ export async function renderDrawerFilePage(navCtx) {
       ? `<img class="tt-drawer-file-preview" src="${escapeHtml(fileContentUrl(file.id))}" alt="${escapeHtml(file.filename)}">`
       : file.mime === 'application/pdf'
         ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
-        : '<div class="tt-empty py-4 text-center text-body-secondary"><i class="bi bi-file-earmark-arrow-down fs-2 d-block mb-2" aria-hidden="true"></i>No inline preview for this file type. Use Download.</div>') : '';
+        : renderEmptyState({ icon: "bi-file-earmark-arrow-down", contentHtml: "No inline preview for this file type. Use Download." })) : '';
   shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Drawers</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
     ${file ? `<div class="row g-4">
       <div class="col-xl-8">
@@ -66,14 +67,14 @@ export async function renderDrawerFilePage(navCtx) {
       const diagram = await dataSource.getDrawerDiagram(file.id);
       if (previewHost) {
         if (!navCtx.isCurrent()) return;
-        previewHost.innerHTML = String(diagram?.svg || '<div class="alert alert-warning small mb-0">The diagram renderer returned no SVG output.</div>')
+        previewHost.innerHTML = String(diagram?.svg || renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: "The diagram renderer returned no SVG output." }))
           + (Array.isArray(diagram?.warnings) && diagram.warnings.length
             ? `<div class="small text-body-secondary mt-2" data-drawio-warning>${escapeHtml(diagram.warnings.join(' '))}</div>`
             : '');
       }
     } catch (error) {
       if (previewHost) {
-        previewHost.innerHTML = `<div class="alert alert-warning small mb-0" role="alert" data-drawio-file-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(error?.message || 'Unable to render this draw.io diagram.')}</div>`;
+        previewHost.innerHTML = renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", className: "mb-0", dataAttrs: { "data-drawio-file-error": "" }, contentHtml: `${escapeHtml(error?.message || 'Unable to render this draw.io diagram.')}` });
       }
     }
   }

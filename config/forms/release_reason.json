@@ -13,7 +13,12 @@
       "minLength": 3,
       "maxLength": 500,
       "rows": 3,
-      "requiredMessage": "Enter a cancellation reason (3–500 characters)."
+      "requiredMessage": "Enter a cancellation reason (3–500 characters).",
+      "labelMessageKey": "form.release_reason.f.reason.label",
+      "requiredMessageKey": "form.release_reason.f.reason.requiredMessage"
     }
-  ]
+  ],
+  "titleKey": "form.release_reason.title",
+  "descriptionKey": "form.release_reason.description",
+  "submitLabelKey": "form.release_reason.submitLabel"
 }

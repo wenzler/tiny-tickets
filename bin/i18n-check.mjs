@@ -50,7 +50,40 @@ for (const file of files) {
     }
   }
   for (const match of text.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]\s*(?:,|\))/g)) addKey(match[1], file);
-  for (const match of text.matchAll(/(?:labelKey|titleKey|messageKey|hintKey|contentKey|subtitleKey|introKey|ariaLabelKey|entityLabelKey|searchPlaceholderKey|eventKey)\s*["']?\s*:\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) addKey(match[1], file);
+  for (const match of text.matchAll(/(?:titleKey|messageKey|hintKey|contentKey|subtitleKey|introKey|ariaLabelKey|entityLabelKey|searchPlaceholderKey|eventKey)\s*["']?\s*:\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) addKey(match[1], file);
+}
+
+// Form descriptors carry stable message keys alongside their fallback copy.
+const formFiles = fs.readdirSync(path.join(root, 'config/forms')).filter((name) => name.endsWith('.json'));
+function scanFormNode(node, file) {
+  if (Array.isArray(node)) {
+    for (const item of node) scanFormNode(item, file);
+    return;
+  }
+  if (!node || typeof node !== 'object') return;
+  for (const [key, value] of Object.entries(node)) {
+    if (typeof value === 'string' && (key.endsWith('MessageKey') || ['titleKey', 'descriptionKey', 'submitLabelKey'].includes(key))) {
+      addKey(value, file);
+    }
+    scanFormNode(value, file);
+  }
+}
+for (const file of formFiles) {
+  const full = path.join(root, 'config/forms', file);
+  scanFormNode(JSON.parse(fs.readFileSync(full, 'utf8')), full);
+}
+
+// Validate dynamically selected visual-editor field type labels.
+const editorSource = fs.readFileSync(path.join(root, 'public/assets/js/ui/request-fields-editor.js'), 'utf8');
+const fieldTypesMatch = editorSource.match(/REQUEST_FIELD_TYPES\s*=\s*\[([\s\S]*?)\];/);
+if (fieldTypesMatch) {
+  for (const match of fieldTypesMatch[1].matchAll(/'([a-z-]+)'/g)) {
+    const key = `catalogue.fields.type.${match[1]}`;
+    if (!(key in catalogs.en)) {
+      console.error(`Missing visual editor field type label key: ${key}`);
+      process.exitCode = 1;
+    }
+  }
 }
 
 const supportedIds = new Set(['en', 'de', 'ru']);

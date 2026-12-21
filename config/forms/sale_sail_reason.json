@@ -10,7 +10,11 @@
       "col": 12,
       "rows": 3,
       "maxLength": 500,
-      "placeholder": "e.g. Best fit on price and service, or chose incumbent on timing"
+      "placeholder": "e.g. Best fit on price and service, or chose incumbent on timing",
+      "labelMessageKey": "form.sale_sail_reason.f.reason.label",
+      "placeholderMessageKey": "form.sale_sail_reason.f.reason.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_reason.title",
+  "submitLabelKey": "form.sale_sail_reason.submitLabel"
 }

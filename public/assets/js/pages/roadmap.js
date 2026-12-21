@@ -14,6 +14,7 @@ import {
   workItemStatusBadge, workItemPriorityBadge, progressBarHtml, formatDate, emptyBlock,
 } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderFilterBar } from '../ui/components.js';
 
 function toMs(value) {
   if (!value) return null;
@@ -228,8 +229,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
 
   shell.contentEl.innerHTML = `${headingHtml}
     <div class="d-flex flex-wrap gap-2 mb-3">${navLinks}</div>
-    <div class="tt-filter-bar" role="search" aria-label="Filter roadmap">
-      <div class="tt-filter">
+    ${renderFilterBar({ ariaLabel: "Filter roadmap", filtersHtml: `      <div class="tt-filter">
         <label for="roadmap-project">${projectSelectLabel}</label>
         <select class="form-select" id="roadmap-project">
           ${projectOptionsHtml(allProjects, selectedSelectProject, portfolio)}
@@ -240,7 +240,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
         ${portfolio ? `<a class="tt-chip text-decoration-none${projectFilter ? '' : ' is-active'}" href="#/portfolio/roadmap">All projects</a>` : ''}
         ${projectChips}
       </div></div>
-    </div>
+    ` })}
     ${span ? `<div class="tt-roadmap-axis d-flex flex-wrap justify-content-between small text-body-secondary mb-3"><span><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>${escapeHtml(formatDate(data.range?.from || epics[0]?.startDate))}</span><span>Epic schedule</span><span>${escapeHtml(formatDate(data.range?.to || epics[epics.length - 1]?.dueDate))}</span></div>` : ''}
     <div class="d-flex flex-wrap gap-2 mb-3">
       ${badge(`${epics.length} epic${epics.length === 1 ? '' : 's'}`, 'primary', 'bi-lightning-charge')}

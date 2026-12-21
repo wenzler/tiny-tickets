@@ -4,6 +4,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { drawerAssetUrl, fileContentUrl, loadDrawerNavigation, openDrawerModal } from '../ui/drawer-common.js';
+import { renderAlert } from '../ui/components.js';
 
 function ensureEditorCss() {
   if (document.getElementById('doc-drawer-editor-css')) return;
@@ -37,7 +38,7 @@ export async function renderDrawerEditorPage(navCtx) {
       title: `Edit · ${node.title}`,
       subtitle: `${data.drawer.key} · ${data.drawer.name}`,
       actionsHtml: `<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>Back to document</a>`,
-      contentHtml: `<div class="alert alert-warning"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>This revision is in review and cannot be edited. Withdraw the submission from the document page to make changes.</div>`,
+      contentHtml: renderAlert({ tone: "warning", icon: "bi-hourglass-split", role: "alert", contentHtml: `This revision is in review and cannot be edited. Withdraw the submission from the document page to make changes.` }),
     });
     await loadDrawerNavigation(shell, { activeDrawerId: drawerId, activeNodeId: id, view: 'page' });
     return;
@@ -65,10 +66,8 @@ export async function renderDrawerEditorPage(navCtx) {
           <input class="form-check-input" type="checkbox" id="drawer-edit-restricted"${node.restricted ? ' checked' : ''}>
           <label class="form-check-label" for="drawer-edit-restricted">Restricted — only drawer-assigned roles can read this page (approval by a drawer admin required)</label>
         </div>
-        <div class="alert alert-info small d-flex flex-wrap justify-content-between gap-2" role="note">
-          <span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Paste or drop images directly into the document. Each save creates an immutable Markdown revision; old revisions and diff stay available.</span>
-          <span class="text-body-secondary">Images/files up to ${escapeHtml(String(maxMb))} MB (server limit)</span>
-        </div>
+        ${renderAlert({ tone: "info", icon: null, className: "justify-content-between", contentHtml: `<span><i class="bi bi-info-circle me-1" aria-hidden="true"></i>Paste or drop images directly into the document. Each save creates an immutable Markdown revision; old revisions and diff stay available.</span>
+          <span class="text-body-secondary">Images/files up to ${escapeHtml(String(maxMb))} MB (server limit)</span>` })}
         <div class="tt-drawer-editor-host" data-drawer-editor-host></div>
         <textarea class="form-control tt-drawer-editor-fallback" data-drawer-editor-fallback rows="18" hidden placeholder="Markdown editor fallback">${escapeHtml(revision.markdown || '')}</textarea>
       </div>

@@ -7,13 +7,14 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
-const { renderBadge, renderChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, infoRow } = await import('../../public/assets/js/ui/components.js');
+const { renderBadge, renderChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, renderCard, renderSkeletonLines, renderLoadingCard, renderAlert, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanizeKey } = await import('../../public/assets/js/ui/formatters.js');
 const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shapes.js');
 const { loadCatalog, setLocale, t, tp, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
 const { FormRenderer } = await import('../../public/assets/js/ui/form-renderer.js');
-const { toTimelineItem } = await import('../../public/assets/js/transformers/view-models.js');
+const { toTimelineItem, timelineEventMessage } = await import('../../public/assets/js/transformers/view-models.js');
+const { localizeApiError } = await import('../../public/assets/js/i18n/errors.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
 const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
@@ -286,4 +287,47 @@ test('filter bars, link stat cards, empty-state actions and timeline event title
   assert.equal(toTimelineItem({ kind: 'event', type: 'status_changed', at: '2026-12-19T10:00:00Z', actorName: 'Dana' }).eventTitle, 'Status geändert');
   assert.equal(toTimelineItem({ kind: 'comment', visibility: 'internal', at: '2026-12-19T10:00:00Z', actorName: 'Dana', body: 'x' }).eventTitle, 'Interne Notiz');
   setLocale('en', { persist: false });
+});
+
+
+test('API error codes localize in the browser and timeline events compose from structured meta', async () => {
+  await loadCatalog('de');
+  await loadCatalog('ru');
+  setLocale('de', { persist: false });
+  assert.equal(localizeApiError({ code: 'forbidden', message: 'Server fallback' }), 'Sie haben keine Berechtigung für diese Aktion.');
+  assert.equal(localizeApiError({ code: 'custom_specific_code', message: 'Specific fallback' }), 'Specific fallback');
+  assert.equal(localizeApiError({ code: 'validation_failed', message: 'Server fallback' }), 'Bitte korrigieren Sie die markierten Felder.');
+  store.state.meta = {
+    ...store.state.meta,
+    statuses: [{ id: 'new', label: 'New' }, { id: 'in_progress', label: 'In progress' }],
+    priorities: [{ id: 'medium', label: 'Medium' }, { id: 'high', label: 'High' }],
+    channels: [{ id: 'phone', label: 'Phone' }, { id: 'email', label: 'Email' }],
+    resolutionCodes: [{ id: 'fixed', label: 'Permanently fixed' }],
+  };
+  const statusItem = toTimelineItem({ kind: 'event', type: 'status_changed', at: '2026-12-19T10:00:00Z', actorName: 'Dana', message: 'Server prose', meta: { from: 'new', to: 'in_progress' } });
+  assert.match(statusItem.message, /New/);
+  assert.match(statusItem.message, /In progress/);
+  assert.equal(timelineEventMessage({ type: 'resolved', meta: { resolutionCode: 'fixed' }, message: 'Server prose' }), 'Vorfall gelöst mit Code: Permanently fixed.');
+  const assigned = toTimelineItem({ kind: 'event', type: 'assigned', at: '2026-12-19T10:00:00Z', actorName: 'Dana', message: 'Server prose', meta: { from: 'usr_1', fromName: 'Dana', to: 'usr_2', toName: 'Milo' } });
+  assert.match(assigned.message, /Milo/);
+  const fallback = toTimelineItem({ kind: 'event', type: 'notification_queued', at: '2026-12-19T10:00:00Z', actorName: 'Dana', message: 'Server archive prose', meta: {} });
+  assert.equal(fallback.message, 'Server archive prose');
+  setLocale('en', { persist: false });
+});
+
+
+test('shared card, skeleton and alert primitives escape titles and preserve data attributes', () => {
+  const card = renderCard({ title: '<img src=x onerror=alert(1)>', subtitle: 'Sub', icon: 'bi-card-text', actionsHtml: '<button data-action="x">Go</button>', contentHtml: '<p>Body</p>' });
+  assert.match(card, /tt-card/);
+  assert.match(card, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(card, /<img src=x/);
+  assert.match(card, /data-action="x"/);
+  const skeleton = renderSkeletonLines([40, 80]);
+  assert.match(skeleton, /width:40%/);
+  assert.match(skeleton, /width:80%/);
+  assert.match(renderLoadingCard({ title: 'Loading' }), /Loading/);
+  const alert = renderAlert({ tone: 'warning', icon: 'bi-exclamation-triangle', contentHtml: 'Check <strong>this</strong>', dataAttrs: { 'data-test-alert': '' } });
+  assert.match(alert, /alert-warning/);
+  assert.match(alert, /data-test-alert=""/);
+  assert.match(alert, /Check <strong>this<\/strong>/);
 });

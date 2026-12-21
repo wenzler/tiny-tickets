@@ -15,6 +15,7 @@ import { projectHeaderHtml, formatDate, emptyBlock } from '../ui/project-widgets
 import { renderProjectSidebar } from '../ui/plugin-sidebar.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { standupStatusBadge } from '../ui/decorators/projects.js';
+import { renderFilterBar, renderAlert } from '../ui/components.js';
 
 function notesHtml(notes, { own = false } = {}) {
   if (!notes) return '';
@@ -78,15 +79,14 @@ export async function renderProjectStandupPage(navCtx) {
 
   renderProjectSidebar(shell, project, 'standup', { sprint: navCtx.query?.sprintId ? { id: navCtx.query.sprintId, name: '' } : null });
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'standup')}
-    ${project.archived ? '<div class="alert alert-secondary" role="note"><i class="bi bi-archive me-1" aria-hidden="true"></i>Archived projects are read-only.</div>' : ''}
-    <div class="tt-filter-bar" role="search" aria-label="Standup date">
-      <div class="tt-filter"><label for="standup-date">Standup date</label><input class="form-control" type="date" id="standup-date" value="${escapeHtml(date)}"></div>
+    ${project.archived ? renderAlert({ tone: "secondary", icon: "bi-archive", contentHtml: "Archived projects are read-only." }) : ''}
+    ${renderFilterBar({ ariaLabel: "Standup date", filtersHtml: `      <div class="tt-filter"><label for="standup-date">Standup date</label><input class="form-control" type="date" id="standup-date" value="${escapeHtml(date)}"></div>
       <div class="tt-filter tt-filter-grow"><label>Preparation</label><div class="d-flex flex-wrap gap-2 pt-1">
         ${renderDecoration(standupStatusBadge(session.status))}
         ${badge(`${data.totalPrepared ?? team.filter((m) => m.prepared).length} prepared`, 'primary', 'bi-journal-check')}
         ${own ? badge('Your private notes are saved', 'success', 'bi-lock') : badge('You have not prepared notes yet', 'secondary', 'bi-pencil')}
       </div></div>
-    </div>
+    ` })}
     <div class="row g-4">
       <div class="col-xl-8">
         <section class="tt-card tt-standup-stage mb-4" aria-labelledby="standup-stage-title" data-standup-session>
@@ -116,7 +116,7 @@ export async function renderProjectStandupPage(navCtx) {
                   <button type="button" class="btn btn-sm btn-outline-primary" data-timer-toggle><i class="bi bi-play-fill me-1" aria-hidden="true"></i>Start timer</button>
                   <button type="button" class="btn btn-sm btn-outline-secondary" data-timer-reset><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>Reset</button>
                 </div>
-                ${canModerate ? `<div class="input-group input-group-sm mt-2 mt-0" style="max-width:190px;margin:auto"><span class="input-group-text">Seconds</span><input class="form-control" type="number" min="15" max="3600" step="15" value="${escapeHtml(String(timerSeconds))}" data-timer-seconds aria-label="Speaker timer seconds"></div>` : ''}
+                ${canModerate ? `<div class="input-group input-group-sm mt-2 mt-0 tt-max-w-190" ><span class="input-group-text">Seconds</span><input class="form-control" type="number" min="15" max="3600" step="15" value="${escapeHtml(String(timerSeconds))}" data-timer-seconds aria-label="Speaker timer seconds"></div>` : ''}
               </div>
             </div>
             <div class="tt-standup-focus mt-3" data-current-notes>

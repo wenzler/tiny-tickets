@@ -11,6 +11,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeTypeBadge } from '../ui/decorators/changes.js';
 import { metaLabel } from '../ui/meta.js';
+import { renderEmptyState, renderAlert } from '../ui/components.js';
 
 function templateValues(template = {}) {
   return {
@@ -96,9 +97,9 @@ export async function renderChangeTemplatesPage(navCtx) {
       templates = await dataSource.listChangeTemplates(true);
       if (!navCtx.isCurrent()) return;
       shell.contentEl.innerHTML = templates.length
-        ? `<div class="alert alert-info small d-flex gap-2 align-items-start" role="note"><i class="bi bi-info-circle mt-1" aria-hidden="true"></i><div>Placeholders <code>${'${date}'}</code>, <code>${'${service}'}</code> and <code>${'${title}'}</code> are replaced when a coordinator applies a template. Pre-approved templates apply only to <strong>standard</strong> changes and are audited as <code>change_preapproved</code>.</div></div>
+        ? `${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: `<div>Placeholders <code>${'${date}'}</code>, <code>${'${service}'}</code> and <code>${'${title}'}</code> are replaced when a coordinator applies a template. Pre-approved templates apply only to <strong>standard</strong> changes and are audited as <code>change_preapproved</code>.</div>` })}
            <div data-template-list>${templates.map(templateCard).join('')}</div>`
-        : `<div class="tt-card"><div class="tt-card-body tt-empty text-center py-5"><i class="bi bi-file-earmark-text fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No change templates yet</div><div class="small text-body-secondary mb-3">Create a reusable model for patch windows, certificate renewals or access reviews.</div><button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New template</button></div></div>`;
+        : `<div class="tt-card"><div class="tt-card-body">${renderEmptyState({ icon: 'bi-file-earmark-text', title: 'No change templates yet', message: 'Create a reusable model for patch windows, certificate renewals or access reviews.', actionsHtml: '<button type="button" class="btn btn-primary" data-action="new-template"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New template</button>' })}</div></div>`;
     } catch (error) {
       if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load change templates');
     }

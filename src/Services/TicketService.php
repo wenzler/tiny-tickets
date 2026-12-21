@@ -634,9 +634,10 @@ final class TicketService
             $raw = $changes['groupId'];
             if ($raw === null || $raw === '') {
                 if ($ticket->groupId !== null) {
+                    $oldGroupName = $this->groups->find($ctx->tenant->id, $old->groupId)?->name ?? 'previous group';
                     $ticket->groupId = null;
                     $groupChanged = true;
-                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Support group cleared; incident returned to the general queue.', ['field' => 'groupId', 'from' => $old->groupId, 'to' => null], $now);
+                    $this->addEvent($ticket, 'field_changed', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Support group cleared; incident returned to the general queue.', ['field' => 'groupId', 'from' => $old->groupId, 'fromName' => $oldGroupName, 'to' => null], $now);
                 }
             } elseif (!is_string($raw)) {
                 $errors['groupId'] = 'Select a valid support group.';
@@ -656,7 +657,7 @@ final class TicketService
                         $ctx,
                         TimelineEventDTO::VISIBILITY_INTERNAL,
                         sprintf('Support group changed from %s to %s.', $oldName, $group->name),
-                        ['from' => $old->groupId, 'to' => $raw],
+                        ['from' => $old->groupId, 'fromName' => $oldName, 'to' => $raw, 'toName' => $group->name],
                         $now
                     );
                 }
@@ -668,9 +669,10 @@ final class TicketService
             $raw = $changes['assigneeId'];
             if ($raw === null || $raw === '') {
                 if ($ticket->assigneeId !== null) {
+                    $oldAssigneeName = $old->assigneeId !== null ? ($this->users->findById($old->assigneeId)?->name ?? 'previous assignee') : 'Unassigned';
                     $ticket->assigneeId = null;
                     $assigneeChanged = true;
-                    $this->addEvent($ticket, 'assigned', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Incident unassigned.', ['from' => $old->assigneeId, 'to' => null], $now);
+                    $this->addEvent($ticket, 'assigned', $ctx, TimelineEventDTO::VISIBILITY_INTERNAL, 'Incident unassigned.', ['from' => $old->assigneeId, 'fromName' => $oldAssigneeName, 'to' => null], $now);
                 }
             } elseif (!is_string($raw)) {
                 $errors['assigneeId'] = 'Select a valid assignee.';
@@ -690,7 +692,7 @@ final class TicketService
                         $ctx,
                         TimelineEventDTO::VISIBILITY_INTERNAL,
                         sprintf('Incident assigned to %s (was %s).', $user->name, $oldName),
-                        ['from' => $old->assigneeId, 'to' => $raw],
+                        ['from' => $old->assigneeId, 'fromName' => $oldName, 'to' => $raw, 'toName' => $user->name],
                         $now
                     );
                 }

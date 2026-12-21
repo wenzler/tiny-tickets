@@ -11,7 +11,9 @@
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter a company name."
+      "requiredMessage": "Enter a company name.",
+      "labelMessageKey": "form.sale_sail_company.f.name.label",
+      "requiredMessageKey": "form.sale_sail_company.f.name.requiredMessage"
     },
     {
       "name": "status",
@@ -22,17 +24,21 @@
       "options": [
         {
           "value": "prospect",
-          "label": "Prospect"
+          "label": "Prospect",
+          "labelMessageKey": "form.sale_sail_company.f.status.option.prospect"
         },
         {
           "value": "active",
-          "label": "Active customer"
+          "label": "Active customer",
+          "labelMessageKey": "form.sale_sail_company.f.status.option.active"
         },
         {
           "value": "dormant",
-          "label": "Dormant"
+          "label": "Dormant",
+          "labelMessageKey": "form.sale_sail_company.f.status.option.dormant"
         }
-      ]
+      ],
+      "labelMessageKey": "form.sale_sail_company.f.status.label"
     },
     {
       "name": "website",
@@ -40,35 +46,41 @@
       "type": "url",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "https://example.com"
+      "placeholder": "https://example.com",
+      "labelMessageKey": "form.sale_sail_company.f.website.label",
+      "placeholderMessageKey": "form.sale_sail_company.f.website.placeholder"
     },
     {
       "name": "industry",
       "label": "Industry",
       "type": "text",
       "col": 6,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.sale_sail_company.f.industry.label"
     },
     {
       "name": "phone",
       "label": "Phone",
       "type": "tel",
       "col": 4,
-      "maxLength": 60
+      "maxLength": 60,
+      "labelMessageKey": "form.sale_sail_company.f.phone.label"
     },
     {
       "name": "city",
       "label": "City",
       "type": "text",
       "col": 4,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.sale_sail_company.f.city.label"
     },
     {
       "name": "country",
       "label": "Country",
       "type": "text",
       "col": 4,
-      "maxLength": 80
+      "maxLength": 80,
+      "labelMessageKey": "form.sale_sail_company.f.country.label"
     },
     {
       "name": "description",
@@ -76,7 +88,10 @@
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 2000
+      "maxLength": 2000,
+      "labelMessageKey": "form.sale_sail_company.f.description.label"
     }
-  ]
+  ],
+  "titleKey": "form.sale_sail_company.title",
+  "submitLabelKey": "form.sale_sail_company.submitLabel"
 }

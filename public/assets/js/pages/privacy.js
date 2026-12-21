@@ -11,6 +11,8 @@ import { renderShell, renderPublicLayout } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { openModal } from '../ui/modal.js';
+import { formatDateTimeUtc } from '../ui/formatters.js';
+import { renderFilterBar, renderAlert } from '../ui/components.js';
 
 function supportLabel(supportEmail, publicView) {
   return supportEmail
@@ -92,11 +94,6 @@ function routeQuery() {
 }
 
 
-function formatWhen(value) {
-  if (!value) return '-';
-  return String(value).slice(0, 16).replace('T', ' ') + ' UTC';
-}
-
 function permissionList(perms = {}) {
   const keys = ['view', 'edit', 'review', 'publish', 'manage'].filter((key) => perms[key]);
   return keys.length ? keys.join(', ') : 'none';
@@ -117,19 +114,19 @@ function requesterStatusHtml(status) {
           ${renderDecoration(privacyRequestStatusBadge(status.status))}
           ${status.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}
         </div>
-        <div class="small text-body-secondary">Type: <strong>${escapeHtml(String(status.type || '').replace(/_/g, ' '))}</strong> - Submitted ${escapeHtml(formatWhen(status.submittedAt))} - Due ${escapeHtml(formatWhen(status.dueAt))}</div>
+        <div class="small text-body-secondary">Type: <strong>${escapeHtml(String(status.type || '').replace(/_/g, ' '))}</strong> - Submitted ${escapeHtml(formatDateTimeUtc(status.submittedAt))} - Due ${escapeHtml(formatDateTimeUtc(status.dueAt))}</div>
       </div>
       <div class="d-flex flex-wrap gap-2">${verifyButton} ${download}</div>
     </div>
-    ${status.outcomeMessage ? `<div class="alert alert-info small" role="note" data-privacy-outcome>${escapeHtml(status.outcomeMessage)}</div>` : ''}
+    ${status.outcomeMessage ? renderAlert({ tone: "info", icon: null, dataAttrs: { "data-privacy-outcome": "" }, contentHtml: `${escapeHtml(status.outcomeMessage)}` }) : ''}
     <dl class="tt-info-list mb-3">
       <div class="tt-info-row"><dt>Verification</dt><dd>${status.verified ? 'Verified' : 'Pending verification - verify using the signed link emailed to you'}</dd></div>
       <div class="tt-info-row"><dt>Response target</dt><dd>${escapeHtml(String(status.policy?.responseTargetDays ?? 30))} day(s)</dd></div>
-      ${status.extendedAt ? `<div class="tt-info-row"><dt>Deadline extended</dt><dd>${escapeHtml(formatWhen(status.extendedAt))}</dd></div>` : ''}
-      ${status.clockStoppedAt ? `<div class="tt-info-row"><dt>Clock stopped</dt><dd>${escapeHtml(formatWhen(status.clockStoppedAt))}</dd></div>` : ''}
+      ${status.extendedAt ? `<div class="tt-info-row"><dt>Deadline extended</dt><dd>${escapeHtml(formatDateTimeUtc(status.extendedAt))}</dd></div>` : ''}
+      ${status.clockStoppedAt ? `<div class="tt-info-row"><dt>Clock stopped</dt><dd>${escapeHtml(formatDateTimeUtc(status.clockStoppedAt))}</dd></div>` : ''}
     </dl>
     <h3 class="h6 fw-bold">Progress</h3>
-    <div class="small" data-privacy-status-events>${events.length ? events.map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatWhen(event.at))}</span> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : '<span class="text-body-secondary">No progress events yet.</span>'}</div>`;
+    <div class="small" data-privacy-status-events>${events.length ? events.map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : '<span class="text-body-secondary">No progress events yet.</span>'}</div>`;
 }
 
 function renderRequestFormHtml(options) {
@@ -143,7 +140,7 @@ function renderRequestFormHtml(options) {
       </div>
     </div>
     <form class="row g-3" data-privacy-request-form novalidate>
-      <div style="position:absolute;left:-10000px;top:auto;width:1px;height:1px;overflow:hidden;" aria-hidden="true">
+      <div class="tt-honeypot" aria-hidden="true">
         <label for="privacy-request-website">Website</label>
         <input id="privacy-request-website" name="website" type="text" tabindex="-1" autocomplete="off">
       </div>
@@ -162,8 +159,7 @@ function renderRequestFormHtml(options) {
 function staffQueueHtml(data) {
   const rows = Array.isArray(data.requests) ? data.requests : [];
   const counts = data.counts || {};
-  const filters = `<div class="tt-filter-bar" role="search" aria-label="Filter privacy requests">
-      <div class="tt-filter"><label for="privacy-queue-status">Status</label><select class="form-select" id="privacy-queue-status">
+  const filters = `${renderFilterBar({ ariaLabel: "Filter privacy requests", filtersHtml: `      <div class="tt-filter"><label for="privacy-queue-status">Status</label><select class="form-select" id="privacy-queue-status">
         <option value="">All statuses</option>
         ${PRIVACY_REQUEST_STATUSES.map((s) => `<option value="${s}">${escapeHtml(privacyRequestStatusLabel(s))} (${escapeHtml(String(counts[s] ?? 0))})</option>`).join('')}
       </select></div>
@@ -172,18 +168,18 @@ function staffQueueHtml(data) {
         <span class="tt-chip"><i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(String(counts.overdue ?? 0))} overdue</span>
         <span class="tt-chip"><i class="bi bi-person-check" aria-hidden="true"></i>${escapeHtml(String(data.policy?.responseTargetDays ?? 30))} day target</span>
       </div></div>
-    </div>`;
+    ` })}`;
   if (!rows.length) {
     return filters + `<div data-privacy-queue>${emptyBlock('bi-shield-check', 'No privacy requests match this filter', 'New requests submitted from the public Privacy & data page appear here.')}</div>`;
   }
   return filters + `<div class="table-responsive" data-privacy-queue><table class="table table-sm align-middle mb-0">
     <thead><tr><th>Reference</th><th>Requester</th><th>Type</th><th>Status</th><th>Due</th><th>Export</th><th></th></tr></thead>
     <tbody>${rows.map((row) => `<tr data-privacy-request-id="${escapeHtml(row.id)}" data-privacy-status="${escapeHtml(row.status)}">
-      <td><span class="tt-mono fw-semibold">${escapeHtml(row.reference)}</span><div class="small text-body-secondary">${escapeHtml(formatWhen(row.submittedAt))}</div></td>
+      <td><span class="tt-mono fw-semibold">${escapeHtml(row.reference)}</span><div class="small text-body-secondary">${escapeHtml(formatDateTimeUtc(row.submittedAt))}</div></td>
       <td>${escapeHtml(row.requesterName)}<div class="small text-body-secondary">${escapeHtml(row.requesterEmail)}</div></td>
       <td>${escapeHtml(String(row.type || '').replace(/_/g, ' '))}</td>
       <td>${renderDecoration(privacyRequestStatusBadge(row.status))} ${row.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}</td>
-      <td class="small">${escapeHtml(formatWhen(row.dueAt))}</td>
+      <td class="small">${escapeHtml(formatDateTimeUtc(row.dueAt))}</td>
       <td class="small">${row.exportReleased ? badge('Released', 'success') : (row.hasExport ? badge('Prepared', 'info') : '<span class="text-body-secondary">-</span>')}</td>
       <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-open="${escapeHtml(row.id)}" data-privacy-action="open-request">Open</button></td>
     </tr>`).join('')}</tbody>
@@ -230,7 +226,7 @@ function privacyDetailHtml(request) {
           ${request.overdue ? badge('Overdue', 'danger', 'bi-exclamation-octagon') : ''}
           ${request.verified ? badge('Verified', 'success', 'bi-person-check') : badge('Unverified', 'warning', 'bi-hourglass-split')}
         </div>
-        <div class="small text-body-secondary">${escapeHtml(request.requesterName)} - ${escapeHtml(request.requesterEmail)} - submitted ${escapeHtml(formatWhen(request.submittedAt))} - due ${escapeHtml(formatWhen(request.dueAt))}</div>
+        <div class="small text-body-secondary">${escapeHtml(request.requesterName)} - ${escapeHtml(request.requesterEmail)} - submitted ${escapeHtml(formatDateTimeUtc(request.submittedAt))} - due ${escapeHtml(formatDateTimeUtc(request.dueAt))}</div>
       </div>
       ${!request.verified ? '<button type="button" class="btn btn-sm btn-primary" data-privacy-action="verify-manually"><i class="bi bi-person-check me-1" aria-hidden="true"></i>Verify manually</button>' : ''}
     </div>
@@ -247,7 +243,7 @@ function privacyDetailHtml(request) {
         <div class="col-12"><label class="form-label small mb-0" for="privacy-update-note">Internal handler note (never shown to requester)</label><textarea class="form-control form-control-sm" id="privacy-update-note" data-privacy-update-note rows="2" maxlength="4000"></textarea></div>
         <div class="col-12 d-flex flex-wrap gap-2 align-items-end">
           <button type="button" class="btn btn-sm btn-primary" data-privacy-action="update-status">Save status/outcome</button>
-          <div class="d-flex gap-1 align-items-end"><div><label class="form-label small mb-0" for="privacy-extend-days">Extend days</label><input class="form-control form-control-sm" id="privacy-extend-days" data-privacy-extend-days type="number" min="1" max="90" value="14" style="max-width:90px"></div><div><label class="form-label small mb-0" for="privacy-extend-reason">Reason</label><input class="form-control form-control-sm" id="privacy-extend-reason" data-privacy-extend-reason maxlength="300" placeholder="Reason"></div><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="extend">Extend</button></div>
+          <div class="d-flex gap-1 align-items-end"><div><label class="form-label small mb-0" for="privacy-extend-days">Extend days</label><input class="form-control form-control-sm" id="privacy-extend-days" data-privacy-extend-days type="number" min="1" max="90" value="14" class="tt-max-w-90"></div><div><label class="form-label small mb-0" for="privacy-extend-reason">Reason</label><input class="form-control form-control-sm" id="privacy-extend-reason" data-privacy-extend-reason maxlength="300" placeholder="Reason"></div><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="extend">Extend</button></div>
           ${request.clockStoppedAt ? '<button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="clock-resume">Resume clock</button>' : '<button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="clock-stop">Stop clock</button>'}
         </div>
       </div>
@@ -259,14 +255,14 @@ function privacyDetailHtml(request) {
         <button type="button" class="btn btn-sm btn-outline-primary" data-privacy-action="prepare-export">${exportData ? 'Rebuild export' : 'Prepare export'}</button>
         ${exportData ? '<button type="button" class="btn btn-sm btn-success" data-privacy-action="release-export">Release export link</button><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="download-export"><i class="bi bi-download me-1" aria-hidden="true"></i>Download for review</button>' : ''}
       </div>
-      ${exportData ? `<div class="small text-body-secondary" data-privacy-export-meta>Prepared ${escapeHtml(formatWhen(exportData.preparedAt))} by ${escapeHtml(exportData.preparedByName || 'handler')} - expires ${escapeHtml(formatWhen(exportData.expiresAt))} - downloads ${escapeHtml(String(exportData.downloadCount ?? 0))} - ${exportData.releasedAt ? `released ${escapeHtml(formatWhen(exportData.releasedAt))}` : 'not released'}</div>` : '<div class="small text-body-secondary">No export prepared. The server builds a JSON bundle from current tenant data and enforces a short expiry.</div>'}
+      ${exportData ? `<div class="small text-body-secondary" data-privacy-export-meta>Prepared ${escapeHtml(formatDateTimeUtc(exportData.preparedAt))} by ${escapeHtml(exportData.preparedByName || 'handler')} - expires ${escapeHtml(formatDateTimeUtc(exportData.expiresAt))} - downloads ${escapeHtml(String(exportData.downloadCount ?? 0))} - ${exportData.releasedAt ? `released ${escapeHtml(formatDateTimeUtc(exportData.releasedAt))}` : 'not released'}</div>` : '<div class="small text-body-secondary">No export prepared. The server builds a JSON bundle from current tenant data and enforces a short expiry.</div>'}
     </div>
     ${restrictionUi}
     ${rectificationUi}
     ${erasureUi}
     <hr>
     <h3 class="h6 fw-bold">Audit history</h3>
-    <div class="small" data-privacy-detail-events>${events.length ? events.slice().reverse().map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatWhen(event.at))}</span> ${badge(event.visibility === 'requester' ? 'Requester-visible' : 'Internal', event.visibility === 'requester' ? 'info' : 'secondary')} <strong>${escapeHtml(event.byName || 'System')}</strong> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : '<span class="text-body-secondary">No audit events yet.</span>'}</div>
+    <div class="small" data-privacy-detail-events>${events.length ? events.slice().reverse().map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> ${badge(event.visibility === 'requester' ? 'Requester-visible' : 'Internal', event.visibility === 'requester' ? 'info' : 'secondary')} <strong>${escapeHtml(event.byName || 'System')}</strong> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : '<span class="text-body-secondary">No audit events yet.</span>'}</div>
   </div>`;
 }
 
@@ -300,13 +296,13 @@ async function initPrivacyPage(host, context) {
         form.reset();
       } catch (error) {
         const fields = error?.fields || {};
-        resultEl.innerHTML = `<div class="alert alert-danger small mb-0" role="alert">${escapeHtml(Object.values(fields)[0] || error.message || 'Unable to submit the privacy request.')}</div>`;
+        resultEl.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(Object.values(fields)[0] || error.message || 'Unable to submit the privacy request.')}` });
       } finally {
         button.disabled = false;
       }
     });
   } else if (formHost) {
-    formHost.innerHTML = '<div class="alert alert-secondary small mb-0">Privacy request intake is unavailable right now. Please contact the service desk shown in your incident email.</div>';
+    formHost.innerHTML = renderAlert({ tone: "secondary", icon: null, className: "mb-0", contentHtml: "Privacy request intake is unavailable right now. Please contact the service desk shown in your incident email." });
   }
 
   const loadStatus = async () => {
@@ -332,7 +328,7 @@ async function initPrivacyPage(host, context) {
       };
       render();
     } catch (error) {
-      statusHost.innerHTML = `<div class="alert alert-danger small mb-0" role="alert">${escapeHtml(error.message || 'This privacy request link is invalid or has expired.')}</div>`;
+      statusHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'This privacy request link is invalid or has expired.')}` });
     }
   };
 
@@ -349,7 +345,7 @@ async function initPrivacyPage(host, context) {
         select.addEventListener('change', () => { staffState.status = select.value; loadStaff(); });
       }
     } catch (error) {
-      staffHost.innerHTML = `<div class="alert alert-danger small mb-0" role="alert">${escapeHtml(error.message || 'Unable to load privacy requests.')}</div>`;
+      staffHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'Unable to load privacy requests.')}` });
     }
   };
 
@@ -527,10 +523,10 @@ export function renderPrivacyPage() {
   const content = `
     <div class="tt-card mb-4">
       <div class="tt-card-body d-flex flex-column flex-md-row gap-4 align-items-md-center">
-        <span class="tt-stat-icon" style="--stat-color:#2fbf8f;width:58px;height:58px;font-size:1.55rem;flex:0 0 auto;"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
+        <span class="tt-stat-icon tt-stat-icon-xl"><i class="bi bi-shield-check" aria-hidden="true"></i></span>
         <div>
           <h2 class="h4 fw-bold mb-2">Privacy by design, not as an afterthought</h2>
-          <p class="text-body-secondary mb-0" style="line-height:1.65;">Tiny Tickets collects only what is needed to log, route and resolve an incident. Update emails are deliberately minimal, internal working notes stay internal, and no tracking or third-party services are involved.</p>
+          <p class="text-body-secondary mb-0 tt-leading-relaxed" >Tiny Tickets collects only what is needed to log, route and resolve an incident. Update emails are deliberately minimal, internal working notes stay internal, and no tracking or third-party services are involved.</p>
         </div>
       </div>
     </div>
@@ -562,8 +558,8 @@ export function renderPrivacyPage() {
       showBrandLink: true,
       topRightHtml: '<a class="btn btn-sm btn-primary" href="#/login"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Sign in</a>',
       contentHtml: `
-        <div class="tt-public-card tt-public-card-wide" style="max-width:1060px;background:transparent;border:0;box-shadow:none;padding:0;">
-          <div class="tt-setup-head" style="margin-bottom:22px;">
+        <div class="tt-public-card tt-public-card-wide tt-privacy-embed">
+          <div class="tt-setup-head tt-privacy-embed-head">
             <span class="tt-eyebrow">Trust centre</span>
             <h1>Privacy &amp; data</h1>
             <p>How this service desk handles your incident data, email updates and privacy requests.</p>
@@ -577,7 +573,7 @@ export function renderPrivacyPage() {
   if (centre) {
     initPrivacyPage(centre, { token, tenantSlug, canManage, authenticated }).catch((error) => {
       const formHost = centre.querySelector('[data-privacy-request-form-host]');
-      if (formHost) formHost.innerHTML = `<div class="alert alert-danger small mb-0" role="alert">${escapeHtml(error.message || 'Unable to initialise the privacy request centre.')}</div>`;
+      if (formHost) formHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || 'Unable to initialise the privacy request centre.')}` });
     });
   }
 }

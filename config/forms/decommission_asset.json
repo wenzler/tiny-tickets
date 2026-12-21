@@ -15,7 +15,14 @@
       "rows": 3,
       "requiredMessage": "Enter a decommission reason.",
       "placeholder": "e.g. Replaced by the new payroll platform (CI-000012)",
-      "help": "Recorded with the date and your name for audit purposes. Decommissioning is refused while open incidents are linked to this CI."
+      "help": "Recorded with the date and your name for audit purposes. Decommissioning is refused while open incidents are linked to this CI.",
+      "labelMessageKey": "form.decommission_asset.f.reason.label",
+      "helpMessageKey": "form.decommission_asset.f.reason.help",
+      "placeholderMessageKey": "form.decommission_asset.f.reason.placeholder",
+      "requiredMessageKey": "form.decommission_asset.f.reason.requiredMessage"
     }
-  ]
+  ],
+  "titleKey": "form.decommission_asset.title",
+  "descriptionKey": "form.decommission_asset.description",
+  "submitLabelKey": "form.decommission_asset.submitLabel"
 }

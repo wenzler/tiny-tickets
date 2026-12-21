@@ -11,7 +11,9 @@
       "col": 6,
       "required": false,
       "optionsSource": "categories",
-      "emptyOption": "Other (default for a blank incident)"
+      "emptyOption": "Other (default for a blank incident)",
+      "labelMessageKey": "form.routing_test.f.category.label",
+      "emptyOptionMessageKey": "form.routing_test.f.category.emptyOption"
     },
     {
       "name": "priority",
@@ -20,7 +22,9 @@
       "col": 6,
       "required": false,
       "optionsSource": "priorities",
-      "emptyOption": "Medium (default)"
+      "emptyOption": "Medium (default)",
+      "labelMessageKey": "form.routing_test.f.priority.label",
+      "emptyOptionMessageKey": "form.routing_test.f.priority.emptyOption"
     },
     {
       "name": "channel",
@@ -29,7 +33,9 @@
       "col": 6,
       "required": false,
       "optionsSource": "channels",
-      "emptyOption": "Self-service portal (default)"
+      "emptyOption": "Self-service portal (default)",
+      "labelMessageKey": "form.routing_test.f.channel.label",
+      "emptyOptionMessageKey": "form.routing_test.f.channel.emptyOption"
     },
     {
       "name": "keywords",
@@ -39,7 +45,13 @@
       "required": false,
       "maxLength": 300,
       "placeholder": "vpn, wifi, router",
-      "help": "Comma-separated sample text. Leave blank for no keyword condition."
+      "help": "Comma-separated sample text. Leave blank for no keyword condition.",
+      "labelMessageKey": "form.routing_test.f.keywords.label",
+      "helpMessageKey": "form.routing_test.f.keywords.help",
+      "placeholderMessageKey": "form.routing_test.f.keywords.placeholder"
     }
-  ]
+  ],
+  "titleKey": "form.routing_test.title",
+  "descriptionKey": "form.routing_test.description",
+  "submitLabelKey": "form.routing_test.submitLabel"
 }
