@@ -12,6 +12,7 @@ import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarH
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
 import { renderTemplate } from './view.js';
+import { t, getLocale, setLocale, SUPPORTED_LOCALES } from '../i18n/messages.js';
 
 
 /**
@@ -46,14 +47,38 @@ function canSeeItem(item) {
   return true;
 }
 
+function translated(label, labelKey) {
+  if (labelKey) {
+    const value = t(labelKey);
+    if (value !== labelKey) return value;
+  }
+  return label;
+}
+
 function navItemLabel(item) {
   if (item.ownerLabel && !store.can('app:tiny_tickets:changes.viewAll')) {
-    return item.ownerLabel;
+    return translated(item.ownerLabel, item.ownerLabelKey);
   }
   if (item.tenantAdminLabel && !store.isMasterAdmin() && store.can('core:admin.tenant')) {
-    return item.tenantAdminLabel;
+    return translated(item.tenantAdminLabel, item.tenantAdminLabelKey);
   }
-  return item.label;
+  return translated(item.label, item.labelKey);
+}
+
+function localeSelectHtml(className = '') {
+  const selected = getLocale();
+  return `<select class="${escapeHtml(className)}" data-locale-select aria-label="${escapeHtml(t('shell.language'))}">${SUPPORTED_LOCALES.map((entry) => `<option value="${escapeHtml(entry.id)}"${entry.id === selected ? ' selected' : ''}>${escapeHtml(entry.label)}</option>`).join('')}</select>`;
+}
+
+function bindLocaleSelectors(root) {
+  root.querySelectorAll('[data-locale-select]').forEach((select) => {
+    if (select.dataset.localeBound === '1') return;
+    select.dataset.localeBound = '1';
+    select.addEventListener('change', () => {
+      setLocale(select.value);
+      window.location.reload();
+    });
+  });
 }
 
 function buildNavHtml(path) {
@@ -62,8 +87,8 @@ function buildNavHtml(path) {
     if (!items.length) return '';
     return `
       <div class="tt-nav-section">
-        <div class="tt-nav-label">${escapeHtml(section.label)}</div>
-        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(section.label)}">
+        <div class="tt-nav-label">${escapeHtml(translated(section.label, section.labelKey))}</div>
+        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(translated(section.label, section.labelKey))}">
           ${items.map((item) => {
             const active = isNavItemActive(item, path);
             return `<a class="tt-nav-link${active ? ' active' : ''}" href="#${escapeHtml(item.route)}"${active ? ' aria-current="page"' : ''}>
@@ -81,8 +106,8 @@ function buildTenantSwitcher() {
   return `
     <div class="tt-tenant-switcher d-none d-md-flex align-items-center gap-2">
       <i class="bi bi-buildings text-body-secondary" aria-hidden="true"></i>
-      <label class="visually-hidden" for="tt-tenant-select">Active tenant</label>
-      <select class="form-select form-select-sm" id="tt-tenant-select" aria-label="Active tenant">
+      <label class="visually-hidden" for="tt-tenant-select">${escapeHtml(t('shell.activeTenant'))}</label>
+      <select class="form-select form-select-sm" id="tt-tenant-select" aria-label="${escapeHtml(t('shell.activeTenant'))}">
         ${store.state.tenants.map((tenant) => `<option value="${escapeHtml(tenant.id)}"${tenant.id === store.state.tenant.id ? ' selected' : ''}>${escapeHtml(tenant.name)}</option>`).join('')}
       </select>
     </div>`;
@@ -106,7 +131,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const pluginMode = activePlugin !== null && !setupMode;
   const ttEnabled = appEnabled('tiny_tickets', meta);
   const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
-  const ttPrimary = ttApp.primaryAction || { label: 'New incident', icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
+  const ttPrimary = ttApp.primaryAction || { label: t('shell.defaultNewIncident'), icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
   const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || store.can(ttPrimary.permission));
   const tinyTicketsSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || 'Tiny Tickets')} dashboard">
@@ -116,7 +141,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
           <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
         </span>
       </a>
-      ${ttPrimaryVisible ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(ttPrimary.href || '/tickets/new')}"><i class="bi ${escapeHtml(ttPrimary.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(ttPrimary.label || 'New incident')}</span></a>` : ''}
+      ${ttPrimaryVisible ? `<a class="btn btn-primary tt-new-btn" href="#${escapeHtml(ttPrimary.href || '/tickets/new')}"><i class="bi ${escapeHtml(ttPrimary.icon || 'bi-plus-lg')}" aria-hidden="true"></i><span>${escapeHtml(ttPrimary.label || t('shell.defaultNewIncident'))}</span></a>` : ''}
     </div>
     <div class="tt-sidebar-nav">
       ${buildNavHtml(path)}
@@ -124,7 +149,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-shield-lock" aria-hidden="true"></i>
-        <span>${escapeHtml(ttApp.sidebarNote || 'ITSM incident desk')}<br><span class="text-body-secondary">English (UK) · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
+        <span>${escapeHtml(ttApp.sidebarNote || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
       </div>
     </div>`;
   // When Tiny Tickets is disabled and no workspace plugin owns the route,
@@ -137,31 +162,31 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
   const setupLinks = [
-    { href: '#/admin/overview', label: 'Overview', icon: 'bi-grid-1x2', active: path === '/admin/overview' || path === '/admin' },
-    { href: '#/admin/auth', label: 'Authentication', icon: 'bi-shield-lock', active: path === '/admin/auth' },
-    { href: '#/admin/apps', label: 'Apps & plugins', icon: 'bi-puzzle', active: path === '/admin/apps' },
+    { href: '#/admin/overview', label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2', active: path === '/admin/overview' || path === '/admin' },
+    { href: '#/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock', active: path === '/admin/auth' },
+    { href: '#/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle', active: path === '/admin/apps' },
   ];
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
-  const mkLink = (href, linkPath, label, icon, permissions, group = '') => ({ href, path: linkPath, label, icon, permissions, group });
+  const mkLink = (href, linkPath, label, icon, permissions, group = '', labelKey = null) => ({ href, path: linkPath, label, labelKey, icon, permissions, group });
   const installationLinksVisible = store.isMasterAdmin()
-    ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation')]
+    ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants')]
         .filter((link) => canAnyPermission(link.permissions))
         .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }))
     : [];
   const sharedAdminLinks = [
-    mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users']),
-    ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'])]),
+    mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users'], '', 'shell.usersRoles'),
+    ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'], '', 'shell.workspaceSettings')]),
   ].filter((link) => canAnyPermission(link.permissions))
     .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
   const messagingLinks = [
-    mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications']),
-    mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications']),
+    mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications'], '', 'shell.mailAccounts'),
+    mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications'], '', 'shell.outboxEmail'),
   ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
   const adminGroups = [
-    { label: 'Overview', links: setupLinks.slice(0, 1) },
-    { label: 'Installation', links: installationLinksVisible },
-    { label: 'Tenant administration', links: [...setupLinks.slice(1), ...sharedAdminLinks] },
-    { label: 'Messaging', links: messagingLinks },
+    { label: 'Overview', labelKey: 'shell.overview', links: setupLinks.slice(0, 1) },
+    { label: 'Installation', labelKey: 'shell.installation', links: installationLinksVisible },
+    { label: 'Tenant administration', labelKey: 'shell.tenantAdministration', links: [...setupLinks.slice(1), ...sharedAdminLinks] },
+    { label: 'Messaging', labelKey: 'shell.messaging', links: messagingLinks },
   ].filter((group) => group.links.length);
   const contributedSections = Array.isArray(meta?.platform?.adminSections) ? meta.platform.adminSections : [];
   for (const section of contributedSections) {
@@ -184,28 +209,28 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     }
     group.links.push(link);
   }
-  const navSectionHtml = (label, links) => links.length ? `<div class="tt-nav-section" data-admin-section="${escapeHtml(label)}">
-        <div class="tt-nav-label">${escapeHtml(label)}</div>
-        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(label)}">
-          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}
+  const navSectionHtml = (label, labelKey, links) => links.length ? `<div class="tt-nav-section" data-admin-section="${escapeHtml(label)}">
+        <div class="tt-nav-label">${escapeHtml(translated(label, labelKey))}</div>
+        <nav class="nav flex-column gap-1" aria-label="${escapeHtml(translated(label, labelKey))}">
+          ${links.map((link) => `<a class="tt-nav-link${link.active ? ' active' : ''}" href="${escapeHtml(link.href)}"${link.active ? ' aria-current="page"' : ''}><i class="bi ${escapeHtml(link.icon)}" aria-hidden="true"></i><span>${escapeHtml(translated(link.label, link.labelKey))}</span></a>`).join('')}
         </nav>
       </div>` : '';
   const setupSidebar = `<div class="tt-sidebar-head">
-      <a class="tt-brand" href="#/admin/overview" aria-label="Administration overview">
+      <a class="tt-brand" href="#/admin/overview" aria-label="${escapeHtml(t('shell.administrationOverviewAria'))}">
         <span class="tt-brand-mark tt-plugin-brand-mark"><i class="bi bi-gear-wide-connected" aria-hidden="true"></i></span>
         <span class="tt-brand-text">
-          <span class="tt-brand-name">Administration</span>
+          <span class="tt-brand-name">${escapeHtml(t('shell.administration'))}</span>
           <span class="tt-brand-tenant" title="${escapeHtml(tenant?.name || '')}">${escapeHtml(tenant?.name || '')}</span>
         </span>
       </a>
     </div>
     <div class="tt-sidebar-nav">
-      ${adminGroups.map((group) => navSectionHtml(group.label, group.links)).join('')}
+      ${adminGroups.map((group) => navSectionHtml(group.label, group.labelKey, group.links)).join('')}
     </div>
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-gear-wide-connected" aria-hidden="true"></i>
-        <span>Administration<br><span class="text-body-secondary">Installation &amp; tenant administration</span></span>
+        <span>${escapeHtml(t('shell.administration'))}<br><span class="text-body-secondary">${escapeHtml(t('shell.installationTenantAdmin'))}</span></span>
       </div>
     </div>`;
 
@@ -213,36 +238,36 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
   const userMainAppMenu = mainAppOptions.length > 1
     ? `<li class="px-3 py-2">
-        <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>Main app</label>
-        <select class="form-select form-select-sm" id="tt-user-main-app" data-user-main-app aria-label="Main app for next sign-in">
+        <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>${escapeHtml(t('shell.mainApp'))}</label>
+        <select class="form-select form-select-sm" id="tt-user-main-app" data-user-main-app aria-label="${escapeHtml(t('shell.mainApp'))}">
           ${mainAppOptions.map((option) => `<option value="${escapeHtml(option.id)}"${option.id === mainApp.current ? ' selected' : ''}>${escapeHtml(option.label || option.id)}</option>`).join('')}
         </select>
-        <div class="form-text">Opens after sign-in</div>
+        <div class="form-text">${escapeHtml(t('shell.opensAfterSignIn'))}</div>
       </li>
       <li><hr class="dropdown-divider"></li>`
     : '';
   app.innerHTML = `
     <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
       ${renderAppRail(path, meta, forcedPluginId)}
-      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? 'Administration navigation' : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : 'Main navigation')}">
+      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : escapeHtml(t('shell.mainNavigation')))}">
         ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
       </aside>
       <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>
       <div class="tt-main">
         <header class="tt-topbar">
           <div class="d-flex align-items-center gap-2 min-w-0">
-            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn d-lg-none" id="tt-sidebar-toggle" aria-label="Open navigation" aria-controls="tt-sidebar" aria-expanded="false">
+            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn d-lg-none" id="tt-sidebar-toggle" aria-label="${escapeHtml(t('shell.openNavigation'))}" aria-controls="tt-sidebar" aria-expanded="false">
               <i class="bi bi-list" aria-hidden="true"></i>
             </button>
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
-              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? 'Administration' : (activePlugin?.brand || brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
+              <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? t('shell.administration') : (activePlugin?.brand || brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">
             ${buildTenantSwitcher()}
-            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="Toggle colour mode"></button>
+            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="${escapeHtml(t('shell.toggleColourMode'))}"></button>
             <div class="dropdown">
               <button class="btn btn-sm tt-user-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <span class="tt-avatar tt-avatar-sm" aria-hidden="true">${escapeHtml(initials(user?.name || '?'))}</span>
@@ -258,9 +283,13 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
                   <div class="small text-body-secondary mt-1">${escapeHtml(roleLabel)}</div>
                 </li>
                 <li><hr class="dropdown-divider"></li>
+                <li class="px-3 py-2">
+                  <label class="form-label small fw-semibold mb-1" for="tt-user-locale"><i class="bi bi-translate me-1" aria-hidden="true"></i>${escapeHtml(t('shell.language'))}</label>
+                  ${localeSelectHtml('form-select form-select-sm').replace('<select ', '<select id="tt-user-locale" ')}
+                </li>
                 ${userMainAppMenu}
-                <li><a class="dropdown-item" href="#/privacy"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>Privacy &amp; data</a></li>
-                <li><button class="dropdown-item text-danger" type="button" data-action="logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>Sign out</button></li>
+                <li><a class="dropdown-item" href="#/privacy"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>${escapeHtml(t('shell.privacyData'))}</a></li>
+                <li><button class="dropdown-item text-danger" type="button" data-action="logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>${escapeHtml(t('shell.signOut'))}</button></li>
               </ul>
             </div>
           </div>
@@ -271,8 +300,8 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
           </div>
         </main>
         <footer class="tt-footer">
-          <span>Tiny Tickets · JSON-backed ITSM incident desk</span>
-          <span class="d-none d-md-inline">Privacy by design · No trackers</span>
+          <span>${escapeHtml(t('shell.footerTagline'))}</span>
+          <span class="d-none d-md-inline">${escapeHtml(t('shell.footerPrivacy'))}</span>
         </footer>
       </div>
     </div>`;
@@ -302,6 +331,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   setHeader({ title, subtitle, actionsHtml });
 
   bindThemeToggles(app);
+  bindLocaleSelectors(app);
 
   // Mobile sidebar
   const sidebar = app.querySelector('#tt-sidebar');
@@ -392,16 +422,17 @@ export function renderPublicLayout({ contentHtml = '', showBrandLink = false, to
   const app = freshAppRoot();
   const brandHtml = showBrand
     ? (showBrandLink
-      ? '<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></a>'
-      : '<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">ITSM incident desk</span></span></div>')
+      ? `<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">${escapeHtml(t('shell.defaultSidebarNote'))}</span></span></a>`
+      : `<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">${escapeHtml(t('shell.defaultSidebarNote'))}</span></span></div>`)
     : '<div aria-hidden="true"></div>';
   const headerHtml = `${brandHtml}
         <div class="d-flex align-items-center gap-2">
           ${topRightHtml}
-          <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="Toggle colour mode"></button>
+          ${localeSelectHtml('form-select form-select-sm tt-locale-select')}
+          <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="${escapeHtml(t('shell.toggleColourMode'))}"></button>
         </div>`;
-  const footerHtml = `<span>${escapeHtml(footerNote || 'Tiny Tickets · small, private, data-driven ITSM')}</span>
-        <span>English (UK)</span>`;
+  const footerHtml = `<span>${escapeHtml(footerNote || t('public.footerNote'))}</span>
+        <span>${escapeHtml(t('locale.' + getLocale()))}</span>`;
   const layout = renderTemplate('tt-public-layout', { top: headerHtml, content: contentHtml, footer: footerHtml });
   if (layout) {
     app.replaceChildren(layout);
@@ -415,5 +446,6 @@ export function renderPublicLayout({ contentHtml = '', showBrandLink = false, to
       </div>`;
   }
   bindThemeToggles(app);
+  bindLocaleSelectors(app);
   return app;
 }

@@ -7,11 +7,22 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { registerTemplates } from '../../public/assets/js/ui/view.js';
+import { registerCatalog, setLocale } from '../../public/assets/js/i18n/messages.js';
+import { registerPageDescriptor } from '../../public/assets/js/ui/page-descriptors.js';
+import enMessages from '../../public/assets/js/i18n/locales/en.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '../..');
 for (const file of ['layouts.html', 'components.html']) {
   registerTemplates(fs.readFileSync(path.join(root, 'public/assets/templates', file), 'utf8'));
+}
+registerCatalog('en', enMessages);
+setLocale('en', { persist: false });
+const pagesDir = path.join(root, 'public/assets/pages');
+if (fs.existsSync(pagesDir)) {
+  for (const file of fs.readdirSync(pagesDir).filter((entry) => entry.endsWith('.json'))) {
+    registerPageDescriptor(file.replace(/\.json$/, ''), JSON.parse(fs.readFileSync(path.join(pagesDir, file), 'utf8')));
+  }
 }
 const bootstrapJs = fs.readFileSync(path.join(root, 'public/assets/vendor/bootstrap/bootstrap.bundle.min.js'), 'utf8');
 const jqueryJs = fs.readFileSync(path.join(root, 'public/assets/vendor/jquery/jquery.min.js'), 'utf8');

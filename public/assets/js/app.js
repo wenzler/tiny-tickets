@@ -20,6 +20,7 @@ import { MODULES, moduleEnabled } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
+import { initI18n } from './i18n/messages.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
@@ -147,6 +148,9 @@ async function boot() {
   const templatesReady = ensureTemplates().catch((error) => {
     console.warn('UI templates could not be loaded; using built-in fallbacks.', error);
   });
+  const i18nReady = initI18n().catch((error) => {
+    console.warn('Message catalogs could not be loaded; using English fallback.', error);
+  });
   try {
     const session = await dataSource.session();
     store.setSessionInfo(session);
@@ -181,7 +185,7 @@ async function boot() {
       </div>`;
     return;
   }
-  await templatesReady;
+  await Promise.all([templatesReady, i18nReady]);
   router.start();
 }
 

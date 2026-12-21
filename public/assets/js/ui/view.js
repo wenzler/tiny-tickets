@@ -4,6 +4,8 @@
  * Templates live in static HTML files as native <template> elements. The
  * runtime parses them once per document, clones them and fills explicit
  * markers:
+ *   data-i18n="key"                 -> translated textContent via stable message key
+ *   data-i18n-attr="attr:key; ..."   -> translated attribute values
  *   data-tt-text="prop"             -> textContent (escaped by the DOM)
  *   data-tt-class="prop"            -> add whitespace-separated class tokens
  *   data-tt-attr="name:prop; ..."   -> set attributes (safe URL check)
@@ -13,6 +15,8 @@
  *
  * No expression language, no inline handlers and no eval are supported.
  */
+import { t } from '../i18n/messages.js';
+
 const templateSources = new Map();
 const parsedByDocument = new WeakMap();
 const MAX_TEMPLATE_CACHE = 64;
@@ -166,6 +170,21 @@ export function renderTemplate(id, props = {}) {
   if (!root) return null;
   const elements = [root, ...root.querySelectorAll('*')];
   for (const element of elements) {
+    const i18nKey = element.getAttribute('data-i18n');
+    if (i18nKey) element.textContent = t(i18nKey);
+
+    const i18nAttrSpec = element.getAttribute('data-i18n-attr');
+    if (i18nAttrSpec) {
+      for (const pair of i18nAttrSpec.split(';')) {
+        const [rawName, key] = pair.split(':').map((part) => part.trim());
+        if (!rawName || !key) continue;
+        if (!/^[a-zA-Z_:][-a-zA-Z0-9_:.]*$/.test(rawName)) continue;
+        const value = safeAttributeValue(rawName, t(key));
+        if (value === null) element.removeAttribute(rawName);
+        else element.setAttribute(rawName, value);
+      }
+    }
+
     const textKey = element.getAttribute('data-tt-text');
     if (textKey !== null) {
       const value = props[textKey];
@@ -200,6 +219,18 @@ export function renderTemplate(id, props = {}) {
         const value = safeAttributeValue(rawName, props[rawKey]);
         if (value === null) element.removeAttribute(rawName);
         else element.setAttribute(rawName, value);
+      }
+    }
+
+    const dataAttrKey = element.getAttribute('data-tt-data-attrs');
+    if (dataAttrKey) {
+      const extra = props[dataAttrKey];
+      if (extra && typeof extra === 'object' && !Array.isArray(extra)) {
+        for (const [rawName, rawValue] of Object.entries(extra)) {
+          if (!/^data-[a-z0-9:_-]+$/i.test(rawName)) continue;
+          if (rawValue === null || rawValue === undefined || rawValue === false) continue;
+          element.setAttribute(rawName, rawValue === true ? '' : String(rawValue));
+        }
       }
     }
   }

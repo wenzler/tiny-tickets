@@ -5,42 +5,17 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
-import { renderShell } from '../ui/shell.js';
-import { initServerTable, refreshServerTable } from '../ui/table.js';
+import { refreshServerTable } from '../ui/table.js';
 import { escapeHtml, badge, relativeTime, formatDateTime, toast, setButtonLoading } from '../core/dom.js';
+import { renderListScreen } from '../ui/list-screen.js';
 
 export async function renderNotificationsPage(navCtx) {
-  const shell = renderShell({
-    path: '/admin/notifications',
-    title: 'Email log',
-    subtitle: 'Every update email is queued in the outbox and delivered by a message gateway mail agent.',
-    actionsHtml: '<a class="btn btn-outline-secondary" href="#/privacy"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>Privacy &amp; data</a>',
-    contentHtml: `
-      <div class="alert alert-info small d-flex gap-2 align-items-start" role="note">
-        <i class="bi bi-envelope-check mt-1" aria-hidden="true"></i>
-        <div>Recipients are masked here and stored bodies are never returned by the list endpoint. Customer emails contain only the incident pointer, status and reply text explicitly marked as via email — never internal notes, resolution notes or sensitive details. Retry requeues a failed/queued message for a mail agent; delivery attempts, retries and SMTP/IMAP configuration live in the <code>mail-agent</code> process.</div>
-      </div>
-      <section class="tt-card tt-table-card" aria-labelledby="outbox-title">
-        <div class="tt-card-head">
-          <div>
-            <h2 class="tt-card-title" id="outbox-title"><i class="bi bi-envelope-check" aria-hidden="true"></i>Outbox for ${escapeHtml(store.state.tenant.name)}</h2>
-            <p class="tt-card-subtitle">Messages are queued when the requester has update emails enabled for status changes, when a staff public reply is marked as via email, and for staff new-incident/update notifications.</p>
-          </div>
-        </div>
-        <div class="tt-card-body tt-card-body-flush">
-          <table id="notifications-table" aria-label="Email outbox"></table>
-        </div>
-      </section>`,
-  });
-
-  initServerTable('#notifications-table', {
-    entityLabel: 'emails',
-    tableClass: 'tt-table-wide',
+  const { shell, tableId } = await renderListScreen('notifications', navCtx, {
+    params: { tenant: store.state.tenant.name },
     fetchPage: (params) => dataSource.listNotifications(params),
-    sortName: 'createdAt',
-    sortOrder: 'desc',
-    pageSize: 10,
-    searchPlaceholder: 'Search ticket, recipient or subject…',
+    onError: (error) => {
+      if (error && error.status !== 401) toast(error.message || 'Unable to load the email outbox.', { type: 'danger' });
+    },
     columns: [
       {
         field: 'createdAt',
@@ -114,9 +89,6 @@ export async function renderNotificationsPage(navCtx) {
           : `<span class="text-success" title="Delivered ${escapeHtml(row.sentLabel)}"><i class="bi bi-check2-all" aria-hidden="true"></i></span>`,
       },
     ],
-    onError: (error) => {
-      if (error && error.status !== 401) toast(error.message || 'Unable to load the email outbox.', { type: 'danger' });
-    },
   });
 
   shell.app.addEventListener('click', async (event) => {
@@ -131,7 +103,7 @@ export async function renderNotificationsPage(navCtx) {
       } else {
         toast(message.error || 'Unable to requeue the message.', { type: 'danger', title: 'Retry failed', delay: 6000 });
       }
-      refreshServerTable('#notifications-table');
+      refreshServerTable(`#${tableId}`);
     } catch (error) {
       setButtonLoading(button, false);
       toast(error.message || 'Unable to retry the email.', { type: 'danger', title: 'Retry failed' });

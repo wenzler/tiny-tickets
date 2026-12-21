@@ -1,0 +1,30 @@
+{
+  "id": "notifications",
+  "layout": "list",
+  "path": "/admin/notifications",
+  "titleKey": "pages.notifications.title",
+  "subtitleKey": "pages.notifications.subtitle",
+  "actions": [
+    {
+      "href": "#/privacy",
+      "labelKey": "pages.notifications.privacyLink",
+      "icon": "bi-shield-check",
+      "className": "btn-outline-secondary"
+    }
+  ],
+  "introKey": "pages.notifications.intro",
+  "introIcon": "bi-envelope-check",
+  "table": {
+    "id": "notifications-table",
+    "ariaLabelKey": "pages.notifications.tableAria",
+    "titleKey": "pages.notifications.cardTitle",
+    "titleParam": "tenant",
+    "subtitleKey": "pages.notifications.cardSubtitle",
+    "entityLabelKey": "pages.notifications.entity",
+    "tableClass": "tt-table-wide",
+    "searchPlaceholderKey": "pages.notifications.searchPlaceholder",
+    "sortName": "createdAt",
+    "sortOrder": "desc",
+    "pageSize": 10
+  }
+}

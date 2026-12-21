@@ -4,6 +4,7 @@
  * bootstrap-table cells; templates escape text through the DOM textContent.
  */
 import { renderTemplateHtml, hasTemplate } from './view.js';
+import { t, tOptional } from '../i18n/messages.js';
 
 const SAFE_TONE = /^[a-z0-9_-]+$/;
 const SAFE_ICON = /^bi-[a-z0-9-]+$/;
@@ -34,7 +35,17 @@ function classNames(...values) {
     .join(' ');
 }
 
-export function renderBadge({ label = '', tone = 'secondary', icon = null, className = '' } = {}) {
+function resolveLabel(label, labelKey) {
+  if (labelKey) {
+    const translated = tOptional(labelKey);
+    if (translated !== null) return translated;
+  }
+  if ((label === null || label === undefined || label === '') && labelKey) return t(labelKey);
+  return label;
+}
+
+export function renderBadge({ label = '', labelKey = null, tone = 'secondary', icon = null, className = '' } = {}) {
+  label = resolveLabel(label, labelKey);
   const safeTone = normalizeTone(tone);
   const safeIcon = normalizeIcon(icon);
   const rootClass = classNames(`tt-badge--${safeTone}`, className);
@@ -49,7 +60,8 @@ export function renderBadge({ label = '', tone = 'secondary', icon = null, class
   return `<span class="${classNames('badge rounded-pill tt-badge', rootClass)}">${safeIcon ? `<i class="bi ${iconClass}" aria-hidden="true"></i>` : ''}${escape(label)}</span>`;
 }
 
-export function renderChip({ label = '', tone = null, icon = null, className = '' } = {}) {
+export function renderChip({ label = '', labelKey = null, tone = null, icon = null, className = '' } = {}) {
+  label = resolveLabel(label, labelKey);
   const safeTone = tone ? normalizeTone(tone, null) : null;
   const safeIcon = normalizeIcon(icon);
   const rootClass = classNames(safeTone ? `tt-chip--${safeTone}` : '', className);
@@ -64,7 +76,9 @@ export function renderChip({ label = '', tone = null, icon = null, className = '
   return `<span class="${classNames('tt-chip', rootClass)}">${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${escape(label)}</span></span>`;
 }
 
-export function renderEmptyState({ icon = 'bi-inbox', title = '', message = '', className = '' } = {}) {
+export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, className = '' } = {}) {
+  title = resolveLabel(title, titleKey);
+  message = resolveLabel(message, messageKey);
   const safeIcon = normalizeIcon(icon) || 'bi-inbox';
   const rootClass = classNames(className);
   const iconClass = classNames(safeIcon, 'fs-2 d-block mb-2');
@@ -78,7 +92,8 @@ export function renderEmptyState({ icon = 'bi-inbox', title = '', message = '', 
   return `<div class="${classNames('tt-empty text-center py-4', rootClass)}"><i class="bi ${escape(iconClass)}" aria-hidden="true"></i><div class="fw-semibold text-body mb-1">${escape(title)}</div>${message ? `<div class="small">${escape(message)}</div>` : ''}</div>`;
 }
 
-export function renderInfoRow({ label = '', valueHtml = '', muted = false } = {}) {
+export function renderInfoRow({ label = '', labelKey = null, valueHtml = '', muted = false } = {}) {
+  label = resolveLabel(label, labelKey);
   const valueClass = muted ? 'fw-normal text-body-secondary' : '';
   const html = renderTemplateHtml('tt-info-row', {
     label: label === null || label === undefined ? '' : label,
@@ -89,13 +104,52 @@ export function renderInfoRow({ label = '', valueHtml = '', muted = false } = {}
   return `<div class="tt-info-row"><dt>${escape(label)}</dt><dd${valueClass ? ` class="${valueClass}"` : ''}>${valueHtml ?? ''}</dd></div>`;
 }
 
+export function renderTableCard({ id = '', headingId = '', title = '', subtitle = '', icon = null, contentHtml = '' } = {}) {
+  const safeIcon = normalizeIcon(icon);
+  const iconClass = safeIcon || '';
+  const html = renderTemplateHtml('tt-table-card', {
+    headingId,
+    title,
+    subtitle,
+    icon: safeIcon,
+    iconClass,
+    content: contentHtml,
+  });
+  if (html !== null) return id ? html.replace('<section ', `<section id="${escape(id)}" `) : html;
+  return `<section${id ? ` id="${escape(id)}"` : ''} class="tt-card tt-table-card"${headingId ? ` aria-labelledby="${escape(headingId)}"` : ''}><div class="tt-card-head"><div><h2 class="tt-card-title"${headingId ? ` id="${escape(headingId)}"` : ''}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}${escape(title)}</h2>${subtitle ? `<p class="tt-card-subtitle">${escape(subtitle)}</p>` : ''}</div></div><div class="tt-card-body tt-card-body-flush">${contentHtml}</div></section>`;
+}
+
 export function renderRowActions(actionsHtml = '') {
   const html = renderTemplateHtml('tt-row-actions', { actions: actionsHtml });
   if (html !== null) return html;
   return `<span class="tt-row-actions">${actionsHtml ?? ''}</span>`;
 }
 
-export function renderStatCard({ label = '', value = '', hint = '', tone = 'primary', icon = null, className = '', columnClass = '' } = {}) {
+export function renderAlert({ tone = 'info', icon = 'bi-info-circle', contentHtml = '', contentKey = null, className = '', role = 'note', dataAttrs = {} } = {}) {
+  if (contentKey && !contentHtml) contentHtml = t(contentKey);
+  const safeTone = normalizeTone(tone, 'info');
+  const safeIcon = normalizeIcon(icon);
+  const alertClass = classNames(`alert-${safeTone}`, 'small', className);
+  const iconClass = safeIcon ? classNames(safeIcon) : '';
+  const html = renderTemplateHtml('tt-alert', {
+    alertClass,
+    icon: safeIcon,
+    iconClass,
+    role,
+    dataAttrs,
+    content: contentHtml,
+  });
+  if (html !== null) return html;
+  const extra = Object.entries(dataAttrs || {})
+    .filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name))
+    .map(([name, value]) => ` ${name}="${escape(value)}"`)
+    .join('');
+  return `<div class="${classNames('alert tt-alert', alertClass)}" role="${escape(role)}"${extra}>${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<div class="tt-alert-content">${contentHtml ?? ''}</div></div>`;
+}
+
+export function renderStatCard({ label = '', labelKey = null, value = '', hint = '', hintKey = null, tone = 'primary', icon = null, className = '', columnClass = '' } = {}) {
+  label = resolveLabel(label, labelKey);
+  hint = resolveLabel(hint, hintKey);
   const safeTone = normalizeTone(tone, 'primary');
   const safeIcon = normalizeIcon(icon);
   const toneClass = classNames(`tt-stat-${safeTone}`, className);

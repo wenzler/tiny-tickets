@@ -51,3 +51,32 @@ export function formatUnitValue(value, unit = 'count', { precision = null, local
   }
   return formatNumber(value, { precision: digits, locale });
 }
+
+/** Day-month-year short date used in project/sales tables (plain text; callers escape). */
+export function formatShortDate(value) {
+  if (!value) return '—';
+  const text = String(value);
+  const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!match) return text;
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthIndex = Number(match[2]) - 1;
+  return `${Number(match[3])} ${months[monthIndex] || match[2]} ${match[1]}`;
+}
+
+export function formatHours(hours) {
+  const value = Number(hours) || 0;
+  return `${Number.isInteger(value) ? value : value.toFixed(1)} h`;
+}
+
+/** Currency-code-prefixed fixed-decimal amount, e.g. "GBP 24,000.00". */
+export function formatMoneyCode(amount, currency = '', { precision = 2, locale = DEFAULT_LOCALE } = {}) {
+  if (amount === null || amount === undefined || amount === '') return '—';
+  const number = Number(amount);
+  if (!Number.isFinite(number)) return `${currency || ''} ${String(amount)}`.trim();
+  const digits = Number.isInteger(precision) ? Math.max(0, precision) : 2;
+  const formatted = new Intl.NumberFormat(locale, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  }).format(number);
+  return `${String(currency || '').toUpperCase()} ${formatted}`.trim();
+}

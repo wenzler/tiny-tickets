@@ -69,6 +69,7 @@ export function changeWindowTypeBadge(windowType, labelOverride = null) {
   const freeze = String(windowType) === 'freeze';
   return badgeDescriptor({
     label: labelOverride || (freeze ? 'Freeze' : 'Maintenance'),
+    labelKey: labelOverride ? null : (freeze ? 'domain.changeWindow.freeze' : 'domain.changeWindow.maintenance'),
     tone: freeze ? 'danger' : 'info',
     icon: freeze ? 'bi-snow' : 'bi-tools',
   });

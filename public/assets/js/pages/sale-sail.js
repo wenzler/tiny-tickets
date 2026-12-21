@@ -6,6 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderDecoration } from '../ui/decoration.js';
+import { formatMoneyCode } from '../ui/formatters.js';
 import {
   SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
   saleSailFollowUpBadge, saleSailLeadRatingBadge, saleSailLeadStatusBadge,
@@ -60,9 +61,7 @@ function sourceLabel(value) {
 }
 
 function money(amount, currency = '') {
-  const number = Number(amount);
-  if (!Number.isFinite(number)) return `${escapeHtml(currency)} ${escapeHtml(String(amount ?? 0))}`.trim();
-  return `${escapeHtml(currency || '')} ${number.toLocaleString('en-GB', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`.trim();
+  return escapeHtml(formatMoneyCode(amount, currency, { precision: 2 }));
 }
 
 function safeDate(value, withTime = false) {

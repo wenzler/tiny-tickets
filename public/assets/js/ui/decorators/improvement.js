@@ -24,17 +24,17 @@ export function improvementScoreBadge(score) {
 export function improvementPirStatusBadge(status) {
   const key = String(status || '');
   const [label, tone, icon] = PIR_STATUS[key] || [humanize(key), 'secondary', 'bi-question'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: `domain.improvement.pir.${key}`, tone, icon });
 }
 
 export function improvementActionStatusBadge(status) {
   const key = String(status || '');
   const [tone, icon] = ACTION_STATUS[key] || ['secondary', 'bi-question'];
-  return badgeDescriptor({ label: humanize(key), tone, icon });
+  return badgeDescriptor({ label: humanize(key), labelKey: `domain.improvement.action.${key}`, tone, icon });
 }
 
 export function improvementActionPriorityBadge(priority) {
   const key = String(priority || 'medium');
   const tone = key === 'high' ? 'danger' : key === 'low' ? 'secondary' : 'warning';
-  return badgeDescriptor({ label: humanize(key), tone, icon: 'bi-flag' });
+  return badgeDescriptor({ label: humanize(key), labelKey: `domain.priority.${key}`, tone, icon: 'bi-flag' });
 }

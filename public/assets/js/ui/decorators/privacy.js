@@ -14,6 +14,7 @@ export function privacyRequestStatusBadge(status) {
   const key = String(status || 'submitted');
   return badgeDescriptor({
     label: privacyRequestStatusLabel(key),
+    labelKey: `domain.privacy.status.${key}`,
     tone: STATUS_TONES[key] || 'secondary',
     icon: 'bi-shield-check',
   });

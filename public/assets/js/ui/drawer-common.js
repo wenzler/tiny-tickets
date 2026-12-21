@@ -3,6 +3,7 @@
  * Markdown rendering through the locally vendored renderer.
  */
 import { dataSource, apiBaseUrl } from '../data/index.js';
+import { renderAlert } from './components.js';
 import { store } from '../core/store.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
@@ -34,7 +35,7 @@ export function drawerVisibilityBadge(visibility) {
 }
 
 function drawioErrorHtml(message) {
-  return `<div class="alert alert-warning small my-2" role="alert" data-drawio-embed-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+  return renderAlert({ tone: 'warning', icon: 'bi-exclamation-triangle', className: 'my-2', role: 'alert', dataAttrs: { 'data-drawio-embed-error': '' }, contentHtml: escapeHtml(message) });
 }
 
 function drawioFigureHtml(fileId, caption = '', height = '') {
@@ -46,7 +47,7 @@ function drawioFigureHtml(fileId, caption = '', height = '') {
 }
 
 function connectorErrorHtml(message) {
-  return `<div class="alert alert-warning small my-2" role="alert" data-connector-embed-error><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(message)}</div>`;
+  return renderAlert({ tone: 'warning', icon: 'bi-exclamation-triangle', className: 'my-2', role: 'alert', dataAttrs: { 'data-connector-embed-error': '' }, contentHtml: escapeHtml(message) });
 }
 
 function connectorMetaBadge(mode) {

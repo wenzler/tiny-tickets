@@ -4,7 +4,8 @@
   "scripts": {
     "test": "php tests/run.php",
     "test:dom": "node --test tests/dom/*.test.mjs",
-    "test:all": "php tests/run.php && node --test tests/dom/*.test.mjs"
+    "test:all": "php tests/run.php && node bin/i18n-check.mjs && node --test tests/dom/*.test.mjs",
+    "test:i18n": "node bin/i18n-check.mjs"
   },
   "devDependencies": {
     "jsdom": "24.1.3"

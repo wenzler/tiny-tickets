@@ -18,13 +18,13 @@ const MANIFEST = {
 export function drawerWorkflowStatusBadge(status, label = null) {
   const key = String(status || 'draft');
   const [defaultLabel, tone, icon] = WORKFLOW[key] || [humanize(key), 'secondary', 'bi-circle'];
-  return badgeDescriptor({ label: label || defaultLabel, tone, icon });
+  return badgeDescriptor({ label: label || defaultLabel, labelKey: WORKFLOW[key] ? `domain.drawer.workflow.${key}` : null, tone, icon });
 }
 
 export function drawerManifestStatusBadge(status) {
   const key = String(status || 'unknown');
   const [label, tone, icon] = MANIFEST[key] || [humanize(key), 'secondary', 'bi-circle'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: MANIFEST[key] ? `domain.drawer.manifest.${key}` : null, tone, icon });
 }
 
 const CONNECTOR_TYPES = {
@@ -35,5 +35,5 @@ const CONNECTOR_TYPES = {
 
 export function drawerConnectorTypeBadge(type) {
   const [label, tone, icon] = CONNECTOR_TYPES[type] || [String(type || 'connector'), 'secondary', 'bi-plug'];
-  return badgeDescriptor({ label, tone, icon });
+  return badgeDescriptor({ label, labelKey: CONNECTOR_TYPES[type] ? `domain.drawer.connector.${type}` : null, tone, icon });
 }

@@ -21,7 +21,7 @@ export function incidentPriorityBadge(row) {
 }
 
 export function majorIncidentBadge() {
-  return badgeDescriptor({ label: 'Major incident', tone: 'danger', icon: 'bi-exclamation-octagon-fill' });
+  return badgeDescriptor({ label: 'Major incident', labelKey: 'domain.majorIncident', tone: 'danger', icon: 'bi-exclamation-octagon-fill' });
 }
 
 const MAJOR_STATUS = {

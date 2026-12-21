@@ -8,10 +8,12 @@ Tiny Tickets keeps its frontend dependency-free (vanilla ES modules, no bundler)
 2. **Component CSS** — `public/assets/css/components.css` implements semantic component classes (`.tt-badge--danger`, `.tt-chip--info`, …). Templates and components refer to semantic classes, not raw palette utilities.
 3. **HTML templates** — `public/assets/templates/layouts.html` and `components.html` contain native `<template>` blocks. `tt-page-layout` and `tt-public-layout` are used by `ui/shell.js` for authenticated and public pages (falling back to built-in markup if templates fail to load); shared component templates cover badges, chips, empty states, info rows, stat cards and row actions. A designer can inspect page-type structure and component markup without reading page JS.
 4. **Template runtime** — `public/assets/js/ui/view.js` loads the static template bundles once (browser-cached), clones templates and fills explicit markers. `app.js` awaits `ensureTemplates()` before routing; if loading fails, components fall back to built-in markup.
-5. **Shared components** — `public/assets/js/ui/components.js` renders badges, chips, empty states, info rows, KPI/stat cards and row-action wrappers from the templates. `core/dom.js` `badge()` delegates to the same component; page-level `statCard` and `infoRow` duplicates now use `renderStatCard` / `infoRow`.
+5. **Shared components** — `public/assets/js/ui/components.js` renders badges, chips, alerts, empty states, info rows, KPI/stat cards and row-action wrappers from the templates. `core/dom.js` `badge()` delegates to the same component; page-level `statCard`, `infoRow` and simple embed-error alerts now use shared components. Shared date/money/hours/unit formatting lives in `ui/formatters.js` (project widgets and Sale Sail amounts delegate to it).
 6. **Decoration layer** — `public/assets/js/ui/decoration.js` turns small descriptors such as
    `{ kind: 'badge', label, tone, icon }` or `{ kind: 'text', text }` into escaped HTML. Domain decorators in `public/assets/js/ui/decorators/` map stable IDs and raw row fields to descriptors for incidents/major incidents, changes/releases, assets, Scope Crepe projects/work items/ceremonies/sprints/PRINCE2, Sale Sail leads/ratings/stages/offers/mail/companies/contracts, Work Plaza requests, Doc Drawer workflow/manifests/connectors, privacy requests, knowledge, improvement/PIRs, problems, service requests, outbox notifications, customers and operations severity/priority/workflow status. Metadata entries win over API label fields so stable IDs are authoritative. Page-local `*Badge` helpers and `*_TONE(S)` maps have been removed from `pages/*.js`.
 7. **Table integration** — bootstrap-table columns can declare `cell: { renderer: 'incident.status' }` or built-in renderers (`badge`, `chip`, `text`, `date`, `relativeTime`, `money`, `number`, `unit`) instead of inline HTML `formatter` callbacks. `ui/table.js` normalises `cell` columns through `createCellFormatter()`; bespoke cells can still use `formatter` as an explicit escape hatch.
+   - **Table cards and alerts** use shared templates/components (`renderTableCard`, `renderAlert`).
+   - **Standard list screens** can be described in static `public/assets/pages/*.json` descriptors (title/subtitle/actions/intro/table keys and settings). `ui/page-descriptors.js` loads/registers them; `ui/list-screen.js` renders the shell, alert, table card and bootstrap-table with caller-supplied columns/fetch. Notifications/email log is the first migrated page; bespoke screens stay JS page modules.
 8. **Client formatting** — `public/assets/js/ui/formatters.js` formats raw numbers, percentages, hours/minutes/days, money and currency with `Intl` at render time.
 
 ## Template markers
@@ -20,6 +22,9 @@ Templates use explicit, CSP-safe markers interpreted by `ui/view.js`:
 
 | Marker | Behaviour |
 | --- | --- |
+| `data-i18n="key"` | Sets translated `textContent` from stable message catalogs. |
+| `data-i18n-attr="name:key; ..."` | Sets translated attributes from stable message keys. |
+| `data-tt-data-attrs="prop"` | Sets validated `data-*` attributes from a props object. |
 | `data-tt-text="prop"` | Sets `textContent` (DOM escapes HTML by default). |
 | `data-tt-class="prop"` | Adds whitespace-separated class tokens. |
 | `data-tt-attr="name:prop; ..."` | Sets attributes; `href`/`src` values with unsafe schemes are neutralised. |
@@ -55,6 +60,7 @@ All page-local domain badge helpers and tone maps are migrated to decorators and
 
 ## Tests
 
-- `tests/dom/design-system.test.mjs` covers template marker binding/escaping, semantic components, decoration descriptors, metadata-first decorators, declarative bootstrap-table cells and unit/money formatters.
-- PHP tests assert KPI `metricFormats` raw metadata/CSV units, raw change-template schedule fields and raw Sale Sail follow-up dates.
+- `tests/dom/design-system.test.mjs` covers template marker binding/escaping/i18n, semantic components (badge/chip/alert/stat-card/info-row/table-card), decoration descriptors, metadata-first decorators, declarative bootstrap-table cells, unit/money formatters, stable-key locale switching and descriptor-driven list screens.
+- PHP tests assert KPI `metricFormats` raw metadata/CSV units, raw change-template schedule fields, raw Sale Sail follow-up dates and raw PRINCE2/project-insight values without preformatted prose.
 - Existing DOM suite covers the migrated list pages and modals.
+- `bin/i18n-check.mjs` validates referenced static message keys and en/de/ru catalog/placeholder parity.

@@ -1,3 +1,5 @@
+import { t } from '../i18n/messages.js';
+
 /** Dark mode is the default; the choice is persisted per browser. */
 const STORAGE_KEY = 'tiny-tickets-theme';
 
@@ -27,8 +29,8 @@ export function refreshThemeButtons(theme = getTheme()) {
   document.querySelectorAll('[data-theme-toggle]').forEach((button) => {
     const dark = theme !== 'light';
     button.innerHTML = `<i class="bi ${dark ? 'bi-sun-fill' : 'bi-moon-stars-fill'}" aria-hidden="true"></i>`;
-    button.setAttribute('aria-label', dark ? 'Switch to light mode' : 'Switch to dark mode');
-    button.setAttribute('title', dark ? 'Switch to light mode' : 'Switch to dark mode');
+    button.setAttribute('aria-label', dark ? t('theme.switchLight') : t('theme.switchDark'));
+    button.setAttribute('title', dark ? t('theme.switchLight') : t('theme.switchDark'));
   });
 }
 

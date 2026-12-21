@@ -12,7 +12,7 @@ export function knowledgeAudience(article) {
 export function knowledgeAudienceBadge(article) {
   const audience = knowledgeAudience(article);
   const def = AUDIENCE[audience];
-  return badgeDescriptor({ label: def.label, tone: def.tone, icon: def.icon });
+  return badgeDescriptor({ label: def.label, labelKey: `domain.knowledge.audience.${audience}`, tone: def.tone, icon: def.icon });
 }
 
 
@@ -22,6 +22,7 @@ export function knowledgeStatusBadge(status) {
   const key = String(status || 'draft');
   return badgeDescriptor({
     label: key.replace(/_/g, ' '),
+    labelKey: `domain.knowledge.status.${key}`,
     tone: STATUS_TONES[key] || 'info',
     icon: 'bi-journal-bookmark',
   });

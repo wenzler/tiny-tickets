@@ -43,3 +43,22 @@
     <div class="tt-stat-hint" data-tt-if="hint" data-tt-text="hint"></div>
   </div>
 </template>
+
+<template id="tt-alert">
+  <div class="alert tt-alert" data-tt-class="alertClass" data-tt-attr="role:role" data-tt-data-attrs="dataAttrs">
+    <i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i>
+    <div class="tt-alert-content" data-tt-slot="content"></div>
+  </div>
+</template>
+
+<template id="tt-table-card">
+  <section class="tt-card tt-table-card" data-tt-attr="aria-labelledby:headingId">
+    <div class="tt-card-head">
+      <div>
+        <h2 class="tt-card-title"><i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i><span data-tt-attr="id:headingId" data-tt-text="title"></span></h2>
+        <p class="tt-card-subtitle" data-tt-if="subtitle" data-tt-text="subtitle"></p>
+      </div>
+    </div>
+    <div class="tt-card-body tt-card-body-flush" data-tt-slot="content"></div>
+  </section>
+</template>

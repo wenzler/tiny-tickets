@@ -46,6 +46,7 @@ $version = (string) max(
     (int) @filemtime(__DIR__ . '/assets/css/tokens.css'),
     (int) @filemtime(__DIR__ . '/assets/css/app.css'),
     (int) @filemtime(__DIR__ . '/assets/css/components.css'),
+    (int) @filemtime(__DIR__ . '/assets/css/plugins.css'),
     (int) @filemtime(__DIR__ . '/assets/js/app.js'),
     1
 );
@@ -70,6 +71,7 @@ header('Cache-Control: no-cache');
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/tokens.css?v=<?= $version ?>">
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/app.css?v=<?= $version ?>">
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/components.css?v=<?= $version ?>">
+    <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/plugins.css?v=<?= $version ?>">
 </head>
 <body>
     <div id="app" class="app-root">

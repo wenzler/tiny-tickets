@@ -5,6 +5,7 @@
  */
 import { escapeHtml, badge } from '../core/dom.js';
 import { renderDecoration } from './decoration.js';
+import { formatHours as formatHoursValue, formatMoney as formatMoneyValue, formatShortDate } from './formatters.js';
 import { renderEmptyState } from './components.js';
 import {
   projectStatusBadge as projectStatusDescriptor,
@@ -15,27 +16,15 @@ import {
 } from './decorators/projects.js';
 
 export function formatDate(value) {
-  if (!value) return '—';
-  const text = String(value);
-  const m = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
-  if (!m) return escapeHtml(text);
-  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-  const idx = Number(m[2]) - 1;
-  return `${Number(m[3])} ${months[idx] || m[2]} ${m[1]}`;
+  return escapeHtml(formatShortDate(value));
 }
 
 export function formatMoney(amount, currency = 'EUR') {
-  const value = Number(amount) || 0;
-  try {
-    return new Intl.NumberFormat('en-GB', { style: 'currency', currency, maximumFractionDigits: 0 }).format(value);
-  } catch (error) {
-    return `${currency} ${value.toFixed(0)}`;
-  }
+  return formatMoneyValue(amount ?? 0, currency, { precision: 0 });
 }
 
 export function formatHours(hours) {
-  const value = Number(hours) || 0;
-  return `${Number.isInteger(value) ? value : value.toFixed(1)} h`;
+  return formatHoursValue(hours);
 }
 
 export function progressBarHtml(percent, color = 'primary', label = '') {

@@ -1,6 +1,6 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createDom, installGlobals, resetDomState } from './setup.mjs';
+import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
 installGlobals(dom);
@@ -10,6 +10,7 @@ const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = a
 const { renderBadge, renderChip, renderEmptyState, renderStatCard, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney } = await import('../../public/assets/js/ui/formatters.js');
+const { loadCatalog, setLocale, t, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
 const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
@@ -20,6 +21,8 @@ const { releaseOutcomeBadge, releaseStatusBadge } = await import('../../public/a
 const { majorStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { prince2StatusBadge, sprintStatusBadge, ceremonyKindBadge } = await import('../../public/assets/js/ui/decorators/projects.js');
 const { initDataTable } = await import('../../public/assets/js/ui/table.js');
+const { renderListScreen } = await import('../../public/assets/js/ui/list-screen.js');
+const { registerPageDescriptor, loadPageDescriptor } = await import('../../public/assets/js/ui/page-descriptors.js');
 
 beforeEach(() => {
   dom.window.close();
@@ -158,4 +161,57 @@ test('domain decorators cover privacy, requests, knowledge, projects and sales s
   assert.equal(ceremonyKindBadge('vote').tone, 'warning');
   store.state.meta = { ...store.state.meta, sprintStatuses: [{ id: 'active', label: 'Active sprint', color: 'primary', icon: 'bi-play' }] };
   assert.equal(sprintStatusBadge({ status: 'active' }).label, 'Active sprint');
+});
+
+test('stable message keys render templates, attributes and descriptors in the selected locale', async () => {
+  await loadCatalog('de');
+  await loadCatalog('ru');
+  setLocale('de', { persist: false });
+  assert.equal(getLocale(), 'de');
+  assert.equal(t('shell.signOut'), 'Abmelden');
+  assert.equal(tOptional('domain.privacy.status.verified'), 'Verifiziert');
+  registerTemplates(`<template id="test-i18n"><div><span data-i18n="shell.language" data-i18n-attr="title:shell.signOut"></span><input data-i18n-attr="placeholder:shell.language"><span data-i18n="domain.changeWindow.freeze"></span></div></template>`);
+  const html = renderTemplateHtml('test-i18n', {});
+  assert.ok(html.includes('Sprache'));
+  assert.ok(html.includes('title="Abmelden"'));
+  assert.ok(html.includes('placeholder="Sprache"'));
+  assert.ok(html.includes('Sperre'));
+  const localizedBadge = renderBadge({ label: 'Submitted', labelKey: 'domain.privacy.status.submitted', tone: 'secondary' });
+  assert.ok(localizedBadge.includes('Eingereicht'));
+  setLocale('ru', { persist: false });
+  assert.equal(t('shell.signOut'), 'Выйти');
+  assert.ok(renderBadge({ label: 'Submitted', labelKey: 'domain.privacy.status.submitted', tone: 'secondary' }).includes('Отправлен'));
+  setLocale('en', { persist: false });
+});
+
+test('static page descriptors drive standard list screens with stable keys and cell renderers', async () => {
+  const descriptor = await loadPageDescriptor('notifications');
+  assert.equal(descriptor.layout, 'list');
+  const calls = [];
+  const { tableId } = await renderListScreen('notifications', { query: {}, params: {}, isCurrent: () => true }, {
+    params: { tenant: 'Northwind' },
+    columns: [
+      { field: 'subject', title: 'Subject' },
+      { field: 'status', title: 'Status', cell: { renderer: 'outbox.status' } },
+    ],
+    fetchPage: async (params) => {
+      calls.push(params);
+      return {
+        total: 1,
+        rows: [{ id: 'ntf_1', subject: 'Incident update', status: 'sent', statusLabel: 'Sent', statusColor: 'success', createdAt: '2026-12-19T10:00:00Z' }],
+      };
+    },
+  });
+  assert.equal(tableId, 'notifications-table');
+  const title = await waitFor(() => document.querySelector('[data-page-title]'));
+  assert.equal(title.textContent, 'Email log');
+  assert.match(document.body.textContent, /Outbox for Northwind/);
+  await waitFor(() => document.querySelector('#notifications-table tbody tr'));
+  const row = document.querySelector('#notifications-table tbody tr');
+  assert.match(row.textContent, /Incident update/);
+  assert.ok(row.querySelector('.tt-badge--success'));
+  assert.match(row.querySelector('.tt-badge--success').textContent, /Sent/);
+  assert.ok(calls.length >= 1);
+  registerPageDescriptor('_test_list', { id: '_test_list', layout: 'list', titleKey: 'pages.notifications.title', table: { id: 'test-table' } });
+  assert.equal((await loadPageDescriptor('_test_list')).id, '_test_list');
 });
