@@ -8,13 +8,14 @@ import { createAttachmentsPanel } from '../ui/attachments.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { renderEmptyState, renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
 import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
+import { t } from '../i18n/messages.js';
 
 export async function renderKnowledgePage(navCtx) {
   const canCreate = store.can('app:tiny_tickets:knowledge.create') || store.can('app:tiny_tickets:knowledge.manage');
   const shell = renderShell({
-    path: '/knowledge', title: 'Knowledge base', subtitle: 'KCS articles, known-error workarounds and service coverage.',
-    actionsHtml: canCreate ? '<button class="btn btn-primary" data-action="new-kb"><i class="bi bi-plus-lg me-1"></i>New article</button>' : '',
-    contentHtml: '<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">Loading knowledge…</div></div>',
+    path: '/knowledge', title: t('pages.knowledge.title'), subtitle: t('pages.knowledge.subtitle'),
+    actionsHtml: canCreate ? `<button class="btn btn-primary" data-action="new-kb"><i class="bi bi-plus-lg me-1"></i>${escapeHtml(t('pages.knowledge.newArticle'))}</button>` : '',
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">${escapeHtml(t('pages.knowledge.loading'))}</div></div>`,
   });
   const mine = navCtx.query?.mine === '1' || navCtx.query?.mine === 'me';
   const requestedAudience = navCtx.query?.audience;
@@ -26,19 +27,19 @@ export async function renderKnowledgePage(navCtx) {
     return params;
   };
   let data;
-  try { data = await dataSource.listKnowledge(listParams()); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, 'Unable to load knowledge'); return; }
+  try { data = await dataSource.listKnowledge(listParams()); } catch (e) { if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(e, t('pages.knowledge.unableLoad')); return; }
   if (!navCtx.isCurrent()) return;
   function render() {
     const items = data.items || [];
-    shell.contentEl.innerHTML = `${renderFilterBar({ ariaLabel: "Filter knowledge", filtersHtml: `      <div class="tt-filter"><label for="kb-mine">Authored by</label><select class="form-select" id="kb-mine"><option value="">Anyone</option><option value="mine"${mine ? ' selected' : ''}>Authored by me</option></select></div>
-      <div class="tt-filter"><label for="kb-audience">Audience</label><select class="form-select" id="kb-audience"><option value="">All audiences</option><option value="internal"${audience === 'internal' ? ' selected' : ''}>Agents only</option><option value="end_user"${audience === 'end_user' ? ' selected' : ''}>End user (Work Plaza Help)</option></select></div>
+    shell.contentEl.innerHTML = `${renderFilterBar({ ariaLabel: t('pages.knowledge.filterAria'), filtersHtml: `      <div class="tt-filter"><label for="kb-mine">${escapeHtml(t('pages.knowledge.authoredBy'))}</label><select class="form-select" id="kb-mine"><option value="">${escapeHtml(t('pages.knowledge.anyone'))}</option><option value="mine"${mine ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.authoredByMe'))}</option></select></div>
+      <div class="tt-filter"><label for="kb-audience">${escapeHtml(t('pages.knowledge.audience'))}</label><select class="form-select" id="kb-audience"><option value="">${escapeHtml(t('pages.knowledge.allAudiences'))}</option><option value="internal"${audience === 'internal' ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.agentsOnly'))}</option><option value="end_user"${audience === 'end_user' ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.endUserHelp'))}</option></select></div>
     ` })}${items.length ? `<div class="tt-change-list">${items.map((a) => `
       <div class="tt-change-card" role="button" tabindex="0" data-action="open-kb" data-id="${escapeHtml(a.id)}">
         <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
         <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
         ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
-      </div>`).join('')}</div>` : renderEmptyState({ title: 'No knowledge articles.', className: 'py-5' })}`;
+      </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.knowledge.empty'), className: 'py-5' })}`;
   }
   render();
   async function openArticle(id) {
@@ -46,11 +47,11 @@ export async function renderKnowledgePage(navCtx) {
       const a = await dataSource.getKnowledge(id);
       const canManage = store.can('app:tiny_tickets:knowledge.manage') || store.can('app:tiny_tickets:knowledge.create');
       const buttons = [];
-      if (canManage && !['archived'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="edit">Edit</button>');
-      if (inReviewAllowed(a.status) && canManage) buttons.push('<button class="btn btn-sm btn-outline-primary" data-kb-action="submit_review">Submit for review</button>');
-      if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push('<button class="btn btn-sm btn-success" data-kb-action="publish">Publish</button>');
-      if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push('<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">Archive</button>');
-      if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push('<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">Reopen</button>');
+      if (canManage && !['archived'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="edit">${escapeHtml(t('pages.knowledge.actionEdit'))}</button>`);
+      if (inReviewAllowed(a.status) && canManage) buttons.push(`<button class="btn btn-sm btn-outline-primary" data-kb-action="submit_review">${escapeHtml(t('pages.knowledge.actionSubmitReview'))}</button>`);
+      if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-success" data-kb-action="publish">${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
+      if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push(`<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">${escapeHtml(t('pages.knowledge.actionArchive'))}</button>`);
+      if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">${escapeHtml(t('pages.knowledge.actionReopen'))}</button>`);
       const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}`, label: `${x.ciNumber} · ${x.name}` })).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'knowledge',
@@ -61,18 +62,18 @@ export async function renderKnowledgePage(navCtx) {
         const b = e.target.closest('[data-kb-action]'); if (!b) return;
         const action = b.dataset.kbAction;
         if (action === 'edit') { modal.hide(); openEdit(a); return; }
-        try { await dataSource.actionKnowledge(id, { action }); modal.hide(); data = await dataSource.listKnowledge(listParams()); render(); toast('Article updated.', { type: 'success' }); } catch (err) { toast(err.message || 'Action failed.', { type: 'danger' }); }
+        try { await dataSource.actionKnowledge(id, { action }); modal.hide(); data = await dataSource.listKnowledge(listParams()); render(); toast(t('pages.knowledge.updatedToast'), { type: 'success' }); } catch (err) { toast(err.message || t('pages.knowledge.actionFailed'), { type: 'danger' }); }
       });
       modal.show();
-    } catch (e) { toast(e.message || 'Unable to open article.', { type: 'danger' }); }
+    } catch (e) { toast(e.message || t('pages.knowledge.openFailed'), { type: 'danger' }); }
   }
   const inReviewAllowed = (s) => ['draft','in_review'].includes(s);
   async function openEdit(a) {
     try {
       const values = { ...a, audience: audienceFor(a), assetIds: a.assetIds || [], tags: Array.isArray(a.tags) ? a.tags.join(', ') : (a.tags || '') };
-      const updated = await openFormModal({ title: `Edit ${a.reference}`, formName: 'knowledge', values, submitLabel: 'Save article', onSubmit: (v) => dataSource.updateKnowledge(a.id, v) });
-      if (updated) { data = await dataSource.listKnowledge(listParams()); render(); toast('Article saved.', { type: 'success' }); }
-    } catch (err) { toast(err.message || 'Unable to save article.', { type: 'danger' }); }
+      const updated = await openFormModal({ title: t('pages.knowledge.editTitle', { reference: a.reference }), formName: 'knowledge', values, submitLabel: t('pages.knowledge.saveArticle'), onSubmit: (v) => dataSource.updateKnowledge(a.id, v) });
+      if (updated) { data = await dataSource.listKnowledge(listParams()); render(); toast(t('pages.knowledge.savedToast'), { type: 'success' }); }
+    } catch (err) { toast(err.message || t('pages.knowledge.saveFailed'), { type: 'danger' }); }
   }
   shell.contentEl.addEventListener('change', (e) => {
     if (e.target.id !== 'kb-mine' && e.target.id !== 'kb-audience') return;
@@ -92,7 +93,7 @@ export async function renderKnowledgePage(navCtx) {
   });
   shell.app.addEventListener('click', async (e) => {
     if (e.target.closest('[data-action="new-kb"]')) {
-      try { const created = await openFormModal({ title: 'New knowledge article', formName: 'knowledge', values: { category: 'howto', audience: 'internal', assetIds: [] }, submitLabel: 'Create draft', onSubmit: (v) => dataSource.createKnowledge(v) }); if (created) { toast(`${created.reference} drafted.`, { type: 'success' }); data = await dataSource.listKnowledge(listParams()); render(); } } catch (err) { toast(err.message || 'Unable to create article.', { type: 'danger' }); }
+      try { const created = await openFormModal({ title: t('pages.knowledge.newArticle'), formName: 'knowledge', values: { category: 'howto', audience: 'internal', assetIds: [] }, submitLabel: t('pages.knowledge.createDraft'), onSubmit: (v) => dataSource.createKnowledge(v) }); if (created) { toast(t('pages.knowledge.createdToast', { reference: created.reference }), { type: 'success' }); data = await dataSource.listKnowledge(listParams()); render(); } } catch (err) { toast(err.message || t('pages.knowledge.createFailed'), { type: 'danger' }); }
       return;
     }
     const card = e.target.closest('[data-action="open-kb"]'); if (card) openArticle(card.dataset.id);

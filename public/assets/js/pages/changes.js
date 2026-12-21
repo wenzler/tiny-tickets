@@ -17,11 +17,12 @@ import { metaLabel, metaIcon } from '../ui/meta.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
+import { t } from '../i18n/messages.js';
 
 const TAB_META = {
-  current: { label: 'Current', icon: 'bi-lightning-charge-fill' },
-  upcoming: { label: 'Upcoming', icon: 'bi-calendar2-range' },
-  past: { label: 'Past', icon: 'bi-clock-history' },
+  current: { label: 'Current', labelKey: 'pages.changes.tabCurrent', icon: 'bi-lightning-charge-fill' },
+  upcoming: { label: 'Upcoming', labelKey: 'pages.changes.tabUpcoming', icon: 'bi-calendar2-range' },
+  past: { label: 'Past', labelKey: 'pages.changes.tabPast', icon: 'bi-clock-history' },
 };
 
 function changeColumns(scope) {
@@ -29,7 +30,7 @@ function changeColumns(scope) {
   return [
     {
       field: 'reference',
-      title: 'Change',
+      title: t('pages.changes.colChange'),
       sortable: true,
       class: 'tt-col-change',
       formatter: (value, row) => {
@@ -37,10 +38,10 @@ function changeColumns(scope) {
         const href = `#/changes/${encodeURIComponent(vm.id)}`;
         const assets = Array.isArray(vm.assets) ? vm.assets : [];
         const collisionBadge = full && vm.hasCollisions
-          ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill')
+          ? badge(t(vm.collisionCount === 1 ? 'pages.changes.collisionOne' : 'pages.changes.collisionMany', { count: vm.collisionCount }), 'danger', 'bi-exclamation-octagon-fill')
           : '';
         const freezeBadge = full && vm.hasFreezeConflict
-          ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow')
+          ? badge(t(vm.freezeCount === 1 ? 'pages.changes.freezeConflictOne' : 'pages.changes.freezeConflictMany', { count: vm.freezeCount }), 'danger', 'bi-snow')
           : '';
         return `
           <div data-change-card="${escapeHtml(vm.id)}">
@@ -55,27 +56,27 @@ function changeColumns(scope) {
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(vm.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(vm.description || '')}</div>
             ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}` })}`).join('')}</div>` : ''}
-            ${!full ? `<div class="tt-change-reason"><strong>Reason:</strong> ${escapeHtml(vm.reason || '-')}</div>` : ''}
+            ${!full ? `<div class="tt-change-reason"><strong>${escapeHtml(t('pages.changes.reason'))}</strong> ${escapeHtml(vm.reason || '-')}</div>` : ''}
           </div>`;
       },
     },
     {
       field: 'plannedStart',
-      title: 'Schedule',
+      title: t('pages.changes.colSchedule'),
       sortable: true,
       class: 'tt-col-schedule',
       formatter: (value, row) => {
         const vm = toChangeView(row);
         return `<div class="tt-change-meta flex-column align-items-start gap-1">
           <span><i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(vm.windowLabel)}</span>
-          ${full ? `<span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.createdByName || 'Unknown creator')}</span>` : ''}
-          <span><i class="bi bi-speedometer2" aria-hidden="true"></i>Impact: ${escapeHtml(vm.impact ? metaLabel('changeImpacts', vm.impact, vm.impact, { short: true }) : '-')}</span>
+          ${full ? `<span><i class="bi bi-person" aria-hidden="true"></i>${escapeHtml(vm.createdByName || t('pages.changes.unknownCreator'))}</span>` : ''}
+          <span><i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.changes.impact'))}: ${escapeHtml(vm.impact ? metaLabel('changeImpacts', vm.impact, vm.impact, { short: true }) : '-')}</span>
         </div>`;
       },
     },
     {
       field: 'updatedAt',
-      title: 'Updated',
+      title: t('pages.changes.colUpdated'),
       sortable: true,
       class: 'tt-col-updated',
       formatter: (value, row) => {
@@ -90,14 +91,12 @@ export async function renderChangesPage(navCtx) {
   const full = store.can('app:tiny_tickets:changes.viewAll');
   const shell = renderShell({
     path: '/changes',
-    title: full ? 'Changes' : 'My CI changes',
-    subtitle: full
-      ? 'Current implementations, upcoming schedule and past outcomes - with approval and collision handling.'
-      : 'Basic information about approved and past changes affecting the configuration items you own.',
+    title: full ? t('pages.changes.title') : t('pages.changes.titleMine'),
+    subtitle: full ? t('pages.changes.subtitle') : t('pages.changes.subtitleMine'),
     actionsHtml: full
-      ? `${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>Templates</a> ' : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>Calendar</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>Releases</a> ${store.can('app:tiny_tickets:changes.manage') ? '<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New change</a>' : ''}`
+      ? `${store.can('app:tiny_tickets:changes.manage') ? `<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.templates'))}</a> ` : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.calendar'))}</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.releases'))}</a> ${store.can('app:tiny_tickets:changes.manage') ? `<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.newChange'))}</a>` : ''}`
       : '',
-    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Loading changes...</div></div>`,
+    contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.changes.loading'))}</div></div>`,
   });
 
   const openedBy = navCtx.query?.openedBy === 'me' ? 'me' : '';
@@ -106,7 +105,7 @@ export async function renderChangesPage(navCtx) {
   try {
     meta = await dataSource.listChanges({ ...openedFilter, table: '1', bucket: 'current', limit: 1, offset: 0 });
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, 'Unable to load changes');
+    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.changes.unableLoad'));
     return;
   }
   if (!navCtx.isCurrent()) return;
@@ -118,7 +117,7 @@ export async function renderChangesPage(navCtx) {
   if (scope === 'basic') {
     const actions = [];
     if ((meta.ownedCiCount || 0) > 0 && !store.can('app:tiny_tickets:assets.view')) {
-      actions.push('<a class="btn btn-outline-secondary" href="#/my-cis"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>My CIs</a>');
+      actions.push(`<a class="btn btn-outline-secondary" href="#/my-cis"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.myCis'))}</a>`);
     }
     shell.setHeader({ actionsHtml: actions.join('') });
   }
@@ -128,8 +127,8 @@ export async function renderChangesPage(navCtx) {
       <div class="tt-card">
         <div class="tt-card-body tt-error-page">
           <span class="tt-stat-icon tt-stat-icon-hero mx-auto mb-3"><i class="bi bi-hdd-stack" aria-hidden="true"></i></span>
-          <h2 class="h5 fw-bold mb-2">You do not own any configuration items yet</h2>
-          <p class="text-body-secondary mb-0">CI owners receive basic information here about approved and past changes that affect their services, software or servers. Ask an asset manager to record you as the owner of a CI.</p>
+          <h2 class="h5 fw-bold mb-2">${escapeHtml(t('pages.changes.noCisTitle'))}</h2>
+          <p class="text-body-secondary mb-0">${escapeHtml(t('pages.changes.noCisMessage'))}</p>
         </div>
       </div>`;
     return;
@@ -141,35 +140,35 @@ export async function renderChangesPage(navCtx) {
 
   const statsHtml = scope === 'full'
     ? `<div class="row g-3 mb-4">
-        ${renderStatCard({ tone: 'warning', icon: 'bi-lightning-charge', label: 'Current', value: counts.current || 0, hint: 'Being implemented now', columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: 'primary', icon: 'bi-calendar2-range', label: 'Upcoming', value: counts.upcoming || 0, hint: 'Draft, submitted or approved', columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: 'success', icon: 'bi-clock-history', label: 'Past', value: counts.past || 0, hint: 'Completed, failed, rejected, cancelled', columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: collisionCount > 0 ? 'danger' : 'primary', icon: 'bi-exclamation-octagon', label: 'Collisions', value: collisionCount, hint: collisionCount > 0 ? 'Active changes sharing CIs in overlapping windows' : 'No collisions in current or upcoming changes', columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'warning', icon: 'bi-lightning-charge', label: t('pages.changes.statCurrent'), value: counts.current || 0, hint: t('pages.changes.statCurrentHint'), columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'primary', icon: 'bi-calendar2-range', label: t('pages.changes.statUpcoming'), value: counts.upcoming || 0, hint: t('pages.changes.statUpcomingHint'), columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'success', icon: 'bi-clock-history', label: t('pages.changes.statPast'), value: counts.past || 0, hint: t('pages.changes.statPastHint'), columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: collisionCount > 0 ? 'danger' : 'primary', icon: 'bi-exclamation-octagon', label: t('pages.changes.statCollisions'), value: collisionCount, hint: collisionCount > 0 ? t('pages.changes.statCollisionsHint') : t('pages.changes.statCollisionsHintNone'), columnClass: 'col-6 col-xl-3' })}
       </div>`
-    : renderAlert({ tone: "info", icon: "bi-info-circle", className: "mb-4", contentHtml: `<div>You are seeing <strong>basic information only</strong>: changes that are approved, in progress, completed or failed and affect a CI you own. Implementation plans, risk assessments, approval notes, collisions and audit history are visible to change management roles. Only your own CIs are listed.</div>` });
+    : renderAlert({ tone: "info", icon: "bi-info-circle", className: "mb-4", contentHtml: `<div>${escapeHtml(t('pages.changes.basicInfo'))}</div>` });
 
   const tabsHtml = ['current', 'upcoming', 'past'].map((key) => `
     <button type="button" class="tt-change-tab${activeTab === key ? ' active' : ''}" data-change-tab="${key}" role="tab" aria-selected="${activeTab === key ? 'true' : 'false'}">
-      <i class="bi ${TAB_META[key].icon}" aria-hidden="true"></i>${TAB_META[key].label}
+      <i class="bi ${TAB_META[key].icon}" aria-hidden="true"></i>${escapeHtml(t(TAB_META[key].labelKey))}
       <span class="tt-change-tab-count">${escapeHtml(String(counts[key] ?? 0))}</span>
     </button>`).join('');
 
   shell.contentEl.innerHTML = `
     ${full ? renderFilterBar({
-      ariaLabel: 'Filter changes',
+      ariaLabel: t('pages.changes.filterAria'),
       filtersHtml: `<div class="tt-filter">
-        <label for="changes-opened-by">Opened by</label>
+        <label for="changes-opened-by">${escapeHtml(t('pages.changes.openedBy'))}</label>
         <select class="form-select" id="changes-opened-by">
-          <option value="">Anyone</option>
-          <option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option>
+          <option value="">${escapeHtml(t('pages.changes.anyone'))}</option>
+          <option value="me"${openedBy === 'me' ? ' selected' : ''}>${escapeHtml(t('pages.changes.openedByMe'))}</option>
         </select>
       </div>`,
     }) : ''}
     ${statsHtml}
-    <div class="tt-change-tabs" role="tablist" aria-label="Change overview">${tabsHtml}</div>
-    <section class="tt-card tt-table-card" aria-label="Changes list">
+    <div class="tt-change-tabs" role="tablist" aria-label="${escapeHtml(t('pages.changes.overviewAria'))}">${tabsHtml}</div>
+    <section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.changes.listAria'))}">
       <div class="tt-card-body tt-card-body-flush">
-        <table id="changes-table" aria-label="Changes"></table>
+        <table id="changes-table" aria-label="${escapeHtml(t('pages.changes.tableAria'))}"></table>
       </div>
     </section>`;
 
@@ -182,17 +181,17 @@ export async function renderChangesPage(navCtx) {
   };
 
   initServerTable('#changes-table', {
-    entityLabel: 'changes',
+    entityLabel: t('pages.changes.entity'),
     tableClass: 'tt-table-stack',
     columns: changeColumns(scope),
-    searchPlaceholder: 'Search changes...',
+    searchPlaceholder: t('pages.changes.searchPlaceholder'),
     pageSize: 10,
     rowAttributes: (row) => ({ 'data-change-row': row.id }),
     rowHref: (row) => `#/changes/${encodeURIComponent(row.id)}`,
     queryParams: () => ({ ...openedFilter, bucket: activeTab }),
     fetchPage: (params) => dataSource.listChanges({ ...params, table: '1', bucket: activeTab, ...openedFilter }).then((page) => normalizePagedRows(page, activeTab)),
     onError: (error) => {
-      if (error && error.status !== 401) window.console.error('Unable to load changes', error);
+      if (error && error.status !== 401) window.console.error(t('pages.changes.unableLoad'), error);
     },
   });
 

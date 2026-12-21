@@ -8,6 +8,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
+const { loadCatalog, setLocale } = await import('../../public/assets/js/i18n/messages.js');
 
 const originalSetupStatus = dataSource.setupStatus;
 
@@ -49,4 +50,17 @@ test('login page is neutral, branded with company ITSM and lists enabled modules
   assert.match(modules[0].textContent, /Incidents, changes, problems/);
   assert.match(modules[1].textContent, /Project delivery/);
   assert.match(document.querySelector('.tt-public-foot').textContent, /Northwind Technology Group - ITSM/);
+});
+
+test('login page renders translated copy and labels in German', async () => {
+  await loadCatalog('de');
+  setLocale('de', { persist: false });
+  renderLoginPage();
+  assert.equal(document.querySelector('#login-title').textContent, 'Willkommen');
+  assert.match(document.querySelector('.tt-auth-lead').textContent, /Melden Sie sich mit Ihrer geschäftlichen E-Mail-Adresse/);
+  assert.equal(document.querySelector('label[for="login-email"]').textContent, 'Geschäftliche E-Mail');
+  assert.equal(document.querySelector('label[for="login-password"]').textContent, 'Passwort');
+  assert.match(document.querySelector('#login-submit').textContent, /Anmelden/);
+  assert.match(document.querySelector('.tt-auth-switch').textContent, /Probleme bei der Anmeldung/);
+  setLocale('en', { persist: false });
 });
