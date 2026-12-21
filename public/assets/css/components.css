@@ -1,0 +1,85 @@
+/* ==========================================================================
+   Shared component tones and template layout primitives.
+   Components refer to semantic tokens from tokens.css so themes can restyle
+   badges, chips and surfaces without touching page or decoration logic.
+   ========================================================================== */
+
+.tt-badge--primary { background-color: var(--tt-tone-primary-bg); color: var(--tt-tone-primary-fg); }
+.tt-badge--secondary { background-color: var(--tt-tone-secondary-bg); color: var(--tt-tone-secondary-fg); }
+.tt-badge--success { background-color: var(--tt-tone-success-bg); color: var(--tt-tone-success-fg); }
+.tt-badge--danger { background-color: var(--tt-tone-danger-bg); color: var(--tt-tone-danger-fg); }
+.tt-badge--warning { background-color: var(--tt-tone-warning-bg); color: var(--tt-tone-warning-fg); }
+.tt-badge--info { background-color: var(--tt-tone-info-bg); color: var(--tt-tone-info-fg); }
+.tt-badge--light { background-color: var(--tt-tone-light-bg); color: var(--tt-tone-light-fg); }
+.tt-badge--dark { background-color: var(--tt-tone-dark-bg); color: var(--tt-tone-dark-fg); }
+.tt-badge--purple { background-color: var(--tt-tone-purple-bg); color: var(--tt-tone-purple-fg); }
+.tt-badge--neutral {
+  background: var(--tt-tone-neutral-bg);
+  color: var(--tt-tone-neutral-fg);
+  border: 1px solid var(--tt-card-border);
+}
+.tt-badge--muted {
+  background: var(--tt-tone-muted-bg);
+  color: var(--tt-tone-muted-fg);
+  border: 1px solid var(--tt-card-border);
+}
+
+.tt-chip--primary {
+  background: var(--tt-tone-primary-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-primary-bg) 36%, var(--tt-card-border));
+  color: var(--tt-text, inherit);
+}
+.tt-chip--secondary {
+  background: var(--tt-tone-secondary-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-secondary-bg) 36%, var(--tt-card-border));
+}
+.tt-chip--success {
+  background: var(--tt-tone-success-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-success-bg) 36%, var(--tt-card-border));
+}
+.tt-chip--danger {
+  background: var(--tt-tone-danger-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-danger-bg) 40%, var(--tt-card-border));
+}
+.tt-chip--warning {
+  background: var(--tt-tone-warning-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-warning-bg) 40%, var(--tt-card-border));
+}
+.tt-chip--info {
+  background: var(--tt-tone-info-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-info-bg) 36%, var(--tt-card-border));
+}
+.tt-chip--light,
+.tt-chip--neutral {
+  background: var(--tt-tone-neutral-soft);
+  border-color: var(--tt-card-border);
+}
+.tt-chip--dark {
+  background: var(--tt-tone-dark-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-dark-bg) 36%, var(--tt-card-border));
+}
+.tt-chip--purple {
+  background: var(--tt-tone-purple-soft);
+  border-color: color-mix(in srgb, var(--tt-tone-purple-bg) 36%, var(--tt-card-border));
+}
+
+/* Layout template primitives (used by templates/layouts.html). */
+.tt-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tt-page-gap);
+}
+
+.tt-page-main {
+  min-width: 0;
+}
+
+.tt-page-aside {
+  min-width: 0;
+}
+
+.tt-plugin-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tt-page-gap);
+}

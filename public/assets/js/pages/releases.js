@@ -11,6 +11,8 @@ import { toReleaseView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { openReleaseEditor } from '../ui/release-editor.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { releaseStatusBadge } from '../ui/decorators/changes.js';
 
 function normalizePage(data) {
   const rows = Array.isArray(data?.rows) ? data.rows : Array.isArray(data?.items) ? data.items : [];
@@ -62,7 +64,7 @@ export async function renderReleasesPage(navCtx) {
           <div>
             <div class="d-flex flex-wrap align-items-center gap-2">
               <a class="tt-ticket-number" href="${href}">${escapeHtml(vm.reference)}</a>
-              ${badge(vm.statusLabel, vm.statusColor, vm.statusIcon)}
+              ${renderDecoration(releaseStatusBadge(vm))}
               ${vm.version ? badge(`v${vm.version}`, 'secondary', 'bi-tag') : ''}
               ${vm.hasFreezeConflict ? badge(`${vm.freezeCount} freeze conflict${vm.freezeCount === 1 ? '' : 's'}`, 'danger', 'bi-snow') : ''}
               ${vm.hasCollisions ? badge(`${vm.collisionCount} collision${vm.collisionCount === 1 ? '' : 's'}`, 'danger', 'bi-exclamation-octagon-fill') : ''}

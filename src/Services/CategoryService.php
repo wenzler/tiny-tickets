@@ -50,6 +50,11 @@ final class CategoryService
         foreach($this->repo->forTenant($tenantId) as $c){ if($c->objectType===$objectType && $c->active) $rows[$c->id]=['id'=>$c->id,'label'=>$c->label]; }
         return array_values($rows);
     }
+    public function labelFor(string $tenantId,string $objectType,string $id): string {
+        foreach($this->baseCategories($objectType) as $b){ if($b['id']===$id) return $b['label']; }
+        foreach($this->repo->forTenant($tenantId) as $c){ if($c->objectType===$objectType && $c->id===$id) return $c->label; }
+        return $id;
+    }
     public function create(AuthContextDTO $ctx,array $input): CategoryDTO {
         $this->requireManage($ctx);
         $now=Dates::now(); $errors=[];

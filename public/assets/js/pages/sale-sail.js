@@ -3388,6 +3388,14 @@ async function renderCustomers(shell) {
   }));
 }
 
+function formatFollowUpDay(date) {
+  const raw = String(date || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const parsed = new Date(`${raw}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(parsed).replace(',', '');
+}
+
 async function renderFollowUps(shell) {
   shell.setHeader({
     title: 'Follow-ups',
@@ -3431,7 +3439,7 @@ async function renderFollowUps(shell) {
     return `<div class="col-md-6 col-xl-4" data-sale-sail-followup-day="${escapeHtml(day.date || '')}">
       <div class="tt-card h-100"><div class="tt-card-body">
         <div class="d-flex justify-content-between align-items-center mb-2">
-          <h2 class="tt-card-title mb-0">${escapeHtml(day.label || day.date || '')}</h2>
+          <h2 class="tt-card-title mb-0">${escapeHtml(formatFollowUpDay(day.date))}</h2>
           <span class="badge text-bg-light">${items.length}</span>
         </div>
         ${items.length ? `<div class="list-group list-group-flush">${items.map(itemHtml).join('')}</div>` : '<div class="small text-body-secondary">Nothing scheduled.</div>'}

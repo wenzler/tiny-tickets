@@ -1,0 +1,34 @@
+<!-- Shared presentational components. Markers are interpreted by ui/view.js:
+     data-tt-text / data-tt-class / data-tt-attr / data-tt-if / data-tt-slot. -->
+<template id="tt-badge">
+  <span class="badge rounded-pill tt-badge" data-tt-class="rootClass">
+    <i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i>
+    <span data-tt-text="label"></span>
+  </span>
+</template>
+
+<template id="tt-chip">
+  <span class="tt-chip" data-tt-class="rootClass">
+    <i class="bi" data-tt-class="iconClass" data-tt-if="icon" aria-hidden="true"></i>
+    <span data-tt-text="label"></span>
+  </span>
+</template>
+
+<template id="tt-empty-state">
+  <div class="tt-empty text-center py-4" data-tt-class="rootClass">
+    <i class="bi" data-tt-class="iconClass" aria-hidden="true"></i>
+    <div class="fw-semibold text-body mb-1" data-tt-text="title"></div>
+    <div class="small" data-tt-if="message" data-tt-text="message"></div>
+  </div>
+</template>
+
+<template id="tt-info-row">
+  <div class="tt-info-row">
+    <dt data-tt-text="label"></dt>
+    <dd data-tt-class="valueClass" data-tt-slot="value"></dd>
+  </div>
+</template>
+
+<template id="tt-row-actions">
+  <span class="tt-row-actions" data-tt-slot="actions"></span>
+</template>

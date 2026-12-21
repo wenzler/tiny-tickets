@@ -6,9 +6,13 @@ import { JSDOM } from 'jsdom';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { registerTemplates } from '../../public/assets/js/ui/view.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '../..');
+for (const file of ['layouts.html', 'components.html']) {
+  registerTemplates(fs.readFileSync(path.join(root, 'public/assets/templates', file), 'utf8'));
+}
 const bootstrapJs = fs.readFileSync(path.join(root, 'public/assets/vendor/bootstrap/bootstrap.bundle.min.js'), 'utf8');
 const jqueryJs = fs.readFileSync(path.join(root, 'public/assets/vendor/jquery/jquery.min.js'), 'utf8');
 const bootstrapTableJs = fs.readFileSync(path.join(root, 'public/assets/vendor/bootstrap-table/bootstrap-table.min.js'), 'utf8');

@@ -1,0 +1,53 @@
+/**
+ * Locale-aware number/money/unit formatters. API values stay raw; pages and
+ * decoration descriptors format them at render time using Intl.
+ */
+const DEFAULT_LOCALE = 'en-GB';
+
+const UNIT_SUFFIX = {
+  minutes: 'min',
+  hours: 'h',
+  days: 'd',
+};
+
+export function formatNumber(value, { precision = 2, locale = DEFAULT_LOCALE } = {}) {
+  if (value === null || value === undefined || value === '') return '—';
+  const number = Number(value);
+  if (!Number.isFinite(number)) return String(value);
+  const maximumFractionDigits = Number.isInteger(precision) ? Math.max(0, precision) : 2;
+  return new Intl.NumberFormat(locale, {
+    minimumFractionDigits: 0,
+    maximumFractionDigits,
+  }).format(number);
+}
+
+export function formatMoney(amount, currency = 'EUR', { locale = DEFAULT_LOCALE, precision = null } = {}) {
+  if (amount === null || amount === undefined || amount === '') return '—';
+  const value = Number(amount);
+  if (!Number.isFinite(value)) return `${currency || ''} ${String(amount)}`.trim();
+  const digits = Number.isInteger(precision) ? precision : (Math.abs(value) >= 100 ? 0 : 2);
+  const code = String(currency || 'EUR').toUpperCase();
+  try {
+    return new Intl.NumberFormat(locale, {
+      style: 'currency',
+      currency: code,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: digits,
+    }).format(value);
+  } catch (error) {
+    return `${code} ${formatNumber(value, { precision: digits, locale })}`;
+  }
+}
+
+export function formatUnitValue(value, unit = 'count', { precision = null, locale = DEFAULT_LOCALE } = {}) {
+  if (value === null || value === undefined || value === '') return '—';
+  if (typeof value !== 'number') return String(value);
+  const digits = Number.isInteger(precision) ? precision : (unit === 'percent' ? 1 : 2);
+  if (unit === 'percent') {
+    return `${formatNumber(value, { precision: digits, locale })}%`;
+  }
+  if (Object.prototype.hasOwnProperty.call(UNIT_SUFFIX, unit)) {
+    return `${formatNumber(value, { precision: digits, locale })} ${UNIT_SUFFIX[unit]}`;
+  }
+  return formatNumber(value, { precision: digits, locale });
+}

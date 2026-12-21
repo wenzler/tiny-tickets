@@ -1,0 +1,118 @@
+import test, { beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { createDom, installGlobals, resetDomState } from './setup.mjs';
+
+let dom = createDom();
+installGlobals(dom);
+
+const { store } = await import('../../public/assets/js/core/store.js');
+const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
+const { renderBadge, renderChip, renderEmptyState } = await import('../../public/assets/js/ui/components.js');
+const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
+const { formatUnitValue, formatMoney } = await import('../../public/assets/js/ui/formatters.js');
+const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
+const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
+const { initDataTable } = await import('../../public/assets/js/ui/table.js');
+
+beforeEach(() => {
+  dom.window.close();
+  dom = createDom();
+  installGlobals(dom);
+  resetDomState(dom, store);
+});
+
+test('template runtime fills text, class, attributes, conditionals and trusted slots with escaping by default', () => {
+  assert.ok(hasTemplate('tt-badge'), 'static templates are registered by the DOM test setup');
+  registerTemplates(`
+    <template id="test-card">
+      <article class="tt-card" data-tt-class="cardClass">
+        <h2 data-tt-text="title"></h2>
+        <a data-tt-attr="href:url; title:title">link</a>
+        <span data-tt-if="showNote" data-tt-text="note"></span>
+        <div data-tt-slot="body"></div>
+      </article>
+    </template>`);
+  const html = renderTemplateHtml('test-card', {
+    title: '<script>alert(1)</script>',
+    cardClass: 'is-active extra',
+    url: 'javascript:alert(1)',
+    showNote: false,
+    note: 'hidden',
+    body: '<p class="slot">trusted slot</p>',
+  });
+  assert.ok(html.includes('class="tt-card is-active extra"'));
+  assert.ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), 'text binding escapes HTML');
+  const host = document.createElement('div');
+  host.innerHTML = html;
+  assert.equal(host.querySelector('script'), null, 'text binding cannot create executable markup');
+  assert.equal(host.querySelector('h2').textContent, '<script>alert(1)</script>');
+  assert.ok(html.includes('href="#"'), 'unsafe URL schemes are neutralised');
+  assert.ok(!html.includes('hidden'), 'falsy conditional is removed');
+  assert.ok(html.includes('<p class="slot">trusted slot</p>'), 'explicit slot accepts trusted composed markup');
+  assert.equal(renderTemplate('missing-template', {}), null);
+});
+
+test('shared components render semantic tone tokens and escape labels', () => {
+  const badge = renderBadge({ label: 'Critical <x>', tone: 'danger', icon: 'bi-fire' });
+  assert.ok(badge.includes('tt-badge--danger'));
+  assert.ok(badge.includes('bi-fire'));
+  assert.ok(badge.includes('Critical &lt;x&gt;'));
+  assert.ok(!badge.includes('text-bg-danger'));
+  assert.ok(renderChip({ label: '3 items', icon: 'bi-list' }).includes('tt-chip'));
+  const empty = renderEmptyState({ icon: 'bi-inbox', title: 'No results', message: 'Try another filter.' });
+  assert.ok(empty.includes('No results'));
+  assert.ok(empty.includes('Try another filter.'));
+});
+
+test('decoration descriptors and cell formatters build badges/values without page markup', () => {
+  assert.equal(renderDecoration({ kind: 'text', text: '<b>raw</b>' }), '&lt;b&gt;raw&lt;/b&gt;');
+  const badge = renderDecoration({ kind: 'badge', label: 'Approved', tone: 'success', icon: 'bi-check' });
+  assert.ok(badge.includes('tt-badge--success'));
+  assert.ok(badge.includes('Approved'));
+  assert.equal(renderDecoration(['a', 'b']), 'ab');
+
+  store.state.meta = {
+    ...store.state.meta,
+    statuses: [{ id: 'new', label: 'Fresh from metadata', color: 'info', icon: 'bi-inbox' }],
+    assetLifecycleStatuses: [{ id: 'in_use', label: 'In service', color: 'success', icon: 'bi-check-circle' }],
+  };
+  const statusDescriptor = incidentStatusBadge({ status: 'new', statusLabel: 'Stale server label', statusColor: 'secondary', statusIcon: 'bi-x' });
+  assert.equal(statusDescriptor.label, 'Fresh from metadata', 'stable metadata ID wins over API display label');
+  assert.equal(statusDescriptor.tone, 'info');
+  assert.equal(statusDescriptor.icon, 'bi-inbox');
+  assert.ok(renderDecoration(statusDescriptor).includes('Fresh from metadata'));
+
+  const lifecycleDescriptor = assetLifecycleBadge({ lifecycleStatus: 'in_use', lifecycleLabel: 'Ignored' });
+  assert.equal(lifecycleDescriptor.label, 'In service');
+
+  const formatter = createCellFormatter({ field: 'status', cell: { renderer: 'badge', labelField: 'statusLabel', toneField: 'statusColor', iconField: 'statusIcon' } });
+  assert.equal(typeof formatter, 'function');
+  const cellHtml = formatter('x', { statusLabel: 'Pending', statusColor: 'warning', statusIcon: 'bi-hourglass' });
+  assert.ok(cellHtml.includes('tt-badge--warning'));
+  assert.ok(cellHtml.includes('Pending'));
+  assert.equal(resolveCellRenderer('no.such.renderer'), null);
+});
+
+test('bootstrap-table columns support declarative cell renderers', async () => {
+  document.body.innerHTML = '<table id="cell-table"></table>';
+  initDataTable('#cell-table', {
+    data: [{ id: 'row_1', status: 'new', statusLabel: 'New', statusColor: 'info', statusIcon: 'bi-inbox' }],
+    pagination: false,
+    search: false,
+    columns: [
+      { field: 'id', title: 'ID' },
+      { field: 'status', title: 'Status', cell: { renderer: 'badge', labelField: 'statusLabel', toneField: 'statusColor', iconField: 'statusIcon' } },
+    ],
+  });
+  const cell = document.querySelector('#cell-table tbody td:nth-child(2)');
+  assert.ok(cell.querySelector('.tt-badge.tt-badge--info'));
+  assert.match(cell.textContent, /New/);
+});
+
+test('unit and currency formatters keep raw numeric values and format locale-aware units at render time', () => {
+  assert.equal(formatUnitValue(12.5, 'minutes', { precision: 1 }), '12.5 min');
+  assert.equal(formatUnitValue(3.2, 'hours', { precision: 2 }), '3.2 h');
+  assert.equal(formatUnitValue(90, 'percent', { precision: 1 }), '90%');
+  assert.equal(formatUnitValue(null, 'percent'), '—');
+  assert.equal(formatMoney(1200, 'GBP'), '£1,200');
+});

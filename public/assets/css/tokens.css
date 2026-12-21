@@ -1,0 +1,67 @@
+/* ==========================================================================
+   Tiny Tickets design tokens
+   Semantic tone and layout tokens used by shared components and page
+   templates. Theme overrides live on <html data-bs-theme="..."> and may be
+   extended by tenant/brand overrides (for example --tt-accent).
+   ========================================================================== */
+
+:root {
+  /* Base surfaces fall back to app.css tokens when available. */
+  --tt-tone-primary-bg: var(--tt-accent, #4f8cff);
+  --tt-tone-primary-fg: #ffffff;
+  --tt-tone-secondary-bg: #64748b;
+  --tt-tone-secondary-fg: #ffffff;
+  --tt-tone-success-bg: #16a34a;
+  --tt-tone-success-fg: #ffffff;
+  --tt-tone-danger-bg: #dc3545;
+  --tt-tone-danger-fg: #ffffff;
+  --tt-tone-warning-bg: #f59e0b;
+  --tt-tone-warning-fg: #241a00;
+  --tt-tone-info-bg: #0dcaf0;
+  --tt-tone-info-fg: #052c33;
+  --tt-tone-light-bg: #e2e8f0;
+  --tt-tone-light-fg: #172337;
+  --tt-tone-dark-bg: #0f172a;
+  --tt-tone-dark-fg: #f8fafc;
+  --tt-tone-purple-bg: #7c3aed;
+  --tt-tone-purple-fg: #ffffff;
+  --tt-tone-neutral-bg: color-mix(in srgb, var(--tt-muted, #8fa1bb) 20%, transparent);
+  --tt-tone-neutral-fg: var(--tt-text, #e6edf7);
+  --tt-tone-muted-bg: color-mix(in srgb, var(--tt-muted, #8fa1bb) 12%, transparent);
+  --tt-tone-muted-fg: var(--tt-muted, #8fa1bb);
+
+  /* Soft background/foreground pairs used by chips and subtle meter fills. */
+  --tt-tone-primary-soft: color-mix(in srgb, var(--tt-tone-primary-bg) 14%, transparent);
+  --tt-tone-secondary-soft: color-mix(in srgb, var(--tt-tone-secondary-bg) 18%, transparent);
+  --tt-tone-success-soft: color-mix(in srgb, var(--tt-tone-success-bg) 14%, transparent);
+  --tt-tone-danger-soft: color-mix(in srgb, var(--tt-tone-danger-bg) 14%, transparent);
+  --tt-tone-warning-soft: color-mix(in srgb, var(--tt-tone-warning-bg) 16%, transparent);
+  --tt-tone-info-soft: color-mix(in srgb, var(--tt-tone-info-bg) 16%, transparent);
+  --tt-tone-light-soft: color-mix(in srgb, var(--tt-tone-light-bg) 22%, transparent);
+  --tt-tone-dark-soft: color-mix(in srgb, var(--tt-tone-dark-bg) 24%, transparent);
+  --tt-tone-purple-soft: color-mix(in srgb, var(--tt-tone-purple-bg) 16%, transparent);
+  --tt-tone-neutral-soft: color-mix(in srgb, var(--tt-muted, #8fa1bb) 14%, transparent);
+
+  /* Component primitives shared by templates. */
+  --tt-card-bg: var(--tt-surface, #0e1728);
+  --tt-card-border: var(--tt-border, #1e2c45);
+  --tt-page-gap: 1.25rem;
+}
+
+[data-bs-theme="dark"] {
+  --tt-tone-light-bg: #cbd5e1;
+  --tt-tone-light-fg: #0f172a;
+}
+
+[data-bs-theme="light"] {
+  --tt-tone-secondary-bg: #5b6b82;
+  --tt-tone-success-bg: #15803d;
+  --tt-tone-danger-bg: #c92a3a;
+  --tt-tone-info-bg: #0e9bb5;
+  --tt-tone-dark-bg: #172337;
+  --tt-tone-purple-bg: #6d28d9;
+}
+
+[data-density="compact"] {
+  --tt-page-gap: 0.85rem;
+}

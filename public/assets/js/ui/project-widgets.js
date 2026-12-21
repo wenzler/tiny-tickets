@@ -4,6 +4,15 @@
  * All fragments escape untrusted values and return plain HTML strings.
  */
 import { escapeHtml, badge } from '../core/dom.js';
+import { renderDecoration } from './decoration.js';
+import { renderEmptyState } from './components.js';
+import {
+  projectStatusBadge as projectStatusDescriptor,
+  projectTypeBadge as projectTypeDescriptor,
+  workItemStatusBadge as workItemStatusDescriptor,
+  workItemTypeBadge as workItemTypeDescriptor,
+  workItemPriorityBadge as workItemPriorityDescriptor,
+} from './decorators/projects.js';
 
 export function formatDate(value) {
   if (!value) return '—';
@@ -37,23 +46,23 @@ export function progressBarHtml(percent, color = 'primary', label = '') {
 }
 
 export function projectStatusBadge(project) {
-  return badge(project.statusLabel || project.status || 'Active', project.statusColor || 'secondary', project.statusIcon || 'bi-circle');
+  return renderDecoration(projectStatusDescriptor(project));
 }
 
 export function projectTypeBadge(project) {
-  return badge(project.typeLabel || project.type || 'Project', project.typeColor || 'primary', project.typeIcon || 'bi-kanban');
+  return renderDecoration(projectTypeDescriptor(project));
 }
 
 export function workItemStatusBadge(item) {
-  return badge(item.statusLabel || item.status || 'Backlog', item.statusColor || 'secondary', item.statusIcon || 'bi-circle');
+  return renderDecoration(workItemStatusDescriptor(item));
 }
 
 export function workItemTypeBadge(item) {
-  return badge(item.typeLabel || item.type || 'Item', item.typeColor || 'secondary', item.typeIcon || 'bi-check2-square');
+  return renderDecoration(workItemTypeDescriptor(item));
 }
 
 export function workItemPriorityBadge(item) {
-  return badge(item.priorityLabel || item.priority || 'Medium', item.priorityColor || 'secondary', item.priorityIcon || 'bi-flag');
+  return renderDecoration(workItemPriorityDescriptor(item));
 }
 
 export function workItemRowHtml(item, { showProject = false, actionsHtml = '', compact = false } = {}) {
@@ -190,9 +199,5 @@ export function workItemFormValues(item = {}) {
 }
 
 export function emptyBlock(iconName, title, message = '') {
-  return `<div class="tt-empty text-center py-5">
-    <i class="bi ${escapeHtml(iconName)} fs-2 d-block mb-2" aria-hidden="true"></i>
-    <div class="fw-semibold text-body mb-1">${escapeHtml(title)}</div>
-    ${message ? `<div class="small">${escapeHtml(message)}</div>` : ''}
-  </div>`;
+  return renderEmptyState({ icon: iconName, title, message, className: 'py-5' });
 }

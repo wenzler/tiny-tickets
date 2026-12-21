@@ -2057,7 +2057,6 @@ final class SaleSailService
             $date = $start->modify('+' . $i . ' days')->format('Y-m-d');
             $buckets[$date] = [
                 'date' => $date,
-                'label' => $start->modify('+' . $i . ' days')->format('D j M'),
                 'items' => [],
             ];
         }

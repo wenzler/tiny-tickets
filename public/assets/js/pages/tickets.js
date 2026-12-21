@@ -9,7 +9,7 @@ import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { toTicketView } from '../transformers/view-models.js';
-import { statusBadge, priorityBadge, slaCellHtml } from '../ui/ticket-widgets.js';
+import { slaCellHtml } from '../ui/ticket-widgets.js';
 
 export async function renderTicketsPage(navCtx) {
   const path = '/tickets';
@@ -151,14 +151,14 @@ export async function renderTicketsPage(navCtx) {
       title: 'Status',
       sortable: true,
       width: 112,
-      formatter: (value, row) => statusBadge(toTicketView(row)),
+      cell: { renderer: 'incident.status' },
     },
     {
       field: 'priority',
       title: 'Priority',
       sortable: true,
       width: 122,
-      formatter: (value, row) => priorityBadge(toTicketView(row)),
+      cell: { renderer: 'incident.priority' },
     },
   ];
 

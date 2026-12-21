@@ -220,11 +220,12 @@ final class ReportingService
     {
         $reports = $this->config?->get('reports', []);
         if (!is_array($reports)) {
-            return ['definitions' => [], 'limits' => []];
+            return ['definitions' => [], 'limits' => [], 'metricFormats' => []];
         }
         return [
             'definitions' => is_array($reports['definitions'] ?? null) ? $reports['definitions'] : [],
             'limits' => is_array($reports['jsonModeLimits'] ?? null) ? $reports['jsonModeLimits'] : [],
+            'metricFormats' => is_array($reports['metricFormats'] ?? null) ? $reports['metricFormats'] : [],
         ];
     }
 
@@ -554,6 +555,7 @@ final class ReportingService
                 'jsonModeLimits' => $limits,
             ],
             'definitions' => $meta['definitions'],
+            'metricFormats' => $meta['metricFormats'],
             'kpis' => [
                 'incidents' => $incident,
                 'service_requests' => $requestStats,
@@ -587,11 +589,19 @@ final class ReportingService
                 $rows[] = ['filters', 'filters', $filterKey, $safe((string) $f[$filterKey]), '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
             }
         }
-        $units = ['mttaMinutes' => 'minutes', 'mttrHours' => 'hours', 'averageFulfilmentHours' => 'hours', 'averageLeadHours' => 'hours', 'averageResolutionDays' => 'days', 'firstResponseSlaPercent' => '%', 'resolutionSlaPercent' => '%', 'reopenRatePercent' => '%', 'successRatePercent' => '%', 'failureRatePercent' => '%', 'rollbackRatePercent' => '%', 'emergencyPercent' => '%', 'onTimePercent' => '%', 'satisfactionPercent' => '%', 'feedbackResponseRatePercent' => '%', 'firstContactResolutionPercent' => '%'];
+        $formats = is_array($report['metricFormats'] ?? null) ? $report['metricFormats'] : [];
+        $unitLabel = static function (string $metric) use ($formats): string {
+            $unit = (string) ($formats[$metric]['unit'] ?? '');
+            return match ($unit) {
+                'percent' => '%',
+                'minutes', 'hours', 'days' => $unit,
+                default => '',
+            };
+        };
         foreach (($report['kpis'] ?? []) as $section => $metrics) {
             foreach ($metrics as $metric => $value) {
                 if (is_array($value)) { $value = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
-                $rows[] = ['kpis', $section, $metric, $safe($value), $units[$metric] ?? '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
+                $rows[] = ['kpis', $section, $metric, $safe($value), $unitLabel((string) $metric), $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
             }
         }
         foreach ($rows as $row) { fputcsv($fh, $row, ',', '"', ''); }

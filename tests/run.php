@@ -4334,6 +4334,11 @@ test('standard change templates prefill fields, schedule next window, snapshot v
     $template = $app->changeTemplateService->create($changeAgentCtx, $base);
     same(1, $template->version);
     same('standard', $template->changeType);
+    $templateApi = $app->changeTemplateService->toApi($template);
+    ok(!array_key_exists('scheduleLabel', $templateApi), 'template API exposes raw schedule fields, not a preformatted label');
+    same(6, $templateApi['scheduleDay']);
+    same('22:00', $templateApi['scheduleStartTime']);
+    same(240, $templateApi['scheduleDurationMinutes']);
     ok($template->preApproved, 'standard templates can be pre-approved');
     ok($template->id !== '', 'template id generated');
 
@@ -11706,6 +11711,11 @@ test('KPI reporting read models respect dates, timezones, filters, bounded limit
     $report = $app->reportingService->kpiReport($adminCtx, $range);
     same(true, $report['scope']['bounded']);
     same('json', $report['scope']['driver']);
+    same('minutes', $report['metricFormats']['mttaMinutes']['unit']);
+    same(1, $report['metricFormats']['mttaMinutes']['precision']);
+    same('percent', $report['metricFormats']['resolutionSlaPercent']['unit']);
+    ok(is_int($report['kpis']['incidents']['volume']) || is_float($report['kpis']['incidents']['volume']), 'KPI values stay raw numbers');
+    ok(is_array($app->reportingService->reportDefinitions()['metricFormats']), 'metric format metadata is part of report definitions');
     same(2, $report['kpis']['incidents']['volume']);
     same(1, $report['kpis']['incidents']['open']);
     same(1, $report['kpis']['incidents']['resolved']);
@@ -11773,6 +11783,8 @@ test('KPI reporting read models respect dates, timezones, filters, bounded limit
     $csv = $app->reportingService->kpiCsv($adminCtx, array_merge($range, ['serviceId' => '=SUM(1,1)']));
     assert(str_contains($csv['content'], 'report,section,metric,value,unit,from,to,timezone'));
     assert(str_contains($csv['content'], "'=SUM(1,1)"));
+    assert(str_contains($csv['content'], 'mttaMinutes,10,minutes,'), 'CSV units come from metric format metadata');
+    assert(str_contains($csv['content'], 'resolutionSlaPercent,100,%,'), 'percent CSV units come from metric format metadata');
     assert(str_contains($csv['filename'], 'tiny-tickets-kpis-2026-01-01-to-2026-12-31.csv'));
     $token = $app->userService->createApiToken($adminCtx, $adminCtx->user->id, ['name' => 'KPI export ' . $tag, 'type' => 'full'])['token'];
     $_SESSION = [];
@@ -14210,6 +14222,7 @@ test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/los
     ]);
     $calendar = $app->saleSailService->followUpCalendar($repCtx, ['days' => 7]);
     same(7, count($calendar['days']));
+    ok(isset($calendar['days'][0]['date']) && !array_key_exists('label', $calendar['days'][0]), 'follow-up calendar exposes raw dates without preformatted labels');
     $calendarItems = [];
     foreach ($calendar['days'] as $day) {
         foreach ($day['items'] as $item) {

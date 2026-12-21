@@ -6,6 +6,7 @@ import { escapeHtml, badge } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
+import { formatNumber, formatUnitValue } from '../ui/formatters.js';
 
 function metricValue(value) {
   if (value === null || value === undefined) return '-';
@@ -20,8 +21,19 @@ function metricValue(value) {
 
 function displayScalar(value) {
   if (value === null || value === undefined) return '-';
-  if (typeof value === 'number') return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)));
+  if (typeof value === 'number') return formatNumber(value, { precision: 2 });
   return String(value);
+}
+
+function formatMetricValue(metricKey, value, formats = {}) {
+  if (value === null || value === undefined) return '-';
+  const format = formats && typeof formats === 'object' ? formats[metricKey] : null;
+  if (typeof value === 'number') {
+    const unit = format?.unit || 'count';
+    const precision = Number.isInteger(format?.precision) ? format.precision : (unit === 'percent' ? 1 : 2);
+    return formatUnitValue(value, unit, { precision });
+  }
+  return displayScalar(value);
 }
 
 function humanizeKey(key) {
@@ -67,18 +79,18 @@ function breakdownHtml(metricKey, value, context = {}) {
   return `<div class="d-flex flex-wrap gap-2" data-kpi-breakdown="${escapeHtml(metricKey)}">${sorted.map(([key, count]) => `<span class="tt-chip" data-kpi-breakdown-item="${escapeHtml(key)}"><span class="text-body-secondary">${escapeHtml(breakdownLabel(metricKey, key, context))}</span> <strong>${metricValue(count)}</strong></span>`).join('')}</div>`;
 }
 
-function scalarMetricRows(metrics, labels = {}) {
+function scalarMetricRows(metrics, labels = {}, formats = {}) {
   return Object.entries(metrics || {})
     .filter(([, value]) => !isBreakdownValue(value))
     .map(([key, value]) => ({
       id: key,
-      label: labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key),
-      valueHtml: metricValue(value),
+      label: formats?.[key]?.label || labels[key] || KPI_METRIC_LABELS[key] || humanizeKey(key),
+      valueHtml: escapeHtml(formatMetricValue(key, value, formats)),
       valueText: Array.isArray(value) ? value.length : value !== null && value !== undefined && typeof value === 'object' ? JSON.stringify(value) : String(value ?? ''),
     }));
 }
 
-function metricRows(id, metrics, labels = {}, context = {}) {
+function metricRows(id, metrics, labels = {}, context = {}, formats = {}) {
   const entries = Object.entries(metrics || {});
   const scalarRows = entries.filter(([, value]) => !isBreakdownValue(value));
   const breakdownRows = entries.filter(([, value]) => isBreakdownValue(value));
@@ -132,6 +144,7 @@ export async function renderKpiReportPage(navCtx) {
     categories: new Map(categories.map((c) => [String(c.id ?? c.value), c.label || String(c.id ?? c.value)])),
   };
   const k = report.kpis || {};
+  const formats = report.metricFormats || {};
   const scope = report.scope || {};
   const exportUrl = dataSource.kpiReportExportUrl({ ...params, from: f.from || params.from, to: f.to || params.to, timezone: f.timezone || params.timezone });
   const option = (value, label, selected) => `<option value="${escapeHtml(value)}"${String(value) === String(selected || '') ? ' selected' : ''}>${escapeHtml(label)}</option>`;
@@ -166,7 +179,7 @@ export async function renderKpiReportPage(navCtx) {
     ['improvement', 'Continual improvement', 'bi-graph-up-arrow'],
     ['customers', 'Customers & contracts', 'bi-buildings'],
   ];
-  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(id, metrics, labels, breakdownContext)}</div></section>`;
+  const sectionCard = (id, title, icon, metrics, labels = {}) => `<section class="tt-card mb-3" data-kpi-section="${escapeHtml(id)}"><div class="tt-card-head"><div><h2 class="tt-card-title"><i class="bi ${icon} me-1" aria-hidden="true"></i>${escapeHtml(title)}</h2></div></div><div class="tt-card-body tt-card-body-flush">${metricRows(id, metrics, labels, breakdownContext, formats)}</div></section>`;
 
   shell.contentEl.innerHTML = `${filterForm}
     <div class="d-flex flex-wrap gap-2 mb-3">
@@ -180,7 +193,7 @@ export async function renderKpiReportPage(navCtx) {
     </div>`;
 
   for (const [id] of sections) {
-    const rows = scalarMetricRows(k[id]);
+    const rows = scalarMetricRows(k[id], {}, formats);
     if (!rows.length) continue;
     initDataTable(`#kpi-metrics-${id}`, {
       data: rows,

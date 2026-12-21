@@ -4,8 +4,21 @@
  * Server-side tables use a custom `ajax` adapter that calls the supplied
  * `fetchPage(params)` function (which in turn uses dataSource -> HttpClient),
  * so bootstrap-table never bypasses our data layer or error handling.
+ * Columns may declare a declarative `cell` renderer (see ui/decoration.js)
+ * instead of a bespoke HTML formatter callback.
  */
+import { createCellFormatter } from './decoration.js';
+
 const $ = (...args) => window.jQuery(...args);
+
+function normalizeColumns(columns) {
+  if (!Array.isArray(columns)) return columns;
+  return columns.map((column) => {
+    if (!column || typeof column !== 'object' || !column.cell || typeof column.formatter === 'function') return column;
+    const formatter = createCellFormatter(column);
+    return formatter ? { ...column, formatter } : column;
+  });
+}
 
 function baseOptions(selector) {
   return {
@@ -118,7 +131,7 @@ export function initServerTable(selector, {
       toggleEmptyPagination($table, data);
       if (typeof onLoadSuccess === 'function') onLoadSuccess(data);
     },
-    columns,
+    columns: normalizeColumns(columns),
     sidePagination: 'server',
     pagination: true,
     paginationLoop: false,
@@ -180,7 +193,7 @@ export function initDataTable(selector, {
     ...baseOptions(selector),
     ...(rowAttrs ? { rowAttributes: rowAttrs } : {}),
     classes: `table table-hover align-middle mb-0 tt-table${tableClass ? ' ' + tableClass : ''}`,
-    columns,
+    columns: normalizeColumns(columns),
     onLoadSuccess: (loaded) => {
       toggleEmptyPagination($table, loaded);
       if (typeof onLoadSuccess === 'function') onLoadSuccess(loaded);

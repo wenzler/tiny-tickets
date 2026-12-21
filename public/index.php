@@ -43,7 +43,9 @@ if ($request->path !== '/' && !str_starts_with($request->path, '/index.php') && 
 }
 
 $version = (string) max(
+    (int) @filemtime(__DIR__ . '/assets/css/tokens.css'),
     (int) @filemtime(__DIR__ . '/assets/css/app.css'),
+    (int) @filemtime(__DIR__ . '/assets/css/components.css'),
     (int) @filemtime(__DIR__ . '/assets/js/app.js'),
     1
 );
@@ -65,7 +67,9 @@ header('Cache-Control: no-cache');
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/vendor/bootstrap/bootstrap.min.css">
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/vendor/bootstrap-icons/bootstrap-icons.min.css">
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/vendor/bootstrap-table/bootstrap-table.min.css">
+    <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/tokens.css?v=<?= $version ?>">
     <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/app.css?v=<?= $version ?>">
+    <link rel="stylesheet" href="<?= $esc($assetBase) ?>/css/components.css?v=<?= $version ?>">
 </head>
 <body>
     <div id="app" class="app-root">

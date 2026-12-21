@@ -285,6 +285,12 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
         filters: { ...params, from: params.from || '2026-12-01', to: params.to || '2026-12-19', timezone: params.timezone || 'Europe/London', limit: 2000 },
         scope: { driver: 'json', bounded: true, rowLimit: 2000, truncated: true, datasets: {} },
         definitions: [],
+        metricFormats: {
+          volume: { label: 'Volume', unit: 'count', precision: 0 },
+          mttaMinutes: { label: 'Mean time to acknowledge', unit: 'minutes', precision: 1 },
+          mttrHours: { label: 'Mean time to resolve', unit: 'hours', precision: 2 },
+          satisfactionPercent: { label: 'Satisfaction', unit: 'percent', precision: 1 },
+        },
         kpis: {
           incidents: {
             volume: 4, open: 1, resolved: 3, mttaMinutes: 12.5, mttrHours: 3.2, satisfactionPercent: 90,
@@ -314,7 +320,9 @@ test('KPI report page filters by date/service/timezone, renders bounded scope an
   assert.equal(body.querySelector('#kpi-service').value, 'ast_1');
   assert.match(body.textContent, /Bounded limit 2000/);
   assert.match(body.textContent, /reached the row limit/);
-  assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /12.5/);
+  assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /12.5 min/);
+  assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /3.2 h/);
+  assert.match(body.querySelector('[data-kpi-section="incidents"]').textContent, /Mean time to acknowledge/);
   const incidentsText = body.querySelector('[data-kpi-section="incidents"]').textContent;
   assert.doesNotMatch(incidentsText, /\{\s*"critical"/, 'breakdowns render as readable rows, not raw JSON');
   assert.doesNotMatch(incidentsText, /grp_1|_unrouted/, 'group ids and internal keys are resolved');

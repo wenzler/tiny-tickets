@@ -134,6 +134,358 @@
         ],
         "description": "Customer organisation and contract coverage summary."
       }
-    ]
+    ],
+    "metricFormats": {
+      "volume": {
+        "label": "Volume",
+        "unit": "count",
+        "precision": 0
+      },
+      "open": {
+        "label": "Open",
+        "unit": "count",
+        "precision": 0
+      },
+      "resolved": {
+        "label": "Resolved",
+        "unit": "count",
+        "precision": 0
+      },
+      "majorIncidents": {
+        "label": "Major incidents",
+        "unit": "count",
+        "precision": 0
+      },
+      "openBreached": {
+        "label": "Open breached",
+        "unit": "count",
+        "precision": 0
+      },
+      "mttaMinutes": {
+        "label": "Mean time to acknowledge",
+        "unit": "minutes",
+        "precision": 1
+      },
+      "mttrHours": {
+        "label": "Mean time to resolve",
+        "unit": "hours",
+        "precision": 2
+      },
+      "firstResponseSlaPercent": {
+        "label": "First response SLA",
+        "unit": "percent",
+        "precision": 1
+      },
+      "resolutionSlaPercent": {
+        "label": "Resolution SLA",
+        "unit": "percent",
+        "precision": 1
+      },
+      "reopenRatePercent": {
+        "label": "Reopen rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "backlogOver30Days": {
+        "label": "Backlog over 30 days",
+        "unit": "count",
+        "precision": 0
+      },
+      "satisfactionPercent": {
+        "label": "Satisfaction",
+        "unit": "percent",
+        "precision": 1
+      },
+      "nearBreach": {
+        "label": "Near breach",
+        "unit": "count",
+        "precision": 0
+      },
+      "pausedTotalHours": {
+        "label": "Paused time",
+        "unit": "hours",
+        "precision": 2
+      },
+      "slaAttainmentPercent": {
+        "label": "SLA attainment",
+        "unit": "percent",
+        "precision": 1
+      },
+      "slaBreachPercent": {
+        "label": "SLA breach rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "feedbackResponses": {
+        "label": "Feedback responses",
+        "unit": "count",
+        "precision": 0
+      },
+      "pendingFeedback": {
+        "label": "Pending feedback",
+        "unit": "count",
+        "precision": 0
+      },
+      "feedbackResponseRatePercent": {
+        "label": "Feedback response rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "firstContactResolutionPercent": {
+        "label": "First contact resolution",
+        "unit": "percent",
+        "precision": 1
+      },
+      "fulfilled": {
+        "label": "Fulfilled",
+        "unit": "count",
+        "precision": 0
+      },
+      "rejected": {
+        "label": "Rejected",
+        "unit": "count",
+        "precision": 0
+      },
+      "cancelled": {
+        "label": "Cancelled",
+        "unit": "count",
+        "precision": 0
+      },
+      "averageFulfilmentHours": {
+        "label": "Average fulfilment time",
+        "unit": "hours",
+        "precision": 2
+      },
+      "slaBreached": {
+        "label": "SLA breached",
+        "unit": "count",
+        "precision": 0
+      },
+      "slaNearBreach": {
+        "label": "SLA near breach",
+        "unit": "count",
+        "precision": 0
+      },
+      "fulfilmentSlaPercent": {
+        "label": "Fulfilment SLA",
+        "unit": "percent",
+        "precision": 1
+      },
+      "completed": {
+        "label": "Completed",
+        "unit": "count",
+        "precision": 0
+      },
+      "failed": {
+        "label": "Failed",
+        "unit": "count",
+        "precision": 0
+      },
+      "openActive": {
+        "label": "Open active",
+        "unit": "count",
+        "precision": 0
+      },
+      "emergency": {
+        "label": "Emergency",
+        "unit": "count",
+        "precision": 0
+      },
+      "normal": {
+        "label": "Normal",
+        "unit": "count",
+        "precision": 0
+      },
+      "standard": {
+        "label": "Standard",
+        "unit": "count",
+        "precision": 0
+      },
+      "successRatePercent": {
+        "label": "Success rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "failureRatePercent": {
+        "label": "Failure rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "emergencyPercent": {
+        "label": "Emergency proportion",
+        "unit": "percent",
+        "precision": 1
+      },
+      "averageLeadHours": {
+        "label": "Average lead time",
+        "unit": "hours",
+        "precision": 2
+      },
+      "rollbackRatePercent": {
+        "label": "Rollback rate",
+        "unit": "percent",
+        "precision": 1
+      },
+      "onTimePercent": {
+        "label": "On-time completion",
+        "unit": "percent",
+        "precision": 1
+      },
+      "implementationSlaPercent": {
+        "label": "Implementation SLA",
+        "unit": "percent",
+        "precision": 1
+      },
+      "planned": {
+        "label": "Planned",
+        "unit": "count",
+        "precision": 0
+      },
+      "ready": {
+        "label": "Ready",
+        "unit": "count",
+        "precision": 0
+      },
+      "deploying": {
+        "label": "Deploying",
+        "unit": "count",
+        "precision": 0
+      },
+      "deployed": {
+        "label": "Deployed",
+        "unit": "count",
+        "precision": 0
+      },
+      "rolledBack": {
+        "label": "Rolled back",
+        "unit": "count",
+        "precision": 0
+      },
+      "linkedChanges": {
+        "label": "Linked changes",
+        "unit": "count",
+        "precision": 0
+      },
+      "linkedIncidents": {
+        "label": "Linked incidents",
+        "unit": "count",
+        "precision": 0
+      },
+      "closed": {
+        "label": "Closed",
+        "unit": "count",
+        "precision": 0
+      },
+      "knownErrors": {
+        "label": "Known errors",
+        "unit": "count",
+        "precision": 0
+      },
+      "averageResolutionDays": {
+        "label": "Average resolution time",
+        "unit": "days",
+        "precision": 2
+      },
+      "total": {
+        "label": "Total",
+        "unit": "count",
+        "precision": 0
+      },
+      "published": {
+        "label": "Published",
+        "unit": "count",
+        "precision": 0
+      },
+      "draft": {
+        "label": "Draft",
+        "unit": "count",
+        "precision": 0
+      },
+      "inReview": {
+        "label": "In review",
+        "unit": "count",
+        "precision": 0
+      },
+      "archived": {
+        "label": "Archived",
+        "unit": "count",
+        "precision": 0
+      },
+      "staleReviews": {
+        "label": "Stale reviews",
+        "unit": "count",
+        "precision": 0
+      },
+      "pirs": {
+        "label": "PIRs",
+        "unit": "count",
+        "precision": 0
+      },
+      "publishedPirs": {
+        "label": "Published PIRs",
+        "unit": "count",
+        "precision": 0
+      },
+      "actions": {
+        "label": "Improvement actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "openActions": {
+        "label": "Open actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "inProgressActions": {
+        "label": "In-progress actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "doneActions": {
+        "label": "Done actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "cancelledActions": {
+        "label": "Cancelled actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "overdueActions": {
+        "label": "Overdue actions",
+        "unit": "count",
+        "precision": 0
+      },
+      "organisations": {
+        "label": "Organisations",
+        "unit": "count",
+        "precision": 0
+      },
+      "activeOrganisations": {
+        "label": "Active organisations",
+        "unit": "count",
+        "precision": 0
+      },
+      "contracts": {
+        "label": "Contracts",
+        "unit": "count",
+        "precision": 0
+      },
+      "activeContracts": {
+        "label": "Active contracts",
+        "unit": "count",
+        "precision": 0
+      },
+      "expiringWithin90Days": {
+        "label": "Expiring within 90 days",
+        "unit": "count",
+        "precision": 0
+      },
+      "affectedIncidents": {
+        "label": "Affected incidents",
+        "unit": "count",
+        "precision": 0
+      }
+    }
   }
 }

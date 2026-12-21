@@ -9,6 +9,7 @@ Tenant change coordinators and managers create reusable templates at **Changes â
 - name/description and default classification (`changeType`, `risk`, `impact`, `category`);
 - prefilled title, description, reason, implementation plan, rollback plan and test plan;
 - optional weekly UTC schedule pattern (`scheduleDay` 0=Sundayâ€¦6=Saturday, `scheduleStartTime` `HH:mm`, `scheduleDurationMinutes`);
+- the API returns these raw schedule fields only; the templates page formats the recurring window label client-side;
 - `preApproved` (allowed only when `changeType` is `standard`);
 - `active` flag and a monotonically increasing `version`.
 

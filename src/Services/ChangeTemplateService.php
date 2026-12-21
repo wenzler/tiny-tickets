@@ -62,7 +62,6 @@ final class ChangeTemplateService
         $data['categoryLabel'] = $this->categories !== null
             ? $this->categories->labelFor($t->tenantId, 'change', $t->category)
             : $this->config->changeCategoryLabel($t->category);
-        $data['scheduleLabel'] = $this->scheduleLabel($t);
         return $data;
     }
 
@@ -231,18 +230,6 @@ final class ChangeTemplateService
         } catch (\Throwable) {
             return null;
         }
-    }
-
-    public function scheduleLabel(ChangeTemplateDTO $template): string
-    {
-        if ($template->scheduleDay === null || $template->scheduleStartTime === null || $template->scheduleDurationMinutes === null) {
-            return 'No recurring window';
-        }
-        $days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-        $hours = intdiv($template->scheduleDurationMinutes, 60);
-        $mins = $template->scheduleDurationMinutes % 60;
-        $duration = trim(($hours > 0 ? $hours . 'h' : '') . ($mins > 0 ? ' ' . $mins . 'm' : ''));
-        return sprintf('%s %s UTC · %s', $days[$template->scheduleDay] ?? '?', $template->scheduleStartTime, $duration);
     }
 
     private function requireManage(AuthContextDTO $ctx): void

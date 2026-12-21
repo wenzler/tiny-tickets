@@ -30,6 +30,22 @@ function templateValues(template = {}) {
   };
 }
 
+const SCHEDULE_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function formatSchedule(template = {}) {
+  const day = template.scheduleDay;
+  const start = template.scheduleStartTime;
+  const duration = Number(template.scheduleDurationMinutes);
+  if (day === null || day === undefined || !start || template.scheduleDurationMinutes === null || template.scheduleDurationMinutes === undefined) {
+    return 'No recurring window';
+  }
+  const total = Number.isFinite(duration) ? Math.max(0, duration) : 0;
+  const hours = Math.floor(total / 60);
+  const mins = total % 60;
+  const durationText = [hours > 0 ? `${hours}h` : '', mins > 0 ? `${mins}m` : ''].filter(Boolean).join(' ');
+  return `${SCHEDULE_DAYS[Number(day)] || '?'} ${start} UTC${durationText ? ` · ${durationText}` : ''}`;
+}
+
 function templateCard(template) {
   return `
     <div class="tt-card mb-3" data-template-id="${escapeHtml(template.id)}">
@@ -48,7 +64,7 @@ function templateCard(template) {
               <span class="tt-chip">Risk: ${escapeHtml(template.riskLabel || template.risk)}</span>
               <span class="tt-chip">Impact: ${escapeHtml(template.impactLabel || template.impact)}</span>
               <span class="tt-chip">${escapeHtml(template.categoryLabel || template.category)}</span>
-              <span class="tt-chip"><i class="bi bi-calendar-week" aria-hidden="true"></i>${escapeHtml(template.scheduleLabel || 'No recurring window')}</span>
+              <span class="tt-chip"><i class="bi bi-calendar-week" aria-hidden="true"></i>${escapeHtml(formatSchedule(template))}</span>
             </div>
             <div class="tt-prose tt-prose-sm mt-2">${escapeHtml(template.titleTemplate || '')}</div>
           </div>

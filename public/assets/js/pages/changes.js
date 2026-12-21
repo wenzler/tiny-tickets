@@ -12,6 +12,8 @@ import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
 
 const TAB_META = {
   current: { label: 'Current', icon: 'bi-lightning-charge-fill' },
@@ -66,9 +68,9 @@ function changeColumns(scope) {
           <div data-change-card="${escapeHtml(vm.id)}">
             <div class="d-flex flex-wrap align-items-center gap-2">
               <a class="tt-ticket-number" href="${href}">${escapeHtml(vm.reference)}</a>
-              ${badge(vm.typeLabel, vm.typeColor, vm.typeIcon)}
-              ${badge(vm.statusLabel, vm.statusColor, vm.statusIcon)}
-              ${full ? badge(`Risk: ${vm.riskLabel}`, vm.riskColor, vm.riskIcon) : ''}
+              ${renderDecoration(changeTypeBadge(vm))}
+              ${renderDecoration(changeStatusBadge(vm))}
+              ${full ? renderDecoration(changeRiskBadge(vm)) : ''}
               ${collisionBadge}
               ${freezeBadge}
             </div>

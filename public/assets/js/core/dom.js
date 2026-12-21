@@ -3,6 +3,7 @@
  * Everything that interpolates dynamic data into HTML goes through
  * escapeHtml() or builds nodes with textContent.
  */
+import { renderBadge } from '../ui/components.js';
 
 export function escapeHtml(value) {
   if (value === null || value === undefined) return '';
@@ -29,12 +30,10 @@ export function icon(name, extraClass = '') {
 
 const BOOTSTRAP_COLORS = ['primary', 'secondary', 'success', 'danger', 'warning', 'info', 'light', 'dark'];
 
-/** Build a Bootstrap badge; colours outside the Bootstrap set use tt-badge-* styles. */
+/** Build a badge through the shared template/component layer. */
 export function badge(label, color = 'secondary', iconName = null, extraClass = '') {
-  const isBootstrap = BOOTSTRAP_COLORS.includes(color);
-  const classes = ['badge', 'rounded-pill', isBootstrap ? `text-bg-${color}` : `tt-badge tt-badge-${color}`];
-  if (extraClass) classes.push(extraClass);
-  return `<span class="${classes.join(' ')}">${iconName ? icon(iconName, 'me-1') : ''}${escapeHtml(label)}</span>`;
+  const tone = BOOTSTRAP_COLORS.includes(color) || /^[a-z0-9_-]+$/i.test(String(color || '')) ? color : 'secondary';
+  return renderBadge({ label, tone, icon: iconName, className: extraClass });
 }
 
 export function initials(name) {

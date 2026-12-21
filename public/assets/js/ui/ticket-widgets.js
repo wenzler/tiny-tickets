@@ -4,17 +4,20 @@
  */
 import { badge, escapeHtml, icon } from '../core/dom.js';
 import { contactButton } from './contacts.js';
+import { renderDecoration } from './decoration.js';
+import { incidentPriorityBadge, incidentStatusBadge, majorIncidentBadge } from './decorators/incidents.js';
+import { renderEmptyState } from './components.js';
 
 export function statusBadge(ticket) {
-  return badge(ticket.statusLabel, ticket.statusColor, ticket.statusIcon);
+  return renderDecoration(incidentStatusBadge(ticket));
 }
 
 export function priorityBadge(ticket) {
-  return badge(ticket.priorityLabel, ticket.priorityColor, ticket.priorityIcon);
+  return renderDecoration(incidentPriorityBadge(ticket));
 }
 
 export function majorBadge() {
-  return badge('Major incident', 'danger', 'bi-exclamation-octagon-fill');
+  return renderDecoration(majorIncidentBadge());
 }
 
 function slaLine(kind, label, sla) {
@@ -104,11 +107,7 @@ export function timelineHtml(items) {
 }
 
 export function emptyState(iconName, title, message = '') {
-  return `<div class="tt-empty text-center py-4">
-    <i class="bi ${escapeHtml(iconName)} fs-2 d-block mb-2" aria-hidden="true"></i>
-    <div class="fw-semibold text-body mb-1">${escapeHtml(title)}</div>
-    ${message ? `<div class="small">${escapeHtml(message)}</div>` : ''}
-  </div>`;
+  return renderEmptyState({ icon: iconName, title, message });
 }
 
 export function requesterCellHtml(vm) {

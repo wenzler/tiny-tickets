@@ -17,25 +17,16 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { emptyState, statusBadge, priorityBadge } from '../ui/ticket-widgets.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { contactButton } from '../ui/contacts.js';
+import { renderDecoration } from '../ui/decoration.js';
+import { renderInfoRow } from '../ui/components.js';
+import { assetCriticalityBadge, assetLifecycleBadge, assetTypeBadge } from '../ui/decorators/assets.js';
 
 function infoRow(label, valueHtml, muted = false) {
-  return `<div class="tt-info-row"><dt>${escapeHtml(label)}</dt><dd${muted ? ' class="fw-normal text-body-secondary"' : ''}>${valueHtml}</dd></div>`;
+  return renderInfoRow({ label, valueHtml, muted });
 }
 
 function valueOrDash(value) {
   return value === null || value === undefined || value === '' ? '<span class="text-body-secondary fw-normal">—</span>' : escapeHtml(value);
-}
-
-function assetTypeBadge(asset) {
-  return badge(asset.typeLabel, asset.typeColor, asset.typeIcon);
-}
-
-function assetLifecycleBadge(asset) {
-  return badge(asset.lifecycleLabel, asset.lifecycleColor, asset.lifecycleIcon);
-}
-
-function assetCriticalityBadge(asset) {
-  return badge(asset.criticalityLabel, asset.criticalityColor, asset.criticalityIcon);
 }
 
 function editValues(asset) {
@@ -164,9 +155,9 @@ function assetDetailHtml(asset) {
   return `
     ${decommissionBlock}
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-      ${assetTypeBadge(asset)}
-      ${assetLifecycleBadge(asset)}
-      ${assetCriticalityBadge(asset)}
+      ${renderDecoration(assetTypeBadge(asset))}
+      ${renderDecoration(assetLifecycleBadge(asset))}
+      ${renderDecoration(assetCriticalityBadge(asset))}
       <span class="tt-chip"><i class="bi bi-globe2" aria-hidden="true"></i>${escapeHtml(asset.environmentLabel)}</span>
       <span class="tt-chip"><i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(asset.incidentSummary)}</span>
     </div>
@@ -177,9 +168,9 @@ function assetDetailHtml(asset) {
           <h3 class="h6 fw-bold mb-3"><i class="bi bi-info-circle me-1 text-primary" aria-hidden="true"></i>Common attributes</h3>
           <dl class="tt-info-list mb-0">
             ${infoRow('CI number', `<span class="tt-mono">${escapeHtml(asset.ciNumber)}</span>`)}
-            ${infoRow('Type', assetTypeBadge(asset))}
-            ${infoRow('Lifecycle', assetLifecycleBadge(asset))}
-            ${infoRow('Criticality', assetCriticalityBadge(asset))}
+            ${infoRow('Type', renderDecoration(assetTypeBadge(asset)))}
+            ${infoRow('Lifecycle', renderDecoration(assetLifecycleBadge(asset)))}
+            ${infoRow('Criticality', renderDecoration(assetCriticalityBadge(asset)))}
             ${infoRow('Environment', escapeHtml(asset.environmentLabel))}
             ${infoRow('Location', valueOrDash(asset.locationLabel || asset.location))}
             ${infoRow('CI owner', asset.ownerName ? contactButton(asset.ownerId, asset.ownerName) : valueOrDash(null))}
@@ -380,7 +371,7 @@ export async function renderAssetsPage(navCtx) {
             const id = escapeHtml(row.id);
             return `<span class="d-flex flex-wrap align-items-center gap-2">
                 <button type="button" class="tt-link-button tt-ticket-number" data-action="view-asset" data-asset-id="${id}" title="View CI details">${escapeHtml(row.ciNumber)}</button>
-                ${assetTypeBadge(row)}
+                ${renderDecoration(assetTypeBadge(row))}
               </span>
               <span class="d-block mt-1"><button type="button" class="tt-link-button tt-ticket-link" data-action="view-asset" data-asset-id="${id}">${escapeHtml(value)}</button></span>
               <span class="tt-cell-sub">${escapeHtml(row.descriptionLabel)}</span>`;
@@ -391,14 +382,14 @@ export async function renderAssetsPage(navCtx) {
           title: 'Lifecycle',
           sortable: true,
           width: 126,
-          formatter: (value, row) => assetLifecycleBadge(row),
+          cell: { renderer: 'asset.lifecycle' },
         },
         {
           field: 'criticalityLabel',
           title: 'Criticality',
           sortable: true,
           width: 108,
-          formatter: (value, row) => assetCriticalityBadge(row),
+          cell: { renderer: 'asset.criticality' },
         },
         {
           field: 'ownerName',

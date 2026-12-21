@@ -19,6 +19,7 @@ import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES, moduleEnabled } from './modules/index.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
+import { ensureTemplates } from './ui/view.js';
 
 const router = new Router({ fallback: (ctx) => renderNotFoundPage(ctx) });
 
@@ -143,6 +144,9 @@ http.setUnauthorizedHandler(() => {
 initContactLinks();
 
 async function boot() {
+  const templatesReady = ensureTemplates().catch((error) => {
+    console.warn('UI templates could not be loaded; using built-in fallbacks.', error);
+  });
   try {
     const session = await dataSource.session();
     store.setSessionInfo(session);
@@ -177,6 +181,7 @@ async function boot() {
       </div>`;
     return;
   }
+  await templatesReady;
   router.start();
 }
 
