@@ -1,58 +1,98 @@
 {
   "id": "ticket_create",
-  "title": "Report an incident",
-  "description": "Describe what is not working. Priority is calculated from impact, urgency and the major-incident flag.",
-  "submitLabel": "Submit incident",
+  "title": {
+    "en": "Report an incident",
+    "de": "Vorfall melden",
+    "ru": "Сообщить об инциденте"
+  },
+  "description": {
+    "en": "Describe what is not working. Priority is calculated from impact, urgency and the major-incident flag.",
+    "de": "Beschreiben, was nicht funktioniert. Die Priorität wird aus Auswirkung, Dringlichkeit und Kennzeichnung als schwerwiegender Vorfall berechnet.",
+    "ru": "Опишите, что не работает. Приоритет рассчитывается из влияния, срочности и признака серьёзного инцидента."
+  },
+  "submitLabel": {
+    "en": "Submit incident",
+    "de": "Vorfall absenden",
+    "ru": "Отправить инцидент"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Short summary",
+      "label": {
+        "en": "Short summary",
+        "de": "Kurze Zusammenfassung",
+        "ru": "Краткое описание"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "placeholder": "e.g. Finance laptops cannot connect to the VPN",
+      "placeholder": {
+        "en": "e.g. Finance laptops cannot connect to the VPN",
+        "de": "z.B. Finanz-Laptops können keine VPN-Verbindung herstellen",
+        "ru": "напр. Ноутбуки финансового отдела не подключаются к VPN"
+      },
       "icon": "bi-card-heading",
-      "requiredMessage": "Enter a short summary.",
-      "labelMessageKey": "form.ticket_create.f.title.label",
-      "placeholderMessageKey": "form.ticket_create.f.title.placeholder",
-      "requiredMessageKey": "form.ticket_create.f.title.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a short summary.",
+        "de": "Kurze Zusammenfassung eingeben.",
+        "ru": "Введите краткое описание."
+      }
     },
     {
       "name": "description",
-      "label": "What happened?",
+      "label": {
+        "en": "What happened?",
+        "de": "Was ist passiert?",
+        "ru": "Что произошло?"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
       "rows": 5,
-      "placeholder": "Include what you were doing, any error messages, who is affected and when it started.",
+      "placeholder": {
+        "en": "Include what you were doing, any error messages, who is affected and when it started.",
+        "de": "Geben Sie an, was Sie gerade taten, alle Fehlermeldungen, wer betroffen ist und wann es begann.",
+        "ru": "Укажите, что вы делали, текст ошибок, кого это затрагивает и когда началось."
+      },
       "icon": "bi-text-paragraph",
-      "requiredMessage": "Describe what happened.",
-      "labelMessageKey": "form.ticket_create.f.description.label",
-      "placeholderMessageKey": "form.ticket_create.f.description.placeholder",
-      "requiredMessageKey": "form.ticket_create.f.description.requiredMessage"
+      "requiredMessage": {
+        "en": "Describe what happened.",
+        "de": "Beschreiben, was passiert ist.",
+        "ru": "Опишите, что произошло."
+      }
     },
     {
       "name": "requesterName",
-      "label": "Requester name",
+      "label": {
+        "en": "Requester name",
+        "de": "Name des Anfragenden",
+        "ru": "Имя заявителя"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Who is affected?",
+      "placeholder": {
+        "en": "Who is affected?",
+        "de": "Wer ist betroffen?",
+        "ru": "Кто затронут?"
+      },
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.requesterName",
-      "placeholderMessageKey": "form.ticket_create.f.requesterName.placeholder"
+      }
     },
     {
       "name": "requesterEmail",
-      "label": "Requester email",
+      "label": {
+        "en": "Requester email",
+        "de": "E-Mail des Anfragenden",
+        "ru": "Email заявителя"
+      },
       "type": "email",
       "col": 6,
       "required": true,
@@ -60,107 +100,148 @@
       "placeholder": "requester@example.com",
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.requesterEmail",
-      "placeholderMessageKey": "form.ticket_create.f.requesterEmail.placeholder"
+      }
     },
     {
       "name": "requesterJobTitle",
-      "label": "Job title / role",
+      "label": {
+        "en": "Job title / role",
+        "de": "Berufsbezeichnung / Rolle",
+        "ru": "Должность / роль"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 100,
-      "placeholder": "e.g. Finance Analyst",
+      "placeholder": {
+        "en": "e.g. Finance Analyst",
+        "de": "z.B. Finanzanalyst",
+        "ru": "напр. Финансовый аналитик"
+      },
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.requesterJobTitle",
-      "placeholderMessageKey": "form.ticket_create.f.requesterJobTitle.placeholder"
+      }
     },
     {
       "name": "requesterPhone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 4,
       "required": false,
       "maxLength": 60,
-      "placeholder": "Contact phone",
+      "placeholder": {
+        "en": "Contact phone",
+        "de": "Kontakttelefon",
+        "ru": "Телефон контакта"
+      },
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.requesterPhone",
-      "placeholderMessageKey": "form.ticket_create.f.requesterPhone.placeholder"
+      }
     },
     {
       "name": "requesterLocation",
-      "label": "Location / office",
+      "label": {
+        "en": "Location / office",
+        "de": "Standort / Büro",
+        "ru": "Местоположение / офис"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 120,
-      "placeholder": "Office or site",
+      "placeholder": {
+        "en": "Office or site",
+        "de": "Büro oder Standort",
+        "ru": "Офис или площадка"
+      },
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.requesterLocation",
-      "placeholderMessageKey": "form.ticket_create.f.requesterLocation.placeholder"
+      }
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "categories",
       "default": "other",
-      "icon": "bi-tags",
-      "labelMessageKey": "fields.category"
+      "icon": "bi-tags"
     },
     {
       "name": "subcategory",
-      "label": "Subcategory",
+      "label": {
+        "en": "Subcategory",
+        "de": "Unterkategorie",
+        "ru": "Подкатегория"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "subcategories",
       "parentField": "category",
-      "emptyOption": "Not sure / none",
-      "icon": "bi-tag",
-      "labelMessageKey": "fields.subcategory",
-      "emptyOptionMessageKey": "form.ticket_create.f.subcategory.emptyOption"
+      "emptyOption": {
+        "en": "Not sure / none",
+        "de": "Nicht sicher / keine",
+        "ru": "Не уверен / нет"
+      },
+      "icon": "bi-tag"
     },
     {
       "name": "impact",
-      "label": "Impact",
+      "label": {
+        "en": "Impact",
+        "de": "Auswirkung",
+        "ru": "Влияние"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "impacts",
       "default": "medium",
-      "help": "How much of the business is affected?",
+      "help": {
+        "en": "How much of the business is affected?",
+        "de": "Wie stark ist das Geschäft betroffen?",
+        "ru": "Насколько сильно затронут бизнес?"
+      },
       "icon": "bi-broadcast",
-      "labelKey": "shortLabel",
-      "labelMessageKey": "fields.impact",
-      "helpMessageKey": "form.ticket_create.f.impact.help"
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "urgency",
-      "label": "Urgency",
+      "label": {
+        "en": "Urgency",
+        "de": "Dringlichkeit",
+        "ru": "Срочность"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "urgencies",
       "default": "medium",
-      "help": "How quickly does this need to be resolved?",
+      "help": {
+        "en": "How quickly does this need to be resolved?",
+        "de": "Wie schnell muss dies gelöst werden?",
+        "ru": "Как быстро это нужно решить?"
+      },
       "icon": "bi-stopwatch",
-      "labelKey": "shortLabel",
-      "labelMessageKey": "fields.urgency",
-      "helpMessageKey": "form.ticket_create.f.urgency.help"
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "channel",
-      "label": "Channel",
+      "label": {
+        "en": "Channel",
+        "de": "Kanal",
+        "ru": "Канал"
+      },
       "type": "select",
       "col": 4,
       "required": true,
@@ -169,94 +250,136 @@
       "icon": "bi-chat-square-text",
       "visibleIf": {
         "permission": "tickets.createOnBehalf"
-      },
-      "labelMessageKey": "fields.channel"
+      }
     },
     {
       "name": "majorIncident",
-      "label": "Major incident",
+      "label": {
+        "en": "Major incident",
+        "de": "Schwerwiegender Vorfall",
+        "ru": "Серьёзный инцидент"
+      },
       "type": "checkbox",
       "col": 4,
       "default": false,
       "switch": true,
-      "help": "Escalates the priority to P1 Critical and marks the ticket for special attention.",
-      "icon": "bi-exclamation-octagon",
-      "labelMessageKey": "fields.majorIncident",
-      "helpMessageKey": "form.ticket_create.f.majorIncident.help"
+      "help": {
+        "en": "Escalates the priority to P1 Critical and marks the ticket for special attention.",
+        "de": "Setzt die Priorität auf P1 Kritisch hoch und markiert das Ticket zur besonderen Beachtung.",
+        "ru": "Повышает приоритет до P1 «Критический» и помечает заявку для особого внимания."
+      },
+      "icon": "bi-exclamation-octagon"
     },
     {
       "name": "notifyRequester",
-      "label": "Email the requester about updates",
+      "label": {
+        "en": "Email the requester about updates",
+        "de": "Anfragende per E-Mail über Updates informieren",
+        "ru": "Уведомлять заявителя об обновлениях по email"
+      },
       "type": "checkbox",
       "col": 4,
       "default": true,
       "switch": true,
-      "help": "Transactional updates only. Internal notes are never sent, and every email includes an unsubscribe link.",
-      "icon": "bi-envelope-check",
-      "labelMessageKey": "fields.notifyRequester",
-      "helpMessageKey": "form.ticket_create.f.notifyRequester.help"
+      "help": {
+        "en": "Transactional updates only. Internal notes are never sent, and every email includes an unsubscribe link.",
+        "de": "Nur transaktionale Updates. Interne Notizen werden nie gesendet, und jede E-Mail enthält einen Abmeldelink.",
+        "ru": "Только транзакционные обновления. Внутренние заметки никогда не отправляются, и каждое письмо содержит ссылку для отписки."
+      },
+      "icon": "bi-envelope-check"
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.ticket_create.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "customerContactId",
-      "label": "Customer contact",
+      "label": {
+        "en": "Customer contact",
+        "de": "Kundenkontakt",
+        "ru": "Контакт клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerContacts",
-      "emptyOption": "No customer contact",
+      "emptyOption": {
+        "en": "No customer contact",
+        "de": "Kein Kundenkontakt",
+        "ru": "Нет контакта клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerContactId",
-      "emptyOptionMessageKey": "form.ticket_create.f.customerContactId.emptyOption"
+      }
     },
     {
       "name": "siteId",
-      "label": "Customer site",
+      "label": {
+        "en": "Customer site",
+        "de": "Kundenstandort",
+        "ru": "Площадка клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerSites",
-      "emptyOption": "No site",
+      "emptyOption": {
+        "en": "No site",
+        "de": "Kein Standort",
+        "ru": "Нет площадки"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.siteId",
-      "emptyOptionMessageKey": "form.ticket_create.f.siteId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "contracts",
-      "emptyOption": "Auto / no contract",
+      "emptyOption": {
+        "en": "Auto / no contract",
+        "de": "Automatisch / kein Vertrag",
+        "ru": "Автоматически / без договора"
+      },
       "visibleIf": {
         "permission": "contracts.view"
       },
-      "help": "Applicable active contract is selected automatically when exactly one matches.",
-      "labelMessageKey": "fields.contractId",
-      "helpMessageKey": "form.ticket_create.f.contractId.help",
-      "emptyOptionMessageKey": "form.ticket_create.f.contractId.emptyOption"
+      "help": {
+        "en": "Applicable active contract is selected automatically when exactly one matches.",
+        "de": "Der passende aktive Vertrag wird automatisch ausgewählt, wenn genau einer übereinstimmt.",
+        "ru": "Подходящий действующий договор выбирается автоматически, если совпадает ровно один."
+      }
     },
     {
       "name": "assetIds",
-      "label": "Affected configuration items (CIs)",
+      "label": {
+        "en": "Affected configuration items (CIs)",
+        "de": "Betroffene Konfigurationselemente (CIs)",
+        "ru": "Затронутые конфигурационные единицы (CI)"
+      },
       "type": "checkbox-group",
       "col": 12,
       "required": false,
@@ -265,52 +388,72 @@
       "visibleIf": {
         "permission": "tickets.update"
       },
-      "help": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "fields.assetIds",
-      "helpMessageKey": "form.ticket_create.f.assetIds.help"
+      "help": {
+        "en": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
+        "de": "Optional: diesen Vorfall mit einem oder mehreren Services, Software oder Servern verknüpfen. Außer Betrieb genommene CIs werden für neue Verknüpfungen ausgeblendet.",
+        "ru": "Необязательно: связать этот инцидент с одной или несколькими услугами, программным обеспечением или серверами. Выведенные из эксплуатации CI скрыты для новых связей."
+      }
     },
     {
       "name": "priorityPreview",
-      "label": "Calculated priority",
+      "label": {
+        "en": "Calculated priority",
+        "de": "Berechnete Priorität",
+        "ru": "Рассчитанный приоритет"
+      },
       "type": "computed",
       "compute": "priority",
-      "col": 12,
-      "labelMessageKey": "fields.priorityPreview"
+      "col": 12
     },
     {
       "name": "projectId",
-      "label": "Why this work exists (project)",
+      "label": {
+        "en": "Why this work exists (project)",
+        "de": "Warum diese Arbeit existiert (Projekt)",
+        "ru": "Зачем существует эта работа (проект)"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projects",
-      "emptyOption": "No linked project",
-      "help": "Optional one-way pointer to a Scope Crepe delivery project.",
+      "emptyOption": {
+        "en": "No linked project",
+        "de": "Kein verknüpftes Projekt",
+        "ru": "Нет связанного проекта"
+      },
+      "help": {
+        "en": "Optional one-way pointer to a Scope Crepe delivery project.",
+        "de": "Optionaler Einwegverweis auf ein Scope-Crepe-Lieferprojekt.",
+        "ru": "Необязательная односторонняя ссылка на проект поставки Scope Crepe."
+      },
       "visibleIf": {
         "permission": "tickets.update"
-      },
-      "labelMessageKey": "fields.projectId",
-      "helpMessageKey": "form.ticket_create.f.projectId.help",
-      "emptyOptionMessageKey": "form.ticket_create.f.projectId.emptyOption"
+      }
     },
     {
       "name": "workItemId",
-      "label": "Linked project work item",
+      "label": {
+        "en": "Linked project work item",
+        "de": "Verknüpftes Projekt-Work-Item",
+        "ru": "Связанный рабочий элемент проекта"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projectWorkItems",
-      "emptyOption": "No linked work item",
-      "help": "Optional work item delivering the change needed to resolve this record.",
+      "emptyOption": {
+        "en": "No linked work item",
+        "de": "Kein verknüpftes Work-Item",
+        "ru": "Нет связанного рабочего элемента"
+      },
+      "help": {
+        "en": "Optional work item delivering the change needed to resolve this record.",
+        "de": "Optionales Work-Item, das die zur Lösung dieses Datensatzes nötige Änderung liefert.",
+        "ru": "Необязательный рабочий элемент, реализующий изменение, необходимое для решения этой записи."
+      },
       "visibleIf": {
         "permission": "tickets.update"
-      },
-      "labelMessageKey": "fields.workItemId",
-      "helpMessageKey": "form.ticket_create.f.workItemId.help",
-      "emptyOptionMessageKey": "form.ticket_create.f.workItemId.emptyOption"
+      }
     }
-  ],
-  "titleKey": "form.ticket_create.title",
-  "descriptionKey": "form.ticket_create.description",
-  "submitLabelKey": "form.ticket_create.submitLabel"
+  ]
 }

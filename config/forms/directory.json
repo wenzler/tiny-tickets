@@ -1,42 +1,66 @@
 {
   "id": "directory",
-  "title": "LDAP / Active Directory connection",
-  "description": "Per-tenant directory connection and identity provisioning. Master administrators configure host/bind/scope; tenant administrators can manage group-to-role mappings for their tenant.",
-  "submitLabel": "Save directory connection",
+  "title": {
+    "en": "LDAP / Active Directory connection",
+    "de": "LDAP-/Active-Directory-Verbindung",
+    "ru": "Подключение LDAP / Active Directory"
+  },
+  "description": {
+    "en": "Per-tenant directory connection and identity provisioning. Master administrators configure host/bind/scope; tenant administrators can manage group-to-role mappings for their tenant.",
+    "de": "Mandantenspezifische Verzeichnisverbindung und Identitätsbereitstellung. Master-Administratoren konfigurieren Host/Bind/Scope; Mandantenadministratoren können Gruppen-zu-Rollen-Zuordnungen für ihren Mandanten verwalten.",
+    "ru": "Подключение каталога и подготовка учётных записей для каждого тенанта. Главные администраторы настраивают хост/привязку/область; администраторы тенанта могут управлять соответствием групп и ролей для своего тенанта."
+  },
+  "submitLabel": {
+    "en": "Save directory connection",
+    "de": "Verzeichnisverbindung speichern",
+    "ru": "Сохранить подключение каталога"
+  },
   "fields": [
     {
       "name": "enabled",
-      "label": "Directory sign-in enabled",
+      "label": {
+        "en": "Directory sign-in enabled",
+        "de": "Verzeichnisanmeldung aktiviert",
+        "ru": "Вход через каталог включён"
+      },
       "type": "checkbox",
       "col": 12,
       "default": true,
-      "switch": true,
-      "labelMessageKey": "form.directory.f.enabled.label"
+      "switch": true
     },
     {
       "name": "host",
-      "label": "LDAP host",
+      "label": {
+        "en": "LDAP host",
+        "de": "LDAP-Host",
+        "ru": "Хост LDAP"
+      },
       "type": "text",
       "col": 6,
       "required": true,
-      "placeholder": "ldap.example.org",
-      "labelMessageKey": "fields.host",
-      "placeholderMessageKey": "form.directory.f.host.placeholder"
+      "placeholder": "ldap.example.org"
     },
     {
       "name": "port",
-      "label": "Port",
+      "label": {
+        "en": "Port",
+        "de": "Port",
+        "ru": "Порт"
+      },
       "type": "number",
       "col": 3,
       "required": true,
       "default": 389,
       "min": 1,
-      "max": 65535,
-      "labelMessageKey": "fields.port"
+      "max": 65535
     },
     {
       "name": "encryption",
-      "label": "Encryption",
+      "label": {
+        "en": "Encryption",
+        "de": "Verschlüsselung",
+        "ru": "Шифрование"
+      },
       "type": "select",
       "col": 3,
       "required": true,
@@ -44,259 +68,364 @@
       "options": [
         {
           "value": "starttls",
-          "label": "StartTLS",
-          "labelMessageKey": "form.directory.f.encryption.option.starttls"
+          "label": "StartTLS"
         },
         {
           "value": "ldaps",
-          "label": "LDAPS",
-          "labelMessageKey": "form.directory.f.encryption.option.ldaps"
+          "label": "LDAPS"
         },
         {
           "value": "none",
-          "label": "None",
-          "labelMessageKey": "form.directory.f.encryption.option.none"
+          "label": {
+            "en": "None",
+            "de": "Keine",
+            "ru": "Нет"
+          }
         }
-      ],
-      "labelMessageKey": "fields.encryption"
+      ]
     },
     {
       "name": "tlsVerify",
-      "label": "Verify TLS certificate",
+      "label": {
+        "en": "Verify TLS certificate",
+        "de": "TLS-Zertifikat überprüfen",
+        "ru": "Проверять сертификат TLS"
+      },
       "type": "checkbox",
       "col": 12,
       "default": true,
-      "switch": true,
-      "labelMessageKey": "fields.tlsVerify"
+      "switch": true
     },
     {
       "name": "baseDn",
-      "label": "Base DN",
+      "label": {
+        "en": "Base DN",
+        "de": "Basis-DN",
+        "ru": "Базовый DN"
+      },
       "type": "text",
       "col": 6,
       "required": true,
-      "placeholder": "dc=example,dc=org",
-      "labelMessageKey": "fields.baseDn",
-      "placeholderMessageKey": "form.directory.f.baseDn.placeholder"
+      "placeholder": "dc=example,dc=org"
     },
     {
       "name": "bindDn",
-      "label": "Service bind DN",
+      "label": {
+        "en": "Service bind DN",
+        "de": "Service-Bind-DN",
+        "ru": "Bind DN служебной учётной записи"
+      },
       "type": "text",
       "col": 6,
       "required": false,
-      "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org",
-      "labelMessageKey": "fields.bindDn",
-      "placeholderMessageKey": "form.directory.f.bindDn.placeholder"
+      "placeholder": "cn=svc-tiny-tickets,dc=example,dc=org"
     },
     {
       "name": "bindPassword",
-      "label": "Service bind password",
+      "label": {
+        "en": "Service bind password",
+        "de": "Passwort für Service-Bind",
+        "ru": "Пароль привязки служебной учётной записи"
+      },
       "type": "password",
       "col": 6,
       "required": false,
       "autocomplete": "new-password",
-      "help": "Leave blank when editing to keep the stored password.",
-      "labelMessageKey": "fields.bindPassword",
-      "helpMessageKey": "form.directory.f.bindPassword.help"
+      "help": {
+        "en": "Leave blank when editing to keep the stored password.",
+        "de": "Beim Bearbeiten leer lassen, um das gespeicherte Passwort zu behalten.",
+        "ru": "При редактировании оставьте пустым, чтобы сохранить текущий пароль."
+      }
     },
     {
       "name": "userFilter",
-      "label": "User search filter",
+      "label": {
+        "en": "User search filter",
+        "de": "Benutzersuchfilter",
+        "ru": "Фильтр поиска пользователей"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "default": "(|(mail={login})(userPrincipalName={login})(uid={login})(sAMAccountName={login}))",
-      "help": "Use {login} where the sign-in email/username is substituted.",
-      "labelMessageKey": "fields.userFilter",
-      "helpMessageKey": "form.directory.f.userFilter.help"
+      "help": {
+        "en": "Use {login} where the sign-in email/username is substituted.",
+        "de": "Verwenden Sie {login} an der Stelle, an der die Anmelde-E-Mail bzw. der Benutzername eingesetzt wird.",
+        "ru": "Используйте {login} там, где подставляется email или имя пользователя для входа."
+      }
     },
     {
       "name": "nameAttribute",
-      "label": "Display name attribute",
+      "label": {
+        "en": "Display name attribute",
+        "de": "Attribut für Anzeigenamen",
+        "ru": "Атрибут отображаемого имени"
+      },
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "displayName",
-      "labelMessageKey": "fields.nameAttribute"
+      "default": "displayName"
     },
     {
       "name": "emailAttribute",
-      "label": "Email attribute",
+      "label": {
+        "en": "Email attribute",
+        "de": "E-Mail-Attribut",
+        "ru": "Атрибут email"
+      },
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "mail",
-      "labelMessageKey": "fields.emailAttribute"
+      "default": "mail"
     },
     {
       "name": "idAttribute",
-      "label": "Unique id attribute",
+      "label": {
+        "en": "Unique id attribute",
+        "de": "Attribut für eindeutige ID",
+        "ru": "Атрибут уникального идентификатора"
+      },
       "type": "text",
       "col": 4,
       "required": true,
-      "default": "entryUUID",
-      "labelMessageKey": "fields.idAttribute"
+      "default": "entryUUID"
     },
     {
       "name": "locationAttribute",
-      "label": "Location attribute",
+      "label": {
+        "en": "Location attribute",
+        "de": "Attribut für Standort",
+        "ru": "Атрибут местоположения"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "default": "physicalDeliveryOfficeName",
-      "help": "LDAP attribute mapped to office/location.",
-      "labelMessageKey": "fields.locationAttribute",
-      "helpMessageKey": "form.directory.f.locationAttribute.help"
+      "help": {
+        "en": "LDAP attribute mapped to office/location.",
+        "de": "LDAP-Attribut, das Büro/Standort zugeordnet ist.",
+        "ru": "Атрибут LDAP для офиса/местоположения."
+      }
     },
     {
       "name": "phoneAttribute",
-      "label": "Phone attribute",
+      "label": {
+        "en": "Phone attribute",
+        "de": "Telefonattribut",
+        "ru": "Атрибут телефона"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "default": "telephoneNumber",
-      "help": "LDAP attribute mapped to phone.",
-      "labelMessageKey": "fields.phoneAttribute",
-      "helpMessageKey": "form.directory.f.phoneAttribute.help"
+      "help": {
+        "en": "LDAP attribute mapped to phone.",
+        "de": "LDAP-Attribut, das Telefon zugeordnet ist.",
+        "ru": "Атрибут LDAP для телефона."
+      }
     },
     {
       "name": "titleAttribute",
-      "label": "Job title attribute",
+      "label": {
+        "en": "Job title attribute",
+        "de": "Attribut für Berufsbezeichnung",
+        "ru": "Атрибут должности"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "default": "title",
-      "help": "LDAP attribute mapped to job title.",
-      "labelMessageKey": "fields.titleAttribute",
-      "helpMessageKey": "form.directory.f.titleAttribute.help"
+      "help": {
+        "en": "LDAP attribute mapped to job title.",
+        "de": "LDAP-Attribut, das der Berufsbezeichnung zugeordnet ist.",
+        "ru": "Атрибут LDAP для должности."
+      }
     },
     {
       "name": "autoProvision",
-      "label": "Provision directory users on login / agent action",
+      "label": {
+        "en": "Provision directory users on login / agent action",
+        "de": "Verzeichnisbenutzer bei Anmeldung / Agentenaktion bereitstellen",
+        "ru": "Создавать пользователей каталога при входе / действии агента"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 12,
       "default": true,
-      "help": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically.",
-      "labelMessageKey": "fields.autoProvision",
-      "helpMessageKey": "form.directory.f.autoProvision.help"
+      "help": {
+        "en": "Directory users are not bulk-imported. When they sign in or an agent logs a request for them within the configured tree scope/filter, they become a tenant user and customer contact automatically.",
+        "de": "Verzeichnisbenutzer werden nicht massenhaft importiert. Wenn sie sich anmelden oder ein Agent innerhalb des konfigurierten Baumgeltungsbereichs/Filters eine Anfrage für sie erfasst, werden sie automatisch Mandantenbenutzer und Kundenkontakt.",
+        "ru": "Пользователи каталога не импортируются массово. Когда они входят или агент регистрирует запрос от их имени в пределах настроенной области/фильтра дерева, они автоматически становятся пользователем тенанта и контактом клиента."
+      }
     },
     {
       "name": "defaultRole",
-      "label": "Default role for directory users",
+      "label": {
+        "en": "Default role for directory users",
+        "de": "Standardrolle für Verzeichnisbenutzer",
+        "ru": "Роль по умолчанию для пользователей каталога"
+      },
       "type": "select",
       "col": 6,
       "default": "service_requester",
       "options": [
         {
           "value": "app:tiny_tickets:service_requester",
-          "label": "Service requester",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_requester"
+          "label": {
+            "en": "Service requester",
+            "de": "Anfragender des Services",
+            "ru": "Заявитель услуги"
+          }
         },
         {
           "value": "app:tiny_tickets:incident_coordinator",
-          "label": "Incident coordinator",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_incident_coordinator"
+          "label": {
+            "en": "Incident coordinator",
+            "de": "Vorfallskoordinator",
+            "ru": "Координатор инцидента"
+          }
         },
         {
           "value": "app:tiny_tickets:support_agent",
-          "label": "Support agent",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_support_agent"
+          "label": {
+            "en": "Support agent",
+            "de": "Support-Agent",
+            "ru": "Агент поддержки"
+          }
         },
         {
           "value": "app:tiny_tickets:incident_manager",
-          "label": "Incident manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_incident_manager"
+          "label": {
+            "en": "Incident manager",
+            "de": "Vorfallsmanager",
+            "ru": "Менеджер инцидентов"
+          }
         },
         {
           "value": "app:tiny_tickets:change_coordinator",
-          "label": "Change coordinator",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_change_coordinator"
+          "label": {
+            "en": "Change coordinator",
+            "de": "Change-Koordinator",
+            "ru": "Координатор изменений"
+          }
         },
         {
           "value": "app:tiny_tickets:change_manager",
-          "label": "Change manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_change_manager"
+          "label": {
+            "en": "Change manager",
+            "de": "Change-Manager",
+            "ru": "Менеджер изменений"
+          }
         },
         {
           "value": "app:tiny_tickets:problem_coordinator",
-          "label": "Problem coordinator",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_problem_coordinator"
+          "label": {
+            "en": "Problem coordinator",
+            "de": "Problemkoordinator",
+            "ru": "Координатор проблем"
+          }
         },
         {
           "value": "app:tiny_tickets:problem_manager",
-          "label": "Problem manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_problem_manager"
+          "label": {
+            "en": "Problem manager",
+            "de": "Problemmanager",
+            "ru": "Менеджер проблем"
+          }
         },
         {
           "value": "app:tiny_tickets:service_request_coordinator",
-          "label": "Service request coordinator",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_request_coordinator"
+          "label": {
+            "en": "Service request coordinator",
+            "de": "Koordinator für Serviceanfragen",
+            "ru": "Координатор служебных запросов"
+          }
         },
         {
           "value": "app:tiny_tickets:service_request_manager",
-          "label": "Service request manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_service_request_manager"
+          "label": {
+            "en": "Service request manager",
+            "de": "Manager für Serviceanfragen",
+            "ru": "Менеджер служебных запросов"
+          }
         },
         {
           "value": "app:tiny_tickets:knowledge_coordinator",
-          "label": "Knowledge coordinator",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_knowledge_coordinator"
+          "label": {
+            "en": "Knowledge coordinator",
+            "de": "Wissenskoordinator",
+            "ru": "Координатор базы знаний"
+          }
         },
         {
           "value": "app:tiny_tickets:knowledge_manager",
-          "label": "Knowledge manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_knowledge_manager"
+          "label": {
+            "en": "Knowledge manager",
+            "de": "Wissensmanager",
+            "ru": "Менеджер базы знаний"
+          }
         },
         {
           "value": "app:tiny_tickets:data_manager",
-          "label": "Data Manager",
-          "labelMessageKey": "form.directory.f.defaultRole.option.app_tiny_tickets_data_manager"
+          "label": "Data Manager"
         }
       ],
-      "help": "Used when no AD/LDAP group-to-role mapping matches.",
-      "labelMessageKey": "fields.defaultRole",
-      "helpMessageKey": "form.directory.f.defaultRole.help"
+      "help": {
+        "en": "Used when no AD/LDAP group-to-role mapping matches.",
+        "de": "Wird verwendet, wenn keine AD/LDAP-Gruppen-zu-Rollen-Zuordnung passt.",
+        "ru": "Используется, если ни одно сопоставление группы AD/LDAP с ролью не подходит."
+      }
     },
     {
       "name": "organisationName",
-      "label": "Default customer organisation name",
+      "label": {
+        "en": "Default customer organisation name",
+        "de": "Standardname der Kundenorganisation",
+        "ru": "Название организации клиента по умолчанию"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 120,
       "placeholder": "e.g. Contoso Manufacturing",
-      "help": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name.",
-      "labelMessageKey": "fields.organisationName",
-      "helpMessageKey": "form.directory.f.organisationName.help",
-      "placeholderMessageKey": "form.directory.f.organisationName.placeholder"
+      "help": {
+        "en": "Auto-created/linked customer organisation for contacts discovered through this directory. Blank uses the tenant name.",
+        "de": "Automatisch erstellte/verknüpfte Kundenorganisation für über dieses Verzeichnis gefundene Kontakte. Leer verwendet den Mandantennamen.",
+        "ru": "Автоматически созданная/связанная организация клиента для контактов, обнаруженных через этот каталог. Пустое значение использует название тенанта."
+      }
     },
     {
       "name": "organisationAttribute",
-      "label": "Organisation attribute",
+      "label": {
+        "en": "Organisation attribute",
+        "de": "Organisationsattribut",
+        "ru": "Атрибут организации"
+      },
       "type": "text",
       "col": 6,
       "default": "company",
       "placeholder": "company",
-      "help": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name.",
-      "labelMessageKey": "fields.organisationAttribute",
-      "helpMessageKey": "form.directory.f.organisationAttribute.help",
-      "placeholderMessageKey": "form.directory.f.organisationAttribute.placeholder"
+      "help": {
+        "en": "LDAP attribute (for example company or department) used to choose the customer organisation for each user; blank uses the default organisation name.",
+        "de": "LDAP-Attribut (z.B. company oder department), mit dem die Kundenorganisation für jeden Benutzer gewählt wird; leer verwendet den Standard-Organisationsnamen.",
+        "ru": "Атрибут LDAP (например, company или department), используемый для выбора организации клиента для каждого пользователя; пустое значение использует название организации по умолчанию."
+      }
     },
     {
       "name": "groupAttribute",
-      "label": "Group membership attribute",
+      "label": {
+        "en": "Group membership attribute",
+        "de": "Gruppenmitgliedschafts-Attribut",
+        "ru": "Атрибут членства в группах"
+      },
       "type": "text",
       "col": 6,
       "default": "memberOf",
       "placeholder": "memberOf",
-      "help": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
-      "labelMessageKey": "fields.groupAttribute",
-      "helpMessageKey": "form.directory.f.groupAttribute.help",
-      "placeholderMessageKey": "form.directory.f.groupAttribute.placeholder"
+      "help": {
+        "en": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
+        "de": "LDAP-Attribut mit den Gruppenmitgliedschaften des Benutzers (AD in der Regel memberOf). Zuordnungen entsprechen vollem DN oder CN/Gruppenname.",
+        "ru": "Атрибут LDAP, содержащий членство пользователя в группах (в AD обычно memberOf). Соответствие по полному DN или CN/имени группы."
+      }
     }
-  ],
-  "titleKey": "form.directory.title",
-  "descriptionKey": "form.directory.description",
-  "submitLabelKey": "form.directory.submitLabel"
+  ]
 }

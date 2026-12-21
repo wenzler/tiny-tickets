@@ -1,86 +1,125 @@
 {
   "id": "sale_sail_offer",
-  "title": "Offer",
-  "description": "Create an offer against an opportunity. Reps prepare the pricing and wording, attach the offer PDF when required, and submit it to a sales manager for approval.",
-  "submitLabel": "Save offer",
+  "title": {
+    "en": "Offer",
+    "de": "Angebot",
+    "ru": "Предложение"
+  },
+  "description": {
+    "en": "Create an offer against an opportunity. Reps prepare the pricing and wording, attach the offer PDF when required, and submit it to a sales manager for approval.",
+    "de": "Ein Angebot zu einer Opportunity erstellen. Vertriebsmitarbeiter erstellen Preisgestaltung und Formulierung, hängen bei Bedarf das Angebots-PDF an und reichen es zur Genehmigung bei einem Sales Manager ein.",
+    "ru": "Создать предложение по возможности. Менеджеры готовят цены и формулировки, при необходимости прикрепляют PDF предложения и отправляют его руководителю продаж на утверждение."
+  },
+  "submitLabel": {
+    "en": "Save offer",
+    "de": "Angebot speichern",
+    "ru": "Сохранить предложение"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Offer title",
+      "label": {
+        "en": "Offer title",
+        "de": "Angebotstitel",
+        "ru": "Название предложения"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "placeholder": "Managed Service Desk — initial offer",
-      "labelMessageKey": "form.sale_sail_offer.f.title.label",
-      "placeholderMessageKey": "form.sale_sail_offer.f.title.placeholder"
+      "placeholder": {
+        "en": "Managed Service Desk — initial offer",
+        "de": "Managed Service Desk — Erstangebot",
+        "ru": "Управляемая служба поддержки — первоначальное предложение"
+      }
     },
     {
       "name": "offerType",
-      "label": "Offer type",
+      "label": {
+        "en": "Offer type",
+        "de": "Angebotstyp",
+        "ru": "Тип предложения"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "default": "formal",
-      "optionsSource": "saleSailOfferTypes",
-      "labelMessageKey": "fields.offerType"
+      "optionsSource": "saleSailOfferTypes"
     },
     {
       "name": "opportunityId",
-      "label": "Opportunity",
+      "label": {
+        "en": "Opportunity",
+        "de": "Opportunity",
+        "ru": "Возможность"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "saleSailOpportunities",
-      "optionFilter": "opportunityIds",
-      "labelMessageKey": "fields.opportunityId"
+      "optionFilter": "opportunityIds"
     },
     {
       "name": "amount",
-      "label": "Amount",
+      "label": {
+        "en": "Amount",
+        "de": "Betrag",
+        "ru": "Сумма"
+      },
       "type": "number",
       "col": 4,
       "required": true,
       "min": 0,
-      "step": "0.01",
-      "labelMessageKey": "fields.amount"
+      "step": "0.01"
     },
     {
       "name": "currency",
-      "label": "Currency",
+      "label": {
+        "en": "Currency",
+        "de": "Währung",
+        "ru": "Валюта"
+      },
       "type": "select",
       "col": 4,
       "default": "EUR",
-      "optionsSource": "saleSailCurrencies",
-      "labelMessageKey": "fields.currency"
+      "optionsSource": "saleSailCurrencies"
     },
     {
       "name": "bodyText",
-      "label": "Offer wording",
+      "label": {
+        "en": "Offer wording",
+        "de": "Angebotsformulierung",
+        "ru": "Формулировка предложения"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 2,
       "maxLength": 10000,
       "rows": 5,
-      "placeholder": "Wording the customer will see in the offer…",
-      "labelMessageKey": "fields.bodyText",
-      "placeholderMessageKey": "form.sale_sail_offer.f.bodyText.placeholder"
+      "placeholder": {
+        "en": "Wording the customer will see in the offer…",
+        "de": "Formulierung, die der Kunde im Angebot sieht…",
+        "ru": "Формулировка, которую клиент увидит в предложении…"
+      }
     },
     {
       "name": "notes",
-      "label": "Internal offer notes",
+      "label": {
+        "en": "Internal offer notes",
+        "de": "Interne Angebotsnotizen",
+        "ru": "Внутренние заметки к предложению"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "Scope, assumptions, validity, discount rationale…",
-      "labelMessageKey": "form.sale_sail_offer.f.notes.label",
-      "placeholderMessageKey": "form.sale_sail_offer.f.notes.placeholder"
+      "placeholder": {
+        "en": "Scope, assumptions, validity, discount rationale…",
+        "de": "Umfang, Annahmen, Gültigkeit, Rabattbegründung…",
+        "ru": "Объём, допущения, срок действия, обоснование скидки…"
+      }
     }
-  ],
-  "titleKey": "form.sale_sail_offer.title",
-  "descriptionKey": "form.sale_sail_offer.description",
-  "submitLabelKey": "form.sale_sail_offer.submitLabel"
+  ]
 }

@@ -1,45 +1,72 @@
 {
   "id": "change_complete",
-  "title": "Record implementation outcome",
-  "description": "Record whether the approved change was implemented successfully or failed / was rolled back. The change moves to the past overview.",
-  "submitLabel": "Record outcome",
+  "title": {
+    "en": "Record implementation outcome",
+    "de": "Umsetzungsergebnis erfassen",
+    "ru": "Записать результат реализации"
+  },
+  "description": {
+    "en": "Record whether the approved change was implemented successfully or failed / was rolled back. The change moves to the past overview.",
+    "de": "Erfassen, ob die genehmigte Änderung erfolgreich umgesetzt oder fehlgeschlagen/zurückgerollt wurde. Die Änderung wechselt in die vergangene Übersicht.",
+    "ru": "Укажите, была ли утверждённая изменение успешно реализована или не удалась / откачена. Изменение перемещается в прошедший обзор."
+  },
+  "submitLabel": {
+    "en": "Record outcome",
+    "de": "Ergebnis erfassen",
+    "ru": "Записать результат"
+  },
   "fields": [
     {
       "name": "outcome",
-      "label": "Outcome",
+      "label": {
+        "en": "Outcome",
+        "de": "Ergebnis",
+        "ru": "Результат"
+      },
       "type": "select",
       "col": 12,
       "required": true,
-      "requiredMessage": "Select the implementation outcome.",
+      "requiredMessage": {
+        "en": "Select the implementation outcome.",
+        "de": "Umsetzungsergebnis auswählen.",
+        "ru": "Выберите результат реализации."
+      },
       "options": [
         {
           "value": "completed",
-          "label": "Completed successfully",
-          "labelMessageKey": "form.change_complete.f.outcome.option.completed"
+          "label": {
+            "en": "Completed successfully",
+            "de": "Erfolgreich abgeschlossen",
+            "ru": "Успешно завершено"
+          }
         },
         {
           "value": "failed",
-          "label": "Failed / rolled back",
-          "labelMessageKey": "form.change_complete.f.outcome.option.failed"
+          "label": {
+            "en": "Failed / rolled back",
+            "de": "Fehlgeschlagen / zurückgerollt",
+            "ru": "Ошибка / откат"
+          }
         }
-      ],
-      "labelMessageKey": "form.change_complete.f.outcome.label",
-      "requiredMessageKey": "form.change_complete.f.outcome.requiredMessage"
+      ]
     },
     {
       "name": "implementationNotes",
-      "label": "Implementation notes",
+      "label": {
+        "en": "Implementation notes",
+        "de": "Umsetzungsnotizen",
+        "ru": "Заметки о реализации"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 2000,
       "rows": 3,
-      "placeholder": "What happened during implementation? Note any deviations, issues or follow-up actions.",
-      "labelMessageKey": "fields.implementationNotes",
-      "placeholderMessageKey": "form.change_complete.f.implementationNotes.placeholder"
+      "placeholder": {
+        "en": "What happened during implementation? Note any deviations, issues or follow-up actions.",
+        "de": "Was passierte bei der Umsetzung? Abweichungen, Probleme oder Folgemaßnahmen vermerken.",
+        "ru": "Что произошло во время реализации? Отметьте отклонения, проблемы или последующие действия."
+      }
     }
-  ],
-  "titleKey": "form.change_complete.title",
-  "descriptionKey": "form.change_complete.description",
-  "submitLabelKey": "form.change_complete.submitLabel"
+  ]
 }

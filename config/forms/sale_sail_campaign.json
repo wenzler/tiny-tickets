@@ -1,109 +1,172 @@
 {
   "id": "sale_sail_campaign",
-  "title": "Campaign",
-  "submitLabel": "Save campaign",
+  "title": {
+    "en": "Campaign",
+    "de": "Kampagne",
+    "ru": "Кампания"
+  },
+  "submitLabel": {
+    "en": "Save campaign",
+    "de": "Kampagne speichern",
+    "ru": "Сохранить кампанию"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Campaign name",
+      "label": {
+        "en": "Campaign name",
+        "de": "Kampagnenname",
+        "ru": "Название кампании"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a campaign name.",
-      "placeholder": "e.g. Managed Service Desk — Q3 outbound",
-      "labelMessageKey": "form.sale_sail_campaign.f.name.label",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.name.placeholder",
-      "requiredMessageKey": "form.sale_sail_campaign.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a campaign name.",
+        "de": "Kampagnennamen eingeben.",
+        "ru": "Введите название кампании."
+      },
+      "placeholder": {
+        "en": "e.g. Managed Service Desk — Q3 outbound",
+        "de": "z.B. Managed Service Desk — Q3-Außendienst",
+        "ru": "напр. Управляемая служба поддержки — исходящая Q3"
+      }
     },
     {
       "name": "product",
-      "label": "Product / portfolio",
+      "label": {
+        "en": "Product / portfolio",
+        "de": "Produkt / Portfolio",
+        "ru": "Продукт / портфель"
+      },
       "type": "text",
       "col": 4,
       "maxLength": 200,
-      "placeholder": "e.g. Managed Service Desk",
-      "labelMessageKey": "fields.product",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.product.placeholder"
+      "placeholder": {
+        "en": "e.g. Managed Service Desk",
+        "de": "z.B. Managed Service Desk",
+        "ru": "напр. Управляемая служба поддержки"
+      }
     },
     {
       "name": "context",
-      "label": "Why we call / campaign context",
+      "label": {
+        "en": "Why we call / campaign context",
+        "de": "Warum wir anrufen / Kampagnenkontext",
+        "ru": "Зачем мы звоним / контекст кампании"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 4,
       "maxLength": 5000,
-      "placeholder": "Campaign brief: target pain, reason for calling, what to lead with...",
-      "labelMessageKey": "fields.context",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.context.placeholder"
+      "placeholder": {
+        "en": "Campaign brief: target pain, reason for calling, what to lead with...",
+        "de": "Kampagnen-Briefing: Zielproblem, Anrufgrund, Einstieg...",
+        "ru": "Бриф кампании: целевая проблема, причина звонка, с чего начать..."
+      }
     },
     {
       "name": "keyMessages",
-      "label": "Key messages / pitch",
+      "label": {
+        "en": "Key messages / pitch",
+        "de": "Kernbotschaften / Pitch",
+        "ru": "Ключевые сообщения / презентация"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "The 2-3 messages the rep should land",
-      "labelMessageKey": "fields.keyMessages",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.keyMessages.placeholder"
+      "placeholder": {
+        "en": "The 2-3 messages the rep should land",
+        "de": "Die 2–3 Kernbotschaften des Vertriebsmitarbeiters",
+        "ru": "2–3 ключевых сообщения менеджера"
+      }
     },
     {
       "name": "objectionHandling",
-      "label": "Objection handling / notes",
+      "label": {
+        "en": "Objection handling / notes",
+        "de": "Einwandbehandlung / Notizen",
+        "ru": "Работа с возражениями / заметки"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "Common objections and helpful responses",
-      "labelMessageKey": "fields.objectionHandling",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.objectionHandling.placeholder"
+      "placeholder": {
+        "en": "Common objections and helpful responses",
+        "de": "Häufige Einwände und hilfreiche Antworten",
+        "ru": "Распространённые возражения и полезные ответы"
+      }
     },
     {
       "name": "callScript",
-      "label": "Call script (owned by campaign)",
+      "label": {
+        "en": "Call script (owned by campaign)",
+        "de": "Anrufskript (gehört zur Kampagne)",
+        "ru": "Сценарий звонка (принадлежит кампании)"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 6,
       "maxLength": 5000,
-      "placeholder": "Base script with placeholders: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}...",
-      "labelMessageKey": "fields.callScript",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.callScript.placeholder"
+      "placeholder": {
+        "en": "Base script with placeholders: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}...",
+        "de": "Basis-Skript mit Platzhaltern: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}...",
+        "ru": "Базовый сценарий с подстановками: {{company}}, {{contact}}, {{firstName}}, {{interest}}, {{currentSolution}}, {{keyPeople}}, {{stakeholders}}, {{nextStep}}..."
+      }
     },
     {
       "name": "materials",
-      "label": "Info materials (one per line: Label | URL)",
+      "label": {
+        "en": "Info materials (one per line: Label | URL)",
+        "de": "Infomaterialien (eine pro Zeile: Label | URL)",
+        "ru": "Информационные материалы (по одному в строке: название | URL)"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "Managed service one-pager | https://example.com/one-pager\nSecurity overview | https://example.com/security",
-      "labelMessageKey": "fields.materials",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.materials.placeholder"
+      "placeholder": {
+        "en": "Managed service one-pager | https://example.com/one-pager\nSecurity overview | https://example.com/security",
+        "de": "Managed-Service-Onepager | https://example.com/one-pager\nSicherheitsübersicht | https://example.com/security",
+        "ru": "Описание управляемой услуги | https://example.com/one-pager\nОбзор безопасности | https://example.com/security"
+      }
     },
     {
       "name": "infoPackageSubject",
-      "label": "Info package email subject",
+      "label": {
+        "en": "Info package email subject",
+        "de": "Betreff der Info-Paket-E-Mail",
+        "ru": "Тема письма с информационным пакетом"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "Information pack for {{company}}",
-      "labelMessageKey": "fields.infoPackageSubject",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.infoPackageSubject.placeholder"
+      "placeholder": {
+        "en": "Information pack for {{company}}",
+        "de": "Informationspaket für {{company}}",
+        "ru": "Информационный пакет для {{company}}"
+      }
     },
     {
       "name": "infoPackageBody",
-      "label": "Info package email body",
+      "label": {
+        "en": "Info package email body",
+        "de": "Text der Info-Paket-E-Mail",
+        "ru": "Текст письма с информационным пакетом"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 4,
       "maxLength": 5000,
-      "placeholder": "Hi {{firstName}}, as discussed here is the information pack...",
-      "labelMessageKey": "fields.infoPackageBody",
-      "placeholderMessageKey": "form.sale_sail_campaign.f.infoPackageBody.placeholder"
+      "placeholder": {
+        "en": "Hi {{firstName}}, as discussed here is the information pack...",
+        "de": "Hallo {{firstName}}, wie besprochen hier das Informationspaket...",
+        "ru": "Здравствуйте, {{firstName}}! Как обсуждали, вот информационный пакет..."
+      }
     }
-  ],
-  "titleKey": "form.sale_sail_campaign.title",
-  "submitLabelKey": "form.sale_sail_campaign.submitLabel"
+  ]
 }

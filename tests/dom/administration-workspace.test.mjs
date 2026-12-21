@@ -573,9 +573,9 @@ test('Translations admin page lists catalog keys, filters gaps and saves edited 
       ru: { total: 3, missing: 1, stub: 0, mismatch: 1 },
     },
     keys: [
-      { key: 'fields.status', values: { en: 'Status', de: 'Status', ru: 'Статус' }, states: { en: 'ok', de: 'stub', ru: 'ok' } },
-      { key: 'fields.owner', values: { en: 'Owner', de: 'Eigentümer', ru: 'Owner' }, states: { en: 'ok', de: 'ok', ru: 'stub' } },
-      { key: 'form.sample.f.title.label', values: { en: 'Title', de: 'Titel', ru: 'Заголовок' }, states: { en: 'ok', de: 'ok', ru: 'ok' } },
+      { key: 'shell.signOut', values: { en: 'Sign out', de: 'Sign out', ru: 'Выйти' }, states: { en: 'ok', de: 'stub', ru: 'ok' } },
+      { key: 'actions.save', values: { en: 'Save', de: 'Speichern', ru: 'Save' }, states: { en: 'ok', de: 'ok', ru: 'stub' } },
+      { key: 'pages.i18n.title', values: { en: 'Translations', de: 'Übersetzungen', ru: 'Переводы' }, states: { en: 'ok', de: 'ok', ru: 'ok' } },
     ],
   };
   const saves = [];
@@ -585,18 +585,18 @@ test('Translations admin page lists catalog keys, filters gaps and saves edited 
   });
   await renderI18nPage({ path: '/admin/i18n', params: {}, query: {}, isCurrent: () => true });
   const table = await waitFor(() => document.querySelector('[data-i18n-table]'));
-  assert.match(table.textContent, /fields\.status/);
+  assert.match(table.textContent, /shell\.signOut/);
   assert.match(table.textContent, /Stub/);
   const filter = document.querySelector('#i18n-filter');
   filter.value = 'gaps';
   filter.dispatchEvent(new Event('change', { bubbles: true }));
   await waitFor(() => document.querySelectorAll('[data-i18n-row]').length === 2);
-  const input = document.querySelector('[data-i18n-input][data-locale="de"][data-key="fields.status"]');
-  input.value = 'Status';
+  const input = document.querySelector('[data-i18n-input][data-locale="de"][data-key="shell.signOut"]');
+  input.value = 'Abmelden';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   assert.equal(document.querySelector('[data-i18n-save]').disabled, false);
   document.querySelector('[data-i18n-save]').click();
   await waitFor(() => saves.length === 1);
   assert.equal(saves[0].locale, 'de');
-  assert.equal(saves[0].translations['fields.status'], 'Status');
+  assert.equal(saves[0].translations['shell.signOut'], 'Abmelden');
 });

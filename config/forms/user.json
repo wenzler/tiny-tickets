@@ -1,77 +1,129 @@
 {
   "id": "user",
-  "title": "User",
-  "description": "Users can hold scoped roles (tenant, support queue or CI). Every tenant uses one identity namespace: local accounts or LDAP/Active Directory. Service accounts are API-key-only principals; only master administrators may be local accounts in an LDAP-managed tenant.",
-  "submitLabel": "Save user",
+  "title": {
+    "en": "User",
+    "de": "Benutzer",
+    "ru": "Пользователь"
+  },
+  "description": {
+    "en": "Users can hold scoped roles (tenant, support queue or CI). Every tenant uses one identity namespace: local accounts or LDAP/Active Directory. Service accounts are API-key-only principals; only master administrators may be local accounts in an LDAP-managed tenant.",
+    "de": "Benutzer können bereichsbezogene Rollen halten (Mandant, Support-Warteschlange oder CI). Jeder Mandant nutzt einen Identitätsnamensraum: lokale Konten oder LDAP/Active Directory. Service-Konten sind reine API-Schlüssel-Prinzipale; nur Master-Administratoren dürfen in einem LDAP-verwalteten Mandanten lokale Konten sein.",
+    "ru": "Пользователи могут иметь роли с областями (тенант, очередь поддержки или CI). Каждый тенант использует одно пространство имён: локальные учётные записи или LDAP/Active Directory. Служебные учётные записи — принципалы только с API-ключом; только главные администраторы могут быть локальными учётными записями в тенанте с управлением LDAP."
+  },
+  "submitLabel": {
+    "en": "Save user",
+    "de": "Benutzer speichern",
+    "ru": "Сохранить пользователя"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Full name",
+      "label": {
+        "en": "Full name",
+        "de": "Vollständiger Name",
+        "ru": "Полное имя"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "autocomplete": "off",
-      "labelMessageKey": "fields.name"
+      "autocomplete": "off"
     },
     {
       "name": "email",
-      "label": "Email / directory sign-in name",
+      "label": {
+        "en": "Email / directory sign-in name",
+        "de": "E-Mail-/Verzeichnis-Anmeldename",
+        "ru": "Email / имя входа в каталог"
+      },
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
       "autocomplete": "off",
-      "help": "Must be unique across the installation. Directory accounts sign in with this address or directory login.",
-      "requiredMessage": "Enter an email address.",
-      "labelMessageKey": "form.user.f.email.label",
-      "helpMessageKey": "form.user.f.email.help",
-      "requiredMessageKey": "form.user.f.email.requiredMessage"
+      "help": {
+        "en": "Must be unique across the installation. Directory accounts sign in with this address or directory login.",
+        "de": "Muss installationsweit eindeutig sein. Verzeichniskonten melden sich mit dieser Adresse oder dem Verzeichnis-Login an.",
+        "ru": "Должно быть уникальным в установке. Учётные записи каталога входят по этому адресу или логину каталога."
+      },
+      "requiredMessage": {
+        "en": "Enter an email address.",
+        "de": "E-Mail-Adresse eingeben.",
+        "ru": "Введите адрес эл. почты."
+      }
     },
     {
       "name": "title",
-      "label": "Job title",
+      "label": {
+        "en": "Job title",
+        "de": "Berufsbezeichnung",
+        "ru": "Должность"
+      },
       "type": "text",
       "col": 6,
       "required": false,
       "maxLength": 100,
-      "placeholder": "e.g. Service Desk Analyst",
-      "autocomplete": "off",
-      "labelMessageKey": "form.user.f.title.label",
-      "placeholderMessageKey": "form.user.f.title.placeholder"
+      "placeholder": {
+        "en": "e.g. Service Desk Analyst",
+        "de": "z.B. Service-Desk-Analyst",
+        "ru": "напр. Аналитик службы поддержки"
+      },
+      "autocomplete": "off"
     },
     {
       "name": "location",
-      "label": "Location / office",
+      "label": {
+        "en": "Location / office",
+        "de": "Standort / Büro",
+        "ru": "Местоположение / офис"
+      },
       "type": "text",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "placeholder": "e.g. London office / Manchester DC2",
+      "placeholder": {
+        "en": "e.g. London office / Manchester DC2",
+        "de": "z.B. Büro London / Rechenzentrum Manchester",
+        "ru": "напр. Офис Москва / ЦОД Санкт-Петербург"
+      },
       "autocomplete": "off",
-      "help": "Office or primary work location shown in contact cards.",
-      "labelMessageKey": "fields.location",
-      "helpMessageKey": "form.user.f.location.help",
-      "placeholderMessageKey": "form.user.f.location.placeholder"
+      "help": {
+        "en": "Office or primary work location shown in contact cards.",
+        "de": "Büro oder primärer Arbeitsstandort in Kontaktkarten.",
+        "ru": "Офис или основное место работы в карточках контактов."
+      }
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 6,
       "required": false,
       "maxLength": 60,
-      "placeholder": "e.g. +44 20 7946 0958",
+      "placeholder": {
+        "en": "e.g. +44 20 7946 0958",
+        "de": "z.B. +49 30 123456",
+        "ru": "напр. +7 495 123-45-67"
+      },
       "autocomplete": "off",
-      "help": "Contact phone shown in contact cards and requester autofill.",
-      "labelMessageKey": "fields.phone",
-      "helpMessageKey": "form.user.f.phone.help",
-      "placeholderMessageKey": "form.user.f.phone.placeholder"
+      "help": {
+        "en": "Contact phone shown in contact cards and requester autofill.",
+        "de": "Telefonnummer des Kontakts in Kontaktkarten und zur automatischen Befüllung für Anfragende.",
+        "ru": "Телефон контакта, отображается в карточках контактов и для автозаполнения заявителя."
+      }
     },
     {
       "name": "accountType",
-      "label": "Account type",
+      "label": {
+        "en": "Account type",
+        "de": "Kontotyp",
+        "ru": "Тип учётной записи"
+      },
       "type": "select",
       "col": 6,
       "required": true,
@@ -79,33 +131,51 @@
       "options": [
         {
           "value": "person",
-          "label": "Person (interactive account)",
-          "labelMessageKey": "form.user.f.accountType.option.person"
+          "label": {
+            "en": "Person (interactive account)",
+            "de": "Person (interaktives Konto)",
+            "ru": "Человек (интерактивная учётная запись)"
+          }
         },
         {
           "value": "service",
-          "label": "Service account (API client)",
-          "labelMessageKey": "form.user.f.accountType.option.service"
+          "label": {
+            "en": "Service account (API client)",
+            "de": "Service-Konto (API-Client)",
+            "ru": "Служебная учётная запись (API-клиент)"
+          }
         }
       ],
-      "help": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind.",
-      "labelMessageKey": "fields.accountType",
-      "helpMessageKey": "form.user.f.accountType.help"
+      "help": {
+        "en": "Service accounts are forced to API-key-only access and never sign in through the form, Basic auth or LDAP bind.",
+        "de": "Service-Konten sind auf reinen API-Schlüsselzugriff beschränkt und melden sich nie über das Formular, Basic Auth oder LDAP-Bind an.",
+        "ru": "Служебные учётные записи принудительно ограничены доступом только по API-ключу и никогда не входят через форму, Basic auth или LDAP-привязку."
+      }
     },
     {
       "name": "apiOnly",
-      "label": "API-key-only access (no interactive login)",
+      "label": {
+        "en": "API-key-only access (no interactive login)",
+        "de": "Nur API-Schlüsselzugriff (kein interaktiver Login)",
+        "ru": "Доступ только по API-ключу (без интерактивного входа)"
+      },
       "type": "checkbox",
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts.",
-      "labelMessageKey": "fields.apiOnly",
-      "helpMessageKey": "form.user.f.apiOnly.help"
+      "help": {
+        "en": "Hard switch: disables the login form, HTTP/Apache Basic and LDAP bind for this account. Forced on for service accounts.",
+        "de": "Harter Schalter: deaktiviert Anmeldeformular, HTTP/Apache Basic und LDAP-Bind für dieses Konto. Bei Service-Konten erzwungen.",
+        "ru": "Жёсткий переключатель: отключает форму входа, HTTP/Apache Basic и LDAP-привязку для этой учётной записи. Принудительно включён для служебных учётных записей."
+      }
     },
     {
       "name": "roles",
-      "label": "Tenant-wide roles",
+      "label": {
+        "en": "Tenant-wide roles",
+        "de": "Mandantenweite Rollen",
+        "ru": "Роли уровня тенанта"
+      },
       "type": "checkbox-group",
       "col": 12,
       "required": false,
@@ -113,34 +183,55 @@
       "default": [
         "app:tiny_tickets:support_agent"
       ],
-      "requiredMessage": "Select at least one role.",
-      "help": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
-      "labelMessageKey": "fields.roles",
-      "helpMessageKey": "form.user.f.roles.help",
-      "requiredMessageKey": "form.user.f.roles.requiredMessage"
+      "requiredMessage": {
+        "en": "Select at least one role.",
+        "de": "Mindestens eine Rolle auswählen.",
+        "ru": "Выберите хотя бы одну роль."
+      },
+      "help": {
+        "en": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
+        "de": "Kurzweg für mandantenweite Rollen. Verwenden Sie das Feld für bereichsbezogene Zuweisungen unten für Warteschlangen-/CI-Bereiche. In LDAP-Mandanten müssen alle Nicht-Master-Konten (einschließlich Service-Konten) aus dem Verzeichnis bereitgestellt werden. Nur Master-Administratoren können Mandanten- oder Master-Administratorrollen vergeben.",
+        "ru": "Ярлык для ролей уровня тенанта. Используйте поле назначений с областями ниже для областей очередей/CI. В тенантах LDAP все учётные записи, кроме главного администратора (включая служебные), должны создаваться из каталога. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
+      }
     },
     {
       "name": "assignments",
-      "label": "Scoped role assignments",
+      "label": {
+        "en": "Scoped role assignments",
+        "de": "Bereichsbezogene Rollenzuweisungen",
+        "ru": "Назначения ролей с областями"
+      },
       "type": "role-assignments",
       "col": 12,
-      "help": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
-      "labelMessageKey": "fields.assignments",
-      "helpMessageKey": "form.user.f.assignments.help"
+      "help": {
+        "en": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
+        "de": "Eine Zeile pro Rolle und Geltungsbereich (Mandant, Support-Warteschlange oder CI) hinzufügen. Mandantenweite Rollen oben werden automatisch einbezogen. Nur Master-Administratoren können Mandanten- und Master-Administratorrollen vergeben.",
+        "ru": "Добавьте по одной строке на роль и область (тенант, очередь поддержки или CI). Роли на уровне тенанта выше включаются автоматически. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
+      }
     },
     {
       "name": "groupIds",
-      "label": "Teams / groups membership",
+      "label": {
+        "en": "Teams / groups membership",
+        "de": "Mitgliedschaft in Teams / Gruppen",
+        "ru": "Членство в командах / группах"
+      },
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "groups",
-      "help": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access.",
-      "labelMessageKey": "fields.groupIds",
-      "helpMessageKey": "form.user.f.groupIds.help"
+      "help": {
+        "en": "Team/group membership drives scoped roles, ACLs and (in Tiny Tickets) support-queue visibility. Requester membership is optional and never grants agent access.",
+        "de": "Mitgliedschaft in Teams/Gruppen bestimmt bereichsbezogene Rollen, ACLs und (in Tiny Tickets) die Sichtbarkeit von Support-Warteschlangen. Anfragenden-Mitgliedschaft ist optional und gewährt nie Agentenzugriff.",
+        "ru": "Членство в командах/группах определяет роли с областями, ACL и (в Tiny Tickets) видимость очередей поддержки. Членство заявителя необязательно и никогда не даёт доступ агента."
+      }
     },
     {
       "name": "password",
-      "label": "Password",
+      "label": {
+        "en": "Password",
+        "de": "Passwort",
+        "ru": "Пароль"
+      },
       "type": "password",
       "col": 6,
       "requiredIf": {
@@ -149,7 +240,11 @@
       },
       "minLength": 12,
       "maxLength": 200,
-      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
+      "help": {
+        "en": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
+        "de": "Mindestens 12 Zeichen, darunter ein Buchstabe und eine Zahl. Beim Bearbeiten leer lassen, um das aktuelle Passwort zu behalten. Ausgeblendet für reine API-Schlüssel- / Service-Konten.",
+        "ru": "Не менее 12 символов, включая букву и цифру. При редактировании оставьте пустым, чтобы сохранить текущий пароль. Скрыто для учётных записей только с API-ключом / служебных учётных записей."
+      },
       "autocomplete": "new-password",
       "visibleIf": {
         "all": [
@@ -162,13 +257,15 @@
             "notEquals": "service"
           }
         ]
-      },
-      "labelMessageKey": "fields.password",
-      "helpMessageKey": "form.user.f.password.help"
+      }
     },
     {
       "name": "passwordConfirm",
-      "label": "Confirm password",
+      "label": {
+        "en": "Confirm password",
+        "de": "Passwort bestätigen",
+        "ru": "Подтвердите пароль"
+      },
       "type": "password",
       "col": 6,
       "requiredIf": {
@@ -176,7 +273,11 @@
         "equals": true
       },
       "matchField": "password",
-      "matchMessage": "Passwords do not match.",
+      "matchMessage": {
+        "en": "Passwords do not match.",
+        "de": "Passwörter stimmen nicht überein.",
+        "ru": "Пароли не совпадают."
+      },
       "autocomplete": "new-password",
       "visibleIf": {
         "all": [
@@ -190,14 +291,19 @@
           }
         ]
       },
-      "help": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
-      "labelMessageKey": "fields.passwordConfirm",
-      "helpMessageKey": "form.user.f.passwordConfirm.help",
-      "matchMessageKey": "form.user.f.passwordConfirm.matchMessage"
+      "help": {
+        "en": "At least 12 characters, including a letter and a number. Leave blank when editing to keep the current password. Hidden for API-key-only / service accounts.",
+        "de": "Mindestens 12 Zeichen, darunter ein Buchstabe und eine Zahl. Beim Bearbeiten leer lassen, um das aktuelle Passwort zu behalten. Ausgeblendet für reine API-Schlüssel- / Service-Konten.",
+        "ru": "Не менее 12 символов, включая букву и цифру. При редактировании оставьте пустым, чтобы сохранить текущий пароль. Скрыто для учётных записей только с API-ключом / служебных учётных записей."
+      }
     },
     {
       "name": "active",
-      "label": "Account is active",
+      "label": {
+        "en": "Account is active",
+        "de": "Konto ist aktiv",
+        "ru": "Учётная запись активна"
+      },
       "type": "checkbox",
       "col": 12,
       "default": true,
@@ -206,12 +312,11 @@
         "context": "isCreate",
         "equals": false
       },
-      "help": "Inactive users cannot sign in and are skipped by routing. Their incident history is kept.",
-      "labelMessageKey": "form.user.f.active.label",
-      "helpMessageKey": "form.user.f.active.help"
+      "help": {
+        "en": "Inactive users cannot sign in and are skipped by routing. Their incident history is kept.",
+        "de": "Inaktive Benutzer können sich nicht anmelden und werden beim Routing übersprungen. Ihre Vorfallhistorie bleibt erhalten.",
+        "ru": "Неактивные пользователи не могут входить и пропускаются маршрутизацией. История их инцидентов сохраняется."
+      }
     }
-  ],
-  "titleKey": "form.user.title",
-  "descriptionKey": "form.user.description",
-  "submitLabelKey": "form.user.submitLabel"
+  ]
 }

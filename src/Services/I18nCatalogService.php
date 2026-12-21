@@ -8,9 +8,12 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 
 /**
- * Reads and writes the static browser i18n catalogs. The catalogs remain
- * ordinary JSON-shaped ES modules so the browser can keep loading them
- * directly without a locale API or per-request server translation.
+ * Reads and writes installation translation sources:
+ *  - static browser UI catalogs under public/assets/js/i18n/locales/
+ *  - localized text blocks embedded in config/forms/*.json
+ *
+ * Form labels/help/placeholders live in the form data structure itself and
+ * technical or user-created strings stay literal and never enter either file.
  */
 final class I18nCatalogService
 {
@@ -30,32 +33,34 @@ final class I18nCatalogService
         foreach (self::LOCALES as $locale) {
             $catalogs[$locale] = $this->readCatalog($locale);
         }
-        $english = $catalogs['en'];
-        $allKeys = array_keys($english);
-        foreach (self::LOCALES as $locale) {
-            if ($locale === 'en') {
+        $formRows = $this->collectFormRows();
+        $rows = [];
+        $seen = [];
+        foreach ($catalogs['en'] as $key => $enValue) {
+            $values = [];
+            foreach (self::LOCALES as $locale) {
+                $values[$locale] = array_key_exists($key, $catalogs[$locale]) ? (string) $catalogs[$locale][$key] : '';
+            }
+            $rows[] = ['key' => (string) $key, 'values' => $values, 'source' => 'catalog'];
+            $seen[(string) $key] = true;
+        }
+        foreach ($formRows as $row) {
+            if (isset($seen[$row['key']])) {
                 continue;
             }
-            foreach (array_keys($catalogs[$locale]) as $key) {
-                if (!in_array($key, $allKeys, true)) {
-                    $allKeys[] = $key;
-                }
-            }
+            $rows[] = ['key' => $row['key'], 'values' => $row['values'], 'source' => 'form'];
+            $seen[$row['key']] = true;
         }
-        $keys = [];
         $stats = [];
         foreach (self::LOCALES as $locale) {
-            $stats[$locale] = ['total' => count($allKeys), 'missing' => 0, 'stub' => 0, 'mismatch' => 0];
+            $stats[$locale] = ['total' => count($rows), 'missing' => 0, 'stub' => 0, 'mismatch' => 0];
         }
-        foreach ($allKeys as $key) {
-            $values = [];
+        foreach ($rows as &$row) {
+            $enValue = (string) ($row['values']['en'] ?? '');
             $states = [];
-            $enValue = isset($english[$key]) ? (string) $english[$key] : '';
             foreach (self::LOCALES as $locale) {
-                $present = array_key_exists($key, $catalogs[$locale]);
-                $value = $present ? (string) $catalogs[$locale][$key] : '';
-                $values[$locale] = $value;
-                if (!$present || trim($value) === '') {
+                $value = (string) ($row['values'][$locale] ?? '');
+                if (trim($value) === '') {
                     $states[$locale] = 'missing';
                     $stats[$locale]['missing']++;
                 } elseif ($locale !== 'en' && $value === $enValue) {
@@ -68,9 +73,10 @@ final class I18nCatalogService
                     $states[$locale] = 'ok';
                 }
             }
-            $keys[] = ['key' => $key, 'values' => $values, 'states' => $states];
+            $row['states'] = $states;
         }
-        usort($keys, static fn (array $a, array $b): int => strcmp((string) $a['key'], (string) $b['key']));
+        unset($row);
+        usort($rows, static fn (array $a, array $b): int => strcmp((string) $a['key'], (string) $b['key']));
         return [
             'locales' => [
                 ['id' => 'en', 'label' => 'English'],
@@ -78,7 +84,7 @@ final class I18nCatalogService
                 ['id' => 'ru', 'label' => 'Русский'],
             ],
             'stats' => $stats,
-            'keys' => $keys,
+            'keys' => $rows,
         ];
     }
 
@@ -95,12 +101,13 @@ final class I18nCatalogService
         }
         $en = $this->readCatalog('en');
         $catalog = $this->readCatalog($locale);
+        $forms = $this->loadForms();
+        $formRows = $this->collectFormRows($forms);
+        $dirtyForms = [];
+        $dirtyCatalog = false;
         $updated = 0;
         foreach ($translations as $key => $value) {
             $key = (string) $key;
-            if (!array_key_exists($key, $en)) {
-                throw HttpException::validation(['translations' => "Unknown translation key: {$key}"]);
-            }
             if (!is_string($value) && $value !== null) {
                 throw HttpException::validation(['translations' => "Translation value for {$key} must be text."]);
             }
@@ -108,14 +115,36 @@ final class I18nCatalogService
             if (mb_strlen($value) > 20000) {
                 throw HttpException::validation(['translations' => "Translation value for {$key} is too long."]);
             }
+            if (isset($formRows[$key])) {
+                $row = $formRows[$key];
+                $enValue = (string) $row['values']['en'];
+                if ($locale === 'en') {
+                    if (trim($value) === '') {
+                        throw HttpException::validation(['translations' => "English source text for {$key} cannot be empty."]);
+                    }
+                } else {
+                    if ($value === '') {
+                        $value = $enValue;
+                    } elseif (!$this->placeholdersMatch($enValue, $value)) {
+                        throw HttpException::validation(['translations' => "Placeholder mismatch for {$key}: keep the same {placeholders} as English."]);
+                    }
+                }
+                if ((string) ($row['values'][$locale] ?? '') !== $value) {
+                    $updated++;
+                }
+                $this->setFormValue($forms[$row['form']], $row['path'], $locale, $value);
+                $dirtyForms[$row['form']] = true;
+                continue;
+            }
+            if (!array_key_exists($key, $en)) {
+                throw HttpException::validation(['translations' => "Unknown translation key: {$key}"]);
+            }
             if ($locale === 'en') {
                 if (trim($value) === '') {
                     throw HttpException::validation(['translations' => "English source text for {$key} cannot be empty."]);
                 }
             } else {
                 $enValue = (string) $en[$key];
-                // An empty value is stored as the English stub so the catalog
-                // keeps key/placeholder parity while the admin fills the gap.
                 if ($value === '') {
                     $value = $enValue;
                 } elseif (!$this->placeholdersMatch($enValue, $value)) {
@@ -124,20 +153,26 @@ final class I18nCatalogService
             }
             if (($catalog[$key] ?? null) !== $value) {
                 $updated++;
-            }
-            $catalog[$key] = $value;
-        }
-        // Keep every locale on the same key set; missing keys are stored as stubs.
-        foreach ($en as $key => $enValue) {
-            if (!array_key_exists($key, $catalog)) {
-                $catalog[$key] = $locale === 'en' ? $enValue : (string) $enValue;
-                $updated++;
+                $catalog[$key] = $value;
+                $dirtyCatalog = true;
             }
         }
-        if ($updated > 0) {
+        if ($locale !== 'en') {
+            foreach ($en as $key => $enValue) {
+                if (!array_key_exists($key, $catalog)) {
+                    $catalog[$key] = (string) $enValue;
+                    $dirtyCatalog = true;
+                    $updated++;
+                }
+            }
+        }
+        if ($dirtyCatalog) {
             $this->writeCatalog($locale, $catalog);
         }
-        return ['locale' => $locale, 'updated' => $updated, 'catalogSize' => count($catalog)];
+        foreach (array_keys($dirtyForms) as $formName) {
+            $this->writeForm($formName, $forms[$formName]);
+        }
+        return ['locale' => $locale, 'updated' => $updated, 'catalogSize' => count($catalog) + count($formRows)];
     }
 
     private function requireAccess(AuthContextDTO $ctx): void
@@ -189,17 +224,149 @@ final class I18nCatalogService
         }
         $lines[] = '};';
         $lines[] = '';
+        $this->atomicWrite($path, implode("\n", $lines));
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    private function loadForms(): array
+    {
+        $out = [];
+        $dir = $this->formsDir();
+        if (!is_dir($dir)) {
+            return [];
+        }
+        foreach ((glob($dir . '/*.json') ?: []) as $file) {
+            $name = basename($file, '.json');
+            $decoded = json_decode((string) file_get_contents($file), true);
+            if (is_array($decoded)) {
+                $out[$name] = $decoded;
+            }
+        }
+        return $out;
+    }
+
+    /** @param array<string, array<string, mixed>>|null $forms @return array<string, array<string, mixed>> */
+    private function collectFormRows(?array $forms = null): array
+    {
+        $forms ??= $this->loadForms();
+        $rows = [];
+        $used = [];
+        foreach ($forms as $formName => $data) {
+            $this->walkForm($data, $formName, [], [], $rows, $used);
+        }
+        return $rows;
+    }
+
+    /** @param array<string, mixed> $node @param array<int, int|string> $path @param array<int, string> $tokens @param array<string, array<string, mixed>> $rows @param array<string, bool> $used */
+    private function walkForm(array &$node, string $formName, array $path, array $tokens, array &$rows, array &$used): void
+    {
+        foreach ($node as $prop => &$value) {
+            if (is_string($prop) && $this->isLocalizedText($value)) {
+                $tokenPath = implode('.', array_map([$this, 'token'], [...$tokens, (string) $prop]));
+                $key = 'forms.' . $formName . '.' . $tokenPath;
+                $base = $key;
+                $n = 2;
+                while (isset($used[$key])) {
+                    $key = $base . '.' . $n++;
+                }
+                $used[$key] = true;
+                $rows[$key] = [
+                    'key' => $key,
+                    'form' => $formName,
+                    'path' => [...$path, $prop],
+                    'values' => [
+                        'en' => (string) ($value['en'] ?? ''),
+                        'de' => (string) ($value['de'] ?? ''),
+                        'ru' => (string) ($value['ru'] ?? ''),
+                    ],
+                ];
+                continue;
+            }
+            if (is_array($value)) {
+                if (array_is_list($value)) {
+                    $seenTokens = [];
+                    foreach ($value as $index => &$item) {
+                        $token = null;
+                        if (is_array($item)) {
+                            foreach (['id', 'name', 'value'] as $idKey) {
+                                if (isset($item[$idKey]) && is_scalar($item[$idKey])) {
+                                    $token = $this->token((string) $item[$idKey]);
+                                    break;
+                                }
+                            }
+                        }
+                        $token ??= (string) $index;
+                        $baseToken = $token;
+                        $n = 2;
+                        while (isset($seenTokens[$token])) {
+                            $token = $baseToken . '_' . $n++;
+                        }
+                        $seenTokens[$token] = true;
+                        if (is_array($item)) {
+                            $this->walkForm($item, $formName, [...$path, $prop, $index], [...$tokens, (string) $prop, $token], $rows, $used);
+                        }
+                    }
+                    unset($item);
+                } else {
+                    $this->walkForm($value, $formName, [...$path, $prop], [...$tokens, (string) $prop], $rows, $used);
+                }
+            }
+        }
+        unset($value);
+    }
+
+    /** @param array<string, mixed> $form @param array<int, int|string> $path */
+    private function setFormValue(array &$form, array $path, string $locale, string $value): void
+    {
+        $node = &$form;
+        foreach ($path as $step) {
+            if (!is_array($node) || !array_key_exists($step, $node)) {
+                throw new HttpException(500, 'i18n_write_failed', 'Translation target disappeared.');
+            }
+            $node = &$node[$step];
+        }
+        if (!is_array($node)) {
+            $node = ['en' => (string) $node];
+        }
+        $node[$locale] = $value;
+        if (!isset($node['en'])) {
+            $node['en'] = $value;
+        }
+    }
+
+    /** @param array<string, mixed> $data */
+    private function writeForm(string $formName, array $data): void
+    {
+        if (preg_match('/^[a-z0-9_]+$/', $formName) !== 1) {
+            throw new HttpException(500, 'i18n_write_failed', 'Invalid form name.');
+        }
+        $path = $this->formsDir() . '/' . $formName . '.json';
+        $json = json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+        if (!is_string($json)) {
+            throw new HttpException(500, 'i18n_write_failed', 'Unable to encode form translation data.');
+        }
+        // Normalise PHP's 4-space pretty indentation to the repository's 2 spaces.
+        $json = preg_replace_callback('/^( +)/m', static fn (array $m): string => str_repeat(' ', intdiv(strlen($m[1]), 4) * 2), $json) ?? $json;
+        $this->atomicWrite($path, $json . "\n");
+    }
+
+    private function atomicWrite(string $path, string $contents): void
+    {
+        $dir = dirname($path);
+        if (!is_dir($dir) || !is_writable($dir)) {
+            throw new HttpException(500, 'i18n_write_failed', 'The translation target directory is not writable.');
+        }
         $tmp = tempnam($dir, '.i18n-');
         if ($tmp === false) {
-            throw new HttpException(500, 'i18n_write_failed', 'Unable to create a temporary locale catalog file.');
+            throw new HttpException(500, 'i18n_write_failed', 'Unable to create a temporary translation file.');
         }
         try {
-            if (file_put_contents($tmp, implode("\n", $lines), LOCK_EX) === false) {
-                throw new HttpException(500, 'i18n_write_failed', 'Unable to write the locale catalog.');
+            if (file_put_contents($tmp, $contents, LOCK_EX) === false) {
+                throw new HttpException(500, 'i18n_write_failed', 'Unable to write the translation file.');
             }
             @chmod($tmp, 0644);
             if (!@rename($tmp, $path)) {
-                throw new HttpException(500, 'i18n_write_failed', 'Unable to replace the locale catalog.');
+                throw new HttpException(500, 'i18n_write_failed', 'Unable to replace the translation file.');
             }
         } finally {
             if (is_file($tmp)) {
@@ -208,9 +375,29 @@ final class I18nCatalogService
         }
     }
 
+    /** @param array<string, mixed> $value */
+    private function isLocalizedText(mixed $value): bool
+    {
+        if (!is_array($value) || !isset($value['en']) || !is_string($value['en'])) {
+            return false;
+        }
+        return array_key_exists('de', $value) || array_key_exists('ru', $value);
+    }
+
+    private function token(string $value): string
+    {
+        $token = preg_replace('/[^A-Za-z0-9_-]+/', '_', $value) ?? $value;
+        return trim($token, '_') ?: 'item';
+    }
+
     private function catalogPath(string $locale): string
     {
         return $this->rootDir . '/public/assets/js/i18n/locales/' . $locale . '.js';
+    }
+
+    private function formsDir(): string
+    {
+        return $this->rootDir . '/config/forms';
     }
 
     private function placeholdersOf(string $value): string

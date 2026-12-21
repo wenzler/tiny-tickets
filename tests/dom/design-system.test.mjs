@@ -14,6 +14,7 @@ const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanize
 const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shapes.js');
 const { loadCatalog, setLocale, t, tp, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
 const { FormRenderer } = await import('../../public/assets/js/ui/form-renderer.js');
+const { localizedText } = await import('../../public/assets/js/ui/i18n-text.js');
 const { toTimelineItem, timelineEventMessage } = await import('../../public/assets/js/transformers/view-models.js');
 const { localizeApiError, localizeFieldErrors } = await import('../../public/assets/js/i18n/errors.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
@@ -245,10 +246,10 @@ test('plural helper, form message keys and metadata decorator keys render locali
   const renderer = new FormRenderer({
     form: {
       id: 'i18n_form',
-      submitLabelKey: 'actions.save',
+      submitLabel: { en: 'Save', de: 'Speichern', ru: 'Сохранить' },
       fields: [
-        { name: 'title', type: 'text', label: 'Title', labelMessageKey: 'shell.language', help: 'Help', helpMessageKey: 'shell.activeTenant', placeholder: 'Placeholder', placeholderMessageKey: 'theme.switchLight', required: true, requiredMessageKey: 'domain.majorIncident' },
-        { name: 'kind', type: 'select', label: 'Kind', emptyOption: 'None', emptyOptionMessageKey: 'domain.changeWindow.maintenance', options: [{ value: 'a', label: 'A' }] },
+        { name: 'title', type: 'text', label: { en: 'Title', de: 'Titel', ru: 'Заголовок' }, help: { en: 'Help', de: 'Hilfe', ru: 'Справка' }, placeholder: { en: 'Placeholder', de: 'Platzhalter', ru: 'Подсказка' }, required: true, requiredMessage: { en: 'Required', de: 'Erforderlich', ru: 'Обязательно' } },
+        { name: 'kind', type: 'select', label: { en: 'Kind', de: 'Art', ru: 'Вид' }, emptyOption: { en: 'None', de: 'Keine', ru: 'Нет' }, options: [{ value: 'a', label: { en: 'Choice A', de: 'Auswahl A', ru: 'Вариант A' } }] },
       ],
     },
     meta: {},
@@ -257,15 +258,16 @@ test('plural helper, form message keys and metadata decorator keys render locali
   });
   renderer.mount(host);
   const titleField = host.querySelector('[data-field="title"]');
-  assert.match(titleField.textContent, /Sprache/);
-  assert.match(titleField.textContent, /Aktiver Mandant/);
-  assert.equal(titleField.querySelector('input').getAttribute('placeholder'), 'Zur hellen Ansicht wechseln');
+  assert.match(titleField.textContent, /Titel/);
+  assert.match(titleField.textContent, /Hilfe/);
+  assert.equal(titleField.querySelector('input').getAttribute('placeholder'), 'Platzhalter');
   const kindField = host.querySelector('[data-field="kind"]');
-  assert.match(kindField.querySelector('option').textContent, /Wartung/);
+  assert.match(kindField.querySelector('option').textContent, /Keine/);
+  assert.match(host.textContent, /Auswahl A/);
   assert.equal(host.querySelector('[data-submit-button]').textContent, 'Speichern');
   titleField.querySelector('input').value = '';
   assert.equal(renderer.validate(), false);
-  assert.match(titleField.querySelector('[data-error]').textContent, /Schwerwiegender Vorfall/);
+  assert.match(titleField.querySelector('[data-error]').textContent, /Erforderlich/);
   setLocale('en', { persist: false });
 });
 
@@ -339,20 +341,34 @@ test('shared card, skeleton and alert primitives escape titles and preserve data
   assert.match(alert, /Check <strong>this<\/strong>/);
 });
 
-test('metadata labels and form metadata resolve through locale catalogs', () => {
-  store.state.meta = {
-    ...store.state.meta,
-    roles: [{ id: 'core:master_administrator', label: 'Master Administrator', labelKey: 'metadata.roles.core_master_administrator' }],
-    categories: [{ id: 'hardware', label: 'Hardware', subcategories: [{ id: 'laptop-desktop', label: 'Laptop / desktop', labelKey: 'metadata.subcategories.hardware.laptop_desktop' }] }],
-  };
+test('localized form text blocks live in form data and resolve by active locale', () => {
   setLocale('de', { persist: false });
-  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Master-Administrator');
-  assert.equal(t('form.change.title'), 'Änderungsantrag');
+  assert.equal(localizedText({ en: 'Setup', de: 'Einrichtung', ru: 'Настройка' }), 'Einrichtung');
+  assert.equal(localizedText('LDAPS'), 'LDAPS');
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const renderer = new FormRenderer({
+    form: {
+      title: { en: 'Setup', de: 'Einrichtung', ru: 'Настройка' },
+      submitLabel: { en: 'Create workspace', de: 'Arbeitsbereich erstellen', ru: 'Создать пространство' },
+      sections: [{ id: 's', title: { en: 'Identity', de: 'Identität', ru: 'Идентификация' }, description: { en: 'Complete the fields.', de: 'Felder ausfüllen.', ru: 'Заполните поля.' } }],
+      fields: [{ name: 'environment', type: 'select', section: 's', label: { en: 'Environment', de: 'Umgebung', ru: 'Среда' }, options: [{ value: 'staging', label: 'Staging' }, { value: 'other', label: { en: 'Other', de: 'Sonstiges', ru: 'Другое' } }] }],
+    },
+    meta: {},
+    permissions: [],
+    onSubmit: async () => {},
+  });
+  renderer.mount(host);
+  assert.match(host.textContent, /Identität/);
+  assert.match(host.textContent, /Felder ausfüllen/);
+  assert.match(host.textContent, /Umgebung/);
+  assert.match(host.textContent, /Sonstiges/);
+  assert.match(host.textContent, /Staging/);
+  assert.match(host.querySelector('[data-submit-button]').textContent, /Arbeitsbereich erstellen/);
   setLocale('ru', { persist: false });
-  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Главный администратор');
-  assert.equal(t('fields.environment'), 'Среда');
+  assert.equal(localizedText({ en: 'Setup', de: 'Einrichtung', ru: 'Настройка' }), 'Настройка');
   setLocale('en', { persist: false });
-  assert.equal(metaLabel('roles', 'core:master_administrator', 'fallback'), 'Master Administrator');
+  assert.equal(localizedText({ en: 'Setup', de: 'Einrichtung', ru: 'Настройка' }), 'Setup');
 });
 
 test('link chip component renders safe anchors with shared markup and data attributes', () => {

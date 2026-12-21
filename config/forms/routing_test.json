@@ -1,57 +1,93 @@
 {
   "id": "routing_test",
-  "title": "Test routing rules",
-  "description": "Enter values for a hypothetical incident to see which active rule would win. Nothing is saved and no round-robin slot is consumed.",
-  "submitLabel": "Test routing",
+  "title": {
+    "en": "Test routing rules",
+    "de": "Routingregeln testen",
+    "ru": "Проверить правила маршрутизации"
+  },
+  "description": {
+    "en": "Enter values for a hypothetical incident to see which active rule would win. Nothing is saved and no round-robin slot is consumed.",
+    "de": "Werte für einen hypothetischen Vorfall eingeben, um zu sehen, welche aktive Regel gewinnen würde. Es wird nichts gespeichert und kein Round-Robin-Platz verbraucht.",
+    "ru": "Введите значения гипотетического инцидента, чтобы увидеть, какое активное правило сработает. Ничего не сохраняется и слот round-robin не расходуется."
+  },
+  "submitLabel": {
+    "en": "Test routing",
+    "de": "Routing testen",
+    "ru": "Проверить маршрутизацию"
+  },
   "fields": [
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "categories",
-      "emptyOption": "Other (default for a blank incident)",
-      "labelMessageKey": "fields.category",
-      "emptyOptionMessageKey": "form.routing_test.f.category.emptyOption"
+      "emptyOption": {
+        "en": "Other (default for a blank incident)",
+        "de": "Sonstiges (Standard für einen leeren Vorfall)",
+        "ru": "Другое (по умолчанию для пустого инцидента)"
+      }
     },
     {
       "name": "priority",
-      "label": "Priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "priorities",
-      "emptyOption": "Medium (default)",
-      "labelMessageKey": "fields.priority",
-      "emptyOptionMessageKey": "form.routing_test.f.priority.emptyOption"
+      "emptyOption": {
+        "en": "Medium (default)",
+        "de": "Mittel (Standard)",
+        "ru": "Средний (по умолчанию)"
+      }
     },
     {
       "name": "channel",
-      "label": "Channel",
+      "label": {
+        "en": "Channel",
+        "de": "Kanal",
+        "ru": "Канал"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "channels",
-      "emptyOption": "Self-service portal (default)",
-      "labelMessageKey": "fields.channel",
-      "emptyOptionMessageKey": "form.routing_test.f.channel.emptyOption"
+      "emptyOption": {
+        "en": "Self-service portal (default)",
+        "de": "Self-Service-Portal (Standard)",
+        "ru": "Портал самообслуживания (по умолчанию)"
+      }
     },
     {
       "name": "keywords",
-      "label": "Words in title or description",
+      "label": {
+        "en": "Words in title or description",
+        "de": "Wörter in Titel oder Beschreibung",
+        "ru": "Слова в заголовке или описании"
+      },
       "type": "text",
       "col": 6,
       "required": false,
       "maxLength": 300,
-      "placeholder": "vpn, wifi, router",
-      "help": "Comma-separated sample text. Leave blank for no keyword condition.",
-      "labelMessageKey": "form.routing_test.f.keywords.label",
-      "helpMessageKey": "form.routing_test.f.keywords.help",
-      "placeholderMessageKey": "form.routing_test.f.keywords.placeholder"
+      "placeholder": {
+        "en": "vpn, wifi, router",
+        "de": "vpn, wlan, router",
+        "ru": "vpn, wifi, router"
+      },
+      "help": {
+        "en": "Comma-separated sample text. Leave blank for no keyword condition.",
+        "de": "Kommagetrennter Beispieltext. Leer lassen für keine Schlüsselwortbedingung.",
+        "ru": "Пример текста через запятую. Оставьте пустым, если условие по ключевым словам не нужно."
+      }
     }
-  ],
-  "titleKey": "form.routing_test.title",
-  "descriptionKey": "form.routing_test.description",
-  "submitLabelKey": "form.routing_test.submitLabel"
+  ]
 }

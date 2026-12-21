@@ -2,38 +2,31 @@
   "serviceRequestCategories": [
     {
       "id": "access",
-      "label": "Access & accounts",
-      "labelKey": "metadata.serviceRequestCategories.access"
+      "label": "Access & accounts"
     },
     {
       "id": "hardware",
-      "label": "Hardware & devices",
-      "labelKey": "metadata.serviceRequestCategories.hardware"
+      "label": "Hardware & devices"
     },
     {
       "id": "software",
-      "label": "Software & licences",
-      "labelKey": "metadata.serviceRequestCategories.software"
+      "label": "Software & licences"
     },
     {
       "id": "service",
-      "label": "New service / onboarding",
-      "labelKey": "metadata.serviceRequestCategories.service"
+      "label": "New service / onboarding"
     },
     {
       "id": "change",
-      "label": "Standard change request",
-      "labelKey": "metadata.serviceRequestCategories.change"
+      "label": "Standard change request"
     },
     {
       "id": "information",
-      "label": "Information request",
-      "labelKey": "metadata.serviceRequestCategories.information"
+      "label": "Information request"
     },
     {
       "id": "other",
-      "label": "Other",
-      "labelKey": "metadata.serviceRequestCategories.other"
+      "label": "Other"
     }
   ],
   "serviceCatalog": [
@@ -41,43 +34,37 @@
       "id": "access-request",
       "label": "Access request",
       "description": "Request access to a system or role.",
-      "category": "access",
-      "labelKey": "metadata.serviceCatalog.access_request"
+      "category": "access"
     },
     {
       "id": "new-laptop",
       "label": "New laptop / device",
       "description": "Request a standard end-user device.",
-      "category": "hardware",
-      "labelKey": "metadata.serviceCatalog.new_laptop"
+      "category": "hardware"
     },
     {
       "id": "software-install",
       "label": "Software installation",
       "description": "Install approved software.",
-      "category": "software",
-      "labelKey": "metadata.serviceCatalog.software_install"
+      "category": "software"
     },
     {
       "id": "new-starter",
       "label": "New starter onboarding",
       "description": "Provision accounts, devices and access for a new joiner.",
-      "category": "service",
-      "labelKey": "metadata.serviceCatalog.new_starter"
+      "category": "service"
     },
     {
       "id": "standard-change",
       "label": "Standard change",
       "description": "Pre-approved routine change.",
-      "category": "change",
-      "labelKey": "metadata.serviceCatalog.standard_change"
+      "category": "change"
     },
     {
       "id": "other",
       "label": "Other request",
       "description": "A service request not listed above.",
-      "category": "other",
-      "labelKey": "metadata.serviceCatalog.other"
+      "category": "other"
     }
   ]
 }

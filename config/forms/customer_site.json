@@ -1,92 +1,143 @@
 {
   "id": "customer_site",
-  "title": "Customer site",
-  "submitLabel": "Save site",
+  "title": {
+    "en": "Customer site",
+    "de": "Kundenstandort",
+    "ru": "Площадка клиента"
+  },
+  "submitLabel": {
+    "en": "Save site",
+    "de": "Standort speichern",
+    "ru": "Сохранить площадку"
+  },
   "fields": [
     {
       "name": "organisationId",
-      "label": "Organisation",
+      "label": {
+        "en": "Organisation",
+        "de": "Organisation",
+        "ru": "Организация"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation…",
-      "requiredMessage": "Select an organisation.",
-      "labelMessageKey": "fields.organisationId",
-      "emptyOptionMessageKey": "form.customer_site.f.organisationId.emptyOption",
-      "requiredMessageKey": "form.customer_site.f.organisationId.requiredMessage"
+      "emptyOption": {
+        "en": "Select an organisation…",
+        "de": "Organisation auswählen…",
+        "ru": "Выберите организацию…"
+      },
+      "requiredMessage": {
+        "en": "Select an organisation.",
+        "de": "Organisation auswählen.",
+        "ru": "Выберите организацию."
+      }
     },
     {
       "name": "name",
-      "label": "Site name",
+      "label": {
+        "en": "Site name",
+        "de": "Standortname",
+        "ru": "Название площадки"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a site name.",
-      "placeholder": "e.g. London HQ",
-      "labelMessageKey": "form.customer_site.f.name.label",
-      "placeholderMessageKey": "form.customer_site.f.name.placeholder",
-      "requiredMessageKey": "form.customer_site.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a site name.",
+        "de": "Standortnamen eingeben.",
+        "ru": "Введите название площадки."
+      },
+      "placeholder": {
+        "en": "e.g. London HQ",
+        "de": "z.B. Hauptsitz London",
+        "ru": "напр. Офис в Москве"
+      }
     },
     {
       "name": "country",
-      "label": "Country",
+      "label": {
+        "en": "Country",
+        "de": "Land",
+        "ru": "Страна"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 100,
-      "labelMessageKey": "fields.country"
+      "maxLength": 100
     },
     {
       "name": "location",
-      "label": "City / location",
+      "label": {
+        "en": "City / location",
+        "de": "Stadt / Standort",
+        "ru": "Город / местоположение"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 120,
-      "labelMessageKey": "form.customer_site.f.location.label"
+      "maxLength": 120
     },
     {
       "name": "timezone",
-      "label": "Timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "timezones",
-      "emptyOption": "Inherit tenant timezone",
-      "labelMessageKey": "fields.timezone",
-      "emptyOptionMessageKey": "form.customer_site.f.timezone.emptyOption"
+      "emptyOption": {
+        "en": "Inherit tenant timezone",
+        "de": "Mandanten-Zeitzone übernehmen",
+        "ru": "Наследовать часовой пояс тенанта"
+      }
     },
     {
       "name": "address",
-      "label": "Address",
+      "label": {
+        "en": "Address",
+        "de": "Adresse",
+        "ru": "Адрес"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 500,
-      "labelMessageKey": "fields.address"
+      "maxLength": 500
     },
     {
       "name": "serviceHours",
-      "label": "Service hours",
+      "label": {
+        "en": "Service hours",
+        "de": "Servicezeiten",
+        "ru": "Часы обслуживания"
+      },
       "type": "select",
       "col": 12,
       "optionsSource": "serviceHours",
-      "emptyOption": "Not set",
-      "help": "Managed in Data management → Service hours.",
-      "labelMessageKey": "fields.serviceHours",
-      "helpMessageKey": "form.customer_site.f.serviceHours.help",
-      "emptyOptionMessageKey": "form.customer_site.f.serviceHours.emptyOption"
+      "emptyOption": {
+        "en": "Not set",
+        "de": "Nicht festgelegt",
+        "ru": "Не задано"
+      },
+      "help": {
+        "en": "Managed in Data management → Service hours.",
+        "de": "Verwaltet in Datenverwaltung → Servicezeiten.",
+        "ru": "Управляется в разделе «Управление данными → Часы обслуживания»."
+      }
     },
     {
       "name": "active",
-      "label": "Active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активен"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 12,
-      "default": true,
-      "labelMessageKey": "fields.active"
+      "default": true
     }
-  ],
-  "titleKey": "form.customer_site.title",
-  "submitLabelKey": "form.customer_site.submitLabel"
+  ]
 }

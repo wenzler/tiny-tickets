@@ -1,176 +1,264 @@
 {
   "id": "sla_calendar",
-  "title": "SLA business calendar",
-  "description": "Working intervals are interpreted in the selected IANA timezone. Holidays are local dates (YYYY-MM-DD, optionally followed by comma/dash and a label). Add one interval row per working period.",
-  "submitLabel": "Save calendar",
+  "title": {
+    "en": "SLA business calendar",
+    "de": "SLA-Geschäftskalender",
+    "ru": "Бизнес-календарь SLA"
+  },
+  "description": {
+    "en": "Working intervals are interpreted in the selected IANA timezone. Holidays are local dates (YYYY-MM-DD, optionally followed by comma/dash and a label). Add one interval row per working period.",
+    "de": "Arbeitsintervalle werden in der gewählten IANA-Zeitzone interpretiert. Feiertage sind lokale Daten (YYYY-MM-DD, optional gefolgt von Komma/Bindestrich und einem Label). Eine Intervallzeile pro Arbeitsperiode hinzufügen.",
+    "ru": "Рабочие интервалы интерпретируются в выбранном часовом поясе IANA. Праздники — локальные даты (YYYY-MM-DD, необязательно с запятой/тире и меткой). Добавьте по одной строке интервала на рабочий период."
+  },
+  "submitLabel": {
+    "en": "Save calendar",
+    "de": "Kalender speichern",
+    "ru": "Сохранить календарь"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Calendar name",
+      "label": {
+        "en": "Calendar name",
+        "de": "Kalendername",
+        "ru": "Название календаря"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a calendar name.",
-      "placeholder": "e.g. UK business hours",
-      "labelMessageKey": "form.sla_calendar.f.name.label",
-      "placeholderMessageKey": "form.sla_calendar.f.name.placeholder",
-      "requiredMessageKey": "form.sla_calendar.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a calendar name.",
+        "de": "Kalendernamen eingeben.",
+        "ru": "Введите название календаря."
+      },
+      "placeholder": {
+        "en": "e.g. UK business hours",
+        "de": "z.B. Geschäftszeiten UK",
+        "ru": "напр. Бизнес-часы по Москве"
+      }
     },
     {
       "name": "timezone",
-      "label": "Timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
       "type": "select",
       "col": 3,
       "required": true,
       "optionsSource": "timezones",
-      "default": "UTC",
-      "labelMessageKey": "fields.timezone"
+      "default": "UTC"
     },
     {
       "name": "isDefault",
-      "label": "Default tenant calendar",
+      "label": {
+        "en": "Default tenant calendar",
+        "de": "Standard-Mandantenkalender",
+        "ru": "Календарь тенанта по умолчанию"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 3,
       "default": false,
-      "help": "Used when no contract, CI/service or support-group calendar matches.",
-      "labelMessageKey": "form.sla_calendar.f.isDefault.label",
-      "helpMessageKey": "form.sla_calendar.f.isDefault.help"
+      "help": {
+        "en": "Used when no contract, CI/service or support-group calendar matches.",
+        "de": "Wird verwendet, wenn kein Vertrag, kein CI/Service-Kalender und kein Support-Gruppen-Kalender passt.",
+        "ru": "Используется, если не совпадает ни один договор, календарь CI/услуги или календарь группы поддержки."
+      }
     },
     {
       "name": "is24x7",
-      "label": "24/7 coverage",
+      "label": {
+        "en": "24/7 coverage",
+        "de": "24/7-Abdeckung",
+        "ru": "Круглосуточная поддержка 24/7"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 3,
       "default": false,
-      "help": "When on, clocks run continuously and ignore intervals/holidays.",
-      "labelMessageKey": "fields.is24x7",
-      "helpMessageKey": "form.sla_calendar.f.is24x7.help"
+      "help": {
+        "en": "When on, clocks run continuously and ignore intervals/holidays.",
+        "de": "Wenn aktiv, laufen Uhren durchgehend und ignorieren Intervalle/Feiertage.",
+        "ru": "Если включено, часы идут непрерывно и игнорируют интервалы/праздники."
+      }
     },
     {
       "name": "active",
-      "label": "Active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активен"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 3,
-      "default": true,
-      "labelMessageKey": "fields.active"
+      "default": true
     },
     {
       "name": "intervals",
-      "label": "Weekly working intervals",
+      "label": {
+        "en": "Weekly working intervals",
+        "de": "Wöchentliche Arbeitsintervalle",
+        "ru": "Недельные рабочие интервалы"
+      },
       "type": "list",
       "col": 12,
-      "addLabel": "Add working interval",
+      "addLabel": {
+        "en": "Add working interval",
+        "de": "Arbeitsintervall hinzufügen",
+        "ru": "Добавить рабочий интервал"
+      },
       "itemFields": [
         {
           "name": "day",
-          "label": "Day",
+          "label": {
+            "en": "Day",
+            "de": "Tag",
+            "ru": "День"
+          },
           "type": "select",
           "col": 4,
           "options": [
             {
               "value": "0",
-              "label": "Sunday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.0"
+              "label": {
+                "en": "Sunday",
+                "de": "Sonntag",
+                "ru": "Воскресенье"
+              }
             },
             {
               "value": "1",
-              "label": "Monday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.1"
+              "label": {
+                "en": "Monday",
+                "de": "Montag",
+                "ru": "Понедельник"
+              }
             },
             {
               "value": "2",
-              "label": "Tuesday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.2"
+              "label": {
+                "en": "Tuesday",
+                "de": "Dienstag",
+                "ru": "Вторник"
+              }
             },
             {
               "value": "3",
-              "label": "Wednesday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.3"
+              "label": {
+                "en": "Wednesday",
+                "de": "Mittwoch",
+                "ru": "Среда"
+              }
             },
             {
               "value": "4",
-              "label": "Thursday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.4"
+              "label": {
+                "en": "Thursday",
+                "de": "Donnerstag",
+                "ru": "Четверг"
+              }
             },
             {
               "value": "5",
-              "label": "Friday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.5"
+              "label": {
+                "en": "Friday",
+                "de": "Freitag",
+                "ru": "Пятница"
+              }
             },
             {
               "value": "6",
-              "label": "Saturday",
-              "labelMessageKey": "form.sla_calendar.f.intervals.items.day.option.6"
+              "label": {
+                "en": "Saturday",
+                "de": "Samstag",
+                "ru": "Суббота"
+              }
             }
-          ],
-          "labelMessageKey": "fields.day"
+          ]
         },
         {
           "name": "start",
-          "label": "Start (HH:MM)",
+          "label": {
+            "en": "Start (HH:MM)",
+            "de": "Start (HH:MM)",
+            "ru": "Начало (ЧЧ:ММ)"
+          },
           "type": "text",
           "col": 3,
-          "placeholder": "08:00",
-          "labelMessageKey": "fields.start",
-          "placeholderMessageKey": "form.sla_calendar.f.intervals.items.start.placeholder"
+          "placeholder": "08:00"
         },
         {
           "name": "end",
-          "label": "End (HH:MM or 24:00)",
+          "label": {
+            "en": "End (HH:MM or 24:00)",
+            "de": "Ende (HH:MM oder 24:00)",
+            "ru": "Конец (ЧЧ:ММ или 24:00)"
+          },
           "type": "text",
           "col": 5,
-          "placeholder": "18:00",
-          "labelMessageKey": "fields.end",
-          "placeholderMessageKey": "form.sla_calendar.f.intervals.items.end.placeholder"
+          "placeholder": "18:00"
         }
-      ],
-      "labelMessageKey": "fields.intervals",
-      "addLabelMessageKey": "form.sla_calendar.f.intervals.addLabel"
+      ]
     },
     {
       "name": "holidays",
-      "label": "Holidays / exception dates",
+      "label": {
+        "en": "Holidays / exception dates",
+        "de": "Feiertage / Ausnahmedaten",
+        "ru": "Праздники / исключительные даты"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
       "maxLength": 12000,
-      "placeholder": "2026-12-25, Christmas Day\n2027-01-01, New Year's Day",
-      "help": "One date per line. Optional label after a comma, dash or colon.",
-      "labelMessageKey": "fields.holidays",
-      "helpMessageKey": "form.sla_calendar.f.holidays.help",
-      "placeholderMessageKey": "form.sla_calendar.f.holidays.placeholder"
+      "placeholder": {
+        "en": "2026-12-25, Christmas Day\n2027-01-01, New Year's Day",
+        "de": "2026-12-25, Weihnachten\n2027-01-01, Neujahr",
+        "ru": "2026-12-25, Рождество\n2027-01-01, Новый год"
+      },
+      "help": {
+        "en": "One date per line. Optional label after a comma, dash or colon.",
+        "de": "Ein Datum pro Zeile. Optionales Label nach Komma, Bindestrich oder Doppelpunkt.",
+        "ru": "По одной дате в строке. Необязательная метка после запятой, тире или двоеточия."
+      }
     },
     {
       "name": "supportGroupIds",
-      "label": "Assigned support groups",
+      "label": {
+        "en": "Assigned support groups",
+        "de": "Zugewiesene Support-Gruppen",
+        "ru": "Назначенные группы поддержки"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "slaSupportGroups",
-      "labelMessageKey": "fields.supportGroupIds"
+      "optionsSource": "slaSupportGroups"
     },
     {
       "name": "assetIds",
-      "label": "Assigned configuration items / services",
+      "label": {
+        "en": "Assigned configuration items / services",
+        "de": "Zugewiesene Konfigurationselemente / Services",
+        "ru": "Назначенные конфигурационные единицы / услуги"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "slaAssets",
-      "labelMessageKey": "form.sla_calendar.f.assetIds.label"
+      "optionsSource": "slaAssets"
     },
     {
       "name": "contractIds",
-      "label": "Assigned customer contracts",
+      "label": {
+        "en": "Assigned customer contracts",
+        "de": "Zugewiesene Kundenverträge",
+        "ru": "Назначенные договоры с клиентами"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "slaContracts",
-      "labelMessageKey": "fields.contractIds"
+      "optionsSource": "slaContracts"
     }
-  ],
-  "titleKey": "form.sla_calendar.title",
-  "descriptionKey": "form.sla_calendar.description",
-  "submitLabelKey": "form.sla_calendar.submitLabel"
+  ]
 }

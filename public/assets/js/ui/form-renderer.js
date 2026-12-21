@@ -10,45 +10,43 @@ import { ApiError } from '../core/http.js';
 import { store } from '../core/store.js';
 import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
 import { t, tOptional } from '../i18n/messages.js';
-import { fieldLabelOrName } from './field-labels.js';
+import { localizedText } from './i18n-text.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function fieldLabel(field) {
-  return fieldLabelOrName(field);
+  return localizedText(field.label, field.name || '');
 }
 function fieldHelp(field) {
-  return field.helpMessageKey ? t(field.helpMessageKey) : (field.help || '');
+  return localizedText(field.help, '');
 }
 function fieldPlaceholder(field) {
-  if (field.placeholderMessageKey) return t(field.placeholderMessageKey);
-  return field.placeholder;
+  return localizedText(field.placeholder, '');
 }
 function fieldEmptyOption(field) {
-  if (field.emptyOptionMessageKey) return t(field.emptyOptionMessageKey);
-  return field.emptyOption;
+  return localizedText(field.emptyOption, '');
 }
 function hasEmptyOption(field) {
-  return field.emptyOption !== undefined || Boolean(field.emptyOptionMessageKey);
+  return field.emptyOption !== undefined && field.emptyOption !== null;
 }
 function fieldAddLabel(field) {
-  return field.addLabelMessageKey ? t(field.addLabelMessageKey) : (field.addLabel || 'Add row');
+  return localizedText(field.addLabel, 'Add row');
 }
 function fieldKeyPlaceholder(field) {
-  return field.keyPlaceholderMessageKey ? t(field.keyPlaceholderMessageKey) : (field.keyPlaceholder || 'Field name');
+  return localizedText(field.keyPlaceholder, 'Field name');
 }
 function fieldValuePlaceholder(field) {
-  return field.valuePlaceholderMessageKey ? t(field.valuePlaceholderMessageKey) : (field.valuePlaceholder || 'Value');
+  return localizedText(field.valuePlaceholder, 'Value');
 }
 function fieldValueError(field) {
-  return field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a whole number for every value.');
+  return localizedText(field.valueError, 'Enter a whole number for every value.');
 }
 function sectionTitle(section) {
-  return section.titleKey ? t(section.titleKey) : (section.title || '');
+  return localizedText(section.title, '');
 }
 function sectionDescription(section) {
-  return section.descriptionKey ? t(section.descriptionKey) : (section.description || '');
+  return localizedText(section.description, '');
 }
 
 export class FormRenderer {
@@ -74,7 +72,7 @@ export class FormRenderer {
     this.localDateTime = Boolean(options.localDateTime);
     this.onSubmit = options.onSubmit || (async () => {});
     this.formId = options.formId || `tt-form-${this.uid}`;
-    this.submitLabel = options.submitLabel || (this.form.submitLabelKey ? t(this.form.submitLabelKey) : this.form.submitLabel) || t('actions.save');
+    this.submitLabel = options.submitLabel || localizedText(this.form.submitLabel, '') || t('actions.save');
     this.fields = this.selectFields();
     this.wrappers = {};
     this.values = {};
@@ -188,14 +186,14 @@ export class FormRenderer {
     } else if (Array.isArray(field.options)) {
       raw = field.options.map((option) => (
         option && typeof option === 'object'
-          ? { value: option.value ?? option.id, label: option.label ?? option.name ?? String(option.value ?? option.id), ...option }
+          ? { ...option, value: option.value ?? option.id, label: localizedText(option.label ?? option.name, String(option.value ?? option.id)) }
           : { value: String(option), label: String(option) }
       ));
     } else if (field.optionsSource === 'subcategories') {
       const parent = this.meta.categories && this.meta.categories.find((category) => category.id === this.values[field.parentField]);
       raw = (parent && Array.isArray(parent.subcategories) ? parent.subcategories : []).map((sub) => ({
         value: sub.id,
-        label: sub.labelKey ? (tOptional(sub.labelKey) ?? sub.label) : sub.label,
+        label: localizedText(sub.label, ''),
       }));
     } else if (field.optionsSource === 'groups') {
       raw = (this.meta.groups || []).map((group) => ({
@@ -214,7 +212,7 @@ export class FormRenderer {
     } else if (field.optionsSource === 'roles') {
       raw = (this.meta.roles || []).map((role) => ({
         value: role.id,
-        label: role.labelKey ? (tOptional(role.labelKey) ?? role.label) : role.label,
+        label: localizedText(role.label, ''),
         permission: role.permission || null,
         raw: role,
       }));
@@ -223,7 +221,7 @@ export class FormRenderer {
       if (Array.isArray(list)) {
         raw = list.map((item) => {
           if (item && typeof item === 'object') {
-            let label = item.label ?? item.name;
+            let label = localizedText(item.label ?? item.name, '');
             if (item.reference && item.title) label = `${item.reference} · ${item.title}`;
             else if (item.number && item.title) label = `${item.number} · ${item.title}`;
             else if (item.ciNumber && item.name) label = `${item.ciNumber} · ${item.name}`;
@@ -232,8 +230,6 @@ export class FormRenderer {
             }
             if (!label) label = item.name ?? String(item.id ?? item.value);
             if (item.active === false) label += ' (inactive)';
-            if (item.labelMessageKey) label = t(item.labelMessageKey);
-            else if (item.labelKey) label = tOptional(item.labelKey) ?? label;
             return {
               value: item.id ?? item.value,
               label,
@@ -251,10 +247,10 @@ export class FormRenderer {
     }
 
     let options = raw.map((option) => ({ ...option, value: String(option.value) }));
-    if (field.labelKey) {
+    if (field.optionLabelField) {
       options = options.map((option) => ({
         ...option,
-        label: (option.raw && option.raw[field.labelKey]) || option[field.labelKey] || option.label,
+        label: (option.raw && option.raw[field.optionLabelField]) || option[field.optionLabelField] || option.label,
       }));
     }
     if (field.activeOnly) {
@@ -501,8 +497,8 @@ export class FormRenderer {
     host.hidden = rows.length === 0;
     const keyInputs = host.querySelectorAll('input[data-kv-key]');
     const valInputs = host.querySelectorAll('[data-kv-value]');
-    if (field.keyPlaceholder || field.keyPlaceholderMessageKey) keyInputs.forEach((el) => { el.placeholder = fieldKeyPlaceholder(field); });
-    if (field.valuePlaceholder || field.valuePlaceholderMessageKey) valInputs.forEach((el) => { el.placeholder = fieldValuePlaceholder(field); });
+    if (field.keyPlaceholder !== undefined) keyInputs.forEach((el) => { el.placeholder = fieldKeyPlaceholder(field); });
+    if (field.valuePlaceholder !== undefined) valInputs.forEach((el) => { el.placeholder = fieldValuePlaceholder(field); });
   }
 
   syncKeyValueFromDom(field, wrapper) {
@@ -520,7 +516,7 @@ export class FormRenderer {
     const label = `<label class="visually-hidden">${escapeHtml(fieldLabel(sub))}</label>`;
     if (sub.type === 'select') {
       const options = this.optionsFor(sub);
-      const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '', emptyOptionMessageKey: sub.emptyOptionMessageKey || undefined }, options, value ?? '');
+      const selectHtml = this.selectOptionsHtml({ ...sub, emptyOption: sub.emptyOption !== undefined ? sub.emptyOption : '' }, options, value ?? '');
       return `<div class="col-12 col-md-${col}">${label}<select class="form-select form-select-sm" data-list-field="${escapeHtml(sub.name)}" aria-label="${escapeHtml(fieldLabel(sub))}">${selectHtml}</select></div>`;
     }
     const inputType = ['number', 'email', 'url', 'date', 'text'].includes(sub.type) ? sub.type : 'text';
@@ -651,7 +647,7 @@ export class FormRenderer {
         fieldset.className = 'tt-form-section';
         fieldset.innerHTML = `
           <legend class="tt-form-section-title">${escapeHtml(sectionTitle(section))}</legend>
-          ${section.description || section.descriptionKey ? `<p class="tt-form-section-desc">${escapeHtml(sectionDescription(section))}</p>` : ''}`;
+          ${sectionDescription(section) ? `<p class="tt-form-section-desc">${escapeHtml(sectionDescription(section))}</p>` : ''}`;
         appendRow(fields, fieldset);
         form.appendChild(fieldset);
       });
@@ -1067,12 +1063,12 @@ export class FormRenderer {
           if (field.valueType === 'number') {
             const num = Number(rawValue);
             if (rawValue === '' || !Number.isFinite(num) || !Number.isInteger(num)) {
-              errors[field.name] = field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a whole number for every value.');
+              errors[field.name] = localizedText(field.valueError, 'Enter a whole number for every value.');
               break;
             }
             if ((field.valueMin !== undefined && num < Number(field.valueMin))
               || (field.valueMax !== undefined && num > Number(field.valueMax))) {
-              errors[field.name] = field.valueErrorMessageKey ? t(field.valueErrorMessageKey) : (field.valueError || 'Enter a number within the allowed range.');
+              errors[field.name] = localizedText(field.valueError, 'Enter a number within the allowed range.');
               break;
             }
           }
@@ -1109,7 +1105,7 @@ export class FormRenderer {
           pattern = null;
         }
         if (pattern && !pattern.test(text)) {
-          errors[field.name] = field.patternMessageKey ? t(field.patternMessageKey) : (field.patternMessage || `${fieldLabel(field)} has an invalid format.`);
+          errors[field.name] = localizedText(field.patternMessage, `${fieldLabel(field)} has an invalid format.`);
           return;
         }
       }
@@ -1133,7 +1129,7 @@ export class FormRenderer {
         }
       }
       if (field.matchField && text !== String(this.values[field.matchField] ?? '')) {
-        errors[field.name] = field.matchMessageKey ? t(field.matchMessageKey) : (field.matchMessage || 'Values do not match.');
+        errors[field.name] = localizedText(field.matchMessage, 'Values do not match.');
       }
     });
 
@@ -1146,8 +1142,7 @@ export class FormRenderer {
   }
 
   requiredMessage(field) {
-    if (field.requiredMessageKey) return t(field.requiredMessageKey);
-    if (field.requiredMessage) return field.requiredMessage;
+    if (field.requiredMessage !== undefined) return localizedText(field.requiredMessage, '');
     if (field.type === 'select' || field.type === 'ci-select') return `Select ${String(fieldLabel(field) || 'an option').toLowerCase()}.`;
     if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return 'Select at least one option.';
     return `${fieldLabel(field) || 'This field'} is required.`;

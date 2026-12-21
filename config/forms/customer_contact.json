@@ -1,133 +1,199 @@
 {
   "id": "customer_contact",
-  "title": "Customer contact",
-  "submitLabel": "Save contact",
+  "title": {
+    "en": "Customer contact",
+    "de": "Kundenkontakt",
+    "ru": "Контакт клиента"
+  },
+  "submitLabel": {
+    "en": "Save contact",
+    "de": "Kontakt speichern",
+    "ru": "Сохранить контакт"
+  },
   "fields": [
     {
       "name": "organisationId",
-      "label": "Organisation",
+      "label": {
+        "en": "Organisation",
+        "de": "Organisation",
+        "ru": "Организация"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation…",
-      "requiredMessage": "Select an organisation.",
-      "labelMessageKey": "fields.organisationId",
-      "emptyOptionMessageKey": "form.customer_contact.f.organisationId.emptyOption",
-      "requiredMessageKey": "form.customer_contact.f.organisationId.requiredMessage"
+      "emptyOption": {
+        "en": "Select an organisation…",
+        "de": "Organisation auswählen…",
+        "ru": "Выберите организацию…"
+      },
+      "requiredMessage": {
+        "en": "Select an organisation.",
+        "de": "Organisation auswählen.",
+        "ru": "Выберите организацию."
+      }
     },
     {
       "name": "userId",
-      "label": "Linked tenant user",
+      "label": {
+        "en": "Linked tenant user",
+        "de": "Verknüpfter Mandantenbenutzer",
+        "ru": "Связанный пользователь тенанта"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Not linked",
-      "help": "Optional: link this contact to an existing tenant user (requester/agent).",
-      "labelMessageKey": "fields.userId",
-      "helpMessageKey": "form.customer_contact.f.userId.help",
-      "emptyOptionMessageKey": "form.customer_contact.f.userId.emptyOption"
+      "emptyOption": {
+        "en": "Not linked",
+        "de": "Nicht verknüpft",
+        "ru": "Не связано"
+      },
+      "help": {
+        "en": "Optional: link this contact to an existing tenant user (requester/agent).",
+        "de": "Optional: diesen Kontakt mit einem bestehenden Mandantenbenutzer (Anfragender/Agent) verknüpfen.",
+        "ru": "Необязательно: связать этот контакт с существующим пользователем тенанта (заявителем/агентом)."
+      }
     },
     {
       "name": "name",
-      "label": "Full name",
+      "label": {
+        "en": "Full name",
+        "de": "Vollständiger Name",
+        "ru": "Полное имя"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a name.",
-      "labelMessageKey": "fields.name",
-      "requiredMessageKey": "form.customer_contact.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a name.",
+        "de": "Namen eingeben.",
+        "ru": "Введите имя."
+      }
     },
     {
       "name": "email",
-      "label": "Email",
+      "label": {
+        "en": "Email",
+        "de": "E-Mail",
+        "ru": "Эл. почта"
+      },
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email.",
-      "labelMessageKey": "fields.email",
-      "requiredMessageKey": "form.customer_contact.f.email.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an email.",
+        "de": "E-Mail eingeben.",
+        "ru": "Введите email."
+      }
     },
     {
       "name": "jobTitle",
-      "label": "Job title",
+      "label": {
+        "en": "Job title",
+        "de": "Berufsbezeichnung",
+        "ru": "Должность"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 100,
-      "labelMessageKey": "fields.jobTitle"
+      "maxLength": 100
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 4,
-      "maxLength": 60,
-      "labelMessageKey": "fields.phone"
+      "maxLength": 60
     },
     {
       "name": "location",
-      "label": "Location / office",
+      "label": {
+        "en": "Location / office",
+        "de": "Standort / Büro",
+        "ru": "Местоположение / офис"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 120,
-      "labelMessageKey": "fields.location"
+      "maxLength": 120
     },
     {
       "name": "preferredContactMethod",
-      "label": "Preferred contact",
+      "label": {
+        "en": "Preferred contact",
+        "de": "Bevorzugter Kontakt",
+        "ru": "Предпочтительный способ связи"
+      },
       "type": "select",
       "col": 4,
       "default": "email",
       "options": [
         {
           "value": "email",
-          "label": "Email",
-          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.email"
+          "label": {
+            "en": "Email",
+            "de": "E-Mail",
+            "ru": "Эл. почта"
+          }
         },
         {
           "value": "phone",
-          "label": "Phone",
-          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.phone"
+          "label": {
+            "en": "Phone",
+            "de": "Telefon",
+            "ru": "Телефон"
+          }
         },
         {
           "value": "portal",
-          "label": "Portal",
-          "labelMessageKey": "form.customer_contact.f.preferredContactMethod.option.portal"
+          "label": {
+            "en": "Portal",
+            "de": "Portal",
+            "ru": "Портал"
+          }
         }
-      ],
-      "labelMessageKey": "fields.preferredContactMethod"
+      ]
     },
     {
       "name": "vip",
-      "label": "VIP contact",
+      "label": {
+        "en": "VIP contact",
+        "de": "VIP-Kontakt",
+        "ru": "VIP-контакт"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": false,
-      "labelMessageKey": "fields.vip"
+      "default": false
     },
     {
       "name": "active",
-      "label": "Active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активен"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": true,
-      "labelMessageKey": "fields.active"
+      "default": true
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 2000,
-      "labelMessageKey": "fields.notes"
+      "maxLength": 2000
     }
-  ],
-  "titleKey": "form.customer_contact.title",
-  "submitLabelKey": "form.customer_contact.submitLabel"
+  ]
 }

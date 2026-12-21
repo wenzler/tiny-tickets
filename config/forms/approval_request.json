@@ -1,49 +1,73 @@
 {
   "id": "approval_request",
-  "title": "Approval request",
-  "description": "Request an approval chain for a work record.",
-  "submitLabel": "Request approval",
+  "title": {
+    "en": "Approval request",
+    "de": "Freigabeanfrage",
+    "ru": "Запрос на утверждение"
+  },
+  "description": {
+    "en": "Request an approval chain for a work record.",
+    "de": "Eine Genehmigungskette für einen Arbeitsdatensatz anfordern.",
+    "ru": "Запросить цепочку утверждения для рабочей записи."
+  },
+  "submitLabel": {
+    "en": "Request approval",
+    "de": "Genehmigung anfordern",
+    "ru": "Запросить утверждение"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Title",
+      "label": {
+        "en": "Title",
+        "de": "Titel",
+        "ru": "Заголовок"
+      },
       "type": "text",
       "col": 12,
-      "maxLength": 200,
-      "labelMessageKey": "fields.title"
+      "maxLength": 200
     },
     {
       "name": "chainName",
-      "label": "Chain name",
+      "label": {
+        "en": "Chain name",
+        "de": "Kettenname",
+        "ru": "Название цепочки"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "default": "Approval chain",
-      "labelMessageKey": "fields.chainName"
+      "default": "Approval chain"
     },
     {
       "name": "mode",
-      "label": "Mode",
+      "label": {
+        "en": "Mode",
+        "de": "Modus",
+        "ru": "Режим"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "approvalModes",
-      "default": "all",
-      "labelMessageKey": "fields.mode"
+      "default": "all"
     },
     {
       "name": "dueAt",
-      "label": "Due",
+      "label": {
+        "en": "Due",
+        "de": "Fällig",
+        "ru": "Срок"
+      },
       "type": "text",
       "col": 6,
-      "placeholder": "YYYY-MM-DD or date-time",
-      "labelMessageKey": "fields.dueAt",
-      "placeholderMessageKey": "form.approval_request.f.dueAt.placeholder"
+      "placeholder": {
+        "en": "YYYY-MM-DD or date-time",
+        "de": "YYYY-MM-DD oder Datum/Uhrzeit",
+        "ru": "YYYY-MM-DD или дата-время"
+      }
     }
-  ],
-  "titleKey": "form.approval_request.title",
-  "descriptionKey": "form.approval_request.description",
-  "submitLabelKey": "form.approval_request.submitLabel"
+  ]
 }

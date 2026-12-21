@@ -1,24 +1,39 @@
 {
   "id": "change_reason",
-  "title": "Provide a reason",
-  "submitLabel": "Confirm",
+  "title": {
+    "en": "Provide a reason",
+    "de": "Grund angeben",
+    "ru": "Укажите причину"
+  },
+  "submitLabel": {
+    "en": "Confirm",
+    "de": "Bestätigen",
+    "ru": "Подтвердить"
+  },
   "fields": [
     {
       "name": "reason",
-      "label": "Reason",
+      "label": {
+        "en": "Reason",
+        "de": "Grund",
+        "ru": "Причина"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 3,
       "maxLength": 500,
       "rows": 3,
-      "requiredMessage": "Enter a reason.",
-      "help": "Recorded with your name and the time in the change audit timeline.",
-      "labelMessageKey": "fields.reason",
-      "helpMessageKey": "form.change_reason.f.reason.help",
-      "requiredMessageKey": "form.change_reason.f.reason.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a reason.",
+        "de": "Grund eingeben.",
+        "ru": "Введите причину."
+      },
+      "help": {
+        "en": "Recorded with your name and the time in the change audit timeline.",
+        "de": "Mit Ihrem Namen und dem Zeitpunkt in der Audit-Zeitleiste der Änderung protokolliert.",
+        "ru": "Записывается с вашим именем и временем в ленте аудита изменения."
+      }
     }
-  ],
-  "titleKey": "form.change_reason.title",
-  "submitLabelKey": "form.change_reason.submitLabel"
+  ]
 }

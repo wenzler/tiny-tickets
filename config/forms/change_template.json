@@ -1,130 +1,212 @@
 {
   "id": "change_template",
-  "title": "Change template",
-  "description": "Templates prefill change fields and can pre-approve repeatable standard changes. Placeholders: ${date}, ${service}, ${title}.",
-  "submitLabel": "Save template",
+  "title": {
+    "en": "Change template",
+    "de": "Änderungsvorlage",
+    "ru": "Шаблон изменения"
+  },
+  "description": {
+    "en": "Templates prefill change fields and can pre-approve repeatable standard changes. Placeholders: ${date}, ${service}, ${title}.",
+    "de": "Vorlagen füllen Change-Felder vor und können wiederholbare Standardänderungen vorab genehmigen. Platzhalter: ${date}, ${service}, ${title}.",
+    "ru": "Шаблоны предзаполняют поля изменения и могут предварительно утверждать повторяющиеся стандартные изменения. Подстановки: ${date}, ${service}, ${title}."
+  },
+  "submitLabel": {
+    "en": "Save template",
+    "de": "Vorlage speichern",
+    "ru": "Сохранить шаблон"
+  },
   "sections": [
     {
       "id": "identity",
-      "title": "Template & classification",
-      "description": "Name the template, choose the change type and default risk/impact.",
-      "titleKey": "form.change_template.section.identity.title",
-      "descriptionKey": "form.change_template.section.identity.description"
+      "title": {
+        "en": "Template & classification",
+        "de": "Vorlage & Klassifizierung",
+        "ru": "Шаблон и классификация"
+      },
+      "description": {
+        "en": "Name the template, choose the change type and default risk/impact.",
+        "de": "Vorlage benennen und Änderungstyp sowie Standardrisiko/-auswirkung wählen.",
+        "ru": "Назовите шаблон и выберите тип изменения, риск и влияние по умолчанию."
+      }
     },
     {
       "id": "prefill",
-      "title": "Prefilled change content",
-      "description": "These values populate a new change. Placeholders: ${date}, ${service}, ${title}.",
-      "titleKey": "form.change_template.section.prefill.title",
-      "descriptionKey": "form.change_template.section.prefill.description"
+      "title": {
+        "en": "Prefilled change content",
+        "de": "Vorausgefüllter Change-Inhalt",
+        "ru": "Предзаполненное содержимое изменения"
+      },
+      "description": {
+        "en": "These values populate a new change. Placeholders: ${date}, ${service}, ${title}.",
+        "de": "Diese Werte füllen eine neue Änderung. Platzhalter: ${date}, ${service}, ${title}.",
+        "ru": "Эти значения заполняют новое изменение. Подстановки: ${date}, ${service}, ${title}."
+      }
     },
     {
       "id": "schedule",
-      "title": "Recurring window & pre-approval",
-      "description": "Optional weekly UTC schedule used when the template is applied without dates.",
-      "titleKey": "form.change_template.section.schedule.title",
-      "descriptionKey": "form.change_template.section.schedule.description"
+      "title": {
+        "en": "Recurring window & pre-approval",
+        "de": "Wiederkehrendes Fenster & Vorabgenehmigung",
+        "ru": "Повторяющееся окно и предварительное утверждение"
+      },
+      "description": {
+        "en": "Optional weekly UTC schedule used when the template is applied without dates.",
+        "de": "Optionaler wöchentlicher UTC-Zeitplan, der verwendet wird, wenn die Vorlage ohne Datumsangaben angewendet wird.",
+        "ru": "Необязательное еженедельное расписание в UTC, используемое при применении шаблона без дат."
+      }
     }
   ],
   "fields": [
     {
       "name": "name",
-      "label": "Template name",
+      "label": {
+        "en": "Template name",
+        "de": "Vorlagenname",
+        "ru": "Название шаблона"
+      },
       "type": "text",
       "section": "identity",
       "col": 6,
       "required": true,
       "minLength": 3,
       "maxLength": 120,
-      "requiredMessage": "Enter a template name.",
-      "placeholder": "e.g. Monthly OS patching — standard window",
-      "labelMessageKey": "form.change_template.f.name.label",
-      "placeholderMessageKey": "form.change_template.f.name.placeholder",
-      "requiredMessageKey": "form.change_template.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a template name.",
+        "de": "Vorlagennamen eingeben.",
+        "ru": "Введите название шаблона."
+      },
+      "placeholder": {
+        "en": "e.g. Monthly OS patching — standard window",
+        "de": "z.B. Monatliches OS-Patching — Standardfenster",
+        "ru": "напр. Ежемесячное обновление ОС — стандартное окно"
+      }
     },
     {
       "name": "changeType",
-      "label": "Change type",
+      "label": {
+        "en": "Change type",
+        "de": "Änderungstyp",
+        "ru": "Тип изменения"
+      },
       "type": "select",
       "section": "identity",
       "col": 3,
       "required": true,
       "optionsSource": "changeTypes",
       "default": "standard",
-      "requiredMessage": "Select a change type.",
-      "labelMessageKey": "fields.changeType",
-      "requiredMessageKey": "form.change_template.f.changeType.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a change type.",
+        "de": "Änderungstyp auswählen.",
+        "ru": "Выберите тип изменения."
+      }
     },
     {
       "name": "risk",
-      "label": "Risk",
+      "label": {
+        "en": "Risk",
+        "de": "Risiko",
+        "ru": "Риск"
+      },
       "type": "select",
       "section": "identity",
       "col": 3,
       "required": true,
       "optionsSource": "changeRisks",
       "default": "low",
-      "requiredMessage": "Select a risk level.",
-      "labelMessageKey": "fields.risk",
-      "requiredMessageKey": "form.change_template.f.risk.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a risk level.",
+        "de": "Risikostufe auswählen.",
+        "ru": "Выберите уровень риска."
+      }
     },
     {
       "name": "impact",
-      "label": "Impact",
+      "label": {
+        "en": "Impact",
+        "de": "Auswirkung",
+        "ru": "Влияние"
+      },
       "type": "select",
       "section": "identity",
       "col": 3,
       "required": true,
       "optionsSource": "changeImpacts",
-      "labelKey": "shortLabel",
       "default": "low",
-      "requiredMessage": "Select an impact level.",
-      "labelMessageKey": "fields.impact",
-      "requiredMessageKey": "form.change_template.f.impact.requiredMessage"
+      "requiredMessage": {
+        "en": "Select an impact level.",
+        "de": "Auswirkungsstufe auswählen.",
+        "ru": "Выберите уровень влияния."
+      },
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "section": "identity",
       "col": 3,
       "required": true,
       "optionsSource": "changeCategories",
       "default": "other",
-      "requiredMessage": "Select a category.",
-      "labelMessageKey": "fields.category",
-      "requiredMessageKey": "form.change_template.f.category.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a category.",
+        "de": "Kategorie auswählen.",
+        "ru": "Выберите категорию."
+      }
     },
     {
       "name": "description",
-      "label": "Template description",
+      "label": {
+        "en": "Template description",
+        "de": "Vorlagenbeschreibung",
+        "ru": "Описание шаблона"
+      },
       "type": "textarea",
       "section": "identity",
       "col": 12,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "When should coordinators use this template?",
-      "labelMessageKey": "form.change_template.f.description.label",
-      "placeholderMessageKey": "form.change_template.f.description.placeholder"
+      "placeholder": {
+        "en": "When should coordinators use this template?",
+        "de": "Wann sollten Koordinatoren diese Vorlage verwenden?",
+        "ru": "Когда координаторам следует использовать этот шаблон?"
+      }
     },
     {
       "name": "titleTemplate",
-      "label": "Change title",
+      "label": {
+        "en": "Change title",
+        "de": "Änderungstitel",
+        "ru": "Название изменения"
+      },
       "type": "text",
       "section": "prefill",
       "col": 12,
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "requiredMessage": "Enter the prefilled title.",
-      "placeholder": "Monthly OS patching — ${service}",
-      "labelMessageKey": "fields.titleTemplate",
-      "placeholderMessageKey": "form.change_template.f.titleTemplate.placeholder",
-      "requiredMessageKey": "form.change_template.f.titleTemplate.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the prefilled title.",
+        "de": "Vorausgefüllten Titel eingeben.",
+        "ru": "Введите предзаполненный заголовок."
+      },
+      "placeholder": {
+        "en": "Monthly OS patching — ${service}",
+        "de": "Monatliches OS-Patching — ${service}",
+        "ru": "Ежемесячное обновление ОС — ${service}"
+      }
     },
     {
       "name": "descriptionTemplate",
-      "label": "What is changing?",
+      "label": {
+        "en": "What is changing?",
+        "de": "Was ändert sich?",
+        "ru": "Что меняется?"
+      },
       "type": "textarea",
       "section": "prefill",
       "col": 12,
@@ -132,13 +214,19 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 2,
-      "requiredMessage": "Enter the prefilled description.",
-      "labelMessageKey": "fields.descriptionTemplate",
-      "requiredMessageKey": "form.change_template.f.descriptionTemplate.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the prefilled description.",
+        "de": "Vorausgefüllte Beschreibung eingeben.",
+        "ru": "Введите предзаполненное описание."
+      }
     },
     {
       "name": "reasonTemplate",
-      "label": "Reason for change",
+      "label": {
+        "en": "Reason for change",
+        "de": "Änderungsgrund",
+        "ru": "Причина изменения"
+      },
       "type": "textarea",
       "section": "prefill",
       "col": 12,
@@ -146,13 +234,19 @@
       "minLength": 5,
       "maxLength": 2000,
       "rows": 2,
-      "requiredMessage": "Enter the prefilled reason.",
-      "labelMessageKey": "fields.reasonTemplate",
-      "requiredMessageKey": "form.change_template.f.reasonTemplate.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the prefilled reason.",
+        "de": "Vorausgefüllten Grund eingeben.",
+        "ru": "Введите предзаполненную причину."
+      }
     },
     {
       "name": "implementationPlan",
-      "label": "Implementation plan",
+      "label": {
+        "en": "Implementation plan",
+        "de": "Umsetzungsplan",
+        "ru": "План реализации"
+      },
       "type": "textarea",
       "section": "prefill",
       "col": 12,
@@ -160,13 +254,19 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the implementation plan.",
-      "labelMessageKey": "fields.implementationPlan",
-      "requiredMessageKey": "form.change_template.f.implementationPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the implementation plan.",
+        "de": "Umsetzungsplan eingeben.",
+        "ru": "Введите план реализации."
+      }
     },
     {
       "name": "rollbackPlan",
-      "label": "Rollback / back-out plan",
+      "label": {
+        "en": "Rollback / back-out plan",
+        "de": "Rollback- / Rücknahmeplan",
+        "ru": "План отката / возврата"
+      },
       "type": "textarea",
       "section": "prefill",
       "col": 12,
@@ -174,13 +274,19 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the rollback plan.",
-      "labelMessageKey": "fields.rollbackPlan",
-      "requiredMessageKey": "form.change_template.f.rollbackPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the rollback plan.",
+        "de": "Rollback-Plan eingeben.",
+        "ru": "Введите план отката."
+      }
     },
     {
       "name": "testPlan",
-      "label": "Test / verification plan",
+      "label": {
+        "en": "Test / verification plan",
+        "de": "Test- / Verifizierungsplan",
+        "ru": "План тестирования / проверки"
+      },
       "type": "textarea",
       "section": "prefill",
       "col": 12,
@@ -188,95 +294,134 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the test plan.",
-      "labelMessageKey": "fields.testPlan",
-      "requiredMessageKey": "form.change_template.f.testPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the test plan.",
+        "de": "Testplan eingeben.",
+        "ru": "Введите план тестирования."
+      }
     },
     {
       "name": "preApproved",
-      "label": "Pre-approved standard change",
+      "label": {
+        "en": "Pre-approved standard change",
+        "de": "Vorab genehmigte Standardänderung",
+        "ru": "Предварительно утверждённое стандартное изменение"
+      },
       "type": "checkbox",
       "switch": true,
       "section": "schedule",
       "col": 12,
       "default": false,
-      "help": "Only standard changes can be pre-approved. Applying the template creates an approved change directly and records a pre-approval audit event.",
-      "labelMessageKey": "fields.preApproved",
-      "helpMessageKey": "form.change_template.f.preApproved.help"
+      "help": {
+        "en": "Only standard changes can be pre-approved. Applying the template creates an approved change directly and records a pre-approval audit event.",
+        "de": "Nur Standardänderungen können vorab genehmigt werden. Die Anwendung der Vorlage erstellt direkt eine genehmigte Änderung und protokolliert ein Vorabgenehmigungs-Ereignis.",
+        "ru": "Только стандартные изменения могут быть предварительно утверждены. Применение шаблона сразу создаёт утверждённое изменение и записывает событие предварительного утверждения в аудит."
+      }
     },
     {
       "name": "scheduleDay",
-      "label": "Weekday (UTC)",
+      "label": {
+        "en": "Weekday (UTC)",
+        "de": "Wochentag (UTC)",
+        "ru": "День недели (UTC)"
+      },
       "type": "select",
       "section": "schedule",
       "col": 4,
-      "emptyOption": "No recurring window",
+      "emptyOption": {
+        "en": "No recurring window",
+        "de": "Kein wiederkehrendes Fenster",
+        "ru": "Нет повторяющегося окна"
+      },
       "options": [
         {
           "value": "0",
-          "label": "Sunday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.0"
+          "label": {
+            "en": "Sunday",
+            "de": "Sonntag",
+            "ru": "Воскресенье"
+          }
         },
         {
           "value": "1",
-          "label": "Monday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.1"
+          "label": {
+            "en": "Monday",
+            "de": "Montag",
+            "ru": "Понедельник"
+          }
         },
         {
           "value": "2",
-          "label": "Tuesday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.2"
+          "label": {
+            "en": "Tuesday",
+            "de": "Dienstag",
+            "ru": "Вторник"
+          }
         },
         {
           "value": "3",
-          "label": "Wednesday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.3"
+          "label": {
+            "en": "Wednesday",
+            "de": "Mittwoch",
+            "ru": "Среда"
+          }
         },
         {
           "value": "4",
-          "label": "Thursday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.4"
+          "label": {
+            "en": "Thursday",
+            "de": "Donnerstag",
+            "ru": "Четверг"
+          }
         },
         {
           "value": "5",
-          "label": "Friday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.5"
+          "label": {
+            "en": "Friday",
+            "de": "Freitag",
+            "ru": "Пятница"
+          }
         },
         {
           "value": "6",
-          "label": "Saturday",
-          "labelMessageKey": "form.change_template.f.scheduleDay.option.6"
+          "label": {
+            "en": "Saturday",
+            "de": "Samstag",
+            "ru": "Суббота"
+          }
         }
-      ],
-      "labelMessageKey": "fields.scheduleDay",
-      "emptyOptionMessageKey": "form.change_template.f.scheduleDay.emptyOption"
+      ]
     },
     {
       "name": "scheduleStartTime",
-      "label": "Start time (HH:MM UTC)",
+      "label": {
+        "en": "Start time (HH:MM UTC)",
+        "de": "Startzeit (HH:MM UTC)",
+        "ru": "Время начала (ЧЧ:ММ UTC)"
+      },
       "type": "text",
       "section": "schedule",
       "col": 4,
       "placeholder": "22:00",
-      "help": "Set weekday, start time and duration together, or leave all blank.",
-      "labelMessageKey": "fields.scheduleStartTime",
-      "helpMessageKey": "form.change_template.f.scheduleStartTime.help",
-      "placeholderMessageKey": "form.change_template.f.scheduleStartTime.placeholder"
+      "help": {
+        "en": "Set weekday, start time and duration together, or leave all blank.",
+        "de": "Wochentag, Startzeit und Dauer zusammen setzen oder alle leer lassen.",
+        "ru": "Укажите день недели, время начала и длительность вместе или оставьте все поля пустыми."
+      }
     },
     {
       "name": "scheduleDurationMinutes",
-      "label": "Duration (minutes)",
+      "label": {
+        "en": "Duration (minutes)",
+        "de": "Dauer (Minuten)",
+        "ru": "Длительность (минуты)"
+      },
       "type": "number",
       "section": "schedule",
       "col": 4,
       "min": 15,
       "max": 10080,
-      "placeholder": "240",
-      "labelMessageKey": "fields.scheduleDurationMinutes",
-      "placeholderMessageKey": "form.change_template.f.scheduleDurationMinutes.placeholder"
+      "placeholder": "240"
     }
-  ],
-  "titleKey": "form.change_template.title",
-  "descriptionKey": "form.change_template.description",
-  "submitLabelKey": "form.change_template.submitLabel"
+  ]
 }

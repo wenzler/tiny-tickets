@@ -1,60 +1,89 @@
 {
   "id": "drawer",
-  "title": "Doc Drawer space",
-  "description": "Create a documentation space (drawer) for pages, folders and files.",
-  "submitLabel": "Create drawer",
+  "title": {
+    "en": "Doc Drawer space",
+    "de": "Doc-Drawer-Bereich",
+    "ru": "Пространство Doc Drawer"
+  },
+  "description": {
+    "en": "Create a documentation space (drawer) for pages, folders and files.",
+    "de": "Einen Dokumentationsbereich (Drawer) für Seiten, Ordner und Dateien erstellen.",
+    "ru": "Создать пространство документации (Drawer) для страниц, папок и файлов."
+  },
+  "submitLabel": {
+    "en": "Create drawer",
+    "de": "Drawer erstellen",
+    "ru": "Создать Drawer"
+  },
   "fields": [
     {
       "name": "key",
-      "label": "Drawer key",
+      "label": {
+        "en": "Drawer key",
+        "de": "Drawer-Schlüssel",
+        "ru": "Ключ Drawer"
+      },
       "type": "text",
       "col": 4,
       "required": true,
       "minLength": 2,
       "maxLength": 10,
       "placeholder": "OPS",
-      "help": "2–10 uppercase letters or digits, starting with a letter. Immutable after creation.",
-      "labelMessageKey": "fields.key",
-      "helpMessageKey": "form.drawer.f.key.help",
-      "placeholderMessageKey": "form.drawer.f.key.placeholder"
+      "help": {
+        "en": "2–10 uppercase letters or digits, starting with a letter. Immutable after creation.",
+        "de": "2–10 Großbuchstaben oder Ziffern, beginnend mit einem Buchstaben. Nach der Erstellung unveränderlich.",
+        "ru": "2–10 заглавных латинских букв или цифр, начиная с буквы. Неизменяемо после создания."
+      }
     },
     {
       "name": "name",
-      "label": "Name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Имя"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Service Operations Documentation",
-      "labelMessageKey": "form.drawer.f.name.label",
-      "placeholderMessageKey": "form.drawer.f.name.placeholder"
+      "placeholder": {
+        "en": "Service Operations Documentation",
+        "de": "Dokumentation des Servicebetriebs",
+        "ru": "Документация эксплуатации услуг"
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 2000,
       "rows": 3,
-      "placeholder": "What belongs in this drawer?",
-      "labelMessageKey": "fields.description",
-      "placeholderMessageKey": "form.drawer.f.description.placeholder"
+      "placeholder": {
+        "en": "What belongs in this drawer?",
+        "de": "Was gehört in diesen Drawer?",
+        "ru": "Что должно быть в этом Drawer?"
+      }
     },
     {
       "name": "visibility",
-      "label": "Read visibility",
+      "label": {
+        "en": "Read visibility",
+        "de": "Lese-Sichtbarkeit",
+        "ru": "Видимость для чтения"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "drawerVisibilities",
       "default": "tenant",
-      "labelKey": "label",
-      "labelMessageKey": "form.drawer.f.visibility.label"
+      "optionLabelField": "label"
     }
-  ],
-  "titleKey": "form.drawer.title",
-  "descriptionKey": "form.drawer.description",
-  "submitLabelKey": "form.drawer.submitLabel"
+  ]
 }

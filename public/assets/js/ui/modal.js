@@ -8,6 +8,7 @@ import { store } from '../core/store.js';
 import { escapeHtml } from '../core/dom.js';
 import { t } from '../i18n/messages.js';
 import { FormRenderer } from './form-renderer.js';
+import { localizedText } from './i18n-text.js';
 
 export function openModal({
   title,
@@ -113,8 +114,9 @@ export async function openFormModal({
 }) {
   const template = await dataSource.getForm(formName);
   const formId = `tt-modal-form-${Date.now()}-${Math.floor(Math.random() * 100000)}`;
-  const label = submitLabel || (template.submitLabelKey ? t(template.submitLabelKey) : template.submitLabel) || t('actions.save');
-  const introHtml = intro === null ? ((template.description || template.descriptionKey) ? `<p class="text-body-secondary small mb-3">${escapeHtml(template.descriptionKey ? t(template.descriptionKey) : template.description)}</p>` : '') : intro;
+  const label = submitLabel || localizedText(template.submitLabel, '') || t('actions.save');
+  const templateDescription = localizedText(template.description, '');
+  const introHtml = intro === null ? (templateDescription ? `<p class="text-body-secondary small mb-3">${escapeHtml(templateDescription)}</p>` : '') : intro;
   const controller = openModal({
     title,
     size,

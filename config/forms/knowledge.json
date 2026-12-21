@@ -1,92 +1,131 @@
 {
   "id": "knowledge",
-  "title": "Knowledge article",
-  "description": "KCS-style knowledge article. Link it to services/CIs so coverage gaps can be reported.",
-  "submitLabel": "Save article",
+  "title": {
+    "en": "Knowledge article",
+    "de": "Wissensartikel",
+    "ru": "Статья базы знаний"
+  },
+  "description": {
+    "en": "KCS-style knowledge article. Link it to services/CIs so coverage gaps can be reported.",
+    "de": "Wissensartikel im KCS-Stil. Mit Services/CIs verknüpfen, damit Abdeckungslücken gemeldet werden können.",
+    "ru": "Статья базы знаний в стиле KCS. Свяжите её с услугами/CI, чтобы можно было отчитываться о пробелах покрытия."
+  },
+  "submitLabel": {
+    "en": "Save article",
+    "de": "Artikel speichern",
+    "ru": "Сохранить статью"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Title",
+      "label": {
+        "en": "Title",
+        "de": "Titel",
+        "ru": "Заголовок"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160,
-      "labelMessageKey": "fields.title"
+      "maxLength": 160
     },
     {
       "name": "summary",
-      "label": "Summary",
+      "label": {
+        "en": "Summary",
+        "de": "Zusammenfassung",
+        "ru": "Сводка"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 500,
-      "rows": 2,
-      "labelMessageKey": "form.knowledge.f.summary.label"
+      "rows": 2
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "knowledgeCategories",
-      "default": "howto",
-      "labelMessageKey": "fields.category"
+      "default": "howto"
     },
     {
       "name": "audience",
-      "label": "Audience",
+      "label": {
+        "en": "Audience",
+        "de": "Zielgruppe",
+        "ru": "Аудитория"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "default": "internal",
-      "help": "Only published End users articles appear in Work Plaza Help. Internal articles stay in the staff KCS workspace.",
+      "help": {
+        "en": "Only published End users articles appear in Work Plaza Help. Internal articles stay in the staff KCS workspace.",
+        "de": "In Work Plaza Help erscheinen nur veröffentlichte Endbenutzer-Artikel. Interne Artikel bleiben im KCS-Arbeitsbereich für Mitarbeiter.",
+        "ru": "В Work Plaza Help отображаются только опубликованные статьи для конечных пользователей. Внутренние статьи остаются в рабочем пространстве KCS для сотрудников."
+      },
       "options": [
         {
           "value": "internal",
-          "label": "Internal — agents only",
-          "labelMessageKey": "form.knowledge.f.audience.option.internal"
+          "label": {
+            "en": "Internal — agents only",
+            "de": "Intern — nur Agenten",
+            "ru": "Внутреннее — только для агентов"
+          }
         },
         {
           "value": "end_user",
-          "label": "End users — Work Plaza Help",
-          "labelMessageKey": "form.knowledge.f.audience.option.end_user"
+          "label": {
+            "en": "End users — Work Plaza Help",
+            "de": "Endbenutzer — Work Plaza Help",
+            "ru": "Конечные пользователи — Work Plaza Help"
+          }
         }
-      ],
-      "labelMessageKey": "fields.audience",
-      "helpMessageKey": "form.knowledge.f.audience.help"
+      ]
     },
     {
       "name": "tags",
-      "label": "Tags (comma/space separated)",
+      "label": {
+        "en": "Tags (comma/space separated)",
+        "de": "Tags (durch Komma/Leerzeichen getrennt)",
+        "ru": "Теги (через запятую/пробел)"
+      },
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 500,
-      "labelMessageKey": "fields.tags"
+      "maxLength": 500
     },
     {
       "name": "assetIds",
-      "label": "Related services / CIs",
+      "label": {
+        "en": "Related services / CIs",
+        "de": "Verwandte Services / CIs",
+        "ru": "Связанные услуги / CI"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets",
-      "labelMessageKey": "form.knowledge.f.assetIds.label"
+      "optionsSource": "assets"
     },
     {
       "name": "body",
-      "label": "Body",
+      "label": {
+        "en": "Body",
+        "de": "Text",
+        "ru": "Текст"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 20,
       "maxLength": 20000,
-      "rows": 8,
-      "labelMessageKey": "fields.body"
+      "rows": 8
     }
-  ],
-  "titleKey": "form.knowledge.title",
-  "descriptionKey": "form.knowledge.description",
-  "submitLabelKey": "form.knowledge.submitLabel"
+  ]
 }

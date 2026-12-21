@@ -1,116 +1,169 @@
 {
   "id": "sale_sail_transfer",
-  "title": "Transfer lead to Tiny Tickets",
-  "submitLabel": "Convert and transfer",
+  "title": {
+    "en": "Transfer lead to Tiny Tickets",
+    "de": "Lead zu Tiny Tickets übertragen",
+    "ru": "Перенести лид в Tiny Tickets"
+  },
+  "submitLabel": {
+    "en": "Convert and transfer",
+    "de": "Konvertieren und übertragen",
+    "ru": "Преобразовать и перенести"
+  },
   "fields": [
     {
       "name": "opportunityName",
-      "label": "Opportunity name",
+      "label": {
+        "en": "Opportunity name",
+        "de": "Opportunity-Name",
+        "ru": "Название возможности"
+      },
       "type": "text",
       "col": 8,
       "maxLength": 160,
-      "placeholder": "Leave blank to use company and contact",
-      "labelMessageKey": "fields.opportunityName",
-      "placeholderMessageKey": "form.sale_sail_transfer.f.opportunityName.placeholder"
+      "placeholder": {
+        "en": "Leave blank to use company and contact",
+        "de": "Leer lassen, um Firma und Kontakt zu verwenden",
+        "ru": "Оставьте пустым, чтобы использовать компанию и контакт"
+      }
     },
     {
       "name": "stage",
-      "label": "Opportunity stage",
+      "label": {
+        "en": "Opportunity stage",
+        "de": "Opportunity-Phase",
+        "ru": "Этап возможности"
+      },
       "type": "select",
       "col": 4,
       "default": "qualification",
       "options": [
         {
           "value": "prospecting",
-          "label": "Prospecting",
-          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.prospecting"
+          "label": {
+            "en": "Prospecting",
+            "de": "Akquise",
+            "ru": "Поиск клиентов"
+          }
         },
         {
           "value": "qualification",
-          "label": "Qualification",
-          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.qualification"
+          "label": {
+            "en": "Qualification",
+            "de": "Qualifizierung",
+            "ru": "Квалификация"
+          }
         },
         {
           "value": "proposal",
-          "label": "Proposal",
-          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.proposal"
+          "label": {
+            "en": "Proposal",
+            "de": "Angebot / Vorschlag",
+            "ru": "Коммерческое предложение"
+          }
         },
         {
           "value": "negotiation",
-          "label": "Negotiation",
-          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.negotiation"
+          "label": {
+            "en": "Negotiation",
+            "de": "Verhandlung",
+            "ru": "Переговоры"
+          }
         },
         {
           "value": "won",
-          "label": "Won — offer accepted",
-          "labelMessageKey": "form.sale_sail_transfer.f.stage.option.won"
+          "label": {
+            "en": "Won — offer accepted",
+            "de": "Gewonnen — Angebot angenommen",
+            "ru": "Выиграно — предложение принято"
+          }
         }
-      ],
-      "labelMessageKey": "fields.stage"
+      ]
     },
     {
       "name": "amount",
-      "label": "Opportunity amount",
+      "label": {
+        "en": "Opportunity amount",
+        "de": "Opportunity-Betrag",
+        "ru": "Сумма возможности"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": "0.01",
-      "labelMessageKey": "form.sale_sail_transfer.f.amount.label"
+      "step": "0.01"
     },
     {
       "name": "probability",
-      "label": "Probability %",
+      "label": {
+        "en": "Probability %",
+        "de": "Wahrscheinlichkeit %",
+        "ru": "Вероятность %"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
-      "max": 100,
-      "labelMessageKey": "fields.probability"
+      "max": 100
     },
     {
       "name": "expectedCloseDate",
-      "label": "Expected close date",
+      "label": {
+        "en": "Expected close date",
+        "de": "Erwartetes Abschlussdatum",
+        "ru": "Ожидаемая дата закрытия"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.expectedCloseDate"
+      "col": 4
     },
     {
       "name": "nextStep",
-      "label": "Next step",
+      "label": {
+        "en": "Next step",
+        "de": "Nächster Schritt",
+        "ru": "Следующий шаг"
+      },
       "type": "text",
       "col": 12,
-      "maxLength": 300,
-      "labelMessageKey": "fields.nextStep"
+      "maxLength": 300
     },
     {
       "name": "createContract",
-      "label": "Create a draft Tiny Tickets contract as well",
+      "label": {
+        "en": "Create a draft Tiny Tickets contract as well",
+        "de": "Auch einen Tiny-Tickets-Vertragsentwurf erstellen",
+        "ru": "Также создать черновик договора Tiny Tickets"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 12,
-      "default": false,
-      "labelMessageKey": "fields.createContract"
+      "default": false
     },
     {
       "name": "contractName",
-      "label": "Draft contract name",
+      "label": {
+        "en": "Draft contract name",
+        "de": "Name des Vertragsentwurfs",
+        "ru": "Название черновика договора"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 120,
-      "placeholder": "e.g. Managed service desk",
-      "labelMessageKey": "fields.contractName",
-      "placeholderMessageKey": "form.sale_sail_transfer.f.contractName.placeholder"
+      "placeholder": {
+        "en": "e.g. Managed service desk",
+        "de": "z.B. Managed Service Desk",
+        "ru": "напр. Управляемая служба поддержки"
+      }
     },
     {
       "name": "contractReference",
-      "label": "Contract reference",
+      "label": {
+        "en": "Contract reference",
+        "de": "Vertragsreferenz",
+        "ru": "Ссылка на договор"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 60,
-      "placeholder": "e.g. CTR-2026-014",
-      "labelMessageKey": "fields.contractReference",
-      "placeholderMessageKey": "form.sale_sail_transfer.f.contractReference.placeholder"
+      "placeholder": "e.g. CTR-2026-014"
     }
-  ],
-  "titleKey": "form.sale_sail_transfer.title",
-  "submitLabelKey": "form.sale_sail_transfer.submitLabel"
+  ]
 }

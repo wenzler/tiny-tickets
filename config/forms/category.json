@@ -1,81 +1,123 @@
 {
   "id": "category",
-  "title": "Category",
-  "description": "Custom category on top of the immutable base catalogue. Base categories are always included and cannot be edited or deleted.",
-  "submitLabel": "Save category",
+  "title": {
+    "en": "Category",
+    "de": "Kategorie",
+    "ru": "Категория"
+  },
+  "description": {
+    "en": "Custom category on top of the immutable base catalogue. Base categories are always included and cannot be edited or deleted.",
+    "de": "Benutzerdefinierte Kategorie zusätzlich zum unveränderlichen Basiskatalog. Basiskategorien sind immer enthalten und können nicht bearbeitet oder gelöscht werden.",
+    "ru": "Пользовательская категория поверх неизменяемого базового каталога. Базовые категории всегда включены и не могут быть изменены или удалены."
+  },
+  "submitLabel": {
+    "en": "Save category",
+    "de": "Kategorie speichern",
+    "ru": "Сохранить категорию"
+  },
   "fields": [
     {
       "name": "objectType",
-      "label": "Object type",
+      "label": {
+        "en": "Object type",
+        "de": "Objekttyp",
+        "ru": "Тип объекта"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "options": [
         {
           "value": "incident",
-          "label": "Incidents",
-          "labelMessageKey": "form.category.f.objectType.option.incident"
+          "label": {
+            "en": "Incidents",
+            "de": "Vorfälle",
+            "ru": "Инциденты"
+          }
         },
         {
           "value": "change",
-          "label": "Changes",
-          "labelMessageKey": "form.category.f.objectType.option.change"
+          "label": {
+            "en": "Changes",
+            "de": "Änderungen",
+            "ru": "Изменения"
+          }
         },
         {
           "value": "asset",
-          "label": "Assets / CIs",
-          "labelMessageKey": "form.category.f.objectType.option.asset"
+          "label": {
+            "en": "Assets / CIs",
+            "de": "Assets / CIs",
+            "ru": "Активы / CI"
+          }
         },
         {
           "value": "problem",
-          "label": "Problems",
-          "labelMessageKey": "form.category.f.objectType.option.problem"
+          "label": {
+            "en": "Problems",
+            "de": "Probleme",
+            "ru": "Проблемы"
+          }
         },
         {
           "value": "service_request",
-          "label": "Service requests",
-          "labelMessageKey": "form.category.f.objectType.option.service_request"
+          "label": {
+            "en": "Service requests",
+            "de": "Serviceanfragen",
+            "ru": "Служебные запросы"
+          }
         },
         {
           "value": "knowledge",
-          "label": "Knowledge",
-          "labelMessageKey": "form.category.f.objectType.option.knowledge"
+          "label": {
+            "en": "Knowledge",
+            "de": "Wissen",
+            "ru": "Знания"
+          }
         }
-      ],
-      "labelMessageKey": "fields.objectType"
+      ]
     },
     {
       "name": "id",
-      "label": "Key (optional)",
+      "label": {
+        "en": "Key (optional)",
+        "de": "Schlüssel (optional)",
+        "ru": "Ключ (необязательно)"
+      },
       "type": "text",
       "col": 6,
       "required": false,
       "maxLength": 40,
-      "help": "Lowercase slug; generated from label if blank.",
-      "labelMessageKey": "fields.id",
-      "helpMessageKey": "form.category.f.id.help"
+      "help": {
+        "en": "Lowercase slug; generated from label if blank.",
+        "de": "Kleinbuchstaben-Slug; aus Label erzeugt, wenn leer.",
+        "ru": "Slug в нижнем регистре; создаётся из метки, если оставить пустым."
+      }
     },
     {
       "name": "label",
-      "label": "Label",
+      "label": {
+        "en": "Label",
+        "de": "Label",
+        "ru": "Метка"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
-      "maxLength": 80,
-      "labelMessageKey": "fields.label"
+      "maxLength": 80
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 200,
-      "labelMessageKey": "fields.description"
+      "maxLength": 200
     }
-  ],
-  "titleKey": "form.category.title",
-  "descriptionKey": "form.category.description",
-  "submitLabelKey": "form.category.submitLabel"
+  ]
 }

@@ -352,14 +352,12 @@
       {
         "value": "preliminary",
         "label": "Preliminary offer",
-        "requiresPdf": false,
-        "labelKey": "domain.saleSail.offerType.preliminary"
+        "requiresPdf": false
       },
       {
         "value": "formal",
         "label": "Formal offer",
-        "requiresPdf": true,
-        "labelKey": "domain.saleSail.offerType.formal"
+        "requiresPdf": true
       }
     ],
     "defaultOfferType": "formal",

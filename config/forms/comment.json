@@ -1,39 +1,70 @@
 {
   "id": "comment",
-  "title": "Add update",
-  "description": "Public replies are visible to the requester; tick the via-email option to send a generic no-reply notification with the reply text. Internal notes stay in the service desk and are never emailed.",
-  "submitLabel": "Add update",
+  "title": {
+    "en": "Add update",
+    "de": "Update hinzufügen",
+    "ru": "Добавить обновление"
+  },
+  "description": {
+    "en": "Public replies are visible to the requester; tick the via-email option to send a generic no-reply notification with the reply text. Internal notes stay in the service desk and are never emailed.",
+    "de": "Öffentliche Antworten sind für Anfragende sichtbar; aktivieren Sie die Option per E-Mail, um eine allgemeine No-Reply-Benachrichtigung mit dem Antworttext zu senden. Interne Notizen bleiben im Service Desk und werden nie per E-Mail versendet.",
+    "ru": "Публичные ответы видны заявителю; отметьте параметр «по email», чтобы отправить общее уведомление no-reply с текстом ответа. Внутренние заметки остаются в службе поддержки и никогда не отправляются по email."
+  },
+  "submitLabel": {
+    "en": "Add update",
+    "de": "Update hinzufügen",
+    "ru": "Добавить обновление"
+  },
   "fields": [
     {
       "name": "visibility",
-      "label": "Visibility",
+      "label": {
+        "en": "Visibility",
+        "de": "Sichtbarkeit",
+        "ru": "Видимость"
+      },
       "type": "select",
       "col": 12,
       "required": true,
       "optionsSource": "commentVisibilities",
       "default": "public",
-      "help": "Internal notes require incident coordinator permissions and are never emailed.",
-      "labelMessageKey": "fields.visibility",
-      "helpMessageKey": "form.comment.f.visibility.help"
+      "help": {
+        "en": "Internal notes require incident coordinator permissions and are never emailed.",
+        "de": "Interne Notizen erfordern Koordinatorrechte für Vorfälle und werden nie per E-Mail versendet.",
+        "ru": "Внутренние заметки требуют прав координатора инцидентов и никогда не отправляются по email."
+      }
     },
     {
       "name": "body",
-      "label": "Message",
+      "label": {
+        "en": "Message",
+        "de": "Nachricht",
+        "ru": "Сообщение"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 1,
       "maxLength": 5000,
       "rows": 5,
-      "placeholder": "Write an update or reply…",
-      "requiredMessage": "Enter a message.",
-      "labelMessageKey": "form.comment.f.body.label",
-      "placeholderMessageKey": "form.comment.f.body.placeholder",
-      "requiredMessageKey": "form.comment.f.body.requiredMessage"
+      "placeholder": {
+        "en": "Write an update or reply…",
+        "de": "Update oder Antwort schreiben…",
+        "ru": "Напишите обновление или ответ…"
+      },
+      "requiredMessage": {
+        "en": "Enter a message.",
+        "de": "Nachricht eingeben.",
+        "ru": "Введите сообщение."
+      }
     },
     {
       "name": "viaEmail",
-      "label": "Email this reply to the customer",
+      "label": {
+        "en": "Email this reply to the customer",
+        "de": "Diese Antwort per E-Mail an den Kunden senden",
+        "ru": "Отправить этот ответ клиенту по email"
+      },
       "type": "checkbox",
       "col": 12,
       "default": false,
@@ -42,12 +73,11 @@
         "field": "visibility",
         "equals": "public"
       },
-      "help": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back.",
-      "labelMessageKey": "fields.viaEmail",
-      "helpMessageKey": "form.comment.f.viaEmail.help"
+      "help": {
+        "en": "Only staff public replies explicitly marked as via email are sent to the customer (when their update email preference is on). Requester replies are never emailed back.",
+        "de": "Nur öffentliche Mitarbeiterantworten, die ausdrücklich als per E-Mail markiert sind, werden an den Kunden gesendet (wenn dessen E-Mail-Update-Einstellung aktiv ist). Antworten von Anfragenden werden nie per E-Mail zurückgesendet.",
+        "ru": "Клиенту отправляются только публичные ответы сотрудников, явно отмеченные как отправленные по email (если у клиента включены email-уведомления об обновлениях). Ответы заявителей никогда не пересылаются по email."
+      }
     }
-  ],
-  "titleKey": "form.comment.title",
-  "descriptionKey": "form.comment.description",
-  "submitLabelKey": "form.comment.submitLabel"
+  ]
 }

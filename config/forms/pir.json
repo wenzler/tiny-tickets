@@ -1,37 +1,67 @@
 {
   "id": "pir",
-  "title": "Post-incident review",
-  "submitLabel": "Save PIR",
+  "title": {
+    "en": "Post-incident review",
+    "de": "Nachbesprechung des Vorfalls",
+    "ru": "Разбор инцидента"
+  },
+  "submitLabel": {
+    "en": "Save PIR",
+    "de": "PIR speichern",
+    "ru": "Сохранить PIR"
+  },
   "sections": [
     {
       "id": "overview",
-      "title": "Overview",
-      "description": "Incident, facilitator and current review status.",
-      "titleKey": "form.pir.section.overview.title",
-      "descriptionKey": "form.pir.section.overview.description"
+      "title": {
+        "en": "Overview",
+        "de": "Übersicht",
+        "ru": "Обзор"
+      },
+      "description": {
+        "en": "Incident, facilitator and current review status.",
+        "de": "Vorfall, Moderator und aktueller Prüfstatus.",
+        "ru": "Инцидент, модератор и текущий статус проверки."
+      }
     },
     {
       "id": "review",
-      "title": "Review findings",
-      "description": "Timeline, root cause and lessons learned feed the improvement register.",
-      "titleKey": "form.pir.section.review.title",
-      "descriptionKey": "form.pir.section.review.description"
+      "title": {
+        "en": "Review findings",
+        "de": "Prüfungsergebnisse",
+        "ru": "Результаты проверки"
+      },
+      "description": {
+        "en": "Timeline, root cause and lessons learned feed the improvement register.",
+        "de": "Zeitleiste, Grundursache und Erkenntnisse fließen in das Verbesserungsregister ein.",
+        "ru": "Хронология, первопричина и извлечённые уроки попадают в реестр улучшений."
+      }
     }
   ],
   "fields": [
     {
       "name": "ticketId",
-      "label": "Linked incident (resolved or closed)",
+      "label": {
+        "en": "Linked incident (resolved or closed)",
+        "de": "Verknüpfter Vorfall (gelöst oder geschlossen)",
+        "ru": "Связанный инцидент (решён или закрыт)"
+      },
       "type": "select",
       "section": "overview",
       "col": 8,
-      "emptyOption": "No linked incident",
-      "labelMessageKey": "fields.ticketId",
-      "emptyOptionMessageKey": "form.pir.f.ticketId.emptyOption"
+      "emptyOption": {
+        "en": "No linked incident",
+        "de": "Kein verknüpfter Vorfall",
+        "ru": "Нет связанного инцидента"
+      }
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "section": "overview",
       "col": 4,
@@ -39,110 +69,149 @@
       "options": [
         {
           "value": "draft",
-          "label": "Draft",
-          "labelMessageKey": "form.pir.f.status.option.draft"
+          "label": {
+            "en": "Draft",
+            "de": "Entwurf",
+            "ru": "Черновик"
+          }
         },
         {
           "value": "in_review",
-          "label": "In review",
-          "labelMessageKey": "form.pir.f.status.option.in_review"
+          "label": {
+            "en": "In review",
+            "de": "In Prüfung",
+            "ru": "На проверке"
+          }
         },
         {
           "value": "published",
-          "label": "Published",
-          "labelMessageKey": "form.pir.f.status.option.published"
+          "label": {
+            "en": "Published",
+            "de": "Veröffentlicht",
+            "ru": "Опубликовано"
+          }
         },
         {
           "value": "closed",
-          "label": "Closed",
-          "labelMessageKey": "form.pir.f.status.option.closed"
+          "label": {
+            "en": "Closed",
+            "de": "Geschlossen",
+            "ru": "Закрыт"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "title",
-      "label": "PIR title",
+      "label": {
+        "en": "PIR title",
+        "de": "PIR-Titel",
+        "ru": "Название PIR"
+      },
       "type": "text",
       "section": "overview",
       "col": 8,
       "maxLength": 160,
-      "help": "Leave blank when linking an incident to derive a title.",
-      "labelMessageKey": "form.pir.f.title.label",
-      "helpMessageKey": "form.pir.f.title.help"
+      "help": {
+        "en": "Leave blank when linking an incident to derive a title.",
+        "de": "Beim Verknüpfen eines Vorfalls leer lassen, um einen Titel abzuleiten.",
+        "ru": "Оставьте пустым при связывании инцидента, чтобы вывести заголовок."
+      }
     },
     {
       "name": "facilitatorId",
-      "label": "Facilitator",
+      "label": {
+        "en": "Facilitator",
+        "de": "Moderation",
+        "ru": "Модератор"
+      },
       "type": "select",
       "section": "overview",
       "col": 4,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Not assigned",
-      "labelMessageKey": "fields.facilitatorId",
-      "emptyOptionMessageKey": "form.pir.f.facilitatorId.emptyOption"
+      "emptyOption": {
+        "en": "Not assigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначено"
+      }
     },
     {
       "name": "summary",
-      "label": "Executive summary",
+      "label": {
+        "en": "Executive summary",
+        "de": "Zusammenfassung für die Geschäftsführung",
+        "ru": "Резюме для руководства"
+      },
       "type": "textarea",
       "section": "review",
       "col": 12,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.summary"
+      "maxLength": 5000
     },
     {
       "name": "timelineNotes",
-      "label": "Timeline & detection notes",
+      "label": {
+        "en": "Timeline & detection notes",
+        "de": "Zeitleiste & Erkennungshinweise",
+        "ru": "Хронология и заметки об обнаружении"
+      },
       "type": "textarea",
       "section": "review",
       "col": 12,
       "rows": 3,
-      "maxLength": 10000,
-      "labelMessageKey": "fields.timelineNotes"
+      "maxLength": 10000
     },
     {
       "name": "rootCause",
-      "label": "Root cause",
+      "label": {
+        "en": "Root cause",
+        "de": "Grundursache",
+        "ru": "Первопричина"
+      },
       "type": "textarea",
       "section": "review",
       "col": 12,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.rootCause"
+      "maxLength": 5000
     },
     {
       "name": "whatWentWell",
-      "label": "What went well",
+      "label": {
+        "en": "What went well",
+        "de": "Was lief gut",
+        "ru": "Что прошло хорошо"
+      },
       "type": "textarea",
       "section": "review",
       "col": 6,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.whatWentWell"
+      "maxLength": 5000
     },
     {
       "name": "whatWentPoorly",
-      "label": "What went poorly",
+      "label": {
+        "en": "What went poorly",
+        "de": "Was lief schlecht",
+        "ru": "Что прошло плохо"
+      },
       "type": "textarea",
       "section": "review",
       "col": 6,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.whatWentPoorly"
+      "maxLength": 5000
     },
     {
       "name": "lessonsLearned",
-      "label": "Lessons learned / actions",
+      "label": {
+        "en": "Lessons learned / actions",
+        "de": "Erkenntnisse / Maßnahmen",
+        "ru": "Извлечённые уроки / действия"
+      },
       "type": "textarea",
       "section": "review",
       "col": 12,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.lessonsLearned"
+      "maxLength": 5000
     }
-  ],
-  "titleKey": "form.pir.title",
-  "submitLabelKey": "form.pir.submitLabel"
+  ]
 }

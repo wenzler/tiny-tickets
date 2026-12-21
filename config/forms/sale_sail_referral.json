@@ -1,59 +1,89 @@
 {
   "id": "sale_sail_referral",
-  "title": "Referred to another person",
-  "submitLabel": "Create referred lead",
+  "title": {
+    "en": "Referred to another person",
+    "de": "An eine andere Person weitergeleitet",
+    "ru": "Передано другому лицу"
+  },
+  "submitLabel": {
+    "en": "Create referred lead",
+    "de": "Empfohlenen Lead erstellen",
+    "ru": "Создать рекомендательный лид"
+  },
   "fields": [
     {
       "name": "contactName",
-      "label": "Referred person name",
+      "label": {
+        "en": "Referred person name",
+        "de": "Name der empfohlenen Person",
+        "ru": "Имя рекомендованного лица"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter the referred contact name.",
-      "labelMessageKey": "form.sale_sail_referral.f.contactName.label",
-      "requiredMessageKey": "form.sale_sail_referral.f.contactName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the referred contact name.",
+        "de": "Namen des empfohlenen Kontakts eingeben.",
+        "ru": "Введите имя рекомендованного контакта."
+      }
     },
     {
       "name": "jobTitle",
-      "label": "Role",
+      "label": {
+        "en": "Role",
+        "de": "Rolle",
+        "ru": "Роль"
+      },
       "type": "text",
       "col": 6,
-      "maxLength": 100,
-      "labelMessageKey": "form.sale_sail_referral.f.jobTitle.label"
+      "maxLength": 100
     },
     {
       "name": "email",
-      "label": "Email",
+      "label": {
+        "en": "Email",
+        "de": "E-Mail",
+        "ru": "Эл. почта"
+      },
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email address.",
-      "labelMessageKey": "fields.email",
-      "requiredMessageKey": "form.sale_sail_referral.f.email.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an email address.",
+        "de": "E-Mail-Adresse eingeben.",
+        "ru": "Введите адрес эл. почты."
+      }
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 6,
-      "maxLength": 60,
-      "labelMessageKey": "fields.phone"
+      "maxLength": 60
     },
     {
       "name": "notes",
-      "label": "Referral notes",
+      "label": {
+        "en": "Referral notes",
+        "de": "Empfehlungsnotizen",
+        "ru": "Заметки о рекомендации"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "What were you told about the person and the opportunity?",
-      "labelMessageKey": "form.sale_sail_referral.f.notes.label",
-      "placeholderMessageKey": "form.sale_sail_referral.f.notes.placeholder"
+      "placeholder": {
+        "en": "What were you told about the person and the opportunity?",
+        "de": "Was wurde Ihnen über die Person und die Opportunity gesagt?",
+        "ru": "Что вам рассказали о человеке и возможности?"
+      }
     }
-  ],
-  "titleKey": "form.sale_sail_referral.title",
-  "submitLabelKey": "form.sale_sail_referral.submitLabel"
+  ]
 }

@@ -3,15 +3,13 @@
     {
       "id": "public",
       "label": "Public reply (visible to requester; emailed if they have not opted out)",
-      "icon": "bi-globe2",
-      "labelKey": "metadata.commentVisibilities.public"
+      "icon": "bi-globe2"
     },
     {
       "id": "internal",
       "label": "Internal note (never visible to requester and never emailed)",
       "icon": "bi-lock",
-      "permission": "app:tiny_tickets:tickets.commentInternal",
-      "labelKey": "metadata.commentVisibilities.internal"
+      "permission": "app:tiny_tickets:tickets.commentInternal"
     }
   ],
   "timezones": [

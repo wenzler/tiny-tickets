@@ -1,97 +1,154 @@
 {
   "id": "release_outcome",
-  "title": "Record deployment outcome",
-  "description": "Record whether the release deployed successfully or was rolled back/failed. Switching to deployed auto-completes linked in-progress changes; rolled-back/failed outcomes mark them failed.",
-  "submitLabel": "Record outcome",
+  "title": {
+    "en": "Record deployment outcome",
+    "de": "Bereitstellungsergebnis erfassen",
+    "ru": "Записать результат развёртывания"
+  },
+  "description": {
+    "en": "Record whether the release deployed successfully or was rolled back/failed. Switching to deployed auto-completes linked in-progress changes; rolled-back/failed outcomes mark them failed.",
+    "de": "Erfassen, ob das Release erfolgreich bereitgestellt oder zurückgerollt/fehlgeschlagen ist. Der Wechsel zu bereitgestellt schließt verknüpfte laufende Änderungen automatisch ab; zurückgerollte/fehlgeschlagene Ergebnisse markieren sie als fehlgeschlagen.",
+    "ru": "Укажите, было ли развёртывание релиза успешным или откачено/не удалось. Переключение на «Развёрнуто» автоматически завершает связанные изменения в работе; результаты «Откачено/Ошибка» помечают их как неудачные."
+  },
+  "submitLabel": {
+    "en": "Record outcome",
+    "de": "Ergebnis erfassen",
+    "ru": "Записать результат"
+  },
   "fields": [
     {
       "name": "outcome",
-      "label": "Deployment outcome",
+      "label": {
+        "en": "Deployment outcome",
+        "de": "Bereitstellungsergebnis",
+        "ru": "Результат развёртывания"
+      },
       "type": "select",
       "col": 12,
       "required": true,
-      "requiredMessage": "Select the deployment outcome.",
+      "requiredMessage": {
+        "en": "Select the deployment outcome.",
+        "de": "Bereitstellungsergebnis auswählen.",
+        "ru": "Выберите результат развёртывания."
+      },
       "options": [
         {
           "value": "deployed",
-          "label": "Deployed successfully",
-          "labelMessageKey": "form.release_outcome.f.outcome.option.deployed"
+          "label": {
+            "en": "Deployed successfully",
+            "de": "Erfolgreich bereitgestellt",
+            "ru": "Успешно развёрнуто"
+          }
         },
         {
           "value": "rolled_back",
-          "label": "Rolled back",
-          "labelMessageKey": "form.release_outcome.f.outcome.option.rolled_back"
+          "label": {
+            "en": "Rolled back",
+            "de": "Zurückgerollt",
+            "ru": "Откачено"
+          }
         },
         {
           "value": "failed",
-          "label": "Failed and rolled back",
-          "labelMessageKey": "form.release_outcome.f.outcome.option.failed"
+          "label": {
+            "en": "Failed and rolled back",
+            "de": "Fehlgeschlagen und zurückgerollt",
+            "ru": "Ошибка и откат"
+          }
         }
-      ],
-      "labelMessageKey": "fields.outcome",
-      "requiredMessageKey": "form.release_outcome.f.outcome.requiredMessage"
+      ]
     },
     {
       "name": "verificationResult",
-      "label": "Verification result",
+      "label": {
+        "en": "Verification result",
+        "de": "Überprüfungsergebnis",
+        "ru": "Результат проверки"
+      },
       "type": "select",
       "col": 12,
       "default": "verified",
       "options": [
         {
           "value": "verified",
-          "label": "Verified / passed",
-          "labelMessageKey": "form.release_outcome.f.verificationResult.option.verified"
+          "label": {
+            "en": "Verified / passed",
+            "de": "Überprüft / bestanden",
+            "ru": "Проверено / пройдено"
+          }
         },
         {
           "value": "failed",
-          "label": "Verification failed",
-          "labelMessageKey": "form.release_outcome.f.verificationResult.option.failed"
+          "label": {
+            "en": "Verification failed",
+            "de": "Überprüfung fehlgeschlagen",
+            "ru": "Проверка не пройдена"
+          }
         },
         {
           "value": "not_verified",
-          "label": "Not verified yet",
-          "labelMessageKey": "form.release_outcome.f.verificationResult.option.not_verified"
+          "label": {
+            "en": "Not verified yet",
+            "de": "Noch nicht überprüft",
+            "ru": "Ещё не проверено"
+          }
         }
-      ],
-      "labelMessageKey": "fields.verificationResult"
+      ]
     },
     {
       "name": "outcomeNotes",
-      "label": "Deployment / outcome notes",
+      "label": {
+        "en": "Deployment / outcome notes",
+        "de": "Bereitstellungs- / Ergebnisnotizen",
+        "ru": "Заметки о развёртывании / результате"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 5000,
       "rows": 3,
-      "placeholder": "What happened during deployment and post-deployment verification?",
-      "labelMessageKey": "fields.outcomeNotes",
-      "placeholderMessageKey": "form.release_outcome.f.outcomeNotes.placeholder"
+      "placeholder": {
+        "en": "What happened during deployment and post-deployment verification?",
+        "de": "Was passierte bei der Bereitstellung und der anschließenden Überprüfung?",
+        "ru": "Что произошло во время развёртывания и последующей проверки?"
+      }
     },
     {
       "name": "rollbackReason",
-      "label": "Rollback / failure reason",
+      "label": {
+        "en": "Rollback / failure reason",
+        "de": "Rollback- / Fehlergrund",
+        "ru": "Причина отката / ошибки"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 2000,
       "rows": 2,
-      "help": "Required when the outcome is rolled back or failed.",
-      "placeholder": "Why was the release rolled back or marked failed?",
-      "labelMessageKey": "fields.rollbackReason",
-      "helpMessageKey": "form.release_outcome.f.rollbackReason.help",
-      "placeholderMessageKey": "form.release_outcome.f.rollbackReason.placeholder"
+      "help": {
+        "en": "Required when the outcome is rolled back or failed.",
+        "de": "Erforderlich, wenn das Ergebnis zurückgerollt oder fehlgeschlagen ist.",
+        "ru": "Требуется, если результат — откат или ошибка."
+      },
+      "placeholder": {
+        "en": "Why was the release rolled back or marked failed?",
+        "de": "Warum wurde das Release zurückgerollt oder als fehlgeschlagen markiert?",
+        "ru": "Почему релиз был откачен или помечен как неудачный?"
+      }
     },
     {
       "name": "incidentIds",
-      "label": "Linked post-release incidents",
+      "label": {
+        "en": "Linked post-release incidents",
+        "de": "Verknüpfte Vorfälle nach dem Release",
+        "ru": "Связанные инциденты после релиза"
+      },
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "releaseIncidents",
-      "help": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release.",
-      "labelMessageKey": "fields.incidentIds",
-      "helpMessageKey": "form.release_outcome.f.incidentIds.help"
+      "help": {
+        "en": "Optional incidents resulting from or linked to this deployment; linked PIRs and improvement actions are shown on the release.",
+        "de": "Optionale Vorfälle, die aus dieser Bereitstellung resultieren oder damit verknüpft sind; verknüpfte PIRs und Verbesserungsmaßnahmen werden im Release angezeigt.",
+        "ru": "Необязательные инциденты, возникшие из-за развёртывания или связанные с ним; связанные PIR и мероприятия по улучшению показываются в релизе."
+      }
     }
-  ],
-  "titleKey": "form.release_outcome.title",
-  "descriptionKey": "form.release_outcome.description",
-  "submitLabelKey": "form.release_outcome.submitLabel"
+  ]
 }

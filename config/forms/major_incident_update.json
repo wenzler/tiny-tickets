@@ -1,109 +1,169 @@
 {
   "id": "major_incident_update",
-  "title": "Post major incident update",
-  "description": "Post a structured status update. Public and stakeholder updates are customer-safe and may be emailed to the requester; internal updates are never sent outside staff channels.",
-  "submitLabel": "Post update",
+  "title": {
+    "en": "Post major incident update",
+    "de": "Update zu schwerwiegendem Vorfall veröffentlichen",
+    "ru": "Опубликовать обновление по серьёзному инциденту"
+  },
+  "description": {
+    "en": "Post a structured status update. Public and stakeholder updates are customer-safe and may be emailed to the requester; internal updates are never sent outside staff channels.",
+    "de": "Strukturiertes Status-Update veröffentlichen. Öffentliche und Stakeholder-Updates sind kundentauglich und können an Anfragende gemailt werden; interne Updates werden nie außerhalb von Mitarbeiterkanälen versendet.",
+    "ru": "Опубликуйте структурированное обновление статуса. Публичные обновления и обновления для заинтересованных сторон безопасны для клиента и могут быть отправлены заявителю по email; внутренние обновления никогда не отправляются за пределы каналов сотрудников."
+  },
+  "submitLabel": {
+    "en": "Post update",
+    "de": "Update veröffentlichen",
+    "ru": "Опубликовать обновление"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Headline",
+      "label": {
+        "en": "Headline",
+        "de": "Überschrift",
+        "ru": "Заголовок"
+      },
       "type": "text",
       "col": 8,
       "required": false,
       "maxLength": 160,
-      "placeholder": "Short update headline",
-      "labelMessageKey": "form.major_incident_update.f.title.label",
-      "placeholderMessageKey": "form.major_incident_update.f.title.placeholder"
+      "placeholder": {
+        "en": "Short update headline",
+        "de": "Kurze Update-Überschrift",
+        "ru": "Краткий заголовок обновления"
+      }
     },
     {
       "name": "channel",
-      "label": "Channel",
+      "label": {
+        "en": "Channel",
+        "de": "Kanal",
+        "ru": "Канал"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "options": [
         {
           "value": "portal",
-          "label": "Self-service portal",
-          "labelMessageKey": "form.major_incident_update.f.channel.option.portal"
+          "label": {
+            "en": "Self-service portal",
+            "de": "Self-Service-Portal",
+            "ru": "Портал самообслуживания"
+          }
         },
         {
           "value": "email",
-          "label": "Email",
-          "labelMessageKey": "form.major_incident_update.f.channel.option.email"
+          "label": {
+            "en": "Email",
+            "de": "E-Mail",
+            "ru": "Эл. почта"
+          }
         },
         {
           "value": "phone",
-          "label": "Phone",
-          "labelMessageKey": "form.major_incident_update.f.channel.option.phone"
+          "label": {
+            "en": "Phone",
+            "de": "Telefon",
+            "ru": "Телефон"
+          }
         },
         {
           "value": "status_page",
-          "label": "Status page",
-          "labelMessageKey": "form.major_incident_update.f.channel.option.status_page"
+          "label": {
+            "en": "Status page",
+            "de": "Statusseite",
+            "ru": "Страница статуса"
+          }
         },
         {
           "value": "other",
-          "label": "Other",
-          "labelMessageKey": "form.major_incident_update.f.channel.option.other"
+          "label": {
+            "en": "Other",
+            "de": "Sonstiges",
+            "ru": "Другое"
+          }
         }
       ],
-      "default": "portal",
-      "labelMessageKey": "fields.channel"
+      "default": "portal"
     },
     {
       "name": "visibility",
-      "label": "Visibility",
+      "label": {
+        "en": "Visibility",
+        "de": "Sichtbarkeit",
+        "ru": "Видимость"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "options": [
         {
           "value": "public",
-          "label": "Public",
-          "labelMessageKey": "form.major_incident_update.f.visibility.option.public"
+          "label": {
+            "en": "Public",
+            "de": "Öffentlich",
+            "ru": "Публичное"
+          }
         },
         {
           "value": "stakeholder",
-          "label": "Stakeholder",
-          "labelMessageKey": "form.major_incident_update.f.visibility.option.stakeholder"
+          "label": {
+            "en": "Stakeholder",
+            "de": "Stakeholder",
+            "ru": "Заинтересованная сторона"
+          }
         },
         {
           "value": "internal",
-          "label": "Internal only",
-          "labelMessageKey": "form.major_incident_update.f.visibility.option.internal"
+          "label": {
+            "en": "Internal only",
+            "de": "Nur intern",
+            "ru": "Только внутреннее"
+          }
         }
       ],
       "default": "public",
-      "help": "Internal updates are never included in stakeholder or email channels.",
-      "labelMessageKey": "fields.visibility",
-      "helpMessageKey": "form.major_incident_update.f.visibility.help"
+      "help": {
+        "en": "Internal updates are never included in stakeholder or email channels.",
+        "de": "Interne Updates werden nie in Stakeholder- oder E-Mail-Kanäle aufgenommen.",
+        "ru": "Внутренние обновления никогда не включаются в каналы заинтересованных сторон или почтовые рассылки."
+      }
     },
     {
       "name": "nextUpdateDueAt",
-      "label": "Next update due (UTC)",
+      "label": {
+        "en": "Next update due (UTC)",
+        "de": "Nächstes Update fällig (UTC)",
+        "ru": "Следующее обновление (UTC)"
+      },
       "type": "datetime-local",
       "col": 4,
-      "required": false,
-      "labelMessageKey": "form.major_incident_update.f.nextUpdateDueAt.label"
+      "required": false
     },
     {
       "name": "body",
-      "label": "Update",
+      "label": {
+        "en": "Update",
+        "de": "Update",
+        "ru": "Обновление"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 3,
       "maxLength": 5000,
       "rows": 4,
-      "requiredMessage": "Enter the update text.",
-      "placeholder": "What is the current impact, what are we doing, and when is the next update?",
-      "labelMessageKey": "form.major_incident_update.f.body.label",
-      "placeholderMessageKey": "form.major_incident_update.f.body.placeholder",
-      "requiredMessageKey": "form.major_incident_update.f.body.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the update text.",
+        "de": "Update-Text eingeben.",
+        "ru": "Введите текст обновления."
+      },
+      "placeholder": {
+        "en": "What is the current impact, what are we doing, and when is the next update?",
+        "de": "Was ist die aktuelle Auswirkung, was tun wir und wann ist das nächste Update?",
+        "ru": "Каково текущее влияние, что мы делаем и когда будет следующее обновление?"
+      }
     }
-  ],
-  "titleKey": "form.major_incident_update.title",
-  "descriptionKey": "form.major_incident_update.description",
-  "submitLabelKey": "form.major_incident_update.submitLabel"
+  ]
 }

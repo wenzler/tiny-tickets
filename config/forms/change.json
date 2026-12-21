@@ -1,133 +1,215 @@
 {
   "id": "change",
-  "title": "Change request",
-  "description": "Changes are assessed, scheduled against affected configuration items, submitted for change manager approval and then implemented. Times are entered in UTC.",
-  "submitLabel": "Save change",
+  "title": {
+    "en": "Change request",
+    "de": "Änderungsantrag",
+    "ru": "Запрос на изменение"
+  },
+  "description": {
+    "en": "Changes are assessed, scheduled against affected configuration items, submitted for change manager approval and then implemented. Times are entered in UTC.",
+    "de": "Änderungen werden bewertet, gegen betroffene Konfigurationselemente geplant, dem Change-Manager zur Freigabe vorgelegt und dann umgesetzt. Zeiten werden in UTC eingegeben.",
+    "ru": "Изменения оцениваются, планируются относительно затронутых конфигурационных единиц, передаются менеджеру изменений на утверждение, а затем реализуются. Время вводится в UTC."
+  },
+  "submitLabel": {
+    "en": "Save change",
+    "de": "Änderung speichern",
+    "ru": "Сохранить изменение"
+  },
   "sections": [
     {
       "id": "what",
-      "title": "What & why",
-      "description": "Classify the change and explain what will change and why it is needed.",
-      "titleKey": "form.change.section.what.title",
-      "descriptionKey": "form.change.section.what.description"
+      "title": {
+        "en": "What & why",
+        "de": "Was & warum",
+        "ru": "Что и почему"
+      },
+      "description": {
+        "en": "Classify the change and explain what will change and why it is needed.",
+        "de": "Änderung klassifizieren und erklären, was sich ändert und warum sie nötig ist.",
+        "ru": "Классифицируйте изменение и объясните, что изменится и зачем оно нужно."
+      }
     },
     {
       "id": "schedule",
-      "title": "Schedule & affected CIs",
-      "description": "When the change will be implemented and which services, software or servers it touches.",
-      "titleKey": "form.change.section.schedule.title",
-      "descriptionKey": "form.change.section.schedule.description"
+      "title": {
+        "en": "Schedule & affected CIs",
+        "de": "Zeitplan & betroffene CIs",
+        "ru": "Расписание и затронутые CI"
+      },
+      "description": {
+        "en": "When the change will be implemented and which services, software or servers it touches.",
+        "de": "Wann die Änderung umgesetzt wird und welche Services, Software oder Server sie betrifft.",
+        "ru": "Когда изменение будет реализовано и каких услуг, ПО или серверов оно касается."
+      }
     },
     {
       "id": "plans",
-      "title": "Implementation, rollback & test plans",
-      "description": "How the change will be implemented, how it will be backed out if needed and how success will be verified.",
-      "titleKey": "form.change.section.plans.title",
-      "descriptionKey": "form.change.section.plans.description"
+      "title": {
+        "en": "Implementation, rollback & test plans",
+        "de": "Umsetzungs-, Rollback- & Testpläne",
+        "ru": "Планы реализации, отката и тестирования"
+      },
+      "description": {
+        "en": "How the change will be implemented, how it will be backed out if needed and how success will be verified.",
+        "de": "Wie die Änderung umgesetzt, bei Bedarf zurückgenommen und der Erfolg überprüft wird.",
+        "ru": "Как изменение будет реализовано, как его отменить при необходимости и как проверить успех."
+      }
     }
   ],
   "fields": [
     {
       "name": "title",
-      "label": "Change title",
+      "label": {
+        "en": "Change title",
+        "de": "Änderungstitel",
+        "ru": "Название изменения"
+      },
       "type": "text",
       "section": "what",
       "col": 12,
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "requiredMessage": "Enter a change title.",
-      "placeholder": "e.g. Upgrade payroll database to PostgreSQL 17",
-      "labelMessageKey": "form.change.f.title.label",
-      "placeholderMessageKey": "form.change.f.title.placeholder",
-      "requiredMessageKey": "form.change.f.title.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a change title.",
+        "de": "Änderungstitel eingeben.",
+        "ru": "Введите название изменения."
+      },
+      "placeholder": {
+        "en": "e.g. Upgrade payroll database to PostgreSQL 17",
+        "de": "z.B. Gehaltsdatenbank auf PostgreSQL 17 aktualisieren",
+        "ru": "напр. Обновить базу зарплаты до PostgreSQL 17"
+      }
     },
     {
       "name": "type",
-      "label": "Change type",
+      "label": {
+        "en": "Change type",
+        "de": "Änderungstyp",
+        "ru": "Тип изменения"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "required": true,
       "optionsSource": "changeTypes",
       "default": "normal",
-      "requiredMessage": "Select a change type.",
-      "help": "Standard, normal or emergency.",
-      "labelMessageKey": "form.change.f.type.label",
-      "helpMessageKey": "form.change.f.type.help",
-      "requiredMessageKey": "form.change.f.type.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a change type.",
+        "de": "Änderungstyp auswählen.",
+        "ru": "Выберите тип изменения."
+      },
+      "help": {
+        "en": "Standard, normal or emergency.",
+        "de": "Standard, normal oder Notfall.",
+        "ru": "Стандартное, обычное или экстренное."
+      }
     },
     {
       "name": "risk",
-      "label": "Risk level",
+      "label": {
+        "en": "Risk level",
+        "de": "Risikostufe",
+        "ru": "Уровень риска"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "required": true,
       "optionsSource": "changeRisks",
       "default": "medium",
-      "requiredMessage": "Select a risk level.",
-      "labelMessageKey": "form.change.f.risk.label",
-      "requiredMessageKey": "form.change.f.risk.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a risk level.",
+        "de": "Risikostufe auswählen.",
+        "ru": "Выберите уровень риска."
+      }
     },
     {
       "name": "impact",
-      "label": "Business impact",
+      "label": {
+        "en": "Business impact",
+        "de": "Geschäftsauswirkung",
+        "ru": "Влияние на бизнес"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "required": true,
       "optionsSource": "changeImpacts",
-      "labelKey": "shortLabel",
       "default": "medium",
-      "requiredMessage": "Select an impact level.",
-      "labelMessageKey": "form.change.f.impact.label",
-      "requiredMessageKey": "form.change.f.impact.requiredMessage"
+      "requiredMessage": {
+        "en": "Select an impact level.",
+        "de": "Auswirkungsstufe auswählen.",
+        "ru": "Выберите уровень влияния."
+      },
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "required": true,
       "optionsSource": "changeCategories",
       "default": "other",
-      "requiredMessage": "Select a category.",
-      "labelMessageKey": "fields.category",
-      "requiredMessageKey": "form.change.f.category.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a category.",
+        "de": "Kategorie auswählen.",
+        "ru": "Выберите категорию."
+      }
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.change.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "section": "what",
       "col": 6,
       "optionsSource": "contracts",
-      "emptyOption": "No contract",
+      "emptyOption": {
+        "en": "No contract",
+        "de": "Kein Vertrag",
+        "ru": "Без договора"
+      },
       "visibleIf": {
         "permission": "contracts.view"
-      },
-      "labelMessageKey": "fields.contractId",
-      "emptyOptionMessageKey": "form.change.f.contractId.emptyOption"
+      }
     },
     {
       "name": "description",
-      "label": "What is changing?",
+      "label": {
+        "en": "What is changing?",
+        "de": "Was ändert sich?",
+        "ru": "Что меняется?"
+      },
       "type": "textarea",
       "section": "what",
       "col": 12,
@@ -135,15 +217,24 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 2,
-      "requiredMessage": "Describe what is changing.",
-      "placeholder": "Describe the technical or service change in plain language.",
-      "labelMessageKey": "form.change.f.description.label",
-      "placeholderMessageKey": "form.change.f.description.placeholder",
-      "requiredMessageKey": "form.change.f.description.requiredMessage"
+      "requiredMessage": {
+        "en": "Describe what is changing.",
+        "de": "Beschreiben, was sich ändert.",
+        "ru": "Опишите, что меняется."
+      },
+      "placeholder": {
+        "en": "Describe the technical or service change in plain language.",
+        "de": "Technische oder Service-Änderung in verständlicher Sprache beschreiben.",
+        "ru": "Опишите техническое изменение или изменение услуги простым языком."
+      }
     },
     {
       "name": "reason",
-      "label": "Reason for change",
+      "label": {
+        "en": "Reason for change",
+        "de": "Änderungsgrund",
+        "ru": "Причина изменения"
+      },
       "type": "textarea",
       "section": "what",
       "col": 12,
@@ -151,56 +242,92 @@
       "minLength": 5,
       "maxLength": 2000,
       "rows": 2,
-      "requiredMessage": "Explain why this change is needed.",
-      "placeholder": "Why is this change needed now? What risk or problem does it address?",
-      "labelMessageKey": "form.change.f.reason.label",
-      "placeholderMessageKey": "form.change.f.reason.placeholder",
-      "requiredMessageKey": "form.change.f.reason.requiredMessage"
+      "requiredMessage": {
+        "en": "Explain why this change is needed.",
+        "de": "Erklären, warum diese Änderung nötig ist.",
+        "ru": "Объясните, зачем нужно это изменение."
+      },
+      "placeholder": {
+        "en": "Why is this change needed now? What risk or problem does it address?",
+        "de": "Warum ist diese Änderung jetzt nötig? Welches Risiko oder Problem adressiert sie?",
+        "ru": "Зачем это изменение нужно сейчас? Какое риск или проблему оно решает?"
+      }
     },
     {
       "name": "plannedStart",
-      "label": "Planned start (UTC)",
+      "label": {
+        "en": "Planned start (UTC)",
+        "de": "Geplanter Start (UTC)",
+        "ru": "Плановое начало (UTC)"
+      },
       "type": "datetime-local",
       "section": "schedule",
       "col": 6,
       "required": true,
-      "requiredMessage": "Enter the planned start date and time.",
-      "help": "Entered and displayed in UTC.",
-      "labelMessageKey": "fields.plannedStart",
-      "helpMessageKey": "form.change.f.plannedStart.help",
-      "requiredMessageKey": "form.change.f.plannedStart.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the planned start date and time.",
+        "de": "Geplantes Startdatum und -uhrzeit eingeben.",
+        "ru": "Введите плановую дату и время начала."
+      },
+      "help": {
+        "en": "Entered and displayed in UTC.",
+        "de": "Wird in UTC eingegeben und angezeigt.",
+        "ru": "Вводится и отображается в UTC."
+      }
     },
     {
       "name": "plannedEnd",
-      "label": "Planned end (UTC)",
+      "label": {
+        "en": "Planned end (UTC)",
+        "de": "Geplantes Ende (UTC)",
+        "ru": "Плановое окончание (UTC)"
+      },
       "type": "datetime-local",
       "section": "schedule",
       "col": 6,
       "required": true,
-      "requiredMessage": "Enter the planned end date and time.",
-      "help": "Must be after the planned start.",
-      "labelMessageKey": "fields.plannedEnd",
-      "helpMessageKey": "form.change.f.plannedEnd.help",
-      "requiredMessageKey": "form.change.f.plannedEnd.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the planned end date and time.",
+        "de": "Geplantes Enddatum und -uhrzeit eingeben.",
+        "ru": "Введите плановую дату и время окончания."
+      },
+      "help": {
+        "en": "Must be after the planned start.",
+        "de": "Muss nach dem geplanten Start liegen.",
+        "ru": "Должно быть позже запланированного начала."
+      }
     },
     {
       "name": "assetIds",
-      "label": "Affected configuration items (CIs)",
+      "label": {
+        "en": "Affected configuration items (CIs)",
+        "de": "Betroffene Konfigurationselemente (CIs)",
+        "ru": "Затронутые конфигурационные единицы (CI)"
+      },
       "type": "checkbox-group",
       "section": "schedule",
       "col": 12,
       "required": true,
       "optionsSource": "assets",
       "activeOnly": true,
-      "requiredMessage": "Select at least one affected configuration item.",
-      "help": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "fields.assetIds",
-      "helpMessageKey": "form.change.f.assetIds.help",
-      "requiredMessageKey": "form.change.f.assetIds.requiredMessage"
+      "requiredMessage": {
+        "en": "Select at least one affected configuration item.",
+        "de": "Mindestens ein betroffenes Konfigurationselement auswählen.",
+        "ru": "Выберите хотя бы одну затронутую конфигурационную единицу."
+      },
+      "help": {
+        "en": "Select every service, software or server the change will touch. Collisions are checked against other approved or in-progress changes on these CIs, and CI owners see basic information about approved changes affecting their CIs. Decommissioned CIs are hidden for new links.",
+        "de": "Jeden Service, jede Software und jeden Server auswählen, den die Änderung betrifft. Kollisionen werden gegen andere genehmigte oder laufende Änderungen an diesen CIs geprüft, und CI-Eigentümer sehen Basisinformationen über genehmigte Änderungen an ihren CIs. Außer Betrieb genommene CIs werden für neue Verknüpfungen ausgeblendet.",
+        "ru": "Выберите все услуги, программное обеспечение и серверы, которых коснётся изменение. Конфликты проверяются с другими утверждёнными или выполняющимися изменениями на этих CI, а владельцы CI видят базовую информацию об утверждённых изменениях, затрагивающих их CI. Выведенные из эксплуатации CI скрыты для новых связей."
+      }
     },
     {
       "name": "implementationPlan",
-      "label": "Implementation plan",
+      "label": {
+        "en": "Implementation plan",
+        "de": "Umsetzungsplan",
+        "ru": "План реализации"
+      },
       "type": "textarea",
       "section": "plans",
       "col": 12,
@@ -208,15 +335,24 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the implementation plan.",
-      "placeholder": "Step-by-step plan, including maintenance window and communications.",
-      "labelMessageKey": "fields.implementationPlan",
-      "placeholderMessageKey": "form.change.f.implementationPlan.placeholder",
-      "requiredMessageKey": "form.change.f.implementationPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the implementation plan.",
+        "de": "Umsetzungsplan eingeben.",
+        "ru": "Введите план реализации."
+      },
+      "placeholder": {
+        "en": "Step-by-step plan, including maintenance window and communications.",
+        "de": "Schritt-für-Schritt-Plan einschließlich Wartungsfenster und Kommunikation.",
+        "ru": "Пошаговый план, включая окно обслуживания и коммуникации."
+      }
     },
     {
       "name": "rollbackPlan",
-      "label": "Rollback / back-out plan",
+      "label": {
+        "en": "Rollback / back-out plan",
+        "de": "Rollback- / Rücknahmeplan",
+        "ru": "План отката / возврата"
+      },
       "type": "textarea",
       "section": "plans",
       "col": 12,
@@ -224,15 +360,24 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the rollback plan.",
-      "placeholder": "How will the change be reversed if it fails or causes an incident?",
-      "labelMessageKey": "fields.rollbackPlan",
-      "placeholderMessageKey": "form.change.f.rollbackPlan.placeholder",
-      "requiredMessageKey": "form.change.f.rollbackPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the rollback plan.",
+        "de": "Rollback-Plan eingeben.",
+        "ru": "Введите план отката."
+      },
+      "placeholder": {
+        "en": "How will the change be reversed if it fails or causes an incident?",
+        "de": "Wie wird die Änderung zurückgenommen, wenn sie fehlschlägt oder einen Vorfall verursacht?",
+        "ru": "Как будет отменено изменение, если оно не удастся или вызовет инцидент?"
+      }
     },
     {
       "name": "testPlan",
-      "label": "Test / verification plan",
+      "label": {
+        "en": "Test / verification plan",
+        "de": "Test- / Verifizierungsplan",
+        "ru": "План тестирования / проверки"
+      },
       "type": "textarea",
       "section": "plans",
       "col": 12,
@@ -240,14 +385,16 @@
       "minLength": 10,
       "maxLength": 5000,
       "rows": 3,
-      "requiredMessage": "Enter the test plan.",
-      "placeholder": "How will success be verified after implementation?",
-      "labelMessageKey": "fields.testPlan",
-      "placeholderMessageKey": "form.change.f.testPlan.placeholder",
-      "requiredMessageKey": "form.change.f.testPlan.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the test plan.",
+        "de": "Testplan eingeben.",
+        "ru": "Введите план тестирования."
+      },
+      "placeholder": {
+        "en": "How will success be verified after implementation?",
+        "de": "Wie wird der Erfolg nach der Umsetzung überprüft?",
+        "ru": "Как будет проверен успех после реализации?"
+      }
     }
-  ],
-  "titleKey": "form.change.title",
-  "descriptionKey": "form.change.description",
-  "submitLabelKey": "form.change.submitLabel"
+  ]
 }

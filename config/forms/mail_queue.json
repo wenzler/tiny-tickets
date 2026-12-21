@@ -1,80 +1,120 @@
 {
   "id": "mail_queue",
-  "title": "Mail account",
-  "description": "A central mail account identifies one mailbox/From address. Core queues messages in the outbox and a delivery agent configured with that mailbox's credentials leases and sends them. SMTP/IMAP credentials stay in the agent configuration, never in core.",
-  "submitLabel": "Save mail account",
+  "title": {
+    "en": "Mail account",
+    "de": "Mailkonto",
+    "ru": "Почтовая учётная запись"
+  },
+  "description": {
+    "en": "A central mail account identifies one mailbox/From address. Core queues messages in the outbox and a delivery agent configured with that mailbox's credentials leases and sends them. SMTP/IMAP credentials stay in the agent configuration, never in core.",
+    "de": "Ein zentrales Mailkonto identifiziert ein Postfach bzw. eine Absenderadresse. Der Core reiht Nachrichten im Postausgang ein, und ein Zustellagent mit den Zugangsdaten dieses Postfachs übernimmt und versendet sie. SMTP-/IMAP-Zugangsdaten bleiben in der Agent-Konfiguration, nie im Core.",
+    "ru": "Центральная почтовая учётная запись идентифицирует один почтовый ящик/адрес отправителя. Ядро ставит сообщения в очередь исходящих, а агент доставки с учётными данными этого ящика забирает и отправляет их. Учётные данные SMTP/IMAP хранятся в конфигурации агента, а не в ядре."
+  },
+  "submitLabel": {
+    "en": "Save mail account",
+    "de": "Mailkonto speichern",
+    "ru": "Сохранить почтовую учётную запись"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Account name",
+      "label": {
+        "en": "Account name",
+        "de": "Kontoname",
+        "ru": "Название учётной записи"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Northwind notifications",
-      "labelMessageKey": "form.mail_queue.f.name.label",
-      "placeholderMessageKey": "form.mail_queue.f.name.placeholder"
+      "placeholder": "Northwind notifications"
     },
     {
       "name": "email",
-      "label": "From / mailbox address",
+      "label": {
+        "en": "From / mailbox address",
+        "de": "Von / Postfachadresse",
+        "ru": "От / адрес почтового ящика"
+      },
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
       "placeholder": "no-reply@example.org",
-      "help": "Must be unique within this tenant. A delivery agent's configured account email matches this address to lease messages.",
-      "labelMessageKey": "form.mail_queue.f.email.label",
-      "helpMessageKey": "form.mail_queue.f.email.help",
-      "placeholderMessageKey": "form.mail_queue.f.email.placeholder"
+      "help": {
+        "en": "Must be unique within this tenant. A delivery agent's configured account email matches this address to lease messages.",
+        "de": "Muss innerhalb dieses Mandanten eindeutig sein. Die konfigurierte Kontoadresse eines Zustellagenten entspricht dieser Adresse zum Übernehmen von Nachrichten.",
+        "ru": "Должно быть уникальным в этом тенанте. Настроенный адрес учётной записи агента доставки совпадает с этим адресом для получения сообщений."
+      }
     },
     {
       "name": "enabled",
-      "label": "Account is enabled",
+      "label": {
+        "en": "Account is enabled",
+        "de": "Konto ist freigeschaltet",
+        "ru": "Учётная запись включена"
+      },
       "type": "checkbox",
       "col": 6,
       "default": true,
       "switch": true,
-      "help": "Disabled accounts are not offered to delivery agents and applications cannot select them.",
-      "labelMessageKey": "fields.enabled",
-      "helpMessageKey": "form.mail_queue.f.enabled.help"
+      "help": {
+        "en": "Disabled accounts are not offered to delivery agents and applications cannot select them.",
+        "de": "Deaktivierte Konten werden Zustellagenten nicht angeboten und Anwendungen können sie nicht auswählen.",
+        "ru": "Отключённые учётные записи не предлагаются агентам доставки и не могут выбираться приложениями."
+      }
     },
     {
       "name": "isDefault",
-      "label": "Default notification account",
+      "label": {
+        "en": "Default notification account",
+        "de": "Standard-Benachrichtigungskonto",
+        "ru": "Учётная запись уведомлений по умолчанию"
+      },
       "type": "checkbox",
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Used when an application has no explicit mail account binding; only one account per tenant is default.",
-      "labelMessageKey": "fields.isDefault",
-      "helpMessageKey": "form.mail_queue.f.isDefault.help"
+      "help": {
+        "en": "Used when an application has no explicit mail account binding; only one account per tenant is default.",
+        "de": "Wird verwendet, wenn eine Anwendung keine explizite Mailkonto-Bindung hat; nur ein Konto pro Mandant ist Standard.",
+        "ru": "Используется, если у приложения нет явной привязки почтовой учётной записи; только одна учётная запись на тенант является учётной записью по умолчанию."
+      }
     },
     {
       "name": "outboundEnabled",
-      "label": "Outbound delivery",
+      "label": {
+        "en": "Outbound delivery",
+        "de": "Ausgehende Zustellung",
+        "ru": "Исходящая доставка"
+      },
       "type": "checkbox",
       "col": 6,
       "default": true,
       "switch": true,
-      "help": "Messages may be queued for delivery from this account.",
-      "labelMessageKey": "fields.outboundEnabled",
-      "helpMessageKey": "form.mail_queue.f.outboundEnabled.help"
+      "help": {
+        "en": "Messages may be queued for delivery from this account.",
+        "de": "Nachrichten können für die Zustellung aus diesem Konto eingereiht werden.",
+        "ru": "Сообщения могут ставиться в очередь на доставку из этой учётной записи."
+      }
     },
     {
       "name": "inboundEnabled",
-      "label": "Inbound capable",
+      "label": {
+        "en": "Inbound capable",
+        "de": "Eingehend möglich",
+        "ru": "Поддерживает входящие"
+      },
       "type": "checkbox",
       "col": 6,
       "default": false,
       "switch": true,
-      "help": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton.",
-      "labelMessageKey": "fields.inboundEnabled",
-      "helpMessageKey": "form.mail_queue.f.inboundEnabled.help"
+      "help": {
+        "en": "Marks the account as eligible for application inbound bindings (for example a Tiny Tickets support queue account). The built-in inbound agent remains a limited reply-only skeleton.",
+        "de": "Markiert das Konto als geeignet für eingehende Anwendungsbindungen (z.B. ein Tiny-Tickets-Support-Queue-Konto). Der integrierte eingehende Agent bleibt ein eingeschränktes, nur antwortendes Gerüst.",
+        "ru": "Отмечает учётную запись как подходящую для входящих привязок приложений (например, учётная запись очереди поддержки Tiny Tickets). Встроенный агент входящих остаётся ограниченным каркасом только для ответов."
+      }
     }
-  ],
-  "titleKey": "form.mail_queue.title",
-  "descriptionKey": "form.mail_queue.description",
-  "submitLabelKey": "form.mail_queue.submitLabel"
+  ]
 }

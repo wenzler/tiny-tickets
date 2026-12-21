@@ -1,145 +1,218 @@
 {
   "id": "service_request",
-  "title": "Service request",
-  "description": "Raise a request from the service catalogue. A service request is separate from an incident and follows approval and fulfilment.",
-  "submitLabel": "Submit request",
+  "title": {
+    "en": "Service request",
+    "de": "Serviceanfrage",
+    "ru": "Служебный запрос"
+  },
+  "description": {
+    "en": "Raise a request from the service catalogue. A service request is separate from an incident and follows approval and fulfilment.",
+    "de": "Eine Anfrage aus dem Servicekatalog erstellen. Eine Serviceanfrage ist getrennt von einem Vorfall und durchläuft Genehmigung und Erfüllung.",
+    "ru": "Создайте запрос из каталога услуг. Служебный запрос отличается от инцидента и проходит утверждение и выполнение."
+  },
+  "submitLabel": {
+    "en": "Submit request",
+    "de": "Anfrage absenden",
+    "ru": "Отправить запрос"
+  },
   "fields": [
     {
       "name": "catalogItem",
-      "label": "Catalogue item",
+      "label": {
+        "en": "Catalogue item",
+        "de": "Katalogeintrag",
+        "ru": "Позиция каталога"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "default": "other",
       "optionsSource": "serviceCatalog",
-      "emptyOption": "Select a catalogue item…",
-      "labelMessageKey": "fields.catalogItem",
-      "emptyOptionMessageKey": "form.service_request.f.catalogItem.emptyOption"
+      "emptyOption": {
+        "en": "Select a catalogue item…",
+        "de": "Katalogeintrag auswählen…",
+        "ru": "Выберите позицию каталога…"
+      }
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "serviceRequestCategories",
-      "default": "other",
-      "labelMessageKey": "fields.category"
+      "default": "other"
     },
     {
       "name": "title",
-      "label": "Summary",
+      "label": {
+        "en": "Summary",
+        "de": "Zusammenfassung",
+        "ru": "Сводка"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160,
-      "labelMessageKey": "form.service_request.f.title.label"
+      "maxLength": 160
     },
     {
       "name": "description",
-      "label": "Details",
+      "label": {
+        "en": "Details",
+        "de": "Details",
+        "ru": "Подробности"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
-      "rows": 3,
-      "labelMessageKey": "form.service_request.f.description.label"
+      "rows": 3
     },
     {
       "name": "priority",
-      "label": "Priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "priorities",
       "default": "medium",
-      "labelKey": "label",
-      "labelMessageKey": "fields.priority"
+      "optionLabelField": "label"
     },
     {
       "name": "supportGroupId",
-      "label": "Support queue / fulfilment team",
+      "label": {
+        "en": "Support queue / fulfilment team",
+        "de": "Support-Warteschlange / Erfüllungsteam",
+        "ru": "Очередь поддержки / команда выполнения"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "Use the owning queue default (Service Desk)",
-      "help": "Requests are always bound to a support queue. Leave blank for the default Service Desk queue.",
-      "labelMessageKey": "form.service_request.f.supportGroupId.label",
-      "helpMessageKey": "form.service_request.f.supportGroupId.help",
-      "emptyOptionMessageKey": "form.service_request.f.supportGroupId.emptyOption"
+      "emptyOption": {
+        "en": "Use the owning queue default (Service Desk)",
+        "de": "Standard der zuständigen Warteschlange verwenden (Service Desk)",
+        "ru": "Использовать значение очереди-владельца по умолчанию (Service Desk)"
+      },
+      "help": {
+        "en": "Requests are always bound to a support queue. Leave blank for the default Service Desk queue.",
+        "de": "Anfragen sind immer an eine Support-Warteschlange gebunden. Leer lassen für die Standard-Warteschlange Service Desk.",
+        "ru": "Запросы всегда привязаны к очереди поддержки. Оставьте пустым для очереди Service Desk по умолчанию."
+      }
     },
     {
       "name": "assetIds",
-      "label": "Related CIs",
+      "label": {
+        "en": "Related CIs",
+        "de": "Verwandte CIs",
+        "ru": "Связанные CI"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets",
-      "labelMessageKey": "form.service_request.f.assetIds.label"
+      "optionsSource": "assets"
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.service_request.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "customerContactId",
-      "label": "Customer contact",
+      "label": {
+        "en": "Customer contact",
+        "de": "Kundenkontakt",
+        "ru": "Контакт клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerContacts",
-      "emptyOption": "No customer contact",
+      "emptyOption": {
+        "en": "No customer contact",
+        "de": "Kein Kundenkontakt",
+        "ru": "Нет контакта клиента"
+      },
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "fields.customerContactId",
-      "emptyOptionMessageKey": "form.service_request.f.customerContactId.emptyOption"
+      }
     },
     {
       "name": "siteId",
-      "label": "Customer site",
+      "label": {
+        "en": "Customer site",
+        "de": "Kundenstandort",
+        "ru": "Площадка клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerSites",
-      "emptyOption": "No site",
+      "emptyOption": {
+        "en": "No site",
+        "de": "Kein Standort",
+        "ru": "Нет площадки"
+      },
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "fields.siteId",
-      "emptyOptionMessageKey": "form.service_request.f.siteId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "contracts",
-      "emptyOption": "Auto / no contract",
+      "emptyOption": {
+        "en": "Auto / no contract",
+        "de": "Automatisch / kein Vertrag",
+        "ru": "Автоматически / без договора"
+      },
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Applicable active contract is selected automatically when exactly one matches.",
-      "labelMessageKey": "fields.contractId",
-      "helpMessageKey": "form.service_request.f.contractId.help",
-      "emptyOptionMessageKey": "form.service_request.f.contractId.emptyOption"
+      "help": {
+        "en": "Applicable active contract is selected automatically when exactly one matches.",
+        "de": "Der passende aktive Vertrag wird automatisch ausgewählt, wenn genau einer übereinstimmt.",
+        "ru": "Подходящий действующий договор выбирается автоматически, если совпадает ровно один."
+      }
     },
     {
       "name": "requesterName",
-      "label": "Requester name (on behalf)",
+      "label": {
+        "en": "Requester name (on behalf)",
+        "de": "Name des Anfragenden (im Auftrag)",
+        "ru": "Имя заявителя (от имени)"
+      },
       "type": "text",
       "col": 6,
       "required": false,
@@ -147,13 +220,19 @@
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Only used when raising a request on behalf of someone else.",
-      "labelMessageKey": "form.service_request.f.requesterName.label",
-      "helpMessageKey": "form.service_request.f.requesterName.help"
+      "help": {
+        "en": "Only used when raising a request on behalf of someone else.",
+        "de": "Wird nur verwendet, wenn eine Anfrage im Namen einer anderen Person gestellt wird.",
+        "ru": "Используется только при создании запроса от имени другого лица."
+      }
     },
     {
       "name": "requesterEmail",
-      "label": "Requester email (on behalf)",
+      "label": {
+        "en": "Requester email (on behalf)",
+        "de": "E-Mail des Anfragenden (im Auftrag)",
+        "ru": "Email заявителя (от имени)"
+      },
       "type": "email",
       "col": 6,
       "required": false,
@@ -161,48 +240,56 @@
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
       },
-      "help": "Only used when raising a request on behalf of someone else.",
-      "labelMessageKey": "form.service_request.f.requesterEmail.label",
-      "helpMessageKey": "form.service_request.f.requesterEmail.help"
+      "help": {
+        "en": "Only used when raising a request on behalf of someone else.",
+        "de": "Wird nur verwendet, wenn eine Anfrage im Namen einer anderen Person gestellt wird.",
+        "ru": "Используется только при создании запроса от имени другого лица."
+      }
     },
     {
       "name": "requesterJobTitle",
-      "label": "Requester job title",
+      "label": {
+        "en": "Requester job title",
+        "de": "Berufsbezeichnung des Anfragenden",
+        "ru": "Должность заявителя"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 100,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "form.service_request.f.requesterJobTitle.label"
+      }
     },
     {
       "name": "requesterPhone",
-      "label": "Requester phone",
+      "label": {
+        "en": "Requester phone",
+        "de": "Telefon des Anfragenden",
+        "ru": "Телефон заявителя"
+      },
       "type": "tel",
       "col": 4,
       "required": false,
       "maxLength": 60,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "form.service_request.f.requesterPhone.label"
+      }
     },
     {
       "name": "requesterLocation",
-      "label": "Requester location",
+      "label": {
+        "en": "Requester location",
+        "de": "Standort des Anfragenden",
+        "ru": "Местоположение заявителя"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 120,
       "visibleIf": {
         "permission": "service_requests.createOnBehalf"
-      },
-      "labelMessageKey": "form.service_request.f.requesterLocation.label"
+      }
     }
-  ],
-  "titleKey": "form.service_request.title",
-  "descriptionKey": "form.service_request.description",
-  "submitLabelKey": "form.service_request.submitLabel"
+  ]
 }

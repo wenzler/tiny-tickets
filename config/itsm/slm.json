@@ -18,10 +18,10 @@
     }
   },
   "slaEnvironmentFactors": {
-    "production": 1.0,
-    "disaster_recovery": 1.0,
-    "staging": 2.0,
-    "test": 4.0,
-    "development": 8.0
+    "production": 1,
+    "disaster_recovery": 1,
+    "staging": 2,
+    "test": 4,
+    "development": 8
   }
 }

@@ -1,196 +1,305 @@
 {
   "id": "ticket_update",
-  "title": "Update incident",
-  "description": "Changes are checked against the incident workflow and recorded in the audit timeline.",
-  "submitLabel": "Save changes",
+  "title": {
+    "en": "Update incident",
+    "de": "Vorfall aktualisieren",
+    "ru": "Обновить инцидент"
+  },
+  "description": {
+    "en": "Changes are checked against the incident workflow and recorded in the audit timeline.",
+    "de": "Änderungen werden gegen den Vorfall-Workflow geprüft und in der Audit-Zeitleiste protokolliert.",
+    "ru": "Изменения проверяются по процессу инцидентов и записываются в ленту аудита."
+  },
+  "submitLabel": {
+    "en": "Save changes",
+    "de": "Änderungen speichern",
+    "ru": "Сохранить изменения"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Short summary",
+      "label": {
+        "en": "Short summary",
+        "de": "Kurze Zusammenfassung",
+        "ru": "Краткое описание"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "requiredMessage": "Enter a short summary.",
-      "labelMessageKey": "form.ticket_update.f.title.label",
-      "requiredMessageKey": "form.ticket_update.f.title.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a short summary.",
+        "de": "Kurze Zusammenfassung eingeben.",
+        "ru": "Введите краткое описание."
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
       "rows": 4,
-      "requiredMessage": "Enter a description.",
-      "labelMessageKey": "fields.description",
-      "requiredMessageKey": "form.ticket_update.f.description.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a description.",
+        "de": "Beschreibung eingeben.",
+        "ru": "Введите описание."
+      }
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "statuses",
       "optionFilter": "statusOptions",
-      "help": "Moving a Resolved or Closed incident back to In progress reopens it. On hold pauses the resolution SLA clock.",
-      "requiredMessage": "Select a status.",
-      "labelMessageKey": "fields.status",
-      "helpMessageKey": "form.ticket_update.f.status.help",
-      "requiredMessageKey": "form.ticket_update.f.status.requiredMessage"
+      "help": {
+        "en": "Moving a Resolved or Closed incident back to In progress reopens it. On hold pauses the resolution SLA clock.",
+        "de": "Das Verschieben eines gelösten oder geschlossenen Vorfalls zurück auf In Bearbeitung öffnet ihn wieder. Wartend pausiert die SLA-Uhr für die Auflösung.",
+        "ru": "Возврат решённого или закрытого инцидента в статус «В работе» открывает его повторно. «В ожидании» приостанавливает часы SLA решения."
+      },
+      "requiredMessage": {
+        "en": "Select a status.",
+        "de": "Status auswählen.",
+        "ru": "Выберите статус."
+      }
     },
     {
       "name": "groupId",
-      "label": "Support group",
+      "label": {
+        "en": "Support group",
+        "de": "Support-Gruppe",
+        "ru": "Группа поддержки"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "No group / general queue",
-      "labelMessageKey": "fields.groupId",
-      "emptyOptionMessageKey": "form.ticket_update.f.groupId.emptyOption"
+      "emptyOption": {
+        "en": "No group / general queue",
+        "de": "Keine Gruppe / allgemeine Warteschlange",
+        "ru": "Без группы / общая очередь"
+      }
     },
     {
       "name": "assigneeId",
-      "label": "Assignee",
+      "label": {
+        "en": "Assignee",
+        "de": "Zuständige Person",
+        "ru": "Исполнитель"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.assigneeId",
-      "emptyOptionMessageKey": "form.ticket_update.f.assigneeId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "categories",
-      "requiredMessage": "Select a category.",
-      "labelMessageKey": "fields.category",
-      "requiredMessageKey": "form.ticket_update.f.category.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a category.",
+        "de": "Kategorie auswählen.",
+        "ru": "Выберите категорию."
+      }
     },
     {
       "name": "subcategory",
-      "label": "Subcategory",
+      "label": {
+        "en": "Subcategory",
+        "de": "Unterkategorie",
+        "ru": "Подкатегория"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "subcategories",
       "parentField": "category",
-      "emptyOption": "None",
-      "labelMessageKey": "fields.subcategory",
-      "emptyOptionMessageKey": "form.ticket_update.f.subcategory.emptyOption"
+      "emptyOption": {
+        "en": "None",
+        "de": "Keine",
+        "ru": "Нет"
+      }
     },
     {
       "name": "impact",
-      "label": "Impact",
+      "label": {
+        "en": "Impact",
+        "de": "Auswirkung",
+        "ru": "Влияние"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "impacts",
-      "labelKey": "shortLabel",
-      "requiredMessage": "Select an impact.",
-      "labelMessageKey": "fields.impact",
-      "requiredMessageKey": "form.ticket_update.f.impact.requiredMessage"
+      "requiredMessage": {
+        "en": "Select an impact.",
+        "de": "Auswirkung auswählen.",
+        "ru": "Выберите влияние."
+      },
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "urgency",
-      "label": "Urgency",
+      "label": {
+        "en": "Urgency",
+        "de": "Dringlichkeit",
+        "ru": "Срочность"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "urgencies",
-      "labelKey": "shortLabel",
-      "requiredMessage": "Select an urgency.",
-      "labelMessageKey": "fields.urgency",
-      "requiredMessageKey": "form.ticket_update.f.urgency.requiredMessage"
+      "requiredMessage": {
+        "en": "Select an urgency.",
+        "de": "Dringlichkeit auswählen.",
+        "ru": "Выберите срочность."
+      },
+      "optionLabelField": "shortLabel"
     },
     {
       "name": "majorIncident",
-      "label": "Major incident",
+      "label": {
+        "en": "Major incident",
+        "de": "Schwerwiegender Vorfall",
+        "ru": "Серьёзный инцидент"
+      },
       "type": "checkbox",
       "col": 6,
       "switch": true,
-      "help": "Major incidents are always prioritised as P1 Critical.",
-      "labelMessageKey": "fields.majorIncident",
-      "helpMessageKey": "form.ticket_update.f.majorIncident.help"
+      "help": {
+        "en": "Major incidents are always prioritised as P1 Critical.",
+        "de": "Schwerwiegende Vorfälle werden immer als P1 Kritisch priorisiert.",
+        "ru": "Серьёзные инциденты всегда имеют приоритет P1 «Критический»."
+      }
     },
     {
       "name": "priorityPreview",
-      "label": "Calculated priority",
+      "label": {
+        "en": "Calculated priority",
+        "de": "Berechnete Priorität",
+        "ru": "Рассчитанный приоритет"
+      },
       "type": "computed",
       "compute": "priority",
-      "col": 6,
-      "labelMessageKey": "fields.priorityPreview"
+      "col": 6
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.ticket_update.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "customerContactId",
-      "label": "Customer contact",
+      "label": {
+        "en": "Customer contact",
+        "de": "Kundenkontakt",
+        "ru": "Контакт клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerContacts",
-      "emptyOption": "No customer contact",
+      "emptyOption": {
+        "en": "No customer contact",
+        "de": "Kein Kundenkontakt",
+        "ru": "Нет контакта клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerContactId",
-      "emptyOptionMessageKey": "form.ticket_update.f.customerContactId.emptyOption"
+      }
     },
     {
       "name": "siteId",
-      "label": "Customer site",
+      "label": {
+        "en": "Customer site",
+        "de": "Kundenstandort",
+        "ru": "Площадка клиента"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "customerSites",
-      "emptyOption": "No site",
+      "emptyOption": {
+        "en": "No site",
+        "de": "Kein Standort",
+        "ru": "Нет площадки"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.siteId",
-      "emptyOptionMessageKey": "form.ticket_update.f.siteId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "contracts",
-      "emptyOption": "Auto / no contract",
+      "emptyOption": {
+        "en": "Auto / no contract",
+        "de": "Automatisch / kein Vertrag",
+        "ru": "Автоматически / без договора"
+      },
       "visibleIf": {
         "permission": "contracts.view"
       },
-      "help": "Applicable active contract is selected automatically when exactly one matches.",
-      "labelMessageKey": "fields.contractId",
-      "helpMessageKey": "form.ticket_update.f.contractId.help",
-      "emptyOptionMessageKey": "form.ticket_update.f.contractId.emptyOption"
+      "help": {
+        "en": "Applicable active contract is selected automatically when exactly one matches.",
+        "de": "Der passende aktive Vertrag wird automatisch ausgewählt, wenn genau einer übereinstimmt.",
+        "ru": "Подходящий действующий договор выбирается автоматически, если совпадает ровно один."
+      }
     },
     {
       "name": "assetIds",
-      "label": "Affected configuration items (CIs)",
+      "label": {
+        "en": "Affected configuration items (CIs)",
+        "de": "Betroffene Konfigurationselemente (CIs)",
+        "ru": "Затронутые конфигурационные единицы (CI)"
+      },
       "type": "checkbox-group",
       "col": 12,
       "required": false,
@@ -199,13 +308,19 @@
       "visibleIf": {
         "permission": "tickets.update"
       },
-      "help": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
-      "labelMessageKey": "fields.assetIds",
-      "helpMessageKey": "form.ticket_update.f.assetIds.help"
+      "help": {
+        "en": "Optional: relate this incident to one or more services, software or servers. Decommissioned CIs are hidden for new links.",
+        "de": "Optional: diesen Vorfall mit einem oder mehreren Services, Software oder Servern verknüpfen. Außer Betrieb genommene CIs werden für neue Verknüpfungen ausgeblendet.",
+        "ru": "Необязательно: связать этот инцидент с одной или несколькими услугами, программным обеспечением или серверами. Выведенные из эксплуатации CI скрыты для новых связей."
+      }
     },
     {
       "name": "resolutionCode",
-      "label": "Resolution code",
+      "label": {
+        "en": "Resolution code",
+        "de": "Lösungscode",
+        "ru": "Код решения"
+      },
       "type": "select",
       "col": 4,
       "requiredIf": {
@@ -216,7 +331,11 @@
         ]
       },
       "optionsSource": "resolutionCodes",
-      "emptyOption": "Select a resolution code",
+      "emptyOption": {
+        "en": "Select a resolution code",
+        "de": "Lösungscode auswählen",
+        "ru": "Выберите код решения"
+      },
       "visibleIf": {
         "field": "status",
         "in": [
@@ -224,14 +343,19 @@
           "closed"
         ]
       },
-      "requiredMessage": "Select a resolution code.",
-      "labelMessageKey": "fields.resolutionCode",
-      "emptyOptionMessageKey": "form.ticket_update.f.resolutionCode.emptyOption",
-      "requiredMessageKey": "form.ticket_update.f.resolutionCode.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a resolution code.",
+        "de": "Lösungscode auswählen.",
+        "ru": "Выберите код решения."
+      }
     },
     {
       "name": "resolutionNotes",
-      "label": "Resolution notes",
+      "label": {
+        "en": "Resolution notes",
+        "de": "Lösungsnotizen",
+        "ru": "Примечания к решению"
+      },
       "type": "textarea",
       "col": 8,
       "requiredIf": {
@@ -244,8 +368,16 @@
       "minLength": 5,
       "maxLength": 4000,
       "rows": 2,
-      "placeholder": "What fixed the incident?",
-      "help": "Internal record of the fix. Resolution notes are not included in requester emails.",
+      "placeholder": {
+        "en": "What fixed the incident?",
+        "de": "Was hat den Vorfall behoben?",
+        "ru": "Что устранило инцидент?"
+      },
+      "help": {
+        "en": "Internal record of the fix. Resolution notes are not included in requester emails.",
+        "de": "Interner Vermerk zur Lösung. Lösungsnotizen sind nicht in E-Mails an Anfragende enthalten.",
+        "ru": "Внутренняя запись об исправлении. Примечания к решению не включаются в письма заявителю."
+      },
       "visibleIf": {
         "field": "status",
         "in": [
@@ -253,40 +385,55 @@
           "closed"
         ]
       },
-      "requiredMessage": "Enter resolution notes.",
-      "labelMessageKey": "fields.resolutionNotes",
-      "helpMessageKey": "form.ticket_update.f.resolutionNotes.help",
-      "placeholderMessageKey": "form.ticket_update.f.resolutionNotes.placeholder",
-      "requiredMessageKey": "form.ticket_update.f.resolutionNotes.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter resolution notes.",
+        "de": "Lösungsnotizen eingeben.",
+        "ru": "Введите примечания к решению."
+      }
     },
     {
       "name": "projectId",
-      "label": "Why this work exists (project)",
+      "label": {
+        "en": "Why this work exists (project)",
+        "de": "Warum diese Arbeit existiert (Projekt)",
+        "ru": "Зачем существует эта работа (проект)"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projects",
-      "emptyOption": "No linked project",
-      "help": "Optional one-way pointer to a Scope Crepe delivery project.",
-      "labelMessageKey": "fields.projectId",
-      "helpMessageKey": "form.ticket_update.f.projectId.help",
-      "emptyOptionMessageKey": "form.ticket_update.f.projectId.emptyOption"
+      "emptyOption": {
+        "en": "No linked project",
+        "de": "Kein verknüpftes Projekt",
+        "ru": "Нет связанного проекта"
+      },
+      "help": {
+        "en": "Optional one-way pointer to a Scope Crepe delivery project.",
+        "de": "Optionaler Einwegverweis auf ein Scope-Crepe-Lieferprojekt.",
+        "ru": "Необязательная односторонняя ссылка на проект поставки Scope Crepe."
+      }
     },
     {
       "name": "workItemId",
-      "label": "Linked project work item",
+      "label": {
+        "en": "Linked project work item",
+        "de": "Verknüpftes Projekt-Work-Item",
+        "ru": "Связанный рабочий элемент проекта"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projectWorkItems",
-      "emptyOption": "No linked work item",
-      "help": "Optional work item delivering the change needed to resolve this record.",
-      "labelMessageKey": "fields.workItemId",
-      "helpMessageKey": "form.ticket_update.f.workItemId.help",
-      "emptyOptionMessageKey": "form.ticket_update.f.workItemId.emptyOption"
+      "emptyOption": {
+        "en": "No linked work item",
+        "de": "Kein verknüpftes Work-Item",
+        "ru": "Нет связанного рабочего элемента"
+      },
+      "help": {
+        "en": "Optional work item delivering the change needed to resolve this record.",
+        "de": "Optionales Work-Item, das die zur Lösung dieses Datensatzes nötige Änderung liefert.",
+        "ru": "Необязательный рабочий элемент, реализующий изменение, необходимое для решения этой записи."
+      }
     }
-  ],
-  "titleKey": "form.ticket_update.title",
-  "descriptionKey": "form.ticket_update.description",
-  "submitLabelKey": "form.ticket_update.submitLabel"
+  ]
 }

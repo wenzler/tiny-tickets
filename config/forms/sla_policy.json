@@ -1,201 +1,279 @@
 {
   "id": "sla_policy",
-  "title": "SLA policy",
-  "description": "Tenant SLA policy for service-request response/fulfilment targets by priority, change implementation targets by change type, pause statuses and the near-breach threshold. Minutes are whole numbers (1–525600).",
-  "submitLabel": "Save policy",
+  "title": {
+    "en": "SLA policy",
+    "de": "SLA-Richtlinie",
+    "ru": "Политика SLA"
+  },
+  "description": {
+    "en": "Tenant SLA policy for service-request response/fulfilment targets by priority, change implementation targets by change type, pause statuses and the near-breach threshold. Minutes are whole numbers (1–525600).",
+    "de": "SLA-Richtlinie des Mandanten für Reaktions-/Erfüllungsziele von Serviceanfragen je Priorität, Umsetzungsziele von Änderungen je Änderungstyp, Pausierstatus und die Beinahe-Verletzungsschwelle. Minuten sind ganze Zahlen (1–525600).",
+    "ru": "Политика SLA тенанта для целей реакции/выполнения служебных запросов по приоритету, целей реализации изменений по типу изменения, статусов паузы и порога близости к нарушению. Минуты — целые числа (1–525600)."
+  },
+  "submitLabel": {
+    "en": "Save policy",
+    "de": "Richtlinie speichern",
+    "ru": "Сохранить политику"
+  },
   "sections": [
     {
       "id": "pause",
-      "title": "Pause conditions",
-      "description": "On hold always pauses incident resolution. Add other incident statuses, or statuses for service requests and changes, that should pause clocks.",
-      "titleKey": "form.sla_policy.section.pause.title",
-      "descriptionKey": "form.sla_policy.section.pause.description"
+      "title": {
+        "en": "Pause conditions",
+        "de": "Pausierbedingungen",
+        "ru": "Условия паузы"
+      },
+      "description": {
+        "en": "On hold always pauses incident resolution. Add other incident statuses, or statuses for service requests and changes, that should pause clocks.",
+        "de": "Wartend pausiert immer die Vorfallsauflösung. Weitere Vorfallsstatus oder Status für Serviceanfragen und Änderungen hinzufügen, die Uhren pausieren sollen.",
+        "ru": "Статус «В ожидании» всегда приостанавливает решение инцидента. Добавьте другие статусы инцидентов или статусы служебных запросов и изменений, которые должны останавливать часы."
+      }
     },
     {
       "id": "request",
-      "title": "Service request clocks",
-      "description": "Response and fulfilment targets by priority in working minutes.",
-      "titleKey": "form.sla_policy.section.request.title",
-      "descriptionKey": "form.sla_policy.section.request.description"
+      "title": {
+        "en": "Service request clocks",
+        "de": "Uhren für Serviceanfragen",
+        "ru": "Часы служебных запросов"
+      },
+      "description": {
+        "en": "Response and fulfilment targets by priority in working minutes.",
+        "de": "Reaktions- und Erfüllungsziele je Priorität in Arbeitsminuten.",
+        "ru": "Цели реакции и выполнения по приоритету в рабочих минутах."
+      }
     },
     {
       "id": "change",
-      "title": "Change implementation clocks",
-      "description": "Implementation targets by change type in working minutes.",
-      "titleKey": "form.sla_policy.section.change.title",
-      "descriptionKey": "form.sla_policy.section.change.description"
+      "title": {
+        "en": "Change implementation clocks",
+        "de": "Uhrzeiten für die Change-Umsetzung",
+        "ru": "Часы реализации изменений"
+      },
+      "description": {
+        "en": "Implementation targets by change type in working minutes.",
+        "de": "Umsetzungsziele je Änderungstyp in Arbeitsminuten.",
+        "ru": "Цели реализации по типу изменения в рабочих минутах."
+      }
     },
     {
       "id": "alerts",
-      "title": "Near-breach threshold",
-      "description": "Percentage of a target remaining at which an open clock is treated as near breach.",
-      "titleKey": "form.sla_policy.section.alerts.title",
-      "descriptionKey": "form.sla_policy.section.alerts.description"
+      "title": {
+        "en": "Near-breach threshold",
+        "de": "Schwelle für Beinahe-Verletzung",
+        "ru": "Порог близости к нарушению"
+      },
+      "description": {
+        "en": "Percentage of a target remaining at which an open clock is treated as near breach.",
+        "de": "Prozentsatz eines verbleibenden Ziels, ab dem eine laufende Uhr als Beinahe-Verletzung gilt.",
+        "ru": "Процент оставшейся цели, при котором активные часы считаются близкими к нарушению."
+      }
     }
   ],
   "fields": [
     {
       "name": "incidentPauseStatuses",
-      "label": "Incident pause statuses (On hold is always included)",
+      "label": {
+        "en": "Incident pause statuses (On hold is always included)",
+        "de": "Pausierstatus für Vorfälle (Wartend ist immer enthalten)",
+        "ru": "Статусы паузы инцидентов («В ожидании» всегда включён)"
+      },
       "type": "checkbox-group",
       "section": "pause",
       "col": 12,
-      "optionsSource": "statuses",
-      "labelMessageKey": "fields.incidentPauseStatuses"
+      "optionsSource": "statuses"
     },
     {
       "name": "requestPauseStatuses",
-      "label": "Service request pause statuses",
+      "label": {
+        "en": "Service request pause statuses",
+        "de": "Pausierstatus für Serviceanfragen",
+        "ru": "Статусы паузы служебных запросов"
+      },
       "type": "checkbox-group",
       "section": "pause",
       "col": 6,
-      "optionsSource": "slaRequestStatuses",
-      "labelMessageKey": "fields.requestPauseStatuses"
+      "optionsSource": "slaRequestStatuses"
     },
     {
       "name": "changePauseStatuses",
-      "label": "Change pause statuses",
+      "label": {
+        "en": "Change pause statuses",
+        "de": "Pausierstatus für Änderungen",
+        "ru": "Статусы паузы для изменений"
+      },
       "type": "checkbox-group",
       "section": "pause",
       "col": 6,
-      "optionsSource": "changeStatuses",
-      "labelMessageKey": "fields.changePauseStatuses"
+      "optionsSource": "changeStatuses"
     },
     {
       "name": "requestResponseCritical",
-      "label": "Critical response (minutes)",
+      "label": {
+        "en": "Critical response (minutes)",
+        "de": "Kritische Reaktion (Minuten)",
+        "ru": "Критическая реакция (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestResponseCritical"
+      "max": 525600
     },
     {
       "name": "requestResponseHigh",
-      "label": "High response (minutes)",
+      "label": {
+        "en": "High response (minutes)",
+        "de": "Hohe Reaktion (Minuten)",
+        "ru": "Высокая реакция (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestResponseHigh"
+      "max": 525600
     },
     {
       "name": "requestResponseMedium",
-      "label": "Medium response (minutes)",
+      "label": {
+        "en": "Medium response (minutes)",
+        "de": "Mittlere Reaktion (Minuten)",
+        "ru": "Средняя реакция (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestResponseMedium"
+      "max": 525600
     },
     {
       "name": "requestResponseLow",
-      "label": "Low response (minutes)",
+      "label": {
+        "en": "Low response (minutes)",
+        "de": "Niedrige Reaktion (Minuten)",
+        "ru": "Низкая реакция (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestResponseLow"
+      "max": 525600
     },
     {
       "name": "requestFulfilmentCritical",
-      "label": "Critical fulfilment (minutes)",
+      "label": {
+        "en": "Critical fulfilment (minutes)",
+        "de": "Kritische Erfüllung (Minuten)",
+        "ru": "Критическое выполнение (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestFulfilmentCritical"
+      "max": 525600
     },
     {
       "name": "requestFulfilmentHigh",
-      "label": "High fulfilment (minutes)",
+      "label": {
+        "en": "High fulfilment (minutes)",
+        "de": "Hohe Erfüllung (Minuten)",
+        "ru": "Высокое выполнение (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestFulfilmentHigh"
+      "max": 525600
     },
     {
       "name": "requestFulfilmentMedium",
-      "label": "Medium fulfilment (minutes)",
+      "label": {
+        "en": "Medium fulfilment (minutes)",
+        "de": "Mittlere Erfüllung (Minuten)",
+        "ru": "Среднее выполнение (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestFulfilmentMedium"
+      "max": 525600
     },
     {
       "name": "requestFulfilmentLow",
-      "label": "Low fulfilment (minutes)",
+      "label": {
+        "en": "Low fulfilment (minutes)",
+        "de": "Niedrige Erfüllung (Minuten)",
+        "ru": "Низкое выполнение (минуты)"
+      },
       "type": "number",
       "section": "request",
       "col": 3,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.requestFulfilmentLow"
+      "max": 525600
     },
     {
       "name": "changeImplementationEmergency",
-      "label": "Emergency implementation (minutes)",
+      "label": {
+        "en": "Emergency implementation (minutes)",
+        "de": "Notfall-Umsetzung (Minuten)",
+        "ru": "Экстренная реализация (минуты)"
+      },
       "type": "number",
       "section": "change",
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.changeImplementationEmergency"
+      "max": 525600
     },
     {
       "name": "changeImplementationNormal",
-      "label": "Normal implementation (minutes)",
+      "label": {
+        "en": "Normal implementation (minutes)",
+        "de": "Normale Umsetzung (Minuten)",
+        "ru": "Обычная реализация (минуты)"
+      },
       "type": "number",
       "section": "change",
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.changeImplementationNormal"
+      "max": 525600
     },
     {
       "name": "changeImplementationStandard",
-      "label": "Standard implementation (minutes)",
+      "label": {
+        "en": "Standard implementation (minutes)",
+        "de": "Standardumsetzung (Minuten)",
+        "ru": "Стандартная реализация (минуты)"
+      },
       "type": "number",
       "section": "change",
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.changeImplementationStandard"
+      "max": 525600
     },
     {
       "name": "nearBreachPercent",
-      "label": "Near-breach threshold (%)",
+      "label": {
+        "en": "Near-breach threshold (%)",
+        "de": "Schwelle für Beinahe-Verletzung (%)",
+        "ru": "Порог близости к нарушению (%)"
+      },
       "type": "number",
       "section": "alerts",
       "col": 4,
       "required": true,
       "min": 1,
       "max": 100,
-      "default": 20,
-      "labelMessageKey": "fields.nearBreachPercent"
+      "default": 20
     }
-  ],
-  "titleKey": "form.sla_policy.title",
-  "descriptionKey": "form.sla_policy.description",
-  "submitLabelKey": "form.sla_policy.submitLabel"
+  ]
 }

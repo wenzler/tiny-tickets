@@ -1,20 +1,32 @@
 {
   "id": "sale_sail_reason",
-  "title": "Reason",
-  "submitLabel": "Save outcome",
+  "title": {
+    "en": "Reason",
+    "de": "Grund",
+    "ru": "Причина"
+  },
+  "submitLabel": {
+    "en": "Save outcome",
+    "de": "Ergebnis speichern",
+    "ru": "Сохранить результат"
+  },
   "fields": [
     {
       "name": "reason",
-      "label": "Reason",
+      "label": {
+        "en": "Reason",
+        "de": "Grund",
+        "ru": "Причина"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
       "maxLength": 500,
-      "placeholder": "e.g. Best fit on price and service, or chose incumbent on timing",
-      "labelMessageKey": "fields.reason",
-      "placeholderMessageKey": "form.sale_sail_reason.f.reason.placeholder"
+      "placeholder": {
+        "en": "e.g. Best fit on price and service, or chose incumbent on timing",
+        "de": "z.B. Preis-Leistung passt, oder Bestand wegen Timing gewählt",
+        "ru": "напр. Лучшее сочетание цены и сервиса или выбор текущего поставщика по срокам"
+      }
     }
-  ],
-  "titleKey": "form.sale_sail_reason.title",
-  "submitLabelKey": "form.sale_sail_reason.submitLabel"
+  ]
 }

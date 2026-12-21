@@ -14790,9 +14790,16 @@ test('i18n catalog editor lists keys, flags gaps and writes validated locale upd
     file_put_contents($dir . '/en.js', "export default {\n  \"a.one\": \"Hello {name}\",\n  \"a.two\": \"Save\",\n  \"a.three\": \"Third\"\n};\n");
     file_put_contents($dir . '/de.js', "export default {\n  \"a.one\": \"Hallo {name}\",\n  \"a.two\": \"Save\",\n  \"a.three\": \"\"\n};\n");
     file_put_contents($dir . '/ru.js', "export default {\n  \"a.one\": \"Привет {name}\",\n  \"a.two\": \"Сохранить\",\n  \"a.three\": \"Third\"\n};\n");
+    mkdir($root . '/config/forms', 0770, true);
+    $formPath = $root . '/config/forms/sample.json';
+    file_put_contents($formPath, json_encode([
+        'id' => 'sample',
+        'title' => ['en' => 'Sample form', 'de' => 'Beispielformular', 'ru' => 'Пример формы'],
+        'fields' => [['name' => 'status', 'type' => 'text', 'label' => ['en' => 'State', 'de' => 'Zustand', 'ru' => 'Состояние']]],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE) . "\n");
     $service = new \TinyTickets\Services\I18nCatalogService($root);
     $overview = $service->overview($adminCtx);
-    same(3, $overview['stats']['en']['total'], 'all keys listed');
+    same(5, $overview['stats']['en']['total'], 'catalog and localized form blocks listed');
     same(1, $overview['stats']['de']['stub'], 'stub detected when German equals English');
     same(1, $overview['stats']['de']['missing'], 'empty German value detected');
     $byKey = [];
@@ -14803,6 +14810,8 @@ test('i18n catalog editor lists keys, flags gaps and writes validated locale upd
     same(2, $result['updated'], 'updates counted');
     $after = $service->overview($adminCtx);
     same(0, $after['stats']['de']['missing'], 'still parity after stub fill');
+    $service->update($adminCtx, 'de', ['translations' => ['forms.sample.title' => 'Musterformular']]);
+    ok(str_contains((string) file_get_contents($formPath), '"de": "Musterformular"'), 'form localized block written in place');
     $deSource = file_get_contents($dir . '/de.js');
     ok(str_contains($deSource, '"a.two": "Speichern"'), 'German translation written to locale file');
     ok(str_contains($deSource, '"a.three": "Third"'), 'empty value stored as English stub');

@@ -1,120 +1,176 @@
 {
   "id": "data_list_item",
-  "title": "List entry",
-  "description": "Add or edit a custom option list entry. Base entries from config are immutable; existing records keep stored values if an entry is deactivated.",
-  "submitLabel": "Save list entry",
+  "title": {
+    "en": "List entry",
+    "de": "Listeneintrag",
+    "ru": "Запись списка"
+  },
+  "description": {
+    "en": "Add or edit a custom option list entry. Base entries from config are immutable; existing records keep stored values if an entry is deactivated.",
+    "de": "Eintrag in einer benutzerdefinierten Optionsliste hinzufügen oder bearbeiten. Basiseinträge aus der Konfiguration sind unveränderlich; bestehende Datensätze behalten gespeicherte Werte, wenn ein Eintrag deaktiviert wird.",
+    "ru": "Добавить или изменить запись пользовательского списка параметров. Базовые записи из конфигурации неизменяемы; существующие записи сохраняют сохранённые значения при деактивации пункта."
+  },
+  "submitLabel": {
+    "en": "Save list entry",
+    "de": "Listeneintrag speichern",
+    "ru": "Сохранить запись списка"
+  },
   "fields": [
     {
       "name": "listKey",
-      "label": "Option list",
+      "label": {
+        "en": "Option list",
+        "de": "Optionsliste",
+        "ru": "Список параметров"
+      },
       "type": "select",
       "col": 6,
       "required": true,
-      "optionsSource": "dataListKeys",
-      "labelMessageKey": "fields.listKey"
+      "optionsSource": "dataListKeys"
     },
     {
       "name": "id",
-      "label": "Key (optional)",
+      "label": {
+        "en": "Key (optional)",
+        "de": "Schlüssel (optional)",
+        "ru": "Ключ (необязательно)"
+      },
       "type": "text",
       "col": 6,
       "required": false,
       "maxLength": 60,
-      "help": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing).",
-      "labelMessageKey": "fields.id",
-      "helpMessageKey": "form.data_list_item.f.id.help"
+      "help": {
+        "en": "Lowercase slug used in API payloads; generated from the label when blank (ignored when editing).",
+        "de": "Kleinbuchstaben-Slug für API-Nutzlasten; aus dem Label erzeugt, wenn leer (beim Bearbeiten ignoriert).",
+        "ru": "Slug в нижнем регистре для API; создаётся из метки, если оставить пустым (игнорируется при редактировании)."
+      }
     },
     {
       "name": "label",
-      "label": "Label",
+      "label": {
+        "en": "Label",
+        "de": "Label",
+        "ru": "Метка"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 1,
-      "maxLength": 100,
-      "labelMessageKey": "fields.label"
+      "maxLength": 100
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "text",
       "col": 6,
       "required": false,
-      "maxLength": 200,
-      "labelMessageKey": "fields.description"
+      "maxLength": 200
     },
     {
       "name": "icon",
-      "label": "Icon",
+      "label": {
+        "en": "Icon",
+        "de": "Symbol",
+        "ru": "Значок"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 60,
       "placeholder": "bi-tag",
-      "help": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display).",
-      "labelMessageKey": "fields.icon",
-      "helpMessageKey": "form.data_list_item.f.icon.help",
-      "placeholderMessageKey": "form.data_list_item.f.icon.placeholder"
+      "help": {
+        "en": "Optional Bootstrap Icons class used by service catalogue categories (for example bi-pc-display).",
+        "de": "Optionale Bootstrap-Icons-Klasse für Servicekatalog-Kategorien (z.B. bi-pc-display).",
+        "ru": "Необязательный класс Bootstrap Icons для категорий каталога услуг (например, bi-pc-display)."
+      }
     },
     {
       "name": "color",
-      "label": "Colour",
+      "label": {
+        "en": "Colour",
+        "de": "Farbe",
+        "ru": "Цвет"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "options": [
         {
           "value": "",
-          "label": "Default",
-          "labelMessageKey": "form.data_list_item.f.color.option.value"
+          "label": {
+            "en": "Default",
+            "de": "Standard",
+            "ru": "По умолчанию"
+          }
         },
         {
           "value": "primary",
-          "label": "Primary",
-          "labelMessageKey": "form.data_list_item.f.color.option.primary"
+          "label": {
+            "en": "Primary",
+            "de": "Primär",
+            "ru": "Основной"
+          }
         },
         {
           "value": "secondary",
-          "label": "Secondary",
-          "labelMessageKey": "form.data_list_item.f.color.option.secondary"
+          "label": {
+            "en": "Secondary",
+            "de": "Sekundär",
+            "ru": "Дополнительный"
+          }
         },
         {
           "value": "success",
-          "label": "Success",
-          "labelMessageKey": "form.data_list_item.f.color.option.success"
+          "label": {
+            "en": "Success",
+            "de": "Erfolg",
+            "ru": "Успех"
+          }
         },
         {
           "value": "danger",
-          "label": "Danger",
-          "labelMessageKey": "form.data_list_item.f.color.option.danger"
+          "label": {
+            "en": "Danger",
+            "de": "Gefahr",
+            "ru": "Опасность"
+          }
         },
         {
           "value": "warning",
-          "label": "Warning",
-          "labelMessageKey": "form.data_list_item.f.color.option.warning"
+          "label": {
+            "en": "Warning",
+            "de": "Warnung",
+            "ru": "Предупреждение"
+          }
         },
         {
           "value": "info",
-          "label": "Info",
-          "labelMessageKey": "form.data_list_item.f.color.option.info"
+          "label": {
+            "en": "Info",
+            "de": "Info",
+            "ru": "Информация"
+          }
         }
-      ],
-      "labelMessageKey": "fields.color"
+      ]
     },
     {
       "name": "sortOrder",
-      "label": "Sort order",
+      "label": {
+        "en": "Sort order",
+        "de": "Sortierreihenfolge",
+        "ru": "Порядок сортировки"
+      },
       "type": "number",
       "col": 4,
       "required": false,
       "min": 0,
       "max": 9999,
       "step": 1,
-      "default": 100,
-      "labelMessageKey": "fields.sortOrder"
+      "default": 100
     }
-  ],
-  "titleKey": "form.data_list_item.title",
-  "descriptionKey": "form.data_list_item.description",
-  "submitLabelKey": "form.data_list_item.submitLabel"
+  ]
 }

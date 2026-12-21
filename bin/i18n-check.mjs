@@ -29,6 +29,10 @@ function walk(dir, results = []) {
   return results;
 }
 
+function placeholders(value) {
+  return [...String(value).matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort().join(',');
+}
+
 const referenced = new Map();
 function addKey(key, file) {
   if (!key) return;
@@ -53,59 +57,80 @@ for (const file of files) {
   for (const match of text.matchAll(/(?:titleKey|messageKey|hintKey|contentKey|subtitleKey|introKey|ariaLabelKey|entityLabelKey|searchPlaceholderKey|eventKey)\s*["']?\s*:\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) addKey(match[1], file);
 }
 
-// Form descriptors carry stable message keys alongside their fallback copy.
+// Form descriptors keep localized text blocks directly in their JSON data
+// structure (en/de/ru) and must not carry pointer keys or translate literals.
 const formFiles = fs.readdirSync(path.join(root, 'config/forms')).filter((name) => name.endsWith('.json'));
-function scanFormNode(node, file) {
+const forbiddenFormKey = /^(?:.*MessageKey|titleKey|descriptionKey|submitLabelKey|labelKey)$/;
+const formLocales = new Set(locales);
+function scanFormNode(node, file, trail = '') {
   if (Array.isArray(node)) {
-    for (const item of node) scanFormNode(item, file);
+    node.forEach((item, index) => scanFormNode(item, file, `${trail}[${index}]`));
     return;
   }
   if (!node || typeof node !== 'object') return;
-  for (const [key, value] of Object.entries(node)) {
-    if (typeof value === 'string' && (key.endsWith('MessageKey') || ['titleKey', 'descriptionKey', 'submitLabelKey'].includes(key))) {
-      addKey(value, file);
+  const keys = Object.keys(node);
+  const isLocalized = typeof node.en === 'string' && keys.some((key) => key === 'de' || key === 'ru');
+  if (isLocalized) {
+    for (const key of keys) {
+      if (!formLocales.has(key)) {
+        console.error(`Unknown locale "${key}" in form localized block ${file}:${trail}`);
+        process.exitCode = 1;
+      }
     }
-    scanFormNode(value, file);
-  }
-}
-function scanFormFieldNames(node, file) {
-  if (Array.isArray(node)) {
-    for (const item of node) scanFormFieldNames(item, file);
-    return;
-  }
-  if (!node || typeof node !== 'object') return;
-  if (typeof node.name === 'string' && (typeof node.label === 'string' || typeof node.labelMessageKey === 'string')) {
-    const key = `fields.${node.name}`;
-    if (!(key in catalogs.en)) {
-      console.error(`Missing shared field key ${key} (${file})`);
+    if (!node.en || !String(node.en).trim()) {
+      console.error(`Empty English source text in form block ${file}:${trail}`);
       process.exitCode = 1;
     }
+    for (const locale of ['de', 'ru']) {
+      if (!(locale in node)) {
+        console.error(`Missing ${locale} value in form block ${file}:${trail}`);
+        process.exitCode = 1;
+        continue;
+      }
+      if (typeof node[locale] !== 'string') {
+        console.error(`Non-string ${locale} value in form block ${file}:${trail}`);
+        process.exitCode = 1;
+        continue;
+      }
+      const translated = node[locale].trim();
+      if (translated !== '' && placeholders(node[locale]) !== placeholders(node.en)) {
+        console.error(`Form placeholder mismatch for ${locale} in ${file}:${trail}`);
+        process.exitCode = 1;
+      }
+    }
+    return;
   }
-  for (const value of Object.values(node)) scanFormFieldNames(value, file);
+  for (const [key, value] of Object.entries(node)) {
+    if (forbiddenFormKey.test(key)) {
+      console.error(`Translation pointer ${key} must be replaced by a localized text block (${file}:${trail || key})`);
+      process.exitCode = 1;
+    }
+    scanFormNode(value, file, trail ? `${trail}.${key}` : key);
+  }
 }
 for (const file of formFiles) {
   const full = path.join(root, 'config/forms', file);
-  const parsed = JSON.parse(fs.readFileSync(full, 'utf8'));
-  scanFormNode(parsed, full);
-  scanFormFieldNames(parsed, full);
+  scanFormNode(JSON.parse(fs.readFileSync(full, 'utf8')), file);
 }
 
-// Validate config metadata label keys (base lists, option lists, categories).
-function scanMetaNode(node, file) {
+// Data-management metadata is literal data (user/admin values and technical
+// names) and must not carry translation pointer keys.
+function scanMetaKeys(node, file, trail = '') {
   if (Array.isArray(node)) {
-    for (const item of node) scanMetaNode(item, file);
+    node.forEach((item, index) => scanMetaKeys(item, file, `${trail}[${index}]`));
     return;
   }
   if (!node || typeof node !== 'object') return;
   for (const [key, value] of Object.entries(node)) {
-    if (typeof value === 'string' && (key === 'labelKey' || key === 'descriptionKey' || key === 'shortLabelKey')) {
-      addKey(value, file);
+    if (['labelKey', 'descriptionKey', 'shortLabelKey'].includes(key)) {
+      console.error(`Metadata label pointer ${key} is not allowed (${file}:${trail || key})`);
+      process.exitCode = 1;
     }
-    scanMetaNode(value, file);
+    scanMetaKeys(value, file, trail ? `${trail}.${key}` : key);
   }
 }
 for (const file of fs.readdirSync(path.join(root, 'config/itsm')).filter((name) => name.endsWith('.json'))) {
-  scanMetaNode(JSON.parse(fs.readFileSync(path.join(root, 'config/itsm', file), 'utf8')), file);
+  scanMetaKeys(JSON.parse(fs.readFileSync(path.join(root, 'config/itsm', file), 'utf8')), file);
 }
 
 // Validate dynamically selected visual-editor field type labels.
@@ -131,9 +156,6 @@ for (const key of referenced.keys()) {
 }
 
 const enKeys = new Set(Object.keys(catalogs.en));
-function placeholders(value) {
-  return [...String(value).matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]).sort().join(',');
-}
 for (const locale of locales) {
   const keys = new Set(Object.keys(catalogs[locale]));
   for (const key of enKeys) {

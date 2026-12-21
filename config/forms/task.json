@@ -1,78 +1,117 @@
 {
   "id": "task",
-  "title": "Task / checklist item",
-  "description": "Add a task or checklist step attached to a work record.",
-  "submitLabel": "Add task",
+  "title": {
+    "en": "Task / checklist item",
+    "de": "Aufgabe / Checklistenpunkt",
+    "ru": "Задача / пункт контрольного списка"
+  },
+  "description": {
+    "en": "Add a task or checklist step attached to a work record.",
+    "de": "Eine Aufgabe oder einen Checklistenschritt an einen Arbeitsdatensatz anhängen.",
+    "ru": "Добавить задачу или пункт контрольного списка к рабочей записи."
+  },
+  "submitLabel": {
+    "en": "Add task",
+    "de": "Aufgabe hinzufügen",
+    "ru": "Добавить задачу"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Title",
+      "label": {
+        "en": "Title",
+        "de": "Titel",
+        "ru": "Заголовок"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 3,
-      "maxLength": 200,
-      "labelMessageKey": "fields.title"
+      "maxLength": 200
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 4000,
-      "rows": 2,
-      "labelMessageKey": "fields.description"
+      "rows": 2
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "taskStatuses",
-      "default": "todo",
-      "labelMessageKey": "fields.status"
+      "default": "todo"
     },
     {
       "name": "assigneeId",
-      "label": "Assignee",
+      "label": {
+        "en": "Assignee",
+        "de": "Zuständige Person",
+        "ru": "Исполнитель"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.assigneeId",
-      "emptyOptionMessageKey": "form.task.f.assigneeId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "groupId",
-      "label": "Support group",
+      "label": {
+        "en": "Support group",
+        "de": "Support-Gruppe",
+        "ru": "Группа поддержки"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "groups",
-      "emptyOption": "No group",
-      "labelMessageKey": "fields.groupId",
-      "emptyOptionMessageKey": "form.task.f.groupId.emptyOption"
+      "emptyOption": {
+        "en": "No group",
+        "de": "Keine Gruppe",
+        "ru": "Без группы"
+      }
     },
     {
       "name": "dueAt",
-      "label": "Due",
+      "label": {
+        "en": "Due",
+        "de": "Fällig",
+        "ru": "Срок"
+      },
       "type": "text",
       "col": 6,
-      "placeholder": "YYYY-MM-DD or date-time",
-      "labelMessageKey": "fields.dueAt",
-      "placeholderMessageKey": "form.task.f.dueAt.placeholder"
+      "placeholder": {
+        "en": "YYYY-MM-DD or date-time",
+        "de": "YYYY-MM-DD oder Datum/Uhrzeit",
+        "ru": "YYYY-MM-DD или дата-время"
+      }
     },
     {
       "name": "checklist",
-      "label": "Checklist items (one per line)",
+      "label": {
+        "en": "Checklist items (one per line)",
+        "de": "Checklistenpunkte (einer pro Zeile)",
+        "ru": "Пункты контрольного списка (по одному в строке)"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 4000,
-      "labelMessageKey": "fields.checklist"
+      "maxLength": 4000
     }
-  ],
-  "titleKey": "form.task.title",
-  "descriptionKey": "form.task.description",
-  "submitLabelKey": "form.task.submitLabel"
+  ]
 }

@@ -1,74 +1,108 @@
 {
   "id": "customer_organisation",
-  "title": "Customer organisation",
-  "submitLabel": "Save organisation",
+  "title": {
+    "en": "Customer organisation",
+    "de": "Kundenorganisation",
+    "ru": "Организация клиента"
+  },
+  "submitLabel": {
+    "en": "Save organisation",
+    "de": "Organisation speichern",
+    "ru": "Сохранить организацию"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Organisation name",
+      "label": {
+        "en": "Organisation name",
+        "de": "Organisationsname",
+        "ru": "Название организации"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter an organisation name.",
-      "placeholder": "e.g. Contoso Manufacturing",
-      "labelMessageKey": "form.customer_organisation.f.name.label",
-      "placeholderMessageKey": "form.customer_organisation.f.name.placeholder",
-      "requiredMessageKey": "form.customer_organisation.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an organisation name.",
+        "de": "Organisationsnamen eingeben.",
+        "ru": "Введите название организации."
+      },
+      "placeholder": "e.g. Contoso Manufacturing"
     },
     {
       "name": "code",
-      "label": "Code",
+      "label": {
+        "en": "Code",
+        "de": "Code",
+        "ru": "Код"
+      },
       "type": "text",
       "col": 4,
       "maxLength": 32,
       "placeholder": "e.g. CONTOSO",
-      "help": "Optional short code; derived from the name when blank.",
-      "labelMessageKey": "form.customer_organisation.f.code.label",
-      "helpMessageKey": "form.customer_organisation.f.code.help",
-      "placeholderMessageKey": "form.customer_organisation.f.code.placeholder"
+      "help": {
+        "en": "Optional short code; derived from the name when blank.",
+        "de": "Optionaler kurzer Code; bei leerem Wert aus dem Namen abgeleitet.",
+        "ru": "Необязательный короткий код; при пустом значении создаётся из имени."
+      }
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "default": "active",
       "options": [
         {
           "value": "active",
-          "label": "Active",
-          "labelMessageKey": "form.customer_organisation.f.status.option.active"
+          "label": {
+            "en": "Active",
+            "de": "Aktiv",
+            "ru": "Активен"
+          }
         },
         {
           "value": "inactive",
-          "label": "Inactive",
-          "labelMessageKey": "form.customer_organisation.f.status.option.inactive"
+          "label": {
+            "en": "Inactive",
+            "de": "Inaktiv",
+            "ru": "Неактивен"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "accountManagerId",
-      "label": "Account manager",
+      "label": {
+        "en": "Account manager",
+        "de": "Kundenbetreuer",
+        "ru": "Менеджер по работе с клиентами"
+      },
       "type": "select",
       "col": 8,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.accountManagerId",
-      "emptyOptionMessageKey": "form.customer_organisation.f.accountManagerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 1000,
-      "labelMessageKey": "fields.description"
+      "maxLength": 1000
     }
-  ],
-  "titleKey": "form.customer_organisation.title",
-  "submitLabelKey": "form.customer_organisation.submitLabel"
+  ]
 }

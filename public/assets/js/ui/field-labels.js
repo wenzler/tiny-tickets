@@ -1,31 +1,20 @@
 /**
- * Shared data-field i18n registry. Data layouts, forms, columns and view
- * rows refer to stable field names; translations live once under
- * `fields.<name>` instead of being repeated per form or page.
+ * Shared data-field label helper. Form definitions carry localized label
+ * blocks directly in their data structure; this helper resolves them and
+ * humanises an unmatched data field name.
  */
-import { t, tOptional } from '../i18n/messages.js';
+import { localizedText } from './i18n-text.js';
 import { humanizeId } from './meta.js';
 
-export function fieldLabelKey(name) {
-  const field = String(name ?? '').trim();
-  return field ? `fields.${field}` : '';
-}
-
 export function fieldLabel(name, fallback = '') {
-  const key = fieldLabelKey(name);
-  if (key) {
-    const translated = tOptional(key);
-    if (translated !== null) return translated;
-  }
-  return fallback || humanizeId(name) || String(name ?? '');
+  return fallback || localizedText(name, '') || humanizeId(name);
 }
 
 export function fieldLabelOrName(field = {}, fallback = '') {
   if (field && typeof field === 'object') {
-    if (field.labelMessageKey) return t(field.labelMessageKey);
-    const shared = field.name ? tOptional(fieldLabelKey(field.name)) : null;
-    if (shared !== null) return shared;
-    return field.label || field.name || fallback;
+    const label = localizedText(field.label, '');
+    if (label) return label;
+    return field.name || fallback;
   }
   return fieldLabel(field, fallback);
 }

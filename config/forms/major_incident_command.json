@@ -1,98 +1,155 @@
 {
   "id": "major_incident_command",
-  "title": "Major incident command",
-  "description": "Assign command roles, set the stakeholder summary, major incident status and next stakeholder update time.",
-  "submitLabel": "Save command details",
+  "title": {
+    "en": "Major incident command",
+    "de": "Kommando bei schwerwiegendem Vorfall",
+    "ru": "Управление серьёзным инцидентом"
+  },
+  "description": {
+    "en": "Assign command roles, set the stakeholder summary, major incident status and next stakeholder update time.",
+    "de": "Weisen Sie Kommandorollen zu, legen Sie die Stakeholder-Zusammenfassung, den Status schwerwiegender Vorfälle und die nächste Stakeholder-Aktualisierungszeit fest.",
+    "ru": "Назначьте роли командования, укажите сводку для заинтересованных сторон, статус серьёзного инцидента и время следующего обновления для заинтересованных сторон."
+  },
+  "submitLabel": {
+    "en": "Save command details",
+    "de": "Kommandodetails speichern",
+    "ru": "Сохранить сведения о командовании"
+  },
   "fields": [
     {
       "name": "incidentCommanderId",
-      "label": "Incident commander",
+      "label": {
+        "en": "Incident commander",
+        "de": "Vorfallskommandant",
+        "ru": "Командир инцидента"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.incidentCommanderId",
-      "emptyOptionMessageKey": "form.major_incident_command.f.incidentCommanderId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "commsLeadId",
-      "label": "Communications lead",
+      "label": {
+        "en": "Communications lead",
+        "de": "Kommunikationsverantwortliche Person",
+        "ru": "Руководитель коммуникаций"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.commsLeadId",
-      "emptyOptionMessageKey": "form.major_incident_command.f.commsLeadId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "scribeId",
-      "label": "Scribe",
+      "label": {
+        "en": "Scribe",
+        "de": "Protokollführer",
+        "ru": "Секретарь"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "majorIncidentUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.scribeId",
-      "emptyOptionMessageKey": "form.major_incident_command.f.scribeId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "majorStatus",
-      "label": "Major incident status",
+      "label": {
+        "en": "Major incident status",
+        "de": "Status schwerwiegender Vorfälle",
+        "ru": "Статус серьёзного инцидента"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "options": [
         {
           "value": "declared",
-          "label": "Declared",
-          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.declared"
+          "label": {
+            "en": "Declared",
+            "de": "Angemeldet",
+            "ru": "Заявлено"
+          }
         },
         {
           "value": "monitoring",
-          "label": "Monitoring",
-          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.monitoring"
+          "label": {
+            "en": "Monitoring",
+            "de": "Überwachung",
+            "ru": "Мониторинг"
+          }
         },
         {
           "value": "resolving",
-          "label": "Resolving",
-          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.resolving"
+          "label": {
+            "en": "Resolving",
+            "de": "In Auflösung",
+            "ru": "Решение"
+          }
         },
         {
           "value": "resolved",
-          "label": "Resolved",
-          "labelMessageKey": "form.major_incident_command.f.majorStatus.option.resolved"
+          "label": {
+            "en": "Resolved",
+            "de": "Gelöst",
+            "ru": "Решён"
+          }
         }
       ],
-      "help": "Tracks the command status while the incident itself follows the normal incident workflow.",
-      "labelMessageKey": "fields.majorStatus",
-      "helpMessageKey": "form.major_incident_command.f.majorStatus.help"
+      "help": {
+        "en": "Tracks the command status while the incident itself follows the normal incident workflow.",
+        "de": "Verfolgt den Kommandostatus, während der Vorfall selbst dem normalen Vorfall-Workflow folgt.",
+        "ru": "Отслеживает статус командования, тогда как сам инцидент проходит обычный процесс инцидента."
+      }
     },
     {
       "name": "nextUpdateDueAt",
-      "label": "Next stakeholder update due (UTC)",
+      "label": {
+        "en": "Next stakeholder update due (UTC)",
+        "de": "Nächstes Stakeholder-Update fällig (UTC)",
+        "ru": "Следующее обновление для заинтересованных сторон (UTC)"
+      },
       "type": "datetime-local",
       "col": 4,
       "required": false,
-      "help": "Used to track the next scheduled stakeholder communication.",
-      "labelMessageKey": "fields.nextUpdateDueAt",
-      "helpMessageKey": "form.major_incident_command.f.nextUpdateDueAt.help"
+      "help": {
+        "en": "Used to track the next scheduled stakeholder communication.",
+        "de": "Wird zur Nachverfolgung der nächsten geplanten Stakeholder-Kommunikation verwendet.",
+        "ru": "Используется для отслеживания следующей запланированной коммуникации с заинтересованными сторонами."
+      }
     },
     {
       "name": "stakeholderSummary",
-      "label": "Stakeholder summary",
+      "label": {
+        "en": "Stakeholder summary",
+        "de": "Stakeholder-Zusammenfassung",
+        "ru": "Сводка для заинтересованных сторон"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 2000,
       "rows": 3,
-      "placeholder": "Customer-safe summary of impact, current actions and the next update.",
-      "labelMessageKey": "fields.stakeholderSummary",
-      "placeholderMessageKey": "form.major_incident_command.f.stakeholderSummary.placeholder"
+      "placeholder": {
+        "en": "Customer-safe summary of impact, current actions and the next update.",
+        "de": "Kundentaugliche Zusammenfassung von Auswirkungen, laufenden Maßnahmen und dem nächsten Update.",
+        "ru": "Безопасная для клиента сводка влияния, текущих действий и следующего обновления."
+      }
     }
-  ],
-  "titleKey": "form.major_incident_command.title",
-  "descriptionKey": "form.major_incident_command.description",
-  "submitLabelKey": "form.major_incident_command.submitLabel"
+  ]
 }

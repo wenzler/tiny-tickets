@@ -1,186 +1,278 @@
 {
   "id": "improvement_action",
-  "title": "Improvement action",
-  "submitLabel": "Save action",
+  "title": {
+    "en": "Improvement action",
+    "de": "Verbesserungsmaßnahme",
+    "ru": "Мероприятие по улучшению"
+  },
+  "submitLabel": {
+    "en": "Save action",
+    "de": "Aktion speichern",
+    "ru": "Сохранить действие"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Action title",
+      "label": {
+        "en": "Action title",
+        "de": "Aktionstitel",
+        "ru": "Название действия"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 5,
       "maxLength": 160,
-      "requiredMessage": "Enter an action title.",
-      "labelMessageKey": "form.improvement_action.f.title.label",
-      "requiredMessageKey": "form.improvement_action.f.title.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an action title.",
+        "de": "Aktionstitel eingeben.",
+        "ru": "Введите название действия."
+      }
     },
     {
       "name": "sourceType",
-      "label": "Source",
+      "label": {
+        "en": "Source",
+        "de": "Quelle",
+        "ru": "Источник"
+      },
       "type": "select",
       "col": 4,
       "default": "other",
       "options": [
         {
           "value": "pir",
-          "label": "Post-incident review",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.pir"
+          "label": {
+            "en": "Post-incident review",
+            "de": "Nachbesprechung des Vorfalls",
+            "ru": "Разбор инцидента"
+          }
         },
         {
           "value": "problem",
-          "label": "Problem / known error",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.problem"
+          "label": {
+            "en": "Problem / known error",
+            "de": "Problem / bekannter Fehler",
+            "ru": "Проблема / известная ошибка"
+          }
         },
         {
           "value": "feedback",
-          "label": "Customer feedback",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.feedback"
+          "label": {
+            "en": "Customer feedback",
+            "de": "Kundenfeedback",
+            "ru": "Отзыв клиента"
+          }
         },
         {
           "value": "change_failure",
-          "label": "Failed change / rollback",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.change_failure"
+          "label": {
+            "en": "Failed change / rollback",
+            "de": "Fehlgeschlagene Änderung / Rollback",
+            "ru": "Неудачное изменение / откат"
+          }
         },
         {
           "value": "release_failure",
-          "label": "Failed / rolled-back release",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.release_failure"
+          "label": {
+            "en": "Failed / rolled-back release",
+            "de": "Fehlgeschlagenes / zurückgerolltes Release",
+            "ru": "Неудачный релиз / релиз с откатом"
+          }
         },
         {
           "value": "audit",
-          "label": "Audit / compliance finding",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.audit"
+          "label": {
+            "en": "Audit / compliance finding",
+            "de": "Prüfungs- / Compliance-Befund",
+            "ru": "Находка аудита / соответствия"
+          }
         },
         {
           "value": "other",
-          "label": "Other",
-          "labelMessageKey": "form.improvement_action.f.sourceType.option.other"
+          "label": {
+            "en": "Other",
+            "de": "Sonstiges",
+            "ru": "Другое"
+          }
         }
-      ],
-      "labelMessageKey": "fields.sourceType"
+      ]
     },
     {
       "name": "sourceLabel",
-      "label": "Source reference",
+      "label": {
+        "en": "Source reference",
+        "de": "Quellreferenz",
+        "ru": "Ссылка на источник"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 160,
-      "placeholder": "e.g. PIR-… or INC-000123",
-      "labelMessageKey": "fields.sourceLabel",
-      "placeholderMessageKey": "form.improvement_action.f.sourceLabel.placeholder"
+      "placeholder": "e.g. PIR-… or INC-000123"
     },
     {
       "name": "sourceId",
-      "label": "Source record id",
+      "label": {
+        "en": "Source record id",
+        "de": "Quelldatensatz-ID",
+        "ru": "ID исходной записи"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 100,
-      "help": "Optional internal id of the PIR, problem, ticket, change or release.",
-      "labelMessageKey": "fields.sourceId",
-      "helpMessageKey": "form.improvement_action.f.sourceId.help"
+      "help": {
+        "en": "Optional internal id of the PIR, problem, ticket, change or release.",
+        "de": "Optionale interne ID des PIR, Problems, Tickets, Changes oder Releases.",
+        "ru": "Необязательный внутренний идентификатор PIR, проблемы, заявки, изменения или релиза."
+      }
     },
     {
       "name": "priority",
-      "label": "Priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
       "type": "select",
       "col": 4,
       "default": "medium",
       "options": [
         {
           "value": "low",
-          "label": "Low",
-          "labelMessageKey": "form.improvement_action.f.priority.option.low"
+          "label": {
+            "en": "Low",
+            "de": "Niedrig",
+            "ru": "Низкий"
+          }
         },
         {
           "value": "medium",
-          "label": "Medium",
-          "labelMessageKey": "form.improvement_action.f.priority.option.medium"
+          "label": {
+            "en": "Medium",
+            "de": "Mittel",
+            "ru": "Средний"
+          }
         },
         {
           "value": "high",
-          "label": "High",
-          "labelMessageKey": "form.improvement_action.f.priority.option.high"
+          "label": {
+            "en": "High",
+            "de": "Hoch",
+            "ru": "Высокий"
+          }
         }
-      ],
-      "labelMessageKey": "fields.priority"
+      ]
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "default": "open",
       "options": [
         {
           "value": "open",
-          "label": "Open",
-          "labelMessageKey": "form.improvement_action.f.status.option.open"
+          "label": {
+            "en": "Open",
+            "de": "Offen",
+            "ru": "Открыт"
+          }
         },
         {
           "value": "in_progress",
-          "label": "In progress",
-          "labelMessageKey": "form.improvement_action.f.status.option.in_progress"
+          "label": {
+            "en": "In progress",
+            "de": "In Bearbeitung",
+            "ru": "В работе"
+          }
         },
         {
           "value": "done",
-          "label": "Done",
-          "labelMessageKey": "form.improvement_action.f.status.option.done"
+          "label": {
+            "en": "Done",
+            "de": "Erledigt",
+            "ru": "Готово"
+          }
         },
         {
           "value": "cancelled",
-          "label": "Cancelled",
-          "labelMessageKey": "form.improvement_action.f.status.option.cancelled"
+          "label": {
+            "en": "Cancelled",
+            "de": "Abgebrochen",
+            "ru": "Отменён"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "ownerId",
-      "label": "Owner",
+      "label": {
+        "en": "Owner",
+        "de": "Eigentümer",
+        "ru": "Владелец"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "assignableUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.ownerId",
-      "emptyOptionMessageKey": "form.improvement_action.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "dueDate",
-      "label": "Due date",
+      "label": {
+        "en": "Due date",
+        "de": "Fälligkeitsdatum",
+        "ru": "Срок выполнения"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.dueDate"
+      "col": 4
     },
     {
       "name": "benefit",
-      "label": "Expected benefit",
+      "label": {
+        "en": "Expected benefit",
+        "de": "Erwarteter Nutzen",
+        "ru": "Ожидаемая выгода"
+      },
       "type": "text",
       "col": 8,
       "maxLength": 1000,
-      "placeholder": "e.g. Reduce repeat incidents by 30%",
-      "labelMessageKey": "fields.benefit",
-      "placeholderMessageKey": "form.improvement_action.f.benefit.placeholder"
+      "placeholder": {
+        "en": "e.g. Reduce repeat incidents by 30%",
+        "de": "z.B. Wiederholungsvorfälle um 30% reduzieren",
+        "ru": "напр. Снизить повторные инциденты на 30%"
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.description"
+      "maxLength": 5000
     },
     {
       "name": "progressNotes",
-      "label": "Progress notes",
+      "label": {
+        "en": "Progress notes",
+        "de": "Fortschrittsnotizen",
+        "ru": "Заметки о ходе работ"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 4000,
-      "labelMessageKey": "fields.progressNotes"
+      "maxLength": 4000
     }
-  ],
-  "titleKey": "form.improvement_action.title",
-  "submitLabelKey": "form.improvement_action.submitLabel"
+  ]
 }

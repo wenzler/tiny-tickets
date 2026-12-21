@@ -1,97 +1,138 @@
 {
   "id": "sale_sail_company",
-  "title": "Prospect company",
-  "submitLabel": "Save company",
+  "title": {
+    "en": "Prospect company",
+    "de": "Interessentenunternehmen",
+    "ru": "Компания потенциального клиента"
+  },
+  "submitLabel": {
+    "en": "Save company",
+    "de": "Unternehmen speichern",
+    "ru": "Сохранить компанию"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Company name",
+      "label": {
+        "en": "Company name",
+        "de": "Unternehmensname",
+        "ru": "Название компании"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter a company name.",
-      "labelMessageKey": "form.sale_sail_company.f.name.label",
-      "requiredMessageKey": "form.sale_sail_company.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a company name.",
+        "de": "Unternehmensnamen eingeben.",
+        "ru": "Введите название компании."
+      }
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "default": "prospect",
       "options": [
         {
           "value": "prospect",
-          "label": "Prospect",
-          "labelMessageKey": "form.sale_sail_company.f.status.option.prospect"
+          "label": {
+            "en": "Prospect",
+            "de": "Interessent",
+            "ru": "Потенциальный клиент"
+          }
         },
         {
           "value": "active",
-          "label": "Active customer",
-          "labelMessageKey": "form.sale_sail_company.f.status.option.active"
+          "label": {
+            "en": "Active customer",
+            "de": "Aktiver Kunde",
+            "ru": "Активный клиент"
+          }
         },
         {
           "value": "dormant",
-          "label": "Dormant",
-          "labelMessageKey": "form.sale_sail_company.f.status.option.dormant"
+          "label": {
+            "en": "Dormant",
+            "de": "Ruhend",
+            "ru": "Неактивен"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "website",
-      "label": "Website",
+      "label": {
+        "en": "Website",
+        "de": "Website",
+        "ru": "Веб-сайт"
+      },
       "type": "url",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "https://example.com",
-      "labelMessageKey": "fields.website",
-      "placeholderMessageKey": "form.sale_sail_company.f.website.placeholder"
+      "placeholder": "https://example.com"
     },
     {
       "name": "industry",
-      "label": "Industry",
+      "label": {
+        "en": "Industry",
+        "de": "Branche",
+        "ru": "Отрасль"
+      },
       "type": "text",
       "col": 6,
-      "maxLength": 80,
-      "labelMessageKey": "fields.industry"
+      "maxLength": 80
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 4,
-      "maxLength": 60,
-      "labelMessageKey": "fields.phone"
+      "maxLength": 60
     },
     {
       "name": "city",
-      "label": "City",
+      "label": {
+        "en": "City",
+        "de": "Stadt",
+        "ru": "Город"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 80,
-      "labelMessageKey": "fields.city"
+      "maxLength": 80
     },
     {
       "name": "country",
-      "label": "Country",
+      "label": {
+        "en": "Country",
+        "de": "Land",
+        "ru": "Страна"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 80,
-      "labelMessageKey": "fields.country"
+      "maxLength": 80
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 2000,
-      "labelMessageKey": "fields.description"
+      "maxLength": 2000
     }
-  ],
-  "titleKey": "form.sale_sail_company.title",
-  "submitLabelKey": "form.sale_sail_company.submitLabel"
+  ]
 }

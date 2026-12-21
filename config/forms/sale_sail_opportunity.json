@@ -1,185 +1,274 @@
 {
   "id": "sale_sail_opportunity",
-  "title": "Opportunity",
-  "submitLabel": "Save opportunity",
+  "title": {
+    "en": "Opportunity",
+    "de": "Opportunity",
+    "ru": "Возможность"
+  },
+  "submitLabel": {
+    "en": "Save opportunity",
+    "de": "Opportunity speichern",
+    "ru": "Сохранить возможность"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Opportunity name",
+      "label": {
+        "en": "Opportunity name",
+        "de": "Opportunity-Name",
+        "ru": "Название возможности"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter an opportunity name.",
-      "labelMessageKey": "form.sale_sail_opportunity.f.name.label",
-      "requiredMessageKey": "form.sale_sail_opportunity.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an opportunity name.",
+        "de": "Opportunity-Namen eingeben.",
+        "ru": "Введите название возможности."
+      }
     },
     {
       "name": "leadId",
-      "label": "Linked lead",
+      "label": {
+        "en": "Linked lead",
+        "de": "Verknüpfter Lead",
+        "ru": "Связанный лид"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "saleSailLeads",
-      "emptyOption": "Not linked to a lead",
-      "labelMessageKey": "form.sale_sail_opportunity.f.leadId.label",
-      "emptyOptionMessageKey": "form.sale_sail_opportunity.f.leadId.emptyOption"
+      "emptyOption": {
+        "en": "Not linked to a lead",
+        "de": "Nicht mit einem Lead verknüpft",
+        "ru": "Не связано с лидом"
+      }
     },
     {
       "name": "companyName",
-      "label": "Company name",
+      "label": {
+        "en": "Company name",
+        "de": "Unternehmensname",
+        "ru": "Название компании"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter a company name.",
-      "labelMessageKey": "fields.companyName",
-      "requiredMessageKey": "form.sale_sail_opportunity.f.companyName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a company name.",
+        "de": "Unternehmensnamen eingeben.",
+        "ru": "Введите название компании."
+      }
     },
     {
       "name": "contactName",
-      "label": "Contact name",
+      "label": {
+        "en": "Contact name",
+        "de": "Kontaktname",
+        "ru": "Имя контакта"
+      },
       "type": "text",
       "col": 3,
-      "maxLength": 120,
-      "labelMessageKey": "fields.contactName"
+      "maxLength": 120
     },
     {
       "name": "email",
-      "label": "Email",
+      "label": {
+        "en": "Email",
+        "de": "E-Mail",
+        "ru": "Эл. почта"
+      },
       "type": "email",
       "col": 3,
-      "maxLength": 190,
-      "labelMessageKey": "fields.email"
+      "maxLength": 190
     },
     {
       "name": "stage",
-      "label": "Stage",
+      "label": {
+        "en": "Stage",
+        "de": "Phase",
+        "ru": "Этап"
+      },
       "type": "select",
       "col": 4,
       "default": "prospecting",
       "options": [
         {
           "value": "prospecting",
-          "label": "Prospecting",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.prospecting"
+          "label": {
+            "en": "Prospecting",
+            "de": "Akquise",
+            "ru": "Поиск клиентов"
+          }
         },
         {
           "value": "qualification",
-          "label": "Qualification",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.qualification"
+          "label": {
+            "en": "Qualification",
+            "de": "Qualifizierung",
+            "ru": "Квалификация"
+          }
         },
         {
           "value": "proposal",
-          "label": "Proposal",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.proposal"
+          "label": {
+            "en": "Proposal",
+            "de": "Angebot / Vorschlag",
+            "ru": "Коммерческое предложение"
+          }
         },
         {
           "value": "negotiation",
-          "label": "Negotiation",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.negotiation"
+          "label": {
+            "en": "Negotiation",
+            "de": "Verhandlung",
+            "ru": "Переговоры"
+          }
         },
         {
           "value": "won",
-          "label": "Won",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.won"
+          "label": {
+            "en": "Won",
+            "de": "Gewonnen",
+            "ru": "Выиграно"
+          }
         },
         {
           "value": "lost",
-          "label": "Lost",
-          "labelMessageKey": "form.sale_sail_opportunity.f.stage.option.lost"
+          "label": {
+            "en": "Lost",
+            "de": "Verloren",
+            "ru": "Проиграно"
+          }
         }
-      ],
-      "labelMessageKey": "form.sale_sail_opportunity.f.stage.label"
+      ]
     },
     {
       "name": "amount",
-      "label": "Amount",
+      "label": {
+        "en": "Amount",
+        "de": "Betrag",
+        "ru": "Сумма"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": "0.01",
-      "labelMessageKey": "fields.amount"
+      "step": "0.01"
     },
     {
       "name": "currency",
-      "label": "Currency",
+      "label": {
+        "en": "Currency",
+        "de": "Währung",
+        "ru": "Валюта"
+      },
       "type": "text",
       "col": 4,
       "default": "EUR",
       "maxLength": 3,
-      "placeholder": "EUR",
-      "labelMessageKey": "fields.currency",
-      "placeholderMessageKey": "form.sale_sail_opportunity.f.currency.placeholder"
+      "placeholder": "EUR"
     },
     {
       "name": "probability",
-      "label": "Probability %",
+      "label": {
+        "en": "Probability %",
+        "de": "Wahrscheinlichkeit %",
+        "ru": "Вероятность %"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "max": 100,
-      "help": "Leave blank to use the stage default.",
-      "labelMessageKey": "fields.probability",
-      "helpMessageKey": "form.sale_sail_opportunity.f.probability.help"
+      "help": {
+        "en": "Leave blank to use the stage default.",
+        "de": "Leer lassen für den Phasenstandard.",
+        "ru": "Оставьте пустым для значения этапа по умолчанию."
+      }
     },
     {
       "name": "expectedCloseDate",
-      "label": "Expected close date",
+      "label": {
+        "en": "Expected close date",
+        "de": "Erwartetes Abschlussdatum",
+        "ru": "Ожидаемая дата закрытия"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.expectedCloseDate"
+      "col": 4
     },
     {
       "name": "ownerId",
-      "label": "Owner",
+      "label": {
+        "en": "Owner",
+        "de": "Eigentümer",
+        "ru": "Владелец"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "saleSailOwners",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.ownerId",
-      "emptyOptionMessageKey": "form.sale_sail_opportunity.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "nextStep",
-      "label": "Next step",
+      "label": {
+        "en": "Next step",
+        "de": "Nächster Schritt",
+        "ru": "Следующий шаг"
+      },
       "type": "text",
       "col": 12,
-      "maxLength": 300,
-      "labelMessageKey": "fields.nextStep"
+      "maxLength": 300
     },
     {
       "name": "lostReason",
-      "label": "Lost reason",
+      "label": {
+        "en": "Lost reason",
+        "de": "Verlustgrund",
+        "ru": "Причина проигрыша"
+      },
       "type": "text",
       "col": 6,
       "maxLength": 500,
-      "help": "Only used when the stage is Lost.",
-      "labelMessageKey": "fields.lostReason",
-      "helpMessageKey": "form.sale_sail_opportunity.f.lostReason.help"
+      "help": {
+        "en": "Only used when the stage is Lost.",
+        "de": "Wird nur verwendet, wenn die Phase Verloren ist.",
+        "ru": "Используется только когда этап — «Проиграно»."
+      }
     },
     {
       "name": "winReason",
-      "label": "Win reason",
+      "label": {
+        "en": "Win reason",
+        "de": "Gewinngrund",
+        "ru": "Причина победы"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 500,
-      "placeholder": "Why the offer was accepted — price, fit, service, timing...",
-      "labelMessageKey": "fields.winReason",
-      "placeholderMessageKey": "form.sale_sail_opportunity.f.winReason.placeholder"
+      "placeholder": {
+        "en": "Why the offer was accepted — price, fit, service, timing...",
+        "de": "Warum das Angebot angenommen wurde — Preis, Passung, Service, Timing...",
+        "ru": "Почему предложение было принято — цена, соответствие, сервис, сроки..."
+      }
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.notes"
+      "maxLength": 5000
     }
-  ],
-  "titleKey": "form.sale_sail_opportunity.title",
-  "submitLabelKey": "form.sale_sail_opportunity.submitLabel"
+  ]
 }

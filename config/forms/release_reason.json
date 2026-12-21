@@ -1,24 +1,39 @@
 {
   "id": "release_reason",
-  "title": "Cancel release",
-  "description": "Cancelling a planned or ready release records the reason on its audit timeline. Linked changes are not modified.",
-  "submitLabel": "Cancel release",
+  "title": {
+    "en": "Cancel release",
+    "de": "Release abbrechen",
+    "ru": "Отменить релиз"
+  },
+  "description": {
+    "en": "Cancelling a planned or ready release records the reason on its audit timeline. Linked changes are not modified.",
+    "de": "Das Abbrechen eines geplanten oder bereiten Releases protokolliert den Grund in seiner Audit-Zeitleiste. Verknüpfte Änderungen bleiben unverändert.",
+    "ru": "Отмена запланированного или готового релиза фиксирует причину в ленте аудита. Связанные изменения не изменяются."
+  },
+  "submitLabel": {
+    "en": "Cancel release",
+    "de": "Release abbrechen",
+    "ru": "Отменить релиз"
+  },
   "fields": [
     {
       "name": "reason",
-      "label": "Cancellation reason",
+      "label": {
+        "en": "Cancellation reason",
+        "de": "Abbruchgrund",
+        "ru": "Причина отмены"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 3,
       "maxLength": 500,
       "rows": 3,
-      "requiredMessage": "Enter a cancellation reason (3–500 characters).",
-      "labelMessageKey": "form.release_reason.f.reason.label",
-      "requiredMessageKey": "form.release_reason.f.reason.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a cancellation reason (3–500 characters).",
+        "de": "Abbruchgrund eingeben (3–500 Zeichen).",
+        "ru": "Введите причину отмены (3–500 символов)."
+      }
     }
-  ],
-  "titleKey": "form.release_reason.title",
-  "descriptionKey": "form.release_reason.description",
-  "submitLabelKey": "form.release_reason.submitLabel"
+  ]
 }

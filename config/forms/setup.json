@@ -1,42 +1,82 @@
 {
   "id": "setup",
-  "title": "Set up your workspace",
-  "description": "Create the first tenant, its master administrator, authentication source and a first support group. Everything else can be configured later from the admin pages.",
-  "submitLabel": "Create workspace",
+  "title": {
+    "en": "Set up your workspace",
+    "de": "Arbeitsbereich einrichten",
+    "ru": "Настройте рабочее пространство"
+  },
+  "description": {
+    "en": "Create the first tenant, its master administrator, authentication source and a first support group. Everything else can be configured later from the admin pages.",
+    "de": "Den ersten Mandanten, seinen Master-Administrator, die Authentifizierungsquelle und eine erste Support-Gruppe erstellen. Alles Weitere kann später auf den Verwaltungsseiten konfiguriert werden.",
+    "ru": "Создайте первого тенанта, его главного администратора, источник аутентификации и первую группу поддержки. Всё остальное можно настроить позже на страницах администрирования."
+  },
+  "submitLabel": {
+    "en": "Create workspace",
+    "de": "Arbeitsbereich erstellen",
+    "ru": "Создать рабочее пространство"
+  },
   "sections": [
     {
       "id": "organisation",
-      "title": "Organisation",
-      "description": "This becomes your first tenant. Each tenant has its own tickets, users, groups and routing rules.",
-      "titleKey": "form.setup.section.organisation.title",
-      "descriptionKey": "form.setup.section.organisation.description"
+      "title": {
+        "en": "Organisation",
+        "de": "Organisation",
+        "ru": "Организация"
+      },
+      "description": {
+        "en": "This becomes your first tenant. Each tenant has its own tickets, users, groups and routing rules.",
+        "de": "Dies wird Ihr erster Mandant. Jeder Mandant hat eigene Tickets, Benutzer, Gruppen und Routingregeln.",
+        "ru": "Это станет вашим первым тенантом. У каждого тенанта свои заявки, пользователи, группы и правила маршрутизации."
+      }
     },
     {
       "id": "administrator",
-      "title": "Master administrator",
-      "description": "The master administrator can manage every tenant and grants administrative roles to others.",
-      "titleKey": "form.setup.section.administrator.title",
-      "descriptionKey": "form.setup.section.administrator.description"
+      "title": {
+        "en": "Master administrator",
+        "de": "Master-Administrator",
+        "ru": "Главный администратор"
+      },
+      "description": {
+        "en": "The master administrator can manage every tenant and grants administrative roles to others.",
+        "de": "Der Master-Administrator kann jeden Mandanten verwalten und vergibt administrative Rollen an andere.",
+        "ru": "Главный администратор может управлять каждым тенантом и назначать административные роли другим."
+      }
     },
     {
       "id": "directory",
-      "title": "User directory",
-      "description": "Choose whether tenant users sign in with local accounts stored in this installation or with an LDAP / Active Directory connection. The master administrator remains a local break-glass account.",
-      "titleKey": "form.setup.section.directory.title",
-      "descriptionKey": "form.setup.section.directory.description"
+      "title": {
+        "en": "User directory",
+        "de": "Benutzerverzeichnis",
+        "ru": "Каталог пользователей"
+      },
+      "description": {
+        "en": "Choose whether tenant users sign in with local accounts stored in this installation or with an LDAP / Active Directory connection. The master administrator remains a local break-glass account.",
+        "de": "Wählen Sie, ob Mandantenbenutzer sich mit lokalen Konten in dieser Installation oder über eine LDAP-/Active-Directory-Verbindung anmelden. Der Master-Administrator bleibt ein lokales Notfallkonto.",
+        "ru": "Выберите, входят ли пользователи тенанта через локальные учётные записи этой установки или через подключение LDAP / Active Directory. Главный администратор остаётся локальной резервной учётной записью."
+      }
     },
     {
       "id": "group",
-      "title": "First support group",
-      "description": "Incidents are routed to support groups. You can add more groups and members later.",
-      "titleKey": "form.setup.section.group.title",
-      "descriptionKey": "form.setup.section.group.description"
+      "title": {
+        "en": "First support group",
+        "de": "Erste Support-Gruppe",
+        "ru": "Первая группа поддержки"
+      },
+      "description": {
+        "en": "Incidents are routed to support groups. You can add more groups and members later.",
+        "de": "Vorfälle werden an Support-Gruppen geleitet. Sie können später weitere Gruppen und Mitglieder hinzufügen.",
+        "ru": "Инциденты маршрутизируются в группы поддержки. Позже можно добавить другие группы и участников."
+      }
     }
   ],
   "fields": [
     {
       "name": "tenantName",
-      "label": "Organisation name",
+      "label": {
+        "en": "Organisation name",
+        "de": "Organisationsname",
+        "ru": "Название организации"
+      },
       "type": "text",
       "section": "organisation",
       "col": 7,
@@ -46,14 +86,19 @@
       "placeholder": "Northwind Traders",
       "icon": "bi-building",
       "autocomplete": "organization",
-      "requiredMessage": "Enter an organisation name.",
-      "labelMessageKey": "fields.tenantName",
-      "placeholderMessageKey": "form.setup.f.tenantName.placeholder",
-      "requiredMessageKey": "form.setup.f.tenantName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an organisation name.",
+        "de": "Organisationsnamen eingeben.",
+        "ru": "Введите название организации."
+      }
     },
     {
       "name": "tenantSlug",
-      "label": "Workspace slug",
+      "label": {
+        "en": "Workspace slug",
+        "de": "Arbeitsbereichs-Slug",
+        "ru": "Slug рабочего пространства"
+      },
       "type": "text",
       "section": "organisation",
       "col": 5,
@@ -61,62 +106,86 @@
       "minLength": 2,
       "maxLength": 32,
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
-      "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+      "patternMessage": {
+        "en": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+        "de": "Verwenden Sie 2–32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
+        "ru": "Используйте 2–32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
+      },
       "placeholder": "northwind",
-      "help": "Generated from the organisation name. Lowercase letters, numbers and hyphens only.",
-      "icon": "bi-link-45deg",
-      "labelMessageKey": "fields.tenantSlug",
-      "helpMessageKey": "form.setup.f.tenantSlug.help",
-      "placeholderMessageKey": "form.setup.f.tenantSlug.placeholder",
-      "patternMessageKey": "form.setup.f.tenantSlug.patternMessage"
+      "help": {
+        "en": "Generated from the organisation name. Lowercase letters, numbers and hyphens only.",
+        "de": "Wird aus dem Organisationsnamen erzeugt. Nur Kleinbuchstaben, Zahlen und Bindestriche.",
+        "ru": "Создаётся из названия организации. Только строчные буквы, цифры и дефисы."
+      },
+      "icon": "bi-link-45deg"
     },
     {
       "name": "supportEmail",
-      "label": "Service desk email",
+      "label": {
+        "en": "Service desk email",
+        "de": "Service-Desk-E-Mail",
+        "ru": "Email службы поддержки"
+      },
       "type": "email",
       "section": "organisation",
       "col": 6,
       "required": false,
       "maxLength": 190,
       "placeholder": "servicedesk@northwind.example",
-      "help": "Shown as the service desk/privacy contact and used as the default reply-to hint.",
-      "icon": "bi-envelope-at",
-      "labelMessageKey": "form.setup.f.supportEmail.label",
-      "helpMessageKey": "form.setup.f.supportEmail.help",
-      "placeholderMessageKey": "form.setup.f.supportEmail.placeholder"
+      "help": {
+        "en": "Shown as the service desk/privacy contact and used as the default reply-to hint.",
+        "de": "Wird als Service-Desk-/Datenschutzkontakt angezeigt und als Standard-Reply-To-Hinweis verwendet.",
+        "ru": "Отображается как контакт службы поддержки / конфиденциальности и используется как подсказка reply-to по умолчанию."
+      },
+      "icon": "bi-envelope-at"
     },
     {
       "name": "mailQueueEmail",
-      "label": "Notification mailbox (no-reply)",
+      "label": {
+        "en": "Notification mailbox (no-reply)",
+        "de": "Benachrichtigungspostfach (no-reply)",
+        "ru": "Почтовый ящик уведомлений (no-reply)"
+      },
       "type": "email",
       "section": "organisation",
       "col": 6,
       "required": false,
       "maxLength": 190,
       "placeholder": "no-reply@northwind.example",
-      "help": "Mail queue address associated 1:1 with the outbound mailbox handled by a mail agent. Leave blank to create a placeholder no-reply address you can edit later.",
-      "icon": "bi-envelope-arrow-up",
-      "labelMessageKey": "fields.mailQueueEmail",
-      "helpMessageKey": "form.setup.f.mailQueueEmail.help",
-      "placeholderMessageKey": "form.setup.f.mailQueueEmail.placeholder"
+      "help": {
+        "en": "Mail queue address associated 1:1 with the outbound mailbox handled by a mail agent. Leave blank to create a placeholder no-reply address you can edit later.",
+        "de": "Mail-Queue-Adresse, 1:1 mit dem ausgehenden Postfach verbunden, das von einem Mail-Agenten bearbeitet wird. Leer lassen, um eine Platzhalter-No-Reply-Adresse zu erstellen, die Sie später bearbeiten können.",
+        "ru": "Адрес почтовой очереди, связанный 1:1 с исходящим ящиком, обслуживаемым почтовым агентом. Оставьте пустым, чтобы создать адрес-заглушку no-reply, который можно изменить позже."
+      },
+      "icon": "bi-envelope-arrow-up"
     },
     {
       "name": "timezone",
-      "label": "Timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
       "type": "select",
       "section": "organisation",
       "col": 6,
       "required": true,
       "optionsSource": "timezones",
       "default": "UTC",
-      "help": "Used for displaying dates and for future reporting.",
-      "icon": "bi-globe2",
-      "labelMessageKey": "fields.timezone",
-      "helpMessageKey": "form.setup.f.timezone.help"
+      "help": {
+        "en": "Used for displaying dates and for future reporting.",
+        "de": "Wird zur Anzeige von Datumsangaben und für zukünftige Berichte verwendet.",
+        "ru": "Используется для отображения дат и будущих отчётов."
+      },
+      "icon": "bi-globe2"
     },
     {
       "name": "adminName",
-      "label": "Full name",
+      "label": {
+        "en": "Full name",
+        "de": "Vollständiger Name",
+        "ru": "Полное имя"
+      },
       "type": "text",
       "section": "administrator",
       "col": 6,
@@ -126,14 +195,19 @@
       "placeholder": "Alex Morgan",
       "icon": "bi-person",
       "autocomplete": "name",
-      "requiredMessage": "Enter the administrator’s full name.",
-      "labelMessageKey": "fields.adminName",
-      "placeholderMessageKey": "form.setup.f.adminName.placeholder",
-      "requiredMessageKey": "form.setup.f.adminName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the administrator’s full name.",
+        "de": "Vollständigen Namen des Administrators eingeben.",
+        "ru": "Введите полное имя администратора."
+      }
     },
     {
       "name": "adminEmail",
-      "label": "Work email",
+      "label": {
+        "en": "Work email",
+        "de": "Geschäftliche E-Mail",
+        "ru": "Рабочий email"
+      },
       "type": "email",
       "section": "administrator",
       "col": 6,
@@ -141,42 +215,56 @@
       "maxLength": 190,
       "placeholder": "alex.morgan@northwind.example",
       "icon": "bi-envelope",
-      "autocomplete": "username",
-      "labelMessageKey": "fields.adminEmail",
-      "placeholderMessageKey": "form.setup.f.adminEmail.placeholder"
+      "autocomplete": "username"
     },
     {
       "name": "adminPassword",
-      "label": "Password",
+      "label": {
+        "en": "Password",
+        "de": "Passwort",
+        "ru": "Пароль"
+      },
       "type": "password",
       "section": "administrator",
       "col": 6,
       "required": true,
       "minLength": 12,
       "maxLength": 200,
-      "help": "At least 12 characters, including a letter and a number.",
+      "help": {
+        "en": "At least 12 characters, including a letter and a number.",
+        "de": "Mindestens 12 Zeichen, darunter ein Buchstabe und eine Zahl.",
+        "ru": "Не менее 12 символов, включая букву и цифру."
+      },
       "icon": "bi-key",
-      "autocomplete": "new-password",
-      "labelMessageKey": "fields.adminPassword",
-      "helpMessageKey": "form.setup.f.adminPassword.help"
+      "autocomplete": "new-password"
     },
     {
       "name": "adminPasswordConfirm",
-      "label": "Confirm password",
+      "label": {
+        "en": "Confirm password",
+        "de": "Passwort bestätigen",
+        "ru": "Подтвердите пароль"
+      },
       "type": "password",
       "section": "administrator",
       "col": 6,
       "required": true,
       "matchField": "adminPassword",
-      "matchMessage": "Passwords do not match.",
+      "matchMessage": {
+        "en": "Passwords do not match.",
+        "de": "Passwörter stimmen nicht überein.",
+        "ru": "Пароли не совпадают."
+      },
       "icon": "bi-key",
-      "autocomplete": "new-password",
-      "labelMessageKey": "fields.adminPasswordConfirm",
-      "matchMessageKey": "form.setup.f.adminPasswordConfirm.matchMessage"
+      "autocomplete": "new-password"
     },
     {
       "name": "authBackend",
-      "label": "Authentication source",
+      "label": {
+        "en": "Authentication source",
+        "de": "Authentifizierungsquelle",
+        "ru": "Источник аутентификации"
+      },
       "type": "select",
       "section": "directory",
       "col": 6,
@@ -185,23 +273,31 @@
       "options": [
         {
           "value": "local",
-          "label": "Local accounts (secrets.json)",
-          "labelMessageKey": "form.setup.f.authBackend.option.local"
+          "label": {
+            "en": "Local accounts (secrets.json)",
+            "de": "Lokale Konten (secrets.json)",
+            "ru": "Локальные учётные записи (secrets.json)"
+          }
         },
         {
           "value": "ldap",
-          "label": "LDAP / Active Directory",
-          "labelMessageKey": "form.setup.f.authBackend.option.ldap"
+          "label": "LDAP / Active Directory"
         }
       ],
-      "help": "Local accounts are managed in the application. LDAP / AD uses a per-tenant directory connection configured by a master administrator.",
-      "icon": "bi-shield-lock",
-      "labelMessageKey": "fields.authBackend",
-      "helpMessageKey": "form.setup.f.authBackend.help"
+      "help": {
+        "en": "Local accounts are managed in the application. LDAP / AD uses a per-tenant directory connection configured by a master administrator.",
+        "de": "Lokale Konten werden in der Anwendung verwaltet. LDAP / AD nutzt eine mandantenspezifische Verzeichnisverbindung, die von einem Master-Administrator konfiguriert wird.",
+        "ru": "Локальные учётные записи управляются в приложении. LDAP / AD использует отдельное подключение каталога для каждого тенанта, настроенное главным администратором."
+      },
+      "icon": "bi-shield-lock"
     },
     {
       "name": "ldapHost",
-      "label": "LDAP server host",
+      "label": {
+        "en": "LDAP server host",
+        "de": "LDAP-Serverhost",
+        "ru": "Хост сервера LDAP"
+      },
       "type": "text",
       "section": "directory",
       "col": 6,
@@ -211,13 +307,15 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "icon": "bi-hdd-network",
-      "labelMessageKey": "fields.ldapHost",
-      "placeholderMessageKey": "form.setup.f.ldapHost.placeholder"
+      "icon": "bi-hdd-network"
     },
     {
       "name": "ldapPort",
-      "label": "Port",
+      "label": {
+        "en": "Port",
+        "de": "Port",
+        "ru": "Порт"
+      },
       "type": "number",
       "section": "directory",
       "col": 4,
@@ -228,12 +326,15 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      },
-      "labelMessageKey": "fields.ldapPort"
+      }
     },
     {
       "name": "ldapEncryption",
-      "label": "Encryption",
+      "label": {
+        "en": "Encryption",
+        "de": "Verschlüsselung",
+        "ru": "Шифрование"
+      },
       "type": "select",
       "section": "directory",
       "col": 4,
@@ -242,29 +343,33 @@
       "options": [
         {
           "value": "starttls",
-          "label": "StartTLS",
-          "labelMessageKey": "form.setup.f.ldapEncryption.option.starttls"
+          "label": "StartTLS"
         },
         {
           "value": "ldaps",
-          "label": "LDAPS",
-          "labelMessageKey": "form.setup.f.ldapEncryption.option.ldaps"
+          "label": "LDAPS"
         },
         {
           "value": "none",
-          "label": "None",
-          "labelMessageKey": "form.setup.f.ldapEncryption.option.none"
+          "label": {
+            "en": "None",
+            "de": "Keine",
+            "ru": "Нет"
+          }
         }
       ],
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      },
-      "labelMessageKey": "fields.ldapEncryption"
+      }
     },
     {
       "name": "ldapTlsVerify",
-      "label": "Verify TLS certificate",
+      "label": {
+        "en": "Verify TLS certificate",
+        "de": "TLS-Zertifikat überprüfen",
+        "ru": "Проверять сертификат TLS"
+      },
       "type": "checkbox",
       "section": "directory",
       "col": 4,
@@ -273,12 +378,15 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      },
-      "labelMessageKey": "fields.ldapTlsVerify"
+      }
     },
     {
       "name": "ldapBaseDn",
-      "label": "Base DN",
+      "label": {
+        "en": "Base DN",
+        "de": "Basis-DN",
+        "ru": "Базовый DN"
+      },
       "type": "text",
       "section": "directory",
       "col": 6,
@@ -287,13 +395,15 @@
       "visibleIf": {
         "field": "authBackend",
         "equals": "ldap"
-      },
-      "labelMessageKey": "fields.ldapBaseDn",
-      "placeholderMessageKey": "form.setup.f.ldapBaseDn.placeholder"
+      }
     },
     {
       "name": "ldapBindDn",
-      "label": "Service bind DN",
+      "label": {
+        "en": "Service bind DN",
+        "de": "Service-Bind-DN",
+        "ru": "Bind DN служебной учётной записи"
+      },
       "type": "text",
       "section": "directory",
       "col": 6,
@@ -303,14 +413,19 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Optional account used to search users and look up directory entries.",
-      "labelMessageKey": "fields.ldapBindDn",
-      "helpMessageKey": "form.setup.f.ldapBindDn.help",
-      "placeholderMessageKey": "form.setup.f.ldapBindDn.placeholder"
+      "help": {
+        "en": "Optional account used to search users and look up directory entries.",
+        "de": "Optionales Konto zum Suchen von Benutzern und Nachschlagen von Verzeichniseinträgen.",
+        "ru": "Необязательная учётная запись для поиска пользователей и просмотра записей каталога."
+      }
     },
     {
       "name": "ldapBindPassword",
-      "label": "Service bind password",
+      "label": {
+        "en": "Service bind password",
+        "de": "Passwort für Service-Bind",
+        "ru": "Пароль привязки служебной учётной записи"
+      },
       "type": "password",
       "section": "directory",
       "col": 6,
@@ -320,13 +435,19 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Encrypted at rest with the application secret.",
-      "labelMessageKey": "fields.ldapBindPassword",
-      "helpMessageKey": "form.setup.f.ldapBindPassword.help"
+      "help": {
+        "en": "Encrypted at rest with the application secret.",
+        "de": "Im Ruhezustand mit dem Anwendungsgeheimnis verschlüsselt.",
+        "ru": "Зашифровано при хранении секретом приложения."
+      }
     },
     {
       "name": "ldapUserFilter",
-      "label": "User search filter",
+      "label": {
+        "en": "User search filter",
+        "de": "Benutzersuchfilter",
+        "ru": "Фильтр поиска пользователей"
+      },
       "type": "text",
       "section": "directory",
       "col": 12,
@@ -336,13 +457,19 @@
         "field": "authBackend",
         "equals": "ldap"
       },
-      "help": "Use {login} where the sign-in email/username should be substituted.",
-      "labelMessageKey": "fields.ldapUserFilter",
-      "helpMessageKey": "form.setup.f.ldapUserFilter.help"
+      "help": {
+        "en": "Use {login} where the sign-in email/username should be substituted.",
+        "de": "Verwenden Sie {login} an der Stelle, an der die Anmelde-E-Mail bzw. der Benutzername eingesetzt werden soll.",
+        "ru": "Используйте {login} там, где должен подставляться email или имя пользователя для входа."
+      }
     },
     {
       "name": "groupName",
-      "label": "Support group name",
+      "label": {
+        "en": "Support group name",
+        "de": "Name der Support-Gruppe",
+        "ru": "Название группы поддержки"
+      },
       "type": "text",
       "section": "group",
       "col": 6,
@@ -351,39 +478,49 @@
       "maxLength": 80,
       "placeholder": "Service Desk",
       "icon": "bi-people",
-      "requiredMessage": "Enter a support group name.",
-      "labelMessageKey": "fields.groupName",
-      "placeholderMessageKey": "form.setup.f.groupName.placeholder",
-      "requiredMessageKey": "form.setup.f.groupName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a support group name.",
+        "de": "Namen der Support-Gruppe eingeben.",
+        "ru": "Введите название группы поддержки."
+      }
     },
     {
       "name": "groupDescription",
-      "label": "What does this group handle?",
+      "label": {
+        "en": "What does this group handle?",
+        "de": "Was bearbeitet diese Gruppe?",
+        "ru": "Что обрабатывает эта группа?"
+      },
       "type": "textarea",
       "section": "group",
       "col": 6,
       "required": false,
       "maxLength": 300,
       "rows": 2,
-      "placeholder": "First-line support for all incidents",
-      "icon": "bi-chat-left-text",
-      "labelMessageKey": "fields.groupDescription",
-      "placeholderMessageKey": "form.setup.f.groupDescription.placeholder"
+      "placeholder": {
+        "en": "First-line support for all incidents",
+        "de": "First-Level-Support für alle Vorfälle",
+        "ru": "Поддержка первой линии для всех инцидентов"
+      },
+      "icon": "bi-chat-left-text"
     },
     {
       "name": "includeDemoTenant",
-      "label": "Create a sample demo tenant (Northwind Technology Group)",
+      "label": {
+        "en": "Create a sample demo tenant (Northwind Technology Group)",
+        "de": "Einen Beispiel-Demomandanten erstellen (Northwind Technology Group)",
+        "ru": "Создать демонстрационного тенанта (Northwind Technology Group)"
+      },
       "type": "checkbox",
       "switch": true,
       "section": "organisation",
       "col": 12,
       "default": true,
-      "help": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace.",
-      "labelMessageKey": "fields.includeDemoTenant",
-      "helpMessageKey": "form.setup.f.includeDemoTenant.help"
+      "help": {
+        "en": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace.",
+        "de": "Fügt einen separaten, isolierten Demo-Arbeitsbereich mit 100 Servern, Vorfällen, Änderungen, Problemen, Serviceanfragen, Wissensartikeln und einem Demo-/Demo-Login hinzu. Sie können in der Mandantenauswahl zu ihm wechseln und ihn jederzeit unter Mandanten löschen. Für einen reinen Produktionsarbeitsbereich deaktivieren.",
+        "ru": "Добавляет отдельное изолированное демо-пространство со 100 серверами, инцидентами, изменениями, проблемами, служебными запросами, статьями базы знаний и входом demo / demo. Вы можете переключиться на него в меню тенантов и удалить в любой момент в разделе «Тенанты». Снимите флажок для рабочего пространства только для продакшена."
+      }
     }
-  ],
-  "titleKey": "form.setup.title",
-  "descriptionKey": "form.setup.description",
-  "submitLabelKey": "form.setup.submitLabel"
+  ]
 }

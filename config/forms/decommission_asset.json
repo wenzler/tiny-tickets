@@ -1,28 +1,49 @@
 {
   "id": "decommission_asset",
-  "title": "Decommission configuration item",
-  "description": "Decommissioning retires a configuration item from service. It remains in the register with its history and incident links, but can no longer be edited, decommissioned again or selected for new incidents until it is reactivated.",
-  "submitLabel": "Decommission CI",
+  "title": {
+    "en": "Decommission configuration item",
+    "de": "Konfigurationselement außer Betrieb nehmen",
+    "ru": "Вывести конфигурационную единицу из эксплуатации"
+  },
+  "description": {
+    "en": "Decommissioning retires a configuration item from service. It remains in the register with its history and incident links, but can no longer be edited, decommissioned again or selected for new incidents until it is reactivated.",
+    "de": "Die Außerbetriebnahme nimmt ein Konfigurationselement aus dem Betrieb. Es bleibt mit seiner Historie und seinen Vorfallverknüpfungen im Register, kann aber weder bearbeitet noch erneut außer Betrieb genommen noch für neue Vorfälle ausgewählt werden, bis es reaktiviert wird.",
+    "ru": "Вывод из эксплуатации снимает конфигурационную единицу с обслуживания. Она остаётся в реестре с историей и связями с инцидентами, но её нельзя редактировать, повторно выводить из эксплуатации или выбирать для новых инцидентов до реактивации."
+  },
+  "submitLabel": {
+    "en": "Decommission CI",
+    "de": "CI außer Betrieb nehmen",
+    "ru": "Вывести CI из эксплуатации"
+  },
   "fields": [
     {
       "name": "reason",
-      "label": "Decommission reason",
+      "label": {
+        "en": "Decommission reason",
+        "de": "Grund für Außerbetriebnahme",
+        "ru": "Причина вывода из эксплуатации"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 3,
       "maxLength": 500,
       "rows": 3,
-      "requiredMessage": "Enter a decommission reason.",
-      "placeholder": "e.g. Replaced by the new payroll platform (CI-000012)",
-      "help": "Recorded with the date and your name for audit purposes. Decommissioning is refused while open incidents are linked to this CI.",
-      "labelMessageKey": "form.decommission_asset.f.reason.label",
-      "helpMessageKey": "form.decommission_asset.f.reason.help",
-      "placeholderMessageKey": "form.decommission_asset.f.reason.placeholder",
-      "requiredMessageKey": "form.decommission_asset.f.reason.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a decommission reason.",
+        "de": "Grund für Außerbetriebnahme eingeben.",
+        "ru": "Введите причину вывода из эксплуатации."
+      },
+      "placeholder": {
+        "en": "e.g. Replaced by the new payroll platform (CI-000012)",
+        "de": "z.B. Ersetzt durch die neue Gehaltsplattform (CI-000012)",
+        "ru": "напр. Заменено новой платформой расчёта зарплаты (CI-000012)"
+      },
+      "help": {
+        "en": "Recorded with the date and your name for audit purposes. Decommissioning is refused while open incidents are linked to this CI.",
+        "de": "Mit Datum und Ihrem Namen zu Prüfzwecken protokolliert. Die Außerbetriebnahme wird abgelehnt, solange offene Vorfälle mit diesem CI verknüpft sind.",
+        "ru": "Записывается с датой и вашим именем для аудита. Вывод из эксплуатации отклоняется, пока с этим CI связаны открытые инциденты."
+      }
     }
-  ],
-  "titleKey": "form.decommission_asset.title",
-  "descriptionKey": "form.decommission_asset.description",
-  "submitLabelKey": "form.decommission_asset.submitLabel"
+  ]
 }

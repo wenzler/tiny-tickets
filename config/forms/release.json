@@ -1,156 +1,248 @@
 {
   "id": "release",
-  "title": "Release",
-  "description": "Group approved changes into a release with a planned UTC deployment window, owner, support group, maintenance window and go/no-go checks. One go/no-go check per line; prefix done items with [x].",
-  "submitLabel": "Save release",
+  "title": {
+    "en": "Release",
+    "de": "Release",
+    "ru": "Релиз"
+  },
+  "description": {
+    "en": "Group approved changes into a release with a planned UTC deployment window, owner, support group, maintenance window and go/no-go checks. One go/no-go check per line; prefix done items with [x].",
+    "de": "Genehmigte Änderungen in einem Release mit geplantem UTC-Bereitstellungsfenster, Eigentümer, Support-Gruppe, Wartungsfenster und Go/no-go-Prüfungen gruppieren. Eine Go/no-go-Prüfung pro Zeile; erledigte Punkte mit [x] präfixen.",
+    "ru": "Сгруппируйте утверждённые изменения в релиз с запланированным окном развёртывания в UTC, владельцем, группой поддержки, окном обслуживания и проверками go/no-go. По одной проверке в строке; выполненные пункты отмечайте префиксом [x]."
+  },
+  "submitLabel": {
+    "en": "Save release",
+    "de": "Release speichern",
+    "ru": "Сохранить релиз"
+  },
   "sections": [
     {
       "id": "identity",
-      "title": "Release identity",
-      "description": "Name the release, record its version and nominate the owner and support group.",
-      "titleKey": "form.release.section.identity.title",
-      "descriptionKey": "form.release.section.identity.description"
+      "title": {
+        "en": "Release identity",
+        "de": "Release-Identität",
+        "ru": "Идентификация релиза"
+      },
+      "description": {
+        "en": "Name the release, record its version and nominate the owner and support group.",
+        "de": "Release benennen, Version erfassen und Eigentümer sowie Support-Gruppe bestimmen.",
+        "ru": "Назовите релиз, укажите версию и назначьте владельца и группу поддержки."
+      }
     },
     {
       "id": "schedule",
-      "title": "Deployment window & changes",
-      "description": "Plan the UTC deployment window and link approved changes.",
-      "titleKey": "form.release.section.schedule.title",
-      "descriptionKey": "form.release.section.schedule.description"
+      "title": {
+        "en": "Deployment window & changes",
+        "de": "Bereitstellungsfenster & Änderungen",
+        "ru": "Окно развёртывания и изменения"
+      },
+      "description": {
+        "en": "Plan the UTC deployment window and link approved changes.",
+        "de": "UTC-Bereitstellungsfenster planen und genehmigte Änderungen verknüpfen.",
+        "ru": "Запланируйте окно развёртывания в UTC и свяжите утверждённые изменения."
+      }
     },
     {
       "id": "gonogo",
-      "title": "Go/no-go checks",
-      "description": "Checklist reviewed before marking the release ready and starting deployment.",
-      "titleKey": "form.release.section.gonogo.title",
-      "descriptionKey": "form.release.section.gonogo.description"
+      "title": {
+        "en": "Go/no-go checks",
+        "de": "Go/no-go-Prüfungen",
+        "ru": "Проверки go/no-go"
+      },
+      "description": {
+        "en": "Checklist reviewed before marking the release ready and starting deployment.",
+        "de": "Checkliste vor dem Markieren des Releases als bereit und vor Beginn der Bereitstellung prüfen.",
+        "ru": "Проверьте контрольный список перед отметкой релиза как готового и началом развёртывания."
+      }
     }
   ],
   "fields": [
     {
       "name": "name",
-      "label": "Release name",
+      "label": {
+        "en": "Release name",
+        "de": "Releasename",
+        "ru": "Название релиза"
+      },
       "type": "text",
       "section": "identity",
       "col": 8,
       "required": true,
       "minLength": 3,
       "maxLength": 160,
-      "requiredMessage": "Enter a release name.",
-      "placeholder": "e.g. December payroll & portal service pack",
-      "labelMessageKey": "form.release.f.name.label",
-      "placeholderMessageKey": "form.release.f.name.placeholder",
-      "requiredMessageKey": "form.release.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a release name.",
+        "de": "Releasenamen eingeben.",
+        "ru": "Введите название релиза."
+      },
+      "placeholder": {
+        "en": "e.g. December payroll & portal service pack",
+        "de": "z.B. Dezember-Paket für Gehaltsabrechnung & Portal",
+        "ru": "напр. Декабрьский пакет для расчёта зарплаты и портала"
+      }
     },
     {
       "name": "version",
-      "label": "Version",
+      "label": {
+        "en": "Version",
+        "de": "Version",
+        "ru": "Версия"
+      },
       "type": "text",
       "section": "identity",
       "col": 4,
       "maxLength": 60,
       "default": "1.0",
-      "placeholder": "e.g. 2026.12",
-      "labelMessageKey": "fields.version",
-      "placeholderMessageKey": "form.release.f.version.placeholder"
+      "placeholder": "e.g. 2026.12"
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "section": "identity",
       "col": 12,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "What is included in this release and why?",
-      "labelMessageKey": "fields.description",
-      "placeholderMessageKey": "form.release.f.description.placeholder"
+      "placeholder": {
+        "en": "What is included in this release and why?",
+        "de": "Was ist in diesem Release enthalten und warum?",
+        "ru": "Что входит в этот релиз и почему?"
+      }
     },
     {
       "name": "ownerId",
-      "label": "Release owner",
+      "label": {
+        "en": "Release owner",
+        "de": "Release-Eigentümer",
+        "ru": "Владелец релиза"
+      },
       "type": "select",
       "section": "identity",
       "col": 6,
       "optionsSource": "releaseOwners",
       "required": true,
-      "requiredMessage": "Select a release owner.",
-      "labelMessageKey": "form.release.f.ownerId.label",
-      "requiredMessageKey": "form.release.f.ownerId.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a release owner.",
+        "de": "Release-Eigentümer auswählen.",
+        "ru": "Выберите владельца релиза."
+      }
     },
     {
       "name": "supportGroupId",
-      "label": "Support group",
+      "label": {
+        "en": "Support group",
+        "de": "Support-Gruppe",
+        "ru": "Группа поддержки"
+      },
       "type": "select",
       "section": "identity",
       "col": 6,
       "optionsSource": "releaseSupportGroups",
-      "emptyOption": "No support group",
-      "labelMessageKey": "fields.supportGroupId",
-      "emptyOptionMessageKey": "form.release.f.supportGroupId.emptyOption"
+      "emptyOption": {
+        "en": "No support group",
+        "de": "Keine Support-Gruppe",
+        "ru": "Нет группы поддержки"
+      }
     },
     {
       "name": "plannedStart",
-      "label": "Planned start (UTC)",
+      "label": {
+        "en": "Planned start (UTC)",
+        "de": "Geplanter Start (UTC)",
+        "ru": "Плановое начало (UTC)"
+      },
       "type": "datetime-local",
       "section": "schedule",
       "col": 6,
       "required": true,
-      "requiredMessage": "Enter the planned start date and time.",
-      "labelMessageKey": "fields.plannedStart",
-      "requiredMessageKey": "form.release.f.plannedStart.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the planned start date and time.",
+        "de": "Geplantes Startdatum und -uhrzeit eingeben.",
+        "ru": "Введите плановую дату и время начала."
+      }
     },
     {
       "name": "plannedEnd",
-      "label": "Planned end (UTC)",
+      "label": {
+        "en": "Planned end (UTC)",
+        "de": "Geplantes Ende (UTC)",
+        "ru": "Плановое окончание (UTC)"
+      },
       "type": "datetime-local",
       "section": "schedule",
       "col": 6,
       "required": true,
-      "requiredMessage": "Enter the planned end date and time.",
-      "labelMessageKey": "fields.plannedEnd",
-      "requiredMessageKey": "form.release.f.plannedEnd.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter the planned end date and time.",
+        "de": "Geplantes Enddatum und -uhrzeit eingeben.",
+        "ru": "Введите плановую дату и время окончания."
+      }
     },
     {
       "name": "maintenanceWindowId",
-      "label": "Maintenance window",
+      "label": {
+        "en": "Maintenance window",
+        "de": "Wartungsfenster",
+        "ru": "Окно обслуживания"
+      },
       "type": "select",
       "section": "schedule",
       "col": 12,
       "optionsSource": "releaseMaintenanceWindows",
-      "emptyOption": "No linked maintenance window",
-      "help": "Optional active maintenance window in the same tenant.",
-      "labelMessageKey": "fields.maintenanceWindowId",
-      "helpMessageKey": "form.release.f.maintenanceWindowId.help",
-      "emptyOptionMessageKey": "form.release.f.maintenanceWindowId.emptyOption"
+      "emptyOption": {
+        "en": "No linked maintenance window",
+        "de": "Kein verknüpftes Wartungsfenster",
+        "ru": "Нет связанного окна обслуживания"
+      },
+      "help": {
+        "en": "Optional active maintenance window in the same tenant.",
+        "de": "Optionales aktives Wartungsfenster im selben Mandanten.",
+        "ru": "Необязательное активное окно обслуживания в том же тенанте."
+      }
     },
     {
       "name": "changeIds",
-      "label": "Linked changes",
+      "label": {
+        "en": "Linked changes",
+        "de": "Verknüpfte Änderungen",
+        "ru": "Связанные изменения"
+      },
       "type": "checkbox-group",
       "section": "schedule",
       "col": 12,
       "optionsSource": "releaseChanges",
-      "help": "At least one linked change is required before marking the release ready. Every linked change must be approved to deploy.",
-      "labelMessageKey": "fields.changeIds",
-      "helpMessageKey": "form.release.f.changeIds.help"
+      "help": {
+        "en": "At least one linked change is required before marking the release ready. Every linked change must be approved to deploy.",
+        "de": "Mindestens eine verknüpfte Änderung ist erforderlich, bevor das Release als bereit markiert wird. Jede verknüpfte Änderung muss zur Bereitstellung genehmigt sein.",
+        "ru": "Перед отметкой релиза как готового требуется хотя бы одно связанное изменение. Каждое связанное изменение должно быть утверждено для развёртывания."
+      }
     },
     {
       "name": "goNoGo",
-      "label": "Go/no-go checklist (one per line)",
+      "label": {
+        "en": "Go/no-go checklist (one per line)",
+        "de": "Go/no-go-Checkliste (einer pro Zeile)",
+        "ru": "Контрольный список go/no-go (по одному в строке)"
+      },
       "type": "textarea",
       "section": "gonogo",
       "col": 12,
       "rows": 4,
       "maxLength": 8000,
-      "placeholder": "[ ] Release notes and rollback plan reviewed\n[ ] Change owners confirmed readiness\n[ ] Go/no-go meeting complete",
-      "help": "Prefix completed items with [x] or mark them on the release detail page. All checks must be complete before the release can be marked ready.",
-      "labelMessageKey": "fields.goNoGo",
-      "helpMessageKey": "form.release.f.goNoGo.help",
-      "placeholderMessageKey": "form.release.f.goNoGo.placeholder"
+      "placeholder": {
+        "en": "[ ] Release notes and rollback plan reviewed\n[ ] Change owners confirmed readiness\n[ ] Go/no-go meeting complete",
+        "de": "[ ] Release-Hinweise und Rollback-Plan geprüft\n[ ] Change-Owner haben Bereitschaft bestätigt\n[ ] Go/no-go-Meeting abgeschlossen",
+        "ru": "[ ] Примечания к релизу и план отката проверены\n[ ] Владельцы изменений подтвердили готовность\n[ ] Совещание go/no-go завершено"
+      },
+      "help": {
+        "en": "Prefix completed items with [x] or mark them on the release detail page. All checks must be complete before the release can be marked ready.",
+        "de": "Erledigte Punkte mit [x] präfixen oder auf der Release-Detailseite markieren. Alle Prüfungen müssen abgeschlossen sein, bevor das Release als bereit markiert werden kann.",
+        "ru": "Отмечайте выполненные пункты префиксом [x] или на странице релиза. Все проверки должны быть завершены, прежде чем релиз можно будет пометить готовым."
+      }
     }
-  ],
-  "titleKey": "form.release.title",
-  "descriptionKey": "form.release.description",
-  "submitLabelKey": "form.release.submitLabel"
+  ]
 }

@@ -1,20 +1,38 @@
 {
   "id": "tenant",
-  "title": "Tenant",
-  "description": "A tenant is an isolated workspace with its own incidents, users, support groups, routing rules and email preferences.",
-  "submitLabel": "Save tenant",
+  "title": {
+    "en": "Tenant",
+    "de": "Mandant",
+    "ru": "Тенант"
+  },
+  "description": {
+    "en": "A tenant is an isolated workspace with its own incidents, users, support groups, routing rules and email preferences.",
+    "de": "Ein Mandant ist ein isolierter Arbeitsbereich mit eigenen Vorfällen, Benutzern, Support-Gruppen, Routingregeln und E-Mail-Einstellungen.",
+    "ru": "Тенант — это изолированное рабочее пространство с собственными инцидентами, пользователями, группами поддержки, правилами маршрутизации и настройками почты."
+  },
+  "submitLabel": {
+    "en": "Save tenant",
+    "de": "Mandanten speichern",
+    "ru": "Сохранить тенанта"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Tenant name",
+      "label": {
+        "en": "Tenant name",
+        "de": "Mandantenname",
+        "ru": "Название тенанта"
+      },
       "type": "text",
       "col": 7,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "requiredMessage": "Enter a tenant name.",
-      "labelMessageKey": "form.tenant.f.name.label",
-      "requiredMessageKey": "form.tenant.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a tenant name.",
+        "de": "Mandantennamen eingeben.",
+        "ru": "Введите название тенанта."
+      }
     },
     {
       "name": "slug",
@@ -25,60 +43,85 @@
       "minLength": 2,
       "maxLength": 32,
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
-      "patternMessage": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
-      "help": "Unique workspace identifier.",
-      "requiredMessage": "Enter a slug.",
-      "labelMessageKey": "fields.slug",
-      "helpMessageKey": "form.tenant.f.slug.help",
-      "requiredMessageKey": "form.tenant.f.slug.requiredMessage",
-      "patternMessageKey": "form.tenant.f.slug.patternMessage"
+      "patternMessage": {
+        "en": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+        "de": "Verwenden Sie 2–32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
+        "ru": "Используйте 2–32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
+      },
+      "help": {
+        "en": "Unique workspace identifier.",
+        "de": "Eindeutige Arbeitsbereichskennung.",
+        "ru": "Уникальный идентификатор рабочего пространства."
+      },
+      "requiredMessage": {
+        "en": "Enter a slug.",
+        "de": "Slug eingeben.",
+        "ru": "Введите slug."
+      }
     },
     {
       "name": "supportEmail",
-      "label": "Service desk / privacy contact email",
+      "label": {
+        "en": "Service desk / privacy contact email",
+        "de": "E-Mail für Service Desk / Datenschutzkontakt",
+        "ru": "Email службы поддержки / контакта по конфиденциальности"
+      },
       "type": "email",
       "col": 7,
       "required": false,
       "maxLength": 190,
       "placeholder": "servicedesk@example.com",
-      "help": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes.",
-      "labelMessageKey": "fields.supportEmail",
-      "helpMessageKey": "form.tenant.f.supportEmail.help",
-      "placeholderMessageKey": "form.tenant.f.supportEmail.placeholder"
+      "help": {
+        "en": "Shown on the privacy page and used as a human contact hint. Notification mail is sent no-reply from mail queue mailboxes.",
+        "de": "Wird auf der Datenschutzseite angezeigt und als menschlicher Kontakthinweis verwendet. Benachrichtigungs-E-Mails werden no-reply aus den Postfächern der Mail-Queue versendet.",
+        "ru": "Отображается на странице конфиденциальности и используется как контактная подсказка для связи с человеком. Уведомления отправляются как no-reply из ящиков почтовой очереди."
+      }
     },
     {
       "name": "timezone",
-      "label": "Timezone",
+      "label": {
+        "en": "Timezone",
+        "de": "Zeitzone",
+        "ru": "Часовой пояс"
+      },
       "type": "select",
       "col": 5,
       "required": true,
       "optionsSource": "timezones",
-      "default": "UTC",
-      "labelMessageKey": "fields.timezone"
+      "default": "UTC"
     },
     {
       "name": "brandColor",
-      "label": "Accent colour",
+      "label": {
+        "en": "Accent colour",
+        "de": "Akzentfarbe",
+        "ru": "Акцентный цвет"
+      },
       "type": "color",
       "col": 4,
       "default": "#4f8cff",
-      "help": "Used for buttons, links and highlights in this tenant's workspace.",
-      "labelMessageKey": "fields.brandColor",
-      "helpMessageKey": "form.tenant.f.brandColor.help"
+      "help": {
+        "en": "Used for buttons, links and highlights in this tenant's workspace.",
+        "de": "Wird für Schaltflächen, Links und Hervorhebungen im Arbeitsbereich dieses Mandanten verwendet.",
+        "ru": "Используется для кнопок, ссылок и выделений в рабочем пространстве этого тенанта."
+      }
     },
     {
       "name": "strictFourEyes",
-      "label": "Strict four-eyes approvals",
+      "label": {
+        "en": "Strict four-eyes approvals",
+        "de": "Strenge Vier-Augen-Freigaben",
+        "ru": "Строгое утверждение четырьмя глазами"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 12,
       "default": false,
-      "help": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved.",
-      "labelMessageKey": "fields.strictFourEyes",
-      "helpMessageKey": "form.tenant.f.strictFourEyes.help"
+      "help": {
+        "en": "Always block self-approval, even when only one eligible approver exists for a workspace role. When off, a sole eligible approver may approve their own submission; the decision is audited as self-approved.",
+        "de": "Eigenfreigabe immer blockieren, auch wenn nur ein berechtigter Freigeber für eine Arbeitsbereichsrolle existiert. Wenn deaktiviert, darf ein alleiniger Freigeber die eigene Einreichung genehmigen; die Entscheidung wird als Eigenfreigabe protokolliert.",
+        "ru": "Всегда блокировать самостоятельное утверждение, даже если для роли рабочего пространства есть только один подходящий утверждающий. Если отключено, единственный утверждающий может утвердить собственное представление; решение аудируется как самоутверждённое."
+      }
     }
-  ],
-  "titleKey": "form.tenant.title",
-  "descriptionKey": "form.tenant.description",
-  "submitLabelKey": "form.tenant.submitLabel"
+  ]
 }

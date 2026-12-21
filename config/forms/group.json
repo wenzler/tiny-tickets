@@ -1,81 +1,134 @@
 {
   "id": "group",
-  "title": "Support group",
-  "description": "Support groups are routing targets and define which unassigned incidents an agent can see.",
-  "submitLabel": "Save group",
+  "title": {
+    "en": "Support group",
+    "de": "Support-Gruppe",
+    "ru": "Группа поддержки"
+  },
+  "description": {
+    "en": "Support groups are routing targets and define which unassigned incidents an agent can see.",
+    "de": "Support-Gruppen sind Routingziele und bestimmen, welche nicht zugewiesenen Vorfälle ein Agent sehen kann.",
+    "ru": "Группы поддержки — цели маршрутизации; они определяют, какие неназначенные инциденты может видеть агент."
+  },
+  "submitLabel": {
+    "en": "Save group",
+    "de": "Gruppe speichern",
+    "ru": "Сохранить группу"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Group name",
+      "label": {
+        "en": "Group name",
+        "de": "Gruppenname",
+        "ru": "Название группы"
+      },
       "type": "text",
       "col": 7,
       "required": true,
       "minLength": 2,
       "maxLength": 80,
-      "placeholder": "Network Team",
-      "requiredMessage": "Enter a group name.",
-      "labelMessageKey": "form.group.f.name.label",
-      "placeholderMessageKey": "form.group.f.name.placeholder",
-      "requiredMessageKey": "form.group.f.name.requiredMessage"
+      "placeholder": {
+        "en": "Network Team",
+        "de": "Netzwerkteam",
+        "ru": "Сетевая команда"
+      },
+      "requiredMessage": {
+        "en": "Enter a group name.",
+        "de": "Gruppennamen eingeben.",
+        "ru": "Введите название группы."
+      }
     },
     {
       "name": "code",
-      "label": "Short code",
+      "label": {
+        "en": "Short code",
+        "de": "Kurzcode",
+        "ru": "Короткий код"
+      },
       "type": "text",
       "col": 5,
       "required": false,
       "maxLength": 20,
       "pattern": "^[A-Za-z0-9\\-]*$",
-      "patternMessage": "Use letters, numbers and hyphens only.",
+      "patternMessage": {
+        "en": "Use letters, numbers and hyphens only.",
+        "de": "Nur Buchstaben, Zahlen und Bindestriche verwenden.",
+        "ru": "Используйте только буквы, цифры и дефисы."
+      },
       "placeholder": "NETWORK",
-      "help": "Generated from the name if left blank.",
-      "labelMessageKey": "fields.code",
-      "helpMessageKey": "form.group.f.code.help",
-      "placeholderMessageKey": "form.group.f.code.placeholder",
-      "patternMessageKey": "form.group.f.code.patternMessage"
+      "help": {
+        "en": "Generated from the name if left blank.",
+        "de": "Wird aus dem Namen erzeugt, wenn leer gelassen.",
+        "ru": "Создаётся из имени, если оставить пустым."
+      }
     },
     {
       "name": "routingStrategy",
-      "label": "Default assignment strategy",
+      "label": {
+        "en": "Default assignment strategy",
+        "de": "Standard-Zuweisungsstrategie",
+        "ru": "Стратегия назначения по умолчанию"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "routingStrategies",
       "default": "round_robin",
-      "help": "Used when a routing rule targets this group. A rule can override it.",
-      "requiredMessage": "Select an assignment strategy.",
-      "labelMessageKey": "fields.routingStrategy",
-      "helpMessageKey": "form.group.f.routingStrategy.help",
-      "requiredMessageKey": "form.group.f.routingStrategy.requiredMessage"
+      "help": {
+        "en": "Used when a routing rule targets this group. A rule can override it.",
+        "de": "Wird verwendet, wenn eine Routingregel diese Gruppe anzielt. Eine Regel kann sie überschreiben.",
+        "ru": "Используется, когда правило маршрутизации указывает на эту группу. Правило может переопределить это."
+      },
+      "requiredMessage": {
+        "en": "Select an assignment strategy.",
+        "de": "Zuweisungsstrategie auswählen.",
+        "ru": "Выберите стратегию назначения."
+      }
     },
     {
       "name": "email",
-      "label": "Shared mailbox (optional)",
+      "label": {
+        "en": "Shared mailbox (optional)",
+        "de": "Gemeinsames Postfach (optional)",
+        "ru": "Общий почтовый ящик (необязательно)"
+      },
       "type": "email",
       "col": 6,
       "required": false,
       "maxLength": 190,
       "placeholder": "network-team@example.com",
-      "help": "Informational only. Tiny Tickets does not send email to groups.",
-      "labelMessageKey": "form.group.f.email.label",
-      "helpMessageKey": "form.group.f.email.help",
-      "placeholderMessageKey": "form.group.f.email.placeholder"
+      "help": {
+        "en": "Informational only. Tiny Tickets does not send email to groups.",
+        "de": "Nur informativ. Tiny Tickets sendet keine E-Mails an Gruppen.",
+        "ru": "Только для информации. Tiny Tickets не отправляет письма группам."
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "What should be routed to this group?",
-      "labelMessageKey": "fields.description",
-      "placeholderMessageKey": "form.group.f.description.placeholder"
+      "placeholder": {
+        "en": "What should be routed to this group?",
+        "de": "Was soll an diese Gruppe geleitet werden?",
+        "ru": "Что должно направляться в эту группу?"
+      }
     },
     {
       "name": "active",
-      "label": "Group is active",
+      "label": {
+        "en": "Group is active",
+        "de": "Gruppe ist aktiv",
+        "ru": "Группа активна"
+      },
       "type": "checkbox",
       "col": 12,
       "default": true,
@@ -84,12 +137,11 @@
         "context": "isCreate",
         "equals": false
       },
-      "help": "Inactive groups are skipped by routing and cannot be selected for new assignments. Existing incidents keep their group.",
-      "labelMessageKey": "form.group.f.active.label",
-      "helpMessageKey": "form.group.f.active.help"
+      "help": {
+        "en": "Inactive groups are skipped by routing and cannot be selected for new assignments. Existing incidents keep their group.",
+        "de": "Inaktive Gruppen werden beim Routing übersprungen und können nicht für neue Zuweisungen gewählt werden. Bestehende Vorfälle behalten ihre Gruppe.",
+        "ru": "Неактивные группы пропускаются маршрутизацией и не могут выбираться для новых назначений. Существующие инциденты сохраняют свою группу."
+      }
     }
-  ],
-  "titleKey": "form.group.title",
-  "descriptionKey": "form.group.description",
-  "submitLabelKey": "form.group.submitLabel"
+  ]
 }

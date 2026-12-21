@@ -1,466 +1,685 @@
 {
   "id": "sale_sail_lead",
-  "title": "Sales lead",
-  "submitLabel": "Save lead",
+  "title": {
+    "en": "Sales lead",
+    "de": "Vertriebs-Lead",
+    "ru": "Лид продаж"
+  },
+  "submitLabel": {
+    "en": "Save lead",
+    "de": "Lead speichern",
+    "ru": "Сохранить лид"
+  },
   "fields": [
     {
       "name": "companyName",
-      "label": "Company name",
+      "label": {
+        "en": "Company name",
+        "de": "Unternehmensname",
+        "ru": "Название компании"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 160,
-      "requiredMessage": "Enter a company name.",
-      "labelMessageKey": "fields.companyName",
-      "requiredMessageKey": "form.sale_sail_lead.f.companyName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a company name.",
+        "de": "Unternehmensnamen eingeben.",
+        "ru": "Введите название компании."
+      }
     },
     {
       "name": "industry",
-      "label": "Industry",
+      "label": {
+        "en": "Industry",
+        "de": "Branche",
+        "ru": "Отрасль"
+      },
       "type": "text",
       "col": 4,
       "maxLength": 80,
-      "placeholder": "e.g. Software, Retail, Logistics",
-      "labelMessageKey": "fields.industry",
-      "placeholderMessageKey": "form.sale_sail_lead.f.industry.placeholder"
+      "placeholder": {
+        "en": "e.g. Software, Retail, Logistics",
+        "de": "z.B. Software, Einzelhandel, Logistik",
+        "ru": "напр. ПО, розница, логистика"
+      }
     },
     {
       "name": "website",
-      "label": "Website",
+      "label": {
+        "en": "Website",
+        "de": "Website",
+        "ru": "Веб-сайт"
+      },
       "type": "url",
       "col": 4,
       "maxLength": 200,
-      "placeholder": "https://example.com",
-      "labelMessageKey": "fields.website",
-      "placeholderMessageKey": "form.sale_sail_lead.f.website.placeholder"
+      "placeholder": "https://example.com"
     },
     {
       "name": "city",
-      "label": "City",
+      "label": {
+        "en": "City",
+        "de": "Stadt",
+        "ru": "Город"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 80,
-      "labelMessageKey": "fields.city"
+      "maxLength": 80
     },
     {
       "name": "country",
-      "label": "Country",
+      "label": {
+        "en": "Country",
+        "de": "Land",
+        "ru": "Страна"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 80,
-      "labelMessageKey": "fields.country"
+      "maxLength": 80
     },
     {
       "name": "companyDescription",
-      "label": "Company description / what they do",
+      "label": {
+        "en": "Company description / what they do",
+        "de": "Unternehmensbeschreibung / Tätigkeit",
+        "ru": "Описание компании / чем она занимается"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
       "maxLength": 2000,
-      "placeholder": "Products, sites, systems and likely needs",
-      "labelMessageKey": "fields.companyDescription",
-      "placeholderMessageKey": "form.sale_sail_lead.f.companyDescription.placeholder"
+      "placeholder": {
+        "en": "Products, sites, systems and likely needs",
+        "de": "Produkte, Standorte, Systeme und wahrscheinlicher Bedarf",
+        "ru": "Продукты, площадки, системы и вероятные потребности"
+      }
     },
     {
       "name": "contactName",
-      "label": "Contact name",
+      "label": {
+        "en": "Contact name",
+        "de": "Kontaktname",
+        "ru": "Имя контакта"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a contact name.",
-      "labelMessageKey": "fields.contactName",
-      "requiredMessageKey": "form.sale_sail_lead.f.contactName.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a contact name.",
+        "de": "Kontaktnamen eingeben.",
+        "ru": "Введите имя контакта."
+      }
     },
     {
       "name": "email",
-      "label": "Email",
+      "label": {
+        "en": "Email",
+        "de": "E-Mail",
+        "ru": "Эл. почта"
+      },
       "type": "email",
       "col": 6,
       "required": true,
       "maxLength": 190,
-      "requiredMessage": "Enter an email address.",
-      "labelMessageKey": "fields.email",
-      "requiredMessageKey": "form.sale_sail_lead.f.email.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter an email address.",
+        "de": "E-Mail-Adresse eingeben.",
+        "ru": "Введите адрес эл. почты."
+      }
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 3,
-      "maxLength": 60,
-      "labelMessageKey": "fields.phone"
+      "maxLength": 60
     },
     {
       "name": "jobTitle",
-      "label": "Job title",
+      "label": {
+        "en": "Job title",
+        "de": "Berufsbezeichnung",
+        "ru": "Должность"
+      },
       "type": "text",
       "col": 3,
-      "maxLength": 100,
-      "labelMessageKey": "fields.jobTitle"
+      "maxLength": 100
     },
     {
       "name": "campaignId",
-      "label": "Campaign",
+      "label": {
+        "en": "Campaign",
+        "de": "Kampagne",
+        "ru": "Кампания"
+      },
       "type": "select",
       "col": 12,
       "optionsSource": "saleSailCampaigns",
-      "emptyOption": "No campaign",
-      "labelMessageKey": "fields.campaignId",
-      "emptyOptionMessageKey": "form.sale_sail_lead.f.campaignId.emptyOption"
+      "emptyOption": {
+        "en": "No campaign",
+        "de": "Keine Kampagne",
+        "ru": "Без кампании"
+      }
     },
     {
       "name": "companyNotes",
-      "label": "Company notes (personal)",
+      "label": {
+        "en": "Company notes (personal)",
+        "de": "Firmennotizen (persönlich)",
+        "ru": "Заметки о компании (личные)"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "Your personal notes about the company",
-      "labelMessageKey": "fields.companyNotes",
-      "placeholderMessageKey": "form.sale_sail_lead.f.companyNotes.placeholder"
+      "placeholder": {
+        "en": "Your personal notes about the company",
+        "de": "Ihre persönlichen Notizen zum Unternehmen",
+        "ru": "Ваши личные заметки о компании"
+      }
     },
     {
       "name": "contactNotes",
-      "label": "Contact notes (personal)",
+      "label": {
+        "en": "Contact notes (personal)",
+        "de": "Kontaktnotizen (persönlich)",
+        "ru": "Заметки о контакте (личные)"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 5000,
-      "placeholder": "Your personal notes about the person you are calling",
-      "labelMessageKey": "fields.contactNotes",
-      "placeholderMessageKey": "form.sale_sail_lead.f.contactNotes.placeholder"
+      "placeholder": {
+        "en": "Your personal notes about the person you are calling",
+        "de": "Ihre persönlichen Notizen zur Person, die Sie anrufen",
+        "ru": "Ваши личные заметки о человеке, которому вы звоните"
+      }
     },
     {
       "name": "source",
-      "label": "Lead source",
+      "label": {
+        "en": "Lead source",
+        "de": "Lead-Quelle",
+        "ru": "Источник лида"
+      },
       "type": "select",
       "col": 4,
       "default": "outbound_call",
       "options": [
         {
           "value": "outbound_call",
-          "label": "Outbound cold call",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.outbound_call"
+          "label": {
+            "en": "Outbound cold call",
+            "de": "Ausgehender Kaltakquise-Anruf",
+            "ru": "Исходящий холодный звонок"
+          }
         },
         {
           "value": "inbound_email",
-          "label": "Inbound email",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.inbound_email"
+          "label": {
+            "en": "Inbound email",
+            "de": "Eingehende E-Mail",
+            "ru": "Входящая почта"
+          }
         },
         {
           "value": "referral",
-          "label": "Referral",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.referral"
+          "label": {
+            "en": "Referral",
+            "de": "Empfehlung",
+            "ru": "Рекомендация"
+          }
         },
         {
           "value": "web",
-          "label": "Website / inbound",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.web"
+          "label": {
+            "en": "Website / inbound",
+            "de": "Website / eingehend",
+            "ru": "Веб-сайт / входящий"
+          }
         },
         {
           "value": "event",
-          "label": "Event",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.event"
+          "label": {
+            "en": "Event",
+            "de": "Ereignis",
+            "ru": "Событие"
+          }
         },
         {
           "value": "manual",
-          "label": "Other / manual",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.manual"
+          "label": {
+            "en": "Other / manual",
+            "de": "Sonstiges / manuell",
+            "ru": "Другое / вручную"
+          }
         },
         {
           "value": "existing_customer",
-          "label": "Existing Tiny Tickets customer",
-          "labelMessageKey": "form.sale_sail_lead.f.source.option.existing_customer"
+          "label": {
+            "en": "Existing Tiny Tickets customer",
+            "de": "Bestehender Tiny-Tickets-Kunde",
+            "ru": "Существующий клиент Tiny Tickets"
+          }
         }
-      ],
-      "labelMessageKey": "fields.source"
+      ]
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "default": "new",
       "options": [
         {
           "value": "new",
-          "label": "New",
-          "labelMessageKey": "form.sale_sail_lead.f.status.option.new"
+          "label": {
+            "en": "New",
+            "de": "Neu",
+            "ru": "Новый"
+          }
         },
         {
           "value": "working",
-          "label": "Working",
-          "labelMessageKey": "form.sale_sail_lead.f.status.option.working"
+          "label": {
+            "en": "Working",
+            "de": "In Arbeit",
+            "ru": "Выполняется"
+          }
         },
         {
           "value": "qualified",
-          "label": "Qualified",
-          "labelMessageKey": "form.sale_sail_lead.f.status.option.qualified"
+          "label": {
+            "en": "Qualified",
+            "de": "Qualifiziert",
+            "ru": "Квалифицирован"
+          }
         },
         {
           "value": "disqualified",
-          "label": "Disqualified",
-          "labelMessageKey": "form.sale_sail_lead.f.status.option.disqualified"
+          "label": {
+            "en": "Disqualified",
+            "de": "Disqualifiziert",
+            "ru": "Дисквалифицирован"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "rating",
-      "label": "Rating",
+      "label": {
+        "en": "Rating",
+        "de": "Bewertung",
+        "ru": "Оценка"
+      },
       "type": "select",
       "col": 4,
       "default": "warm",
       "options": [
         {
           "value": "hot",
-          "label": "Hot",
-          "labelMessageKey": "form.sale_sail_lead.f.rating.option.hot"
+          "label": {
+            "en": "Hot",
+            "de": "Heiß",
+            "ru": "Горячий"
+          }
         },
         {
           "value": "warm",
-          "label": "Warm",
-          "labelMessageKey": "form.sale_sail_lead.f.rating.option.warm"
+          "label": {
+            "en": "Warm",
+            "de": "Warm",
+            "ru": "Тёплый"
+          }
         },
         {
           "value": "cold",
-          "label": "Cold",
-          "labelMessageKey": "form.sale_sail_lead.f.rating.option.cold"
+          "label": {
+            "en": "Cold",
+            "de": "Kalt",
+            "ru": "Холодный"
+          }
         }
-      ],
-      "labelMessageKey": "fields.rating"
+      ]
     },
     {
       "name": "ownerId",
-      "label": "Owner",
+      "label": {
+        "en": "Owner",
+        "de": "Eigentümer",
+        "ru": "Владелец"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "saleSailOwners",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.ownerId",
-      "emptyOptionMessageKey": "form.sale_sail_lead.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "estimatedValue",
-      "label": "Estimated value",
+      "label": {
+        "en": "Estimated value",
+        "de": "Geschätzter Wert",
+        "ru": "Оценочная стоимость"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": "0.01",
-      "labelMessageKey": "fields.estimatedValue"
+      "step": "0.01"
     },
     {
       "name": "currency",
-      "label": "Currency",
+      "label": {
+        "en": "Currency",
+        "de": "Währung",
+        "ru": "Валюта"
+      },
       "type": "text",
       "col": 4,
       "default": "EUR",
       "maxLength": 3,
-      "placeholder": "EUR",
-      "labelMessageKey": "fields.currency",
-      "placeholderMessageKey": "form.sale_sail_lead.f.currency.placeholder"
+      "placeholder": "EUR"
     },
     {
       "name": "nextStep",
-      "label": "Next step",
+      "label": {
+        "en": "Next step",
+        "de": "Nächster Schritt",
+        "ru": "Следующий шаг"
+      },
       "type": "text",
       "col": 12,
       "maxLength": 300,
-      "placeholder": "e.g. Book discovery call for Tuesday",
-      "labelMessageKey": "fields.nextStep",
-      "placeholderMessageKey": "form.sale_sail_lead.f.nextStep.placeholder"
+      "placeholder": {
+        "en": "e.g. Book discovery call for Tuesday",
+        "de": "z.B. Erstgespräch für Dienstag buchen",
+        "ru": "напр. Записать встречу-знакомство на вторник"
+      }
     },
     {
       "name": "nextActionType",
-      "label": "Next action type",
+      "label": {
+        "en": "Next action type",
+        "de": "Typ der nächsten Aktion",
+        "ru": "Тип следующего действия"
+      },
       "type": "select",
       "col": 4,
       "default": "call",
       "options": [
         {
           "value": "call",
-          "label": "Call",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.call"
+          "label": {
+            "en": "Call",
+            "de": "Anruf",
+            "ru": "Звонок"
+          }
         },
         {
           "value": "email",
-          "label": "Email",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.email"
+          "label": {
+            "en": "Email",
+            "de": "E-Mail",
+            "ru": "Эл. почта"
+          }
         },
         {
           "value": "info_email",
-          "label": "Send info email",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.info_email"
+          "label": {
+            "en": "Send info email",
+            "de": "Info-E-Mail senden",
+            "ru": "Отправить информационное письмо"
+          }
         },
         {
           "value": "offering",
-          "label": "Send offering",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.offering"
+          "label": {
+            "en": "Send offering",
+            "de": "Angebot senden",
+            "ru": "Отправить предложение"
+          }
         },
         {
           "value": "follow_up",
-          "label": "Follow-up",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.follow_up"
+          "label": {
+            "en": "Follow-up",
+            "de": "Nachverfolgung",
+            "ru": "Последующие действия"
+          }
         },
         {
           "value": "meeting",
-          "label": "Meeting",
-          "labelMessageKey": "form.sale_sail_lead.f.nextActionType.option.meeting"
+          "label": {
+            "en": "Meeting",
+            "de": "Besprechung",
+            "ru": "Встреча"
+          }
         }
-      ],
-      "labelMessageKey": "fields.nextActionType"
+      ]
     },
     {
       "name": "nextActionAt",
-      "label": "Next action time",
+      "label": {
+        "en": "Next action time",
+        "de": "Zeitpunkt der nächsten Aktion",
+        "ru": "Время следующего действия"
+      },
       "type": "datetime-local",
-      "col": 8,
-      "labelMessageKey": "fields.nextActionAt"
+      "col": 8
     },
     {
       "name": "interest",
-      "label": "Interest / needs",
+      "label": {
+        "en": "Interest / needs",
+        "de": "Interesse / Bedarf",
+        "ru": "Интерес / потребности"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "What are they interested in, priorities and buying signals?",
-      "labelMessageKey": "fields.interest",
-      "placeholderMessageKey": "form.sale_sail_lead.f.interest.placeholder"
+      "placeholder": {
+        "en": "What are they interested in, priorities and buying signals?",
+        "de": "Wofür interessieren sie sich, Prioritäten und Kaufsignale?",
+        "ru": "Чем они интересуются, приоритеты и сигналы готовности к покупке?"
+      }
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
-      "maxLength": 5000,
-      "labelMessageKey": "fields.notes"
+      "maxLength": 5000
     },
     {
       "name": "bestCallTime",
-      "label": "Best time to call",
+      "label": {
+        "en": "Best time to call",
+        "de": "Beste Anrufzeit",
+        "ru": "Лучшее время для звонка"
+      },
       "type": "text",
       "col": 4,
       "maxLength": 120,
-      "placeholder": "e.g. Tue-Thu 09:00-11:00",
-      "labelMessageKey": "fields.bestCallTime",
-      "placeholderMessageKey": "form.sale_sail_lead.f.bestCallTime.placeholder"
+      "placeholder": {
+        "en": "e.g. Tue-Thu 09:00-11:00",
+        "de": "z.B. Di–Do 09:00–11:00",
+        "ru": "напр. Вт–Чт 09:00–11:00"
+      }
     },
     {
       "name": "callAttempts",
-      "label": "Call attempts",
+      "label": {
+        "en": "Call attempts",
+        "de": "Anrufversuche",
+        "ru": "Попытки звонка"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
-      "step": 1,
-      "labelMessageKey": "fields.callAttempts"
+      "step": 1
     },
     {
       "name": "doNotCall",
-      "label": "Do not call",
+      "label": {
+        "en": "Do not call",
+        "de": "Nicht anrufen",
+        "ru": "Не звонить"
+      },
       "type": "checkbox",
       "switch": true,
       "col": 4,
-      "default": false,
-      "labelMessageKey": "fields.doNotCall"
+      "default": false
     },
     {
       "name": "currentSolution",
-      "label": "Current solution / incumbent / competitors",
+      "label": {
+        "en": "Current solution / incumbent / competitors",
+        "de": "Aktuelle Lösung / etablierter Anbieter / Wettbewerber",
+        "ru": "Текущее решение / действующий поставщик / конкуренты"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "What they use today and who else they are considering",
-      "labelMessageKey": "fields.currentSolution",
-      "placeholderMessageKey": "form.sale_sail_lead.f.currentSolution.placeholder"
+      "placeholder": {
+        "en": "What they use today and who else they are considering",
+        "de": "Was sie heute nutzen und welche Alternativen sie erwägen",
+        "ru": "Чем они пользуются сейчас и какие альтернативы рассматривают"
+      }
     },
     {
       "name": "stakeholders",
-      "label": "Stakeholders / decision influencers",
+      "label": {
+        "en": "Stakeholders / decision influencers",
+        "de": "Stakeholder / Entscheidungsbeeinflusser",
+        "ru": "Заинтересованные стороны / лица, влияющие на решения"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "Finance, IT, operations, procurement, names/roles",
-      "labelMessageKey": "fields.stakeholders",
-      "placeholderMessageKey": "form.sale_sail_lead.f.stakeholders.placeholder"
+      "placeholder": {
+        "en": "Finance, IT, operations, procurement, names/roles",
+        "de": "Finanzen, IT, Betrieb, Einkauf, Namen/Rollen",
+        "ru": "Финансы, ИТ, операции, закупки, имена/роли"
+      }
     },
     {
       "name": "employees",
-      "label": "Employees / company size",
+      "label": {
+        "en": "Employees / company size",
+        "de": "Mitarbeiter / Unternehmensgröße",
+        "ru": "Сотрудники / размер компании"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 120,
-      "labelMessageKey": "fields.employees"
+      "maxLength": 120
     },
     {
       "name": "annualTurnover",
-      "label": "Annual turnover",
+      "label": {
+        "en": "Annual turnover",
+        "de": "Jahresumsatz",
+        "ru": "Годовой оборот"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 120,
-      "labelMessageKey": "fields.annualTurnover"
+      "maxLength": 120
     },
     {
       "name": "profitTrend",
-      "label": "Declared profit trend",
+      "label": {
+        "en": "Declared profit trend",
+        "de": "Angemeldeter Gewinntrend",
+        "ru": "Заявленная тенденция прибыли"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 200,
-      "labelMessageKey": "fields.profitTrend"
+      "maxLength": 200
     },
     {
       "name": "keyPeople",
-      "label": "Key people / decision makers",
+      "label": {
+        "en": "Key people / decision makers",
+        "de": "Wichtige Personen / Entscheider",
+        "ru": "Ключевые люди / лица, принимающие решения"
+      },
       "type": "textarea",
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name",
-      "labelMessageKey": "fields.keyPeople",
-      "placeholderMessageKey": "form.sale_sail_lead.f.keyPeople.placeholder"
+      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name"
     },
     {
       "name": "callScriptOverride",
-      "label": "Call script override (optional)",
+      "label": {
+        "en": "Call script override (optional)",
+        "de": "Überschreibung des Anrufskripts (optional)",
+        "ru": "Переопределение сценария звонка (необязательно)"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 3,
       "maxLength": 5000,
-      "placeholder": "Leave empty to use the campaign call script",
-      "labelMessageKey": "fields.callScriptOverride",
-      "placeholderMessageKey": "form.sale_sail_lead.f.callScriptOverride.placeholder"
+      "placeholder": {
+        "en": "Leave empty to use the campaign call script",
+        "de": "Leer lassen, um das Kampagnen-Anrufskript zu verwenden",
+        "ru": "Оставьте пустым, чтобы использовать сценарий звонка кампании"
+      }
     },
     {
       "name": "referrerName",
-      "label": "Referred by",
+      "label": {
+        "en": "Referred by",
+        "de": "Empfohlen von",
+        "ru": "Кем рекомендован"
+      },
       "type": "text",
       "col": 4,
-      "maxLength": 160,
-      "labelMessageKey": "fields.referrerName"
+      "maxLength": 160
     },
     {
       "name": "referrerEmail",
-      "label": "Referrer email",
+      "label": {
+        "en": "Referrer email",
+        "de": "E-Mail des Empfehlenden",
+        "ru": "Email рекомендателя"
+      },
       "type": "email",
       "col": 4,
-      "maxLength": 190,
-      "labelMessageKey": "fields.referrerEmail"
+      "maxLength": 190
     },
     {
       "name": "referrerPhone",
-      "label": "Referrer phone",
+      "label": {
+        "en": "Referrer phone",
+        "de": "Telefon des Empfehlenden",
+        "ru": "Телефон рекомендателя"
+      },
       "type": "tel",
       "col": 4,
-      "maxLength": 60,
-      "labelMessageKey": "fields.referrerPhone"
+      "maxLength": 60
     }
-  ],
-  "titleKey": "form.sale_sail_lead.title",
-  "submitLabelKey": "form.sale_sail_lead.submitLabel"
+  ]
 }

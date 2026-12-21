@@ -1,175 +1,253 @@
 {
   "id": "problem",
-  "title": "Problem",
-  "description": "Record the problem statement, symptoms and affected services/CIs. Workaround and root cause can be refined on the problem page.",
-  "submitLabel": "Save problem",
+  "title": {
+    "en": "Problem",
+    "de": "Problem",
+    "ru": "Проблема"
+  },
+  "description": {
+    "en": "Record the problem statement, symptoms and affected services/CIs. Workaround and root cause can be refined on the problem page.",
+    "de": "Problembeschreibung, Symptome und betroffene Services/CIs erfassen. Workaround und Ursache können auf der Problemseite verfeinert werden.",
+    "ru": "Запишите описание проблемы, симптомы и затронутые услуги/CI. Обходной путь и первопричину можно уточнить на странице проблемы."
+  },
+  "submitLabel": {
+    "en": "Save problem",
+    "de": "Problem speichern",
+    "ru": "Сохранить проблему"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Problem statement",
+      "label": {
+        "en": "Problem statement",
+        "de": "Problembeschreibung",
+        "ru": "Описание проблемы"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 5,
-      "maxLength": 160,
-      "labelMessageKey": "form.problem.f.title.label"
+      "maxLength": 160
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 10,
       "maxLength": 5000,
-      "rows": 3,
-      "labelMessageKey": "fields.description"
+      "rows": 3
     },
     {
       "name": "category",
-      "label": "Category",
+      "label": {
+        "en": "Category",
+        "de": "Kategorie",
+        "ru": "Категория"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "problemCategories",
-      "default": "other",
-      "labelMessageKey": "fields.category"
+      "default": "other"
     },
     {
       "name": "priority",
-      "label": "Priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "priorities",
       "default": "medium",
-      "labelKey": "label",
-      "labelMessageKey": "fields.priority"
+      "optionLabelField": "label"
     },
     {
       "name": "supportGroupId",
-      "label": "Support group",
+      "label": {
+        "en": "Support group",
+        "de": "Support-Gruppe",
+        "ru": "Группа поддержки"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.supportGroupId",
-      "emptyOptionMessageKey": "form.problem.f.supportGroupId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "ownerId",
-      "label": "Problem owner",
+      "label": {
+        "en": "Problem owner",
+        "de": "Problemeigentümer",
+        "ru": "Владелец проблемы"
+      },
       "type": "select",
       "col": 12,
       "required": false,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "form.problem.f.ownerId.label",
-      "emptyOptionMessageKey": "form.problem.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "assetIds",
-      "label": "Affected CIs / services",
+      "label": {
+        "en": "Affected CIs / services",
+        "de": "Betroffene CIs / Services",
+        "ru": "Затронутые CI / услуги"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "assets",
-      "labelMessageKey": "form.problem.f.assetIds.label"
+      "optionsSource": "assets"
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.problem.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "contracts",
-      "emptyOption": "No contract",
+      "emptyOption": {
+        "en": "No contract",
+        "de": "Kein Vertrag",
+        "ru": "Без договора"
+      },
       "visibleIf": {
         "permission": "contracts.view"
-      },
-      "labelMessageKey": "fields.contractId",
-      "emptyOptionMessageKey": "form.problem.f.contractId.emptyOption"
+      }
     },
     {
       "name": "symptoms",
-      "label": "Symptoms",
+      "label": {
+        "en": "Symptoms",
+        "de": "Symptome",
+        "ru": "Симптомы"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2,
-      "labelMessageKey": "fields.symptoms"
+      "rows": 2
     },
     {
       "name": "workaround",
-      "label": "Workaround",
+      "label": {
+        "en": "Workaround",
+        "de": "Workaround",
+        "ru": "Обходной путь"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2,
-      "labelMessageKey": "fields.workaround"
+      "rows": 2
     },
     {
       "name": "rootCause",
-      "label": "Root cause",
+      "label": {
+        "en": "Root cause",
+        "de": "Grundursache",
+        "ru": "Первопричина"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2,
-      "labelMessageKey": "fields.rootCause"
+      "rows": 2
     },
     {
       "name": "resolutionNotes",
-      "label": "Resolution notes",
+      "label": {
+        "en": "Resolution notes",
+        "de": "Lösungsnotizen",
+        "ru": "Примечания к решению"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 4000,
-      "rows": 2,
-      "labelMessageKey": "fields.resolutionNotes"
+      "rows": 2
     },
     {
       "name": "projectId",
-      "label": "Why this work exists (project)",
+      "label": {
+        "en": "Why this work exists (project)",
+        "de": "Warum diese Arbeit existiert (Projekt)",
+        "ru": "Зачем существует эта работа (проект)"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projects",
-      "emptyOption": "No linked project",
-      "help": "Optional one-way pointer to a Scope Crepe delivery project.",
-      "labelMessageKey": "fields.projectId",
-      "helpMessageKey": "form.problem.f.projectId.help",
-      "emptyOptionMessageKey": "form.problem.f.projectId.emptyOption"
+      "emptyOption": {
+        "en": "No linked project",
+        "de": "Kein verknüpftes Projekt",
+        "ru": "Нет связанного проекта"
+      },
+      "help": {
+        "en": "Optional one-way pointer to a Scope Crepe delivery project.",
+        "de": "Optionaler Einwegverweis auf ein Scope-Crepe-Lieferprojekt.",
+        "ru": "Необязательная односторонняя ссылка на проект поставки Scope Crepe."
+      }
     },
     {
       "name": "workItemId",
-      "label": "Linked project work item",
+      "label": {
+        "en": "Linked project work item",
+        "de": "Verknüpftes Projekt-Work-Item",
+        "ru": "Связанный рабочий элемент проекта"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "projectWorkItems",
-      "emptyOption": "No linked work item",
-      "help": "Optional work item delivering the change needed to resolve this record.",
-      "labelMessageKey": "fields.workItemId",
-      "helpMessageKey": "form.problem.f.workItemId.help",
-      "emptyOptionMessageKey": "form.problem.f.workItemId.emptyOption"
+      "emptyOption": {
+        "en": "No linked work item",
+        "de": "Kein verknüpftes Work-Item",
+        "ru": "Нет связанного рабочего элемента"
+      },
+      "help": {
+        "en": "Optional work item delivering the change needed to resolve this record.",
+        "de": "Optionales Work-Item, das die zur Lösung dieses Datensatzes nötige Änderung liefert.",
+        "ru": "Необязательный рабочий элемент, реализующий изменение, необходимое для решения этой записи."
+      }
     }
-  ],
-  "titleKey": "form.problem.title",
-  "descriptionKey": "form.problem.description",
-  "submitLabelKey": "form.problem.submitLabel"
+  ]
 }

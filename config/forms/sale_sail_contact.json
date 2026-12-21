@@ -1,64 +1,94 @@
 {
   "id": "sale_sail_contact",
-  "title": "Prospect contact",
-  "submitLabel": "Save contact",
+  "title": {
+    "en": "Prospect contact",
+    "de": "Interessentenkontakt",
+    "ru": "Контакт потенциального клиента"
+  },
+  "submitLabel": {
+    "en": "Save contact",
+    "de": "Kontakt speichern",
+    "ru": "Сохранить контакт"
+  },
   "fields": [
     {
       "name": "companyId",
-      "label": "Company",
+      "label": {
+        "en": "Company",
+        "de": "Unternehmen",
+        "ru": "Компания"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "saleSailCompanies",
-      "emptyOption": "No company (independent contact)",
-      "labelMessageKey": "fields.companyId",
-      "emptyOptionMessageKey": "form.sale_sail_contact.f.companyId.emptyOption"
+      "emptyOption": {
+        "en": "No company (independent contact)",
+        "de": "Kein Unternehmen (unabhängiger Kontakt)",
+        "ru": "Без компании (независимый контакт)"
+      }
     },
     {
       "name": "name",
-      "label": "Full name",
+      "label": {
+        "en": "Full name",
+        "de": "Vollständiger Name",
+        "ru": "Полное имя"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a name.",
-      "labelMessageKey": "fields.name",
-      "requiredMessageKey": "form.sale_sail_contact.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a name.",
+        "de": "Namen eingeben.",
+        "ru": "Введите имя."
+      }
     },
     {
       "name": "email",
-      "label": "Email",
+      "label": {
+        "en": "Email",
+        "de": "E-Mail",
+        "ru": "Эл. почта"
+      },
       "type": "email",
       "col": 6,
-      "maxLength": 190,
-      "labelMessageKey": "fields.email"
+      "maxLength": 190
     },
     {
       "name": "phone",
-      "label": "Phone",
+      "label": {
+        "en": "Phone",
+        "de": "Telefon",
+        "ru": "Телефон"
+      },
       "type": "tel",
       "col": 3,
-      "maxLength": 60,
-      "labelMessageKey": "fields.phone"
+      "maxLength": 60
     },
     {
       "name": "jobTitle",
-      "label": "Job title",
+      "label": {
+        "en": "Job title",
+        "de": "Berufsbezeichnung",
+        "ru": "Должность"
+      },
       "type": "text",
       "col": 3,
-      "maxLength": 100,
-      "labelMessageKey": "fields.jobTitle"
+      "maxLength": 100
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 2000,
-      "labelMessageKey": "fields.notes"
+      "maxLength": 2000
     }
-  ],
-  "titleKey": "form.sale_sail_contact.title",
-  "submitLabelKey": "form.sale_sail_contact.submitLabel"
+  ]
 }

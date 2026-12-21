@@ -1,143 +1,224 @@
 {
   "id": "routing_rule",
-  "title": "Routing rule",
-  "description": "Rules are evaluated in ascending order. The first active rule whose conditions match the new incident wins. Blank conditions match anything.",
-  "submitLabel": "Save rule",
+  "title": {
+    "en": "Routing rule",
+    "de": "Routingregel",
+    "ru": "Правило маршрутизации"
+  },
+  "description": {
+    "en": "Rules are evaluated in ascending order. The first active rule whose conditions match the new incident wins. Blank conditions match anything.",
+    "de": "Regeln werden aufsteigend ausgewertet. Die erste aktive Regel, deren Bedingungen auf den neuen Vorfall passen, gewinnt. Leere Bedingungen passen auf alles.",
+    "ru": "Правила вычисляются по возрастанию. Побеждает первое активное правило, условия которого подходят к новому инциденту. Пустые условия подходят ко всему."
+  },
+  "submitLabel": {
+    "en": "Save rule",
+    "de": "Regel speichern",
+    "ru": "Сохранить правило"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Rule name",
+      "label": {
+        "en": "Rule name",
+        "de": "Regelname",
+        "ru": "Название правила"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Network incidents to Network Team",
-      "requiredMessage": "Enter a rule name.",
-      "labelMessageKey": "form.routing_rule.f.name.label",
-      "placeholderMessageKey": "form.routing_rule.f.name.placeholder",
-      "requiredMessageKey": "form.routing_rule.f.name.requiredMessage"
+      "placeholder": {
+        "en": "Network incidents to Network Team",
+        "de": "Netzwerkvorfälle an Netzwerkteam",
+        "ru": "Сетевые инциденты в сетевую команду"
+      },
+      "requiredMessage": {
+        "en": "Enter a rule name.",
+        "de": "Regelnamen eingeben.",
+        "ru": "Введите название правила."
+      }
     },
     {
       "name": "order",
-      "label": "Evaluation order",
+      "label": {
+        "en": "Evaluation order",
+        "de": "Auswertungsreihenfolge",
+        "ru": "Порядок вычисления"
+      },
       "type": "number",
       "col": 2,
       "required": true,
       "min": 0,
       "max": 9999,
       "default": 100,
-      "help": "Lower first.",
-      "requiredMessage": "Enter an evaluation order.",
-      "labelMessageKey": "fields.order",
-      "helpMessageKey": "form.routing_rule.f.order.help",
-      "requiredMessageKey": "form.routing_rule.f.order.requiredMessage"
+      "help": {
+        "en": "Lower first.",
+        "de": "Zuerst in Kleinbuchstaben.",
+        "ru": "Сначала строчными."
+      },
+      "requiredMessage": {
+        "en": "Enter an evaluation order.",
+        "de": "Auswertungsreihenfolge eingeben.",
+        "ru": "Введите порядок вычисления."
+      }
     },
     {
       "name": "active",
-      "label": "Active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активен"
+      },
       "type": "checkbox",
       "col": 2,
       "default": true,
-      "switch": true,
-      "labelMessageKey": "fields.active"
+      "switch": true
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "required": false,
       "maxLength": 500,
       "rows": 2,
-      "placeholder": "Why does this rule exist?",
-      "labelMessageKey": "fields.description",
-      "placeholderMessageKey": "form.routing_rule.f.description.placeholder"
+      "placeholder": {
+        "en": "Why does this rule exist?",
+        "de": "Warum existiert diese Regel?",
+        "ru": "Зачем существует это правило?"
+      }
     },
     {
       "name": "match",
-      "label": "Condition matching",
+      "label": {
+        "en": "Condition matching",
+        "de": "Bedingungsabgleich",
+        "ru": "Сопоставление условий"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "ruleMatchModes",
-      "default": "all",
-      "labelMessageKey": "fields.match"
+      "default": "all"
     },
     {
       "name": "category",
-      "label": "Category is",
+      "label": {
+        "en": "Category is",
+        "de": "Kategorie ist",
+        "ru": "Категория —"
+      },
       "type": "select",
       "col": 6,
       "required": false,
       "optionsSource": "categories",
-      "emptyOption": "Any category",
-      "labelMessageKey": "form.routing_rule.f.category.label",
-      "emptyOptionMessageKey": "form.routing_rule.f.category.emptyOption"
+      "emptyOption": {
+        "en": "Any category",
+        "de": "Beliebige Kategorie",
+        "ru": "Любая категория"
+      }
     },
     {
       "name": "priority",
-      "label": "Priority is",
+      "label": {
+        "en": "Priority is",
+        "de": "Priorität ist",
+        "ru": "Приоритет —"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "priorities",
-      "emptyOption": "Any priority",
-      "labelMessageKey": "form.routing_rule.f.priority.label",
-      "emptyOptionMessageKey": "form.routing_rule.f.priority.emptyOption"
+      "emptyOption": {
+        "en": "Any priority",
+        "de": "Beliebige Priorität",
+        "ru": "Любой приоритет"
+      }
     },
     {
       "name": "channel",
-      "label": "Channel is",
+      "label": {
+        "en": "Channel is",
+        "de": "Kanal ist",
+        "ru": "Канал —"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "channels",
-      "emptyOption": "Any channel",
-      "labelMessageKey": "form.routing_rule.f.channel.label",
-      "emptyOptionMessageKey": "form.routing_rule.f.channel.emptyOption"
+      "emptyOption": {
+        "en": "Any channel",
+        "de": "Beliebiger Kanal",
+        "ru": "Любой канал"
+      }
     },
     {
       "name": "keywords",
-      "label": "Keywords",
+      "label": {
+        "en": "Keywords",
+        "de": "Schlüsselwörter",
+        "ru": "Ключевые слова"
+      },
       "type": "text",
       "col": 4,
       "required": false,
       "maxLength": 300,
-      "placeholder": "vpn, wifi, router",
-      "help": "Comma-separated; matched in title and description.",
-      "labelMessageKey": "fields.keywords",
-      "helpMessageKey": "form.routing_rule.f.keywords.help",
-      "placeholderMessageKey": "form.routing_rule.f.keywords.placeholder"
+      "placeholder": {
+        "en": "vpn, wifi, router",
+        "de": "vpn, wlan, router",
+        "ru": "vpn, wifi, router"
+      },
+      "help": {
+        "en": "Comma-separated; matched in title and description.",
+        "de": "Kommagetrennt; wird in Titel und Beschreibung abgeglichen.",
+        "ru": "Через запятую; проверяется в заголовке и описании."
+      }
     },
     {
       "name": "groupId",
-      "label": "Route to support group",
+      "label": {
+        "en": "Route to support group",
+        "de": "An Support-Gruppe leiten",
+        "ru": "Направить в группу поддержки"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "groups",
       "activeOnly": true,
-      "requiredMessage": "Select a support group.",
-      "labelMessageKey": "form.routing_rule.f.groupId.label",
-      "requiredMessageKey": "form.routing_rule.f.groupId.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a support group.",
+        "de": "Support-Gruppe auswählen.",
+        "ru": "Выберите группу поддержки."
+      }
     },
     {
       "name": "strategy",
-      "label": "Assignment strategy",
+      "label": {
+        "en": "Assignment strategy",
+        "de": "Zuweisungsstrategie",
+        "ru": "Стратегия назначения"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "routingStrategies",
       "default": "group_default",
-      "help": "Use the group's own default, or override it for this rule. Group queue leaves the incident unassigned in the group inbox.",
-      "requiredMessage": "Select an assignment strategy.",
-      "labelMessageKey": "fields.strategy",
-      "helpMessageKey": "form.routing_rule.f.strategy.help",
-      "requiredMessageKey": "form.routing_rule.f.strategy.requiredMessage"
+      "help": {
+        "en": "Use the group's own default, or override it for this rule. Group queue leaves the incident unassigned in the group inbox.",
+        "de": "Standard der Gruppe verwenden oder für diese Regel überschreiben. Gruppenqueue lässt den Vorfall im Gruppenposteingang unzugewiesen.",
+        "ru": "Используйте значение группы по умолчанию или переопределите его для этого правила. Очередь группы оставляет инцидент неназначенным во входящих группы."
+      },
+      "requiredMessage": {
+        "en": "Select an assignment strategy.",
+        "de": "Zuweisungsstrategie auswählen.",
+        "ru": "Выберите стратегию назначения."
+      }
     }
-  ],
-  "titleKey": "form.routing_rule.title",
-  "descriptionKey": "form.routing_rule.description",
-  "submitLabelKey": "form.routing_rule.submitLabel"
+  ]
 }

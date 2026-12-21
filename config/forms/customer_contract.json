@@ -1,171 +1,262 @@
 {
   "id": "customer_contract",
-  "title": "Customer contract / entitlement",
-  "submitLabel": "Save contract",
+  "title": {
+    "en": "Customer contract / entitlement",
+    "de": "Kundenvertrag / Anspruch",
+    "ru": "Договор клиента / право на обслуживание"
+  },
+  "submitLabel": {
+    "en": "Save contract",
+    "de": "Vertrag speichern",
+    "ru": "Сохранить договор"
+  },
   "fields": [
     {
       "name": "organisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "col": 6,
       "required": true,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "Select an organisation…",
-      "requiredMessage": "Select an organisation.",
-      "labelMessageKey": "form.customer_contract.f.organisationId.label",
-      "emptyOptionMessageKey": "form.customer_contract.f.organisationId.emptyOption",
-      "requiredMessageKey": "form.customer_contract.f.organisationId.requiredMessage"
+      "emptyOption": {
+        "en": "Select an organisation…",
+        "de": "Organisation auswählen…",
+        "ru": "Выберите организацию…"
+      },
+      "requiredMessage": {
+        "en": "Select an organisation.",
+        "de": "Organisation auswählen.",
+        "ru": "Выберите организацию."
+      }
     },
     {
       "name": "name",
-      "label": "Contract name",
+      "label": {
+        "en": "Contract name",
+        "de": "Vertragsname",
+        "ru": "Название договора"
+      },
       "type": "text",
       "col": 6,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a contract name.",
-      "labelMessageKey": "form.customer_contract.f.name.label",
-      "requiredMessageKey": "form.customer_contract.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a contract name.",
+        "de": "Vertragsnamen eingeben.",
+        "ru": "Введите название договора."
+      }
     },
     {
       "name": "reference",
-      "label": "Reference",
+      "label": {
+        "en": "Reference",
+        "de": "Referenz",
+        "ru": "Ссылка"
+      },
       "type": "text",
       "col": 4,
       "required": true,
       "minLength": 2,
       "maxLength": 60,
-      "requiredMessage": "Enter a contract reference.",
-      "placeholder": "e.g. CTR-2026-001",
-      "labelMessageKey": "fields.reference",
-      "placeholderMessageKey": "form.customer_contract.f.reference.placeholder",
-      "requiredMessageKey": "form.customer_contract.f.reference.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a contract reference.",
+        "de": "Vertragsreferenz eingeben.",
+        "ru": "Введите ссылку на договор."
+      },
+      "placeholder": "e.g. CTR-2026-001"
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "default": "active",
       "options": [
         {
           "value": "draft",
-          "label": "Draft",
-          "labelMessageKey": "form.customer_contract.f.status.option.draft"
+          "label": {
+            "en": "Draft",
+            "de": "Entwurf",
+            "ru": "Черновик"
+          }
         },
         {
           "value": "active",
-          "label": "Active",
-          "labelMessageKey": "form.customer_contract.f.status.option.active"
+          "label": {
+            "en": "Active",
+            "de": "Aktiv",
+            "ru": "Активен"
+          }
         },
         {
           "value": "expired",
-          "label": "Expired",
-          "labelMessageKey": "form.customer_contract.f.status.option.expired"
+          "label": {
+            "en": "Expired",
+            "de": "Abgelaufen",
+            "ru": "Истёк"
+          }
         },
         {
           "value": "cancelled",
-          "label": "Cancelled",
-          "labelMessageKey": "form.customer_contract.f.status.option.cancelled"
+          "label": {
+            "en": "Cancelled",
+            "de": "Abgebrochen",
+            "ru": "Отменён"
+          }
         }
-      ],
-      "labelMessageKey": "fields.status"
+      ]
     },
     {
       "name": "ownerId",
-      "label": "Contract owner",
+      "label": {
+        "en": "Contract owner",
+        "de": "Vertragseigentümer",
+        "ru": "Владелец договора"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "form.customer_contract.f.ownerId.label",
-      "emptyOptionMessageKey": "form.customer_contract.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "startDate",
-      "label": "Start date",
+      "label": {
+        "en": "Start date",
+        "de": "Startdatum",
+        "ru": "Дата начала"
+      },
       "type": "date",
-      "col": 6,
-      "labelMessageKey": "fields.startDate"
+      "col": 6
     },
     {
       "name": "endDate",
-      "label": "End date",
+      "label": {
+        "en": "End date",
+        "de": "Enddatum",
+        "ru": "Дата окончания"
+      },
       "type": "date",
-      "col": 6,
-      "labelMessageKey": "fields.endDate"
+      "col": 6
     },
     {
       "name": "serviceHours",
-      "label": "Support hours",
+      "label": {
+        "en": "Support hours",
+        "de": "Supportzeiten",
+        "ru": "Часы поддержки"
+      },
       "type": "select",
       "col": 6,
       "maxLength": 200,
-      "placeholder": "e.g. 24x7 or Mon–Fri 08:00–18:00",
+      "placeholder": {
+        "en": "e.g. 24x7 or Mon–Fri 08:00–18:00",
+        "de": "z.B. 24x7 oder Mo–Fr 08:00–18:00",
+        "ru": "напр. 24x7 или Пн–Пт 08:00–18:00"
+      },
       "optionsSource": "serviceHours",
-      "emptyOption": "Not set",
-      "help": "Managed in Data management → Service hours (tenant entries can be added there).",
-      "labelMessageKey": "form.customer_contract.f.serviceHours.label",
-      "helpMessageKey": "form.customer_contract.f.serviceHours.help",
-      "placeholderMessageKey": "form.customer_contract.f.serviceHours.placeholder",
-      "emptyOptionMessageKey": "form.customer_contract.f.serviceHours.emptyOption"
+      "emptyOption": {
+        "en": "Not set",
+        "de": "Nicht festgelegt",
+        "ru": "Не задано"
+      },
+      "help": {
+        "en": "Managed in Data management → Service hours (tenant entries can be added there).",
+        "de": "Verwaltet in Datenverwaltung → Servicezeiten (Mandanteneinträge können dort ergänzt werden).",
+        "ru": "Управляется в разделе «Управление данными → Часы обслуживания» (записи тенанта можно добавить там)."
+      }
     },
     {
       "name": "availabilityTarget",
-      "label": "Availability target",
+      "label": {
+        "en": "Availability target",
+        "de": "Verfügbarkeitsziel",
+        "ru": "Цель доступности"
+      },
       "type": "select",
       "col": 6,
       "maxLength": 100,
       "placeholder": "e.g. 99.9%",
       "optionsSource": "availabilityTargets",
-      "emptyOption": "Not set",
-      "help": "Managed in Data management → Availability targets.",
-      "labelMessageKey": "fields.availabilityTarget",
-      "helpMessageKey": "form.customer_contract.f.availabilityTarget.help",
-      "placeholderMessageKey": "form.customer_contract.f.availabilityTarget.placeholder",
-      "emptyOptionMessageKey": "form.customer_contract.f.availabilityTarget.emptyOption"
+      "emptyOption": {
+        "en": "Not set",
+        "de": "Nicht festgelegt",
+        "ru": "Не задано"
+      },
+      "help": {
+        "en": "Managed in Data management → Availability targets.",
+        "de": "Verwaltet in Datenverwaltung → Verfügbarkeitsziele.",
+        "ru": "Управляется в разделе «Управление данными → Цели доступности»."
+      }
     },
     {
       "name": "incidentResponseMinutes",
-      "label": "Incident response SLA override (minutes)",
+      "label": {
+        "en": "Incident response SLA override (minutes)",
+        "de": "Überschreibung des SLA-Ziels für Vorfallsreaktion (Minuten)",
+        "ru": "Переопределение SLA реакции на инцидент (минуты)"
+      },
       "type": "number",
       "col": 6,
       "min": 1,
       "max": 525600,
-      "help": "Optional: overrides the priority SLA response target for incidents linked to this contract.",
-      "labelMessageKey": "fields.incidentResponseMinutes",
-      "helpMessageKey": "form.customer_contract.f.incidentResponseMinutes.help"
+      "help": {
+        "en": "Optional: overrides the priority SLA response target for incidents linked to this contract.",
+        "de": "Optional: überschreibt das SLA-Reaktionsziel für die Priorität bei Vorfällen, die mit diesem Vertrag verknüpft sind.",
+        "ru": "Необязательно: переопределяет целевое время реакции SLA по приоритету для инцидентов, связанных с этим договором."
+      }
     },
     {
       "name": "incidentResolutionMinutes",
-      "label": "Incident resolution SLA override (minutes)",
+      "label": {
+        "en": "Incident resolution SLA override (minutes)",
+        "de": "Überschreibung des SLA-Ziels für Vorfallsauflösung (Minuten)",
+        "ru": "Переопределение SLA решения инцидента (минуты)"
+      },
       "type": "number",
       "col": 6,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.incidentResolutionMinutes"
+      "max": 525600
     },
     {
       "name": "coveredAssetIds",
-      "label": "Covered CIs / services",
+      "label": {
+        "en": "Covered CIs / services",
+        "de": "Abgedeckte CIs / Services",
+        "ru": "Охваченные CI / услуги"
+      },
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "assets",
-      "help": "Leave empty to cover all CIs for the organisation.",
-      "labelMessageKey": "fields.coveredAssetIds",
-      "helpMessageKey": "form.customer_contract.f.coveredAssetIds.help"
+      "help": {
+        "en": "Leave empty to cover all CIs for the organisation.",
+        "de": "Leer lassen, um alle CIs der Organisation abzudecken.",
+        "ru": "Оставьте пустым, чтобы охватить все CI организации."
+      }
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "col": 12,
       "rows": 2,
-      "maxLength": 3000,
-      "labelMessageKey": "fields.notes"
+      "maxLength": 3000
     }
-  ],
-  "titleKey": "form.customer_contract.title",
-  "submitLabelKey": "form.customer_contract.submitLabel"
+  ]
 }

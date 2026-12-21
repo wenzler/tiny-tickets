@@ -2,28 +2,23 @@
   "knowledgeCategories": [
     {
       "id": "howto",
-      "label": "How-to article",
-      "labelKey": "metadata.knowledgeCategories.howto"
+      "label": "How-to article"
     },
     {
       "id": "troubleshooting",
-      "label": "Troubleshooting",
-      "labelKey": "metadata.knowledgeCategories.troubleshooting"
+      "label": "Troubleshooting"
     },
     {
       "id": "known-error",
-      "label": "Known error / workaround",
-      "labelKey": "metadata.knowledgeCategories.known_error"
+      "label": "Known error / workaround"
     },
     {
       "id": "policy",
-      "label": "Policy / process",
-      "labelKey": "metadata.knowledgeCategories.policy"
+      "label": "Policy / process"
     },
     {
       "id": "faq",
-      "label": "FAQ",
-      "labelKey": "metadata.knowledgeCategories.faq"
+      "label": "FAQ"
     }
   ]
 }

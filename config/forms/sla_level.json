@@ -1,54 +1,81 @@
 {
   "id": "sla_level",
-  "title": "SLA level",
-  "description": "Tenant SLA level per business criticality and environment.",
-  "submitLabel": "Save SLA level",
+  "title": {
+    "en": "SLA level",
+    "de": "SLA-Stufe",
+    "ru": "Уровень SLA"
+  },
+  "description": {
+    "en": "Tenant SLA level per business criticality and environment.",
+    "de": "SLA-Stufe des Mandanten je Geschäftskritikalität und Umgebung.",
+    "ru": "Уровень SLA тенанта по бизнес-критичности и среде."
+  },
+  "submitLabel": {
+    "en": "Save SLA level",
+    "de": "SLA-Stufe speichern",
+    "ru": "Сохранить уровень SLA"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Имя"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 2,
-      "maxLength": 100,
-      "labelMessageKey": "form.sla_level.f.name.label"
+      "maxLength": 100
     },
     {
       "name": "responseMinutes",
-      "label": "Response target (minutes)",
+      "label": {
+        "en": "Response target (minutes)",
+        "de": "Ziel für die Reaktion (Minuten)",
+        "ru": "Цель реакции (минуты)"
+      },
       "type": "number",
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.responseMinutes"
+      "max": 525600
     },
     {
       "name": "resolutionMinutes",
-      "label": "Resolution target (minutes)",
+      "label": {
+        "en": "Resolution target (minutes)",
+        "de": "Ziel für die Auflösung (Minuten)",
+        "ru": "Цель решения (минуты)"
+      },
       "type": "number",
       "col": 4,
       "required": true,
       "min": 1,
-      "max": 525600,
-      "labelMessageKey": "fields.resolutionMinutes"
+      "max": 525600
     },
     {
       "name": "availabilityTarget",
-      "label": "Availability target",
+      "label": {
+        "en": "Availability target",
+        "de": "Verfügbarkeitsziel",
+        "ru": "Цель доступности"
+      },
       "type": "select",
       "col": 4,
       "required": false,
       "optionsSource": "availabilityTargets",
-      "emptyOption": "No availability target",
-      "help": "Managed SLA target from data management.",
-      "labelMessageKey": "fields.availabilityTarget",
-      "helpMessageKey": "form.sla_level.f.availabilityTarget.help",
-      "emptyOptionMessageKey": "form.sla_level.f.availabilityTarget.emptyOption"
+      "emptyOption": {
+        "en": "No availability target",
+        "de": "Kein Verfügbarkeitsziel",
+        "ru": "Без цели доступности"
+      },
+      "help": {
+        "en": "Managed SLA target from data management.",
+        "de": "Verwaltetes SLA-Ziel aus der Datenverwaltung.",
+        "ru": "Управляемая цель SLA из управления данными."
+      }
     }
-  ],
-  "titleKey": "form.sla_level.title",
-  "descriptionKey": "form.sla_level.description",
-  "submitLabelKey": "form.sla_level.submitLabel"
+  ]
 }

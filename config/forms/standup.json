@@ -1,54 +1,84 @@
 {
   "id": "standup",
-  "title": "Standup preparation notes",
-  "description": "Prepare private notes for the dated standup. Only you can see them until your turn starts on the shared screen.",
-  "submitLabel": "Save private notes",
+  "title": {
+    "en": "Standup preparation notes",
+    "de": "Vorbereitungsnotizen für das Standup",
+    "ru": "Заметки для подготовки к стендапу"
+  },
+  "description": {
+    "en": "Prepare private notes for the dated standup. Only you can see them until your turn starts on the shared screen.",
+    "de": "Private Notizen für das datierte Standup vorbereiten. Nur Sie sehen sie, bis Ihr Beitrag auf dem geteilten Bildschirm beginnt.",
+    "ru": "Подготовьте личные заметки к стендапу на дату. Их видите только вы, пока не начнётся ваш ход на общем экране."
+  },
+  "submitLabel": {
+    "en": "Save private notes",
+    "de": "Private Notizen speichern",
+    "ru": "Сохранить личные заметки"
+  },
   "fields": [
     {
       "name": "date",
-      "label": "Date",
+      "label": {
+        "en": "Date",
+        "de": "Datum",
+        "ru": "Дата"
+      },
       "type": "date",
       "col": 4,
-      "required": true,
-      "labelMessageKey": "fields.date"
+      "required": true
     },
     {
       "name": "yesterday",
-      "label": "Yesterday",
+      "label": {
+        "en": "Yesterday",
+        "de": "Gestern",
+        "ru": "Вчера"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "What did you complete yesterday?",
-      "labelMessageKey": "fields.yesterday",
-      "placeholderMessageKey": "form.standup.f.yesterday.placeholder"
+      "placeholder": {
+        "en": "What did you complete yesterday?",
+        "de": "Was haben Sie gestern abgeschlossen?",
+        "ru": "Что вы завершили вчера?"
+      }
     },
     {
       "name": "today",
-      "label": "Today",
+      "label": {
+        "en": "Today",
+        "de": "Heute",
+        "ru": "Сегодня"
+      },
       "type": "textarea",
       "col": 12,
       "required": true,
       "minLength": 3,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "What will you work on today?",
-      "labelMessageKey": "fields.today",
-      "placeholderMessageKey": "form.standup.f.today.placeholder"
+      "placeholder": {
+        "en": "What will you work on today?",
+        "de": "Woran arbeiten Sie heute?",
+        "ru": "Над чем вы работаете сегодня?"
+      }
     },
     {
       "name": "blockers",
-      "label": "Blockers / risks",
+      "label": {
+        "en": "Blockers / risks",
+        "de": "Blocker / Risiken",
+        "ru": "Блокеры / риски"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "Anything blocking progress?",
-      "labelMessageKey": "fields.blockers",
-      "placeholderMessageKey": "form.standup.f.blockers.placeholder"
+      "placeholder": {
+        "en": "Anything blocking progress?",
+        "de": "Gibt es etwas, das den Fortschritt blockiert?",
+        "ru": "Что-то мешает продвижению?"
+      }
     }
-  ],
-  "titleKey": "form.standup.title",
-  "descriptionKey": "form.standup.description",
-  "submitLabelKey": "form.standup.submitLabel"
+  ]
 }

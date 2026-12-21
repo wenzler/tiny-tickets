@@ -2,33 +2,27 @@
   "problemCategories": [
     {
       "id": "infrastructure",
-      "label": "Infrastructure",
-      "labelKey": "metadata.problemCategories.infrastructure"
+      "label": "Infrastructure"
     },
     {
       "id": "application",
-      "label": "Application",
-      "labelKey": "metadata.problemCategories.application"
+      "label": "Application"
     },
     {
       "id": "network",
-      "label": "Network",
-      "labelKey": "metadata.problemCategories.network"
+      "label": "Network"
     },
     {
       "id": "security",
-      "label": "Security",
-      "labelKey": "metadata.problemCategories.security"
+      "label": "Security"
     },
     {
       "id": "process",
-      "label": "Process / service",
-      "labelKey": "metadata.problemCategories.process"
+      "label": "Process / service"
     },
     {
       "id": "other",
-      "label": "Other",
-      "labelKey": "metadata.problemCategories.other"
+      "label": "Other"
     }
   ]
 }

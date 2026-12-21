@@ -1,186 +1,273 @@
 {
   "id": "work_item",
-  "title": "Work item",
-  "description": "Capture an epic, user story, task, bug or sub-task with acceptance criteria, estimate and planning fields.",
-  "submitLabel": "Save work item",
+  "title": {
+    "en": "Work item",
+    "de": "Work-Item",
+    "ru": "Рабочий элемент"
+  },
+  "description": {
+    "en": "Capture an epic, user story, task, bug or sub-task with acceptance criteria, estimate and planning fields.",
+    "de": "Epos, User Story, Aufgabe, Fehler oder Unteraufgabe mit Abnahmekriterien, Schätzung und Planungsfeldern erfassen.",
+    "ru": "Создайте эпик, пользовательскую историю, задачу, ошибку или подзадачу с критериями приёмки, оценкой и полями планирования."
+  },
+  "submitLabel": {
+    "en": "Save work item",
+    "de": "Work-Item speichern",
+    "ru": "Сохранить рабочий элемент"
+  },
   "fields": [
     {
       "name": "title",
-      "label": "Title",
+      "label": {
+        "en": "Title",
+        "de": "Titel",
+        "ru": "Заголовок"
+      },
       "type": "text",
       "col": 12,
       "required": true,
       "minLength": 3,
-      "maxLength": 200,
-      "labelMessageKey": "fields.title"
+      "maxLength": 200
     },
     {
       "name": "type",
-      "label": "Type",
+      "label": {
+        "en": "Type",
+        "de": "Typ",
+        "ru": "Тип"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "workItemTypes",
-      "default": "story",
-      "labelMessageKey": "fields.type"
+      "default": "story"
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "workItemStatuses",
-      "default": "backlog",
-      "labelMessageKey": "fields.status"
+      "default": "backlog"
     },
     {
       "name": "priority",
-      "label": "Priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "priorities",
-      "labelKey": "label",
       "default": "medium",
-      "labelMessageKey": "fields.priority"
+      "optionLabelField": "label"
     },
     {
       "name": "epicId",
-      "label": "Epic",
+      "label": {
+        "en": "Epic",
+        "de": "Epos",
+        "ru": "Эпик"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "projectEpics",
-      "emptyOption": "No epic",
-      "labelMessageKey": "fields.epicId",
-      "emptyOptionMessageKey": "form.work_item.f.epicId.emptyOption"
+      "emptyOption": {
+        "en": "No epic",
+        "de": "Kein Epos",
+        "ru": "Без эпика"
+      }
     },
     {
       "name": "parentId",
-      "label": "Parent item (for sub-tasks)",
+      "label": {
+        "en": "Parent item (for sub-tasks)",
+        "de": "Übergeordnetes Element (für Unteraufgaben)",
+        "ru": "Родительский элемент (для подзадач)"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "parentItems",
-      "emptyOption": "No parent",
-      "labelMessageKey": "fields.parentId",
-      "emptyOptionMessageKey": "form.work_item.f.parentId.emptyOption"
+      "emptyOption": {
+        "en": "No parent",
+        "de": "Kein übergeordnetes Element",
+        "ru": "Нет родителя"
+      }
     },
     {
       "name": "assigneeId",
-      "label": "Assignee",
+      "label": {
+        "en": "Assignee",
+        "de": "Zuständige Person",
+        "ru": "Исполнитель"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "projectUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "fields.assigneeId",
-      "emptyOptionMessageKey": "form.work_item.f.assigneeId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "sprintId",
-      "label": "Sprint",
+      "label": {
+        "en": "Sprint",
+        "de": "Sprint",
+        "ru": "Спринт"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "projectSprints",
-      "emptyOption": "Backlog (no sprint)",
-      "labelMessageKey": "fields.sprintId",
-      "emptyOptionMessageKey": "form.work_item.f.sprintId.emptyOption"
+      "emptyOption": {
+        "en": "Backlog (no sprint)",
+        "de": "Backlog (kein Sprint)",
+        "ru": "Бэклог (без спринта)"
+      }
     },
     {
       "name": "storyPoints",
-      "label": "Story points",
+      "label": {
+        "en": "Story points",
+        "de": "Story Points",
+        "ru": "Story Points"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "max": 100,
-      "step": 1,
-      "labelMessageKey": "fields.storyPoints"
+      "step": 1
     },
     {
       "name": "estimateHours",
-      "label": "Estimate (hours)",
+      "label": {
+        "en": "Estimate (hours)",
+        "de": "Schätzung (Stunden)",
+        "ru": "Оценка (часы)"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "max": 10000,
-      "step": 0.5,
-      "labelMessageKey": "fields.estimateHours"
+      "step": 0.5
     },
     {
       "name": "remainingHours",
-      "label": "Remaining (hours)",
+      "label": {
+        "en": "Remaining (hours)",
+        "de": "Verbleibend (Stunden)",
+        "ru": "Осталось (часы)"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "max": 10000,
-      "step": 0.5,
-      "labelMessageKey": "fields.remainingHours"
+      "step": 0.5
     },
     {
       "name": "startDate",
-      "label": "Start date",
+      "label": {
+        "en": "Start date",
+        "de": "Startdatum",
+        "ru": "Дата начала"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.startDate"
+      "col": 4
     },
     {
       "name": "dueDate",
-      "label": "Due date",
+      "label": {
+        "en": "Due date",
+        "de": "Fälligkeitsdatum",
+        "ru": "Срок выполнения"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.dueDate"
+      "col": 4
     },
     {
       "name": "phase",
-      "label": "Waterfall phase",
+      "label": {
+        "en": "Waterfall phase",
+        "de": "Waterfall-Phase",
+        "ru": "Фаза Waterfall"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "waterfallPhases",
-      "emptyOption": "No specific phase",
-      "labelMessageKey": "fields.phase",
-      "emptyOptionMessageKey": "form.work_item.f.phase.emptyOption"
+      "emptyOption": {
+        "en": "No specific phase",
+        "de": "Keine bestimmte Phase",
+        "ru": "Нет конкретной фазы"
+      }
     },
     {
       "name": "dependsOnIds",
-      "label": "Depends on (blocked by)",
+      "label": {
+        "en": "Depends on (blocked by)",
+        "de": "Hängt ab von (blockiert durch)",
+        "ru": "Зависит от (блокируется)"
+      },
       "type": "checkbox-group",
       "col": 12,
       "optionsSource": "projectWorkItems",
       "activeOnly": true,
-      "help": "Optional explicit dependency links to work items in this or another accessible project. Cross-project links appear on the portfolio dependency view; cycles, self-links and inaccessible targets are rejected. Dependencies do not schedule dates automatically.",
-      "labelMessageKey": "fields.dependsOnIds",
-      "helpMessageKey": "form.work_item.f.dependsOnIds.help"
+      "help": {
+        "en": "Optional explicit dependency links to work items in this or another accessible project. Cross-project links appear on the portfolio dependency view; cycles, self-links and inaccessible targets are rejected. Dependencies do not schedule dates automatically.",
+        "de": "Optionale explizite Abhängigkeitsverknüpfungen zu Work-Items in diesem oder einem anderen zugänglichen Projekt. Projektübergreifende Verknüpfungen erscheinen in der Portfolio-Abhängigkeitsansicht; Zyklen, Selbstverknüpfungen und unzugängliche Ziele werden abgelehnt. Abhängigkeiten planen keine Termine automatisch.",
+        "ru": "Необязательные явные связи зависимостей с рабочими элементами в этом или другом доступном проекте. Межпроектные связи отображаются в представлении зависимостей портфеля; циклы, самоссылки и недоступные цели отклоняются. Зависимости не планируют даты автоматически."
+      }
     },
     {
       "name": "labels",
-      "label": "Labels",
+      "label": {
+        "en": "Labels",
+        "de": "Labels",
+        "ru": "Метки"
+      },
       "type": "text",
       "col": 8,
-      "placeholder": "frontend, payments, security",
-      "help": "Comma-separated labels.",
-      "labelMessageKey": "fields.labels",
-      "helpMessageKey": "form.work_item.f.labels.help",
-      "placeholderMessageKey": "form.work_item.f.labels.placeholder"
+      "placeholder": {
+        "en": "frontend, payments, security",
+        "de": "Frontend, Zahlungen, Sicherheit",
+        "ru": "фронтенд, платежи, безопасность"
+      },
+      "help": {
+        "en": "Comma-separated labels.",
+        "de": "Kommagetrennte Labels.",
+        "ru": "Метки через запятую."
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 10000,
-      "rows": 4,
-      "labelMessageKey": "fields.description"
+      "rows": 4
     },
     {
       "name": "acceptanceCriteria",
-      "label": "Acceptance criteria",
+      "label": {
+        "en": "Acceptance criteria",
+        "de": "Abnahmekriterien",
+        "ru": "Критерии приёмки"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 5000,
-      "rows": 3,
-      "labelMessageKey": "fields.acceptanceCriteria"
+      "rows": 3
     }
-  ],
-  "titleKey": "form.work_item.title",
-  "descriptionKey": "form.work_item.description",
-  "submitLabelKey": "form.work_item.submitLabel"
+  ]
 }

@@ -1,58 +1,85 @@
 {
   "id": "sprint",
-  "title": "Sprint",
-  "description": "Time-box a scrum sprint with a clear goal, dates and team capacity.",
-  "submitLabel": "Save sprint",
+  "title": {
+    "en": "Sprint",
+    "de": "Sprint",
+    "ru": "Спринт"
+  },
+  "description": {
+    "en": "Time-box a scrum sprint with a clear goal, dates and team capacity.",
+    "de": "Einen Scrum-Sprint mit klarem Ziel, Terminen und Teamkapazität zeitlich begrenzen.",
+    "ru": "Ограничьте спринт Scrum по времени с понятной целью, датами и ёмкостью команды."
+  },
+  "submitLabel": {
+    "en": "Save sprint",
+    "de": "Sprint speichern",
+    "ru": "Сохранить спринт"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Sprint name",
+      "label": {
+        "en": "Sprint name",
+        "de": "Sprintname",
+        "ru": "Название спринта"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 100,
-      "placeholder": "Sprint 1",
-      "labelMessageKey": "form.sprint.f.name.label",
-      "placeholderMessageKey": "form.sprint.f.name.placeholder"
+      "placeholder": {
+        "en": "Sprint 1",
+        "de": "Sprint 1",
+        "ru": "Спринт 1"
+      }
     },
     {
       "name": "capacityPoints",
-      "label": "Capacity (points)",
+      "label": {
+        "en": "Capacity (points)",
+        "de": "Kapazität (Punkte)",
+        "ru": "Ёмкость (баллы)"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "max": 10000,
-      "step": 1,
-      "labelMessageKey": "fields.capacityPoints"
+      "step": 1
     },
     {
       "name": "startDate",
-      "label": "Start date",
+      "label": {
+        "en": "Start date",
+        "de": "Startdatum",
+        "ru": "Дата начала"
+      },
       "type": "date",
       "col": 6,
-      "required": true,
-      "labelMessageKey": "fields.startDate"
+      "required": true
     },
     {
       "name": "endDate",
-      "label": "End date",
+      "label": {
+        "en": "End date",
+        "de": "Enddatum",
+        "ru": "Дата окончания"
+      },
       "type": "date",
       "col": 6,
-      "required": true,
-      "labelMessageKey": "fields.endDate"
+      "required": true
     },
     {
       "name": "goal",
-      "label": "Sprint goal",
+      "label": {
+        "en": "Sprint goal",
+        "de": "Sprintziel",
+        "ru": "Цель спринта"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 1000,
-      "rows": 2,
-      "labelMessageKey": "fields.goal"
+      "rows": 2
     }
-  ],
-  "titleKey": "form.sprint.title",
-  "descriptionKey": "form.sprint.description",
-  "submitLabelKey": "form.sprint.submitLabel"
+  ]
 }

@@ -1,168 +1,293 @@
 {
   "id": "asset",
-  "title": "Configuration item",
-  "description": "Configuration items (CIs) are the services, software and servers that incidents can be related to. Common fields follow ITIL-style CMDB attributes.",
-  "submitLabel": "Save configuration item",
+  "title": {
+    "en": "Configuration item",
+    "de": "Konfigurationselement",
+    "ru": "Конфигурационная единица"
+  },
+  "description": {
+    "en": "Configuration items (CIs) are the services, software and servers that incidents can be related to. Common fields follow ITIL-style CMDB attributes.",
+    "de": "Konfigurationselemente (CIs) sind die Services, Software und Server, mit denen Vorfälle verknüpft werden können. Gängige Felder folgen ITIL-orientierten CMDB-Attributen.",
+    "ru": "Конфигурационные единицы (CI) — это услуги, программное обеспечение и серверы, с которыми можно связывать инциденты. Стандартные поля соответствуют атрибутам CMDB в стиле ITIL."
+  },
+  "submitLabel": {
+    "en": "Save configuration item",
+    "de": "Konfigurationselement speichern",
+    "ru": "Сохранить конфигурационную единицу"
+  },
   "sections": [
     {
       "id": "identity",
-      "title": "Identity & classification",
-      "description": "Common attributes that identify and classify the configuration item.",
-      "titleKey": "form.asset.section.identity.title",
-      "descriptionKey": "form.asset.section.identity.description"
+      "title": {
+        "en": "Identity & classification",
+        "de": "Identität & Klassifizierung",
+        "ru": "Идентификация и классификация"
+      },
+      "description": {
+        "en": "Common attributes that identify and classify the configuration item.",
+        "de": "Gemeinsame Attribute zur Identifikation und Klassifizierung des Konfigurationselements.",
+        "ru": "Общие атрибуты для идентификации и классификации конфигурационной единицы."
+      }
     },
     {
       "id": "ownership",
-      "title": "Ownership, support & governance",
-      "description": "Who owns and supports the CI, where it runs and key lifecycle dates.",
-      "titleKey": "form.asset.section.ownership.title",
-      "descriptionKey": "form.asset.section.ownership.description"
+      "title": {
+        "en": "Ownership, support & governance",
+        "de": "Eigentum, Support & Governance",
+        "ru": "Владение, поддержка и управление"
+      },
+      "description": {
+        "en": "Who owns and supports the CI, where it runs and key lifecycle dates.",
+        "de": "Wer besitzt und unterstützt das CI, wo läuft es und welche Lebenszyklusdaten sind wichtig.",
+        "ru": "Кто владеет CI и поддерживает его, где он работает и ключевые даты жизненного цикла."
+      }
     },
     {
       "id": "service",
-      "title": "Service details",
-      "description": "Attributes for a business or IT service.",
-      "titleKey": "form.asset.section.service.title",
-      "descriptionKey": "form.asset.section.service.description"
+      "title": {
+        "en": "Service details",
+        "de": "Servicedetails",
+        "ru": "Сведения об услуге"
+      },
+      "description": {
+        "en": "Attributes for a business or IT service.",
+        "de": "Attribute eines Geschäfts- oder IT-Service.",
+        "ru": "Атрибуты бизнес-услуги или ИТ-услуги."
+      }
     },
     {
       "id": "software",
-      "title": "Software details",
-      "description": "Product, version and licensing attributes for software or applications.",
-      "titleKey": "form.asset.section.software.title",
-      "descriptionKey": "form.asset.section.software.description"
+      "title": {
+        "en": "Software details",
+        "de": "Softwaredetails",
+        "ru": "Сведения о ПО"
+      },
+      "description": {
+        "en": "Product, version and licensing attributes for software or applications.",
+        "de": "Produkt-, Versions- und Lizenzattribute für Software oder Anwendungen.",
+        "ru": "Атрибуты продукта, версии и лицензирования для программного обеспечения или приложений."
+      }
     },
     {
       "id": "server",
-      "title": "Server details",
-      "description": "Host, network and hardware attributes for physical or virtual servers.",
-      "titleKey": "form.asset.section.server.title",
-      "descriptionKey": "form.asset.section.server.description"
+      "title": {
+        "en": "Server details",
+        "de": "Serverdetails",
+        "ru": "Сведения о сервере"
+      },
+      "description": {
+        "en": "Host, network and hardware attributes for physical or virtual servers.",
+        "de": "Host-, Netzwerk- und Hardwareattribute für physische oder virtuelle Server.",
+        "ru": "Атрибуты хоста, сети и оборудования для физических или виртуальных серверов."
+      }
     },
     {
       "id": "room",
-      "title": "Data centre room details",
-      "description": "Capacity for racks in this room.",
-      "titleKey": "form.asset.section.room.title",
-      "descriptionKey": "form.asset.section.room.description"
+      "title": {
+        "en": "Data centre room details",
+        "de": "Details des Rechenraums",
+        "ru": "Сведения о помещении ЦОД"
+      },
+      "description": {
+        "en": "Capacity for racks in this room.",
+        "de": "Kapazität für Racks in diesem Raum.",
+        "ru": "Ёмкость стоек в этом помещении."
+      }
     },
     {
       "id": "rack",
-      "title": "Rack details",
-      "description": "Rack capacity in rack units and the room that contains it.",
-      "titleKey": "form.asset.section.rack.title",
-      "descriptionKey": "form.asset.section.rack.description"
+      "title": {
+        "en": "Rack details",
+        "de": "Rack-Details",
+        "ru": "Сведения о стойке"
+      },
+      "description": {
+        "en": "Rack capacity in rack units and the room that contains it.",
+        "de": "Rack-Kapazität in Rack-Einheiten und der Raum, der sie enthält.",
+        "ru": "Ёмкость стойки в монтажных единицах и помещение, в котором она находится."
+      }
     },
     {
       "id": "network",
-      "title": "Network details",
-      "description": "Subnet/VLAN and site attributes.",
-      "titleKey": "form.asset.section.network.title",
-      "descriptionKey": "form.asset.section.network.description"
+      "title": {
+        "en": "Network details",
+        "de": "Netzwerkdetails",
+        "ru": "Сведения о сети"
+      },
+      "description": {
+        "en": "Subnet/VLAN and site attributes.",
+        "de": "Subnetz/VLAN- und Standortattribute.",
+        "ru": "Атрибуты подсети/VLAN и площадки."
+      }
     },
     {
       "id": "switch",
-      "title": "Switch details",
-      "description": "Rack position, ports and uplinks.",
-      "titleKey": "form.asset.section.switch.title",
-      "descriptionKey": "form.asset.section.switch.description"
+      "title": {
+        "en": "Switch details",
+        "de": "Switch-Details",
+        "ru": "Сведения о коммутаторе"
+      },
+      "description": {
+        "en": "Rack position, ports and uplinks.",
+        "de": "Rack-Position, Ports und Uplinks.",
+        "ru": "Позиция в стойке, порты и аплинки."
+      }
     },
     {
       "id": "compliance",
-      "title": "Refresh, support & compliance",
-      "description": "Dates and compliance flags used by service-owner reporting and CMDB health.",
-      "titleKey": "form.asset.section.compliance.title",
-      "descriptionKey": "form.asset.section.compliance.description"
+      "title": {
+        "en": "Refresh, support & compliance",
+        "de": "Aktualisierung, Support & Compliance",
+        "ru": "Обновление, поддержка и соответствие"
+      },
+      "description": {
+        "en": "Dates and compliance flags used by service-owner reporting and CMDB health.",
+        "de": "Daten und Compliance-Kennzeichnungen für Service-Owner-Berichte und CMDB-Integrität.",
+        "ru": "Даты и отметки соответствия для отчётов владельца услуги и состояния CMDB."
+      }
     },
     {
       "id": "relationships",
-      "title": "Dependencies & custom fields",
-      "description": "CI dependency links, custom fields and network interfaces.",
-      "titleKey": "form.asset.section.relationships.title",
-      "descriptionKey": "form.asset.section.relationships.description"
+      "title": {
+        "en": "Dependencies & custom fields",
+        "de": "Abhängigkeiten & benutzerdefinierte Felder",
+        "ru": "Зависимости и настраиваемые поля"
+      },
+      "description": {
+        "en": "CI dependency links, custom fields and network interfaces.",
+        "de": "CI-Abhängigkeiten, benutzerdefinierte Felder und Netzwerkschnittstellen.",
+        "ru": "Связи зависимостей CI, настраиваемые поля и сетевые интерфейсы."
+      }
     }
   ],
   "fields": [
     {
       "name": "name",
-      "label": "CI name",
+      "label": {
+        "en": "CI name",
+        "de": "CI-Name",
+        "ru": "Имя CI"
+      },
       "type": "text",
       "section": "identity",
       "col": 8,
       "required": true,
       "minLength": 2,
       "maxLength": 120,
-      "requiredMessage": "Enter a configuration item name.",
-      "placeholder": "e.g. Payroll Service, Microsoft 365, srv-payroll-01",
-      "labelMessageKey": "form.asset.f.name.label",
-      "placeholderMessageKey": "form.asset.f.name.placeholder",
-      "requiredMessageKey": "form.asset.f.name.requiredMessage"
+      "requiredMessage": {
+        "en": "Enter a configuration item name.",
+        "de": "Namen des Konfigurationselements eingeben.",
+        "ru": "Введите имя конфигурационной единицы."
+      },
+      "placeholder": {
+        "en": "e.g. Payroll Service, Microsoft 365, srv-payroll-01",
+        "de": "z.B. Gehaltsabrechnung, Microsoft 365, srv-payroll-01",
+        "ru": "напр. Расчёт зарплаты, Microsoft 365, srv-payroll-01"
+      }
     },
     {
       "name": "type",
-      "label": "CI type",
+      "label": {
+        "en": "CI type",
+        "de": "CI-Typ",
+        "ru": "Тип CI"
+      },
       "type": "select",
       "section": "identity",
       "col": 4,
       "required": true,
       "optionsSource": "assetTypes",
       "default": "service",
-      "requiredMessage": "Select a CI type.",
-      "help": "Changing the type clears fields that do not apply to the new type.",
-      "labelMessageKey": "form.asset.f.type.label",
-      "helpMessageKey": "form.asset.f.type.help",
-      "requiredMessageKey": "form.asset.f.type.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a CI type.",
+        "de": "CI-Typ auswählen.",
+        "ru": "Выберите тип CI."
+      },
+      "help": {
+        "en": "Changing the type clears fields that do not apply to the new type.",
+        "de": "Ein Typwechsel löscht Felder, die für den neuen Typ nicht gelten.",
+        "ru": "Смена типа очищает поля, не относящиеся к новому типу."
+      }
     },
     {
       "name": "lifecycleStatus",
-      "label": "Lifecycle status",
+      "label": {
+        "en": "Lifecycle status",
+        "de": "Lebenszyklusstatus",
+        "ru": "Статус жизненного цикла"
+      },
       "type": "select",
       "section": "identity",
       "col": 4,
       "required": true,
       "optionsSource": "assetEditStatuses",
       "default": "active",
-      "requiredMessage": "Select a lifecycle status.",
-      "help": "Retiring a CI is done with the Decommission action on the asset register.",
-      "labelMessageKey": "fields.lifecycleStatus",
-      "helpMessageKey": "form.asset.f.lifecycleStatus.help",
-      "requiredMessageKey": "form.asset.f.lifecycleStatus.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a lifecycle status.",
+        "de": "Lebenszyklusstatus auswählen.",
+        "ru": "Выберите статус жизненного цикла."
+      },
+      "help": {
+        "en": "Retiring a CI is done with the Decommission action on the asset register.",
+        "de": "Das Außerbetriebnehmen eines CIs erfolgt über die Aktion Außer Betrieb nehmen im Asset-Register.",
+        "ru": "Вывод CI из эксплуатации выполняется действием «Вывести из эксплуатации» в реестре активов."
+      }
     },
     {
       "name": "criticality",
-      "label": "Business criticality",
+      "label": {
+        "en": "Business criticality",
+        "de": "Geschäftskritikalität",
+        "ru": "Бизнес-критичность"
+      },
       "type": "select",
       "section": "identity",
       "col": 4,
       "required": true,
       "optionsSource": "criticalities",
       "default": "medium",
-      "requiredMessage": "Select a criticality.",
-      "labelMessageKey": "fields.criticality",
-      "requiredMessageKey": "form.asset.f.criticality.requiredMessage"
+      "requiredMessage": {
+        "en": "Select a criticality.",
+        "de": "Kritikalität auswählen.",
+        "ru": "Выберите критичность."
+      }
     },
     {
       "name": "environment",
-      "label": "Environment",
+      "label": {
+        "en": "Environment",
+        "de": "Umgebung",
+        "ru": "Среда"
+      },
       "type": "select",
       "section": "identity",
       "col": 4,
       "required": true,
       "optionsSource": "environments",
       "default": "production",
-      "requiredMessage": "Select an environment.",
-      "labelMessageKey": "fields.environment",
-      "requiredMessageKey": "form.asset.f.environment.requiredMessage"
+      "requiredMessage": {
+        "en": "Select an environment.",
+        "de": "Umgebung auswählen.",
+        "ru": "Выберите среду."
+      }
     },
     {
       "name": "vendor",
-      "label": "Vendor / manufacturer",
+      "label": {
+        "en": "Vendor / manufacturer",
+        "de": "Anbieter / Hersteller",
+        "ru": "Поставщик / производитель"
+      },
       "type": "select",
       "section": "identity",
       "col": 6,
       "required": false,
       "maxLength": 120,
-      "help": "Vendor, supplier or manufacturer (software and servers).",
+      "help": {
+        "en": "Vendor, supplier or manufacturer (software and servers).",
+        "de": "Anbieter, Lieferant oder Hersteller (Software und Server).",
+        "ru": "Поставщик, вендор или производитель (ПО и серверы)."
+      },
       "visibleIf": {
         "any": [
           {
@@ -176,112 +301,168 @@
         ]
       },
       "optionsSource": "assetVendors",
-      "emptyOption": "Not specified",
-      "labelMessageKey": "fields.vendor",
-      "helpMessageKey": "form.asset.f.vendor.help",
-      "emptyOptionMessageKey": "form.asset.f.vendor.emptyOption"
+      "emptyOption": {
+        "en": "Not specified",
+        "de": "Nicht angegeben",
+        "ru": "Не указано"
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "section": "identity",
       "col": 12,
       "required": false,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "What does this CI provide, and who relies on it?",
-      "labelMessageKey": "fields.description",
-      "placeholderMessageKey": "form.asset.f.description.placeholder"
+      "placeholder": {
+        "en": "What does this CI provide, and who relies on it?",
+        "de": "Was leistet dieses CI und wer ist darauf angewiesen?",
+        "ru": "Что предоставляет этот CI и кто от него зависит?"
+      }
     },
     {
       "name": "ownerId",
-      "label": "CI owner",
+      "label": {
+        "en": "CI owner",
+        "de": "CI-Eigentümer",
+        "ru": "Владелец CI"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "required": false,
       "optionsSource": "assetOwners",
-      "emptyOption": "Unassigned / no owner",
-      "help": "Accountable person for the configuration item.",
-      "labelMessageKey": "form.asset.f.ownerId.label",
-      "helpMessageKey": "form.asset.f.ownerId.help",
-      "emptyOptionMessageKey": "form.asset.f.ownerId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned / no owner",
+        "de": "Nicht zugewiesen / kein Eigentümer",
+        "ru": "Не назначен / без владельца"
+      },
+      "help": {
+        "en": "Accountable person for the configuration item.",
+        "de": "Verantwortliche Person für das Konfigurationselement.",
+        "ru": "Ответственное лицо за конфигурационную единицу."
+      }
     },
     {
       "name": "supportGroupId",
-      "label": "Support group",
+      "label": {
+        "en": "Support group",
+        "de": "Support-Gruppe",
+        "ru": "Группа поддержки"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "required": false,
       "optionsSource": "groups",
-      "emptyOption": "No support group",
-      "help": "Team that supports this CI.",
-      "labelMessageKey": "fields.supportGroupId",
-      "helpMessageKey": "form.asset.f.supportGroupId.help",
-      "emptyOptionMessageKey": "form.asset.f.supportGroupId.emptyOption"
+      "emptyOption": {
+        "en": "No support group",
+        "de": "Keine Support-Gruppe",
+        "ru": "Нет группы поддержки"
+      },
+      "help": {
+        "en": "Team that supports this CI.",
+        "de": "Team, das dieses CI unterstützt.",
+        "ru": "Команда, поддерживающая этот CI."
+      }
     },
     {
       "name": "location",
-      "label": "Location",
+      "label": {
+        "en": "Location",
+        "de": "Standort",
+        "ru": "Местоположение"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "required": false,
       "maxLength": 120,
       "optionsSource": "assetLocations",
-      "emptyOption": "Not specified",
-      "help": "Managed list of sites and locations (data administrators can add entries).",
-      "labelMessageKey": "form.asset.f.location.label",
-      "helpMessageKey": "form.asset.f.location.help",
-      "emptyOptionMessageKey": "form.asset.f.location.emptyOption"
+      "emptyOption": {
+        "en": "Not specified",
+        "de": "Nicht angegeben",
+        "ru": "Не указано"
+      },
+      "help": {
+        "en": "Managed list of sites and locations (data administrators can add entries).",
+        "de": "Verwaltete Liste von Standorten und Orten (Datenadministratoren können Einträge hinzufügen).",
+        "ru": "Управляемый список площадок и местоположений (администраторы данных могут добавлять записи)."
+      }
     },
     {
       "name": "goLiveDate",
-      "label": "Go-live date",
+      "label": {
+        "en": "Go-live date",
+        "de": "Go-live-Datum",
+        "ru": "Дата запуска"
+      },
       "type": "date",
       "section": "ownership",
       "col": 6,
-      "required": false,
-      "labelMessageKey": "fields.goLiveDate"
+      "required": false
     },
     {
       "name": "endOfSupportDate",
-      "label": "End-of-support date",
+      "label": {
+        "en": "End-of-support date",
+        "de": "Datum des Support-Endes",
+        "ru": "Дата окончания поддержки"
+      },
       "type": "date",
       "section": "ownership",
       "col": 6,
       "required": false,
-      "help": "Cannot be earlier than the go-live date.",
-      "labelMessageKey": "fields.endOfSupportDate",
-      "helpMessageKey": "form.asset.f.endOfSupportDate.help"
+      "help": {
+        "en": "Cannot be earlier than the go-live date.",
+        "de": "Darf nicht vor dem Go-live-Datum liegen.",
+        "ru": "Не может быть раньше даты запуска."
+      }
     },
     {
       "name": "reviewDate",
-      "label": "Next review date",
+      "label": {
+        "en": "Next review date",
+        "de": "Nächstes Prüfdatum",
+        "ru": "Дата следующей проверки"
+      },
       "type": "date",
       "section": "ownership",
       "col": 6,
-      "required": false,
-      "labelMessageKey": "fields.reviewDate"
+      "required": false
     },
     {
       "name": "notes",
-      "label": "Notes",
+      "label": {
+        "en": "Notes",
+        "de": "Notizen",
+        "ru": "Заметки"
+      },
       "type": "textarea",
       "section": "ownership",
       "col": 12,
       "required": false,
       "maxLength": 2000,
       "rows": 2,
-      "placeholder": "Maintenance windows, dependencies, contracts…",
-      "labelMessageKey": "fields.notes",
-      "placeholderMessageKey": "form.asset.f.notes.placeholder"
+      "placeholder": {
+        "en": "Maintenance windows, dependencies, contracts…",
+        "de": "Wartungsfenster, Abhängigkeiten, Verträge…",
+        "ru": "Окна обслуживания, зависимости, договоры…"
+      }
     },
     {
       "name": "serviceHours",
-      "label": "Service hours",
+      "label": {
+        "en": "Service hours",
+        "de": "Servicezeiten",
+        "ru": "Часы обслуживания"
+      },
       "type": "select",
       "section": "service",
       "col": 6,
@@ -292,15 +473,24 @@
         "equals": "service"
       },
       "optionsSource": "serviceHours",
-      "emptyOption": "Not specified",
-      "help": "Managed list of supported service windows.",
-      "labelMessageKey": "fields.serviceHours",
-      "helpMessageKey": "form.asset.f.serviceHours.help",
-      "emptyOptionMessageKey": "form.asset.f.serviceHours.emptyOption"
+      "emptyOption": {
+        "en": "Not specified",
+        "de": "Nicht angegeben",
+        "ru": "Не указано"
+      },
+      "help": {
+        "en": "Managed list of supported service windows.",
+        "de": "Verwaltete Liste unterstützter Servicefenster.",
+        "ru": "Управляемый список поддерживаемых окон обслуживания."
+      }
     },
     {
       "name": "availabilityTarget",
-      "label": "Availability target",
+      "label": {
+        "en": "Availability target",
+        "de": "Verfügbarkeitsziel",
+        "ru": "Цель доступности"
+      },
       "type": "select",
       "section": "service",
       "col": 6,
@@ -311,15 +501,24 @@
         "equals": "service"
       },
       "optionsSource": "availabilityTargets",
-      "emptyOption": "No formal target",
-      "help": "Availability / SLA target from the managed SLA target list.",
-      "labelMessageKey": "fields.availabilityTarget",
-      "helpMessageKey": "form.asset.f.availabilityTarget.help",
-      "emptyOptionMessageKey": "form.asset.f.availabilityTarget.emptyOption"
+      "emptyOption": {
+        "en": "No formal target",
+        "de": "Kein formelles Ziel",
+        "ru": "Без формальной цели"
+      },
+      "help": {
+        "en": "Availability / SLA target from the managed SLA target list.",
+        "de": "Verfügbarkeits- / SLA-Ziel aus der verwalteten SLA-Zielliste.",
+        "ru": "Цель доступности / SLA из управляемого списка целей SLA."
+      }
     },
     {
       "name": "version",
-      "label": "Version",
+      "label": {
+        "en": "Version",
+        "de": "Version",
+        "ru": "Версия"
+      },
       "type": "text",
       "section": "software",
       "col": 4,
@@ -329,46 +528,60 @@
       "visibleIf": {
         "field": "type",
         "equals": "software"
-      },
-      "labelMessageKey": "fields.version",
-      "placeholderMessageKey": "form.asset.f.version.placeholder"
+      }
     },
     {
       "name": "licenseType",
-      "label": "Licence type",
+      "label": {
+        "en": "Licence type",
+        "de": "Lizenztyp",
+        "ru": "Тип лицензии"
+      },
       "type": "select",
       "section": "software",
       "col": 4,
       "required": false,
       "optionsSource": "licenseTypes",
-      "emptyOption": "Not applicable / unknown",
+      "emptyOption": {
+        "en": "Not applicable / unknown",
+        "de": "Nicht zutreffend / unbekannt",
+        "ru": "Не применимо / неизвестно"
+      },
       "visibleIf": {
         "field": "type",
         "equals": "software"
-      },
-      "labelMessageKey": "fields.licenseType",
-      "emptyOptionMessageKey": "form.asset.f.licenseType.emptyOption"
+      }
     },
     {
       "name": "licenseCount",
-      "label": "Licence count",
+      "label": {
+        "en": "Licence count",
+        "de": "Lizenzanzahl",
+        "ru": "Количество лицензий"
+      },
       "type": "number",
       "section": "software",
       "col": 4,
       "required": false,
       "min": 0,
       "max": 1000000,
-      "help": "Users, devices or cores covered.",
+      "help": {
+        "en": "Users, devices or cores covered.",
+        "de": "Abgedeckte Benutzer, Geräte oder Kerne.",
+        "ru": "Охваченные пользователи, устройства или ядра."
+      },
       "visibleIf": {
         "field": "type",
         "equals": "software"
-      },
-      "labelMessageKey": "fields.licenseCount",
-      "helpMessageKey": "form.asset.f.licenseCount.help"
+      }
     },
     {
       "name": "licenseExpiry",
-      "label": "Licence expiry",
+      "label": {
+        "en": "Licence expiry",
+        "de": "Lizenzablauf",
+        "ru": "Срок действия лицензии"
+      },
       "type": "date",
       "section": "software",
       "col": 4,
@@ -376,12 +589,15 @@
       "visibleIf": {
         "field": "type",
         "equals": "software"
-      },
-      "labelMessageKey": "fields.licenseExpiry"
+      }
     },
     {
       "name": "hostname",
-      "label": "Hostname / FQDN",
+      "label": {
+        "en": "Hostname / FQDN",
+        "de": "Hostname / FQDN",
+        "ru": "Имя хоста / FQDN"
+      },
       "type": "text",
       "section": "server",
       "col": 6,
@@ -399,13 +615,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.hostname",
-      "placeholderMessageKey": "form.asset.f.hostname.placeholder"
+      }
     },
     {
       "name": "ipAddress",
-      "label": "IP address",
+      "label": {
+        "en": "IP address",
+        "de": "IP-Adresse",
+        "ru": "IP-адрес"
+      },
       "type": "text",
       "section": "server",
       "col": 6,
@@ -423,13 +641,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.ipAddress",
-      "placeholderMessageKey": "form.asset.f.ipAddress.placeholder"
+      }
     },
     {
       "name": "operatingSystem",
-      "label": "Operating system",
+      "label": {
+        "en": "Operating system",
+        "de": "Betriebssystem",
+        "ru": "Операционная система"
+      },
       "type": "select",
       "section": "server",
       "col": 6,
@@ -448,13 +668,19 @@
         ]
       },
       "optionsSource": "operatingSystems",
-      "emptyOption": "Not specified",
-      "labelMessageKey": "fields.operatingSystem",
-      "emptyOptionMessageKey": "form.asset.f.operatingSystem.emptyOption"
+      "emptyOption": {
+        "en": "Not specified",
+        "de": "Nicht angegeben",
+        "ru": "Не указано"
+      }
     },
     {
       "name": "model",
-      "label": "Model",
+      "label": {
+        "en": "Model",
+        "de": "Modell",
+        "ru": "Модель"
+      },
       "type": "text",
       "section": "server",
       "col": 6,
@@ -472,13 +698,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.model",
-      "placeholderMessageKey": "form.asset.f.model.placeholder"
+      }
     },
     {
       "name": "serialNumber",
-      "label": "Serial number",
+      "label": {
+        "en": "Serial number",
+        "de": "Seriennummer",
+        "ru": "Серийный номер"
+      },
       "type": "text",
       "section": "server",
       "col": 6,
@@ -495,19 +723,26 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.serialNumber"
+      }
     },
     {
       "name": "assetTag",
-      "label": "Asset tag",
+      "label": {
+        "en": "Asset tag",
+        "de": "Asset-Tag",
+        "ru": "Инвентарная метка"
+      },
       "type": "text",
       "section": "server",
       "col": 6,
       "required": false,
       "maxLength": 120,
       "placeholder": "e.g. SRV-0042",
-      "help": "Optional unique tag within this tenant.",
+      "help": {
+        "en": "Optional unique tag within this tenant.",
+        "de": "Optionales eindeutiges Tag innerhalb dieses Mandanten.",
+        "ru": "Необязательный уникальный тег в этом тенанте."
+      },
       "visibleIf": {
         "any": [
           {
@@ -519,60 +754,82 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.assetTag",
-      "helpMessageKey": "form.asset.f.assetTag.help",
-      "placeholderMessageKey": "form.asset.f.assetTag.placeholder"
+      }
     },
     {
       "name": "category",
-      "label": "CI category",
+      "label": {
+        "en": "CI category",
+        "de": "CI-Kategorie",
+        "ru": "Категория CI"
+      },
       "type": "select",
       "section": "identity",
       "col": 6,
       "required": false,
       "optionsSource": "assetCategories",
-      "emptyOption": "Uncategorised",
-      "labelMessageKey": "form.asset.f.category.label",
-      "emptyOptionMessageKey": "form.asset.f.category.emptyOption"
+      "emptyOption": {
+        "en": "Uncategorised",
+        "de": "Nicht kategorisiert",
+        "ru": "Без категории"
+      }
     },
     {
       "name": "country",
-      "label": "Country",
+      "label": {
+        "en": "Country",
+        "de": "Land",
+        "ru": "Страна"
+      },
       "type": "select",
       "section": "room",
       "col": 6,
       "required": false,
       "optionsSource": "assetCountries",
-      "emptyOption": "Not specified",
-      "help": "Country for this data centre room; used by the DCIM country/location/room filters.",
+      "emptyOption": {
+        "en": "Not specified",
+        "de": "Nicht angegeben",
+        "ru": "Не указано"
+      },
+      "help": {
+        "en": "Country for this data centre room; used by the DCIM country/location/room filters.",
+        "de": "Land für diesen Rechenraum; wird von den DCIM-Filtern für Land/Standort/Raum verwendet.",
+        "ru": "Страна для этого помещения ЦОД; используется фильтрами DCIM по стране, местоположению и помещению."
+      },
       "visibleIf": {
         "field": "type",
         "equals": "room"
-      },
-      "labelMessageKey": "fields.country",
-      "helpMessageKey": "form.asset.f.country.help",
-      "emptyOptionMessageKey": "form.asset.f.country.emptyOption"
+      }
     },
     {
       "name": "roomId",
-      "label": "Room",
+      "label": {
+        "en": "Room",
+        "de": "Raum",
+        "ru": "Помещение"
+      },
       "type": "select",
       "section": "rack",
       "col": 6,
       "required": false,
       "optionsSource": "assetRooms",
-      "emptyOption": "No room",
+      "emptyOption": {
+        "en": "No room",
+        "de": "Kein Raum",
+        "ru": "Нет помещения"
+      },
       "visibleIf": {
         "field": "type",
         "equals": "rack"
-      },
-      "labelMessageKey": "fields.roomId",
-      "emptyOptionMessageKey": "form.asset.f.roomId.emptyOption"
+      }
     },
     {
       "name": "rackCapacityU",
-      "label": "Rack capacity (U)",
+      "label": {
+        "en": "Rack capacity (U)",
+        "de": "Rack-Kapazität (U)",
+        "ru": "Ёмкость стойки (U)"
+      },
       "type": "number",
       "section": "rack",
       "col": 6,
@@ -583,12 +840,15 @@
       "visibleIf": {
         "field": "type",
         "equals": "rack"
-      },
-      "labelMessageKey": "fields.rackCapacityU"
+      }
     },
     {
       "name": "rackCapacity",
-      "label": "Rack capacity (number of racks)",
+      "label": {
+        "en": "Rack capacity (number of racks)",
+        "de": "Rack-Kapazität (Anzahl Racks)",
+        "ru": "Ёмкость стойки (количество стоек)"
+      },
       "type": "number",
       "section": "room",
       "col": 6,
@@ -598,18 +858,25 @@
       "visibleIf": {
         "field": "type",
         "equals": "room"
-      },
-      "labelMessageKey": "fields.rackCapacity"
+      }
     },
     {
       "name": "rackId",
-      "label": "Rack",
+      "label": {
+        "en": "Rack",
+        "de": "Rack",
+        "ru": "Стойка"
+      },
       "type": "select",
       "section": "server",
       "col": 6,
       "required": false,
       "optionsSource": "assetRacks",
-      "emptyOption": "Not rack-mounted",
+      "emptyOption": {
+        "en": "Not rack-mounted",
+        "de": "Nicht im Rack montiert",
+        "ru": "Не установлено в стойку"
+      },
       "visibleIf": {
         "any": [
           {
@@ -621,13 +888,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.rackId",
-      "emptyOptionMessageKey": "form.asset.f.rackId.emptyOption"
+      }
     },
     {
       "name": "heightU",
-      "label": "Height (U)",
+      "label": {
+        "en": "Height (U)",
+        "de": "Höhe (U)",
+        "ru": "Высота (U)"
+      },
       "type": "number",
       "section": "server",
       "col": 2,
@@ -646,12 +915,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.heightU"
+      }
     },
     {
       "name": "rackPositionU",
-      "label": "Rack position (start U)",
+      "label": {
+        "en": "Rack position (start U)",
+        "de": "Rack-Position (Start-U)",
+        "ru": "Позиция в стойке (начальное U)"
+      },
       "type": "number",
       "section": "server",
       "col": 2,
@@ -669,12 +941,15 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.rackPositionU"
+      }
     },
     {
       "name": "powerDrawWatts",
-      "label": "Power draw (W)",
+      "label": {
+        "en": "Power draw (W)",
+        "de": "Leistungsaufnahme (W)",
+        "ru": "Потребляемая мощность (Вт)"
+      },
       "type": "number",
       "section": "server",
       "col": 2,
@@ -692,18 +967,25 @@
             "equals": "switch"
           }
         ]
-      },
-      "labelMessageKey": "fields.powerDrawWatts"
+      }
     },
     {
       "name": "networkId",
-      "label": "Network",
+      "label": {
+        "en": "Network",
+        "de": "Netzwerk",
+        "ru": "Сеть"
+      },
       "type": "select",
       "section": "relationships",
       "col": 6,
       "required": false,
       "optionsSource": "assetNetworks",
-      "emptyOption": "No network",
+      "emptyOption": {
+        "en": "No network",
+        "de": "Kein Netzwerk",
+        "ru": "Нет сети"
+      },
       "visibleIf": {
         "any": [
           {
@@ -719,13 +1001,15 @@
             "equals": "network"
           }
         ]
-      },
-      "labelMessageKey": "fields.networkId",
-      "emptyOptionMessageKey": "form.asset.f.networkId.emptyOption"
+      }
     },
     {
       "name": "portCount",
-      "label": "Switch ports",
+      "label": {
+        "en": "Switch ports",
+        "de": "Switch-Ports",
+        "ru": "Порты коммутатора"
+      },
       "type": "number",
       "section": "switch",
       "col": 6,
@@ -735,197 +1019,273 @@
       "visibleIf": {
         "field": "type",
         "equals": "switch"
-      },
-      "labelMessageKey": "fields.portCount"
+      }
     },
     {
       "name": "refreshDate",
-      "label": "CI refresh / revalidation date",
+      "label": {
+        "en": "CI refresh / revalidation date",
+        "de": "CI-Aktualisierungs- / Revalidierungsdatum",
+        "ru": "Дата обновления / перепроверки CI"
+      },
       "type": "date",
       "section": "compliance",
       "col": 4,
-      "required": false,
-      "labelMessageKey": "fields.refreshDate"
+      "required": false
     },
     {
       "name": "vendorSupportEndDate",
-      "label": "Vendor support end date",
+      "label": {
+        "en": "Vendor support end date",
+        "de": "Datum des Support-Endes beim Anbieter",
+        "ru": "Дата окончания поддержки поставщиком"
+      },
       "type": "date",
       "section": "compliance",
       "col": 4,
-      "required": false,
-      "labelMessageKey": "fields.vendorSupportEndDate"
+      "required": false
     },
     {
       "name": "lastVerifiedAt",
-      "label": "Last verified",
+      "label": {
+        "en": "Last verified",
+        "de": "Zuletzt überprüft",
+        "ru": "Последняя проверка"
+      },
       "type": "date",
       "section": "compliance",
       "col": 4,
-      "required": false,
-      "labelMessageKey": "fields.lastVerifiedAt"
+      "required": false
     },
     {
       "name": "complianceStatus",
-      "label": "Compliance status",
+      "label": {
+        "en": "Compliance status",
+        "de": "Compliance-Status",
+        "ru": "Статус соответствия"
+      },
       "type": "select",
       "section": "compliance",
       "col": 4,
       "required": false,
       "optionsSource": "complianceStatuses",
-      "emptyOption": "Not set",
-      "labelMessageKey": "fields.complianceStatus",
-      "emptyOptionMessageKey": "form.asset.f.complianceStatus.emptyOption"
+      "emptyOption": {
+        "en": "Not set",
+        "de": "Nicht festgelegt",
+        "ru": "Не задано"
+      }
     },
     {
       "name": "complianceExpiry",
-      "label": "Compliance flag expiry",
+      "label": {
+        "en": "Compliance flag expiry",
+        "de": "Ablaufdatum der Compliance-Kennzeichnung",
+        "ru": "Срок действия отметки соответствия"
+      },
       "type": "date",
       "section": "compliance",
       "col": 4,
-      "required": false,
-      "labelMessageKey": "fields.complianceExpiry"
+      "required": false
     },
     {
       "name": "dependsOnIds",
-      "label": "Depends on CIs",
+      "label": {
+        "en": "Depends on CIs",
+        "de": "Abhängige CIs",
+        "ru": "Зависимые CI"
+      },
       "type": "checkbox-group",
       "section": "relationships",
       "col": 12,
-      "optionsSource": "assets",
-      "labelMessageKey": "form.asset.f.dependsOnIds.label"
+      "optionsSource": "assets"
     },
     {
       "name": "networkInterfaces",
-      "label": "Network interfaces",
+      "label": {
+        "en": "Network interfaces",
+        "de": "Netzwerkschnittstellen",
+        "ru": "Сетевые интерфейсы"
+      },
       "type": "list",
       "section": "relationships",
       "col": 12,
       "required": false,
-      "addLabel": "Add network interface",
-      "help": "One row per interface; connected switches are chosen from the CMDB switch CIs.",
+      "addLabel": {
+        "en": "Add network interface",
+        "de": "Netzwerkschnittstelle hinzufügen",
+        "ru": "Добавить сетевой интерфейс"
+      },
+      "help": {
+        "en": "One row per interface; connected switches are chosen from the CMDB switch CIs.",
+        "de": "Eine Zeile pro Schnittstelle; verbundene Switches werden aus den CMDB-Switch-CIs gewählt.",
+        "ru": "По одной строке на интерфейс; подключённые коммутаторы выбираются из CI коммутаторов в CMDB."
+      },
       "itemFields": [
         {
           "name": "name",
-          "label": "Interface",
+          "label": {
+            "en": "Interface",
+            "de": "Schnittstelle",
+            "ru": "Интерфейс"
+          },
           "type": "text",
           "col": 2,
-          "placeholder": "eth0",
-          "labelMessageKey": "form.asset.f.networkInterfaces.items.name.label",
-          "placeholderMessageKey": "form.asset.f.networkInterfaces.items.name.placeholder"
+          "placeholder": "eth0"
         },
         {
           "name": "mac",
-          "label": "MAC address",
+          "label": {
+            "en": "MAC address",
+            "de": "MAC-Adresse",
+            "ru": "MAC-адрес"
+          },
           "type": "text",
           "col": 2,
-          "placeholder": "aa:bb:cc:dd:ee:ff",
-          "labelMessageKey": "fields.mac",
-          "placeholderMessageKey": "form.asset.f.networkInterfaces.items.mac.placeholder"
+          "placeholder": "aa:bb:cc:dd:ee:ff"
         },
         {
           "name": "ipAddress",
-          "label": "IP address",
+          "label": {
+            "en": "IP address",
+            "de": "IP-Adresse",
+            "ru": "IP-адрес"
+          },
           "type": "text",
           "col": 2,
-          "placeholder": "10.0.0.10",
-          "labelMessageKey": "fields.ipAddress",
-          "placeholderMessageKey": "form.asset.f.networkInterfaces.items.ipAddress.placeholder"
+          "placeholder": "10.0.0.10"
         },
         {
           "name": "speedMbps",
-          "label": "Speed (Mbps)",
+          "label": {
+            "en": "Speed (Mbps)",
+            "de": "Geschwindigkeit (Mbps)",
+            "ru": "Скорость (Мбит/с)"
+          },
           "type": "number",
           "col": 1,
           "min": 0,
-          "max": 1000000,
-          "labelMessageKey": "fields.speedMbps"
+          "max": 1000000
         },
         {
           "name": "connectedSwitchId",
-          "label": "Connected switch",
+          "label": {
+            "en": "Connected switch",
+            "de": "Verbundener Switch",
+            "ru": "Подключённый коммутатор"
+          },
           "type": "select",
           "col": 3,
           "optionsSource": "assetSwitches",
-          "emptyOption": "Not connected",
-          "labelMessageKey": "fields.connectedSwitchId",
-          "emptyOptionMessageKey": "form.asset.f.networkInterfaces.items.connectedSwitchId.emptyOption"
+          "emptyOption": {
+            "en": "Not connected",
+            "de": "Nicht verbunden",
+            "ru": "Не подключено"
+          }
         },
         {
           "name": "switchPort",
-          "label": "Switch port",
+          "label": {
+            "en": "Switch port",
+            "de": "Switch-Port",
+            "ru": "Порт коммутатора"
+          },
           "type": "text",
           "col": 2,
-          "placeholder": "Gi1/0/1",
-          "labelMessageKey": "fields.switchPort",
-          "placeholderMessageKey": "form.asset.f.networkInterfaces.items.switchPort.placeholder"
+          "placeholder": "Gi1/0/1"
         }
-      ],
-      "labelMessageKey": "fields.networkInterfaces",
-      "helpMessageKey": "form.asset.f.networkInterfaces.help",
-      "addLabelMessageKey": "form.asset.f.networkInterfaces.addLabel"
+      ]
     },
     {
       "name": "customerOrganisationId",
-      "label": "Customer organisation",
+      "label": {
+        "en": "Customer organisation",
+        "de": "Kundenorganisation",
+        "ru": "Организация клиента"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "optionsSource": "customerOrganisations",
-      "emptyOption": "No customer organisation",
+      "emptyOption": {
+        "en": "No customer organisation",
+        "de": "Keine Kundenorganisation",
+        "ru": "Нет организации клиента"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.customerOrganisationId",
-      "emptyOptionMessageKey": "form.asset.f.customerOrganisationId.emptyOption"
+      }
     },
     {
       "name": "siteId",
-      "label": "Customer site",
+      "label": {
+        "en": "Customer site",
+        "de": "Kundenstandort",
+        "ru": "Площадка клиента"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "optionsSource": "customerSites",
-      "emptyOption": "No site",
+      "emptyOption": {
+        "en": "No site",
+        "de": "Kein Standort",
+        "ru": "Нет площадки"
+      },
       "visibleIf": {
         "permission": "customers.view"
-      },
-      "labelMessageKey": "fields.siteId",
-      "emptyOptionMessageKey": "form.asset.f.siteId.emptyOption"
+      }
     },
     {
       "name": "contractId",
-      "label": "Contract / entitlement",
+      "label": {
+        "en": "Contract / entitlement",
+        "de": "Vertrag / Anspruch",
+        "ru": "Договор / право на обслуживание"
+      },
       "type": "select",
       "section": "ownership",
       "col": 6,
       "optionsSource": "contracts",
-      "emptyOption": "No contract",
+      "emptyOption": {
+        "en": "No contract",
+        "de": "Kein Vertrag",
+        "ru": "Без договора"
+      },
       "visibleIf": {
         "permission": "contracts.view"
-      },
-      "labelMessageKey": "fields.contractId",
-      "emptyOptionMessageKey": "form.asset.f.contractId.emptyOption"
+      }
     },
     {
       "name": "customFields",
-      "label": "Custom fields",
+      "label": {
+        "en": "Custom fields",
+        "de": "Benutzerdefinierte Felder",
+        "ru": "Настраиваемые поля"
+      },
       "type": "key-value",
       "section": "relationships",
       "col": 12,
       "required": false,
-      "addLabel": "Add custom field",
-      "keyPlaceholder": "Field name (e.g. costCentre)",
-      "valuePlaceholder": "Value",
-      "help": "Editable name / value lines stored as a JSON object for API and reporting use.",
-      "labelMessageKey": "fields.customFields",
-      "helpMessageKey": "form.asset.f.customFields.help",
-      "addLabelMessageKey": "form.asset.f.customFields.addLabel",
-      "keyPlaceholderMessageKey": "form.asset.f.customFields.keyPlaceholder",
-      "valuePlaceholderMessageKey": "form.asset.f.customFields.valuePlaceholder"
+      "addLabel": {
+        "en": "Add custom field",
+        "de": "Benutzerdefiniertes Feld hinzufügen",
+        "ru": "Добавить настраиваемое поле"
+      },
+      "keyPlaceholder": {
+        "en": "Field name (e.g. costCentre)",
+        "de": "Feldname (z.B. costCentre)",
+        "ru": "Имя поля (напр. costCentre)"
+      },
+      "valuePlaceholder": {
+        "en": "Value",
+        "de": "Wert",
+        "ru": "Значение"
+      },
+      "help": {
+        "en": "Editable name / value lines stored as a JSON object for API and reporting use.",
+        "de": "Bearbeitbare Name-/Wert-Zeilen, gespeichert als JSON-Objekt für API- und Berichtszwecke.",
+        "ru": "Редактируемые строки имя/значение, сохраняются как JSON-объект для API и отчётов."
+      }
     }
-  ],
-  "titleKey": "form.asset.title",
-  "descriptionKey": "form.asset.description",
-  "submitLabelKey": "form.asset.submitLabel"
+  ]
 }

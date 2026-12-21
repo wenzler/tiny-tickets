@@ -1,194 +1,288 @@
 {
   "id": "project",
-  "title": "Project",
-  "description": "Define a delivery project and choose its methodology. Scrum supports sprints and ceremonies; Kanban supports WIP limits; Waterfall tracks phases and gates.",
-  "submitLabel": "Save project",
+  "title": {
+    "en": "Project",
+    "de": "Projekt",
+    "ru": "Проект"
+  },
+  "description": {
+    "en": "Define a delivery project and choose its methodology. Scrum supports sprints and ceremonies; Kanban supports WIP limits; Waterfall tracks phases and gates.",
+    "de": "Ein Lieferprojekt definieren und seine Methodik wählen. Scrum unterstützt Sprints und Zeremonien; Kanban unterstützt WIP-Limits; Waterfall verfolgt Phasen und Gates.",
+    "ru": "Определите проект поставки и выберите методологию. Scrum поддерживает спринты и церемонии; Kanban — лимиты WIP; Waterfall отслеживает фазы и контрольные точки."
+  },
+  "submitLabel": {
+    "en": "Save project",
+    "de": "Projekt speichern",
+    "ru": "Сохранить проект"
+  },
   "fields": [
     {
       "name": "name",
-      "label": "Project name",
+      "label": {
+        "en": "Project name",
+        "de": "Projektname",
+        "ru": "Название проекта"
+      },
       "type": "text",
       "col": 8,
       "required": true,
       "minLength": 2,
-      "maxLength": 100,
-      "labelMessageKey": "form.project.f.name.label"
+      "maxLength": 100
     },
     {
       "name": "key",
-      "label": "Project key",
+      "label": {
+        "en": "Project key",
+        "de": "Projektschlüssel",
+        "ru": "Ключ проекта"
+      },
       "type": "text",
       "col": 4,
       "required": true,
       "pattern": "[A-Z][A-Z0-9]{1,9}",
       "placeholder": "CREPE",
-      "help": "2-10 uppercase letters or digits, used as the work item prefix.",
-      "labelMessageKey": "form.project.f.key.label",
-      "helpMessageKey": "form.project.f.key.help",
-      "placeholderMessageKey": "form.project.f.key.placeholder"
+      "help": {
+        "en": "2-10 uppercase letters or digits, used as the work item prefix.",
+        "de": "2–10 Großbuchstaben oder Ziffern, verwendet als Work-Item-Präfix.",
+        "ru": "2–10 заглавных латинских букв или цифр, используется как префикс рабочего элемента."
+      }
     },
     {
       "name": "type",
-      "label": "Methodology",
+      "label": {
+        "en": "Methodology",
+        "de": "Methodik",
+        "ru": "Методология"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "projectTypes",
-      "default": "scrum",
-      "labelMessageKey": "form.project.f.type.label"
+      "default": "scrum"
     },
     {
       "name": "status",
-      "label": "Status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
       "type": "select",
       "col": 4,
       "required": true,
       "optionsSource": "projectStatuses",
-      "default": "active",
-      "labelMessageKey": "fields.status"
+      "default": "active"
     },
     {
       "name": "governanceFramework",
-      "label": "Governance framework",
+      "label": {
+        "en": "Governance framework",
+        "de": "Governance-Rahmenwerk",
+        "ru": "Система управления"
+      },
       "type": "select",
       "col": 4,
       "default": "standard",
       "options": [
         {
           "value": "standard",
-          "label": "Standard delivery",
-          "labelMessageKey": "form.project.f.governanceFramework.option.standard"
+          "label": {
+            "en": "Standard delivery",
+            "de": "Standardlieferung",
+            "ru": "Стандартная поставка"
+          }
         },
         {
           "value": "prince2",
-          "label": "PRINCE2 v7 governance overlay",
-          "labelMessageKey": "form.project.f.governanceFramework.option.prince2"
+          "label": {
+            "en": "PRINCE2 v7 governance overlay",
+            "de": "PRINCE2-v7-Governance-Overlay",
+            "ru": "Надстройка управления PRINCE2 v7"
+          }
         }
       ],
-      "help": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology.",
-      "labelMessageKey": "fields.governanceFramework",
-      "helpMessageKey": "form.project.f.governanceFramework.help"
+      "help": {
+        "en": "PRINCE2 v7 adds governance roles, management products, registers, tolerances and process ceremonies on top of the selected delivery methodology.",
+        "de": "PRINCE2 v7 ergänzt den gewählten Liefermethodik um Governance-Rollen, Managementprodukte, Register, Toleranzen und Prozesszeremonien.",
+        "ru": "PRINCE2 v7 добавляет к выбранной методологии поставки роли управления, управленческие продукты, реестры, допуски и церемонии процессов."
+      }
     },
     {
       "name": "leadId",
-      "label": "Project lead",
+      "label": {
+        "en": "Project lead",
+        "de": "Projektleitung",
+        "ru": "Руководитель проекта"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "projectUsers",
-      "emptyOption": "Unassigned",
-      "labelMessageKey": "form.project.f.leadId.label",
-      "emptyOptionMessageKey": "form.project.f.leadId.emptyOption"
+      "emptyOption": {
+        "en": "Unassigned",
+        "de": "Nicht zugewiesen",
+        "ru": "Не назначен"
+      }
     },
     {
       "name": "memberIds",
-      "label": "Project members",
+      "label": {
+        "en": "Project members",
+        "de": "Projektmitglieder",
+        "ru": "Участники проекта"
+      },
       "type": "checkbox-group",
       "col": 12,
-      "optionsSource": "projectUsers",
-      "labelMessageKey": "fields.memberIds"
+      "optionsSource": "projectUsers"
     },
     {
       "name": "startDate",
-      "label": "Start date",
+      "label": {
+        "en": "Start date",
+        "de": "Startdatum",
+        "ru": "Дата начала"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.startDate"
+      "col": 4
     },
     {
       "name": "targetDate",
-      "label": "Target date",
+      "label": {
+        "en": "Target date",
+        "de": "Zieldatum",
+        "ru": "Целевая дата"
+      },
       "type": "date",
-      "col": 4,
-      "labelMessageKey": "fields.targetDate"
+      "col": 4
     },
     {
       "name": "sprintLengthDays",
-      "label": "Sprint length (days)",
+      "label": {
+        "en": "Sprint length (days)",
+        "de": "Sprintlänge (Tage)",
+        "ru": "Длительность спринта (дни)"
+      },
       "type": "number",
       "col": 4,
       "min": 1,
       "max": 60,
-      "default": 10,
-      "labelMessageKey": "fields.sprintLengthDays"
+      "default": 10
     },
     {
       "name": "hourlyRate",
-      "label": "Blended hourly rate",
+      "label": {
+        "en": "Blended hourly rate",
+        "de": "Gemischter Stundensatz",
+        "ru": "Смешанная почасовая ставка"
+      },
       "type": "number",
       "col": 4,
       "min": 0,
       "step": 0.01,
       "placeholder": "75",
-      "help": "Blended hourly rate used for this project's cost forecast, shown in the configured cost currency per hour. Leave empty to use the tenant default.",
-      "unit": "{currency} per hour",
-      "labelMessageKey": "fields.hourlyRate",
-      "helpMessageKey": "form.project.f.hourlyRate.help",
-      "placeholderMessageKey": "form.project.f.hourlyRate.placeholder"
+      "help": {
+        "en": "Blended hourly rate used for this project's cost forecast, shown in the configured cost currency per hour. Leave empty to use the tenant default.",
+        "de": "Gemischter Stundensatz für die Kostenprognose dieses Projekts, angezeigt in der konfigurierten Kostenwährung pro Stunde. Leer lassen für den Mandantenstandard.",
+        "ru": "Смешанная почасовая ставка для прогноза затрат проекта, отображается в настроенной валюте затрат в час. Оставьте пустым для значения тенанта по умолчанию."
+      },
+      "unit": "{currency} per hour"
     },
     {
       "name": "currency",
-      "label": "Cost currency",
+      "label": {
+        "en": "Cost currency",
+        "de": "Kostenwährung",
+        "ru": "Валюта затрат"
+      },
       "type": "select",
       "col": 4,
       "optionsSource": "projectCurrencies",
-      "emptyOption": "Use installation default",
-      "help": "Currency used for this project's hourly rate, cost forecast, charts and PRINCE2 cost tolerance. RMB is normalised to CNY.",
-      "labelMessageKey": "form.project.f.currency.label",
-      "helpMessageKey": "form.project.f.currency.help",
-      "emptyOptionMessageKey": "form.project.f.currency.emptyOption"
+      "emptyOption": {
+        "en": "Use installation default",
+        "de": "Installationsstandard verwenden",
+        "ru": "Использовать значение установки по умолчанию"
+      },
+      "help": {
+        "en": "Currency used for this project's hourly rate, cost forecast, charts and PRINCE2 cost tolerance. RMB is normalised to CNY.",
+        "de": "Währung für den Stundensatz dieses Projekts, die Kostenprognose, Diagramme und die PRINCE2-Kostentoleranz. RMB wird zu CNY normalisiert.",
+        "ru": "Валюта для почасовой ставки проекта, прогноза затрат, графиков и допуска по стоимости PRINCE2. RMB нормализуется до CNY."
+      }
     },
     {
       "name": "currentPhase",
-      "label": "Waterfall phase",
+      "label": {
+        "en": "Waterfall phase",
+        "de": "Waterfall-Phase",
+        "ru": "Фаза Waterfall"
+      },
       "type": "select",
       "col": 6,
       "optionsSource": "waterfallPhases",
-      "emptyOption": "Select a phase",
+      "emptyOption": {
+        "en": "Select a phase",
+        "de": "Phase auswählen",
+        "ru": "Выберите фазу"
+      },
       "visibleIf": {
         "field": "type",
         "equals": "waterfall"
-      },
-      "labelMessageKey": "fields.currentPhase",
-      "emptyOptionMessageKey": "form.project.f.currentPhase.emptyOption"
+      }
     },
     {
       "name": "wipLimits",
-      "label": "Kanban WIP limits per status",
+      "label": {
+        "en": "Kanban WIP limits per status",
+        "de": "Kanban-WIP-Limits pro Status",
+        "ru": "Лимиты WIP Kanban по статусам"
+      },
       "type": "key-value",
       "col": 6,
       "keyOptionsSource": "workItemStatuses",
-      "keyPlaceholder": "Select status",
+      "keyPlaceholder": {
+        "en": "Select status",
+        "de": "Status auswählen",
+        "ru": "Выберите статус"
+      },
       "keyEmptyOption": "Select status",
       "valueType": "number",
       "valueMin": 0,
       "valueMax": 999,
       "valueStep": 1,
-      "valuePlaceholder": "Limit",
-      "valueError": "Enter a whole-number limit between 0 and 999.",
-      "addLabel": "Add WIP limit",
-      "help": "Choose a known work item status and enter a whole-number limit (0 removes the limit).",
+      "valuePlaceholder": {
+        "en": "Limit",
+        "de": "Limit",
+        "ru": "Лимит"
+      },
+      "valueError": {
+        "en": "Enter a whole-number limit between 0 and 999.",
+        "de": "Ganzzahliges Limit zwischen 0 und 999 eingeben.",
+        "ru": "Введите целочисленный лимит от 0 до 999."
+      },
+      "addLabel": {
+        "en": "Add WIP limit",
+        "de": "WIP-Limit hinzufügen",
+        "ru": "Добавить лимит WIP"
+      },
+      "help": {
+        "en": "Choose a known work item status and enter a whole-number limit (0 removes the limit).",
+        "de": "Wählen Sie einen bekannten Work-Item-Status und geben Sie ein ganzzahliges Limit ein (0 entfernt das Limit).",
+        "ru": "Выберите известный статус рабочего элемента и укажите целочисленный лимит (0 снимает лимит)."
+      },
       "visibleIf": {
         "field": "type",
         "equals": "kanban"
-      },
-      "labelMessageKey": "fields.wipLimits",
-      "helpMessageKey": "form.project.f.wipLimits.help",
-      "addLabelMessageKey": "form.project.f.wipLimits.addLabel",
-      "keyPlaceholderMessageKey": "form.project.f.wipLimits.keyPlaceholder",
-      "valuePlaceholderMessageKey": "form.project.f.wipLimits.valuePlaceholder",
-      "valueErrorMessageKey": "form.project.f.wipLimits.valueError"
+      }
     },
     {
       "name": "description",
-      "label": "Description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
       "type": "textarea",
       "col": 12,
       "maxLength": 4000,
-      "rows": 3,
-      "labelMessageKey": "fields.description"
+      "rows": 3
     }
-  ],
-  "titleKey": "form.project.title",
-  "descriptionKey": "form.project.description",
-  "submitLabelKey": "form.project.submitLabel"
+  ]
 }
