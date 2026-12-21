@@ -30,6 +30,7 @@ final class ServiceCatalogService
     private const VISIBILITIES = ['public', 'internal', 'hidden'];
     private const FIELD_TYPES = ['text', 'textarea', 'email', 'tel', 'number', 'select', 'checkbox', 'checkbox-group', 'date', 'datetime-local', 'url', 'hidden', 'ci-select', 'ci-multiselect'];
     private const APPROVER_TYPES = ['none', 'manager', 'owner', 'service_request_manager'];
+    private const SUPPORTED_LOCALES = ['en', 'de', 'ru'];
 
     public function __construct(
         private readonly ServiceCatalogRepositoryInterface $repo,
@@ -402,7 +403,7 @@ final class ServiceCatalogService
                 continue;
             }
             $type = (string) ($field['type'] ?? 'text');
-            $label = (string) ($field['label'] ?? $name);
+            $label = $this->localizedFormTextEnglish($field['label'] ?? $name, $name);
             $required = (bool) ($field['required'] ?? false);
             $has = array_key_exists($name, $input);
             $raw = $has ? $input[$name] : ($field['default'] ?? null);
@@ -853,6 +854,66 @@ final class ServiceCatalogService
         return $out;
     }
 
+    /**
+     * Normalize a form text value: plain strings stay literal strings, while
+     * localized blocks keep non-empty en/de/ru entries. Returns null for
+     * invalid/empty values so callers can report a validation error.
+     *
+     * @return string|array<string, string>|null
+     */
+    private function cleanLocalizedFormText(mixed $value): string|array|null
+    {
+        if (is_string($value)) {
+            $text = trim($value);
+            return $text !== '' ? $text : null;
+        }
+        if (!is_array($value) || array_is_list($value)) {
+            return null;
+        }
+        $out = [];
+        foreach (self::SUPPORTED_LOCALES as $locale) {
+            if (!array_key_exists($locale, $value)) {
+                continue;
+            }
+            if (!is_string($value[$locale])) {
+                return null;
+            }
+            $text = trim($value[$locale]);
+            if ($text === '') {
+                if ($locale === 'en') {
+                    return null;
+                }
+                continue;
+            }
+            $out[$locale] = $text;
+        }
+        if (!isset($out['en']) || $out['en'] === '') {
+            return null;
+        }
+        return count($out) === 1 ? $out['en'] : $out;
+    }
+
+    /** English source text used in server-side validation messages. */
+    private function localizedFormTextEnglish(mixed $value, string $fallback = ''): string
+    {
+        if (is_array($value)) {
+            if (isset($value['en']) && is_string($value['en']) && trim($value['en']) !== '') {
+                return trim($value['en']);
+            }
+            foreach ($value as $candidate) {
+                if (is_string($candidate) && trim($candidate) !== '') {
+                    return trim($candidate);
+                }
+            }
+            return $fallback;
+        }
+        if (is_scalar($value)) {
+            $text = trim((string) $value);
+            return $text !== '' ? $text : $fallback;
+        }
+        return $fallback;
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function validateFormFields(mixed $raw, array &$errors): array
     {
@@ -889,8 +950,8 @@ final class ServiceCatalogService
                 $errors['formFields'] = 'Field ' . $name . ' has an unsupported type.';
                 continue;
             }
-            $label = trim((string) ($field['label'] ?? ''));
-            if ($label === '') {
+            $label = $this->cleanLocalizedFormText($field['label'] ?? null);
+            if ($label === null) {
                 $errors['formFields'] = 'Field ' . $name . ' needs a label.';
                 continue;
             }
@@ -899,10 +960,31 @@ final class ServiceCatalogService
                 'required' => (bool) ($field['required'] ?? false),
                 'col' => max(1, min(12, (int) ($field['col'] ?? 12))),
             ];
-            foreach (['default', 'placeholder', 'help', 'min', 'max', 'minLength', 'maxLength', 'rows', 'emptyOption'] as $key) {
+            foreach (['default', 'min', 'max', 'minLength', 'maxLength', 'rows'] as $key) {
                 if (array_key_exists($key, $field) && is_scalar($field[$key])) {
                     $clean[$key] = $field[$key];
                 }
+            }
+            $textValid = true;
+            foreach (['placeholder', 'help', 'emptyOption'] as $key) {
+                if (!array_key_exists($key, $field)) {
+                    continue;
+                }
+                $rawText = $field[$key];
+                if (is_scalar($rawText)) {
+                    $clean[$key] = (string) $rawText;
+                    continue;
+                }
+                $normalized = $this->cleanLocalizedFormText($rawText);
+                if ($normalized === null) {
+                    $errors['formFields'] = 'Field ' . $name . ' has an invalid ' . $key . ' translation.';
+                    $textValid = false;
+                    break;
+                }
+                $clean[$key] = $normalized;
+            }
+            if (!$textValid) {
+                continue;
             }
             if (in_array($type, ['select', 'checkbox-group'], true)) {
                 $options = [];
@@ -917,7 +999,17 @@ final class ServiceCatalogService
                                 continue;
                             }
                             $seenOptions[$optionValue] = true;
-                            $options[] = ['value' => $optionValue, 'label' => (string) ($option['label'] ?? $option['name'] ?? $optionValue)];
+                            $optionLabelRaw = $option['label'] ?? $option['name'] ?? $optionValue;
+                            if (is_array($optionLabelRaw)) {
+                                $optionLabel = $this->cleanLocalizedFormText($optionLabelRaw);
+                                if ($optionLabel === null) {
+                                    $errors['formFields'] = 'Field ' . $name . ' option ' . $optionValue . ' has an invalid label translation.';
+                                    continue;
+                                }
+                            } else {
+                                $optionLabel = (string) (is_scalar($optionLabelRaw) ? $optionLabelRaw : $optionValue);
+                            }
+                            $options[] = ['value' => $optionValue, 'label' => $optionLabel];
                         }
                     } elseif (is_scalar($option) && trim((string) $option) !== '') {
                         $optionValue = (string) $option;

@@ -425,10 +425,51 @@ test('visual request form fields editor builds catalogue fields and writes JSON 
   const optionRows = editorModal.querySelectorAll('[data-rfe-option-row]');
   optionRows[1].querySelector('[data-rfe-option-value]').value = 'desktop';
   optionRows[1].querySelector('[data-rfe-option-label]').value = 'Desktop';
+
+  // Language buttons switch the edit locale; untranslated inputs start preset with English.
+  editorModal.querySelector('[data-rfe-locale="de"]').click();
+  assert.equal(editorModal.querySelector('[data-rfe-label]').value, 'Equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-placeholder]').value, 'Choose equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-help]').value, 'Pick one standard device.');
+  assert.equal(editorModal.querySelectorAll('[data-rfe-option-row]')[0].querySelector('[data-rfe-option-label]').value, 'Laptop');
+  editorModal.querySelector('[data-rfe-label]').value = 'Ausrüstung';
+  editorModal.querySelector('[data-rfe-placeholder]').value = 'Ausrüstung wählen';
+  editorModal.querySelector('[data-rfe-help]').value = 'Wählen Sie ein Standardgerät.';
+  const deOptionRows = editorModal.querySelectorAll('[data-rfe-option-row]');
+  deOptionRows[0].querySelector('[data-rfe-option-label]').value = 'Notebook';
+  deOptionRows[1].querySelector('[data-rfe-option-label]').value = 'Desktop-PC';
+
+  editorModal.querySelector('[data-rfe-locale="ru"]').click();
+  assert.equal(editorModal.querySelector('[data-rfe-label]').value, 'Equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-placeholder]').value, 'Choose equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-help]').value, 'Pick one standard device.');
+  assert.equal(editorModal.querySelectorAll('[data-rfe-option-row]')[0].querySelector('[data-rfe-option-label]').value, 'Laptop');
+  editorModal.querySelector('[data-rfe-label]').value = 'Оборудование';
+  editorModal.querySelector('[data-rfe-placeholder]').value = 'Выберите оборудование';
+  editorModal.querySelector('[data-rfe-help]').value = 'Выберите стандартное устройство.';
+  const ruOptionRows = editorModal.querySelectorAll('[data-rfe-option-row]');
+  ruOptionRows[0].querySelector('[data-rfe-option-label]').value = 'Ноутбук';
+  ruOptionRows[1].querySelector('[data-rfe-option-label]').value = 'Настольный компьютер';
+
+  editorModal.querySelector('[data-rfe-locale="en"]').click();
+  assert.equal(editorModal.querySelector('[data-rfe-label]').value, 'Equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-placeholder]').value, 'Choose equipment');
+  assert.equal(editorModal.querySelector('[data-rfe-help]').value, 'Pick one standard device.');
+  assert.equal(editorModal.querySelectorAll('[data-rfe-option-row]')[0].querySelector('[data-rfe-option-label]').value, 'Laptop');
+  assert.equal(editorModal.querySelector('[data-rfe-locale="en"]').getAttribute('aria-pressed'), 'true');
+
   editorModal.querySelector('[data-rfe-save-field]').click();
   await waitFor(() => editorModal.querySelectorAll('[data-rfe-item]').length === 1);
   assert.equal(editorModal.querySelector('[data-rfe-editor]').classList.contains('d-none'), true);
   assert.match(editorModal.querySelector('[data-rfe-item]').textContent, /Equipment/);
+
+  // Reopening a saved field keeps its localized blocks and edits the selected locale.
+  editorModal.querySelector('[data-rfe-edit="0"]').click();
+  assert.equal(editorModal.querySelector('[data-rfe-label]').value, 'Equipment');
+  editorModal.querySelector('[data-rfe-locale="de"]').click();
+  assert.equal(editorModal.querySelector('[data-rfe-label]').value, 'Ausrüstung');
+  assert.equal(editorModal.querySelectorAll('[data-rfe-option-row]')[0].querySelector('[data-rfe-option-label]').value, 'Notebook');
+  editorModal.querySelector('[data-rfe-cancel-edit]').click();
 
   editorModal.querySelector('[data-rfe-add]').click();
   editorModal.querySelector('[data-rfe-label]').value = 'Target CI';
@@ -462,7 +503,14 @@ test('visual request form fields editor builds catalogue fields and writes JSON 
   assert.equal(fields[1].type, 'select');
   assert.equal(fields[1].required, true);
   assert.equal(fields[1].col, 6);
-  assert.deepEqual(fields[1].options, [{ value: 'laptop', label: 'Laptop' }, { value: 'desktop', label: 'Desktop' }]);
+  assert.deepEqual(fields[1].label, { en: 'Equipment', de: 'Ausrüstung', ru: 'Оборудование' });
+  assert.deepEqual(fields[1].placeholder, { en: 'Choose equipment', de: 'Ausrüstung wählen', ru: 'Выберите оборудование' });
+  assert.deepEqual(fields[1].help, { en: 'Pick one standard device.', de: 'Wählen Sie ein Standardgerät.', ru: 'Выберите стандартное устройство.' });
+  assert.deepEqual(fields[1].options, [
+    { value: 'laptop', label: { en: 'Laptop', de: 'Notebook', ru: 'Ноутбук' } },
+    { value: 'desktop', label: { en: 'Desktop', de: 'Desktop-PC', ru: 'Настольный компьютер' } },
+  ]);
+  assert.deepEqual(fields[0].label, { en: 'Target CI', de: 'Target CI', ru: 'Target CI' });
   assert.match(outer.querySelector('[data-request-fields-summary]').textContent, /Equipment/);
   assert.match(outer.querySelector('[data-request-fields-summary]').textContent, /Target CI/);
 

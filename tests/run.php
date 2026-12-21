@@ -11086,6 +11086,37 @@ test('service catalogue items define forms, eligibility and snapshots; round-tri
     same(4, count($item->formFields));
     same('equipment', $item->formFields[2]['name']);
     same('laptop', $item->formFields[2]['options'][0]['value'] ?? null);
+
+    // Localized request-form fields preserve en/de/ru blocks and validate with English labels.
+    $localizedItem = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Localized catalogue item ' . $tag, 'code' => 'localized-' . strtolower($tag),
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'supportGroupId' => $catalogueGroup->id,
+        'formFields' => [
+            [
+                'name' => 'summary',
+                'label' => ['en' => 'Summary', 'de' => 'Zusammenfassung', 'ru' => 'Резюме'],
+                'placeholder' => ['en' => 'Enter summary', 'de' => 'Zusammenfassung eingeben', 'ru' => 'Введите резюме'],
+                'help' => ['en' => 'Short description', 'de' => 'Kurzbeschreibung', 'ru' => 'Краткое описание'],
+                'type' => 'text', 'required' => true,
+            ],
+            [
+                'name' => 'choice',
+                'label' => ['en' => 'Choice', 'de' => 'Auswahl', 'ru' => 'Выбор'],
+                'type' => 'select', 'options' => [['value' => 'one', 'label' => ['en' => 'One', 'de' => 'Eins', 'ru' => 'Один']]],
+            ],
+        ],
+    ]);
+    same(['en' => 'Summary', 'de' => 'Zusammenfassung', 'ru' => 'Резюме'], $localizedItem->formFields[0]['label']);
+    same(['en' => 'Enter summary', 'de' => 'Zusammenfassung eingeben', 'ru' => 'Введите резюме'], $localizedItem->formFields[0]['placeholder']);
+    same(['en' => 'Short description', 'de' => 'Kurzbeschreibung', 'ru' => 'Краткое описание'], $localizedItem->formFields[0]['help']);
+    same(['en' => 'One', 'de' => 'Eins', 'ru' => 'Один'], $localizedItem->formFields[1]['options'][0]['label']);
+    $e = expectHttp(fn () => $app->serviceRequestService->create($requesterCtx, ['catalogueItemId' => $localizedItem->id, 'formData' => []]), 422, 'validation_failed');
+    same('Summary is required.', $e->details['fields']['summary'] ?? null);
+    $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Invalid localized field ' . $tag, 'code' => 'bad-localized-' . strtolower($tag), 'supportGroupId' => $catalogueGroup->id,
+        'formFields' => [['name' => 'summary', 'label' => ['de' => 'Nur Deutsch'], 'type' => 'text']],
+    ]), 422, 'validation_failed');
+    ok(isset($e->details['fields']['formFields']));
     $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Duplicate code', 'code' => $item->code]), 422, 'validation_failed');
     ok(isset($e->details['fields']['code']));
     $e = expectHttp(fn () => $app->serviceCatalogService->create($adminCtx, ['name' => 'Bad field', 'code' => 'bad-field-' . strtolower($tag), 'formFields' => [['name' => 'x', 'label' => 'X', 'type' => 'script']]]), 422, 'validation_failed');
