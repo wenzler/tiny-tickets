@@ -52,19 +52,11 @@
       "options": [
         {
           "value": "freeze",
-          "label": {
-            "en": "Change freeze / blackout",
-            "de": "Change-Sperre / Blackout",
-            "ru": "Заморозка изменений / блэкаут"
-          }
+          "label": "Change freeze / blackout"
         },
         {
           "value": "maintenance",
-          "label": {
-            "en": "Maintenance window",
-            "de": "Wartungsfenster",
-            "ru": "Окно обслуживания"
-          }
+          "label": "Maintenance window"
         }
       ],
       "default": "freeze"

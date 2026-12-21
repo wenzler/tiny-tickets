@@ -60,19 +60,11 @@
       "options": [
         {
           "value": "active",
-          "label": {
-            "en": "Active",
-            "de": "Aktiv",
-            "ru": "Активен"
-          }
+          "label": "Active"
         },
         {
           "value": "inactive",
-          "label": {
-            "en": "Inactive",
-            "de": "Inaktiv",
-            "ru": "Неактивен"
-          }
+          "label": "Inactive"
         }
       ]
     },

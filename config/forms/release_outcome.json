@@ -34,27 +34,15 @@
       "options": [
         {
           "value": "deployed",
-          "label": {
-            "en": "Deployed successfully",
-            "de": "Erfolgreich bereitgestellt",
-            "ru": "Успешно развёрнуто"
-          }
+          "label": "Deployed successfully"
         },
         {
           "value": "rolled_back",
-          "label": {
-            "en": "Rolled back",
-            "de": "Zurückgerollt",
-            "ru": "Откачено"
-          }
+          "label": "Rolled back"
         },
         {
           "value": "failed",
-          "label": {
-            "en": "Failed and rolled back",
-            "de": "Fehlgeschlagen und zurückgerollt",
-            "ru": "Ошибка и откат"
-          }
+          "label": "Failed and rolled back"
         }
       ]
     },
@@ -71,27 +59,15 @@
       "options": [
         {
           "value": "verified",
-          "label": {
-            "en": "Verified / passed",
-            "de": "Überprüft / bestanden",
-            "ru": "Проверено / пройдено"
-          }
+          "label": "Verified / passed"
         },
         {
           "value": "failed",
-          "label": {
-            "en": "Verification failed",
-            "de": "Überprüfung fehlgeschlagen",
-            "ru": "Проверка не пройдена"
-          }
+          "label": "Verification failed"
         },
         {
           "value": "not_verified",
-          "label": {
-            "en": "Not verified yet",
-            "de": "Noch nicht überprüft",
-            "ru": "Ещё не проверено"
-          }
+          "label": "Not verified yet"
         }
       ]
     },

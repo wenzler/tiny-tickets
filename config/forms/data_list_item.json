@@ -101,59 +101,31 @@
       "options": [
         {
           "value": "",
-          "label": {
-            "en": "Default",
-            "de": "Standard",
-            "ru": "По умолчанию"
-          }
+          "label": "Default"
         },
         {
           "value": "primary",
-          "label": {
-            "en": "Primary",
-            "de": "Primär",
-            "ru": "Основной"
-          }
+          "label": "Primary"
         },
         {
           "value": "secondary",
-          "label": {
-            "en": "Secondary",
-            "de": "Sekundär",
-            "ru": "Дополнительный"
-          }
+          "label": "Secondary"
         },
         {
           "value": "success",
-          "label": {
-            "en": "Success",
-            "de": "Erfolg",
-            "ru": "Успех"
-          }
+          "label": "Success"
         },
         {
           "value": "danger",
-          "label": {
-            "en": "Danger",
-            "de": "Gefahr",
-            "ru": "Опасность"
-          }
+          "label": "Danger"
         },
         {
           "value": "warning",
-          "label": {
-            "en": "Warning",
-            "de": "Warnung",
-            "ru": "Предупреждение"
-          }
+          "label": "Warning"
         },
         {
           "value": "info",
-          "label": {
-            "en": "Info",
-            "de": "Info",
-            "ru": "Информация"
-          }
+          "label": "Info"
         }
       ]
     },

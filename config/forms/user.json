@@ -131,19 +131,11 @@
       "options": [
         {
           "value": "person",
-          "label": {
-            "en": "Person (interactive account)",
-            "de": "Person (interaktives Konto)",
-            "ru": "Человек (интерактивная учётная запись)"
-          }
+          "label": "Person (interactive account)"
         },
         {
           "value": "service",
-          "label": {
-            "en": "Service account (API client)",
-            "de": "Service-Konto (API-Client)",
-            "ru": "Служебная учётная запись (API-клиент)"
-          }
+          "label": "Service account (API client)"
         }
       ],
       "help": {

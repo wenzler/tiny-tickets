@@ -86,19 +86,11 @@
       "options": [
         {
           "value": "standard",
-          "label": {
-            "en": "Standard delivery",
-            "de": "Standardlieferung",
-            "ru": "Стандартная поставка"
-          }
+          "label": "Standard delivery"
         },
         {
           "value": "prince2",
-          "label": {
-            "en": "PRINCE2 v7 governance overlay",
-            "de": "PRINCE2-v7-Governance-Overlay",
-            "ru": "Надстройка управления PRINCE2 v7"
-          }
+          "label": "PRINCE2 v7 governance overlay"
         }
       ],
       "help": {

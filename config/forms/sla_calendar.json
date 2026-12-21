@@ -125,59 +125,31 @@
           "options": [
             {
               "value": "0",
-              "label": {
-                "en": "Sunday",
-                "de": "Sonntag",
-                "ru": "Воскресенье"
-              }
+              "label": "Sunday"
             },
             {
               "value": "1",
-              "label": {
-                "en": "Monday",
-                "de": "Montag",
-                "ru": "Понедельник"
-              }
+              "label": "Monday"
             },
             {
               "value": "2",
-              "label": {
-                "en": "Tuesday",
-                "de": "Dienstag",
-                "ru": "Вторник"
-              }
+              "label": "Tuesday"
             },
             {
               "value": "3",
-              "label": {
-                "en": "Wednesday",
-                "de": "Mittwoch",
-                "ru": "Среда"
-              }
+              "label": "Wednesday"
             },
             {
               "value": "4",
-              "label": {
-                "en": "Thursday",
-                "de": "Donnerstag",
-                "ru": "Четверг"
-              }
+              "label": "Thursday"
             },
             {
               "value": "5",
-              "label": {
-                "en": "Friday",
-                "de": "Freitag",
-                "ru": "Пятница"
-              }
+              "label": "Friday"
             },
             {
               "value": "6",
-              "label": {
-                "en": "Saturday",
-                "de": "Samstag",
-                "ru": "Суббота"
-              }
+              "label": "Saturday"
             }
           ]
         },

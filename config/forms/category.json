@@ -29,51 +29,27 @@
       "options": [
         {
           "value": "incident",
-          "label": {
-            "en": "Incidents",
-            "de": "Vorfälle",
-            "ru": "Инциденты"
-          }
+          "label": "Incidents"
         },
         {
           "value": "change",
-          "label": {
-            "en": "Changes",
-            "de": "Änderungen",
-            "ru": "Изменения"
-          }
+          "label": "Changes"
         },
         {
           "value": "asset",
-          "label": {
-            "en": "Assets / CIs",
-            "de": "Assets / CIs",
-            "ru": "Активы / CI"
-          }
+          "label": "Assets / CIs"
         },
         {
           "value": "problem",
-          "label": {
-            "en": "Problems",
-            "de": "Probleme",
-            "ru": "Проблемы"
-          }
+          "label": "Problems"
         },
         {
           "value": "service_request",
-          "label": {
-            "en": "Service requests",
-            "de": "Serviceanfragen",
-            "ru": "Служебные запросы"
-          }
+          "label": "Service requests"
         },
         {
           "value": "knowledge",
-          "label": {
-            "en": "Knowledge",
-            "de": "Wissen",
-            "ru": "Знания"
-          }
+          "label": "Knowledge"
         }
       ]
     },

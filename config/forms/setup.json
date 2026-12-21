@@ -273,11 +273,7 @@
       "options": [
         {
           "value": "local",
-          "label": {
-            "en": "Local accounts (secrets.json)",
-            "de": "Lokale Konten (secrets.json)",
-            "ru": "Локальные учётные записи (secrets.json)"
-          }
+          "label": "Local accounts (secrets.json)"
         },
         {
           "value": "ldap",
@@ -351,11 +347,7 @@
         },
         {
           "value": "none",
-          "label": {
-            "en": "None",
-            "de": "Keine",
-            "ru": "Нет"
-          }
+          "label": "None"
         }
       ],
       "visibleIf": {

@@ -83,35 +83,19 @@
       "options": [
         {
           "value": "draft",
-          "label": {
-            "en": "Draft",
-            "de": "Entwurf",
-            "ru": "Черновик"
-          }
+          "label": "Draft"
         },
         {
           "value": "active",
-          "label": {
-            "en": "Active",
-            "de": "Aktiv",
-            "ru": "Активен"
-          }
+          "label": "Active"
         },
         {
           "value": "expired",
-          "label": {
-            "en": "Expired",
-            "de": "Abgelaufen",
-            "ru": "Истёк"
-          }
+          "label": "Expired"
         },
         {
           "value": "cancelled",
-          "label": {
-            "en": "Cancelled",
-            "de": "Abgebrochen",
-            "ru": "Отменён"
-          }
+          "label": "Cancelled"
         }
       ]
     },

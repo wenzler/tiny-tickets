@@ -216,59 +216,31 @@
       "options": [
         {
           "value": "outbound_call",
-          "label": {
-            "en": "Outbound cold call",
-            "de": "Ausgehender Kaltakquise-Anruf",
-            "ru": "Исходящий холодный звонок"
-          }
+          "label": "Outbound cold call"
         },
         {
           "value": "inbound_email",
-          "label": {
-            "en": "Inbound email",
-            "de": "Eingehende E-Mail",
-            "ru": "Входящая почта"
-          }
+          "label": "Inbound email"
         },
         {
           "value": "referral",
-          "label": {
-            "en": "Referral",
-            "de": "Empfehlung",
-            "ru": "Рекомендация"
-          }
+          "label": "Referral"
         },
         {
           "value": "web",
-          "label": {
-            "en": "Website / inbound",
-            "de": "Website / eingehend",
-            "ru": "Веб-сайт / входящий"
-          }
+          "label": "Website / inbound"
         },
         {
           "value": "event",
-          "label": {
-            "en": "Event",
-            "de": "Ereignis",
-            "ru": "Событие"
-          }
+          "label": "Event"
         },
         {
           "value": "manual",
-          "label": {
-            "en": "Other / manual",
-            "de": "Sonstiges / manuell",
-            "ru": "Другое / вручную"
-          }
+          "label": "Other / manual"
         },
         {
           "value": "existing_customer",
-          "label": {
-            "en": "Existing Tiny Tickets customer",
-            "de": "Bestehender Tiny-Tickets-Kunde",
-            "ru": "Существующий клиент Tiny Tickets"
-          }
+          "label": "Existing Tiny Tickets customer"
         }
       ]
     },
@@ -285,35 +257,19 @@
       "options": [
         {
           "value": "new",
-          "label": {
-            "en": "New",
-            "de": "Neu",
-            "ru": "Новый"
-          }
+          "label": "New"
         },
         {
           "value": "working",
-          "label": {
-            "en": "Working",
-            "de": "In Arbeit",
-            "ru": "Выполняется"
-          }
+          "label": "Working"
         },
         {
           "value": "qualified",
-          "label": {
-            "en": "Qualified",
-            "de": "Qualifiziert",
-            "ru": "Квалифицирован"
-          }
+          "label": "Qualified"
         },
         {
           "value": "disqualified",
-          "label": {
-            "en": "Disqualified",
-            "de": "Disqualifiziert",
-            "ru": "Дисквалифицирован"
-          }
+          "label": "Disqualified"
         }
       ]
     },
@@ -330,27 +286,15 @@
       "options": [
         {
           "value": "hot",
-          "label": {
-            "en": "Hot",
-            "de": "Heiß",
-            "ru": "Горячий"
-          }
+          "label": "Hot"
         },
         {
           "value": "warm",
-          "label": {
-            "en": "Warm",
-            "de": "Warm",
-            "ru": "Тёплый"
-          }
+          "label": "Warm"
         },
         {
           "value": "cold",
-          "label": {
-            "en": "Cold",
-            "de": "Kalt",
-            "ru": "Холодный"
-          }
+          "label": "Cold"
         }
       ]
     },
@@ -424,51 +368,27 @@
       "options": [
         {
           "value": "call",
-          "label": {
-            "en": "Call",
-            "de": "Anruf",
-            "ru": "Звонок"
-          }
+          "label": "Call"
         },
         {
           "value": "email",
-          "label": {
-            "en": "Email",
-            "de": "E-Mail",
-            "ru": "Эл. почта"
-          }
+          "label": "Email"
         },
         {
           "value": "info_email",
-          "label": {
-            "en": "Send info email",
-            "de": "Info-E-Mail senden",
-            "ru": "Отправить информационное письмо"
-          }
+          "label": "Send info email"
         },
         {
           "value": "offering",
-          "label": {
-            "en": "Send offering",
-            "de": "Angebot senden",
-            "ru": "Отправить предложение"
-          }
+          "label": "Send offering"
         },
         {
           "value": "follow_up",
-          "label": {
-            "en": "Follow-up",
-            "de": "Nachverfolgung",
-            "ru": "Последующие действия"
-          }
+          "label": "Follow-up"
         },
         {
           "value": "meeting",
-          "label": {
-            "en": "Meeting",
-            "de": "Besprechung",
-            "ru": "Встреча"
-          }
+          "label": "Meeting"
         }
       ]
     },

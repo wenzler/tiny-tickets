@@ -135,27 +135,15 @@
       "options": [
         {
           "value": "email",
-          "label": {
-            "en": "Email",
-            "de": "E-Mail",
-            "ru": "Эл. почта"
-          }
+          "label": "Email"
         },
         {
           "value": "phone",
-          "label": {
-            "en": "Phone",
-            "de": "Telefon",
-            "ru": "Телефон"
-          }
+          "label": "Phone"
         },
         {
           "value": "portal",
-          "label": {
-            "en": "Portal",
-            "de": "Portal",
-            "ru": "Портал"
-          }
+          "label": "Portal"
         }
       ]
     },

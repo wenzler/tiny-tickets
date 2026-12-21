@@ -71,6 +71,14 @@ function scanFormNode(node, file, trail = '') {
   const keys = Object.keys(node);
   const isLocalized = typeof node.en === 'string' && keys.some((key) => key === 'de' || key === 'ru');
   if (isLocalized) {
+    if (/\.options\[\d+\]\.label$/.test(trail)) {
+      console.error(`Dropdown option labels are literal data values and must not be localized (${file}:${trail})`);
+      process.exitCode = 1;
+    }
+    if (['Incident', 'Incidents', 'Change', 'Changes', 'Asset', 'Assets', 'Problem', 'Problems'].includes(node.en)) {
+      console.error(`ITIL term must remain literal text without a locale map (${file}:${trail})`);
+      process.exitCode = 1;
+    }
     for (const key of keys) {
       if (!formLocales.has(key)) {
         console.error(`Unknown locale "${key}" in form localized block ${file}:${trail}`);

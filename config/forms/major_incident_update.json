@@ -46,43 +46,23 @@
       "options": [
         {
           "value": "portal",
-          "label": {
-            "en": "Self-service portal",
-            "de": "Self-Service-Portal",
-            "ru": "Портал самообслуживания"
-          }
+          "label": "Self-service portal"
         },
         {
           "value": "email",
-          "label": {
-            "en": "Email",
-            "de": "E-Mail",
-            "ru": "Эл. почта"
-          }
+          "label": "Email"
         },
         {
           "value": "phone",
-          "label": {
-            "en": "Phone",
-            "de": "Telefon",
-            "ru": "Телефон"
-          }
+          "label": "Phone"
         },
         {
           "value": "status_page",
-          "label": {
-            "en": "Status page",
-            "de": "Statusseite",
-            "ru": "Страница статуса"
-          }
+          "label": "Status page"
         },
         {
           "value": "other",
-          "label": {
-            "en": "Other",
-            "de": "Sonstiges",
-            "ru": "Другое"
-          }
+          "label": "Other"
         }
       ],
       "default": "portal"
@@ -100,27 +80,15 @@
       "options": [
         {
           "value": "public",
-          "label": {
-            "en": "Public",
-            "de": "Öffentlich",
-            "ru": "Публичное"
-          }
+          "label": "Public"
         },
         {
           "value": "stakeholder",
-          "label": {
-            "en": "Stakeholder",
-            "de": "Stakeholder",
-            "ru": "Заинтересованная сторона"
-          }
+          "label": "Stakeholder"
         },
         {
           "value": "internal",
-          "label": {
-            "en": "Internal only",
-            "de": "Nur intern",
-            "ru": "Только внутреннее"
-          }
+          "label": "Internal only"
         }
       ],
       "default": "public",

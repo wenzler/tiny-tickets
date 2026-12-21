@@ -42,27 +42,15 @@
       "options": [
         {
           "value": "prospect",
-          "label": {
-            "en": "Prospect",
-            "de": "Interessent",
-            "ru": "Потенциальный клиент"
-          }
+          "label": "Prospect"
         },
         {
           "value": "active",
-          "label": {
-            "en": "Active customer",
-            "de": "Aktiver Kunde",
-            "ru": "Активный клиент"
-          }
+          "label": "Active customer"
         },
         {
           "value": "dormant",
-          "label": {
-            "en": "Dormant",
-            "de": "Ruhend",
-            "ru": "Неактивен"
-          }
+          "label": "Dormant"
         }
       ]
     },

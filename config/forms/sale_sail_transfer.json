@@ -40,43 +40,23 @@
       "options": [
         {
           "value": "prospecting",
-          "label": {
-            "en": "Prospecting",
-            "de": "Akquise",
-            "ru": "Поиск клиентов"
-          }
+          "label": "Prospecting"
         },
         {
           "value": "qualification",
-          "label": {
-            "en": "Qualification",
-            "de": "Qualifizierung",
-            "ru": "Квалификация"
-          }
+          "label": "Qualification"
         },
         {
           "value": "proposal",
-          "label": {
-            "en": "Proposal",
-            "de": "Angebot / Vorschlag",
-            "ru": "Коммерческое предложение"
-          }
+          "label": "Proposal"
         },
         {
           "value": "negotiation",
-          "label": {
-            "en": "Negotiation",
-            "de": "Verhandlung",
-            "ru": "Переговоры"
-          }
+          "label": "Negotiation"
         },
         {
           "value": "won",
-          "label": {
-            "en": "Won — offer accepted",
-            "de": "Gewonnen — Angebot angenommen",
-            "ru": "Выиграно — предложение принято"
-          }
+          "label": "Won — offer accepted"
         }
       ]
     },

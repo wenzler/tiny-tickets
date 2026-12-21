@@ -1,10 +1,6 @@
 {
   "id": "problem",
-  "title": {
-    "en": "Problem",
-    "de": "Problem",
-    "ru": "Проблема"
-  },
+  "title": "Problem",
   "description": {
     "en": "Record the problem statement, symptoms and affected services/CIs. Workaround and root cause can be refined on the problem page.",
     "de": "Problembeschreibung, Symptome und betroffene Services/CIs erfassen. Workaround und Ursache können auf der Problemseite verfeinert werden.",

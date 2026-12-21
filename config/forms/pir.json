@@ -69,35 +69,19 @@
       "options": [
         {
           "value": "draft",
-          "label": {
-            "en": "Draft",
-            "de": "Entwurf",
-            "ru": "Черновик"
-          }
+          "label": "Draft"
         },
         {
           "value": "in_review",
-          "label": {
-            "en": "In review",
-            "de": "In Prüfung",
-            "ru": "На проверке"
-          }
+          "label": "In review"
         },
         {
           "value": "published",
-          "label": {
-            "en": "Published",
-            "de": "Veröffentlicht",
-            "ru": "Опубликовано"
-          }
+          "label": "Published"
         },
         {
           "value": "closed",
-          "label": {
-            "en": "Closed",
-            "de": "Geschlossen",
-            "ru": "Закрыт"
-          }
+          "label": "Closed"
         }
       ]
     },

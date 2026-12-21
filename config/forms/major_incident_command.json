@@ -80,35 +80,19 @@
       "options": [
         {
           "value": "declared",
-          "label": {
-            "en": "Declared",
-            "de": "Angemeldet",
-            "ru": "Заявлено"
-          }
+          "label": "Declared"
         },
         {
           "value": "monitoring",
-          "label": {
-            "en": "Monitoring",
-            "de": "Überwachung",
-            "ru": "Мониторинг"
-          }
+          "label": "Monitoring"
         },
         {
           "value": "resolving",
-          "label": {
-            "en": "Resolving",
-            "de": "In Auflösung",
-            "ru": "Решение"
-          }
+          "label": "Resolving"
         },
         {
           "value": "resolved",
-          "label": {
-            "en": "Resolved",
-            "de": "Gelöst",
-            "ru": "Решён"
-          }
+          "label": "Resolved"
         }
       ],
       "help": {

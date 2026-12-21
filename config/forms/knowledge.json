@@ -74,19 +74,11 @@
       "options": [
         {
           "value": "internal",
-          "label": {
-            "en": "Internal — agents only",
-            "de": "Intern — nur Agenten",
-            "ru": "Внутреннее — только для агентов"
-          }
+          "label": "Internal — agents only"
         },
         {
           "value": "end_user",
-          "label": {
-            "en": "End users — Work Plaza Help",
-            "de": "Endbenutzer — Work Plaza Help",
-            "ru": "Конечные пользователи — Work Plaza Help"
-          }
+          "label": "End users — Work Plaza Help"
         }
       ]
     },

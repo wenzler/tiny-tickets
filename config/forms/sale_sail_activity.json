@@ -24,91 +24,47 @@
       "options": [
         {
           "value": "call",
-          "label": {
-            "en": "Call",
-            "de": "Anruf",
-            "ru": "Звонок"
-          }
+          "label": "Call"
         },
         {
           "value": "email",
-          "label": {
-            "en": "Email",
-            "de": "E-Mail",
-            "ru": "Эл. почта"
-          }
+          "label": "Email"
         },
         {
           "value": "meeting",
-          "label": {
-            "en": "Meeting",
-            "de": "Besprechung",
-            "ru": "Встреча"
-          }
+          "label": "Meeting"
         },
         {
           "value": "note",
-          "label": {
-            "en": "Note",
-            "de": "Notiz",
-            "ru": "Заметка"
-          }
+          "label": "Note"
         },
         {
           "value": "task",
-          "label": {
-            "en": "Task",
-            "de": "Aufgabe",
-            "ru": "Задача"
-          }
+          "label": "Task"
         },
         {
           "value": "info_email",
-          "label": {
-            "en": "Info email",
-            "de": "Info-E-Mail",
-            "ru": "Информационное письмо"
-          }
+          "label": "Info email"
         },
         {
           "value": "offering",
-          "label": {
-            "en": "Offering",
-            "de": "Leistungsangebot",
-            "ru": "Предложение услуги"
-          }
+          "label": "Offering"
         },
         {
           "value": "follow_up",
-          "label": {
-            "en": "Follow-up",
-            "de": "Nachverfolgung",
-            "ru": "Последующие действия"
-          }
+          "label": "Follow-up"
         },
         {
           "value": "info_package",
-          "label": {
-            "en": "Info package",
-            "de": "Infopaket",
-            "ru": "Информационный пакет"
-          }
+          "label": "Info package"
         },
         {
           "value": "recap",
-          "label": {
-            "en": "Recap email",
-            "de": "Zusammenfassungs-E-Mail",
-            "ru": "Итоговое письмо"
-          }
+          "label": "Recap email"
         },
         {
           "value": "transfer",
-          "label": {
-            "en": "Transfer lead",
-            "de": "Lead übertragen",
-            "ru": "Перенести лид"
-          }
+          "label": "Transfer lead"
         }
       ]
     },
@@ -125,27 +81,15 @@
       "options": [
         {
           "value": "outbound",
-          "label": {
-            "en": "Outbound",
-            "de": "Ausgehend",
-            "ru": "Исходящий"
-          }
+          "label": "Outbound"
         },
         {
           "value": "inbound",
-          "label": {
-            "en": "Inbound",
-            "de": "Eingehend",
-            "ru": "Входящий"
-          }
+          "label": "Inbound"
         },
         {
           "value": "",
-          "label": {
-            "en": "Not applicable",
-            "de": "Nicht zutreffend",
-            "ru": "Не применимо"
-          }
+          "label": "Not applicable"
         }
       ]
     },

@@ -34,19 +34,11 @@
       "options": [
         {
           "value": "completed",
-          "label": {
-            "en": "Completed successfully",
-            "de": "Erfolgreich abgeschlossen",
-            "ru": "Успешно завершено"
-          }
+          "label": "Completed successfully"
         },
         {
           "value": "failed",
-          "label": {
-            "en": "Failed / rolled back",
-            "de": "Fehlgeschlagen / zurückgerollt",
-            "ru": "Ошибка / откат"
-          }
+          "label": "Failed / rolled back"
         }
       ]
     },
