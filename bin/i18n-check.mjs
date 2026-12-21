@@ -224,6 +224,107 @@ for (const [file, listName, prefix] of metadataMappings) {
   }
 }
 
+// Validate every statically emitted API HttpException code has a browser
+// catalog entry (the server English message stays as fallback for unknown
+// runtime codes, but known codes must not silently miss localization).
+function walkPhp(dir, results = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) walkPhp(full, results);
+    else if (entry.name.endsWith('.php')) results.push(full);
+  }
+  return results;
+}
+const defaultErrorCodes = {
+  validation: 'validation_failed',
+  conflict: 'conflict',
+  forbidden: 'forbidden',
+  notFound: 'not_found',
+  badRequest: 'bad_request',
+};
+const staticErrorCodes = new Map();
+const phpErrorPattern = /HttpException::(validation|conflict|forbidden|notFound|badRequest)\(\s*(['"])((?:\\.|(?!\2).)*)\2\s*(?:,\s*(['"])([a-z0-9_]+)\4)?/g;
+for (const file of walkPhp(path.join(root, 'src'))) {
+  const source = fs.readFileSync(file, 'utf8');
+  for (const match of source.matchAll(phpErrorPattern)) {
+    const code = match[5] || defaultErrorCodes[match[1]];
+    if (!staticErrorCodes.has(code)) staticErrorCodes.set(code, new Set());
+    staticErrorCodes.get(code).add(path.relative(root, file));
+  }
+}
+for (const [code, files] of staticErrorCodes) {
+  if (!(`errors.code.${code}` in catalogs.en)) {
+    console.error(`Missing browser error code catalog entry: errors.code.${code} (${[...files].join(', ')})`);
+    process.exitCode = 1;
+  }
+}
+
+// Validate stable-ID configuration catalogue keys against the system config
+// files so adding/renaming checklist items or ceremony steps cannot silently
+// leave the browser falling back to English.
+const catalogKeyPrefixes = ['catalog.projects.', 'catalog.saleSail.'];
+const requiredCatalogKeys = new Set();
+const projectConfig = JSON.parse(fs.readFileSync(path.join(root, 'config/itsm/projects.json'), 'utf8'));
+for (const tech of projectConfig.planningTechniques || []) {
+  requiredCatalogKeys.add(`catalog.projects.planning.${tech.id}.label`);
+  requiredCatalogKeys.add(`catalog.projects.planning.${tech.id}.bestFor`);
+  requiredCatalogKeys.add(`catalog.projects.planning.${tech.id}.description`);
+  (tech.steps || []).forEach((_, index) => requiredCatalogKeys.add(`catalog.projects.planning.${tech.id}.steps.${index}`));
+}
+for (const item of projectConfig.standupChecklist || []) {
+  requiredCatalogKeys.add(`catalog.projects.standup.${item.id}.label`);
+  if (item.placeholder) requiredCatalogKeys.add(`catalog.projects.standup.${item.id}.placeholder`);
+}
+for (const item of projectConfig.sprintReviewChecklist || []) {
+  requiredCatalogKeys.add(`catalog.projects.review.${item.id}.label`);
+  requiredCatalogKeys.add(`catalog.projects.review.${item.id}.description`);
+}
+(projectConfig.retrospectivePrompts || []).forEach((_, index) => requiredCatalogKeys.add(`catalog.projects.retrospective.${index}`));
+(projectConfig.definitionOfDone || []).forEach((_, index) => requiredCatalogKeys.add(`catalog.projects.dod.${index}`));
+for (const phase of projectConfig.waterfallPhases || []) {
+  requiredCatalogKeys.add(`catalog.projects.waterfall.${phase.id}.label`);
+  requiredCatalogKeys.add(`catalog.projects.waterfall.${phase.id}.description`);
+}
+const ceremonyKinds = new Set();
+for (const ceremony of projectConfig.ceremonyDefinitions || []) {
+  requiredCatalogKeys.add(`catalog.projects.ceremony.${ceremony.id}.label`);
+  requiredCatalogKeys.add(`catalog.projects.ceremony.${ceremony.id}.description`);
+  for (const step of ceremony.steps || []) {
+    const stepPrefix = `catalog.projects.ceremony.${ceremony.id}.step.${step.id}`;
+    requiredCatalogKeys.add(`${stepPrefix}.label`);
+    if (step.prompt) requiredCatalogKeys.add(`${stepPrefix}.prompt`);
+    if (step.notesLabel) requiredCatalogKeys.add(`${stepPrefix}.notesLabel`);
+    if (step.kind) ceremonyKinds.add(step.kind);
+    for (const item of step.checklistItems || []) requiredCatalogKeys.add(`${stepPrefix}.check.${item.id}.label`);
+  }
+}
+for (const kind of ceremonyKinds) requiredCatalogKeys.add(`catalog.projects.ceremonyKind.${kind}`);
+for (const status of ['planned', 'active', 'completed', 'closed']) requiredCatalogKeys.add(`catalog.projects.standupStatus.${status}`);
+const saleConfig = JSON.parse(fs.readFileSync(path.join(root, 'config/itsm/sale_sail.json'), 'utf8')).saleSail || {};
+const fieldToken = (key) => String(key || '').replace(/[^A-Za-z0-9_-]+/g, '_');
+for (const item of saleConfig.checklist || []) {
+  requiredCatalogKeys.add(`catalog.saleSail.checklist.${item.id}.label`);
+  requiredCatalogKeys.add(`catalog.saleSail.checklist.${item.id}.hint`);
+  for (const field of item.fields || []) {
+    const prefix = `catalog.saleSail.checklist.${item.id}.field.${fieldToken(field.key)}`;
+    requiredCatalogKeys.add(`${prefix}.label`);
+    if (field.placeholder) requiredCatalogKeys.add(`${prefix}.placeholder`);
+  }
+}
+for (const item of saleConfig.onboardingChecklist || []) requiredCatalogKeys.add(`catalog.saleSail.onboarding.${item.id}`);
+for (const key of requiredCatalogKeys) {
+  if (!(key in catalogs.en)) {
+    console.error(`Missing config catalogue translation key: ${key}`);
+    process.exitCode = 1;
+  }
+}
+for (const key of enKeys) {
+  if (catalogKeyPrefixes.some((prefix) => key.startsWith(prefix)) && !requiredCatalogKeys.has(key)) {
+    console.error(`Unused config catalogue translation key: ${key}`);
+    process.exitCode = 1;
+  }
+}
+
 if (!process.exitCode) {
-  console.log(`i18n-check: ${enKeys.size} keys in ${locales.join('/')}, ${referenced.size} referenced keys and metadata descriptor keys verified.`);
+  console.log(`i18n-check: ${enKeys.size} keys in ${locales.join('/')}, ${referenced.size} referenced keys, ${staticErrorCodes.size} API error codes and config catalog keys verified.`);
 }

@@ -202,6 +202,43 @@ export function timelineEventMessage(item) {
       if (message !== null) return message;
     }
   }
+  if (type === 'service_request_created') {
+    const message = meta.catalogueItemName
+      ? optional('timeline.service_request_created_catalogue', { name: String(meta.catalogueItemName), version: meta.version ?? '' })
+      : optional('timeline.service_request_created');
+    if (message !== null) return message;
+  }
+  if (type === 'service_request_approval_requested') {
+    const message = optional(meta.resubmitted ? 'timeline.service_request_approval_resubmitted' : 'timeline.service_request_approval_requested');
+    if (message !== null) return message;
+  }
+  if (type === 'service_request_approved') {
+    const message = optional(meta.selfApproved ? 'timeline.service_request_approved_self' : 'timeline.service_request_approved');
+    if (message !== null) return message;
+  }
+  const simpleServiceRequestEvents = {
+    service_request_rejected: 'timeline.service_request_rejected',
+    service_request_started: 'timeline.service_request_started',
+    service_request_fulfilled: 'timeline.service_request_fulfilled',
+    service_request_cancelled: 'timeline.service_request_cancelled',
+    service_request_reopened: 'timeline.service_request_reopened',
+  };
+  if (simpleServiceRequestEvents[type]) {
+    const message = optional(simpleServiceRequestEvents[type]);
+    if (message !== null) return message;
+  }
+  if (type === 'service_request_message' && has('body')) {
+    const message = optional('timeline.service_request_message', { body: String(meta.body) });
+    if (message !== null) return message;
+  }
+  if (type === 'sla_paused' && meta.domain === 'service_request') {
+    const message = optional('timeline.service_request_sla_paused');
+    if (message !== null) return message;
+  }
+  if (type === 'sla_resumed' && meta.domain === 'service_request') {
+    const message = optional('timeline.service_request_sla_resumed');
+    if (message !== null) return message;
+  }
   if (type === 'change_submitted' || type === 'change_started' || type === 'change_completed' || type === 'change_failed') {
     const key = `timeline.${type}`;
     const message = optional(key);

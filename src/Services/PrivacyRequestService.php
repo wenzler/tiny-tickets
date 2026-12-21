@@ -135,7 +135,7 @@ final class PrivacyRequestService
     public function submit(array $input, string $ip = '0.0.0.0'): array
     {
         if (trim((string) ($input['website'] ?? $input['url'] ?? '')) !== '') {
-            return ['accepted' => true, 'message' => 'Your request has been received. Check your email for a signed status and verification link.', 'reference' => null];
+            return ['accepted' => true, 'messageCode' => 'privacy_request_received', 'message' => 'Your request has been received. Check your email for a signed status and verification link.', 'reference' => null];
         }
         $tenant = $this->resolveTenant((string) ($input['tenant'] ?? $input['tenantSlug'] ?? ''));
         if ($tenant === null) {
@@ -222,6 +222,7 @@ final class PrivacyRequestService
         );
         return [
             'accepted' => true,
+            'messageCode' => 'privacy_request_received',
             'message' => 'Your request has been received. Check your email for a signed status and verification link.',
             'reference' => $reference,
         ];
@@ -502,7 +503,7 @@ final class PrivacyRequestService
         $now = Dates::now();
         $request->erasurePreview = $preview;
         $request->erasurePreviewAt = $now;
-        $this->appendEvent($request, 'erasure_preview', $ctx, $ctx->user->name, 'internal', sprintf('Erasure preview prepared: %d ticket(s), %d service request(s), %d contact(s), %d attachment(s).', $preview['counts']['tickets'], $preview['counts']['serviceRequests'], $preview['counts']['contacts'], $preview['counts']['attachments']), ['legalHolds' => $preview['legalHolds']]);
+        $this->appendEvent($request, 'erasure_preview', $ctx, $ctx->user->name, 'internal', sprintf('Erasure preview prepared: %d ticket(s), %d service request(s), %d contact(s), %d attachment(s).', $preview['counts']['tickets'], $preview['counts']['serviceRequests'], $preview['counts']['contacts'], $preview['counts']['attachments']), ['legalHolds' => $preview['legalHolds'], 'counts' => $preview['counts']]);
         $request->updatedAt = $now;
         $this->save($request);
         return ['preview' => $preview, 'request' => $this->staffDetail($request)];
@@ -799,10 +800,28 @@ final class PrivacyRequestService
             if (($event['visibility'] ?? 'internal') !== 'requester') {
                 continue;
             }
+            $type = (string) ($event['type'] ?? 'update');
+            $meta = is_array($event['meta'] ?? null) ? $event['meta'] : [];
+            $safeMeta = [];
+            if ($type === 'identity_verified' && isset($meta['method'])) {
+                $safeMeta['method'] = (string) $meta['method'];
+            } elseif ($type === 'erasure_executed' && is_array($meta['counts'] ?? null)) {
+                $safeMeta['counts'] = $meta['counts'];
+            } elseif (str_starts_with($type, 'status_')) {
+                $safeMeta['status'] = (string) ($meta['status'] ?? substr($type, 7));
+            } elseif ($type === 'rectification_applied' && is_array($meta['fields'] ?? null)) {
+                $safeMeta['fields'] = array_values(array_map('strval', $meta['fields']));
+            } elseif ($type === 'restriction_applied' && isset($meta['tickets'], $meta['contacts'])) {
+                $safeMeta['tickets'] = (int) $meta['tickets'];
+                $safeMeta['contacts'] = (int) $meta['contacts'];
+            } elseif ($type === 'consent_withdrawn' && isset($meta['tickets'])) {
+                $safeMeta['tickets'] = (int) $meta['tickets'];
+            }
             $events[] = [
-                'type' => (string) ($event['type'] ?? 'update'),
+                'type' => $type,
                 'at' => (string) ($event['at'] ?? ''),
                 'summary' => (string) ($event['summary'] ?? ''),
+                'meta' => $safeMeta,
             ];
         }
         return [
@@ -970,7 +989,7 @@ final class PrivacyRequestService
                 if (!$includeInternal && $event->visibility === TimelineEventDTO::VISIBILITY_INTERNAL) {
                     continue;
                 }
-                $events[] = ['type' => $event->type, 'at' => $event->at, 'actorName' => $event->actorName, 'visibility' => $event->visibility, 'message' => $event->message];
+                $events[] = ['type' => $event->type, 'at' => $event->at, 'actorName' => $event->actorName, 'visibility' => $event->visibility, 'message' => $event->message, 'meta' => $event->meta];
             }
             $serviceAttachments = [];
             foreach ($attachments as $attachment) {
@@ -1198,7 +1217,7 @@ final class PrivacyRequestService
         $request->dueAt = $this->addDays($request->dueAt !== '' ? $request->dueAt : $now, (int) $days);
         $request->extendedAt = $now;
         $request->extensionReason = $reason;
-        $this->appendEvent($request, 'deadline_extended', $ctx, $ctx->user->name, 'internal', sprintf('Response deadline extended by %d day(s): %s', $days, $reason), ['days' => $days, 'dueAt' => $request->dueAt]);
+        $this->appendEvent($request, 'deadline_extended', $ctx, $ctx->user->name, 'internal', sprintf('Response deadline extended by %d day(s): %s', $days, $reason), ['days' => $days, 'reason' => $reason, 'dueAt' => $request->dueAt]);
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);

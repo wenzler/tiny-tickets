@@ -106,7 +106,7 @@ final class WorkPlazaInventoryService
             $product->removalRequestId = $request->id;
             $product->removalRequestReference = $request->reference;
             $product->lastRequestId = $request->id;
-            $product->events[] = ['type' => 'removed', 'at' => $now, 'actorName' => $request->requesterName, 'message' => 'Product removed via request ' . $request->reference . '.'];
+            $product->events[] = ['type' => 'removed', 'at' => $now, 'actorName' => $request->requesterName, 'params' => ['reference' => $request->reference], 'message' => 'Product removed via request ' . $request->reference . '.'];
             $this->save($product);
             return;
         }
@@ -127,7 +127,7 @@ final class WorkPlazaInventoryService
             }
             $product->lastRequestId = $request->id;
             $product->updatedAt = $now;
-            $product->events[] = ['type' => 'changed', 'at' => $now, 'actorName' => $request->requesterName, 'message' => 'Subscription updated via request ' . $request->reference . '.'];
+            $product->events[] = ['type' => 'changed', 'at' => $now, 'actorName' => $request->requesterName, 'params' => ['reference' => $request->reference], 'message' => 'Subscription updated via request ' . $request->reference . '.'];
             $this->save($product);
             return;
         }
@@ -166,7 +166,7 @@ final class WorkPlazaInventoryService
             removalCatalogItemId: $item->removalCatalogItemId,
             activatedAt: $now,
             updatedAt: $now,
-            events: [['type' => 'activated', 'at' => $now, 'actorName' => $request->requesterName, 'message' => 'Product activated from request ' . $request->reference . '.']],
+            events: [['type' => 'activated', 'at' => $now, 'actorName' => $request->requesterName, 'params' => ['reference' => $request->reference], 'message' => 'Product activated from request ' . $request->reference . '.']],
         );
         $this->save($product);
     }
@@ -213,6 +213,7 @@ final class WorkPlazaInventoryService
         $product->updatedAt = $now;
         $product->events[] = [
             'type' => 'manager_adjusted', 'at' => $now, 'actorName' => $ctx->user->name,
+            'params' => ['hasNote' => $note !== ''],
             'message' => $note !== '' ? $note : 'Product inventory entry updated by product manager.',
         ];
         $this->save($product);

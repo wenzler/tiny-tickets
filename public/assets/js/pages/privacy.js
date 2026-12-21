@@ -13,7 +13,7 @@ import { emptyBlock } from '../ui/project-widgets.js';
 import { openModal } from '../ui/modal.js';
 import { formatDateTimeUtc } from '../ui/formatters.js';
 import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { t } from '../i18n/messages.js';
+import { t, tOptional } from '../i18n/messages.js';
 
 function supportLabel(supportEmail, publicView) {
   return supportEmail
@@ -95,6 +95,54 @@ function routeQuery() {
 }
 
 
+
+function privacyEventMessage(event) {
+  const type = String(event?.type || '');
+  const meta = event?.meta && typeof event.meta === 'object' ? event.meta : {};
+  const fallback = event?.summary || type;
+  const optional = (key, params) => tOptional(key, params);
+  if (type === 'submitted') return optional('events.privacy.submitted') ?? fallback;
+  if (type === 'identity_verified') {
+    if (meta.method) return optional('events.privacy.identityVerifiedManual', { method: String(meta.method) }) ?? fallback;
+    return optional('events.privacy.identityVerifiedLink') ?? fallback;
+  }
+  if (type === 'export_prepared') {
+    const key = meta.includeInternalNotes ? 'events.privacy.exportPreparedInternal' : 'events.privacy.exportPreparedExternal';
+    return optional(key) ?? fallback;
+  }
+  if (type === 'erasure_preview' && meta.counts && typeof meta.counts === 'object') {
+    return optional('events.privacy.erasurePreview', {
+      tickets: meta.counts.tickets ?? 0,
+      serviceRequests: meta.counts.serviceRequests ?? 0,
+      contacts: meta.counts.contacts ?? 0,
+      attachments: meta.counts.attachments ?? 0,
+    }) ?? fallback;
+  }
+  if (type === 'legal_hold_override' && meta.reason) return optional('events.privacy.legalHoldOverride', { reason: String(meta.reason) }) ?? fallback;
+  if (type === 'erasure_executed') return optional('events.privacy.erasureExecuted') ?? fallback;
+  if (type === 'status_completed') return optional('events.privacy.completed') ?? fallback;
+  if (type === 'deadline_extended' && meta.days !== undefined && meta.reason !== undefined) {
+    return optional('events.privacy.deadlineExtended', { days: meta.days, reason: String(meta.reason) }) ?? fallback;
+  }
+  if (type === 'clock_stopped' && meta.reason !== undefined) return optional('events.privacy.clockStopped', { reason: String(meta.reason) }) ?? fallback;
+  if (type === 'clock_resumed' && meta.pausedDays !== undefined) return optional('events.privacy.clockResumed', { days: meta.pausedDays }) ?? fallback;
+  if (type === 'rectification_applied' && Array.isArray(meta.fields)) {
+    return optional('events.privacy.rectificationApplied', { count: meta.fields.length }) ?? fallback;
+  }
+  if (type === 'restriction_applied' && meta.tickets !== undefined && meta.contacts !== undefined) {
+    return optional('events.privacy.restrictionApplied', { tickets: meta.tickets, contacts: meta.contacts }) ?? fallback;
+  }
+  if (type === 'restriction_lifted') return optional('events.privacy.restrictionLifted') ?? fallback;
+  if (type === 'consent_withdrawn' && meta.tickets !== undefined) return optional('events.privacy.consentWithdrawn', { tickets: meta.tickets }) ?? fallback;
+  if (type === 'export_released') return optional('events.privacy.exportReleased') ?? fallback;
+  if (type.startsWith('status_')) {
+    const status = String(meta.status || type.slice('status_'.length));
+    const statusLabel = optional(`domain.privacy.status.${status}`) ?? status;
+    return optional('events.privacy.statusChanged', { status: statusLabel }) ?? fallback;
+  }
+  return fallback;
+}
+
 function permissionList(perms = {}) {
   const keys = ['view', 'edit', 'review', 'publish', 'manage'].filter((key) => perms[key]);
   return keys.length ? keys.join(', ') : t('pages.privacy.none');
@@ -127,7 +175,7 @@ function requesterStatusHtml(status) {
       ${status.clockStoppedAt ? `<div class="tt-info-row"><dt>${escapeHtml(t('pages.privacy.clockStopped'))}</dt><dd>${escapeHtml(formatDateTimeUtc(status.clockStoppedAt))}</dd></div>` : ''}
     </dl>
     <h3 class="h6 fw-bold">${escapeHtml(t('pages.privacy.progressHeading'))}</h3>
-    <div class="small" data-privacy-status-events>${events.length ? events.map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.privacy.noProgressEvents'))}</span>`}</div>`;
+    <div class="small" data-privacy-status-events>${events.length ? events.map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> - ${escapeHtml(privacyEventMessage(event))}</div>`).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.privacy.noProgressEvents'))}</span>`}</div>`;
 }
 
 function renderRequestFormHtml(options) {
@@ -261,7 +309,7 @@ function privacyDetailHtml(request) {
     ${erasureUi}
     <hr>
     <h3 class="h6 fw-bold">${escapeHtml(t('pages.privacy.auditHistoryTitle'))}</h3>
-    <div class="small" data-privacy-detail-events>${events.length ? events.slice().reverse().map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> ${badge(event.visibility === 'requester' ? t('pages.privacy.requesterVisible') : t('pages.privacy.internal'), event.visibility === 'requester' ? 'info' : 'secondary')} <strong>${escapeHtml(event.byName || t('pages.problemDetail.system'))}</strong> - ${escapeHtml(event.summary || event.type || '')}</div>`).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.privacy.noAuditEvents'))}</span>`}</div>
+    <div class="small" data-privacy-detail-events>${events.length ? events.slice().reverse().map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> ${badge(event.visibility === 'requester' ? t('pages.privacy.requesterVisible') : t('pages.privacy.internal'), event.visibility === 'requester' ? 'info' : 'secondary')} <strong>${escapeHtml(event.byName || t('pages.problemDetail.system'))}</strong> - ${escapeHtml(privacyEventMessage(event))}</div>`).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.privacy.noAuditEvents'))}</span>`}</div>
   </div>`;
 }
 
@@ -291,7 +339,10 @@ async function initPrivacyPage(host, context) {
       button.disabled = true;
       try {
         const result = await dataSource.submitPrivacyRequest(payload);
-        const message = escapeHtml(result.message || t('pages.privacy.submitAckFallback'));
+        const acknowledgement = result.messageCode === 'privacy_request_received'
+          ? t('pages.privacy.submitAckFallback')
+          : (result.message || t('pages.privacy.submitAckFallback'));
+        const message = escapeHtml(acknowledgement);
         const reference = result.reference ? ` ${escapeHtml(t('pages.privacy.referenceLabel'))} <strong class="tt-mono">${escapeHtml(result.reference)}</strong>.` : '';
         resultEl.innerHTML = `${renderAlert({ tone: "success", icon: null, role: "status", className: "mb-0", dataAttrs: {"data-privacy-submit-ack": ""}, contentHtml: `${message}${reference}` })}`;
         form.reset();

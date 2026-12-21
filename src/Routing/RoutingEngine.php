@@ -168,6 +168,7 @@ final class RoutingEngine
 
         return [
             'matched' => false,
+            'messageCode' => 'routing_no_match',
             'message' => 'No active routing rule matches these values. The incident would stay in the general queue with no group or assignee.',
         ];
     }

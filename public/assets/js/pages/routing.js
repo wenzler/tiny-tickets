@@ -216,7 +216,7 @@ export async function renderRoutingPage(navCtx) {
               : t('pages.routing.matchNoMembers'))}</p>
         </div>`;
     } else {
-      container.innerHTML = renderAlert({ tone: "warning", icon: "bi-shuffle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(result && result.message ? result.message : t('pages.routing.noMatch'))}` });
+      container.innerHTML = renderAlert({ tone: "warning", icon: "bi-shuffle", role: "alert", className: "mb-0", contentHtml: `${escapeHtml(result?.messageCode === 'routing_no_match' ? t('pages.routing.noMatch') : (result && result.message ? result.message : t('pages.routing.noMatch')))}` });
     }
   }
 

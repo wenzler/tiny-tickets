@@ -12,6 +12,7 @@ import { metaLabel } from '../ui/meta.js';
 import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
 import { renderChip } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
+import { timelineEventMessage } from '../transformers/view-models.js';
 
 export const TABS = ['offerings', 'requests', 'products', 'incidents', 'approvals', 'feedback', 'help'];
 export const VISIBILITY_LABELS = {
@@ -133,7 +134,7 @@ export function timelineHtml(items) {
   if (!Array.isArray(items) || !items.length) return `<div class="small text-body-secondary">${escapeHtml(t('ui.workPlazaWidgets.noUpdatesYet'))}</div>`;
   return `<div class="tt-timeline">${items.map((item) => `<div class="py-2 border-bottom" data-plaza-timeline-item="${escapeHtml(item.kind || 'event')}">
       <div class="d-flex flex-wrap justify-content-between gap-2 small text-body-secondary"><span>${escapeHtml(item.authorName || (item.kind === 'reply' ? t('ui.workPlazaWidgets.reply') : t('events.update')))}</span><span>${escapeHtml(formatDateTime(item.at, store.timezone()))}</span></div>
-      <div class="small mt-1 tt-pre-wrap" >${escapeHtml(item.kind === 'reply' ? (item.body || '') : (item.message || ''))}</div>
+      <div class="small mt-1 tt-pre-wrap" >${escapeHtml(item.kind === 'reply' ? (item.body || '') : (timelineEventMessage(item) ?? item.message ?? ''))}</div>
     </div>`).join('')}</div>`;
 }
 

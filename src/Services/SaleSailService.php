@@ -4333,6 +4333,7 @@ final class SaleSailService
             ],
             'transferReady' => $progress['complete'] && $lead->status !== 'converted' && $lead->status !== 'disqualified',
             'assistantPrompt' => $this->assistantPrompt($lead->status, $progress),
+            'assistantPromptState' => $this->assistantPromptState($lead->status, $progress),
         ];
         if ($ctx !== null) {
             $detail['permissions'] = [
@@ -5053,23 +5054,43 @@ final class SaleSailService
         return ['items' => $items];
     }
 
-    private function assistantPrompt(string $status, array $progress): string
+    /** @return array{code:string, params:array<string,string>} */
+    private function assistantPromptState(string $status, array $progress): array
     {
         if ($status === 'converted') {
-            return 'Lead transferred to Tiny Tickets. Keep the opportunity moving through the pipeline.';
+            return ['code' => 'lead_transferred', 'params' => []];
         }
         if ($status === 'disqualified') {
-            return 'This lead is disqualified; record the reason in the notes and move on to the next call.';
+            return ['code' => 'lead_disqualified', 'params' => []];
         }
         if ($progress['complete']) {
-            return 'Checklist complete — the lead is ready to convert and transfer into Tiny Tickets.';
+            return ['code' => 'checklist_complete', 'params' => []];
         }
         foreach ($this->checklistTemplate() as $item) {
             if (($item['id'] ?? '') === $progress['next']) {
-                return 'Next step: ' . $item['label'] . ' — ' . $item['hint'];
+                return [
+                    'code' => 'next_checklist_step',
+                    'params' => [
+                        'itemId' => (string) ($item['id'] ?? ''),
+                        'label' => (string) ($item['label'] ?? ''),
+                        'hint' => (string) ($item['hint'] ?? ''),
+                    ],
+                ];
             }
         }
-        return 'Work through the checklist before converting the lead.';
+        return ['code' => 'checklist_in_progress', 'params' => []];
+    }
+
+    private function assistantPrompt(string $status, array $progress): string
+    {
+        $state = $this->assistantPromptState($status, $progress);
+        return match ($state['code']) {
+            'lead_transferred' => 'Lead transferred to Tiny Tickets. Keep the opportunity moving through the pipeline.',
+            'lead_disqualified' => 'This lead is disqualified; record the reason in the notes and move on to the next call.',
+            'checklist_complete' => 'Checklist complete — the lead is ready to convert and transfer into Tiny Tickets.',
+            'next_checklist_step' => 'Next step: ' . ($state['params']['label'] ?? '') . ' — ' . ($state['params']['hint'] ?? ''),
+            default => 'Work through the checklist before converting the lead.',
+        };
     }
 
     /** @return array<string, string> */

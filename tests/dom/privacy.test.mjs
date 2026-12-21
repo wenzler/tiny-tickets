@@ -228,3 +228,35 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
   await waitFor(() => updateCalls.length === 1);
   assert.deepEqual(updateCalls[0], { id: 'prv_1', payload: { action: 'release_export' } });
 });
+
+
+test('privacy audit events localize from structured type/meta with server fallback', async () => {
+  const { loadCatalog, setLocale } = await import('../../public/assets/js/i18n/messages.js');
+  await loadCatalog('de');
+  setLocale('de', { persist: false });
+  try {
+    store.state.authenticated = false;
+    store.state.permissions = [];
+    dom.window.location.hash = '#/privacy?tenant=northwind&request=PRV-DE000001&token=signed-token';
+    stubDataSource({
+      getPrivacyRequestOptions: async () => requestOptions,
+      getPrivacyRequestStatus: async () => ({
+        reference: 'PRV-DE000001', type: 'access', status: 'in_progress', submittedAt: '2026-02-01T10:00:00.000Z', dueAt: '2026-03-03T10:00:00.000Z',
+        verified: true, verificationState: 'verified', overdue: false, outcomeMessage: null, exportReady: false, downloadPath: null,
+        policy: { responseTargetDays: 30, exportExpiryDays: 7 },
+        events: [
+          { type: 'submitted', at: '2026-02-01T10:00:00.000Z', summary: 'Server fallback' },
+          { type: 'status_in_progress', meta: { status: 'in_progress' }, at: '2026-02-01T10:05:00.000Z', summary: 'Server fallback' },
+        ],
+      }),
+    });
+    renderPrivacyPage();
+    await waitFor(() => document.querySelector('[data-privacy-status-host] [data-privacy-status-reference]'));
+    const eventsText = document.querySelector('[data-privacy-status-events]').textContent;
+    assert.match(eventsText, /Datenschutzanfrage erhalten/);
+    assert.match(eventsText, /Status geändert zu In Bearbeitung/);
+    assert.doesNotMatch(eventsText, /Server fallback/);
+  } finally {
+    setLocale('en', { persist: false });
+  }
+});

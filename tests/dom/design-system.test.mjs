@@ -301,11 +301,14 @@ test('API error codes localize in the browser and timeline events compose from s
   assert.equal(localizeApiError({ code: 'forbidden', message: 'Server fallback' }), 'Sie haben keine Berechtigung für diese Aktion.');
   assert.equal(localizeApiError({ code: 'custom_specific_code', message: 'Specific fallback' }), 'Specific fallback');
   assert.equal(localizeApiError({ code: 'validation_failed', message: 'Server fallback' }), 'Bitte korrigieren Sie die markierten Felder.');
+  assert.equal(localizeApiError({ code: 'cannot_approve_own_request', message: 'Server fallback' }), 'Sie können Ihre eigene Serviceanfrage nicht genehmigen. Ein anderer berechtigter Genehmiger muss sie prüfen.');
+  assert.equal(localizeApiError({ code: 'service_request_not_approved', message: 'Server fallback' }), 'Diese Anfrage erfordert eine Genehmigung, bevor die Erfüllung gestartet oder abgeschlossen werden kann.');
   const localizedFields = localizeFieldErrors(
-    { title: 'Must be between 5 and 160 characters.', custom: 'Bespoke fallback' },
-    { title: { code: 'validation.between', params: { min: 5, max: 160 } } },
+    { title: 'Must be between 5 and 160 characters.', choice: 'Field choice needs at least one option.', custom: 'Bespoke fallback' },
+    { title: { code: 'validation.between', params: { min: 5, max: 160 } }, choice: { code: 'validation.fieldNeedsOption', params: { field: 'choice' } } },
   );
   assert.equal(localizedFields.title, 'Muss zwischen 5 und 160 Zeichen lang sein.');
+  assert.equal(localizedFields.choice, 'Feld choice benötigt mindestens eine Option.');
   assert.equal(localizedFields.custom, 'Bespoke fallback');
   store.state.meta = {
     ...store.state.meta,
@@ -322,6 +325,10 @@ test('API error codes localize in the browser and timeline events compose from s
   assert.match(assigned.message, /Milo/);
   const fallback = toTimelineItem({ kind: 'event', type: 'notification_queued', at: '2026-12-19T10:00:00Z', actorName: 'Dana', message: 'Server archive prose', meta: {} });
   assert.equal(fallback.message, 'Server archive prose');
+  assert.equal(timelineEventMessage({ type: 'service_request_created', meta: { catalogueItemName: 'Standard laptop', version: 3 }, message: 'Server prose' }), 'Serviceanfrage aus Katalogeintrag „Standard laptop“ (v3) erstellt.');
+  assert.equal(timelineEventMessage({ type: 'service_request_approved', meta: { selfApproved: true }, message: 'Server prose' }), 'Serviceanfrage genehmigt (Eigengenehmigung als einzige berechtigte Person).');
+  assert.equal(timelineEventMessage({ type: 'service_request_message', meta: { body: 'Bitte liefern.' }, message: 'Server prose' }), 'Nachfrage des Anforderers: Bitte liefern.');
+  assert.equal(timelineEventMessage({ type: 'sla_paused', meta: { domain: 'service_request' }, message: 'Server prose' }), 'SLA-Uhr der Serviceanfrage pausiert.');
   setLocale('en', { persist: false });
 });
 

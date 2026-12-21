@@ -1,6 +1,6 @@
 /**
  * Browser-side translation for stable IDs in system configuration catalogues
- * (project/ceremony definitions, Sale Sail preparation checklist, weekdays).
+ * (project/ceremony definitions, Sale Sail preparation checklist).
  * The API stays locale-neutral and returns the English config source text;
  * catalogs provide translated UI copy keyed by the stable catalogue IDs.
  */

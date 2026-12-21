@@ -3957,7 +3957,7 @@ test('privacy request centre supports public intake, verification, exports, eras
         'tenant' => $tenant->slug, 'type' => 'access', 'name' => 'Bot Name', 'email' => 'bot.' . strtolower($tag) . '@northwind.example',
         'details' => 'Honeypot submission', 'website' => 'http://spam.example',
     ], $nextIp());
-    ok($honeypot['accepted'] === true && $honeypot['reference'] === null);
+    ok($honeypot['accepted'] === true && $honeypot['reference'] === null && $honeypot['messageCode'] === 'privacy_request_received');
     $e = expectHttp(fn () => $app->privacyRequests->submit(['tenant' => $tenant->slug, 'type' => 'access', 'name' => 'A', 'email' => 'bad', 'details' => 'x'], $nextIp()), 422, 'validation_failed');
     ok(isset($e->details['fields']['name'], $e->details['fields']['email'], $e->details['fields']['details']));
 
@@ -3967,7 +3967,7 @@ test('privacy request centre supports public intake, verification, exports, eras
         'details' => 'Please send me a copy of all my personal data ' . $tag, 'incidentReferences' => [$ticket['number'], 'INC-999999'],
         'preferredContact' => 'email',
     ], $nextIp());
-    ok($ack['accepted'] === true && is_string($ack['reference']) && str_starts_with($ack['reference'], 'PRV-'));
+    ok($ack['accepted'] === true && is_string($ack['reference']) && str_starts_with($ack['reference'], 'PRV-') && $ack['messageCode'] === 'privacy_request_received');
     ok(!str_contains(json_encode($ack), $subjectEmail) && !str_contains(json_encode($ack), $subjectName), 'public acknowledgement does not disclose personal data');
     $access = $app->privacyRequests->lookup($tenantId, $ack['reference']);
     ok($access !== null);
@@ -4029,6 +4029,10 @@ test('privacy request centre supports public intake, verification, exports, eras
 
     $prepared = $app->privacyRequests->prepareExport($officerCtx, $access->id, ['includeInternalNotes' => false]);
     ok(isset($prepared['export']['preparedAt']) && !array_key_exists('bundle', $prepared['export']), 'staff detail exposes export metadata without raw bundle');
+    $preparedEvent = null;
+    foreach ($prepared['events'] ?? [] as $eventRow) { if (($eventRow['type'] ?? '') === 'export_prepared') { $preparedEvent = $eventRow; break; } }
+    same(false, $preparedEvent['meta']['includeInternalNotes'] ?? null, 'export prepared event exposes structured meta for browser localization');
+    ok(isset($preparedEvent['meta']['counts']['tickets']), 'export prepared event meta includes counts');
     $staffDownload = $app->privacyRequests->downloadExportStaff($officerCtx, $access->id);
     $bundle = $staffDownload['bundle'];
     same('tiny-tickets-privacy-subject-export-v1', $bundle['schema']);
@@ -10110,6 +10114,10 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     same($offering->id, $app->serviceRequestService->show($requesterCtx, $submitted['id'])['catalogueItemId']);
     $eventTypes = array_column($submitted['events'], 'type');
     ok(in_array('service_request_created', $eventTypes, true) && in_array('service_request_approval_requested', $eventTypes, true), 'request created and approval requested events recorded');
+    $createdEvent = null;
+    foreach ($submitted['events'] as $eventRow) { if (($eventRow['type'] ?? '') === 'service_request_created') { $createdEvent = $eventRow; break; } }
+    same($offering->name, $createdEvent['meta']['catalogueItemName'] ?? null, 'created event exposes structured catalogue item metadata');
+    same(1, $createdEvent['meta']['version'] ?? null, 'created event exposes structured catalogue version');
     ok(!array_key_exists('fulfillmentNotes', $submitted), 'portal-safe request excludes staff fulfilment notes');
     $myRequests = $app->workPlazaService->requestList($requesterCtx)['items'];
     ok(in_array($submitted['id'], array_column($myRequests, 'id'), true), 'own request visible in My requests');
@@ -10172,6 +10180,9 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     ok(in_array('service_request_approved', array_column($app->workPlazaService->requestShow($requesterCtx, $second['id'])['events'], 'type'), true));
     $messageDetail = $app->workPlazaService->requestMessage($requesterCtx, $second['id'], ['body' => 'Thanks — please confirm delivery day.']);
     ok(in_array('service_request_message', array_column($messageDetail['events'], 'type'), true), 'requester follow-up message recorded');
+    $messageEvent = null;
+    foreach ($messageDetail['events'] as $eventRow) { if (($eventRow['type'] ?? '') === 'service_request_message') { $messageEvent = $eventRow; break; } }
+    same('Thanks — please confirm delivery day.', $messageEvent['meta']['body'] ?? null, 'follow-up event exposes message body for browser localization');
 
     // Security regression: approval-required requests cannot skip approval through actions or reopen; view-only approvers cannot save decisions.
     $third = $app->workPlazaService->submitRequest($requesterCtx, [
@@ -12786,6 +12797,10 @@ test('Work Plaza pricing, product inventory hooks, removal requests, ghost toler
     same($removal['request']['id'], $removed['removalRequestId'] ?? null);
     same($removal['request']['reference'], $removed['removalRequestReference'] ?? null);
     ok(!empty($removed['removedAt']));
+    $removedEvents = $removed['events'] ?? [];
+    $lastRemovedEvent = $removedEvents !== [] ? $removedEvents[array_key_last($removedEvents)] : [];
+    same('removed', $lastRemovedEvent['type'] ?? null, 'removal event recorded on inventory product');
+    same($removal['request']['reference'], $lastRemovedEvent['params']['reference'] ?? null, 'removal event exposes structured request reference');
 
     // Ghost tolerance: re-running the removal hook for an already-removed/missing product is idempotent.
     $removalDto = $app->serviceRequestsRepo->find($tenantId, $removal['request']['id']);
@@ -12809,6 +12824,10 @@ test('Work Plaza pricing, product inventory hooks, removal requests, ghost toler
     $corrected = $app->workPlazaService->managerUpdateProduct($productManagerCtx, $product['id'], ['quantity' => 2, 'status' => 'active', 'note' => 'Restore after ghost check']);
     same(2, $corrected['product']['quantity']);
     same('active', $corrected['product']['status']);
+    $correctedEvents = $corrected['product']['events'] ?? [];
+    $managerEvent = $correctedEvents !== [] ? $correctedEvents[array_key_last($correctedEvents)] : [];
+    same('manager_adjusted', $managerEvent['type'] ?? null, 'manager adjustment event recorded');
+    same(true, $managerEvent['params']['hasNote'] ?? null, 'manager adjustment event exposes whether a note exists');
     $dismissed = $app->workPlazaService->managerUpdateProduct($productManagerCtx, $product['id'], ['status' => 'removed', 'note' => 'Ghost entry marked removed']);
     same('removed', $dismissed['product']['status']);
 });
@@ -12994,6 +13013,7 @@ test('Sale Sail manifest, permissions, checklist assistant, transfer, grants and
     $ready = $app->saleSailService->leadShow($repCtx, $lead['id']);
     ok($ready['transferReady'] && $ready['checklistState']['complete'] && $ready['checklistState']['percent'] === 100, 'completing every checklist step readies the lead');
     ok(str_contains((string) $ready['assistantPrompt'], 'ready to convert'), 'assistant prompt confirms the lead is ready to convert');
+    same('checklist_complete', $ready['assistantPromptState']['code'] ?? null, 'assistant prompt exposes a stable code for browser localization');
     expectHttp(fn () => $app->saleSailService->leadChecklist($repCtx, $lead['id'], 'not-a-step', ['done' => true]), 422, 'validation_failed');
     $invalidActivity = expectHttp(fn () => $app->saleSailService->createActivity($repCtx, [
         'leadId' => $lead['id'], 'type' => 'call', 'subject' => 'Bad date call', 'dueAt' => 'tomorrow', 'ownerId' => 'usr_missing',
@@ -14824,6 +14844,16 @@ test('validation errors include stable field codes and params', function () use 
         'phone' => 'Phone must be 60 characters or fewer.',
         'priority' => 'Select a valid priority.',
         'custom' => 'Some bespoke prose rule.',
+        'formFields' => 'Field choice needs at least one option.',
+        'option' => 'Field choice has duplicate option value: laptop.',
+        'type' => 'Field choice has an unsupported type.',
+        'dupName' => 'Duplicate form field name: choice.',
+        'label' => 'Field choice needs a label.',
+        'choose' => 'Choose a CSV, JSON or vCard file to import.',
+        'used' => 'This catalogue code is already in use.',
+        'dates' => 'End date cannot be before the start date.',
+        'large' => 'The uploaded file is too large (maximum 5 MB).',
+        'converted' => 'Converted leads can no longer change their checklist.',
     ]);
     same('validation.between', $described['title']['code'] ?? null, 'between rule described');
     same(5, $described['title']['params']['min'] ?? null, 'between min param');
@@ -14831,6 +14861,18 @@ test('validation errors include stable field codes and params', function () use 
     same(60, $described['phone']['params']['max'] ?? null, 'max length param');
     same('validation.selectValid', $described['priority']['code'] ?? null, 'select rule described');
     ok(!isset($described['custom']), 'unknown prose is kept as fallback only');
+    same('validation.fieldNeedsOption', $described['formFields']['code'] ?? null, 'form field option rule described');
+    same('choice', $described['formFields']['params']['field'] ?? null, 'form field option rule field param');
+    same('validation.duplicateOptionValue', $described['option']['code'] ?? null, 'duplicate option rule described');
+    same('laptop', $described['option']['params']['value'] ?? null, 'duplicate option value param');
+    same('validation.fieldUnsupportedType', $described['type']['code'] ?? null, 'unsupported field type rule described');
+    same('validation.duplicateFieldName', $described['dupName']['code'] ?? null, 'duplicate field name rule described');
+    same('validation.fieldLabelRequired', $described['label']['code'] ?? null, 'field label rule described');
+    same('validation.chooseValid', $described['choose']['code'] ?? null, 'choose rule described');
+    same('validation.alreadyInUse', $described['used']['code'] ?? null, 'already-used rule described');
+    same('validation.dateOrder', $described['dates']['code'] ?? null, 'date order rule described');
+    same('validation.tooLarge', $described['large']['code'] ?? null, 'too-large rule described');
+    same('validation.actionNotAllowed', $described['converted']['code'] ?? null, 'record status rule described');
     $e = HttpException::validation(['title' => 'Must be between 5 and 160 characters.']);
     same('validation_failed', $e->errorCode, 'validation exception code');
     same('validation.between', $e->details['fieldErrors']['title']['code'] ?? null, 'exception carries fieldErrors');

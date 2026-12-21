@@ -258,7 +258,7 @@ final class TinyTicketsPortalApi
         $now = Dates::now();
         $request->events[] = new TimelineEventDTO(
             Ids::new('evt'), 'service_request_message', $now, $ctx->user->id, $ctx->user->name,
-            TimelineEventDTO::VISIBILITY_PUBLIC, 'Requester follow-up: ' . $body, ['visibility' => 'public']
+            TimelineEventDTO::VISIBILITY_PUBLIC, 'Requester follow-up: ' . $body, ['visibility' => 'public', 'body' => $body]
         );
         $request->updatedAt = $now;
         $this->serviceRequestsRepo->save($request);
@@ -579,6 +579,7 @@ final class TinyTicketsPortalApi
                 'at' => $event->at,
                 'actorName' => $event->actorName,
                 'message' => $event->message,
+                'meta' => $event->meta,
             ];
         }
         usort($events, static fn (array $a, array $b): int => strcmp((string) ($a['at'] ?? ''), (string) ($b['at'] ?? '')));
@@ -631,8 +632,9 @@ final class TinyTicketsPortalApi
                 continue;
             }
             $timeline[] = [
-                'id' => $event->id, 'kind' => 'event', 'at' => $event->at,
+                'id' => $event->id, 'kind' => 'event', 'type' => $event->type, 'at' => $event->at,
                 'authorName' => $event->actorName, 'body' => null, 'message' => $event->message,
+                'meta' => $event->meta,
             ];
         }
         usort($timeline, static fn (array $a, array $b): int => strcmp((string) ($a['at'] ?? ''), (string) ($b['at'] ?? '')));

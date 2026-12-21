@@ -42,6 +42,27 @@ final class ValidationFieldErrors
         if ($message === 'This field is required.') {
             return ['code' => 'validation.required', 'params' => []];
         }
+        if (preg_match('/^Field (.+?) needs a label\.$/', $message, $m)) {
+            return ['code' => 'validation.fieldLabelRequired', 'params' => ['field' => $m[1]]];
+        }
+        if (preg_match('/^Field (.+?) needs at least one option\.$/', $message, $m)) {
+            return ['code' => 'validation.fieldNeedsOption', 'params' => ['field' => $m[1]]];
+        }
+        if (preg_match('/^Field (.+?) has an unsupported type\.$/', $message, $m)) {
+            return ['code' => 'validation.fieldUnsupportedType', 'params' => ['field' => $m[1]]];
+        }
+        if (preg_match('/^Field (.+?) has duplicate option value: (.+?)\.$/', $message, $m)) {
+            return ['code' => 'validation.duplicateOptionValue', 'params' => ['field' => $m[1], 'value' => $m[2]]];
+        }
+        if (preg_match('/^Duplicate form field name: (.+?)\.$/', $message, $m)) {
+            return ['code' => 'validation.duplicateFieldName', 'params' => ['field' => $m[1]]];
+        }
+        if (preg_match('/^Field (.+?) has an invalid (.+?) translation\.$/', $message, $m)) {
+            return ['code' => 'validation.invalidTranslation', 'params' => ['field' => $m[1], 'key' => $m[2]]];
+        }
+        if (preg_match('/^Field (.+?) (?:is invalid|is not valid)\.$/', $message, $m)) {
+            return ['code' => 'validation.fieldInvalid', 'params' => ['field' => $m[1]]];
+        }
         if ($message === 'Enter a valid email address.') {
             return ['code' => 'validation.email', 'params' => []];
         }
@@ -65,6 +86,27 @@ final class ValidationFieldErrors
         }
         if (preg_match('/^Select a valid .+\.$/', $message)) {
             return ['code' => 'validation.selectValid', 'params' => []];
+        }
+        if (preg_match('/^Choose .+\.$/', $message)) {
+            return ['code' => 'validation.chooseValid', 'params' => []];
+        }
+        if (preg_match('/^(?:Add|Provide|Assign) at least one .+\.$/', $message)) {
+            return ['code' => 'validation.addAtLeastOne', 'params' => []];
+        }
+        if (preg_match('/^.+ (?:is already (?:used|registered|in use)|already (?:exists(?: .+)?|uses this .+))\.$/', $message)) {
+            return ['code' => 'validation.alreadyInUse', 'params' => []];
+        }
+        if (preg_match('/^.+ cannot be (?:before|after) .+\.$/', $message)) {
+            return ['code' => 'validation.dateOrder', 'params' => []];
+        }
+        if (preg_match('/^.+ (?:is too large|cannot be longer than|exceeds the (?:size|character) limit).*$/', $message)) {
+            return ['code' => 'validation.tooLarge', 'params' => []];
+        }
+        if (preg_match('/^.+ is not allowed.*$/', $message)) {
+            return ['code' => 'validation.notAllowed', 'params' => []];
+        }
+        if (preg_match('/^.+ can no longer .+\.$/', $message)) {
+            return ['code' => 'validation.actionNotAllowed', 'params' => []];
         }
         if (preg_match('/^Must be between (\d+) and (\d+) characters\.$/', $message, $m)) {
             return ['code' => 'validation.between', 'params' => ['min' => (int) $m[1], 'max' => (int) $m[2]]];
