@@ -7,12 +7,13 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { registerTemplates, renderTemplate, renderTemplateHtml, hasTemplate } = await import('../../public/assets/js/ui/view.js');
-const { renderBadge, renderChip, renderEmptyState, renderStatCard, infoRow } = await import('../../public/assets/js/ui/components.js');
+const { renderBadge, renderChip, renderEmptyState, renderStatCard, renderLinkStatCard, renderFilterBar, infoRow } = await import('../../public/assets/js/ui/components.js');
 const { renderDecoration, createCellFormatter, resolveCellRenderer } = await import('../../public/assets/js/ui/decoration.js');
 const { formatUnitValue, formatMoney, formatClock, formatTargetMinutes, humanizeKey } = await import('../../public/assets/js/ui/formatters.js');
 const { normalizePagedRows } = await import('../../public/assets/js/ui/data-shapes.js');
 const { loadCatalog, setLocale, t, tp, tOptional, getLocale } = await import('../../public/assets/js/i18n/messages.js');
 const { FormRenderer } = await import('../../public/assets/js/ui/form-renderer.js');
+const { toTimelineItem } = await import('../../public/assets/js/transformers/view-models.js');
 const { incidentStatusBadge } = await import('../../public/assets/js/ui/decorators/incidents.js');
 const { assetLifecycleBadge } = await import('../../public/assets/js/ui/decorators/assets.js');
 const { privacyRequestStatusBadge, privacyRequestStatusLabel, PRIVACY_REQUEST_STATUSES } = await import('../../public/assets/js/ui/decorators/privacy.js');
@@ -262,5 +263,26 @@ test('plural helper, form message keys and metadata decorator keys render locali
   titleField.querySelector('input').value = '';
   assert.equal(renderer.validate(), false);
   assert.match(titleField.querySelector('[data-error]').textContent, /Schwerwiegender Vorfall/);
+  setLocale('en', { persist: false });
+});
+
+test('filter bars, link stat cards, empty-state actions and timeline event titles use shared components and catalogs', async () => {
+  const bar = renderFilterBar({ ariaLabel: 'Filter', filtersHtml: '<div class="tt-filter">Status</div>', actionsHtml: '<button>Clear</button>' });
+  assert.ok(bar.includes('role="search"'));
+  assert.ok(bar.includes('aria-label="Filter"'));
+  assert.ok(bar.includes('Status'));
+  assert.ok(bar.includes('Clear'));
+  const linkCard = renderLinkStatCard({ label: 'Open leads', value: 2, icon: 'bi-person', tone: 'primary', href: '#/sale-sail/leads', dataAttrs: { 'data-test-stat': 'open-leads' } });
+  assert.ok(linkCard.includes('data-test-stat="open-leads"'));
+  assert.ok(linkCard.includes('#/sale-sail/leads'));
+  assert.ok(linkCard.includes('tt-stat-icon--primary'));
+  const empty = renderEmptyState({ title: 'Nothing here', actionsHtml: '<button data-new>New</button>', dataAttrs: { 'data-empty': 'yes' } });
+  assert.ok(empty.includes('data-empty="yes"'));
+  assert.ok(empty.includes('data-new'));
+  await loadCatalog('de');
+  await loadCatalog('ru');
+  setLocale('de', { persist: false });
+  assert.equal(toTimelineItem({ kind: 'event', type: 'status_changed', at: '2026-12-19T10:00:00Z', actorName: 'Dana' }).eventTitle, 'Status geändert');
+  assert.equal(toTimelineItem({ kind: 'comment', visibility: 'internal', at: '2026-12-19T10:00:00Z', actorName: 'Dana', body: 'x' }).eventTitle, 'Interne Notiz');
   setLocale('en', { persist: false });
 });

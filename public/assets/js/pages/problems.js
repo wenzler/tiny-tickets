@@ -7,6 +7,7 @@ import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
+import { renderFilterBar } from '../ui/components.js';
 import { problemStatusBadge } from '../ui/decorators/problems.js';
 
 const TABS = [
@@ -81,15 +82,16 @@ export async function renderProblemsPage(navCtx) {
 
   const renderTabs = () => TABS.map(([key, label]) => `<button type="button" class="tt-change-tab${activeTab === key ? ' active' : ''}" data-problem-tab="${key}" role="tab" aria-selected="${activeTab === key ? 'true' : 'false'}">${label} <span class="tt-change-tab-count">${escapeHtml(String(counts[key] ?? 0))}</span></button>`).join('');
 
-  shell.contentEl.innerHTML = `<div class="tt-filter-bar" role="search" aria-label="Filter problems">
-      <div class="tt-filter">
+  shell.contentEl.innerHTML = `${renderFilterBar({
+      ariaLabel: 'Filter problems',
+      filtersHtml: `<div class="tt-filter">
         <label for="problems-opened-by">Opened by</label>
         <select class="form-select" id="problems-opened-by">
           <option value="">Anyone</option>
           <option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option>
         </select>
-      </div>
-    </div>
+      </div>`,
+    })}
     <div class="tt-change-tabs" role="tablist" aria-label="Problem views">${renderTabs()}</div>
     <section class="tt-card tt-table-card" aria-label="Problems list">
       <div class="tt-card-body tt-card-body-flush">

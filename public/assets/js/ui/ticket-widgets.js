@@ -101,7 +101,7 @@ export function timelineItemHtml(item) {
 
 export function timelineHtml(items) {
   if (!Array.isArray(items) || items.length === 0) {
-    return '<div class="tt-empty text-center py-4"><i class="bi bi-chat-square-text fs-2 d-block mb-2" aria-hidden="true"></i>No activity yet.</div>';
+    return renderEmptyState({ icon: 'bi-chat-square-text', title: 'No activity yet.' });
   }
   return `<div class="tt-timeline">${items.map(timelineItemHtml).join('')}</div>`;
 }

@@ -76,7 +76,7 @@ export function renderChip({ label = '', labelKey = null, tone = null, icon = nu
   return `<span class="${classNames('tt-chip', rootClass)}">${safeIcon ? `<i class="bi ${escape(iconClass)}" aria-hidden="true"></i>` : ''}<span>${escape(label)}</span></span>`;
 }
 
-export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, className = '' } = {}) {
+export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = null, message = '', messageKey = null, actionsHtml = '', className = '', dataAttrs = {} } = {}) {
   title = resolveLabel(title, titleKey);
   message = resolveLabel(message, messageKey);
   const safeIcon = normalizeIcon(icon) || 'bi-inbox';
@@ -87,9 +87,15 @@ export function renderEmptyState({ icon = 'bi-inbox', title = '', titleKey = nul
     message: message === null || message === undefined ? '' : message,
     rootClass,
     iconClass,
+    actions: actionsHtml,
+    dataAttrs,
   });
   if (html !== null) return html;
-  return `<div class="${classNames('tt-empty text-center py-4', rootClass)}"><i class="bi ${escape(iconClass)}" aria-hidden="true"></i><div class="fw-semibold text-body mb-1">${escape(title)}</div>${message ? `<div class="small">${escape(message)}</div>` : ''}</div>`;
+  const extra = Object.entries(dataAttrs || {})
+    .filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name))
+    .map(([name, value]) => ` ${name}="${escape(value)}"`)
+    .join('');
+  return `<div class="${classNames('tt-empty text-center py-4', rootClass)}"${extra}><i class="bi ${escape(iconClass)}" aria-hidden="true"></i><div class="fw-semibold text-body mb-1">${escape(title)}</div>${message ? `<div class="small">${escape(message)}</div>` : ''}${actionsHtml ? `<div class="mt-3">${actionsHtml}</div>` : ''}</div>`;
 }
 
 export function renderInfoRow({ label = '', labelKey = null, valueHtml = '', muted = false } = {}) {
@@ -102,6 +108,44 @@ export function renderInfoRow({ label = '', labelKey = null, valueHtml = '', mut
   });
   if (html !== null) return html;
   return `<div class="tt-info-row"><dt>${escape(label)}</dt><dd${valueClass ? ` class="${valueClass}"` : ''}>${valueHtml ?? ''}</dd></div>`;
+}
+
+export function renderFilterBar({ ariaLabel = '', role = 'search', filtersHtml = '', actionsHtml = '', className = '', dataAttrs = {} } = {}) {
+  const html = renderTemplateHtml('tt-filter-bar', {
+    ariaLabel,
+    role,
+    filters: filtersHtml,
+    actions: actionsHtml,
+    className,
+    dataAttrs,
+  });
+  if (html !== null) return html;
+  const extra = Object.entries(dataAttrs || {})
+    .filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name))
+    .map(([name, value]) => ` ${name}="${escape(value)}"`)
+    .join('');
+  return `<div class="${classNames('tt-filter-bar', className)}" role="${escape(role)}" aria-label="${escape(ariaLabel)}"${extra}><span class="tt-filter-slot">${filtersHtml}</span>${actionsHtml ? `<div class="tt-filter-actions">${actionsHtml}</div>` : ''}</div>`;
+}
+
+export function renderLinkStatCard({ label = '', value = '', tone = 'primary', icon = null, href = '#', dataAttrs = {} } = {}) {
+  const safeTone = normalizeTone(tone, 'primary');
+  const safeIcon = normalizeIcon(icon);
+  const toneClass = `tt-stat-icon--${safeTone}`;
+  const iconClass = safeIcon || '';
+  const html = renderTemplateHtml('tt-stat-link-card', {
+    href,
+    dataAttrs,
+    toneClass,
+    iconClass,
+    value: value === null || value === undefined ? '' : value,
+    label: label === null || label === undefined ? '' : label,
+  });
+  if (html !== null) return html;
+  const extra = Object.entries(dataAttrs || {})
+    .filter(([name]) => /^data-[a-z0-9:_-]+$/i.test(name))
+    .map(([name, val]) => ` ${name}="${escape(val)}"`)
+    .join('');
+  return `<div class="col-6 col-xl-3"><a class="tt-card h-100 d-block text-decoration-none text-reset" href="${escape(href)}"${extra}><div class="tt-card-body d-flex align-items-center gap-3"><span class="tt-stat-icon ${toneClass}" aria-hidden="true"><i class="bi ${escape(iconClass)}"></i></span><div><div class="fs-4 fw-bold">${escape(value)}</div><div class="small text-body-secondary">${escape(label)}</div></div></div></a></div>`;
 }
 
 export function renderTableSkeleton() {

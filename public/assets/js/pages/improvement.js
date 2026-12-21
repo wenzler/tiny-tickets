@@ -12,7 +12,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { reportsTreeHtml } from '../ui/reports-tree.js';
 import { initDataTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderStatCard } from '../ui/components.js';
+import { renderStatCard, renderEmptyState } from '../ui/components.js';
 import {
   improvementPirStatusBadge as statusBadge,
   improvementScoreBadge as scoreBadge,
@@ -82,7 +82,7 @@ export async function renderImprovementPage(navCtx) {
                   <div class="small text-body-secondary mt-1">${escapeHtml(f.ticketTitle || '')}</div>
                   ${f.comment ? `<div class="small mt-2">${escapeHtml(f.comment)}</div>` : ''}
                   ${f.consentContact ? '<div class="small text-success mt-1"><i class="bi bi-telephone me-1" aria-hidden="true"></i>Requester consented to follow-up contact</div>' : ''}
-                </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No feedback responses yet. Feedback links are emailed automatically when an incident is resolved or closed.</div>'}
+                </div>`).join('')}</div>` : renderEmptyState({ title: 'No feedback responses yet. Feedback links are emailed automatically when an incident is resolved or closed.', className: 'small' })}
               ${pending.length ? `<div class="small text-body-secondary mt-3">${pending.length} invitation${pending.length === 1 ? '' : 's'} awaiting response${pending.filter((f) => f.expired).length ? ` (${pending.filter((f) => f.expired).length} expired)` : ''}.</div>` : ''}
             </div>
           </section>
@@ -112,7 +112,7 @@ export async function renderImprovementPage(navCtx) {
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>Tasks &amp; approvals</button>
                     ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>` : ''}
                   </div>
-                </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No post-incident reviews yet.</div>'}
+                </div>`).join('')}</div>` : renderEmptyState({ title: 'No post-incident reviews yet.', className: 'small' })}
             </div>
           </section>
         </div>
@@ -126,7 +126,7 @@ export async function renderImprovementPage(navCtx) {
           </div>
         </div>
         <div class="tt-card-body tt-card-body-flush">
-          ${actionRows.length ? '<table id="improvement-actions-table" aria-label="Improvement actions"></table>' : '<div class="tt-empty text-center py-4 small">No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.</div>'}
+          ${actionRows.length ? '<table id="improvement-actions-table" aria-label="Improvement actions"></table>' : renderEmptyState({ title: 'No improvement actions yet. Add one from a PIR, a recurring problem or a low CSAT score.', className: 'small' })}
         </div>
       </section>`;
     if (actionRows.length) {

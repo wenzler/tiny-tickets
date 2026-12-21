@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
+import { renderFilterBar } from '../ui/components.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { toTicketView } from '../transformers/view-models.js';
 import { slaCellHtml } from '../ui/ticket-widgets.js';
@@ -43,7 +44,9 @@ export async function renderTicketsPage(navCtx) {
       ? '<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New incident</a>'
       : '',
     contentHtml: `
-      <div class="tt-filter-bar" role="search" aria-label="Filter incidents">
+      ${renderFilterBar({
+        ariaLabel: 'Filter incidents',
+        filtersHtml: `
         <div class="tt-filter">
           <label for="filter-status">Status</label>
           <select class="form-select" id="filter-status">
@@ -91,11 +94,9 @@ export async function renderTicketsPage(navCtx) {
             <option value="include"${initialArchived === 'include' ? ' selected' : ''}>Include archived</option>
             <option value="only"${initialArchived === 'only' ? ' selected' : ''}>Archived only</option>
           </select>
-        </div>
-        <div class="tt-filter-actions">
-          <button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>
-        </div>
-      </div>
+        </div>`,
+        actionsHtml: '<button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>Clear</button>',
+      })}
       <section class="tt-card tt-table-card" aria-labelledby="queue-title">
         <div class="tt-card-head">
           <div>

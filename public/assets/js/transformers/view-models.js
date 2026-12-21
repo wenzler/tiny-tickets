@@ -5,6 +5,7 @@
  */
 import { store } from '../core/store.js';
 import { formatDateTime, formatDuration, relativeTime, initials } from '../core/dom.js';
+import { t, tOptional } from '../i18n/messages.js';
 
 const OPEN_FALLBACK = ['new', 'assigned', 'in_progress', 'on_hold'];
 
@@ -82,62 +83,64 @@ export function toTicketView(ticket) {
 }
 
 const EVENT_META = {
-  created: { icon: 'bi-plus-circle', label: 'Incident created' },
-  ci_links_changed: { icon: 'bi-hdd-stack', label: 'Configuration items updated' },
-  routed: { icon: 'bi-signpost-split', label: 'Routed' },
-  routing_skipped: { icon: 'bi-shuffle', label: 'No routing rule matched' },
-  assigned: { icon: 'bi-person-check', label: 'Assignment updated' },
-  group_changed: { icon: 'bi-people', label: 'Support group changed' },
-  status_changed: { icon: 'bi-arrow-repeat', label: 'Status changed' },
-  priority_changed: { icon: 'bi-flag', label: 'Priority recalculated' },
-  field_changed: { icon: 'bi-pencil', label: 'Details updated' },
-  resolved: { icon: 'bi-check-circle', label: 'Resolved' },
-  reopened: { icon: 'bi-arrow-counterclockwise', label: 'Reopened' },
-  closed: { icon: 'bi-archive', label: 'Closed' },
-  cancelled: { icon: 'bi-x-circle', label: 'Cancelled' },
-  comment_added: { icon: 'bi-chat-dots', label: 'Comment added' },
-  notification_queued: { icon: 'bi-envelope', label: 'Email queued' },
-  notification_sent: { icon: 'bi-envelope-check', label: 'Email sent' },
-  notification_failed: { icon: 'bi-envelope-exclamation', label: 'Email failed' },
-  notification_skipped: { icon: 'bi-envelope-slash', label: 'Email skipped' },
-  email_unsubscribed: { icon: 'bi-envelope-slash', label: 'Email updates turned off' },
-  change_created: { icon: 'bi-plus-circle', label: 'Change created' },
-  change_updated: { icon: 'bi-pencil', label: 'Change updated' },
-  change_submitted: { icon: 'bi-send', label: 'Submitted for approval' },
-  change_approved: { icon: 'bi-check-circle', label: 'Change approved' },
-  change_rejected: { icon: 'bi-x-circle', label: 'Change rejected' },
-  change_started: { icon: 'bi-lightning-charge', label: 'Implementation started' },
-  change_completed: { icon: 'bi-check2-all', label: 'Implementation completed' },
-  change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed' },
-  change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled' },
-  sla_paused: { icon: 'bi-pause-circle', label: 'SLA clock paused' },
-  sla_resumed: { icon: 'bi-play-circle', label: 'SLA clock resumed' },
-  release_created: { icon: 'bi-plus-circle', label: 'Release planned' },
-  release_updated: { icon: 'bi-pencil', label: 'Release updated' },
-  release_ready: { icon: 'bi-clipboard-check', label: 'Release ready for deployment' },
-  release_started: { icon: 'bi-rocket-takeoff', label: 'Deployment started' },
-  release_outcome_recorded: { icon: 'bi-flag', label: 'Deployment outcome recorded' },
-  release_cancelled: { icon: 'bi-slash-circle', label: 'Release cancelled' },
-  major_incident_declared: { icon: 'bi-exclamation-octagon-fill', label: 'Major incident declared' },
-  major_incident_undeclared: { icon: 'bi-exclamation-octagon', label: 'Major incident declaration removed' },
-  major_incident_command_updated: { icon: 'bi-people-fill', label: 'Major incident command updated' },
-  major_incident_update_posted: { icon: 'bi-megaphone', label: 'Major incident update posted' },
-  major_incident_child_linked: { icon: 'bi-link-45deg', label: 'Child incident linked' },
-  major_incident_child_unlinked: { icon: 'bi-link-45deg', label: 'Child incident unlinked' },
+  created: { icon: 'bi-plus-circle', label: 'Incident created', eventKey: 'events.created' },
+  ci_links_changed: { icon: 'bi-hdd-stack', label: 'Configuration items updated', eventKey: 'events.ci_links_changed' },
+  routed: { icon: 'bi-signpost-split', label: 'Routed', eventKey: 'events.routed' },
+  routing_skipped: { icon: 'bi-shuffle', label: 'No routing rule matched', eventKey: 'events.routing_skipped' },
+  assigned: { icon: 'bi-person-check', label: 'Assignment updated', eventKey: 'events.assigned' },
+  group_changed: { icon: 'bi-people', label: 'Support group changed', eventKey: 'events.group_changed' },
+  status_changed: { icon: 'bi-arrow-repeat', label: 'Status changed', eventKey: 'events.status_changed' },
+  priority_changed: { icon: 'bi-flag', label: 'Priority recalculated', eventKey: 'events.priority_changed' },
+  field_changed: { icon: 'bi-pencil', label: 'Details updated', eventKey: 'events.field_changed' },
+  resolved: { icon: 'bi-check-circle', label: 'Resolved', eventKey: 'events.resolved' },
+  reopened: { icon: 'bi-arrow-counterclockwise', label: 'Reopened', eventKey: 'events.reopened' },
+  closed: { icon: 'bi-archive', label: 'Closed', eventKey: 'events.closed' },
+  cancelled: { icon: 'bi-x-circle', label: 'Cancelled', eventKey: 'events.cancelled' },
+  comment_added: { icon: 'bi-chat-dots', label: 'Comment added', eventKey: 'events.comment_added' },
+  notification_queued: { icon: 'bi-envelope', label: 'Email queued', eventKey: 'events.notification_queued' },
+  notification_sent: { icon: 'bi-envelope-check', label: 'Email sent', eventKey: 'events.notification_sent' },
+  notification_failed: { icon: 'bi-envelope-exclamation', label: 'Email failed', eventKey: 'events.notification_failed' },
+  notification_skipped: { icon: 'bi-envelope-slash', label: 'Email skipped', eventKey: 'events.notification_skipped' },
+  email_unsubscribed: { icon: 'bi-envelope-slash', label: 'Email updates turned off', eventKey: 'events.email_unsubscribed' },
+  change_created: { icon: 'bi-plus-circle', label: 'Change created', eventKey: 'events.change_created' },
+  change_updated: { icon: 'bi-pencil', label: 'Change updated', eventKey: 'events.change_updated' },
+  change_submitted: { icon: 'bi-send', label: 'Submitted for approval', eventKey: 'events.change_submitted' },
+  change_approved: { icon: 'bi-check-circle', label: 'Change approved', eventKey: 'events.change_approved' },
+  change_rejected: { icon: 'bi-x-circle', label: 'Change rejected', eventKey: 'events.change_rejected' },
+  change_started: { icon: 'bi-lightning-charge', label: 'Implementation started', eventKey: 'events.change_started' },
+  change_completed: { icon: 'bi-check2-all', label: 'Implementation completed', eventKey: 'events.change_completed' },
+  change_failed: { icon: 'bi-exclamation-octagon', label: 'Implementation failed', eventKey: 'events.change_failed' },
+  change_cancelled: { icon: 'bi-slash-circle', label: 'Change cancelled', eventKey: 'events.change_cancelled' },
+  sla_paused: { icon: 'bi-pause-circle', label: 'SLA clock paused', eventKey: 'events.sla_paused' },
+  sla_resumed: { icon: 'bi-play-circle', label: 'SLA clock resumed', eventKey: 'events.sla_resumed' },
+  release_created: { icon: 'bi-plus-circle', label: 'Release planned', eventKey: 'events.release_created' },
+  release_updated: { icon: 'bi-pencil', label: 'Release updated', eventKey: 'events.release_updated' },
+  release_ready: { icon: 'bi-clipboard-check', label: 'Release ready for deployment', eventKey: 'events.release_ready' },
+  release_started: { icon: 'bi-rocket-takeoff', label: 'Deployment started', eventKey: 'events.release_started' },
+  release_outcome_recorded: { icon: 'bi-flag', label: 'Deployment outcome recorded', eventKey: 'events.release_outcome_recorded' },
+  release_cancelled: { icon: 'bi-slash-circle', label: 'Release cancelled', eventKey: 'events.release_cancelled' },
+  major_incident_declared: { icon: 'bi-exclamation-octagon-fill', label: 'Major incident declared', eventKey: 'events.major_incident_declared' },
+  major_incident_undeclared: { icon: 'bi-exclamation-octagon', label: 'Major incident declaration removed', eventKey: 'events.major_incident_undeclared' },
+  major_incident_command_updated: { icon: 'bi-people-fill', label: 'Major incident command updated', eventKey: 'events.major_incident_command_updated' },
+  major_incident_update_posted: { icon: 'bi-megaphone', label: 'Major incident update posted', eventKey: 'events.major_incident_update_posted' },
+  major_incident_child_linked: { icon: 'bi-link-45deg', label: 'Child incident linked', eventKey: 'events.major_incident_child_linked' },
+  major_incident_child_unlinked: { icon: 'bi-link-45deg', label: 'Child incident unlinked', eventKey: 'events.major_incident_child_unlinked' },
 };
 
 export function toTimelineItem(item) {
   const tz = store.timezone();
   const now = store.nowMs();
   const isComment = item.kind === 'comment';
-  const meta = EVENT_META[item.type] || { icon: 'bi-dot', label: 'Update' };
+  const meta = EVENT_META[item.type] || { icon: 'bi-dot', label: 'Update', eventKey: 'events.update' };
+  const fallbackTitle = isComment ? (item.visibility === 'internal' ? 'Internal note' : 'Public reply') : meta.label;
+  const titleKey = isComment ? (item.visibility === 'internal' ? 'events.comment.internal' : 'events.comment.public') : meta.eventKey;
   return {
     ...item,
     isComment,
     isInternalComment: isComment && item.visibility === 'internal',
     isInternalEvent: !isComment && item.visibility === 'internal',
     authorInitials: item.actorInitials || initials(item.actorName || 'System'),
-    eventTitle: isComment ? (item.visibility === 'internal' ? 'Internal note' : 'Public reply') : meta.label,
+    eventTitle: tOptional(titleKey) ?? fallbackTitle,
     eventIcon: isComment ? (item.visibility === 'internal' ? 'bi-lock' : 'bi-chat-left-text') : meta.icon,
     atLabel: formatDateTime(item.at, tz),
     atRelative: relativeTime(item.at, now, tz),

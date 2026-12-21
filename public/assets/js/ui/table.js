@@ -8,6 +8,7 @@
  * instead of a bespoke HTML formatter callback.
  */
 import { createCellFormatter } from './decoration.js';
+import { renderEmptyState } from './components.js';
 
 const $ = (...args) => window.jQuery(...args);
 
@@ -150,7 +151,7 @@ export function initServerTable(selector, {
     showToggle: false,
     uniqueId: 'id',
     queryParamsType: 'limit',
-    formatNoMatches: () => `<div class="tt-empty py-5 text-center text-body-secondary"><i class="bi bi-inbox fs-2 d-block mb-2" aria-hidden="true"></i>No matching ${String(entityLabel).replace(/[<>&"]/g, '')} found.</div>`,
+    formatNoMatches: () => renderEmptyState({ title: `No matching ${String(entityLabel).replace(/[<>&"]/g, '')} found.`, className: 'py-5 text-body-secondary' }),
     ajax: (request) => {
       const params = { ...(request.data || {}), ...(queryParams ? queryParams() : {}) };
       Promise.resolve(fetchPage(params))
@@ -213,7 +214,7 @@ export function initDataTable(selector, {
     showColumns: false,
     showToggle: false,
     uniqueId: 'id',
-    formatNoMatches: () => `<div class="tt-empty py-5 text-center text-body-secondary"><i class="bi bi-inbox fs-2 d-block mb-2" aria-hidden="true"></i>No ${String(entityLabel).replace(/[<>&"]/g, '')} yet.</div>`,
+    formatNoMatches: () => renderEmptyState({ title: `No ${String(entityLabel).replace(/[<>&"]/g, '')} yet.`, className: 'py-5 text-body-secondary' }),
   };
   $table.bootstrapTable(options);
   bindRowClicks($table, { rowHref, onRowClick });

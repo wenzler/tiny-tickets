@@ -8,6 +8,7 @@ import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { renderDecoration } from '../ui/decoration.js';
+import { renderEmptyState } from '../ui/components.js';
 import { changeStatusBadge, changeWindowTypeBadge, releaseStatusBadge } from '../ui/decorators/changes.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -136,7 +137,7 @@ export async function renderChangeCalendarPage(navCtx) {
               <button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-window" data-window-id="${escapeHtml(w.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>Edit</button>
               <button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-window" data-window-id="${escapeHtml(w.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>Delete</button>
             </div>` : ''}
-          </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No change freezes or maintenance windows overlap this month.</div>'}
+          </div>`).join('')}</div>` : renderEmptyState({ title: 'No change freezes or maintenance windows overlap this month.', className: 'small' })}
       </div>
     </section>
     <section class="tt-card mt-4" aria-labelledby="calendar-releases-title">
@@ -161,7 +162,7 @@ export async function renderChangeCalendarPage(navCtx) {
               <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(r.plannedStart)} → ${escapeHtml(r.plannedEnd)} UTC · ${escapeHtml(String(r.changeCount || 0))} linked change${(r.changeCount || 0) === 1 ? '' : 's'}</div>
             </div>
             <a class="btn btn-sm btn-outline-secondary" href="#/releases/${encodeURIComponent(r.id)}">Open release</a>
-          </div>`).join('')}</div>` : '<div class="tt-empty text-center py-4 small">No release windows overlap this month.</div>'}
+          </div>`).join('')}</div>` : renderEmptyState({ title: 'No release windows overlap this month.', className: 'small' })}
       </div>
     </section>`;
 

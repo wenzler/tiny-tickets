@@ -86,3 +86,14 @@
   width: auto;
   min-width: 104px;
 }
+
+.tt-stat-icon--primary { --stat-color: var(--tt-tone-primary-bg); }
+.tt-stat-icon--warning { --stat-color: var(--tt-tone-warning-bg); }
+.tt-stat-icon--success { --stat-color: var(--tt-tone-success-bg); }
+.tt-stat-icon--danger { --stat-color: var(--tt-tone-danger-bg); }
+.tt-stat-icon--info { --stat-color: var(--tt-tone-info-bg); }
+.tt-stat-icon--secondary { --stat-color: var(--tt-tone-secondary-bg); }
+
+.tt-filter-slot {
+  display: contents;
+}

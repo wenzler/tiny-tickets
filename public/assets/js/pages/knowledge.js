@@ -6,6 +6,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { renderDecoration } from '../ui/decoration.js';
+import { renderEmptyState } from '../ui/components.js';
 import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 
 export async function renderKnowledgePage(navCtx) {
@@ -38,7 +39,7 @@ export async function renderKnowledgePage(navCtx) {
         <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
         <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
         ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `<span class="tt-chip">${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}</span>`).join('')}</div>` : ''}
-      </div>`).join('')}</div>` : '<div class="tt-empty text-center py-5">No knowledge articles.</div>'}`;
+      </div>`).join('')}</div>` : renderEmptyState({ title: 'No knowledge articles.', className: 'py-5' })}`;
   }
   render();
   async function openArticle(id) {

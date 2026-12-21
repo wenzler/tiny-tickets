@@ -10,7 +10,7 @@ import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
 import { openFormModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
-import { infoRow } from '../ui/components.js';
+import { infoRow, renderEmptyState } from '../ui/components.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { criticalityBadge, severityBadge, workflowStatusBadge } from '../ui/decorators/operations.js';
 import { improvementActionStatusBadge, improvementPirStatusBadge } from '../ui/decorators/improvement.js';
@@ -51,7 +51,14 @@ export async function renderServicesPage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const items = Array.isArray(data?.items) ? data.items : [];
   if (!items.length) {
-    shell.contentEl.innerHTML = `<div class="tt-empty text-center py-5" data-service-profile-list><i class="bi bi-diagram-3 fs-1 d-block mb-2" aria-hidden="true"></i><div class="fw-semibold mb-1">No service profiles visible</div><div class="small text-body-secondary">Service CIs owned by you or covered by your asset scope appear here.</div>${canManage ? '<button type="button" class="btn btn-primary mt-3" data-action="new-service"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New service</button>' : ''}</div>`;
+    shell.contentEl.innerHTML = renderEmptyState({
+      icon: 'bi-diagram-3',
+      title: 'No service profiles visible',
+      message: 'Service CIs owned by you or covered by your asset scope appear here.',
+      actionsHtml: canManage ? '<button type="button" class="btn btn-primary" data-action="new-service"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New service</button>' : '',
+      className: 'py-5',
+      dataAttrs: { 'data-service-profile-list': '' },
+    });
   } else {
     shell.contentEl.innerHTML = `
     <section class="tt-card tt-table-card" data-service-profile-list aria-label="Services list">

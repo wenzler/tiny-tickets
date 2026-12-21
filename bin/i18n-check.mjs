@@ -50,7 +50,7 @@ for (const file of files) {
     }
   }
   for (const match of text.matchAll(/\bt\(\s*['"]([a-zA-Z0-9_.-]+)['"]\s*(?:,|\))/g)) addKey(match[1], file);
-  for (const match of text.matchAll(/(?:labelKey|titleKey|messageKey|hintKey|contentKey|subtitleKey|introKey|ariaLabelKey|entityLabelKey|searchPlaceholderKey)\s*["']?\s*:\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) addKey(match[1], file);
+  for (const match of text.matchAll(/(?:labelKey|titleKey|messageKey|hintKey|contentKey|subtitleKey|introKey|ariaLabelKey|entityLabelKey|searchPlaceholderKey|eventKey)\s*["']?\s*:\s*['"]([a-zA-Z0-9_.-]+)['"]/g)) addKey(match[1], file);
 }
 
 const supportedIds = new Set(['en', 'de', 'ru']);

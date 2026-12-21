@@ -6,6 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderDecoration } from '../ui/decoration.js';
+import { renderLinkStatCard } from '../ui/components.js';
 import { formatMoneyCode } from '../ui/formatters.js';
 import {
   SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
@@ -1203,13 +1204,14 @@ async function renderOverview(shell, ctx) {
     subtitle: 'CRM pipeline and cold-call-to-sale assistant',
     actionsHtml: canManage ? '<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-import-vcard><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>Import vCard</button><button type="button" class="btn btn-primary btn-sm" data-sale-sail-new-lead><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>New lead</button>' : '',
   });
-  const statCard = (label, value, icon, href, tone = 'primary') => `<div class="col-6 col-xl-3">
-    <a class="tt-card h-100 d-block text-decoration-none text-reset" href="${href}" data-sale-sail-stat="${escapeHtml(label.toLowerCase().replace(/\s+/g, '-'))}">
-      <div class="tt-card-body d-flex align-items-center gap-3">
-        <span class="tt-stat-icon" style="--stat-color: var(--bs-${tone});" aria-hidden="true"><i class="bi ${icon}"></i></span>
-        <div><div class="fs-4 fw-bold">${escapeHtml(String(value))}</div><div class="small text-body-secondary">${escapeHtml(label)}</div></div>
-      </div>
-    </a></div>`;
+  const statCard = (label, value, icon, href, tone = 'primary') => renderLinkStatCard({
+    label,
+    value,
+    icon,
+    href,
+    tone,
+    dataAttrs: { 'data-sale-sail-stat': label.toLowerCase().replace(/\s+/g, '-') },
+  });
   const currencyTotals = Array.isArray(pipeline.currencies) ? pipeline.currencies : [];
   const pipelineSummary = currencyTotals.length
     ? currencyTotals.map((row) => `${escapeHtml(row.currency || '')} ${money(row.openValue || 0)} open · ${money(row.weightedValue || 0)} weighted · ${money(row.wonValue || 0)} won`).join(' | ')

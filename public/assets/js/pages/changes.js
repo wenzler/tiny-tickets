@@ -12,7 +12,7 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
 import { pageErrorHtml } from '../ui/page-error.js';
-import { renderStatCard } from '../ui/components.js';
+import { renderStatCard, renderFilterBar } from '../ui/components.js';
 import { initServerTable, refreshServerTable } from '../ui/table.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { changeRiskBadge, changeStatusBadge, changeTypeBadge } from '../ui/decorators/changes.js';
@@ -157,15 +157,16 @@ export async function renderChangesPage(navCtx) {
     </button>`).join('');
 
   shell.contentEl.innerHTML = `
-    ${full ? `<div class="tt-filter-bar" role="search" aria-label="Filter changes">
-      <div class="tt-filter">
+    ${full ? renderFilterBar({
+      ariaLabel: 'Filter changes',
+      filtersHtml: `<div class="tt-filter">
         <label for="changes-opened-by">Opened by</label>
         <select class="form-select" id="changes-opened-by">
           <option value="">Anyone</option>
           <option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option>
         </select>
-      </div>
-    </div>` : ''}
+      </div>`,
+    }) : ''}
     ${statsHtml}
     <div class="tt-change-tabs" role="tablist" aria-label="Change overview">${tabsHtml}</div>
     <section class="tt-card tt-table-card" aria-label="Changes list">

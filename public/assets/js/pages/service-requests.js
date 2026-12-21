@@ -14,6 +14,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { serviceRequestStatusBadge } from '../ui/decorators/service-requests.js';
 import { incidentPriorityBadge } from '../ui/decorators/incidents.js';
 import { slaStateBadge } from '../ui/decorators/sla.js';
+import { renderFilterBar } from '../ui/components.js';
 
 function serviceRequestSlaHtml(sla) {
   if (!sla) return '';
@@ -52,7 +53,10 @@ export async function renderServiceRequestsPage(navCtx) {
   const groups = store.state.meta?.groups || [];
   const requestHref = (id) => `#/service-requests?open=${encodeURIComponent(id)}`;
 
-  shell.contentEl.innerHTML = `${isStaff ? `<div class="tt-filter-bar" role="search" aria-label="Filter service requests"><div class="tt-filter"><label for="sr-opened-by">Opened by</label><select class="form-select" id="sr-opened-by"><option value="">Anyone</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option></select></div><div class="tt-filter"><label for="sr-queue-filter">Support queue</label><select class="form-select" id="sr-queue-filter"><option value="">All visible queues</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${queueFilter === g.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div></div>` : ''}
+  shell.contentEl.innerHTML = `${isStaff ? renderFilterBar({
+    ariaLabel: 'Filter service requests',
+    filtersHtml: `<div class="tt-filter"><label for="sr-opened-by">Opened by</label><select class="form-select" id="sr-opened-by"><option value="">Anyone</option><option value="me"${openedBy === 'me' ? ' selected' : ''}>Opened by me</option></select></div><div class="tt-filter"><label for="sr-queue-filter">Support queue</label><select class="form-select" id="sr-queue-filter"><option value="">All visible queues</option>${groups.map((g) => `<option value="${escapeHtml(g.id)}"${queueFilter === g.id ? ' selected' : ''}>${escapeHtml(g.name)}</option>`).join('')}</select></div>`,
+  }) : ''}
     <section class="tt-card tt-table-card" aria-label="Service requests list">
       <div class="tt-card-body tt-card-body-flush">
         <table id="service-requests-table" aria-label="Service requests"></table>
