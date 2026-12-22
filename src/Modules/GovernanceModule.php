@@ -6,6 +6,7 @@ namespace TinyTickets\Modules;
 
 use TinyTickets\App;
 use TinyTickets\Controllers\GovernanceController;
+use TinyTickets\Controllers\GovernancePrivacyController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
@@ -21,6 +22,16 @@ final class GovernanceModule implements ModuleInterface
     public function registerRoutes(Router $router, App $app): void
     {
         $controller = new GovernanceController($app->dataLifecycleService, $app->governanceComplianceService, $app->auth);
+        $privacy = new GovernancePrivacyController($app->privacyRequests, $app->auth);
+        $router->get('/api/governance/privacy/requests', fn (Request $r, array $p = []) => $privacy->listRequests($r));
+        $router->get('/api/governance/privacy/requests/{id}', fn (Request $r, array $p) => $privacy->showRequest($r, $p));
+        $router->patch('/api/governance/privacy/requests/{id}', fn (Request $r, array $p) => $privacy->updateRequest($r, $p));
+        $router->post('/api/governance/privacy/requests/{id}/verify', fn (Request $r, array $p) => $privacy->verifyStaff($r, $p));
+        $router->post('/api/governance/privacy/requests/{id}/export', fn (Request $r, array $p) => $privacy->prepareExport($r, $p));
+        $router->get('/api/governance/privacy/requests/{id}/export', fn (Request $r, array $p) => $privacy->downloadStaffExport($r, $p));
+        $router->post('/api/governance/privacy/requests/{id}/erasure/preview', fn (Request $r, array $p) => $privacy->erasurePreview($r, $p));
+        $router->post('/api/governance/privacy/requests/{id}/erasure/execute', fn (Request $r, array $p) => $privacy->erasureExecute($r, $p));
+        $router->get('/api/governance/privacy/requests/{id}/links', fn (Request $r, array $p) => $privacy->linkPreview($r, $p));
         $router->get('/api/governance/lifecycle', fn (Request $r, array $p = []) => $controller->lifecycle($r));
         $router->patch('/api/governance/lifecycle/policies/{objectType}', fn (Request $r, array $p) => $controller->updatePolicy($r, $p));
         $router->post('/api/governance/lifecycle/run', fn (Request $r, array $p = []) => $controller->runLifecycle($r));
@@ -80,7 +91,11 @@ final class GovernanceModule implements ModuleInterface
                 'canApprove' => $compliance->canApprove($ctx),
                 'canAudit' => $compliance->canAudit($ctx),
             ],
+            'privacyPermissions' => [
+                'canManage' => $ctx->can('core:governance.privacy.manage'),
+            ],
         ];
+        $meta['governancePrivacyProviders'] = $app->privacyRequests->providers();
         $tenantId = $ctx->tenant->id;
         $activeFrameworks = array_values(array_filter($compliance->frameworks($tenantId), static fn (array $f): bool => (bool) ($f['active'] ?? false)));
         $meta['governanceFrameworks'] = array_map(static fn (array $f): array => [

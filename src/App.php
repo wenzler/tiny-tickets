@@ -140,6 +140,14 @@ use TinyTickets\Services\MetaService;
 use TinyTickets\Services\NotificationService;
 use TinyTickets\Services\PrivacyRequestService;
 use TinyTickets\Services\PrivacyService;
+use TinyTickets\Privacy\PrivacySubjectProviderRegistry;
+use TinyTickets\Privacy\CorePrivacyProvider;
+use TinyTickets\Privacy\TinyTicketsPrivacyProvider;
+use TinyTickets\Privacy\DocDrawerPrivacyProvider;
+use TinyTickets\Privacy\ScopeCrepePrivacyProvider;
+use TinyTickets\Privacy\SaleSailPrivacyProvider;
+use TinyTickets\Privacy\WorkPlazaPrivacyProvider;
+use TinyTickets\Privacy\ArchivePrivacyProvider;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
@@ -285,6 +293,7 @@ final class App
     public readonly VulnerabilityService $vulnerabilityService;
     public readonly PrivacyService $privacy;
     public readonly PrivacyRequestService $privacyRequests;
+    public readonly PrivacySubjectProviderRegistry $privacyProviders;
     public readonly NotificationService $notifications;
     public readonly RoutingEngine $routingEngine;
     public readonly SetupService $setup;
@@ -516,22 +525,38 @@ final class App
             $this->coldArchiveProvider,
             $this->archiveHoldService
         );
-        $this->privacyRequests = new PrivacyRequestService(
-            $this->store,
-            $this->privacy,
-            $this->usersRepo,
+        $this->privacyProviders = new PrivacySubjectProviderRegistry();
+        $this->privacyProviders->register(new TinyTicketsPrivacyProvider(
             $this->ticketsRepo,
             $this->serviceRequestsRepo,
             $this->outboxRepo,
             $this->feedbackRepo,
             $this->customerContactsRepo,
             $this->attachmentsRepo,
-            $this->attachmentStorage,
+            $this->attachmentStorage
+        ));
+        $this->privacyProviders->register(new DocDrawerPrivacyProvider($this->drawersRepo, $this->drawerStorage, $this->store));
+        $this->privacyProviders->register(new ScopeCrepePrivacyProvider(
+            $this->projectsRepo,
+            $this->workItemsRepo,
+            $this->sprintsRepo,
+            $this->standupsRepo,
+            $this->ceremonySessionsRepo,
+            $this->projectHistoryRepo
+        ));
+        $this->privacyProviders->register(new SaleSailPrivacyProvider($this->saleSailRepo));
+        $this->privacyProviders->register(new WorkPlazaPrivacyProvider($this->workPlazaInventory));
+        $this->privacyProviders->register(new ArchivePrivacyProvider($this->dataLifecycleService));
+        $this->privacyProviders->register(new CorePrivacyProvider($this->usersRepo));
+        $this->privacyRequests = new PrivacyRequestService(
+            $this->store,
+            $this->privacy,
+            $this->usersRepo,
             $this->itsm,
             $this->tenantsRepo,
             $this->notifications,
             $this->baseUrl,
-            $this->dataLifecycleService
+            $this->privacyProviders
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,
@@ -811,7 +836,8 @@ final class App
             $this->mailQueuesRepo,
             $this->attachmentService,
             $this->store,
-            $this->usersRepo
+            $this->usersRepo,
+            $this->privacy
         );
         $this->saleSailService = new SaleSailService(
             $this->saleSailRepo,

@@ -84,9 +84,9 @@ Holds block stage-1-to-stage-2 moves, stage-1/stage-2 expiry and privacy erasure
 
 ## Cross-stage privacy (GDPR)
 
-`DataLifecycleService` exposes archive traversal hooks used by `PrivacyRequestService`:
+`DataLifecycleService` exposes archive traversal hooks registered as the `archive_stages` `PrivacySubjectProviderInterface` in the Governance privacy centre (`PrivacyRequestService`):
 
-- **DSAR/access and portability export:** subject export bundles include matching stage-1 records, stage-2 record packages, stage-1 drawer packages and stage-2 drawer packages under `sections.archive` with summary counts; active and archive legal holds are reported in erasure previews.
+- **DSAR/access and portability export:** subject export bundles include matching stage-1 records, stage-2 record packages, stage-1 drawer packages and stage-2 drawer packages under `sections.archive` with summary counts alongside active-app provider sections; active and archive legal holds are reported once in erasure previews (deduplicated across providers).
 - **Erasure/anonymisation:** erases/redacts matching personal data in stage-1 record partitions, stage-1 drawer packages (recomputing package checksums) and stage-2 provider packages (re-sealing and verifying provider checksums, updating stage-2 index checksums). Matching archive holds/legal holds block execution unless explicitly overridden.
 - **Rectification:** applies corrected name/email/phone/jobTitle/location values to structured requester fields and string content across active records, stage-1 partitions/drawer packages and stage-2 packages, re-sealing stage-2 checksums.
 - **Restriction/lift:** propagates `processingRestricted` flags and counts through stage-1 and stage-2 record/drawer payloads while the tenant-wide restricted-email register suppresses outbound email.

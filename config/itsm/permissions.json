@@ -40,7 +40,6 @@
       "app:tiny_tickets:knowledge.publish",
       "app:tiny_tickets:knowledge.viewAll",
       "app:tiny_tickets:major_incidents.manage",
-      "app:tiny_tickets:privacy.manage",
       "app:tiny_tickets:problems.close",
       "app:tiny_tickets:problems.create",
       "app:tiny_tickets:problems.manage",
@@ -77,6 +76,7 @@
       "app:sale_sail:offers.approve",
       "core:governance.view",
       "core:governance.manage",
+      "core:governance.privacy.manage",
       "core:governance.respond",
       "core:governance.review",
       "core:governance.approve",
@@ -393,8 +393,8 @@
     "app:work_plaza:product_manager": [
       "app:work_plaza:products.manage"
     ],
-    "app:tiny_tickets:privacy_officer": [
-      "app:tiny_tickets:privacy.manage",
+    "core:governance_privacy_officer": [
+      "core:governance.privacy.manage",
       "app:tiny_tickets:tickets.viewAll",
       "app:tiny_tickets:customers.view",
       "app:tiny_tickets:reports.view",
@@ -429,6 +429,7 @@
     "core:governance_manager": [
       "core:governance.view",
       "core:governance.manage",
+      "core:governance.privacy.manage",
       "core:governance.respond",
       "core:governance.review"
     ],

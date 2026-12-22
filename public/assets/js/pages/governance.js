@@ -52,6 +52,11 @@ function expireModeLabel(value) {
 }
 
 export async function renderGovernancePage(navCtx) {
+  const canGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
+  if (!canGovernance && store.can('core:governance.privacy.manage')) {
+    window.location.hash = '#/governance/privacy';
+    return;
+  }
   const shell = renderShell({
     path: '/governance',
     title: t('pages.governance.title'),

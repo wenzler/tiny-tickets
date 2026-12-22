@@ -1730,6 +1730,10 @@ final class DemoSeeder
             $frontend->manualVerify($ctx, $consent->id, ['method' => 'email_token']);
             $frontend->update($ctx, $consent->id, ['action' => 'withdraw_consent']);
             $frontend->update($ctx, $consent->id, ['action' => 'update_status', 'status' => 'completed', 'outcomeMessage' => 'Email updates have been withdrawn for matching records.']);
+
+            // Cross-app subject fixture: Emma has a demo account, incidents, Work Plaza inventory and Doc Drawer activity.
+            $crossApp = $mk('access', 'Emma Clarke', 'emma.clarke@northwind.example', 'Please provide a copy of my personal data across the demo apps.');
+            $frontend->manualVerify($ctx, $crossApp->id, ['method' => 'manual', 'note' => 'Cross-app provider coverage demo fixture.']);
         } catch (\Throwable $e) {
             error_log('[tiny-tickets] privacy verification fixtures skipped: ' . $e->getMessage());
         }

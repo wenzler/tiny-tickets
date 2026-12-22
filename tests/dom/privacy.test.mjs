@@ -7,7 +7,7 @@ installGlobals(dom);
 
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
-const { renderPrivacyPage } = await import('../../public/assets/js/pages/privacy.js');
+const { renderPrivacyPage, renderGovernancePrivacyPage } = await import('../../public/assets/js/pages/privacy.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -41,10 +41,10 @@ beforeEach(() => {
   dom = createDom();
   installGlobals(dom);
   resetDomState(dom, store);
-  store.state.meta = { app: { name: 'Tiny Tickets', version: '1.10.0' }, timezone: 'UTC' };
+  store.state.meta = { app: { name: 'Tiny Tickets', version: '1.10.0' }, timezone: 'UTC', workspacePlugins: { available: { governance: { id: 'governance', label: 'Governance', brand: 'Governance', enabled: true, alwaysEnabled: true, railIcon: 'bi-shield-check', railShortLabel: 'GV', entryRoute: '/governance' } }, enabled: ['governance'] } };
   store.state.permissions = ['*'];
   store.state.tenant = { id: 'ten_1', name: 'Northwind Technology Group', slug: 'northwind', supportEmail: 'servicedesk@northwind.example', timezone: 'UTC' };
-  store.state.user = { id: 'usr_officer', name: 'Pia Privacy', email: 'pia@northwind.example', roles: ['app:tiny_tickets:privacy_officer'], roleLabel: 'Privacy Officer' };
+  store.state.user = { id: 'usr_officer', name: 'Pia Privacy', email: 'pia@northwind.example', roles: ['core:governance_privacy_officer'], roleLabel: 'Privacy Officer' };
 });
 
 afterEach(() => {
@@ -68,6 +68,7 @@ test('public Privacy & data page renders the request form and submits a generic 
   });
   renderPrivacyPage();
   const form = await waitFor(() => document.querySelector('[data-privacy-request-form]'));
+  assert.ok(!document.querySelector('[data-privacy-staff-host]'), 'public trust page no longer embeds the staff privacy queue');
   assert.match(document.querySelector('[data-privacy-request-form-host]').textContent, /Northwind Technology Group/);
   assert.match(document.querySelector('[data-privacy-request-form-host]').textContent, /30 day\(s\)/);
   const typeSelect = form.querySelector('select[name="type"]');
@@ -145,7 +146,7 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
   const detail = (row, extra = {}) => ({
     ...row, details: 'Request details for ' + row.requesterEmail, incidentReferences: ['INC-000001'], outcomeMessage: null,
     events: [{ id: 'prve_1', type: 'submitted', at: '2026-02-01T10:00:00.000Z', byName: 'Dana Demo', visibility: 'requester', summary: 'Privacy request received.' }],
-    linked: { counts: { tickets: 1, serviceRequests: 0, contacts: 1, attachments: 1, outbox: 1, feedback: 0, users: 1 }, tickets: [], serviceRequests: [], contacts: [], legalHolds: [], blockedByLegalHold: false },
+    linked: { counts: { tickets: 1, serviceRequests: 0, contacts: 1, attachments: 1, outbox: 1, feedback: 0, users: 1 }, providers: [{ id: 'tiny_tickets', label: 'Tiny Tickets incidents, requests & notifications', counts: { tickets: 1 }, total: 1, holds: 0 }, { id: 'doc_drawer', label: 'Doc Drawer pages, comments & files', counts: { drawerNodes: 1 }, total: 1, holds: 0 }], tickets: [], serviceRequests: [], contacts: [], legalHolds: [], blockedByLegalHold: false },
     export: null, restrictions: [], ...extra,
   });
   const preparedExport = {
@@ -160,6 +161,10 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
       return {
         requests: [accessRequest, erasureRequest], total: 2, counts: { submitted: 0, identity_pending: 0, verified: 2, in_progress: 0, awaiting_requester: 0, completed: 0, rejected: 0, withdrawn: 0, overdue: 0 },
         policy: { responseTargetDays: 30 }, permissions: { canManage: true },
+        providers: [
+          { id: 'tiny_tickets', label: 'Tiny Tickets incidents, requests & notifications', capabilities: ['lookup', 'export', 'erase'], counts: { tickets: 1, contacts: 1 }, total: 2, holds: 0 },
+          { id: 'doc_drawer', label: 'Doc Drawer pages, comments & files', capabilities: ['lookup', 'export', 'erase'], counts: { drawerNodes: 1 }, total: 1, holds: 0 },
+        ],
       };
     },
     getPrivacyRequest: async (id) => {
@@ -176,26 +181,32 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
     },
     previewPrivacyErasure: async (id) => {
       assert.equal(id, 'prv_2');
-      return { preview: { counts: { tickets: 1, serviceRequests: 0, contacts: 1, attachments: 1, outbox: 1, feedback: 0, users: 1 }, legalHolds: [{ id: 'tkt_1', reference: 'INC-000009' }], blockedByLegalHold: true, tickets: [], serviceRequests: [], contacts: [] } };
+      return { preview: { counts: { tickets: 1, serviceRequests: 0, contacts: 1, attachments: 1, outbox: 1, feedback: 0, users: 1, drawerNodes: 2 }, providers: [{ id: 'doc_drawer', label: 'Doc Drawer pages, comments & files', counts: { drawerNodes: 2 }, total: 2, holds: 0 }], legalHolds: [{ id: 'tkt_1', reference: 'INC-000009' }], blockedByLegalHold: true, tickets: [], serviceRequests: [], contacts: [] } };
     },
     executePrivacyErasure: async (id, payload) => { eraseCalls.push({ id, payload }); return { counts: { tickets: 1 }, request: {} }; },
     preparePrivacyExport: async (id, payload) => { prepareCalls.push({ id, payload }); return { export: preparedExport }; },
     updatePrivacyRequest: async (id, payload) => { updateCalls.push({ id, payload }); return detail(accessRequest, { export: preparedExport }); },
   });
-  renderPrivacyPage();
+  await renderGovernancePrivacyPage({ path: '/governance/privacy', params: {}, query: {}, isCurrent: () => true });
   const staffHost = await waitFor(() => document.querySelector('[data-privacy-staff-host] [data-privacy-queue]'));
   assert.match(staffHost.textContent, /PRV-AAA11111/);
   assert.match(staffHost.textContent, /erasure/i);
+  assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/privacy"]') === null);
+  assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance/privacy"]'));
+  const providerChip = await waitFor(() => document.querySelector('[data-privacy-providers] [data-privacy-provider="doc_drawer"]'));
+  assert.match(providerChip.textContent, /Doc Drawer/);
 
   // Erasure preview -> mandatory confirmation -> execution.
   document.querySelector('[data-privacy-open="prv_2"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('[data-privacy-detail-modal="prv_2"]'));
   assert.match(modal.textContent, /Request details for erase@example\.test/);
+  assert.match(modal.querySelector('[data-privacy-linked-providers] [data-privacy-provider-count="doc_drawer"]').textContent, /1 record/);
   modal.querySelector('[data-privacy-action="erasure-preview"]').click();
   const preview = await waitFor(() => modal.querySelector('[data-privacy-erasure-preview]'));
   assert.match(preview.textContent, /1 ticket\(s\)/);
   assert.match(preview.textContent, /Legal hold\/retention blocks: INC-000009/);
+  assert.match(preview.querySelector('[data-privacy-erasure-providers] [data-privacy-provider-count="doc_drawer"]').textContent, /2 record/);
   modal.querySelector('[data-privacy-action="erasure-execute"]').click();
   assert.equal(eraseCalls.length, 0, 'erasure cannot execute without confirmation checkbox');
   modal.querySelector('[data-privacy-erasure-confirm]').click();
@@ -259,4 +270,20 @@ test('privacy audit events localize from structured type/meta with server fallba
   } finally {
     setLocale('en', { persist: false });
   }
+});
+
+test('authenticated privacy trust page links privacy handlers to the Governance queue', async () => {
+  store.state.authenticated = true;
+  store.state.permissions = ['core:governance.privacy.manage'];
+  store.state.meta = { ...store.state.meta, supportEmail: 'servicedesk@northwind.example' };
+  store.state.tenant = { ...store.state.tenant, supportEmail: 'servicedesk@northwind.example' };
+  dom.window.location.hash = '#/privacy?tenant=northwind';
+  stubDataSource({
+    getPrivacyRequestOptions: async () => requestOptions,
+    listPrivacyRequests: async () => { throw new Error('staff queue must not load on the public trust page'); },
+  });
+  renderPrivacyPage();
+  const link = await waitFor(() => document.querySelector('[data-privacy-governance-link]'));
+  assert.equal(link.getAttribute('href'), '#/governance/privacy');
+  assert.ok(!document.querySelector('[data-privacy-staff-host]'));
 });

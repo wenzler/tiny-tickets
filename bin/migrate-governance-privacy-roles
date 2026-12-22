@@ -1,0 +1,172 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for moving the privacy request centre into Governance.
+ *
+ * Rewrites persisted user role assignments and API-token abilities from the
+ * old Tiny Tickets privacy officer/permission names to the Governance names:
+ *   app:tiny_tickets:privacy_officer -> core:governance_privacy_officer
+ *   app:tiny_tickets:privacy.manage  -> core:governance.privacy.manage
+ *
+ * Run offline while the app is stopped (or after a backup). Idempotent.
+ *
+ * Usage:
+ *   php bin/migrate-governance-privacy-roles [--data-dir=DIR] [--sqlite=FILE] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-governance-privacy-roles [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
+        echo "Moves privacy officer roles and privacy permission abilities into Governance identifiers.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+if ($driver === 'json' && !is_file($dataDir . '/secrets.json')) {
+    echo "No user database found at {$dataDir}/secrets.json; nothing to migrate.\n";
+    exit(0);
+}
+
+$roleMap = [
+    'app:tiny_tickets:privacy_officer' => 'core:governance_privacy_officer',
+];
+$permissionMap = [
+    'app:tiny_tickets:privacy.manage' => 'core:governance.privacy.manage',
+];
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $store = new JsonFileStore($dataDir, $dryRun);
+    }
+    $doc = $store->read('secrets.json', ['version' => 1, 'app' => [], 'users' => []]);
+    $users = is_array($doc['users'] ?? null) ? $doc['users'] : [];
+    $usersChanged = 0;
+    $assignmentsChanged = 0;
+    $abilitiesChanged = 0;
+    foreach ($users as $index => $user) {
+        if (!is_array($user)) {
+            continue;
+        }
+        $changed = false;
+        $roles = is_array($user['roles'] ?? null) ? $user['roles'] : [];
+        $newRoles = [];
+        foreach ($roles as $role) {
+            $mapped = $roleMap[(string) $role] ?? (string) $role;
+            if ($mapped !== (string) $role) {
+                $changed = true;
+            }
+            if (!in_array($mapped, $newRoles, true)) {
+                $newRoles[] = $mapped;
+            }
+        }
+        if ($newRoles !== $roles) {
+            $user['roles'] = $newRoles;
+            $changed = true;
+        }
+        $assignments = is_array($user['assignments'] ?? null) ? $user['assignments'] : [];
+        $newAssignments = [];
+        $seen = [];
+        foreach ($assignments as $assignment) {
+            if (!is_array($assignment)) {
+                continue;
+            }
+            $role = (string) ($assignment['role'] ?? '');
+            $mapped = $roleMap[$role] ?? $role;
+            if ($mapped !== $role) {
+                $assignment['role'] = $mapped;
+                $assignmentsChanged++;
+                $changed = true;
+            }
+            $key = $mapped . '|' . (string) ($assignment['scopeType'] ?? '') . '|' . (string) ($assignment['scopeId'] ?? '');
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $newAssignments[] = $assignment;
+        }
+        if ($newAssignments !== $assignments) {
+            $user['assignments'] = $newAssignments;
+            $changed = true;
+        }
+        $tokens = is_array($user['apiTokens'] ?? null) ? $user['apiTokens'] : [];
+        foreach ($tokens as $tokenIndex => $token) {
+            if (!is_array($token) || !is_array($token['abilities'] ?? null)) {
+                continue;
+            }
+            $abilities = [];
+            foreach ($token['abilities'] as $ability) {
+                $mapped = $permissionMap[(string) $ability] ?? (string) $ability;
+                if ($mapped !== (string) $ability) {
+                    $abilitiesChanged++;
+                    $changed = true;
+                }
+                if (!in_array($mapped, $abilities, true)) {
+                    $abilities[] = $mapped;
+                }
+            }
+            $tokens[$tokenIndex]['abilities'] = $abilities;
+        }
+        if ($changed) {
+            $user['apiTokens'] = $tokens;
+            $users[$index] = $user;
+            $usersChanged++;
+        }
+    }
+    if ($usersChanged > 0 && !$dryRun) {
+        $store->mutate('secrets.json', static function (array &$target) use ($users): void {
+            $target['users'] = $users;
+        }, ['version' => 1, 'app' => [], 'users' => []]);
+        $store->restrict('secrets.json', 0600);
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Governance privacy role migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Governance privacy role migration ({$mode}) in {$dataDir}\n";
+echo "Users changed: {$usersChanged}\n";
+echo "Role assignments remapped: {$assignmentsChanged}\n";
+echo "Token abilities remapped: {$abilitiesChanged}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

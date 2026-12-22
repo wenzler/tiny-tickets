@@ -3916,7 +3916,7 @@ test('privacy request centre supports public intake, verification, exports, eras
         'name' => 'Pia Privacy ' . $tag,
         'email' => 'pia.privacy.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
     $nonHandler = $app->userService->create($adminCtx, [
@@ -3926,8 +3926,8 @@ test('privacy request centre supports public intake, verification, exports, eras
         'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $nonHandlerCtx = $app->auth->contextForUser($app->usersRepo->findById($nonHandler->id));
-    ok($officerCtx->can('app:tiny_tickets:privacy.manage'));
-    ok(!$nonHandlerCtx->can('app:tiny_tickets:privacy.manage'));
+    ok($officerCtx->can('core:governance.privacy.manage'));
+    ok(!$nonHandlerCtx->can('core:governance.privacy.manage'));
     expectHttp(fn () => $app->privacyRequests->listRequests($nonHandlerCtx), 403, 'forbidden');
     expectHttp(fn () => $app->privacyRequests->showRequest($nonHandlerCtx, 'prv_missing'), 403, 'forbidden');
 
@@ -4325,7 +4325,7 @@ test('privacy request centre supports public intake, verification, exports, eras
     $officerInTenant = $app->userService->create($ptCtx, [
         'name' => 'Transfer Officer', 'email' => 'officer.' . strtolower($tag) . '@transfer.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $ptOfficerCtx = $app->auth->contextForUser($app->usersRepo->findById($officerInTenant->id), $privTenant->id);
     $app->privacyRequests->manualVerify($ptOfficerCtx, $ptReq->id, ['method' => 'manual']);
@@ -4353,6 +4353,321 @@ test('privacy request centre supports public intake, verification, exports, eras
     $app->tenantService->delete($adminCtx, $privTenant->id, ['confirmSlug' => $privTenant->slug]);
 });
 
+
+test('Governance privacy centre covers core accounts, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza and archive providers', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+    ok(!in_array('app:tiny_tickets:privacy_officer', $app->itsm->roleIds(), true), 'legacy Tiny Tickets privacy officer role is removed');
+    ok(in_array('core:governance_privacy_officer', $app->itsm->roleIds(), true), 'governance privacy officer role exists');
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Cross Privacy ' . $tag, 'slug' => 'cross-privacy-' . strtolower($tag),
+        'supportEmail' => 'privacy-desk@cross.example', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $name = 'Cross App Subject ' . $tag;
+    $email = 'cross.subject.' . strtolower($tag) . '@cross.example';
+    $subjectUser = $app->userService->create($ctx, [
+        'name' => $name, 'email' => $email, 'password' => 'Str0ngPassword!123',
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:doc_drawer:drawer_admin', 'scopeType' => 'tenant', 'scopeId' => null],
+        ],
+    ]);
+    $subjectCtx = $app->auth->contextForUser($app->usersRepo->findById($subjectUser->id), $tenantId);
+
+    // Tiny Tickets incident + customer contact.
+    $ticket = $app->ticketService->create($ctx, [
+        'title' => 'Cross privacy incident ' . $name, 'description' => 'Sensitive data for ' . $email,
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'phone',
+        'requesterName' => $name, 'requesterEmail' => $email, 'notifyRequester' => false,
+    ]);
+    $org = $app->customerService->createOrganisation($ctx, ['name' => 'Cross Privacy Org ' . $tag]);
+    $ttContact = $app->customerService->createContact($ctx, ['organisationId' => $org->id, 'name' => $name, 'email' => $email]);
+
+    // Doc Drawer page, comment, file and blob authored/uploaded by the subject.
+    $drawer = $app->drawerService->createDrawer($ctx, [
+        'key' => 'P' . $tag, 'name' => 'Privacy drawer ' . $tag, 'description' => 'Cross-app privacy fixture', 'visibility' => 'tenant',
+    ]);
+    $page = $app->drawerService->createNode($subjectCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Privacy page for ' . $name,
+        'markdown' => "# Privacy notes\n\nOwner: {$name}\nEmail: {$email}\n", 'message' => 'Subject page',
+    ]);
+    $pageId = $page['node']['id'];
+    $comment = $app->drawerService->createComment($subjectCtx, $pageId, ['body' => 'Comment by ' . $name . ' (' . $email . ')']);
+    $tmpUpload = $tmp . '/privacy-upload-' . strtolower($tag) . '.txt';
+    $uploadBytes = 'Subject supplied privacy upload for ' . $name . ' ' . $email;
+    file_put_contents($tmpUpload, $uploadBytes);
+    $fileNode = $app->drawerService->uploadFileNode($subjectCtx, $drawer['id'], [
+        'name' => 'subject-' . strtolower($tag) . '.txt', 'type' => 'text/plain', 'tmp_name' => $tmpUpload,
+        'error' => UPLOAD_ERR_OK, 'size' => strlen($uploadBytes),
+    ], ['title' => 'Subject upload ' . $name]);
+    @unlink($tmpUpload);
+    $drawerFileId = (string) ($fileNode['file']['id'] ?? '');
+    $drawerFileSha = (string) ($fileNode['file']['sha256'] ?? '');
+    ok($drawerFileId !== '' && $app->drawerStorage->exists($tenantId, $drawerFileSha));
+
+    // Scope Crepe project + work item.
+    $project = $app->projectService->create($ctx, [
+        'key' => 'CP' . $tag, 'name' => 'Privacy Project ' . $name,
+        'description' => 'Delivery for ' . $email, 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $subjectUser->id, 'memberIds' => [$subjectUser->id],
+    ]);
+    $workItem = $app->workItemService->create($ctx, $project->id, [
+        'title' => 'Privacy story for ' . $name, 'description' => 'Contact ' . $email,
+        'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+
+    // Sale Sail company, contact, lead, thread and mail message.
+    $company = $app->saleSailService->createCompany($ctx, [
+        'name' => 'Company ' . $name, 'website' => 'https://privacy-' . strtolower($tag) . '.example', 'industry' => 'IT',
+    ]);
+    $sailContact = $app->saleSailService->createContact($ctx, [
+        'companyId' => $company['id'], 'name' => $name, 'email' => $email, 'phone' => '+44 20 7946 0999', 'jobTitle' => 'Privacy Lead',
+    ]);
+    $lead = $app->saleSailService->createLead($ctx, [
+        'companyName' => $company['name'], 'contactName' => $name, 'email' => $email,
+        'source' => 'outbound_call', 'status' => 'working', 'rating' => 'warm', 'ownerId' => $adminCtx->user->id,
+        'estimatedValue' => 1000, 'currency' => 'EUR',
+    ]);
+    $now = \TinyTickets\Support\Dates::now();
+    $thread = new \TinyTickets\Dto\SaleSailMailThreadDTO(
+        id: 'sst_cross_' . strtolower($tag), tenantId: $tenantId, subject: 'Mail for ' . $name,
+        leadId: $lead['id'], opportunityId: null, companyId: $company['id'], contactId: $sailContact['id'],
+        ownerId: $adminCtx->user->id, lastMessageAt: $now, messageCount: 1, createdAt: $now, updatedAt: $now,
+    );
+    $app->saleSailRepo->saveMailThread($thread);
+    $app->saleSailRepo->saveMailMessage(new \TinyTickets\Dto\SaleSailMailMessageDTO(
+        id: 'sse_cross_' . strtolower($tag), tenantId: $tenantId, threadId: $thread->id, accountId: null,
+        accountEmail: 'sales@cross.example', direction: 'outbound', status: 'sent',
+        fromEmail: 'sales@cross.example', fromName: 'Sales', toEmails: [$email], ccEmails: [],
+        subject: 'Mail for ' . $name, bodyText: 'Body for ' . $email, messageId: '', inReplyTo: '', references: '',
+        ownerId: $adminCtx->user->id, source: 'manual', error: null, transport: 'smtp', attempts: 1,
+        leaseToken: null, leaseExpiresAt: null, sentAt: $now, receivedAt: null, createdAt: $now, updatedAt: $now,
+    ));
+
+    // Work Plaza product inventory.
+    $app->workPlazaInventory->save(new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_cross_' . strtolower($tag), tenantId: $tenantId, userId: $subjectUser->id, userEmail: $email, userName: $name,
+        offeringId: 'cat_cross', offeringName: 'Cross Privacy Seats', productKey: 'cross_' . strtolower($tag),
+        status: 'active', quantity: 2, pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_cross',
+        sourceRequestReference: 'SR-CROSS', lastRequestId: '', removalRequestId: '', removalRequestReference: '',
+        removalCatalogItemId: null, activatedAt: $now, updatedAt: $now, removedAt: null,
+        events: [['type' => 'activated', 'at' => $now, 'actorName' => $name, 'message' => 'Activated for ' . $email]],
+    ));
+
+    // Stage-1 archive record.
+    $archiveRel = 'archive/2020/tickets.json';
+    $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($name, $email, $tag): void {
+        $doc = ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => [[
+            'id' => 'tkt_cross_' . $tag, 'number' => 'INC-CROSS' . $tag, 'title' => 'Archived for ' . $name,
+            'description' => 'Archived data for ' . $email, 'status' => 'closed',
+            'requester' => ['name' => $name, 'email' => $email], 'archivedAt' => '2020-01-01T00:00:00.000Z',
+            'updatedAt' => '2020-01-01T00:00:00.000Z',
+        ]]];
+    }, ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []]);
+
+    // Mail account/draft used to prove outbound restriction suppression across Sale Sail mail.
+    $mailAccount = $app->mailQueueService->create($ctx, [
+        'name' => 'Cross Privacy Mail ' . $tag, 'email' => 'privacy-mail.' . strtolower($tag) . '@cross.example',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => false,
+    ]);
+    $draft = $app->saleSailMailService->createDraft($ctx, [
+        'accountId' => $mailAccount->id, 'toEmails' => [$email],
+        'subject' => 'Outbound privacy check', 'bodyText' => 'Normal business message before restriction.',
+    ]);
+
+    $officer = $app->userService->create($ctx, [
+        'name' => 'Cora Privacy Officer ' . $tag, 'email' => 'officer.' . strtolower($tag) . '@cross.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id), $tenantId);
+    ok($officerCtx->can('core:governance.privacy.manage'), 'privacy officer holds governance privacy permission');
+    ok(!$officerCtx->can('core:governance.manage'), 'privacy officer does not gain governance lifecycle management');
+    expectHttp(fn () => $app->privacyRequests->listRequests($subjectCtx), 403, 'forbidden');
+    $queueMeta = $app->privacyRequests->listRequests($officerCtx);
+    $providerIds = array_column($queueMeta['providers'] ?? [], 'id');
+    foreach (['core', 'tiny_tickets', 'doc_drawer', 'scope_crepe', 'sale_sail', 'work_plaza', 'archive_stages'] as $providerId) {
+        ok(in_array($providerId, $providerIds, true), 'privacy provider registered: ' . $providerId);
+    }
+
+    // Cross-app DSAR export bundles sections from every provider and never leaks credential fields.
+    $ack = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => $name, 'email' => $email,
+        'details' => 'Cross-app subject access request ' . $tag,
+    ], '10.200.0.1');
+    $access = $app->privacyRequests->lookup($tenantId, $ack['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $access->id, ['method' => 'manual']);
+    $detail = $app->privacyRequests->showRequest($officerCtx, $access->id);
+    $linkedCounts = $detail['linked']['counts'] ?? [];
+    ok(($linkedCounts['tickets'] ?? 0) >= 1 && ($linkedCounts['users'] ?? 0) >= 1 && ($linkedCounts['drawerNodes'] ?? 0) >= 1 && ($linkedCounts['drawerFiles'] ?? 0) >= 1, 'preview traverses Tiny Tickets, accounts and Doc Drawer');
+    ok(($linkedCounts['projects'] ?? 0) >= 1 && ($linkedCounts['workItems'] ?? 0) >= 1 && ($linkedCounts['saleSailContacts'] ?? 0) >= 1 && ($linkedCounts['saleSailLeads'] ?? 0) >= 1 && ($linkedCounts['saleSailMailMessages'] ?? 0) >= 1 && ($linkedCounts['workPlazaProducts'] ?? 0) >= 1 && ($linkedCounts['archiveRecords'] ?? 0) >= 1, 'preview traverses Scope Crepe, Sale Sail, Work Plaza and archive stages');
+    ok(count($detail['linked']['providers'] ?? []) === 7, 'linked preview exposes per-provider summaries');
+    $app->privacyRequests->prepareExport($officerCtx, $access->id, ['includeInternalNotes' => false]);
+    $bundle = $app->privacyRequests->downloadExportStaff($officerCtx, $access->id)['bundle'];
+    foreach (['tickets', 'serviceRequests', 'outboxMessages', 'feedback', 'contacts', 'attachments', 'account', 'archive', 'docDrawer', 'scopeCrepe', 'saleSail', 'workPlaza', 'privacyRequest'] as $sectionKey) {
+        ok(array_key_exists($sectionKey, $bundle['sections'] ?? []), 'export bundle includes section: ' . $sectionKey);
+    }
+    ok(isset($bundle['providers']['core'], $bundle['providers']['doc_drawer'], $bundle['providers']['scope_crepe'], $bundle['providers']['sale_sail'], $bundle['providers']['work_plaza'], $bundle['providers']['archive_stages']), 'export bundle lists provider summaries');
+    $bundleJson = json_encode($bundle);
+    ok(str_contains($bundleJson, $email) && str_contains($bundleJson, $name), 'cross-app export contains subject data');
+    ok(!str_contains((string) json_encode($bundle['sections']['account']), 'passwordHash') && !str_contains((string) json_encode($bundle['sections']['account']), 'apiTokens'), 'account export omits credentials');
+    ok(isset($bundle['sections']['docDrawer']['files'][0]['contentBase64']) && base64_decode((string) $bundle['sections']['docDrawer']['files'][0]['contentBase64'], true) === $uploadBytes, 'subject-supplied drawer file content is exported');
+    ok(str_contains((string) json_encode($bundle['sections']['archive']), $email), 'archive section exports stage-1 subject data');
+
+    // Rectification traverses every provider and the account snapshot.
+    $newName = 'Corrected Cross Subject ' . $tag;
+    $newEmail = 'cross.corrected.' . strtolower($tag) . '@cross.example';
+    $rectAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'rectification', 'name' => $name, 'email' => $email,
+        'details' => 'Correct my cross-app name and email ' . $tag,
+    ], '10.200.0.2');
+    $rectReq = $app->privacyRequests->lookup($tenantId, $rectAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $rectReq->id, ['method' => 'manual']);
+    $app->privacyRequests->update($officerCtx, $rectReq->id, [
+        'action' => 'apply_rectification', 'fields' => ['name' => $newName, 'email' => $newEmail, 'phone' => '+44 20 7946 0888'],
+    ]);
+    same($newEmail, $app->usersRepo->findById($subjectUser->id)->email);
+    same($newName, $app->ticketsRepo->find($tenantId, $ticket['id'])->requester->name);
+    same($newEmail, $app->ticketsRepo->find($tenantId, $ticket['id'])->requester->email);
+    same($newName, $app->customerContactsRepo->find($tenantId, $ttContact->id)->name);
+    $rectNode = $app->drawersRepo->findNode($tenantId, $pageId);
+    ok(str_contains((string) $rectNode?->title, $newName), 'drawer node title rectified');
+    $rectRevision = $app->drawersRepo->revisionsForNode($tenantId, $pageId)[0] ?? null;
+    ok(str_contains((string) $rectRevision?->markdown, $newEmail) && !str_contains((string) $rectRevision?->markdown, $email), 'drawer revision content rectified');
+    same($newName, $app->projectsRepo->find($tenantId, $project->id)?->name === 'Privacy Project ' . $newName ? $newName : null);
+    ok(str_contains((string) $app->workItemsRepo->find($tenantId, $workItem->id)?->title, $newName), 'Scope Crepe work item rectified');
+    ok(str_contains((string) $app->workItemsRepo->find($tenantId, $workItem->id)?->description, $newEmail), 'Scope Crepe work item email rectified');
+    same($newEmail, $app->saleSailRepo->findContact($tenantId, $sailContact['id'])?->email);
+    same($newEmail, $app->saleSailRepo->findLead($tenantId, $lead['id'])?->email);
+    same($newName, $app->workPlazaInventory->find($tenantId, 'prd_cross_' . strtolower($tag))?->userName);
+    same($newEmail, $app->workPlazaInventory->find($tenantId, 'prd_cross_' . strtolower($tag))?->userEmail);
+    $archivedAfterRect = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    ok(str_contains((string) json_encode($archivedAfterRect), $newEmail) && !str_contains((string) json_encode($archivedAfterRect), $email), 'archive records rectified across stages');
+
+    // Restriction suppresses Sale Sail outbound mail send until lifted.
+    $restrictAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'restriction', 'name' => $newName, 'email' => $newEmail,
+        'details' => 'Stop outbound messages ' . $tag,
+    ], '10.200.0.3');
+    $restrictReq = $app->privacyRequests->lookup($tenantId, $restrictAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $restrictReq->id, ['method' => 'manual']);
+    $app->privacyRequests->update($officerCtx, $restrictReq->id, ['action' => 'apply_restriction', 'note' => 'Privacy restriction']);
+    ok($app->privacy->isRestrictedEmail($tenantId, $newEmail));
+    expectHttp(fn () => $app->saleSailMailService->sendMessage($ctx, $draft['id']), 409, 'privacy_restricted_recipient');
+    $app->privacyRequests->update($officerCtx, $restrictReq->id, ['action' => 'lift_restriction', 'note' => 'Period ended']);
+    ok(!$app->privacy->isRestrictedEmail($tenantId, $newEmail));
+    $sent = $app->saleSailMailService->sendMessage($ctx, $draft['id']);
+    same('queued', $sent['status'], 'Sale Sail mail send resumes after lift');
+
+    // Erasure preview and execution traverse all active apps and archive stage 1.
+    $eraseAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'erasure', 'name' => $newName, 'email' => $newEmail,
+        'details' => 'Erase my cross-app data ' . $tag,
+    ], '10.200.0.4');
+    $eraseReq = $app->privacyRequests->lookup($tenantId, $eraseAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $eraseReq->id, ['method' => 'manual']);
+    $preview = $app->privacyRequests->erasurePreview($officerCtx, $eraseReq->id)['preview'];
+    ok(($preview['counts']['tickets'] ?? 0) >= 1 && ($preview['counts']['drawerNodes'] ?? 0) >= 1 && ($preview['counts']['projects'] ?? 0) >= 1 && ($preview['counts']['saleSailLeads'] ?? 0) >= 1 && ($preview['counts']['workPlazaProducts'] ?? 0) >= 1 && ($preview['counts']['archiveRecords'] ?? 0) >= 1, 'erasure preview carries all provider counts');
+    ok(($preview['blockedByLegalHold'] ?? true) === false, 'no holds block erasure fixture');
+    $erased = $app->privacyRequests->executeErasure($officerCtx, $eraseReq->id, ['confirm' => true]);
+    $counts = $erased['counts'];
+    ok(($counts['users'] ?? 0) >= 1 && ($counts['tickets'] ?? 0) >= 1 && ($counts['contacts'] ?? 0) >= 1 && ($counts['drawerFiles'] ?? 0) >= 1 && ($counts['drawerComments'] ?? 0) >= 1 && ($counts['drawerRevisions'] ?? 0) >= 1, 'erasure reports TT/core/Drawer counts');
+    ok(($counts['projects'] ?? 0) >= 1 && ($counts['workItems'] ?? 0) >= 1 && ($counts['saleSailContacts'] ?? 0) >= 1 && ($counts['saleSailLeads'] ?? 0) >= 1 && ($counts['saleSailMailMessages'] ?? 0) >= 1 && ($counts['workPlazaProducts'] ?? 0) >= 1 && ($counts['archiveRecords'] ?? 0) >= 1, 'erasure reports Scope Crepe/Sale Sail/Work Plaza/archive counts');
+
+    $erasedUser = $app->usersRepo->findById($subjectUser->id);
+    same(false, $erasedUser?->active);
+    same('Deleted user', $erasedUser?->name);
+    ok(str_contains((string) $erasedUser?->email, '@redacted.invalid'));
+    $erasedTicket = $app->ticketsRepo->find($tenantId, $ticket['id']);
+    same('Deleted requester', $erasedTicket?->requester->name);
+    ok(!str_contains((string) json_encode($erasedTicket?->toArray()), $newEmail) && !str_contains((string) json_encode($erasedTicket?->toArray()), $newName), 'Tiny Tickets incident redacted');
+    same(false, $app->customerContactsRepo->find($tenantId, $ttContact->id)?->active);
+    $erasedNode = $app->drawersRepo->findNode($tenantId, $pageId);
+    $erasedRevision = $app->drawersRepo->revisionsForNode($tenantId, $pageId)[0] ?? null;
+    ok(!str_contains((string) json_encode([$erasedNode?->toArray(), $erasedRevision?->toArray()]), $newEmail) && !str_contains((string) json_encode([$erasedNode?->toArray(), $erasedRevision?->toArray()]), $newName), 'Doc Drawer node/revision redacted');
+    same(null, $app->drawersRepo->findFile($tenantId, $drawerFileId), 'subject-uploaded drawer file record removed');
+    ok(!$app->drawerStorage->exists($tenantId, $drawerFileSha), 'unreferenced drawer blob removed');
+    $commentsDoc = $app->store->readTenant($tenantId, 'drawer_comments.json', ['version' => 1, 'items' => []]);
+    ok(!str_contains((string) json_encode($commentsDoc), $newEmail) && !str_contains((string) json_encode($commentsDoc), $newName), 'Doc Drawer comments redacted');
+    $erasedProject = $app->projectsRepo->find($tenantId, $project->id);
+    $erasedWorkItem = $app->workItemsRepo->find($tenantId, $workItem->id);
+    ok($erasedProject !== null && $erasedProject->leadId === null && !in_array($subjectUser->id, $erasedProject->memberIds, true), 'Scope Crepe project removes subject lead/membership');
+    ok(!str_contains((string) json_encode([$erasedProject->toArray(), $erasedWorkItem?->toArray()]), $newEmail) && !str_contains((string) json_encode([$erasedProject->toArray(), $erasedWorkItem?->toArray()]), $newName), 'Scope Crepe project and work item redacted');
+    $erasedContact = $app->saleSailRepo->findContact($tenantId, $sailContact['id']);
+    $erasedLead = $app->saleSailRepo->findLead($tenantId, $lead['id']);
+    $erasedThread = $app->saleSailRepo->findMailThread($tenantId, $thread->id);
+    $erasedMessage = $app->saleSailRepo->findMailMessage($tenantId, 'sse_cross_' . strtolower($tag));
+    ok(!str_contains((string) json_encode([$erasedContact?->toArray(), $erasedLead?->toArray(), $erasedThread?->toArray(), $erasedMessage?->toArray()]), $newEmail) && !str_contains((string) json_encode([$erasedContact?->toArray(), $erasedLead?->toArray(), $erasedThread?->toArray(), $erasedMessage?->toArray()]), $newName), 'Sale Sail contact/lead/thread/message redacted');
+    same(true, $erasedLead?->doNotCall, 'erased Sale Sail lead marked do-not-call; queue draft targeting subject also redacted');
+    $erasedProduct = $app->workPlazaInventory->find($tenantId, 'prd_cross_' . strtolower($tag));
+    ok($erasedProduct !== null && !str_contains((string) json_encode($erasedProduct->toArray()), $newEmail) && !str_contains((string) json_encode($erasedProduct->toArray()), $newName), 'Work Plaza product inventory redacted');
+    $archivedAfterErase = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    ok(!str_contains((string) json_encode($archivedAfterErase), $newEmail) && !str_contains((string) json_encode($archivedAfterErase), $newName), 'archive stage-1 record redacted');
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('offline migration moves legacy privacy officer roles and permission abilities into Governance', function () use ($tmp): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $migDir = $tmp . '/privacy-role-migration-' . $tag;
+    mkdir($migDir, 0770, true);
+    $secrets = [
+        'version' => 1,
+        'app' => ['initialized' => true, 'appSecret' => str_repeat('a', 64), 'setupCompletedAt' => '2026-01-01T00:00:00.000Z'],
+        'users' => [
+            [
+                'id' => 'usr_old_officer', 'tenantId' => 'ten_legacy', 'name' => 'Old Privacy Officer',
+                'email' => 'old.officer.' . $tag . '@example.test', 'passwordHash' => '', 'roles' => ['app:tiny_tickets:privacy_officer', 'app:tiny_tickets:service_requester'],
+                'assignments' => [
+                    ['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null],
+                    ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                ],
+                'active' => true, 'apiTokens' => [[
+                    'id' => 'tok_old', 'name' => 'Old privacy token', 'type' => 'full',
+                    'abilities' => ['app:tiny_tickets:privacy.manage', 'app:tiny_tickets:tickets.viewAll'],
+                    'tokenHash' => str_repeat('b', 64), 'createdAt' => '2026-01-01T00:00:00.000Z',
+                ]],
+            ],
+            [
+                'id' => 'usr_unaffected', 'tenantId' => 'ten_legacy', 'name' => 'Unaffected', 'email' => 'unaffected.' . $tag . '@example.test',
+                'passwordHash' => '', 'roles' => ['app:tiny_tickets:service_requester'],
+                'assignments' => [['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]],
+                'active' => true, 'apiTokens' => [],
+            ],
+        ],
+    ];
+    $secretsPath = $migDir . '/secrets.json';
+    file_put_contents($secretsPath, json_encode($secrets, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $script = dirname(__DIR__) . '/bin/migrate-governance-privacy-roles';
+    $run = static function (bool $dryRun) use ($script, $migDir): string {
+        $cmd = [PHP_BINARY, $script, '--data-dir=' . $migDir];
+        if ($dryRun) { $cmd[] = '--dry-run'; }
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $out = stream_get_contents($pipes[1]) ?: '';
+        $err = stream_get_contents($pipes[2]) ?: '';
+        fclose($pipes[1]); fclose($pipes[2]);
+        $code = proc_close($proc);
+        if ($code !== 0 || $err !== '') { throw new RuntimeException('Privacy role migration failed: ' . $err); }
+        return $out;
+    };
+    $dry = $run(true);
+    ok(str_contains($dry, 'Users changed: 1'), 'dry-run reports one privacy role assignment to migrate');
+    $before = json_decode((string) file_get_contents($secretsPath), true);
+    ok(in_array('app:tiny_tickets:privacy_officer', $before['users'][0]['roles'], true), 'dry-run leaves persisted roles untouched');
+    $run(false);
+    $after = json_decode((string) file_get_contents($secretsPath), true);
+    $roles = $after['users'][0]['roles'];
+    ok(in_array('core:governance_privacy_officer', $roles, true) && !in_array('app:tiny_tickets:privacy_officer', $roles, true), 'role id migrated to Governance');
+    $assignments = array_column($after['users'][0]['assignments'], 'role');
+    ok(in_array('core:governance_privacy_officer', $assignments, true) && !in_array('app:tiny_tickets:privacy_officer', $assignments, true), 'role assignment migrated');
+    same(['core:governance.privacy.manage', 'app:tiny_tickets:tickets.viewAll'], $after['users'][0]['apiTokens'][0]['abilities'], 'token abilities migrated to Governance permission');
+    same(['app:tiny_tickets:service_requester'], $after['users'][1]['roles'], 'unaffected user roles unchanged');
+    $again = $run(false);
+    ok(str_contains($again, 'Users changed: 0'), 'privacy role migration is idempotent');
+    @unlink($secretsPath);
+    @rmdir($migDir);
+});
 
 echo "\nChange templates and freeze / maintenance calendar\n";
 
@@ -15314,7 +15629,7 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     $officer = $app->userService->create($adminCtx, [
         'name' => 'Pia Stage2 Privacy ' . $tag, 'email' => 'pia.stage2.' . strtolower($tag) . '@northwind.example',
         'password' => 'Str0ngPassword!123',
-        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+        'assignments' => [['role' => 'core:governance_privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
     ]);
     $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
     $tenant = $app->tenantsRepo->find($tenantId);

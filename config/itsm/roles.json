@@ -316,12 +316,12 @@
       "permission": "app:work_plaza:products.manage"
     },
     {
-      "id": "app:tiny_tickets:privacy_officer",
+      "id": "core:governance_privacy_officer",
       "label": "Privacy Officer",
-      "description": "Handles GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows.",
-      "rank": 36,
+      "description": "Governance privacy handler: manages cross-app GDPR/privacy data-subject requests, cross-archive exports, erasure previews and privacy audit workflows.",
+      "rank": 46,
       "color": "success",
-      "permission": "app:tiny_tickets:privacy.manage"
+      "permission": "core:governance.privacy.manage"
     },
     {
       "id": "app:sale_sail:mail_agent",

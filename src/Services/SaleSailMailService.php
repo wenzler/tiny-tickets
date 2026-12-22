@@ -40,6 +40,7 @@ final class SaleSailMailService
         private readonly AttachmentService $attachments,
         private readonly ?StorageInterface $store = null,
         private readonly ?UserRepositoryInterface $users = null,
+        private readonly ?PrivacyService $privacy = null,
     ) {
     }
 
@@ -338,6 +339,9 @@ final class SaleSailMailService
         if ($message->direction !== 'outbound') {
             throw new HttpException(409, 'mail_not_draft', 'Only outbound messages can be sent.');
         }
+        if ($this->hasRestrictedRecipient($message)) {
+            throw new HttpException(409, 'privacy_restricted_recipient', 'Email delivery to this recipient is restricted under an active privacy request.');
+        }
         if ($message->status !== 'draft') {
             throw new HttpException(409, 'mail_not_draft', 'Only draft outbound messages can be sent.');
         }
@@ -395,6 +399,9 @@ final class SaleSailMailService
         if ($message->status !== 'failed') {
             throw new HttpException(409, 'mail_not_failed', 'Only failed messages can be retried.');
         }
+        if ($this->hasRestrictedRecipient($message)) {
+            throw new HttpException(409, 'privacy_restricted_recipient', 'Email delivery to this recipient is restricted under an active privacy request.');
+        }
         $message->status = 'queued';
         $message->error = null;
         $message->leaseToken = null;
@@ -438,7 +445,7 @@ final class SaleSailMailService
                 continue;
             }
             $expiredLease = $message->status === 'leased' && $message->leaseExpiresAt !== null && Dates::isPast($message->leaseExpiresAt, $now);
-            if ($message->status === 'queued' || $expiredLease) {
+            if (($message->status === 'queued' || $expiredLease) && !$this->hasRestrictedRecipient($message)) {
                 $candidates[] = $message;
             }
         }
@@ -1563,4 +1570,17 @@ final class SaleSailMailService
             throw HttpException::forbidden('This endpoint requires a Sale Sail mail gateway token.', 'sale_sail_mail_agent_forbidden');
         }
     }
+    private function hasRestrictedRecipient(SaleSailMailMessageDTO $message): bool
+    {
+        if ($this->privacy === null) {
+            return false;
+        }
+        foreach (array_merge($message->toEmails, $message->ccEmails) as $email) {
+            if ($this->privacy->isRestrictedEmail($message->tenantId, (string) $email)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
 }

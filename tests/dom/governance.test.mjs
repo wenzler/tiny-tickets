@@ -142,10 +142,16 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.equal(governanceModule.id, 'governance');
   assert.equal(governanceModule.plugin, 'governance');
   assert.equal(governanceModule.brand, 'Governance');
-  assert.equal(governanceModule.routes.length, 4);
+  assert.equal(governanceModule.routes.length, 5);
   assert.equal(governanceModule.routes[0].path, '/governance');
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/compliance'));
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/services/:id'));
+  const privacyRoute = governanceModule.routes.find((r) => r.path === '/governance/privacy');
+  assert.ok(privacyRoute, 'governance privacy route exists');
+  assert.equal(privacyRoute.exportName, 'renderGovernancePrivacyPage');
+  assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
+  const privacyMod = await privacyRoute.load();
+  assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
   for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage2', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }

@@ -443,10 +443,21 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
 
 /** Governance app navigation tree (used by the app and non-403 error pages). */
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
+  const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
+  const canUseCompliance = canViewGovernance || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.respond');
   const links = [
-    { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
-    { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
-    { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
+    ...(canViewGovernance ? [
+      { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
+      { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
+      { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
+    ] : []),
+    ...(canUseCompliance && !canViewGovernance ? [
+      { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
+      { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
+    ] : []),
+    ...(store.can('core:governance.privacy.manage') ? [
+      { key: 'privacy', href: '#/governance/privacy', label: t('pages.governance.tabPrivacy'), icon: 'bi-person-lock' },
+    ] : []),
   ];
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.governance.navigation'))}" data-governance-sidebar>
     <div class="tt-tree-group">
@@ -484,7 +495,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     return true;
   }
   if (id === 'governance') {
-    const active = path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : 'lifecycle');
+    const active = path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle'));
     renderGovernanceSidebar(shell, active);
     return true;
   }

@@ -4,8 +4,9 @@ This document covers the Governance compliance layer added on top of the records
 
 ## Architecture and boundaries
 
-- **Governance app:** built-in `governance` app (`alwaysEnabled`, rail entry `/governance`, API `/api/governance`) owns the control-plane UI and APIs. Routes: `#/governance` (lifecycle/archive/holds), `#/governance/compliance` (assessments, findings, schedules, frameworks/templates, service dossiers), `#/governance/services` and `#/governance/services/{id}`.
+- **Governance app:** built-in `governance` app (`alwaysEnabled`, rail entry `/governance`, API `/api/governance`) owns the control-plane UI and APIs. Routes: `#/governance` (lifecycle/archive/holds), `#/governance/compliance` (assessments, findings, schedules, frameworks/templates, service dossiers), `#/governance/services` and `#/governance/services/{id}`, and `#/governance/privacy` (cross-app privacy request queue).
 - **Compliance service:** `GovernanceComplianceService` coordinates data-driven frameworks/templates, tenant custom template versions, assessment cycles, risk scoring, screening branches, scheduling, findings/risk acceptance and service dossiers.
+- **Privacy centre:** `PrivacyRequestService` owns public intake/tokens and the Governance privacy workflow; app/account/archive data access is delegated to `PrivacySubjectProviderInterface` providers registered in `PrivacySubjectProviderRegistry` (Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts). Public links/tokens stay at `#/privacy` and `/api/privacy/*`; staff queue APIs live under `/api/governance/privacy/*`. See [`privacy-requests.md`](privacy-requests.md).
 - **Audit-safe evidence via Doc Drawer:** submitted assessments are sealed into the restricted `GOV` Doc Drawer (`DrawerService::writeGovernanceEvidenceSnapshot`). If Doc Drawer is disabled or unavailable, submission returns `409 governance_evidence_unavailable` and leaves the assessment in `draft`; no mutable-only fallback is stored. Approved assessments publish an immutable revision and register/verify a Doc Drawer snapshot manifest (`DrawerService::finalizeGovernanceEvidenceSnapshot`). Corrections are new events/revisions; approved snapshots are not edited in place. No blockchain is used.
 - **Evidence ACLs:** the `GOV` drawer is `restricted` and its ACL is synchronised for active governance roles (`core:governance_manager`, `core:governance_reviewer`, `core:governance_board`, `core:governance_auditor`, tenant administrators). Ordinary users receive no tenant-wide access; assigned respondents can access their own assessment evidence via Governance.
 - **Scheduling worker:** durable job type `governance_assessments` (`GovernanceAssessmentJobHandler`) calls `runSchedulesSystem()` for a tenant or all tenants. Cycles are keyed by schedule id + period and are idempotent; cycles are never auto-approved.
@@ -17,10 +18,11 @@ Configured in `config/itsm/roles.json` and `config/itsm/permissions.json`:
 
 | Role | Permissions | Use |
 | --- | --- | --- |
-| `core:governance_manager` | view, manage, respond, review | Governance/GRC lead: lifecycle policies, templates/schedules, assessment review and evidence |
+| `core:governance_manager` | view, manage, privacy.manage, respond, review | Governance/GRC lead: lifecycle policies, templates/schedules, privacy queue, assessment review and evidence |
 | `core:governance_reviewer` | view, respond, review | Governance team reviewer: review queue, request changes, approve normal assessments/findings |
 | `core:governance_board` | view, approve, audit | Governing Body: approves risk treatment/acceptance/exceptions, high residual risks and management-review outputs |
 | `core:governance_auditor` | view, audit | Read-only internal/external auditor access to approved evidence, audit and reports |
+| `core:governance_privacy_officer` | privacy.manage (+ Tiny Tickets read helpers) | Privacy Officer: handles cross-app privacy requests, exports, erasure previews and audit workflows |
 | tenant administrator | all governance permissions | Tenant administration |
 
 `core:governance.respond` is also assigned to `app:tiny_tickets:configuration_manager` so service-owner-like roles can participate; in addition, a user assigned as respondent or current service owner can respond to a service/asset-scoped cycle even without a governance role. Sensitive answers and list/detail views are scoped: governance viewers see the tenant, while other users only see cycles they are assigned to/own, their own service dossiers and findings they own or created. The assignable respondent user picker is only included in `/api/auth/context` metadata for governance managers/reviewers.
@@ -106,6 +108,7 @@ For every service/application CI visible to the actor:
 
 - `#/governance/compliance` — framework settings, assessments/inbox/review queue, findings, schedules, templates and service dossier list.
 - `#/governance/services` and `#/governance/services/{id}` — service compliance dossiers.
+- `#/governance/privacy` — Governance privacy queue, provider coverage, request detail/export/erasure/restriction/rectification workflows (public intake/status remains at `#/privacy`).
 - Assessment detail modal renders template questions dynamically, supports draft save, evidence upload, submit, withdraw, deadline extension, reassignment, review actions, evidence manifest verification/bundle download and linked findings/tasks. The compliance page and service dossier page offer the yearly service-owner checklist preset action; the dossier shows upcoming schedules alongside assessments, findings and evidence.
 
 ### API endpoints (`/api/governance/compliance`)
@@ -157,6 +160,6 @@ Tenant files: `governance_assessments.json`, `governance_assessment_templates.js
 
 ## Follow-ups / boundaries
 
-- Moving the core privacy request centre into Governance as the unified privacy element and broadening provider hooks beyond Tiny Tickets/Doc Drawer remains on backlog #42.
+- Privacy centre migration and cross-app provider hooks are implemented; see [`privacy-requests.md`](privacy-requests.md).
 - Provider lifecycle descriptors for Scope Crepe, Sale Sail and Work Plaza beyond current Doc Drawer/Tiny Tickets archive support remain follow-ups.
 - Richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 comprehensive mapping packs remain extension points; the versioned framework/template model and starter crosswalk are in place for them.

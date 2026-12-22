@@ -543,13 +543,13 @@
       "description": "Implements and submits all data-management changes (support groups/queues, routing rules, categories, option lists, SLA levels, customers and contracts) for data manager approval."
     },
     {
-      "id": "app:tiny_tickets:privacy_officer",
+      "id": "core:governance_privacy_officer",
       "type": "platform",
       "scope": "tenant",
-      "purpose": "Handles GDPR/privacy data-subject requests, subject exports, erasure/anonymisation preparation, rectification, restriction, objection and privacy audit workflows.",
+      "purpose": "Governance privacy handler for cross-app GDPR/privacy data-subject requests, subject exports, erasure/anonymisation preparation, rectification, restriction, objection and privacy audit workflows.",
       "mapsToOrgRoles": [],
       "label": "Privacy Officer",
-      "description": "Handles GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows."
+      "description": "Governance privacy handler for GDPR/privacy data-subject requests (access, export, erasure, rectification, restriction, objection) and privacy audit workflows across apps and archive stages."
     },
     {
       "id": "app:tiny_tickets:incident_coordinator",
@@ -3491,7 +3491,7 @@
       "label": "Privacy request centre (GDPR data-subject requests)",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Public privacy intake with signed verification/status links, privacy officer staff queue, lifecycle/deadline/audit workflow, server-side subject export bundles with expiry and signed downloads, erasure preview/anonymisation with legal-hold protection, rectification, restriction suppression, consent withdrawal and tenant lifecycle handling.",
+      "summary": "Governance cross-app privacy centre: public #/privacy intake with signed verification/status/export links, Governance #/governance/privacy staff queue, provider-registry lookup/export/erasure/rectification/restriction/consent across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts, legal-hold protection, cross-app export bundles and tenant lifecycle handling.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3510,6 +3510,16 @@
         "src/Services/PrivacyService.php",
         "src/Services/PrivacyRequestService.php",
         "src/Controllers/PrivacyController.php",
+        "src/Controllers/GovernancePrivacyController.php",
+        "src/Contracts/PrivacySubjectProviderInterface.php",
+        "src/Privacy/PrivacySubjectProviderRegistry.php",
+        "src/Privacy/TinyTicketsPrivacyProvider.php",
+        "src/Privacy/DocDrawerPrivacyProvider.php",
+        "src/Privacy/ScopeCrepePrivacyProvider.php",
+        "src/Privacy/SaleSailPrivacyProvider.php",
+        "src/Privacy/WorkPlazaPrivacyProvider.php",
+        "src/Privacy/ArchivePrivacyProvider.php",
+        "src/Privacy/CorePrivacyProvider.php",
         "public/assets/js/pages/privacy.js",
         "docs/privacy-requests.md"
       ],
