@@ -84,6 +84,16 @@ final class GovernanceController
         ]]);
     }
 
+    public function complianceMappings(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => ['mappings' => $this->compliance->mappings(
+            $ctx->tenant->id,
+            $request->queryString('frameworkId'),
+            $request->queryString('ref')
+        )]]);
+    }
+
     public function createComplianceTemplate(Request $request): Response
     {
         return Response::json(['data' => $this->compliance->createTemplate($this->auth->requireContext(), $request->json())], 201);
@@ -172,6 +182,11 @@ final class GovernanceController
     public function updateFinding(Request $request, array $params): Response
     {
         return Response::json(['data' => $this->compliance->updateFinding($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function createFindingImprovement(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->createImprovementFromFinding($this->auth->requireContext(), (string) ($params['id'] ?? ''))], 201);
     }
 
     public function schedules(Request $request): Response

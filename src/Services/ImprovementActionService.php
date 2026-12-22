@@ -94,6 +94,45 @@ final class ImprovementActionService
         return $action;
     }
 
+    /**
+     * Create a governance-sourced improvement action (for example from a
+     * Governance finding). Governance managers/reviewers may promote findings
+     * without requiring the Tiny Tickets improvement-management role.
+     */
+    public function createFromGovernance(AuthContextDTO $ctx, array $input): ImprovementActionDTO
+    {
+        if (!$ctx->isMasterAdmin()
+            && !$ctx->can('core:governance.manage')
+            && !$ctx->can('core:governance.review')
+            && !$ctx->can('app:tiny_tickets:improvement.manage')) {
+            throw HttpException::forbidden('You do not have permission to create an improvement action from governance.');
+        }
+        $clean = $this->validate($ctx, array_merge($input, ['sourceType' => 'audit']), null);
+        $now = Dates::now();
+        $status = $clean['status'];
+        $action = new ImprovementActionDTO(
+            id: Ids::new('imp'),
+            tenantId: $ctx->tenant->id,
+            title: $clean['title'],
+            description: $clean['description'],
+            sourceType: 'audit',
+            sourceId: $clean['sourceId'],
+            sourceLabel: $clean['sourceLabel'],
+            priority: $clean['priority'],
+            status: $status,
+            ownerId: $clean['ownerId'],
+            dueDate: $clean['dueDate'],
+            benefit: $clean['benefit'],
+            progressNotes: $clean['progressNotes'],
+            completedAt: $status === 'done' ? $now : null,
+            createdById: $ctx->user->id,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->save($action);
+        return $action;
+    }
+
     public function update(AuthContextDTO $ctx, string $id, array $input): ImprovementActionDTO
     {
         $this->requireManage($ctx);

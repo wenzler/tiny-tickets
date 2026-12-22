@@ -17,6 +17,7 @@ const { renderKpiReportPage } = await import('../../public/assets/js/pages/repor
 const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
+const { NAV_SECTIONS, resolveActiveNavItem } = await import('../../public/assets/js/config/navigation.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -87,6 +88,63 @@ test('Tiny Tickets sidebar is grouped by service desk, service management, data,
   assert.ok(sidebar.querySelector('a[href="#/data/routing"]'));
   assert.ok(sidebar.querySelector('a[href="#/data/support-queues"]'));
   assert.ok(sidebar.querySelector('a[href="#/data/groups"]'));
+});
+
+test('shared nav resolver activates exactly the most specific sidebar item for Data and nested routes', () => {
+  store.state.permissions = ['*'];
+  const cases = [
+    ['/data', '#/data'],
+    ['/data/routing', '#/data/routing'],
+    ['/data/support-queues', '#/data/support-queues'],
+    ['/data/groups', '#/data/groups'],
+    ['/tickets/abc123', '#/tickets'],
+    ['/changes/abc123', '#/changes'],
+    ['/change-templates', '#/changes'],
+    ['/change-calendar', '#/changes'],
+  ];
+  for (const [path, expectedHref] of cases) {
+    renderShell({ path, title: 'Test', subtitle: '', contentHtml: '' });
+    const active = Array.from(document.querySelectorAll('.tt-sidebar .tt-nav-link.active'));
+    assert.equal(active.length, 1, `${path} has exactly one active nav item`);
+    assert.equal(active[0].getAttribute('href'), expectedHref, `${path} activates ${expectedHref}`);
+    assert.equal(active[0].getAttribute('aria-current'), 'page');
+  }
+  renderShell({ path: '/data/routing', title: 'Routing', subtitle: '', contentHtml: '' });
+  assert.equal(document.querySelector('.tt-sidebar a[href="#/data"]').classList.contains('active'), false, '/data is not active on nested route');
+  renderShell({ path: '/unrelated/path', title: 'None', subtitle: '', contentHtml: '' });
+  assert.equal(document.querySelectorAll('.tt-sidebar .tt-nav-link.active').length, 0, 'unrelated path has no active nav item');
+});
+
+test('shared nav resolver selects by exact then most-specific prefix and keeps one active per section', () => {
+  const items = [
+    { id: 'data', route: '/data', match: '/data' },
+    { id: 'routing', route: '/data/routing', match: '/data/routing' },
+    { id: 'queues', route: '/data/routing/queues', match: '/data/routing/queues' },
+    { id: 'tickets', route: '/tickets', match: '/tickets' },
+  ];
+  assert.equal(resolveActiveNavItem(items, '/data').id, 'data');
+  assert.equal(resolveActiveNavItem(items, '/data/routing').id, 'routing');
+  assert.equal(resolveActiveNavItem(items, '/data/routing/queues').id, 'queues');
+  assert.equal(resolveActiveNavItem(items, '/data/routing/queues/42').id, 'queues');
+  assert.equal(resolveActiveNavItem(items, '/tickets/42').id, 'tickets');
+  assert.equal(resolveActiveNavItem(items, '/elsewhere'), null);
+  store.state.permissions = ['*'];
+  const paths = new Set();
+  for (const section of NAV_SECTIONS) {
+    for (const item of section.items) {
+      paths.add(item.route);
+      paths.add(item.route + '/detail-id');
+      for (const alias of item.matchAliases || []) paths.add(alias);
+    }
+  }
+  for (const path of paths) {
+    renderShell({ path, title: 'Nav regression', subtitle: '', contentHtml: '' });
+    const sections = Array.from(document.querySelectorAll('.tt-sidebar .tt-nav-section'));
+    for (const section of sections) {
+      const activeCount = section.querySelectorAll('.tt-nav-link.active').length;
+      assert.ok(activeCount <= 1, `${path} has at most one active item in section ${section.querySelector('.tt-nav-label')?.textContent}`);
+    }
+  }
 });
 
 test('Reports navigation and routes require reports.view; manager roles see it', () => {

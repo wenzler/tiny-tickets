@@ -69,6 +69,7 @@ export class HttpDataSource {
   async getGovernanceCompliance(params = {}) { return (await this.http.get('/governance/compliance', params)).data; }
   async updateGovernanceComplianceSettings(payload) { return (await this.http.patch('/governance/compliance/settings', payload)).data; }
   async getGovernanceComplianceTemplates(params = {}) { return (await this.http.get('/governance/compliance/templates', params)).data; }
+  async getGovernanceComplianceMappings(params = {}) { return (await this.http.get('/governance/compliance/mappings', params)).data; }
   async createGovernanceComplianceTemplate(payload) { return (await this.http.post('/governance/compliance/templates', payload)).data; }
   async createGovernanceComplianceTemplateVersion(id, payload) { return (await this.http.post(`/governance/compliance/templates/${encodeURIComponent(id)}/versions`, payload)).data; }
   async listGovernanceAssessments(params = {}) { return (await this.http.get('/governance/compliance/assessments', params)).data; }
@@ -89,6 +90,7 @@ export class HttpDataSource {
   async listGovernanceFindings(params = {}) { return (await this.http.get('/governance/compliance/findings', params)).data; }
   async createGovernanceFinding(payload) { return (await this.http.post('/governance/compliance/findings', payload)).data; }
   async updateGovernanceFinding(id, payload) { return (await this.http.patch(`/governance/compliance/findings/${encodeURIComponent(id)}`, payload)).data; }
+  async createGovernanceFindingImprovement(id) { return (await this.http.post(`/governance/compliance/findings/${encodeURIComponent(id)}/improvement-action`, {})).data; }
   async listGovernanceSchedules() { return (await this.http.get('/governance/compliance/schedules')).data; }
   async createGovernanceSchedule(payload) { return (await this.http.post('/governance/compliance/schedules', payload)).data; }
   async updateGovernanceSchedule(id, payload) { return (await this.http.patch(`/governance/compliance/schedules/${encodeURIComponent(id)}`, payload)).data; }

@@ -5,7 +5,9 @@
       "riskScaleMax": 5,
       "evidenceDrawerKey": "GOV",
       "maxAnswersBytes": 200000,
-      "maxEvidenceBytes": 10485760
+      "maxEvidenceBytes": 10485760,
+      "reminderDaysBefore": 3,
+      "reminderMaxDailyEscalations": 1
     },
     "frameworks": [
       {
@@ -1503,6 +1505,162 @@
         "key": "governance-calendar",
         "title": "Governance board calendar and escalation path",
         "markdown": "# Governance board calendar and escalation path\n\n## Calendar\n- Monthly: overdue assessment inbox, open high risks/findings, archive/restore and retention exceptions.\n- Quarterly: service governance review packs, legal-hold/retention review, supplier and continuity checks.\n- Annual: ISO/IEC 27001:2013 ISMS risk assessment/SoA/control review, GDPR policy/ROPA review, framework and template version review.\n\n## Escalation\n1. Assigned respondent submits an assessment with evidence snapshot.\n2. Governance reviewer verifies evidence and either requests changes with a reason or approves.\n3. High residual risk or exception requires governing-body (`core:governance_board`) approval; self-approval is blocked when strict four-eyes is enabled.\n4. Findings are assigned to owners with due dates; overdue findings and unowned services are governance exceptions.\n5. Manual steps (legal advice, DR tests, external audits) record reference and date in the assessment notes or finding.\n"
+      }
+    ],
+    "mappings": [
+      {
+        "id": "gdpr.dpia_tia.iso.risk",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.dpia_tia",
+        "sourceLabel": "DPIA and transfer impact assessment",
+        "targetFramework": "iso27001",
+        "targetRef": "A.14.2.1 / Cl. 6",
+        "targetLabel": "Security requirements analysis and risk treatment",
+        "relationship": "supports",
+        "note": "DPIA/TIA risk scoring and treatment evidence supports ISO risk assessment and secure development requirements."
+      },
+      {
+        "id": "gdpr.breach.iso.incident",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.breach",
+        "sourceLabel": "Breach readiness and notification evidence",
+        "targetFramework": "iso27001",
+        "targetRef": "A.16",
+        "targetLabel": "Information security incident management",
+        "relationship": "overlaps",
+        "note": "Shared incident/breach evidence set can satisfy breach notification and ISO incident management checks."
+      },
+      {
+        "id": "gdpr.retention.iso.assets",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.retention",
+        "sourceLabel": "Retention, erasure and legal hold control",
+        "targetFramework": "iso27001",
+        "targetRef": "A.8 / A.18.1.3",
+        "targetLabel": "Asset management and records protection",
+        "relationship": "overlaps",
+        "note": "Retention/legal-hold ledger and archive lifecycle provide records-protection evidence."
+      },
+      {
+        "id": "gdpr.dsr.iso.access",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.dsr",
+        "sourceLabel": "Data-subject rights workflow",
+        "targetFramework": "iso27001",
+        "targetRef": "A.9 / A.18.1",
+        "targetLabel": "Access control and compliance with legal requirements",
+        "relationship": "supports",
+        "note": "DSR identity verification, access review and audit trail support access-control evidence."
+      },
+      {
+        "id": "gdpr.vendor.iso.supplier",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.dpia_tia",
+        "sourceLabel": "Supplier DPA / TIA due diligence",
+        "targetFramework": "iso27001",
+        "targetRef": "A.15",
+        "targetLabel": "Supplier relationships",
+        "relationship": "overlaps",
+        "note": "Vendor due-diligence assessment evidence can be reused for supplier-security reviews."
+      },
+      {
+        "id": "nis2.risk.iso.risk",
+        "sourceFramework": "nis2",
+        "sourceRef": "nis2.risk",
+        "sourceLabel": "NIS2 risk-management measures",
+        "targetFramework": "iso27001",
+        "targetRef": "Cl. 6 / Annex A",
+        "targetLabel": "ISMS risk assessment and Annex A controls",
+        "relationship": "supports",
+        "note": "ISO/IEC 27001 certification/evidence supports NIS2 Article 21 measures but does not equal NIS2 compliance."
+      },
+      {
+        "id": "nis2.risk.nist.govern",
+        "sourceFramework": "nis2",
+        "sourceRef": "nis2.risk",
+        "sourceLabel": "NIS2 management oversight and measures",
+        "targetFramework": "nist_csf",
+        "targetRef": "GOVERN / IDENTIFY / PROTECT",
+        "targetLabel": "NIST CSF 2.0 governance and protection outcomes",
+        "relationship": "crosswalk",
+        "note": "Optional voluntary crosswalk reference; NIST CSF is not a legal substitute."
+      },
+      {
+        "id": "nis2.incident.iso.incident",
+        "sourceFramework": "nis2",
+        "sourceRef": "nis2.incident",
+        "sourceLabel": "NIS2 incident notification readiness",
+        "targetFramework": "iso27001",
+        "targetRef": "A.16",
+        "targetLabel": "Information security incident management",
+        "relationship": "supports",
+        "note": "Incident response evidence supports both, while NIS2 notification clocks/authority duties remain separately tracked."
+      },
+      {
+        "id": "nis2.supply.iso.supplier",
+        "sourceFramework": "nis2",
+        "sourceRef": "nis2.supply",
+        "sourceLabel": "Supply-chain security measures",
+        "targetFramework": "iso27001",
+        "targetRef": "A.15",
+        "targetLabel": "Supplier relationships",
+        "relationship": "supports",
+        "note": "Supplier due-diligence snapshots can evidence supply-chain security reviews."
+      },
+      {
+        "id": "nis2.risk.nist.detect_respond",
+        "sourceFramework": "nis2",
+        "sourceRef": "nis2.incident",
+        "sourceLabel": "NIS2 incident reporting stage duties",
+        "targetFramework": "nist_csf",
+        "targetRef": "DETECT / RESPOND / RECOVER",
+        "targetLabel": "NIST CSF 2.0 detection/response/recovery",
+        "relationship": "crosswalk",
+        "note": "Crosswalk helps reuse incident evidence; legal reporting duties remain NIS2-specific."
+      },
+      {
+        "id": "itil.operations.iso.incident",
+        "sourceFramework": "itil4",
+        "sourceRef": "itil.operations",
+        "sourceLabel": "Incident/problem/change/release practices",
+        "targetFramework": "iso27001",
+        "targetRef": "A.12 / A.16",
+        "targetLabel": "Operations security and incident management",
+        "relationship": "overlaps",
+        "note": "Practice evidence from ITSM operations can support ISO operational and incident controls."
+      },
+      {
+        "id": "itil.service-owner.iso.supplier",
+        "sourceFramework": "itil4",
+        "sourceRef": "itil.service-owner",
+        "sourceLabel": "Service owner governance review",
+        "targetFramework": "iso27001",
+        "targetRef": "A.15 / A.18",
+        "targetLabel": "Supplier and compliance review evidence",
+        "relationship": "supports",
+        "note": "Quarterly service dossier review provides assurance evidence across supplier and compliance obligations."
+      },
+      {
+        "id": "gdpr.dpia.iso.privacy",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.dpia_tia",
+        "sourceLabel": "Privacy risk assessment",
+        "targetFramework": "iso27001",
+        "targetRef": "A.18.1.4",
+        "targetLabel": "Privacy and protection of personally identifiable information",
+        "relationship": "direct",
+        "note": "DPIA/TIA and privacy-by-design evidence directly support ISO privacy control checks (2013 baseline)."
+      },
+      {
+        "id": "gdpr.dpia.2022.slot",
+        "sourceFramework": "gdpr",
+        "sourceRef": "gdpr.dpia_tia",
+        "sourceLabel": "Privacy risk assessment",
+        "targetFramework": "iso27001",
+        "targetRef": "iso27001:2022 slot",
+        "targetLabel": "Future ISO/IEC 27001:2022 privacy mapping slot",
+        "relationship": "future",
+        "note": "Reserved crosswalk slot; not part of the 2013 baseline and must not be treated as a current 2013 mapping."
       }
     ]
   }

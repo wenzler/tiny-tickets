@@ -15772,6 +15772,13 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     $fwMap = [];
     foreach ($app->governanceComplianceService->frameworks($tenantId) as $fw) { $fwMap[$fw['id']] = $fw; }
     ok($fwMap['nis2']['active'], 'NIS2 pack activated for tenant');
+    $isoMappings = $app->governanceComplianceService->mappings($tenantId, 'iso27001');
+    ok(count($isoMappings) >= 5, 'ISO/IEC 27001 mappings exposed');
+    ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['sourceFramework'] ?? '') === 'gdpr' && ($m['targetFramework'] ?? '') === 'iso27001')) >= 2, 'GDPR-to-ISO crosswalk mappings available');
+    ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['relationship'] ?? '') === 'future' && str_contains((string) ($m['targetRef'] ?? ''), '2022'))) === 1, 'future 2022 mapping slot labelled separately');
+    $nis2Mappings = $app->governanceComplianceService->mappings($tenantId, 'nis2');
+    ok(count($nis2Mappings) >= 3 && !empty($nis2Mappings[0]['sourceFrameworkActive']), 'NIS2 mappings evidence active optional pack');
+    ok(count($app->governanceComplianceService->mappings($tenantId, null, 'A.16')) >= 2, 'mapping filter by reference works');
 
     // Template versioning: immutable built-ins and custom versions.
     $templates = $app->governanceComplianceService->templates($managerCtx);
@@ -15904,6 +15911,13 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     expectHttp(fn () => $app->governanceComplianceService->updateFinding($managerCtx, $finding['id'], ['status' => 'accepted']), 403, 'governance_board_approval_required');
     $accepted = $app->governanceComplianceService->updateFinding($boardCtx, $finding['id'], ['status' => 'accepted']);
     same('accepted', $accepted['status']);
+    expectHttp(fn () => $app->governanceComplianceService->createImprovementFromFinding($respondentCtx, $finding['id']), 403, 'forbidden');
+    $improvement = $app->governanceComplianceService->createImprovementFromFinding($managerCtx, $finding['id']);
+    ok(($improvement['improvementAction']['id'] ?? '') !== '' && ($improvement['improvementAction']['sourceType'] ?? '') === 'audit' && ($improvement['improvementAction']['sourceId'] ?? '') === $finding['id'], 'finding promoted to audit-sourced improvement action');
+    same('high', $improvement['improvementAction']['priority'] ?? null);
+    same($improvement['improvementAction']['id'], $improvement['finding']['linkedImprovementActionId'] ?? null);
+    $duplicateImprovement = $app->governanceComplianceService->createImprovementFromFinding($managerCtx, $finding['id']);
+    ok(!empty($duplicateImprovement['alreadyExists']), 'finding-to-improvement promotion is idempotent');
 
     // Schedules create cycles idempotently and via the durable job handler.
     $schedule = $app->governanceComplianceService->createSchedule($managerCtx, [
@@ -15929,6 +15943,36 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     $doneJob = $app->jobRepository->find($job->id);
     same('succeeded', $doneJob?->status);
     same(1, $doneJob?->result['tenants'][$tenantId]['createdCount'] ?? null, 'durable job creates March cycle');
+    // Reminders and escalations queue through the outbox idempotently with generic references only.
+    $reminderAssessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'dueAt' => '2031-03-22T00:00:00Z', 'title' => 'Due soon reminder fixture ' . $tag,
+    ]);
+    $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'dueAt' => '2031-03-19T00:00:00Z', 'title' => 'Overdue escalation fixture ' . $tag,
+    ]);
+    $outboxKinds = static function () use ($app, $tenantId): array {
+        $rows = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 500)['items'];
+        return array_map(static fn ($row): string => (string) $row->kind, $rows);
+    };
+    $beforeReminders = count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_due_soon'));
+    $beforeEscalations = count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_escalation'));
+    $reminderRun = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-03-20T00:00:00Z');
+    ok(($reminderRun['reminders'] ?? 0) >= 1, 'due-soon assessment reminder queued');
+    ok(($reminderRun['escalations'] ?? 0) >= 1, 'overdue assessment escalated to governance team');
+    $afterReminders = count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_due_soon'));
+    $afterEscalations = count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_escalation'));
+    ok($afterReminders > $beforeReminders && $afterEscalations > $beforeEscalations, 'outbox contains due-soon and escalation messages');
+    $reminderRunAgain = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-03-20T00:00:00Z');
+    same($afterReminders, count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_due_soon')), 'repeat run same day does not duplicate due-soon reminders');
+    same($afterEscalations, count(array_filter($outboxKinds(), static fn (string $k): bool => $k === 'governance_assessment_escalation')), 'repeat run same day does not duplicate escalations');
+    $reminderMessage = null;
+    foreach ($app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 500)['items'] as $msg) {
+        if ($msg->kind === 'governance_assessment_due_soon') { $reminderMessage = $msg; break; }
+    }
+    ok($reminderMessage !== null && str_contains($reminderMessage->textBody, '#/governance/compliance') && str_contains($reminderMessage->textBody, $reminderAssessment['reference']), 'governance reminder contains link and assessment reference');
+    ok(!str_contains($reminderMessage->textBody, 'High-risk trigger test') && !str_contains($reminderMessage->textBody, 'evidence.txt'), 'governance reminder leaks no assessment answers or evidence files');
 
     // Service dossier aggregates ownership, operations, obligations, evidence and exceptions.
     $dossier = $app->governanceComplianceService->serviceDossier($managerCtx, $serviceId);

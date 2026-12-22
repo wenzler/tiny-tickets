@@ -7,6 +7,7 @@ namespace TinyTickets\Services;
 use Throwable;
 use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AssetDTO;
@@ -52,6 +53,9 @@ final class GovernanceComplianceService
         private readonly WorkspacePluginService $plugins,
         private readonly DrawerService $drawers,
         private readonly ServiceProfileService $profiles,
+        private readonly ?TenantRepositoryInterface $tenants = null,
+        private readonly ?NotificationService $notifications = null,
+        private readonly ?ImprovementActionService $improvements = null,
     ) {
     }
 
@@ -145,6 +149,42 @@ final class GovernanceComplianceService
             }
         }
         return null;
+    }
+
+    /**
+     * Cross-framework mappings from config/itsm/governance.json. Mappings are
+     * exposed with source/target active flags so optional packs are visible
+     * without silently blending them into baseline results.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function mappings(string $tenantId, ?string $frameworkId = null, ?string $ref = null): array
+    {
+        $active = [];
+        foreach ($this->frameworks($tenantId) as $framework) {
+            $active[(string) $framework['id']] = (bool) ($framework['active'] ?? false);
+        }
+        $rows = [];
+        foreach ((is_array($this->governanceConfig()['mappings'] ?? null) ? $this->governanceConfig()['mappings'] : []) as $row) {
+            if (!is_array($row) || !isset($row['sourceFramework'], $row['targetFramework'])) {
+                continue;
+            }
+            $source = (string) $row['sourceFramework'];
+            $target = (string) $row['targetFramework'];
+            if (!array_key_exists($source, $active) || !array_key_exists($target, $active)) {
+                continue;
+            }
+            if ($frameworkId !== null && $frameworkId !== '' && $source !== $frameworkId && $target !== $frameworkId) {
+                continue;
+            }
+            if ($ref !== null && $ref !== '' && (string) ($row['sourceRef'] ?? '') !== $ref && (string) ($row['targetRef'] ?? '') !== $ref) {
+                continue;
+            }
+            $row['sourceFrameworkActive'] = $active[$source];
+            $row['targetFrameworkActive'] = $active[$target];
+            $rows[] = $row;
+        }
+        return $rows;
     }
 
     /** @return array{enabledOptionalFrameworks:array<int,string>,updatedAt:?string,updatedByName:?string} */
@@ -751,6 +791,7 @@ final class GovernanceComplianceService
         }
         return [
             'frameworks' => $frameworks,
+            'mappings' => $this->mappings($tenantId),
             'templates' => $templates,
             'settings' => $this->settings($tenantId),
             'assessments' => $assessments,
@@ -1968,14 +2009,17 @@ final class GovernanceComplianceService
             'requiresBoardAcceptance' => (bool) ($finding['requiresBoardAcceptance'] ?? false),
             'ownerId' => $finding['ownerId'] ?? null,
             'ownerName' => $finding['ownerName'] ?? null,
+            'linkedImprovementActionId' => $finding['linkedImprovementActionId'] ?? null,
+            'linkedImprovementAction' => $finding['linkedImprovementAction'] ?? null,
             'dueDate' => $finding['dueDate'] ?? null,
             'overdue' => $this->findingOverdue($finding, $now),
             'createdAt' => (string) ($finding['createdAt'] ?? ''),
             'updatedAt' => (string) ($finding['updatedAt'] ?? ''),
             'events' => $finding['events'] ?? [],
             'capabilities' => [
-                'canEdit' => $this->canManage($ctx) || $this->canReview($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id,
+                'canEdit' => $this->canManage($ctx) || $this->canReview($ctx) || $this->canApprove($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id,
                 'canAccept' => $this->canApprove($ctx),
+                'canCreateImprovement' => ($this->canManage($ctx) || $this->canReview($ctx)) && empty($finding['linkedImprovementActionId']),
             ],
         ];
     }
@@ -2080,6 +2124,8 @@ final class GovernanceComplianceService
             'residualScore' => $residualScore,
             'treatment' => $treatment,
             'status' => 'open',
+            'linkedImprovementActionId' => null,
+            'linkedImprovementAction' => null,
             'requiresBoardAcceptance' => $requiresBoard,
             'ownerId' => $owner?->id,
             'ownerName' => $owner?->name,
@@ -2235,6 +2281,80 @@ final class GovernanceComplianceService
         $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'finding_updated', 'finding', $id, ['fields' => array_keys($input), 'status' => $finding['status'] ?? 'open']);
         return $this->findingSummary($finding, Dates::now(), $ctx);
+    }
+
+    /** @return array<string,mixed> */
+    public function createImprovementFromFinding(AuthContextDTO $ctx, string $findingId): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $finding = $this->findFindingOrFail($tenantId, $findingId);
+        if (!$this->canManage($ctx) && !$this->canReview($ctx)) {
+            throw HttpException::forbidden('Only governance managers or reviewers can promote a finding to an improvement action.');
+        }
+        if (!empty($finding['linkedImprovementActionId'])) {
+            return [
+                'finding' => $this->findingSummary($finding, Dates::now(), $ctx),
+                'improvementAction' => $finding['linkedImprovementAction'] ?? null,
+                'alreadyExists' => true,
+            ];
+        }
+        if ($this->improvements === null) {
+            throw HttpException::conflict('The continual improvement register is not available.', 'governance_improvement_unavailable');
+        }
+        $severity = (string) ($finding['severity'] ?? 'medium');
+        $priority = in_array($severity, ['high', 'critical'], true) ? 'high' : ($severity === 'low' ? 'low' : 'medium');
+        $title = 'Governance finding: ' . (string) ($finding['title'] ?? '');
+        if (mb_strlen($title) > 160) {
+            $title = mb_substr($title, 0, 160);
+        }
+        if (mb_strlen($title) < 5) {
+            $title = 'Governance finding ' . (string) ($finding['reference'] ?? $findingId);
+        }
+        $description = trim((string) ($finding['description'] ?? ''));
+        $description = trim(($finding['reference'] ?? 'Finding') . ' — ' . (string) ($finding['subject']['name'] ?? 'Governance') . ($description !== '' ? "\n\n" . $description : ''));
+        if (mb_strlen($description) > 5000) {
+            $description = mb_substr($description, 0, 5000);
+        }
+        $input = [
+            'title' => $title,
+            'description' => $description,
+            'sourceType' => 'audit',
+            'sourceId' => $findingId,
+            'sourceLabel' => (string) ($finding['reference'] ?? $findingId),
+            'priority' => $priority,
+            'status' => 'open',
+            'ownerId' => $finding['ownerId'] ?? '',
+            'dueDate' => $finding['dueDate'] ?? '',
+            'benefit' => '',
+            'progressNotes' => '',
+        ];
+        $action = $this->improvements->createFromGovernance($ctx, $input);
+        $data = $action->toArray();
+        $data['ownerName'] = $finding['ownerName'] ?? null;
+        $finding['linkedImprovementActionId'] = $action->id;
+        $finding['linkedImprovementAction'] = [
+            'id' => $action->id,
+            'title' => $action->title,
+            'sourceType' => $action->sourceType,
+            'sourceId' => $action->sourceId,
+            'status' => $action->status,
+            'priority' => $action->priority,
+            'ownerId' => $action->ownerId,
+            'dueDate' => $action->dueDate,
+        ];
+        $finding['events'][] = [
+            'id' => Ids::new('gfe'), 'type' => 'improvement_action_linked', 'at' => Dates::now(),
+            'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+            'summary' => 'Finding promoted to continual improvement action ' . $action->id . '.', 'meta' => ['improvementActionId' => $action->id],
+        ];
+        $finding['updatedAt'] = Dates::now();
+        $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'finding_improvement_linked', 'finding', $findingId, ['improvementActionId' => $action->id]);
+        return [
+            'finding' => $this->findingSummary($finding, Dates::now(), $ctx),
+            'improvementAction' => $data,
+            'alreadyExists' => false,
+        ];
     }
 
     /** @return array<string,mixed> */
@@ -2491,7 +2611,158 @@ final class GovernanceComplianceService
             $schedule['updatedAt'] = Dates::now();
             $this->upsertTenantItem($tenantId, self::SCHEDULE_FILE, $schedule, self::MAX_SCHEDULES);
         }
-        return ['tenantId' => $tenantId, 'runAt' => $nowIso, 'created' => $created, 'createdCount' => count($created), 'skipped' => $skipped];
+        $reminderSummary = $this->processAssessmentReminders($tenantId, $nowIso, $nowTs);
+        return [
+            'tenantId' => $tenantId,
+            'runAt' => $nowIso,
+            'created' => $created,
+            'createdCount' => count($created),
+            'skipped' => $skipped,
+            'reminders' => $reminderSummary['reminders'],
+            'escalations' => $reminderSummary['escalations'],
+        ];
+    }
+
+    /**
+     * Queue idempotent due-soon reminders and overdue/unassigned escalations
+     * through the outbox. References only; no answers or evidence content.
+     *
+     * @return array{reminders:int,escalations:int}
+     */
+    private function processAssessmentReminders(string $tenantId, string $nowIso, int $nowTs): array
+    {
+        $summary = ['reminders' => 0, 'escalations' => 0];
+        if ($this->notifications === null) {
+            return $summary;
+        }
+        $tenant = $this->tenants?->find($tenantId);
+        if ($tenant === null) {
+            return $summary;
+        }
+        $reminderDays = max(1, (int) ($this->governanceConfig()['assessment']['reminderDaysBefore'] ?? 3));
+        $reminderWindow = $reminderDays * 86400;
+        $usersById = [];
+        $escalationRecipients = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            $usersById[$user->id] = $user;
+            if (!$user->active) {
+                continue;
+            }
+            foreach (['core:governance_manager', 'core:governance_board', 'core:tenant_administrator'] as $role) {
+                if (in_array($role, $user->roles, true)) {
+                    $escalationRecipients[$user->email] = $user;
+                    break;
+                }
+            }
+        }
+        $escalationRecipients = array_values($escalationRecipients);
+        foreach ($this->allAssessments($tenantId) as $assessment) {
+            if (!in_array((string) ($assessment['status'] ?? ''), ['draft', 'submitted', 'in_review', 'changes_requested'], true)) {
+                continue;
+            }
+            $dueAt = (string) ($assessment['dueAt'] ?? '');
+            $dueTs = $dueAt !== '' ? strtotime($dueAt) : false;
+            if ($dueTs === false) {
+                continue;
+            }
+            $state = is_array($assessment['reminderState'] ?? null) ? $assessment['reminderState'] : [];
+            $changed = false;
+            $recipient = null;
+            $assignedId = (string) ($assessment['assignedToId'] ?? '');
+            $ownerId = (string) ($assessment['owner']['id'] ?? '');
+            foreach ([$assignedId, $ownerId] as $candidateId) {
+                if ($candidateId !== '' && isset($usersById[$candidateId]) && $usersById[$candidateId]->active) {
+                    $recipient = $usersById[$candidateId];
+                    break;
+                }
+            }
+            $reference = (string) ($assessment['reference'] ?? $assessment['id'] ?? '');
+            if ($dueTs < $nowTs) {
+                $day = gmdate('Y-m-d', $nowTs);
+                $reminderKey = 'overdue_reminder:' . $day;
+                if (!isset($state[$reminderKey]) && $recipient !== null) {
+                    $sent = $this->notifications->queueGovernanceMessage(
+                        $tenant, $recipient->email, $recipient->name, 'governance_assessment_overdue',
+                        $reference,
+                        'Governance assessment overdue: ' . $reference,
+                        sprintf('The assessment "%s" was due on %s and is overdue. Please complete or update it in Governance.', (string) ($assessment['title'] ?? ''), $dueAt),
+                        '/governance/compliance', 'Open governance assessments'
+                    );
+                    if ($sent !== null) {
+                        $state[$reminderKey] = $nowIso;
+                        $changed = true;
+                        $summary['reminders']++;
+                    }
+                }
+                $escalationKey = 'overdue_escalation:' . $day;
+                if (!isset($state[$escalationKey]) && $escalationRecipients !== []) {
+                    $sentAny = false;
+                    foreach ($escalationRecipients as $escalator) {
+                        $sent = $this->notifications->queueGovernanceMessage(
+                            $tenant, $escalator->email, $escalator->name, 'governance_assessment_escalation',
+                            $reference,
+                            'Overdue governance assessment escalation: ' . $reference,
+                            sprintf('Assessment "%s" (%s) is overdue and needs governance follow-up.', (string) ($assessment['title'] ?? ''), (string) ($assessment['subject']['name'] ?? '')),
+                            '/governance/compliance', 'Open governance assessments'
+                        );
+                        if ($sent !== null) {
+                            $sentAny = true;
+                            $summary['escalations']++;
+                        }
+                    }
+                    if ($sentAny) {
+                        $state[$escalationKey] = $nowIso;
+                        $changed = true;
+                    }
+                }
+            } elseif ($dueTs <= $nowTs + $reminderWindow) {
+                $dueKey = gmdate('Y-m-d', $dueTs);
+                if ($recipient !== null) {
+                    $key = 'due_soon_reminder:' . $dueKey;
+                    if (!isset($state[$key])) {
+                        $sent = $this->notifications->queueGovernanceMessage(
+                            $tenant, $recipient->email, $recipient->name, 'governance_assessment_due_soon',
+                            $reference,
+                            'Governance assessment due soon: ' . $reference,
+                            sprintf('Assessment "%s" is due on %s. Submit draft answers and evidence before the deadline.', (string) ($assessment['title'] ?? ''), $dueAt),
+                            '/governance/compliance', 'Open governance assessments'
+                        );
+                        if ($sent !== null) {
+                            $state[$key] = $nowIso;
+                            $changed = true;
+                            $summary['reminders']++;
+                        }
+                    }
+                } else {
+                    $key = 'unassigned_due_soon_escalation:' . $dueKey;
+                    if (!isset($state[$key]) && $escalationRecipients !== []) {
+                        $sentAny = false;
+                        foreach ($escalationRecipients as $escalator) {
+                            $sent = $this->notifications->queueGovernanceMessage(
+                                $tenant, $escalator->email, $escalator->name, 'governance_assessment_unassigned',
+                                $reference,
+                                'Unowned governance assessment due soon: ' . $reference,
+                                sprintf('Assessment "%s" has no active assigned respondent or owner and is due on %s.', (string) ($assessment['title'] ?? ''), $dueAt),
+                                '/governance/compliance', 'Open governance assessments'
+                            );
+                            if ($sent !== null) {
+                                $sentAny = true;
+                                $summary['escalations']++;
+                            }
+                        }
+                        if ($sentAny) {
+                            $state[$key] = $nowIso;
+                            $changed = true;
+                        }
+                    }
+                }
+            }
+            if ($changed) {
+                $assessment['reminderState'] = $state;
+                $this->saveAssessment($assessment);
+            }
+        }
+        return $summary;
     }
 
     /** @return array<string,mixed> */

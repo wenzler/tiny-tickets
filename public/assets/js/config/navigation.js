@@ -54,12 +54,65 @@ export const NAV_SECTIONS = SECTIONS.map((section) => {
   };
 });
 
+function normalizeMatchPath(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '';
+  const withoutHash = raw.startsWith('#') ? raw.slice(1) : raw;
+  return withoutHash.length > 1 ? withoutHash.replace(/\/+$/, '') : withoutHash;
+}
+
+function matchPatternScore(pattern, path) {
+  const clean = normalizeMatchPath(pattern);
+  if (!clean) return 0;
+  if (path === clean) {
+    return 100000 + clean.length;
+  }
+  if (path.startsWith(clean + '/')) {
+    const segments = clean.split('/').filter(Boolean);
+    return 1000 + segments.length * 100 + clean.length;
+  }
+  return 0;
+}
+
+/**
+ * Score one nav item against a path. An exact match always beats a prefix;
+ * among overlapping prefix matches the most specific static prefix wins.
+ */
+export function navItemMatchScore(item, path) {
+  if (!item || typeof path !== 'string') return 0;
+  const primary = item.match || item.route || item.path;
+  const patterns = [primary, ...(Array.isArray(item.matchAliases) ? item.matchAliases : [])].filter(Boolean);
+  let best = 0;
+  for (const pattern of patterns) {
+    best = Math.max(best, matchPatternScore(pattern, path));
+  }
+  return best;
+}
+
 export function isNavItemActive(item, path) {
-  if (item.match === '/tickets') {
-    return path === '/tickets' || path.startsWith('/tickets/');
-  }
-  if (item.match === '/changes') {
-    return path === '/changes' || path.startsWith('/changes/') || path.startsWith('/change-templates') || path.startsWith('/change-calendar');
-  }
-  return path === item.match || path.startsWith(item.match + '/');
+  return navItemMatchScore(item, path) > 0;
+}
+
+/**
+ * Return exactly one active item from a nav/sidebar list using deterministic
+ * specificity: exact match > most specific prefix; ties keep the first item.
+ */
+export function resolveActiveNavItem(items, path) {
+  const list = Array.isArray(items) ? items : [];
+  let bestIndex = -1;
+  let bestScore = 0;
+  list.forEach((item, index) => {
+    const score = navItemMatchScore(item, path);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  });
+  return bestIndex >= 0 ? list[bestIndex] : null;
+}
+
+export function applyResolvedNavActive(items, path) {
+  const list = Array.isArray(items) ? items : [];
+  const active = resolveActiveNavItem(list, path);
+  return list.map((item) => ({ ...item, active: item === active }));
 }

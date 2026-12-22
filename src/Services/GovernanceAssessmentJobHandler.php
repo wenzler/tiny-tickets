@@ -31,10 +31,12 @@ final class GovernanceAssessmentJobHandler implements JobHandlerInterface
                 $summaries[$tenantId] = [
                     'created' => $summary['created'] ?? [],
                     'createdCount' => $summary['createdCount'] ?? 0,
+                    'reminders' => $summary['reminders'] ?? 0,
+                    'escalations' => $summary['escalations'] ?? 0,
                     'errors' => [],
                 ];
             } catch (\Throwable $e) {
-                $summaries[$tenantId] = ['created' => [], 'createdCount' => 0, 'errors' => [$e->getMessage()]];
+                $summaries[$tenantId] = ['created' => [], 'createdCount' => 0, 'reminders' => 0, 'escalations' => 0, 'errors' => [$e->getMessage()]];
             }
         }
         return [

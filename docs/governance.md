@@ -45,6 +45,10 @@ Managers activate optional packs in **Governance → Compliance → Framework se
 
 DORA and TISAX are explicitly excluded from the initial/default catalogue. Other frameworks (PCI DSS, SOC 2, ISO 27701/20000/22301, ISO 37301/31000/42001, CRA/AI Act) remain future tenant opt-in packs.
 
+### Cross-framework mappings
+
+`config/itsm/governance.json` also carries derivative `mappings` (`sourceFramework`, `sourceRef`, `targetFramework`, `targetRef`, `relationship`, `note`). `GovernanceComplianceService::mappings()` and `GET /api/governance/compliance/mappings?frameworkId=&ref=` expose mappings with source/target active flags so optional packs (NIS2, NIST CSF 2.0) are labelled rather than silently blended. The starter crosswalk covers GDPR↔ISO/IEC 27001:2013 (DPIA/TIA, breach/incident, DSR/access, retention/assets, supplier/supplier), NIS2↔ISO/NIST, ITIL↔ISO and a reserved `iso27001:2022` future slot marked `relationship: future` (not treated as a current 2013 mapping). One answer/evidence set can therefore satisfy multiple standards while legal duties remain separately tracked.
+
 ### Source/licence discipline
 
 The repository stores original **derivative** summaries, references and question wording. It does not reproduce licensed ITIL/ISO/BSI/NIST text verbatim. Framework descriptors carry version labels and baseline notes (including the 2013 vs future 2022 distinction). Owner-supplied sources are local reference material only.
@@ -76,11 +80,11 @@ Assessment types include screening/threshold, impact assessment (PIA/DPIA/TIA/CI
 
 ## Schedules
 
-Schedules store template/version, subject snapshot, interval (`monthly`, `quarterly`, `yearly`, `one_off`, `event_triggered`, `custom` with days), next due date, optional assigned respondent and active state. `runSchedulesSystem()` creates at most one cycle per schedule + period key (idempotent), advances `nextDueAt`/`lastRunAt`/`lastPeriodKey`, pauses one-off schedules, skips event-triggered schedules for automatic runs and never auto-approves. The same logic runs from **Run due schedules** (`POST /api/governance/compliance/schedules/run`) and the leased worker (`governance_assessments`; payload may include a test `now` for deterministic automation).
+Schedules store template/version, subject snapshot, interval (`monthly`, `quarterly`, `yearly`, `one_off`, `event_triggered`, `custom` with days), next due date, optional assigned respondent and active state. `runSchedulesSystem()` creates at most one cycle per schedule + period key (idempotent), advances `nextDueAt`/`lastRunAt`/`lastPeriodKey`, pauses one-off schedules, skips event-triggered schedules for automatic runs and never auto-approves. The same run also queues idempotent outbox reminders for open assessments due within `reminderDaysBefore` (default 3) days and escalations for overdue or unowned cycles to active governance managers/board/tenant administrators. Message bodies contain only the generic reference, title, due date and link (`#/governance/compliance`) — never answers or evidence files; dedupe state is stored per assessment/day and the run summary reports `reminders`/`escalations`. The same logic runs from **Run due schedules** (`POST /api/governance/compliance/schedules/run`) and the leased worker (`governance_assessments`; payload may include a test `now` for deterministic automation).
 
 ## Findings, risks and governing-body approval
 
-Findings can be raised standalone or from an assessment, with severity (`low`/`medium`/`high`/`critical`), likelihood/impact risk score, residual score, treatment (`mitigate`/`transfer`/`avoid`/`accept`/`other`), owner, due date, status (`open`, `in_treatment`, `pending_board_approval`, `accepted`, `closed`) and audit events. High/critical severity, scores at/above the board threshold (16 × 1) or exception wording require `core:governance.approve` to accept (`403 governance_board_approval_required`). Overdue open findings appear in the overview/dossier exceptions. External task/improvement-action integration remains a follow-up (findings are tracked in Governance with owner/due date and can be linked from assessment workflows).
+Findings can be raised standalone or from an assessment, with severity (`low`/`medium`/`high`/`critical`), likelihood/impact risk score, residual score, treatment (`mitigate`/`transfer`/`avoid`/`accept`/`other`), owner, due date, status (`open`, `in_treatment`, `pending_board_approval`, `accepted`, `closed`) and audit events. High/critical severity, scores at/above the board threshold (16 × 1) or exception wording require `core:governance.approve` to accept (`403 governance_board_approval_required`). Overdue open findings appear in the overview/dossier exceptions. Governance managers/reviewers can promote a finding into a linked continual-improvement action (`POST /api/governance/compliance/findings/{id}/improvement-action`) using `ImprovementActionService::createFromGovernance()`; promotion is idempotent and records source type `audit`, source id/label, priority from severity, owner and due date, and a linked id on the finding. Creating separate workflow tasks under a governance finding parent remains a follow-up.
 
 ## Service compliance dossier
 
@@ -104,6 +108,7 @@ For every service/application CI visible to the actor:
 | --- | --- | --- |
 | GET | `/` | Compliance overview: frameworks, templates, settings, assessments/inbox/review queue, findings, schedules, dossiers, permissions |
 | PATCH | `/settings` | Activate optional tenant frameworks |
+| GET | `/mappings` | Cross-framework mappings (`frameworkId`, `ref`) with active flags |
 | GET/POST | `/templates` | List catalogue / create custom template |
 | GET/POST | `/templates/{id}/versions` | List versions / add new immutable custom version |
 | GET/POST | `/assessments` | List scoped assessments / create cycle |
@@ -114,6 +119,7 @@ For every service/application CI visible to the actor:
 | POST | `/assessments/{id}/withdraw` | Withdraw open cycle with note |
 | POST | `/assessments/{id}/extend` | Extend deadline with reason |
 | POST | `/assessments/{id}/assign` | Reassign respondent or return to unassigned queue (audited, snapshots unchanged) |
+| POST | `/findings/{id}/improvement-action` | Promote finding to linked continual improvement action (idempotent; governance manager/reviewer) |
 | POST | `/assessments/{id}/evidence` | Multipart file upload to restricted GOV Drawer storage |
 | GET/POST | `/findings` | List scoped findings / create finding |
 | PATCH | `/findings/{id}` | Update status/treatment/owner/due/residual score |
@@ -144,4 +150,4 @@ Tenant files: `governance_assessments.json`, `governance_assessment_templates.js
 
 - Moving the core privacy request centre into Governance as the unified privacy element and broadening provider hooks beyond Tiny Tickets/Doc Drawer remains on backlog #42.
 - Provider lifecycle descriptors for Scope Crepe, Sale Sail and Work Plaza beyond current Doc Drawer/Tiny Tickets archive support remain follow-ups.
-- External task/improvement-action creation from findings, outbox reminder/escalation notifications for schedules, richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 mapping packs remain extension points; the versioned framework/template model is in place for them.
+- External workflow-task creation under findings, richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 comprehensive mapping packs remain extension points; the versioned framework/template model and starter crosswalk are in place for them.

@@ -7711,6 +7711,18 @@ export default {
   "pages.governanceDossier.colManifest": "Манифест",
   "pages.governanceDossier.historyTitle": "История проверок и аудита",
   "pages.governanceDossier.historySubtitle": "События оценок и записи аудита управления для этого сервиса.",
+  "pages.governanceCompliance.mappingsTitle": "Межрамочные сопоставления",
+  "pages.governanceCompliance.mappingsSubtitle": "Производные сопоставления позволяют одним набором ответов/доказательств закрывать несколько рамок. Сопоставления дополнительных пакетов помечены и не смешиваются с базой ISO/IEC 27001:2013.",
+  "pages.governanceCompliance.colMappingSource": "Источник (обязательство/контроль)",
+  "pages.governanceCompliance.colMappingTarget": "Целевое соответствие",
+  "pages.governanceCompliance.colRelationship": "Связь",
+  "pages.governanceCompliance.colNote": "Примечание",
+  "pages.governanceCompliance.noMappings": "Межрамочные сопоставления не настроены.",
+  "pages.governanceCompliance.createImprovementAction": "Создать действие улучшения",
+  "pages.governanceCompliance.createImprovementTitle": "Преобразовать находку в действие непрерывного улучшения?",
+  "pages.governanceCompliance.createImprovementMessage": "Создать связанное действие непрерывного улучшения для находки {reference} с названием, ответственным и сроком находки.",
+  "pages.governanceCompliance.improvementCreatedToast": "Действие улучшения {id} создано и связано.",
+  "pages.governanceCompliance.improvementLinked": "Связано действие улучшения",
   "pages.drawer.nearLineBadge": "В ближнем архиве",
   "pages.drawer.stage1Action": "Восстановить из ближнего архива",
   "pages.drawer.restoreArchivedAction": "Восстановить пространство",
@@ -7764,5 +7776,6 @@ export default {
   "errors.code.governance_finding_not_found": "Находка управления не найдена.",
   "errors.code.governance_schedule_not_found": "Расписание оценок не найдено.",
   "errors.code.governance_service_not_found": "Досье соответствия сервиса не найдено.",
-  "errors.code.governance_evidence_not_found": "Манифест доказательств не найден."
+  "errors.code.governance_evidence_not_found": "Манифест доказательств не найден.",
+  "errors.code.governance_improvement_unavailable": "Реестр непрерывного улучшения недоступен."
 };

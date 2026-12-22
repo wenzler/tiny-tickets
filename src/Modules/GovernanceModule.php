@@ -32,6 +32,7 @@ final class GovernanceModule implements ModuleInterface
         $router->get('/api/governance/compliance', fn (Request $r, array $p = []) => $controller->compliance($r));
         $router->patch('/api/governance/compliance/settings', fn (Request $r, array $p = []) => $controller->updateComplianceSettings($r));
         $router->get('/api/governance/compliance/templates', fn (Request $r, array $p = []) => $controller->complianceTemplates($r));
+        $router->get('/api/governance/compliance/mappings', fn (Request $r, array $p = []) => $controller->complianceMappings($r));
         $router->post('/api/governance/compliance/templates', fn (Request $r, array $p = []) => $controller->createComplianceTemplate($r));
         $router->get('/api/governance/compliance/templates/{id}/versions', fn (Request $r, array $p) => $controller->complianceTemplateVersions($r, $p));
         $router->post('/api/governance/compliance/templates/{id}/versions', fn (Request $r, array $p) => $controller->createComplianceTemplateVersion($r, $p));
@@ -48,6 +49,7 @@ final class GovernanceModule implements ModuleInterface
         $router->get('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->findings($r));
         $router->post('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->createFinding($r));
         $router->patch('/api/governance/compliance/findings/{id}', fn (Request $r, array $p) => $controller->updateFinding($r, $p));
+        $router->post('/api/governance/compliance/findings/{id}/improvement-action', fn (Request $r, array $p) => $controller->createFindingImprovement($r, $p));
         $router->get('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->schedules($r));
         $router->post('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->createSchedule($r));
         $router->patch('/api/governance/compliance/schedules/{id}', fn (Request $r, array $p) => $controller->updateSchedule($r, $p));

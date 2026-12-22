@@ -9,6 +9,6 @@ export default {
     { path: '/changes/:id', load: () => import('../pages/change-detail.js'), exportName: 'renderChangeDetailPage', permissions: ['app:tiny_tickets:changes.viewBasic', 'app:tiny_tickets:changes.viewAll'] },
   ],
   nav: [
-    { section: 'service_desk', order: 30, item: { route: '/changes', label: 'Changes', ownerLabel: 'My CI changes', icon: 'bi-arrow-left-right', match: '/changes', anyPermission: ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.viewBasic'] } },
+    { section: 'service_desk', order: 30, item: { route: '/changes', label: 'Changes', ownerLabel: 'My CI changes', icon: 'bi-arrow-left-right', match: '/changes', matchAliases: ['/change-templates', '/change-calendar'], anyPermission: ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.viewBasic'] } },
   ],
 };

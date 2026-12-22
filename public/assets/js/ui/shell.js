@@ -6,7 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
-import { NAV_SECTIONS, isNavItemActive } from '../config/navigation.js';
+import { NAV_SECTIONS, applyResolvedNavActive } from '../config/navigation.js';
 import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.js';
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarNoteLabel, pluginSidebarPlaceholderHtml, primaryActionLabel, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
@@ -93,14 +93,15 @@ function bindLocaleSelectors(root) {
 
 function buildNavHtml(path) {
   return NAV_SECTIONS.map((section) => {
-    const items = section.items.filter(canSeeItem);
-    if (!items.length) return '';
+    const visible = section.items.filter(canSeeItem);
+    if (!visible.length) return '';
+    const items = applyResolvedNavActive(visible, path);
     return `
       <div class="tt-nav-section">
         <div class="tt-nav-label">${escapeHtml(translated(section.label, section.labelKey))}</div>
         <nav class="nav flex-column gap-1" aria-label="${escapeHtml(translated(section.label, section.labelKey))}">
           ${items.map((item) => {
-            const active = isNavItemActive(item, path);
+            const active = Boolean(item.active);
             return `<a class="tt-nav-link${active ? ' active' : ''}" href="#${escapeHtml(item.route)}"${active ? ' aria-current="page"' : ''}>
               <i class="bi ${escapeHtml(item.icon)}" aria-hidden="true"></i>
               <span>${escapeHtml(navItemLabel(item))}</span>
@@ -173,9 +174,9 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
   const setupLinks = [
-    { href: '#/admin/overview', label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2', active: path === '/admin/overview' || path === '/admin' },
-    { href: '#/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock', active: path === '/admin/auth' },
-    { href: '#/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle', active: path === '/admin/apps' },
+    { href: '#/admin/overview', path: '/admin/overview', matchAliases: ['/admin'], label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2' },
+    { href: '#/admin/auth', path: '/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock' },
+    { href: '#/admin/apps', path: '/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle' },
   ];
   const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
   const mkLink = (href, linkPath, label, icon, permissions, group = '', labelKey = null) => ({ href, path: linkPath, label, labelKey, icon, permissions, group });
@@ -183,17 +184,15 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants'),
       mkLink('#/admin/i18n', '/admin/i18n', 'Translations', 'bi-translate', ['core:admin.i18n'], 'Installation', 'shell.translations')]
         .filter((link) => canAnyPermission(link.permissions))
-        .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }))
     : [];
   const sharedAdminLinks = [
     mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users'], '', 'shell.usersRoles'),
     ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'], '', 'shell.workspaceSettings')]),
-  ].filter((link) => canAnyPermission(link.permissions))
-    .map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  ].filter((link) => canAnyPermission(link.permissions));
   const messagingLinks = [
     mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications'], '', 'shell.mailAccounts'),
     mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications'], '', 'shell.outboxEmail'),
-  ].filter((link) => canAnyPermission(link.permissions)).map((link) => ({ ...link, active: path === link.path || path.startsWith(link.path + '/') }));
+  ].filter((link) => canAnyPermission(link.permissions));
   const adminGroups = [
     { label: 'Overview', labelKey: 'shell.overview', links: setupLinks.slice(0, 1) },
     { label: 'Installation', labelKey: 'shell.installation', links: installationLinksVisible },
@@ -211,7 +210,6 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       path: String(section.href),
       label: String(section.label),
       icon: section.icon || 'bi-grid',
-      active: path === section.href || path.startsWith(String(section.href).replace(/\/$/, '') + '/'),
     };
     const groupLabel = String(section.group || 'Apps');
     let group = adminGroups.find((candidate) => candidate.label === groupLabel);
@@ -220,6 +218,9 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       adminGroups.push(group);
     }
     group.links.push(link);
+  }
+  for (const group of adminGroups) {
+    group.links = applyResolvedNavActive(group.links, path);
   }
   const navSectionHtml = (label, labelKey, links) => links.length ? `<div class="tt-nav-section" data-admin-section="${escapeHtml(label)}">
         <div class="tt-nav-label">${escapeHtml(translated(label, labelKey))}</div>

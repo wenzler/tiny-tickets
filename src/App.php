@@ -856,7 +856,10 @@ final class App
             $this->usersRepo,
             $this->workspacePlugins,
             $this->drawerService,
-            $this->serviceProfileService
+            $this->serviceProfileService,
+            $this->tenantsRepo,
+            $this->notifications,
+            $this->improvementActionService
         );
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));

@@ -174,13 +174,17 @@ function assessmentRowHtml(row) {
 }
 
 function findingRowHtml(row) {
+  const linked = row.linkedImprovementActionId ? ` ${badge(t('pages.governanceCompliance.improvementLinked'), 'info', 'bi-lightbulb')}` : '';
+  const improvement = row.capabilities?.canCreateImprovement
+    ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>`
+    : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
-    <td><strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div></td>
+    <td><strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>${linked}</td>
     <td>${findingBadge(row.status)} ${severityBadge(row.severity)} ${row.overdue ? badge(t('pages.governanceCompliance.overdue'), 'danger') : ''}</td>
     <td class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></td>
     <td class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}</td>
     <td class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</td>
-    <td class="text-end">${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
+    <td class="text-end">${improvement ? `${improvement} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
   </tr>`;
 }
 
@@ -422,6 +426,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const schedules = Array.isArray(data.schedules) ? data.schedules : [];
     const templates = Array.isArray(data.templates) ? data.templates : [];
     const frameworks = Array.isArray(data.frameworks) ? data.frameworks : [];
+    const mappings = Array.isArray(data.mappings) ? data.mappings : [];
     const dossiers = Array.isArray(data.serviceDossiers?.services) ? data.serviceDossiers.services : [];
     const exceptions = Array.isArray(data.serviceDossiers?.exceptions) ? data.serviceDossiers.exceptions : [];
     const myAssessments = Array.isArray(data.myAssessments) ? data.myAssessments : [];
@@ -460,6 +465,12 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <div class="small text-body-secondary">v${escapeHtml(fw.version || '')} · ${(fw.obligations || []).length} ${escapeHtml(t('pages.governanceCompliance.obligations'))}</div>
       <div class="small mt-1">${escapeHtml(fw.baselineNote || '')}</div>
     </div>`).join('');
+    const mappingRows = mappings.length ? mappings.map((map) => `<tr data-governance-mapping="${escapeHtml(map.id || '')}">
+      <td class="small"><strong>${escapeHtml(map.sourceFramework || '')}</strong><div class="text-body-secondary">${escapeHtml(map.sourceRef || '')} · ${escapeHtml(map.sourceLabel || '')}</div></td>
+      <td class="small"><strong>${escapeHtml(map.targetFramework || '')}</strong><div class="text-body-secondary">${escapeHtml(map.targetRef || '')} · ${escapeHtml(map.targetLabel || '')}</div></td>
+      <td class="small">${escapeHtml(map.relationship || '')}</td>
+      <td class="small">${escapeHtml(map.note || '')}</td>
+    </tr>`).join('') : `<tr><td colspan="4" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noMappings'))}</td></tr>`;
     const templateRows = templates.length ? templates.map((tpl) => `<tr data-governance-template="${escapeHtml(tpl.id || '')}">
       <td><strong>${escapeHtml(tpl.title || '')}</strong><div class="small text-body-secondary">${escapeHtml(tpl.description || '')}</div></td>
       <td class="small">${escapeHtml(tpl.frameworkLabel || '')}<div class="text-body-secondary">v${escapeHtml(tpl.frameworkVersion || '')}</div></td>
@@ -512,6 +523,14 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <section class="tt-card mb-3" aria-labelledby="governance-frameworks-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-bank" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.frameworksSubtitle')), headingId: 'governance-frameworks-title' })}
         <div class="tt-card-body"><div class="row g-2">${frameworkCards}</div></div>
+        <div class="tt-card-body border-top">
+          <h3 class="h6 fw-bold">${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}</h3>
+          <p class="small text-body-secondary">${escapeHtml(t('pages.governanceCompliance.mappingsSubtitle'))}</p>
+          <div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}">
+            <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colMappingSource'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colMappingTarget'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colRelationship'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colNote'))}</th></tr></thead>
+            <tbody>${mappingRows}</tbody>
+          </table></div>
+        </div>
       </section>
       <section class="tt-card" aria-labelledby="governance-templates-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.templatesSubtitle')), headingId: 'governance-templates-title' })}
@@ -569,6 +588,22 @@ export async function renderGovernanceCompliancePage(navCtx) {
       } catch (error) {
         const fields = error?.fields || {};
         toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
+    } else if (action === 'finding-improvement') {
+      const finding = (data.findings?.items || []).find((f) => f.id === button.dataset.id);
+      const confirmed = await confirmDialog({
+        title: t('pages.governanceCompliance.createImprovementTitle'),
+        message: t('pages.governanceCompliance.createImprovementMessage', { reference: finding?.reference || button.dataset.id || '' }),
+        confirmLabel: t('pages.governanceCompliance.createImprovementAction'),
+        variant: 'primary',
+      });
+      if (!confirmed) return;
+      try {
+        const created = await dataSource.createGovernanceFindingImprovement(button.dataset.id || '');
+        toast(t('pages.governanceCompliance.improvementCreatedToast', { id: created?.improvementAction?.id || '' }), { type: 'success' });
+        await reload();
+      } catch (error) {
+        toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
       }
     } else if (action === 'edit-finding') {
       const finding = findings.find((f) => f.id === button.dataset.id);

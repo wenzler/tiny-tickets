@@ -386,6 +386,80 @@ final class NotificationService
         return $message;
     }
 
+    /**
+     * Queue a governance workflow reminder/escalation (generic reference,
+     * due date and link only; no assessment answers or evidence content).
+     */
+    public function queueGovernanceMessage(
+        TenantDTO $tenant,
+        string $toEmail,
+        string $toName,
+        string $kind,
+        string $reference,
+        string $headline,
+        string $intro,
+        string $linkPath = '/governance/compliance',
+        string $linkLabel = 'Open governance',
+    ): ?OutboxMessageDTO {
+        $toEmail = strtolower(trim($toEmail));
+        if (!Input::isEmail($toEmail)) {
+            return null;
+        }
+        $queue = $this->resolveQueue($tenant, null);
+        if (!$queue->enabled || !Input::isEmail($queue->email)) {
+            return null;
+        }
+        $base = rtrim($this->baseUrl, '/');
+        if ($base === '') {
+            $base = 'http://localhost';
+        }
+        $linkUrl = $base . '/#' . '/' . ltrim($linkPath, '/');
+        $supportEmail = $tenant->supportEmail ?? 'the service desk';
+        $lines = [];
+        $lines[] = sprintf('%s - governance', $tenant->name);
+        $lines[] = '';
+        $lines[] = $headline;
+        $lines[] = $intro;
+        $lines[] = '';
+        $lines[] = $linkLabel . ': ' . $linkUrl;
+        $lines[] = 'Reference: ' . $reference;
+        $lines[] = 'Questions: ' . $supportEmail;
+        $textBody = implode("\n", $lines) . "\n";
+        $esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $htmlBody = '<p>' . $esc($headline) . '</p><p>' . $esc($intro) . '</p>'
+            . '<p><a href="' . $esc($linkUrl) . '">' . $esc($linkLabel) . '</a></p>'
+            . '<p><small>Reference: ' . $esc($reference) . ' - ' . $esc($supportEmail) . '</small></p>';
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $now = Dates::now();
+        $message = new OutboxMessageDTO(
+            id: Ids::new('msg'),
+            tenantId: $tenant->id,
+            ticketId: '',
+            ticketNumber: $reference,
+            kind: $kind,
+            toEmail: $toEmail,
+            toName: $toName,
+            replyTo: null,
+            subject: $this->sanitizeSubject(sprintf('[%s] %s', $tenant->name, $headline)),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            status: OutboxMessageDTO::STATUS_QUEUED,
+            transport: null,
+            error: null,
+            attempts: 0,
+            createdAt: $now,
+            updatedAt: $now,
+            sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>',
+            leaseToken: null,
+            leaseExpiresAt: null,
+        );
+        $this->outbox->save($message);
+        return $message;
+    }
+
     public function retry(string $tenantId, string $id): OutboxMessageDTO
     {
         $message = $this->outbox->find($tenantId, $id);

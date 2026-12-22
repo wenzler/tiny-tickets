@@ -7711,6 +7711,18 @@ export default {
   "pages.governanceDossier.colManifest": "Manifest",
   "pages.governanceDossier.historyTitle": "Review and audit history",
   "pages.governanceDossier.historySubtitle": "Assessment events and governance audit entries for this service.",
+  "pages.governanceCompliance.mappingsTitle": "Cross-framework mappings",
+  "pages.governanceCompliance.mappingsSubtitle": "Derivative crosswalks let one answer/evidence set satisfy multiple frameworks. Optional-pack mappings stay labelled and are not blended into the ISO/IEC 27001:2013 baseline.",
+  "pages.governanceCompliance.colMappingSource": "Source obligation/control",
+  "pages.governanceCompliance.colMappingTarget": "Mapped target",
+  "pages.governanceCompliance.colRelationship": "Relationship",
+  "pages.governanceCompliance.colNote": "Note",
+  "pages.governanceCompliance.noMappings": "No cross-framework mappings configured.",
+  "pages.governanceCompliance.createImprovementAction": "Create improvement action",
+  "pages.governanceCompliance.createImprovementTitle": "Promote finding to continual improvement?",
+  "pages.governanceCompliance.createImprovementMessage": "Create a linked continual improvement action for finding {reference} using the finding title, owner and due date.",
+  "pages.governanceCompliance.improvementCreatedToast": "Improvement action {id} created and linked.",
+  "pages.governanceCompliance.improvementLinked": "Improvement action linked",
   "pages.drawer.nearLineBadge": "Near-line archived",
   "pages.drawer.stage1Action": "Restore from near-line",
   "pages.drawer.restoreArchivedAction": "Restore drawer",
@@ -7764,5 +7776,6 @@ export default {
   "errors.code.governance_finding_not_found": "Governance finding not found.",
   "errors.code.governance_schedule_not_found": "Governance assessment schedule not found.",
   "errors.code.governance_service_not_found": "Governance service dossier not found.",
-  "errors.code.governance_evidence_not_found": "Governance evidence manifest not found."
+  "errors.code.governance_evidence_not_found": "Governance evidence manifest not found.",
+  "errors.code.governance_improvement_unavailable": "The continual improvement register is not available."
 };

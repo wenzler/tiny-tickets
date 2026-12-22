@@ -7711,6 +7711,18 @@ export default {
   "pages.governanceDossier.colManifest": "Manifest",
   "pages.governanceDossier.historyTitle": "Prüf- und Audit-Historie",
   "pages.governanceDossier.historySubtitle": "Bewertungsereignisse und Governance-Auditeinträge für diesen Dienst.",
+  "pages.governanceCompliance.mappingsTitle": "Rahmenwerkübergreifende Zuordnungen",
+  "pages.governanceCompliance.mappingsSubtitle": "Abgeleitete Querverweise ermöglichen es, mit einem Antwort-/Nachweissatz mehrere Rahmenwerke zu erfüllen. Zuordnungen optionaler Pakete bleiben gekennzeichnet und werden nicht in die Basis ISO/IEC 27001:2013 eingemischt.",
+  "pages.governanceCompliance.colMappingSource": "Quellpflicht/-kontrolle",
+  "pages.governanceCompliance.colMappingTarget": "Zugeordnetes Ziel",
+  "pages.governanceCompliance.colRelationship": "Beziehung",
+  "pages.governanceCompliance.colNote": "Hinweis",
+  "pages.governanceCompliance.noMappings": "Keine rahmenwerkübergreifenden Zuordnungen konfiguriert.",
+  "pages.governanceCompliance.createImprovementAction": "Verbesserungsmaßnahme erstellen",
+  "pages.governanceCompliance.createImprovementTitle": "Feststellung in kontinuierliche Verbesserung überführen?",
+  "pages.governanceCompliance.createImprovementMessage": "Erstellt eine verknüpfte Verbesserungsmaßnahme für Feststellung {reference} mit Titel, Verantwortlichem und Frist der Feststellung.",
+  "pages.governanceCompliance.improvementCreatedToast": "Verbesserungsmaßnahme {id} erstellt und verknüpft.",
+  "pages.governanceCompliance.improvementLinked": "Verbesserungsmaßnahme verknüpft",
   "pages.drawer.nearLineBadge": "Nearline archiviert",
   "pages.drawer.stage1Action": "Aus Nearline wiederherstellen",
   "pages.drawer.restoreArchivedAction": "Drawer wiederherstellen",
@@ -7764,5 +7776,6 @@ export default {
   "errors.code.governance_finding_not_found": "Governance-Feststellung nicht gefunden.",
   "errors.code.governance_schedule_not_found": "Governance-Bewertungszeitplan nicht gefunden.",
   "errors.code.governance_service_not_found": "Governance-Service-Dossier nicht gefunden.",
-  "errors.code.governance_evidence_not_found": "Governance-Nachweis-Manifest nicht gefunden."
+  "errors.code.governance_evidence_not_found": "Governance-Nachweis-Manifest nicht gefunden.",
+  "errors.code.governance_improvement_unavailable": "Das Register für kontinuierliche Verbesserung ist nicht verfügbar."
 };
