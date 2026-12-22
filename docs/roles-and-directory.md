@@ -39,6 +39,38 @@ Examples:
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
 
+## Core authorization policy layer
+
+The foundation for object/operation authorization lives in `src/Services/AuthorizationPolicyRegistry.php` and `src/Services/AuthorizationService.php` (decision result: `src/Dto/AuthorizationDecisionDTO.php`). It is dependency-free and in-process. Existing configured `config/itsm/roles.json` / `permissions.json` definitions are seeded into the registry as the baseline capability layer; existing `AuthContextDTO` helpers and all current runtime checks remain unchanged while modules migrate incrementally.
+
+### Policy contributors
+
+Modules/apps implement `src/Contracts/AuthorizationPolicyContributorInterface.php` (`authorizationPolicy(): array`) and are registered by `App` without editing core services. A descriptor declares:
+
+- `appId` and `objectTypes` (object type id => definition).
+- `operations`: a list of operation names or an operation map with `permission`, `permissions`, `scopeTypes`, `appScopes`, `overrideRoles`/`allowMasterOverride` and optional `scopeFields`.
+- `scopeTypes`: allowed assignment scopes (`tenant`, `queue`, `ci`, `project`, `drawer`, `global`).
+- `roleGrants`: configured role id => operations (or `*` for all operations).
+- `permissionGrants`: operation => configured permission references (validated against the permission catalog).
+- `appScopes`: operation => delegated app-token scopes required when the caller is an app token.
+- `ownership`: hook list (`operations`, `matches` callable, or declarative `fields` for owner-field matching).
+- `acl`: hook list (`operations`, `grants` callable returning true for an explicit object grant).
+- `constraints`: hook list (`operations`, `check` callable returning true/allow, false/deny, a stable deny reason code string, or null/abstain).
+- `visibility`: callable (or list) used by `isVisible()` / `filterVisible()` collection helpers.
+- `overrideRoles` (or `allowMasterOverride` / `allowAdminOverride`): explicit admin override roles; no implicit master bypass exists in policy decisions.
+
+The registry normalizes lowercase object types/operations, rejects duplicate object types or operations, validates role/permission/scope references and validates hook callables before committing a descriptor.
+
+### Decision precedence and reason codes
+
+`AuthorizationService::decide($ctx, $objectType, $operation, $objectOrId, $context)` evaluates deny-by-default in this order: tenant mismatch, token abilities, delegated app scopes, explicit admin override, tenant-wide capability/role grants, scoped role assignments, object ACL hooks, ownership hooks and domain constraint hooks. Domain workflow/state rules belong in constraint hooks. `can()`, `accessMap()`, `decisionMap()`, `isVisible()` and `filterVisible()` use the same resolver.
+
+Decision results carry stable reason codes: `allowed_tenant_capability`, `allowed_scoped_assignment`, `allowed_acl`, `allowed_ownership`, `allowed_domain_constraint`, `allowed_admin_override`, `denied_token_ability`, `denied_app_scope`, `denied_tenant_mismatch`, `denied_unknown_object_type`, `denied_unknown_operation`, `denied_domain_constraint` and `denied_default`. Results never include hidden ACL details.
+
+### Security catalog
+
+The versioned catalog (`schema: tiny-tickets-security-catalog-v1`, `schemaVersion: 1`) is derived from the same registry/resolver. It is returned as the `access` section of `GET /api/auth/context` and by authenticated `GET /api/auth/access`. It contains scope types, configured role permission grants, the permission catalog, object types with operations/operation policies/role grants/hook flags, stable reason codes and the actor's effective capability booleans. It never exposes object rows, ACL entries or secrets. Frontend/shared helpers and app-by-app migrations consume this catalog in later milestone tasks.
+
 ## Approval policy and strict four-eyes
 
 `ApprovalPolicyService` (`src/Services/ApprovalPolicyService.php`) applies one rule across Sale Sail offers, Tiny Tickets changes, Tiny Tickets service requests/approval chains and Doc Drawer revisions:

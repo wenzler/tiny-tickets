@@ -31,7 +31,7 @@ final class CoreModule implements ModuleInterface
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
@@ -44,6 +44,7 @@ final class CoreModule implements ModuleInterface
         $router->post('/api/auth/login', fn (Request $r, array $p = []) => $authController->login($r));
         $router->post('/api/auth/logout', fn (Request $r, array $p = []) => $authController->logout($r));
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
+        $router->get('/api/auth/access', fn (Request $r, array $p = []) => $authController->access($r));
         $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
         $router->get('/api/workspace/plugins', fn (Request $r, array $p = []) => $pluginController->index($r));

@@ -800,7 +800,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 179 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 180 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out, and scriptable `bin/install` coverage (local setup with password file and optional demo tenant, all LDAP/directory parameters and explicit group code with environment secrets, missing-password/unknown-option/tampered-dump preflight refusals, re-run refusal, and full tenant dump injection into a fresh installation restoring tenant settings, group/mailbox merging, users, tickets and break-glass master login).
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.

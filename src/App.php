@@ -37,6 +37,9 @@ use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Services\AuthorizationPolicyRegistry;
+use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\DataAdminRegistry;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
@@ -345,6 +348,8 @@ final class App
     public readonly MailAgentSetupService $mailAgentSetupService;
     public readonly CategoryService $categoryService;
     public readonly DataAdminRegistry $dataAdminRegistry;
+    public readonly AuthorizationPolicyRegistry $authorizationPolicies;
+    public readonly AuthorizationService $authorization;
     public readonly DataListService $dataListService;
     public readonly SlaLevelService $slaLevelService;
     public readonly SlaCalendarService $slaCalendarService;
@@ -800,6 +805,17 @@ final class App
         $this->modules->register(new WorkPlazaModule());
         $this->modules->register(new TinyTicketsPortalModule());
         $this->modules->register(new SaleSailModule());
+
+        $this->authorizationPolicies = new AuthorizationPolicyRegistry($this->itsm);
+        foreach ($this->modules->all() as $module) {
+            if ($module instanceof AuthorizationPolicyContributorInterface) {
+                $this->authorizationPolicies->registerContributor(
+                    $module,
+                    $this->pluginCatalog->appForModule($module->id()) ?? 'core'
+                );
+            }
+        }
+        $this->authorization = new AuthorizationService($this->authorizationPolicies);
 
         $this->metaService = new MetaService(
             $this->itsm,

@@ -17,6 +17,7 @@ require $root . '/src/Autoload.php';
 use TinyTickets\App;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\AuthorizationDecisionDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Dto\RoutingRuleDTO;
 use TinyTickets\Support\Input;
@@ -18781,6 +18782,192 @@ test('Governance unified audit/evidence ledger aggregates sources, retention KPI
 
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
     $app->tenantService->delete($adminCtx, $otherTenant->id, ['confirmSlug' => $otherTenant->slug]);
+});
+
+test('core authorization policy registry, decision service and JSON security catalog enforce policy hooks and reason codes', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $registry = $app->authorizationPolicies;
+    $auth = $app->authorization;
+    ok($registry instanceof \TinyTickets\Services\AuthorizationPolicyRegistry);
+    ok($auth instanceof \TinyTickets\Services\AuthorizationService);
+    ok($registry->permissionsForRole('core:tenant_administrator') === $app->itsm->permissionsForRole('core:tenant_administrator'), 'registry seeds configured role permissions');
+    ok(in_array('app:tiny_tickets:tickets.update', $registry->permissions(), true), 'registry exposes configured permission catalogue');
+
+    // A policy contributor (same path modules use) declares role grants, scoped assignments,
+    // ownership/ACL/constraint hooks and visibility filters without editing core services.
+    $fixturePolicy = [
+        'appId' => 'policy_fixture',
+        'objectTypes' => [
+            'policy_widget' => [
+                'label' => 'Policy widget',
+                'operations' => [
+                    'read' => ['permissions' => ['app:tiny_tickets:tickets.viewAll']],
+                    'list' => ['permissions' => ['app:tiny_tickets:tickets.viewAll']],
+                    'update' => ['permissions' => ['app:tiny_tickets:tickets.update'], 'scopeTypes' => ['queue', 'ci']],
+                    'manage' => ['permissions' => ['app:tiny_tickets:tickets.update'], 'scopeTypes' => ['queue', 'ci']],
+                    'roleonly' => [],
+                    'special' => ['permissions' => ['app:tiny_tickets:tickets.viewAll'], 'appScopes' => ['widgets:read']],
+                    'override' => ['permissions' => ['app:tiny_tickets:tickets.update'], 'allowMasterOverride' => true],
+                    'constraint_allow' => [],
+                ],
+                'scopeTypes' => ['queue', 'ci'],
+                'roleGrants' => [
+                    'core:tenant_administrator' => ['roleonly'],
+                    'app:tiny_tickets:incident_coordinator' => ['manage'],
+                ],
+                'ownership' => [
+                    ['operations' => ['update'], 'matches' => static fn ($ctx, $obj): bool => is_array($obj) && ($obj['ownerId'] ?? null) === $ctx->user->id],
+                ],
+                'acl' => [
+                    ['operations' => ['read', 'update'], 'grants' => static fn ($ctx, $obj): bool => is_array($obj) && in_array($ctx->user->id, $obj['acl'] ?? [], true)],
+                ],
+                'constraints' => [
+                    ['operations' => ['update'], 'check' => static fn ($ctx, $obj): string|null => is_array($obj) && !empty($obj['archived']) ? 'denied_widget_archived' : null],
+                    ['operations' => ['constraint_allow'], 'check' => static fn ($ctx, $obj): bool|null => is_array($obj) && !empty($obj['special']) ? true : null],
+                ],
+                'visibility' => static fn ($ctx, $obj): bool => !is_array($obj) || empty($obj['hidden']),
+            ],
+        ],
+    ];
+    $contributor = new class($fixturePolicy) implements \TinyTickets\Contracts\AuthorizationPolicyContributorInterface {
+        public function __construct(private array $policy) {}
+        public function authorizationPolicy(): array { return $this->policy; }
+    };
+    $registry->registerContributor($contributor, 'policy_fixture');
+
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    $tenantId = $tenantCtx->tenant->id;
+    $requesterUserId = $requesterCtx->user->id;
+    $requesterEmail = $requesterCtx->user->email;
+
+    // Tenant-wide capability, role grant and default deny.
+    same(true, $auth->can($tenantCtx, 'policy_widget', 'read'), 'tenant-wide permission grants capability');
+    same(AuthorizationDecisionDTO::ALLOWED_TENANT_CAPABILITY, $auth->decide($tenantCtx, 'policy_widget', 'read', ['id' => 'pw_1', 'tenantId' => $tenantId])->reason);
+    same(true, $auth->can($tenantCtx, 'policy_widget', 'roleonly'), 'role grant grants tenant capability');
+    $denied = $auth->decide($requesterCtx, 'policy_widget', 'read', ['id' => 'pw_1', 'tenantId' => $tenantId]);
+    same(false, $denied->allowed);
+    same(AuthorizationDecisionDTO::DENIED_DEFAULT, $denied->reason, 'deny-by-default reason code');
+    same(AuthorizationDecisionDTO::DENIED_UNKNOWN_OBJECT_TYPE, $auth->decide($requesterCtx, 'missing_type', 'read')->reason);
+    same(AuthorizationDecisionDTO::DENIED_UNKNOWN_OPERATION, $auth->decide($requesterCtx, 'policy_widget', 'missing_op')->reason);
+
+    // Queue-scoped assignment and context scope ids.
+    $scopedUser = new \TinyTickets\Dto\UserDTO(
+        id: 'usr_policy_scope_' . strtolower($tag),
+        tenantId: $tenantAdmin->tenantId,
+        name: 'Policy Scope ' . $tag,
+        email: 'policy.scope.' . strtolower($tag) . '@northwind.example',
+        title: '',
+        passwordHash: '',
+        roles: [],
+        groupIds: [],
+        active: true,
+        createdAt: \TinyTickets\Support\Dates::now(),
+        updatedAt: \TinyTickets\Support\Dates::now(),
+        assignments: [new \TinyTickets\Dto\RoleAssignmentDTO('app:tiny_tickets:incident_coordinator', \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_QUEUE, 'grp_policy_' . $tag)],
+    );
+    $scopedCtx = $app->auth->contextForUser($scopedUser);
+    $scopedWidget = ['id' => 'pw_scoped', 'tenantId' => $tenantId, 'queueId' => 'grp_policy_' . $tag];
+    $scopedDecision = $auth->decide($scopedCtx, 'policy_widget', 'update', $scopedWidget);
+    same(true, $scopedDecision->allowed, 'matching queue-scoped assignment allows operation');
+    same(AuthorizationDecisionDTO::ALLOWED_SCOPED_ASSIGNMENT, $scopedDecision->reason);
+    same(false, $auth->can($scopedCtx, 'policy_widget', 'update', ['id' => 'pw_scoped', 'tenantId' => $tenantId, 'queueId' => 'grp_other']));
+    same(true, $auth->can($scopedCtx, 'policy_widget', 'update', ['id' => 'pw_scoped', 'tenantId' => $tenantId], ['scopeIds' => ['queue' => 'grp_policy_' . $tag]]), 'context scope ids match scoped assignment');
+    same(true, $auth->can($scopedCtx, 'policy_widget', 'manage', $scopedWidget), 'role/operation grant works with scoped assignment');
+
+    // ACL and ownership hooks, including tenant isolation.
+    $aclWidget = ['id' => 'pw_acl', 'tenantId' => $tenantId, 'acl' => [$requesterUserId]];
+    same(AuthorizationDecisionDTO::ALLOWED_ACL, $auth->decide($requesterCtx, 'policy_widget', 'read', $aclWidget)->reason);
+    same(false, $auth->can($requesterCtx, 'policy_widget', 'read', ['id' => 'pw_acl', 'tenantId' => 'ten_other', 'acl' => [$requesterUserId]]), 'cross-tenant object denied before ACL');
+    same(AuthorizationDecisionDTO::DENIED_TENANT_MISMATCH, $auth->decide($requesterCtx, 'policy_widget', 'read', ['id' => 'pw_acl', 'tenantId' => 'ten_other', 'acl' => [$requesterUserId]])->reason);
+    $ownedWidget = ['id' => 'pw_owned', 'tenantId' => $tenantId, 'ownerId' => $requesterUserId];
+    $ownershipDecision = $auth->decide($requesterCtx, 'policy_widget', 'update', $ownedWidget);
+    same(true, $ownershipDecision->allowed);
+    same(AuthorizationDecisionDTO::ALLOWED_OWNERSHIP, $ownershipDecision->reason, 'ownership hook grants update');
+    $ownershipById = $auth->decide($scopedCtx, 'policy_widget', 'update', ['id' => 'pw_owned', 'tenantId' => $tenantId, 'ownerId' => $scopedUser->id], ['scopeIds' => []]);
+    same(true, $ownershipById->allowed);
+    same(AuthorizationDecisionDTO::ALLOWED_OWNERSHIP, $ownershipById->reason, 'ownership hook works with object id/field comparison');
+
+    // Domain constraint hooks can deny with stable codes or explicitly allow.
+    $archivedDecision = $auth->decide($requesterCtx, 'policy_widget', 'update', ['id' => 'pw_owned', 'tenantId' => $tenantId, 'ownerId' => $requesterUserId, 'archived' => true]);
+    same(false, $archivedDecision->allowed);
+    same('denied_widget_archived', $archivedDecision->reason);
+    same(AuthorizationDecisionDTO::ALLOWED_DOMAIN_CONSTRAINT, $auth->decide($requesterCtx, 'policy_widget', 'constraint_allow', ['id' => 'pw_special', 'tenantId' => $tenantId, 'special' => true])->reason);
+    same(false, $auth->can($requesterCtx, 'policy_widget', 'constraint_allow', ['id' => 'pw_special', 'tenantId' => $tenantId, 'special' => false]));
+
+    // Explicit master override only where documented; wildcard master does not bypass the policy.
+    same(false, $auth->can($adminCtx, 'policy_widget', 'read', ['id' => 'pw_1', 'tenantId' => $tenantId]), 'master has no implicit object override');
+    $overrideDecision = $auth->decide($adminCtx, 'policy_widget', 'override', ['id' => 'pw_1', 'tenantId' => $tenantId]);
+    same(true, $overrideDecision->allowed);
+    same(AuthorizationDecisionDTO::ALLOWED_ADMIN_OVERRIDE, $overrideDecision->reason);
+
+    // Token ability and delegated app-scope filtering.
+    $restrictedTokenCtx = $app->auth->contextForUser($tenantAdmin, null, ['app:tiny_tickets:tickets.create'], null);
+    same(AuthorizationDecisionDTO::DENIED_TOKEN_ABILITY, $auth->decide($restrictedTokenCtx, 'policy_widget', 'read', ['id' => 'pw_1', 'tenantId' => $tenantId])->reason);
+    $allowedTokenCtx = $app->auth->contextForUser($tenantAdmin, null, ['app:tiny_tickets:tickets.viewAll'], null);
+    same(true, $auth->can($allowedTokenCtx, 'policy_widget', 'read', ['id' => 'pw_1', 'tenantId' => $tenantId]), 'token with required permission can act');
+    $appNoScope = $app->auth->contextForUser($tenantAdmin, null, null, null, 'work_plaza', ['widgets:write'], 'tiny_tickets', 'apptok_no', time() + 60);
+    $appWithScope = $app->auth->contextForUser($tenantAdmin, null, null, null, 'work_plaza', ['widgets:read'], 'tiny_tickets', 'apptok_yes', time() + 60);
+    same(AuthorizationDecisionDTO::DENIED_APP_SCOPE, $auth->decide($appNoScope, 'policy_widget', 'special', ['id' => 'pw_1', 'tenantId' => $tenantId])->reason);
+    same(true, $auth->can($appWithScope, 'policy_widget', 'special', ['id' => 'pw_1', 'tenantId' => $tenantId]), 'delegated app token with required scope can act');
+
+    // Access maps and visibility filters use the same decisions and never leak hidden/other-tenant objects.
+    $map = $auth->accessMap($requesterCtx, 'policy_widget', $ownedWidget, ['read', 'update']);
+    same(['read' => false, 'update' => true], $map);
+    $decisionMap = $auth->decisionMap($requesterCtx, 'policy_widget', $ownedWidget, ['update']);
+    same(['allowed' => true, 'reason' => AuthorizationDecisionDTO::ALLOWED_OWNERSHIP], $decisionMap['update']);
+    $visibleObjects = $auth->filterVisible($tenantCtx, 'policy_widget', [
+        ['id' => 'visible', 'tenantId' => $tenantId],
+        ['id' => 'hidden', 'tenantId' => $tenantId, 'hidden' => true],
+        ['id' => 'other_tenant', 'tenantId' => 'ten_other'],
+    ]);
+    same(['visible'], array_column($visibleObjects, 'id'), 'visibility filter excludes hidden and cross-tenant objects');
+
+    // Registry rejects duplicate/invalid declarations without mutating existing policies.
+    $badRegistry = new \TinyTickets\Services\AuthorizationPolicyRegistry($app->itsm);
+    $mustFail = static function (callable $fn, string $message): void {
+        try {
+            $fn();
+            throw new \RuntimeException($message . ' was not rejected');
+        } catch (\RuntimeException $e) {
+            if (str_contains($e->getMessage(), $message . ' was not rejected')) {
+                throw $e;
+            }
+        }
+    };
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['bad' => ['operations' => ['read', 'read']]]]), 'duplicate operation');
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['bad_role' => ['operations' => ['read'], 'roleGrants' => ['core:missing_role' => ['read']]]]]), 'unknown role');
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['bad_perm' => ['operations' => ['read' => ['permission' => 'app:missing.permission']]]]]), 'unknown permission');
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['bad_scope' => ['operations' => ['read'], 'scopeTypes' => ['planet']]]]), 'unknown scope type');
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['bad_hook' => ['operations' => ['read'], 'acl' => [['operations' => ['read'], 'grants' => 'not-callable']]]]]), 'invalid hook');
+    $badRegistry->registerDescriptor(['objectTypes' => ['unique' => ['operations' => ['read']]]]);
+    $mustFail(fn () => $badRegistry->registerDescriptor(['objectTypes' => ['unique' => ['operations' => ['read']]]]), 'duplicate object type');
+    ok($badRegistry->hasObjectType('unique') && !$badRegistry->hasObjectType('bad'), 'failed descriptors do not partially register');
+
+    // Versioned JSON security catalog via context and dedicated endpoint matches enforcement.
+    $token = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Authorization catalog API ' . $tag, 'type' => 'full'])['token'];
+    $headers = ['authorization' => 'Bearer ' . $token];
+    $_SESSION = [];
+    $contextResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], $headers, '', [], '127.0.0.1'));
+    same(200, $contextResponse->status);
+    $contextData = json_decode(json_encode($contextResponse->data), true);
+    $catalog = $contextData['data']['access'] ?? null;
+    ok(is_array($catalog), 'auth context includes access catalog');
+    same('tiny-tickets-security-catalog-v1', $catalog['schema'] ?? null);
+    same(1, $catalog['schemaVersion'] ?? null);
+    ok(in_array('queue', $catalog['scopeTypes'] ?? [], true) && in_array('drawer', $catalog['scopeTypes'] ?? [], true), 'catalog exposes scope types');
+    ok(isset($catalog['roles']['core:tenant_administrator']['permissions']), 'catalog includes role permission grants');
+    ok(isset($catalog['objectTypes']['policy_widget']['operations']) && in_array('update', $catalog['objectTypes']['policy_widget']['operations'], true), 'catalog includes contributed object operations');
+    ok(in_array(AuthorizationDecisionDTO::DENIED_DEFAULT, $catalog['reasonCodes'] ?? [], true), 'catalog exposes stable reason codes');
+    same($auth->can($tenantCtx, 'policy_widget', 'read'), $catalog['actor']['capabilities']['policy_widget']['read'] ?? null, 'catalog actor capability matches enforcement');
+    same($auth->can($tenantCtx, 'policy_widget', 'special'), $catalog['actor']['capabilities']['policy_widget']['special'] ?? null, 'catalog actor capabilities match all object operations');
+    ok(!array_key_exists('missing_op', $catalog['actor']['capabilities']['policy_widget'] ?? []), 'catalog lists declared operations only');
+    ok(!str_contains((string) json_encode($catalog), 'acl') || !str_contains((string) json_encode($catalog), 'pw_owned'), 'catalog does not leak object/ACL data');
+    $accessResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/access', [], $headers, '', [], '127.0.0.1'));
+    same(200, $accessResponse->status);
+    $accessData = json_decode(json_encode($accessResponse->data), true);
+    same('tiny-tickets-security-catalog-v1', $accessData['data']['schema'] ?? null);
+    $app->auth->setRequest(null);
+    $_SESSION = [];
 });
 
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {

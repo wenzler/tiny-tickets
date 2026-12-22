@@ -12,6 +12,7 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Dto\TenantDTO;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\PluginCatalog;
 use TinyTickets\Services\SetupService;
@@ -35,6 +36,7 @@ final class AuthController
         private readonly ?StorageCapabilitiesDTO $storage = null,
         private readonly ?WorkspacePluginService $workspacePlugins = null,
         private readonly ?PluginCatalog $pluginCatalog = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -119,6 +121,15 @@ final class AuthController
         return Response::json(['data' => $this->contextData($ctx)]);
     }
 
+    public function access(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        if ($this->authorization === null) {
+            throw new HttpException(500, 'server_error', 'Authorization catalog is not available.');
+        }
+        return Response::json(['data' => $this->authorization->catalog($ctx)]);
+    }
+
     public function switchTenant(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
@@ -140,7 +151,7 @@ final class AuthController
             }
         }
 
-        return [
+        $data = [
             'user' => $this->userTransformer->toApi($ctx->user),
             'tenant' => $this->tenantTransformer->toApi($ctx->tenant, true),
             'tenants' => $tenants,
@@ -150,5 +161,9 @@ final class AuthController
             'csrfToken' => $this->session->get('csrf_token'),
             'storage' => $this->storage?->toArray(),
         ];
+        if ($this->authorization !== null) {
+            $data['access'] = $this->authorization->catalog($ctx);
+        }
+        return $data;
     }
 }
