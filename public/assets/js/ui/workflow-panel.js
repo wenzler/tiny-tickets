@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { t } from '../i18n/messages.js';
 import { openModal, openFormModal } from './modal.js';
@@ -210,12 +211,13 @@ function openDecisionModal(approvalId, step, action, onDone) {
 function renderPanelHtml(parentType, parentId, taskData, approvalData) {
   const tasks = taskData?.tasks || [];
   const approvals = approvalData?.approvals || [];
-  const canManageTasks = Boolean(taskData?.permissions?.canManage ?? store.can('app:tiny_tickets:tasks.manage'));
-  const canRequest = Boolean(approvalData?.permissions?.canRequest ?? store.can('app:tiny_tickets:approvals.request'));
+  const canManageTasks = canOperation('task', 'manage', taskData, { capabilityFallback: 'app:tiny_tickets:tasks.manage' });
+  const canRequest = canOperation('approval', 'request', approvalData, { capabilityFallback: 'app:tiny_tickets:approvals.request' });
   const taskRows = tasks.map((task) => {
     const checklist = Array.isArray(task.checklist) ? task.checklist : [];
     const completed = task.checklistDone || 0;
     const total = task.checklistTotal || checklist.length;
+    const canCompleteTask = canOperation('task', 'complete', task);
     return `<div class="border-bottom py-3" data-wf-task-id="${escapeHtml(task.id)}" data-wf-task-status="${escapeHtml(task.status)}">
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
         <div>
@@ -224,34 +226,38 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
           ${task.completedByName ? `<div class="small text-success mt-1"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workflowPanel.completedBy', { name: task.completedByName }))}${task.completedAt ? ` - ${escapeHtml(String(task.completedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}</div>` : ''}
         </div>
         <div class="d-flex flex-wrap gap-1">
-          ${task.permissions?.canComplete && task.status !== 'done' ? `<button type="button" class="btn btn-sm btn-outline-success" data-wf-action="complete-task" data-wf-task="${escapeHtml(task.id)}">${escapeHtml(t('ui.workflowPanel.complete'))}</button>` : ''}
+          ${canCompleteTask && task.status !== 'done' ? `<button type="button" class="btn btn-sm btn-outline-success" data-wf-action="complete-task" data-wf-task="${escapeHtml(task.id)}">${escapeHtml(t('ui.workflowPanel.complete'))}</button>` : ''}
           ${canManageTasks ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-wf-action="delete-task" data-wf-task="${escapeHtml(task.id)}" title="${escapeHtml(t('ui.workflowPanel.deleteTask'))}" aria-label="${escapeHtml(t('ui.workflowPanel.deleteTask'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
         </div>
       </div>
       ${task.description ? `<div class="small mt-2">${escapeHtml(task.description)}</div>` : ''}
-      ${checklist.length ? `<div class="mt-2">${checklist.map((item) => `<label class="form-check small d-flex align-items-start gap-2"><input class="form-check-input mt-1" type="checkbox" data-wf-check="1" data-wf-task="${escapeHtml(task.id)}" data-wf-check-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${task.permissions?.canComplete ? '' : ' disabled'}><span class="${item.done ? 'text-body-secondary text-decoration-line-through' : ''}">${escapeHtml(item.label)}</span></label>`).join('')}</div>` : ''}
+      ${checklist.length ? `<div class="mt-2">${checklist.map((item) => `<label class="form-check small d-flex align-items-start gap-2"><input class="form-check-input mt-1" type="checkbox" data-wf-check="1" data-wf-task="${escapeHtml(task.id)}" data-wf-check-id="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${canCompleteTask ? '' : ' disabled'}><span class="${item.done ? 'text-body-secondary text-decoration-line-through' : ''}">${escapeHtml(item.label)}</span></label>`).join('')}</div>` : ''}
     </div>`;
   }).join('');
 
   const approvalCards = approvals.map((approval) => {
-    const steps = (approval.steps || []).map((step) => `<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-2 border-bottom" data-wf-approval-step="${escapeHtml(step.id)}">
+    const canCancelApproval = canOperation('approval', 'cancel', approval);
+    const steps = (approval.steps || []).map((step) => {
+      const canDecideStep = canOperation('approval', 'decide', step);
+      return `<div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-2 border-bottom" data-wf-approval-step="${escapeHtml(step.id)}">
       <div>
         <div class="d-flex flex-wrap align-items-center gap-2"><span class="tt-chip">${escapeHtml(String(step.order))}</span><strong>${escapeHtml(step.name)}</strong>${stepStatusBadge(step.status)}</div>
         <div class="small text-body-secondary mt-1">${escapeHtml(t('ui.workflowPanel.approverLine', { name: approverDisplayName(step) }))} (${escapeHtml(step.approverType)})${step.decidedByName ? ` - ${escapeHtml(t('ui.workflowPanel.decidedBy', { name: step.decidedByName }))}` : ''}${step.selfApproved ? ` ${escapeHtml(t('ui.workflowPanel.selfApproved'))}` : ''}${step.decidedAt ? ` - ${escapeHtml(String(step.decidedAt).slice(0, 16).replace('T', ' '))} UTC` : ''}${step.decisionNote ? ` - ${escapeHtml(step.decisionNote)}` : ''}</div>
       </div>
-      ${step.canDecide ? `<div class="d-flex flex-wrap gap-1">
+      ${canDecideStep ? `<div class="d-flex flex-wrap gap-1">
         <button type="button" class="btn btn-sm btn-success" data-wf-action="decide" data-wf-decision="approve" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">${escapeHtml(t('ui.workflowPanel.approve'))}</button>
         <button type="button" class="btn btn-sm btn-outline-danger" data-wf-action="decide" data-wf-decision="reject" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">${escapeHtml(t('ui.workflowPanel.reject'))}</button>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="decide" data-wf-decision="delegate" data-wf-approval="${escapeHtml(approval.id)}" data-wf-step="${escapeHtml(step.id)}">${escapeHtml(t('ui.workflowPanel.delegate'))}</button>
       </div>` : ''}
-    </div>`).join('');
+    </div>`;
+    }).join('');
     return `<div class="border-bottom py-3" data-wf-approval-id="${escapeHtml(approval.id)}" data-wf-approval-status="${escapeHtml(approval.status)}">
       <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
         <div>
           <div class="d-flex flex-wrap align-items-center gap-2">${approvalStatusBadge(approval.status)}<strong>${escapeHtml(approval.chainName)}</strong><span class="tt-chip">${escapeHtml(approvalModesLabel(approval.mode))}</span></div>
           <div class="small text-body-secondary mt-1">${escapeHtml(t('ui.workflowPanel.requestedBy', { name: approval.requestedByName || t('pages.problemDetail.unknown') }))} - ${escapeHtml(String(approval.requestedAt || '').slice(0, 16).replace('T', ' '))} UTC${approval.dueAt ? ` - ${escapeHtml(t('ui.workflowPanel.dueDate', { date: approval.dueAt }))}` : ''} - ${escapeHtml(t('ui.workflowPanel.fourEyesPolicy'))}</div>
         </div>
-        ${approval.permissions?.canCancel ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="cancel-approval" data-wf-approval="${escapeHtml(approval.id)}">${escapeHtml(t('ui.workflowPanel.cancelRequest'))}</button>` : ''}
+        ${canCancelApproval ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-wf-action="cancel-approval" data-wf-approval="${escapeHtml(approval.id)}">${escapeHtml(t('ui.workflowPanel.cancelRequest'))}</button>` : ''}
       </div>
       <div class="mt-2">${steps}</div>
     </div>`;
@@ -281,8 +287,8 @@ function renderPanelHtml(parentType, parentId, taskData, approvalData) {
  */
 export function appendWorkflowPanel(shell, { parentType, parentId, container = null }) {
   const meta = store.state.meta || {};
-  const canViewTasks = meta.taskPermissions?.view ?? (store.can('app:tiny_tickets:tasks.view') || store.can('app:tiny_tickets:tasks.manage'));
-  const canViewApprovals = meta.approvalPermissions?.view ?? (store.can('app:tiny_tickets:approvals.view') || store.can('app:tiny_tickets:approvals.request') || store.can('app:tiny_tickets:approvals.decide'));
+  const canViewTasks = meta.taskPermissions?.view ?? (hasCapability('app:tiny_tickets:tasks.view') || hasCapability('app:tiny_tickets:tasks.manage'));
+  const canViewApprovals = meta.approvalPermissions?.view ?? (hasCapability('app:tiny_tickets:approvals.view') || hasCapability('app:tiny_tickets:approvals.request') || hasCapability('app:tiny_tickets:approvals.decide'));
   if (!parentType || !parentId || (!canViewTasks && !canViewApprovals)) return null;
   const section = document.createElement('section');
   section.className = 'tt-card mt-4 mb-4';

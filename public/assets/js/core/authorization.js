@@ -26,10 +26,13 @@ const LEGACY_KEYS = {
   edit: ['canEdit', 'canUpdate', 'edit', 'update'],
   delete: ['canDelete', 'canRemove', 'delete'],
   comment: ['canComment', 'comment'],
+  comment_internal: ['canCommentInternal', 'commentInternal'],
+  major_manage: ['canManageMajor', 'canManage', 'majorManage'],
   create: ['canCreate', 'create'],
   manage: ['canManage', 'manage'],
   approve: ['canApprove', 'approve'],
   reject: ['canReject', 'reject'],
+  request: ['canRequest', 'request'],
   submit: ['canSubmit', 'submit'],
   start: ['canStart', 'start'],
   complete: ['canComplete', 'complete'],
@@ -40,6 +43,10 @@ const LEGACY_KEYS = {
   transfer: ['canTransfer', 'transfer'],
   message: ['canMessage', 'message'],
   reply: ['canReply', 'reply'],
+  fulfill: ['canFulfill', 'fulfill'],
+  reopen: ['canReopen', 'reopen'],
+  post_update: ['canPostUpdate', 'postUpdate'],
+  post_internal: ['canPostInternal', 'postInternal'],
 };
 
 function normalizeOperation(operation) {
@@ -157,6 +164,22 @@ export function operationAccess(objectType, operation, object = null, options = 
         return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
       }
       return { allowed: false, reason: 'legacy_missing_operation', source: 'legacy' };
+    }
+    if (options.legacy !== false) {
+      const directKeys = [...new Set([op, ...(LEGACY_KEYS[op] || [])])];
+      for (const key of directKeys) {
+        if (Object.prototype.hasOwnProperty.call(object, key)) {
+          const decision = booleanDecision(object[key]);
+          if (decision !== undefined) {
+            return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
+          }
+        }
+      }
+    }
+    const fallback = permissionList(options.capabilityFallback);
+    if (fallback.length) {
+      const allowed = fallback.some((permission) => hasCapability(permission));
+      return { allowed, reason: allowed ? 'capability_fallback_allowed' : 'capability_fallback_denied', source: 'catalog' };
     }
     return { allowed: false, reason: 'missing_object_access', source: 'none' };
   }

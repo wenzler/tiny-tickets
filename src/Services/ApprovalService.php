@@ -27,7 +27,31 @@ final class ApprovalService
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsCapability($ctx, $permission)
+            : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsAnyCapability($ctx, $permissions)
+            : $ctx->canAny($permissions);
+    }
+
+    private function approvalCan(AuthContextDTO $ctx, string $operation, ApprovalDTO $approval, ?array $parent = null): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        return $this->authorization->can($ctx, 'approval', $operation, IncidentPolicies::approvalObject($approval, $parent));
     }
 
     public function setGovernanceCompliance(GovernanceComplianceService $governance): void
@@ -46,13 +70,22 @@ final class ApprovalService
             $this->expireIfDue($approval);
             $view[] = $this->transform($ctx, $approval, $parent);
         }
+        $canRequest = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'approval', 'request', ['parentType' => (string) ($parent['type'] ?? '')])
+            : $ctx->can('app:tiny_tickets:approvals.request');
+        $canManage = $this->allows($ctx, 'app:tiny_tickets:approvals.manage');
         return [
             'parent' => $parent,
             'approvals' => $view,
             'total' => count($view),
             'permissions' => [
-                'canRequest' => $ctx->can('app:tiny_tickets:approvals.request'),
-                'canManage' => $ctx->can('app:tiny_tickets:approvals.manage'),
+                'canRequest' => $canRequest,
+                'canManage' => $canManage,
+            ],
+            'access' => [
+                'read' => true,
+                'request' => $canRequest,
+                'manage' => $canManage,
             ],
         ];
     }
@@ -97,9 +130,11 @@ final class ApprovalService
     {
         $parentTypeInput = strtolower(trim((string) ($input['parentType'] ?? '')));
         if (!$internal) {
-            $canRequest = $ctx->can('app:tiny_tickets:approvals.request')
-                || (in_array($parentTypeInput, ['governance_assessment', 'governance_finding'], true)
-                    && $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage']));
+            $canRequest = $this->authorization !== null
+                ? $this->authorization->can($ctx, 'approval', 'request', ['parentType' => $parentTypeInput])
+                : ($ctx->can('app:tiny_tickets:approvals.request')
+                    || (in_array($parentTypeInput, ['governance_assessment', 'governance_finding'], true)
+                        && $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage'])));
             if (!$canRequest) {
                 throw HttpException::forbidden('You do not have permission to request approvals.');
             }
@@ -374,10 +409,12 @@ final class ApprovalService
         if ($approval->status !== 'pending') {
             throw HttpException::conflict('Only pending approval requests can be cancelled.', 'approval_not_pending');
         }
-        $allowed = $ctx->user->id === $approval->requestedById
-            || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
-            || $ctx->can('app:tiny_tickets:approvals.manage')
-            || (in_array($approval->parentType, ['governance_assessment', 'governance_finding'], true) && $ctx->can('core:governance.manage'));
+        $allowed = $this->authorization !== null
+            ? $this->approvalCan($ctx, 'cancel', $approval, $parent)
+            : ($ctx->user->id === $approval->requestedById
+                || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
+                || $ctx->can('app:tiny_tickets:approvals.manage')
+                || (in_array($approval->parentType, ['governance_assessment', 'governance_finding'], true) && $ctx->can('core:governance.manage')));
         if (!$allowed) {
             throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
         }
@@ -418,6 +455,7 @@ final class ApprovalService
     {
         $steps = array_map(function (array $step) use ($ctx, $approval, $parent): array {
             $step['canDecide'] = $this->stepCanDecide($ctx, $approval, $step, $parent);
+            $step['access'] = ['decide' => $step['canDecide']];
             $step['selfApproved'] = (bool) ($step['selfApproved'] ?? false);
             $approverType = (string) ($step['approverType'] ?? 'user');
             $approverId = (string) ($step['approverId'] ?? '');
@@ -431,6 +469,14 @@ final class ApprovalService
             }
             return $step;
         }, $approval->steps);
+        $canCancel = $approval->status === 'pending' && $this->authorization !== null
+            ? $this->approvalCan($ctx, 'cancel', $approval, $parent)
+            : ($approval->status === 'pending' && $ctx->user->id === $approval->requestedById);
+        $access = [
+            'read' => true,
+            'decide' => $approval->status === 'pending' && in_array(true, array_column($steps, 'canDecide'), true),
+            'cancel' => $canCancel,
+        ];
         return [
             'id' => $approval->id,
             'tenantId' => $approval->tenantId,
@@ -451,10 +497,11 @@ final class ApprovalService
             'createdAt' => $approval->createdAt,
             'updatedAt' => $approval->updatedAt,
             'permissions' => [
-                'canDecide' => $approval->status === 'pending' && in_array(true, array_column($steps, 'canDecide'), true),
-                'canCancel' => $approval->status === 'pending' && ($ctx->user->id === $approval->requestedById || $ctx->can('app:tiny_tickets:approvals.manage')),
+                'canDecide' => $access['decide'],
+                'canCancel' => $canCancel,
                 'isRequester' => $ctx->user->id === $approval->requestedById,
             ],
+            'access' => $access,
         ];
     }
 
@@ -541,7 +588,12 @@ final class ApprovalService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'core:governance.view', 'core:governance.manage', 'core:governance.review', 'core:governance.approve', 'core:governance.risk.manage'])) {
+        if (!$this->allowsAny($ctx, [
+            'app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request',
+            'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage',
+            'core:governance.view', 'core:governance.manage', 'core:governance.review',
+            'core:governance.approve', 'core:governance.risk.manage',
+        ])) {
             throw HttpException::forbidden('You do not have permission to view approvals.');
         }
     }

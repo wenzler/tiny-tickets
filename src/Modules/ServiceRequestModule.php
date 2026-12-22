@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\ServiceRequestController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Service catalogue requests, approvals and fulfilment. */
-final class ServiceRequestModule implements ModuleInterface
+final class ServiceRequestModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -27,4 +28,10 @@ final class ServiceRequestModule implements ModuleInterface
         $router->get('/api/service-requests/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->post('/api/service-requests/{id}/action', fn (Request $r, array $p) => $controller->action($r, $p));
     }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\IncidentPolicies::serviceRequestPolicy();
+    }
+
 }

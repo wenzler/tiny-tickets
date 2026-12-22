@@ -21,7 +21,31 @@ final class TaskService
         private readonly WorkflowParentService $parents,
         private readonly UserRepositoryInterface $users,
         private readonly GroupRepositoryInterface $groups,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsCapability($ctx, $permission)
+            : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsAnyCapability($ctx, $permissions)
+            : $ctx->canAny($permissions);
+    }
+
+    private function taskCan(AuthContextDTO $ctx, string $operation, TaskDTO $task): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        return $this->authorization->can($ctx, 'task', $operation, IncidentPolicies::taskObject($task));
     }
 
     /** @return array<string, mixed> */
@@ -30,11 +54,13 @@ final class TaskService
         $this->requireView($ctx);
         $parent = $this->parents->assertView($ctx, (string) ($params['parentType'] ?? ''), (string) ($params['parentId'] ?? ''));
         $rows = array_values(array_filter($this->tasks->forParent($ctx->tenant->id, $parent['type'], $parent['id']), static fn (TaskDTO $t): bool => !$t->archived));
+        $canManage = $this->canManageParent($ctx, $parent['type']);
         return [
             'parent' => $parent,
             'tasks' => array_map(fn (TaskDTO $t): array => $this->transform($ctx, $t), $rows),
             'total' => count($rows),
-            'permissions' => ['canManage' => $this->canManageParent($ctx, $parent['type'])],
+            'permissions' => ['canManage' => $canManage],
+            'access' => ['read' => true, 'create' => $canManage, 'manage' => $canManage],
         ];
     }
 
@@ -110,8 +136,8 @@ final class TaskService
         $task = $this->findOrFail($ctx, $id);
         $parent = $this->parents->assertView($ctx, $task->parentType, $task->parentId);
         $canManage = $this->canManageTask($ctx, $task);
-        $isAssignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
-        if (!$canManage && !$isAssignee) {
+        $canUpdate = $this->taskCan($ctx, 'update', $task);
+        if (!$canUpdate) {
             throw HttpException::forbidden('You do not have permission to update this task.');
         }
         $assigneeOnlyFields = ['status', 'checklist'];
@@ -224,13 +250,20 @@ final class TaskService
             $completedBy = $this->users->findById($task->completedById)?->name;
         }
         $done = count(array_filter($task->checklist, static fn (array $i): bool => !empty($i['done'])));
+        $permissions = $this->permissions($ctx, $task);
         return $task->toArray() + [
             'assigneeName' => $assigneeName,
             'groupName' => $groupName,
             'completedByName' => $completedBy,
             'checklistTotal' => count($task->checklist),
             'checklistDone' => $done,
-            'permissions' => $this->permissions($ctx, $task),
+            'permissions' => $permissions,
+            'access' => [
+                'read' => true,
+                'manage' => $permissions['canManage'],
+                'complete' => $permissions['canComplete'],
+                'update' => $permissions['canComplete'],
+            ],
         ];
     }
 
@@ -238,12 +271,20 @@ final class TaskService
     private function permissions(AuthContextDTO $ctx, TaskDTO $task): array
     {
         $manage = $this->canManageTask($ctx, $task);
-        $assignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
-        return ['canManage' => $manage, 'canComplete' => $manage || $assignee];
+        $complete = $this->taskCan($ctx, 'complete', $task);
+        return ['canManage' => $manage, 'canComplete' => $complete];
     }
 
     private function canGovernanceTasks(AuthContextDTO $ctx, bool $manage = false): bool
     {
+        if ($this->authorization !== null) {
+            $permissions = ['core:governance.manage', 'core:governance.risk.manage', 'core:governance.review'];
+            if (!$manage) {
+                $permissions[] = 'core:governance.approve';
+                $permissions[] = 'core:governance.view';
+            }
+            return $this->allowsAny($ctx, $permissions);
+        }
         $allowed = $ctx->isMasterAdmin()
             || $ctx->can('core:governance.manage')
             || $ctx->can('core:governance.risk.manage')
@@ -256,6 +297,9 @@ final class TaskService
 
     private function canManageParent(AuthContextDTO $ctx, string $parentType): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'task', 'manage', ['parentType' => $parentType]);
+        }
         if ($ctx->can('app:tiny_tickets:tasks.manage')) {
             return true;
         }
@@ -269,7 +313,11 @@ final class TaskService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage']) && !$this->canGovernanceTasks($ctx)) {
+        if (!$this->allowsAny($ctx, [
+            'app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage',
+            'core:governance.view', 'core:governance.manage', 'core:governance.review',
+            'core:governance.approve', 'core:governance.risk.manage',
+        ])) {
             throw HttpException::forbidden('You do not have permission to view tasks.');
         }
     }

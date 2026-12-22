@@ -19373,6 +19373,144 @@ test('offline access grant migration CLI is dry-run capable and idempotent', fun
     }
 });
 
+test('core incident, service request and workflow policies emit standard access maps and drive resolver bot and dispatcher workflows', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    $registry = $app->authorizationPolicies;
+    ok($registry->hasObjectType('incident') && $registry->hasObjectType('service_request') && $registry->hasObjectType('task') && $registry->hasObjectType('approval'));
+    $meta = $registry->catalogMetadata()['objectTypes'];
+    ok(in_array('update', $meta['incident']['operations'], true) && in_array('approve', $meta['service_request']['operations'], true), 'security catalog covers incident and service-request operations');
+
+    $group = $app->groupService->create($tenantCtx, ['name' => 'Policy Queue ' . $tag, 'code' => 'POL-' . $tag]);
+    $bot = $app->userService->create($adminCtx, [
+        'name' => 'Resolver Bot ' . $tag,
+        'email' => 'resolver.bot.' . strtolower($tag) . '@northwind.example',
+        'accountType' => 'service',
+        'roles' => ['app:tiny_tickets:incident_coordinator'],
+        'groupIds' => [$group->id],
+        'active' => true,
+    ]);
+    $dispatcher = $app->userService->create($adminCtx, [
+        'name' => 'Dispatcher ' . $tag,
+        'email' => 'dispatcher.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:incident_coordinator',
+        'password' => 'Str0ngPassword!123',
+        'groupIds' => [$group->id],
+        'active' => true,
+    ]);
+    $targetAgent = $app->userService->create($adminCtx, [
+        'name' => 'Target Agent ' . $tag,
+        'email' => 'target.agent.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:support_agent',
+        'password' => 'Str0ngPassword!123',
+        'groupIds' => [$group->id],
+        'active' => true,
+    ]);
+    $ticket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Core policy incident ' . $tag,
+        'description' => 'Incident created to verify core authorization policy access maps and bot workflows.',
+        'category' => 'hardware', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $assigned = $app->ticketService->update($tenantCtx, $ticket['id'], ['groupId' => $group->id, 'assigneeId' => $bot->id]);
+    same($group->id, $assigned['groupId']);
+    same($bot->id, $assigned['assigneeId']);
+
+    // Requester access map: own ticket readable and replyable, but never editable/assignable/internal.
+    $requesterView = $app->ticketService->show($requesterCtx, $ticket['id']);
+    same(true, $requesterView['access']['read'] ?? null);
+    same(false, $requesterView['access']['update'] ?? null);
+    same(true, $requesterView['access']['comment'] ?? null);
+    same(false, $requesterView['access']['comment_internal'] ?? null);
+    same(false, $requesterView['access']['assign'] ?? null);
+    expectHttp(fn () => $app->ticketService->update($requesterCtx, $ticket['id'], ['title' => 'Requester update attempt']), 403, 'forbidden');
+
+    // Resolver service account acts through the normal policy and audits attribution.
+    $botStored = $app->usersRepo->findById($bot->id);
+    $botCtx = $app->auth->contextForUser($botStored);
+    $botView = $app->ticketService->show($botCtx, $ticket['id']);
+    same(true, $botView['access']['update'] ?? null);
+    same(true, $botView['access']['comment_internal'] ?? null);
+    $updated = $app->ticketService->update($botCtx, $ticket['id'], ['status' => 'in_progress']);
+    same('in_progress', $updated['status']);
+    $withInternal = $app->ticketService->addComment($botCtx, $ticket['id'], ['visibility' => 'internal', 'body' => 'Bot internal resolver note ' . $tag]);
+    $internalEvent = null;
+    foreach ($withInternal['events'] as $event) {
+        if (($event['type'] ?? '') === 'comment_added' && ($event['actorId'] ?? null) === $bot->id) {
+            $internalEvent = $event;
+        }
+    }
+    ok($internalEvent !== null, 'bot comment event attributed to the service account');
+    same(true, in_array('Bot internal resolver note ' . $tag, array_column($withInternal['comments'], 'body'), true));
+    $requesterAfter = $app->ticketService->show($requesterCtx, $ticket['id']);
+    ok(!str_contains((string) json_encode($requesterAfter), 'Bot internal resolver note ' . $tag), 'internal note never leaks to requester response');
+    $restrictedCtx = $app->auth->contextForUser($botStored, null, ['app:tiny_tickets:tickets.create'], null);
+    expectHttp(fn () => $app->ticketService->update($restrictedCtx, $ticket['id'], ['title' => 'Restricted token update']), 403, 'forbidden');
+
+    // Dispatcher reassignment validates assignee capability and records attribution.
+    $dispatcherCtx = $app->auth->contextForUser($app->usersRepo->findById($dispatcher->id));
+    $dispatcherView = $app->ticketService->show($dispatcherCtx, $ticket['id']);
+    same(true, $dispatcherView['access']['update'] ?? null);
+    $reassigned = $app->ticketService->update($dispatcherCtx, $ticket['id'], ['assigneeId' => $targetAgent->id]);
+    same($targetAgent->id, $reassigned['assigneeId']);
+    $assignedEvent = null;
+    foreach ($reassigned['events'] as $event) {
+        if (($event['type'] ?? '') === 'assigned' && (($event['meta']['to'] ?? null) === $targetAgent->id)) {
+            $assignedEvent = $event;
+        }
+    }
+    ok($assignedEvent !== null && ($assignedEvent['actorId'] ?? null) === $dispatcher->id, 'dispatcher reassignment is attributed');
+    expectHttp(fn () => $app->ticketService->update($dispatcherCtx, $ticket['id'], ['assigneeId' => $requesterCtx->user->id]), 422, 'validation_failed');
+    expectHttp(fn () => $app->ticketService->show($app->auth->contextForUser($adminCtx->user, $tenantB->id), $ticket['id']), 404, 'ticket_not_found');
+
+    // Major incident command access maps differ by actor.
+    $app->ticketService->update($tenantCtx, $ticket['id'], ['majorIncident' => true]);
+    $managerPanel = $app->majorIncidentService->panel($tenantCtx, $ticket['id']);
+    same(true, $managerPanel['access']['manage'] ?? null);
+    same(true, $managerPanel['access']['post_update'] ?? null);
+    $requesterPanel = $app->majorIncidentService->panel($requesterCtx, $ticket['id']);
+    same(false, $requesterPanel['access']['manage'] ?? null);
+    same(false, $requesterPanel['access']['post_update'] ?? null);
+
+    // Service request access maps: requester cancel/reopen vs manager approve/fulfil.
+    $request = $app->serviceRequestService->create($requesterCtx, [
+        'title' => 'Policy request ' . $tag,
+        'description' => 'Service request created to verify core authorization access maps.',
+        'catalogItem' => 'other', 'priority' => 'low',
+    ]);
+    $requesterRequest = $app->serviceRequestService->show($requesterCtx, $request->id);
+    same(true, $requesterRequest['access']['read'] ?? null);
+    same(true, $requesterRequest['access']['cancel'] ?? null);
+    same(false, $requesterRequest['access']['approve'] ?? null);
+    same(false, $requesterRequest['access']['start'] ?? null);
+    same(false, $requesterRequest['access']['reopen'] ?? null);
+    expectHttp(fn () => $app->serviceRequestService->action($requesterCtx, $request->id, ['action' => 'approve']), 403, 'forbidden');
+    $managerRequest = $app->serviceRequestService->show($tenantCtx, $request->id);
+    same(true, $managerRequest['access']['approve'] ?? null);
+    same(true, $managerRequest['access']['start'] ?? null);
+    same(true, $managerRequest['access']['cancel'] ?? null);
+    same(false, $managerRequest['access']['reopen'] ?? null);
+    $approved = $app->serviceRequestService->action($tenantCtx, $request->id, ['action' => 'approve', 'note' => 'Approved for policy test']);
+    same('approved', $approved->status);
+
+    // Workflow task/approval access maps use the same policy layer.
+    $task = $app->taskService->create($tenantCtx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'],
+        'title' => 'Policy workflow task ' . $tag, 'assigneeId' => $bot->id,
+    ])['task'];
+    same(true, $task['access']['manage'] ?? null);
+    $botTask = $app->taskService->show($botCtx, $task['id'])['task'];
+    same(true, $botTask['access']['complete'] ?? null);
+    $approval = $app->approvalService->create($tenantCtx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'],
+        'chainName' => 'Policy approval ' . $tag,
+        'steps' => [['name' => 'Dispatcher step', 'approverType' => 'user', 'approverId' => $dispatcher->id]],
+    ]);
+    same(true, $approval['approval']['access']['cancel'] ?? null);
+    $shownApproval = $app->approvalService->show($dispatcherCtx, $approval['approval']['id']);
+    same(true, $shownApproval['approval']['access']['decide'] ?? null);
+    same(true, $shownApproval['approval']['steps'][0]['access']['decide'] ?? null);
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

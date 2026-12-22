@@ -23,6 +23,9 @@ const {
 } = await import('../../public/assets/js/core/authorization.js');
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/work-item-detail.js');
+const { renderTicketDetailPage } = await import('../../public/assets/js/pages/ticket-detail.js');
+const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
+const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -271,4 +274,107 @@ test('representative work item page consumes server-provided standard access map
   assert.equal(document.querySelector('[data-action="delete-item"]'), null);
   assert.equal(roBody.querySelector('[data-move-status]'), null);
   assert.equal(document.querySelector('[data-action="add-comment"]'), null);
+});
+
+
+function ticketFixture(overrides = {}) {
+  return {
+    id: 'tkt_std_1', number: 'INC-000777', title: 'Standard access incident', description: 'Incident detail fixture for standard access maps.',
+    status: 'new', priority: 'medium', impact: 'medium', urgency: 'medium', majorIncident: false, majorStatus: null,
+    category: 'hardware', channel: 'portal', requesterName: 'Rita Requester', requesterEmail: 'rita@example.test', requesterUserId: 'usr_rita',
+    assetIds: [], assets: [], assetCount: 0, groupId: 'grp_1', groupName: 'Service Desk', assigneeId: null, assigneeName: null,
+    createdAt: '2026-12-19T09:00:00.000Z', updatedAt: '2026-12-19T10:00:00.000Z', resolvedAt: null, closedAt: null, version: 1, archived: false,
+    resolutionCode: null, resolutionNotes: null,
+    allowedTransitions: ['assigned', 'in_progress'], statusOptions: ['new', 'assigned', 'in_progress'],
+    requester: { name: 'Rita Requester', email: 'rita@example.test', userId: 'usr_rita', notifyRequester: true, emailPreferenceUpdatedAt: null, emailPreferenceSource: null },
+    comments: [], events: [], timeline: [], sla: null,
+    ...overrides,
+  };
+}
+
+test('incident detail and major incident command use standard access maps over conflicting legacy permissions', async () => {
+  const ticket = ticketFixture({
+    majorIncident: true, majorStatus: 'declared',
+    access: { read: true, update: true, comment: true, comment_internal: false, assign: false, major_manage: true },
+    permissions: { canUpdate: false, canComment: false, canCommentInternal: true, canAssign: true },
+  });
+  const panel = {
+    ticketId: ticket.id, reference: ticket.number, title: ticket.title, status: ticket.status, priority: ticket.priority,
+    majorIncident: true, majorStatus: 'declared', stakeholderSummary: '', nextUpdateDueAt: null, updates: [],
+    permissions: { canManage: true, canPostUpdate: false, canPostInternal: true },
+    access: { read: true, manage: false, post_update: true, post_internal: false },
+    links: { problems: [], knownErrors: [], changes: [], changeFreezes: [], cis: [], children: [] }, availableChildIncidents: [], pir: null,
+  };
+  stubDataSource({
+    getTicket: async () => ticket,
+    getMajorIncident: async () => panel,
+    listAttachments: async () => ({ items: [], limits: { maxBytes: 1024, maxPerEntity: 5 } }),
+    listTasks: async () => ({ parent: { type: 'ticket', id: ticket.id }, tasks: [], total: 0, access: { read: true, create: false, manage: false }, permissions: { canManage: false } }),
+    listApprovals: async () => ({ parent: { type: 'ticket', id: ticket.id }, approvals: [], total: 0, access: { read: true, request: false, manage: false }, permissions: { canRequest: false } }),
+    getForm: async () => ({ id: 'comment', fields: [] }),
+  });
+  await renderTicketDetailPage({ params: { id: ticket.id }, path: `/tickets/${ticket.id}`, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => document.querySelector('[data-page-title]')?.textContent.includes('Standard access incident'));
+  assert.ok(document.querySelector('[data-action="edit"]'), 'standard update=true shows Edit despite legacy canUpdate=false');
+  assert.ok(document.querySelector('[data-action="comment"]'), 'standard comment=true shows reply action');
+  assert.equal(document.querySelector('[data-action="assign-me"]'), null, 'standard assign=false hides Assign to me despite legacy canAssign=true');
+  const major = await waitFor(() => document.querySelector('[data-major-incident-panel]'));
+  await waitFor(() => major.querySelector('[data-action="post-major-update"]'));
+  assert.ok(major.querySelector('[data-action="post-major-update"]'), 'standard post_update=true shows Post update despite legacy false');
+  assert.equal(major.querySelector('[data-action="edit-major"]'), null, 'standard manage=false hides Edit command despite legacy canManage=true');
+  assert.equal(major.querySelector('[data-action="undeclare-major"]'), null, 'standard manage=false hides Undeclare');
+});
+
+test('service request detail actions and workflow panel consume standard access maps instead of local permission flags', async () => {
+  const request = {
+    id: 'srv_std_1', reference: 'SR-000777', title: 'Standard access request', description: 'Service request fixture.',
+    status: 'new', priority: 'medium', catalogItem: 'other', category: 'other',
+    requesterName: 'Rita Requester', requesterEmail: 'rita@example.test', requestedById: 'usr_rita', assetIds: [], assets: [], sla: null,
+    access: { read: true, approve: true, reject: true, start: false, fulfill: false, cancel: true, reopen: false },
+  };
+  stubDataSource({
+    listServiceRequests: async () => ({ items: [request], counts: { total: 1 } }),
+    getServiceRequest: async () => request,
+    actionServiceRequest: async () => request,
+    listAttachments: async () => ({ items: [], limits: { maxBytes: 1024, maxPerEntity: 5 } }),
+    listTasks: async () => ({ parent: { type: 'service_request', id: request.id }, tasks: [], total: 0, access: { read: true, create: false, manage: false }, permissions: { canManage: false } }),
+    listApprovals: async () => ({ parent: { type: 'service_request', id: request.id }, approvals: [], total: 0, access: { read: true, request: false, manage: false }, permissions: { canRequest: false } }),
+  });
+  await renderServiceRequestsPage({ path: '/service-requests', query: { open: request.id }, params: {}, isCurrent: () => true });
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.ok(modal.querySelector('[data-sr-action="approve"]'), 'standard approve=true shows Approve even with wildcard capabilities');
+  assert.ok(modal.querySelector('[data-sr-action="reject"]'), 'standard reject=true shows Reject');
+  assert.ok(modal.querySelector('[data-sr-action="cancel"]'), 'standard cancel=true shows Cancel');
+  assert.equal(modal.querySelector('[data-sr-action="start"]'), null, 'standard start=false hides Start despite wildcard capabilities');
+  assert.equal(modal.querySelector('[data-sr-action="fulfill"]'), null, 'standard fulfill=false hides Fulfil despite wildcard capabilities');
+  assert.equal(modal.querySelector('[data-sr-action="reopen"]'), null, 'standard reopen=false hides Reopen');
+
+  const task = {
+    id: 'tsk_std', title: 'Standard access task', status: 'todo', checklist: [], checklistTotal: 0, checklistDone: 0,
+    access: { read: true, manage: false, complete: false, update: false },
+    permissions: { canManage: true, canComplete: true },
+  };
+  const approval = {
+    id: 'apr_std', chainName: 'Standard access approval', mode: 'single', status: 'pending', requestedByName: 'Dana Demo', requestedAt: '2026-12-19T09:00:00Z',
+    steps: [{ id: 'ast_std', order: 1, name: 'Step 1', approverType: 'user', approverName: 'Dana Demo', status: 'pending', canDecide: true, access: { decide: false } }],
+    access: { read: true, decide: false, cancel: false },
+    permissions: { canDecide: true, canCancel: true, isRequester: false },
+  };
+  stubDataSource({
+    listTasks: async () => ({ parent: { type: 'ticket', id: 'tkt_std_1' }, tasks: [task], total: 1, access: { read: true, create: false, manage: false }, permissions: { canManage: true } }),
+    listApprovals: async () => ({ parent: { type: 'ticket', id: 'tkt_std_1' }, approvals: [approval], total: 1, access: { read: true, request: false, manage: false }, permissions: { canRequest: true, canManage: true } }),
+  });
+  const shell = { contentEl: document.createElement('div') };
+  document.body.appendChild(shell.contentEl);
+  appendWorkflowPanel(shell, { parentType: 'ticket', parentId: 'tkt_std_1' });
+  const panel = await waitFor(() => shell.contentEl.querySelector('[data-workflow-panel]'));
+  await waitFor(() => panel.querySelector('[data-wf-task-id="tsk_std"]') && panel.querySelector('[data-wf-approval-id="apr_std"]'));
+  assert.ok(panel.querySelector('[data-wf-task-id="tsk_std"]'));
+  assert.equal(panel.querySelector('[data-wf-action="add-task"]'), null, 'standard task create/manage=false hides Add task despite legacy canManage=true');
+  assert.equal(panel.querySelector('[data-wf-action="complete-task"]'), null, 'standard task complete=false hides Complete despite legacy canComplete=true');
+  assert.equal(panel.querySelector('[data-wf-action="delete-task"]'), null, 'standard task manage=false hides Delete task');
+  assert.equal(panel.querySelector('[data-wf-action="request-approval"]'), null, 'standard approval request=false hides Request approval');
+  assert.equal(panel.querySelector('[data-wf-action="decide"]'), null, 'standard step decide=false hides approval decision buttons despite legacy canDecide=true');
+  assert.equal(panel.querySelector('[data-wf-action="cancel-approval"]'), null, 'standard approval cancel=false hides Cancel request');
 });

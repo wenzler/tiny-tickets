@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\MajorIncidentController;
 use TinyTickets\Controllers\TicketController;
 use TinyTickets\Core\Request;
@@ -12,7 +13,7 @@ use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 
 /** Incident management (tickets, comments, dashboard and major-incident command). */
-final class IncidentModule implements ModuleInterface
+final class IncidentModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -53,4 +54,10 @@ final class IncidentModule implements ModuleInterface
         }
         return $meta;
     }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\IncidentPolicies::incidentPolicy();
+    }
+
 }

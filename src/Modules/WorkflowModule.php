@@ -3,13 +3,14 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\WorkflowController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 
 /** Shared tasks, checklists and approval chains for parent records. */
-final class WorkflowModule implements ModuleInterface
+final class WorkflowModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -70,4 +71,10 @@ final class WorkflowModule implements ModuleInterface
         ];
         return $meta;
     }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\IncidentPolicies::workflowPolicy();
+    }
+
 }

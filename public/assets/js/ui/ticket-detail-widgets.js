@@ -6,6 +6,7 @@
  */
 import { formatTargetMinutes as formatTarget } from '../ui/formatters.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { escapeHtml, badge, avatar, formatDuration, formatDateTime } from '../core/dom.js';
 import { statusBadge, priorityBadge, majorBadge, timelineHtml, emptyState } from '../ui/ticket-widgets.js';
 import { contactButton } from '../ui/contacts.js';
@@ -160,7 +161,7 @@ function slaCardHtml(vm) {
 
 function resolutionHtml(vm) {
   if (!vm.resolutionCode && !vm.resolutionNotes) return '';
-  const canSeeInternal = store.can('app:tiny_tickets:tickets.commentInternal');
+  const canSeeInternal = hasCapability('app:tiny_tickets:tickets.commentInternal');
   const notes = vm.resolutionNotes
     ? `<div class="tt-prose">${escapeHtml(vm.resolutionNotes)}</div>`
     : `<p class="small text-body-secondary mb-0">${escapeHtml(t('ui.ticketDetailWidgets.resolutionFallbackNote'))}</p>`;
@@ -178,7 +179,7 @@ function resolutionHtml(vm) {
 
 function assetLinksHtml(vm) {
   const assets = Array.isArray(vm.assets) ? vm.assets : [];
-  const canViewAssets = store.can('app:tiny_tickets:assets.view');
+  const canViewAssets = hasCapability('app:tiny_tickets:assets.view');
   const empty = canViewAssets
     ? emptyState('bi-hdd-stack', t('ui.ticketDetailWidgets.noCisLinkedTitle'), t('ui.ticketDetailWidgets.noCisMessageEdit'))
     : emptyState('bi-hdd-stack', t('ui.ticketDetailWidgets.noCisLinkedTitle'), t('ui.ticketDetailWidgets.noCisMessageReadOnly'));
@@ -228,9 +229,10 @@ function majorUpdateHtml(update) {
 
 export function majorIncidentPanelHtml(panel) {
   if (!panel) return '';
-  const perms = panel.permissions || {};
+  const canManageMajor = canOperation('major_incident', 'manage', panel);
+  const canPostUpdate = canOperation('major_incident', 'post_update', panel);
   if (!panel.majorIncident) {
-    if (!perms.canManage) return '';
+    if (!canManageMajor) return '';
     return `<section class="tt-card mb-4" data-major-incident-panel data-major-declared="false">
       ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.majorCommandTitle'))}`, subtitleHtml: escapeHtml(t('ui.ticketDetailWidgets.majorDeclareSubtitle')), actionsHtml: `<button type="button" class="btn btn-danger btn-sm" data-action="declare-major"><i class="bi bi-exclamation-octagon-fill me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.declareMajor'))}</button>` })}
     </section>`;
@@ -279,16 +281,16 @@ export function majorIncidentPanelHtml(panel) {
       <a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.number || child.reference)}</a>
       <a class="small fw-semibold" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.title)}</a>
       ${renderDecoration(incidentStatusBadge(child))}
-      ${perms.canManage ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-action="unlink-major-child" data-child-id="${escapeHtml(child.id)}" aria-label="${escapeHtml(t('ui.ticketDetailWidgets.unlinkChildAria', { reference: child.number || child.reference || '' }))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
+      ${canManageMajor ? `<button type="button" class="btn btn-sm btn-outline-danger ms-auto" data-action="unlink-major-child" data-child-id="${escapeHtml(child.id)}" aria-label="${escapeHtml(t('ui.ticketDetailWidgets.unlinkChildAria', { reference: child.number || child.reference || '' }))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button>` : ''}
     </div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noChildIncidents'))}</span>`;
 
-  const linkComposer = perms.canManage ? `<div class="d-flex flex-wrap gap-2 align-items-end mt-2" data-major-child-link>
+  const linkComposer = canManageMajor ? `<div class="d-flex flex-wrap gap-2 align-items-end mt-2" data-major-child-link>
       <div class="flex-grow-1 tt-min-w-220" ><label class="form-label small mb-1" for="major-child-select">${escapeHtml(t('ui.ticketDetailWidgets.linkChildLabel'))}</label>
         <select class="form-select form-select-sm" id="major-child-select"${availableChildren.length ? '' : ' disabled'}><option value="">${escapeHtml(t('ui.ticketDetailWidgets.selectIncidentPlaceholder'))}</option>${availableChildren.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.reference || c.id)} - ${escapeHtml(c.title)}</option>`).join('')}</select></div>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-action="link-major-child"${availableChildren.length ? '' : ' disabled'}><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.linkIncident'))}</button>
     </div>` : '';
 
-  const staffLinks = panel.permissions && (panel.permissions.canManage || store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.viewAll'))
+  const staffLinks = panel.majorIncident && (canManageMajor || hasCapability('app:tiny_tickets:tickets.update') || hasCapability('app:tiny_tickets:tickets.viewAll'))
     ? `<div class="row g-3 mt-1" data-major-links>
         <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">${escapeHtml(t('ui.ticketDetailWidgets.problemsKnownErrors'))}</div>${problemRows}</div>
         <div class="col-lg-6"><div class="small fw-semibold text-body-secondary mb-1">${escapeHtml(t('ui.ticketDetailWidgets.relatedChanges'))}</div>${changeRows}</div>
@@ -302,9 +304,9 @@ export function majorIncidentPanelHtml(panel) {
   return `<section class="tt-card mb-4" data-major-incident-panel data-major-declared="true" data-major-status="${escapeHtml(panel.majorStatus || 'declared')}">
     ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.majorCommandTitle'))}`, subtitleHtml: escapeHtml(t('ui.ticketDetailWidgets.majorCommandSubtitle', { reference: panel.reference || '' })), actionsHtml: `<div class="d-flex flex-wrap align-items-center gap-2">
         ${renderDecoration(majorStatusBadge(panel))}
-        ${perms.canPostUpdate ? `<button type="button" class="btn btn-primary btn-sm" data-action="post-major-update"><i class="bi bi-megaphone me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.postUpdate'))}</button>` : ''}
-        ${perms.canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-action="edit-major"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.editCommand'))}</button>` : ''}
-        ${perms.canManage ? `<button type="button" class="btn btn-outline-danger btn-sm" data-action="undeclare-major"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.undeclare'))}</button>` : ''}
+        ${canPostUpdate ? `<button type="button" class="btn btn-primary btn-sm" data-action="post-major-update"><i class="bi bi-megaphone me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.postUpdate'))}</button>` : ''}
+        ${canManageMajor ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-action="edit-major"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.editCommand'))}</button>` : ''}
+        ${canManageMajor ? `<button type="button" class="btn btn-outline-danger btn-sm" data-action="undeclare-major"><i class="bi bi-x-octagon me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.undeclare'))}</button>` : ''}
       </div>` })}
     <div class="tt-card-body pt-1">
       ${panel.stakeholderSummary ? renderAlert({ tone: "warning", icon: null, className: "mb-3", dataAttrs: { "data-major-summary": "" }, contentHtml: `<strong>${escapeHtml(t('ui.ticketDetailWidgets.stakeholderSummary'))}</strong> ${escapeHtml(panel.stakeholderSummary)}` }) : ''}
@@ -325,12 +327,13 @@ export function majorIncidentPanelHtml(panel) {
 }
 
 export function detailHtml(vm) {
-  const canSeeInternal = Boolean(vm.permissions && vm.permissions.canCommentInternal);
+  const canSeeInternal = canOperation('incident', 'comment_internal', vm);
+  const canComment = canOperation('incident', 'comment', vm);
   const requesterNotify = Boolean(vm.requester && vm.requester.notifyRequester);
   const tz = store.timezone();
   const sla = vm.sla;
 
-  const timelineComposer = vm.permissions && vm.permissions.canComment
+  const timelineComposer = canComment
     ? `<div class="tt-comment-composer">
          <span><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>${escapeHtml(t(canSeeInternal
            ? 'ui.ticketDetailWidgets.commentComposerInternal'
@@ -493,18 +496,22 @@ function improvementHtml(vm) {
   const pirHtml = vm.pir
     ? `<div class="tt-info-row"><dt>PIR</dt><dd><a href="#/improvement" class="text-decoration-none">${renderDecoration(improvementPirStatusBadge(vm.pir.status || 'draft'))} <span class="small">${escapeHtml(vm.pir.title || t('ui.ticketDetailWidgets.pirFallbackTitle'))}</span></a></dd></div>`
     : '';
-  return `<section class="tt-card mb-4" aria-labelledby="improvement-title">${renderCardHead({ titleHtml: `<i class="bi bi-graph-up-arrow" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.feedbackImprovementTitle'))}`, subtitleHtml: escapeHtml(t('ui.ticketDetailWidgets.feedbackImprovementSubtitle')), headingId: "improvement-title" })}<div class="tt-card-body pt-1"><dl class="tt-info-list mb-0">${feedbackHtml}${pirHtml}${vm.permissions && (vm.permissions.canUpdate || vm.resolutionCode) ? `<div class="mt-2"><a class="small" href="#/improvement">${escapeHtml(t('ui.ticketDetailWidgets.openImprovement'))}</a></div>` : ''}</dl></div></section>`;
+  return `<section class="tt-card mb-4" aria-labelledby="improvement-title">${renderCardHead({ titleHtml: `<i class="bi bi-graph-up-arrow" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.feedbackImprovementTitle'))}`, subtitleHtml: escapeHtml(t('ui.ticketDetailWidgets.feedbackImprovementSubtitle')), headingId: "improvement-title" })}<div class="tt-card-body pt-1"><dl class="tt-info-list mb-0">${feedbackHtml}${pirHtml}${(canOperation('incident', 'update', vm) || vm.resolutionCode) ? `<div class="mt-2"><a class="small" href="#/improvement">${escapeHtml(t('ui.ticketDetailWidgets.openImprovement'))}</a></div>` : ''}</dl></div></section>`;
 }
 
 export function headerActions(vm) {
   const parts = [];
-  if (vm.permissions && vm.permissions.canUpdate) {
+  const canUpdate = canOperation('incident', 'update', vm);
+  const canComment = canOperation('incident', 'comment', vm);
+  const canCommentInternal = canOperation('incident', 'comment_internal', vm);
+  const canAssign = canOperation('incident', 'assign', vm);
+  if (canUpdate) {
     parts.push(`<button type="button" class="btn btn-primary" data-action="edit"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.editIncident'))}</button>`);
   }
-  if (vm.permissions && vm.permissions.canComment) {
-    parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="comment"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>${escapeHtml(t(vm.permissions.canCommentInternal ? 'ui.ticketDetailWidgets.addUpdate' : 'ui.ticketDetailWidgets.reply'))}</button>`);
+  if (canComment) {
+    parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="comment"><i class="bi bi-chat-left-text me-1" aria-hidden="true"></i>${escapeHtml(t(canCommentInternal ? 'ui.ticketDetailWidgets.addUpdate' : 'ui.ticketDetailWidgets.reply'))}</button>`);
   }
-  if (vm.permissions && vm.permissions.canAssign && vm.isOpen && vm.assigneeId !== store.state.user.id) {
+  if (canAssign && vm.isOpen && vm.assigneeId !== store.state.user.id) {
     parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="assign-me"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.assignToMe'))}</button>`);
   }
   return parts.join('');

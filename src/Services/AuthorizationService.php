@@ -37,6 +37,26 @@ final class AuthorizationService
         return $this->registry;
     }
 
+    /** Effective flattened capability check (token abilities plus role permissions, any scope). */
+    public function allowsCapability(AuthContextDTO $ctx, string $permission): bool
+    {
+        if (!$ctx->tokenAllows($permission)) {
+            return false;
+        }
+        return in_array('*', $ctx->permissions, true) || in_array($permission, $ctx->permissions, true);
+    }
+
+    /** @param string[] $permissions */
+    public function allowsAnyCapability(AuthContextDTO $ctx, array $permissions): bool
+    {
+        foreach ($permissions as $permission) {
+            if ($this->allowsCapability($ctx, (string) $permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function decide(
         AuthContextDTO $ctx,
         string $objectType,
@@ -296,6 +316,9 @@ final class AuthorizationService
 
     private function tokenAllowsOperation(AuthContextDTO $ctx, array $policy, array $policyOp): bool
     {
+        if (!empty($policyOp['skipTokenCheck'])) {
+            return true;
+        }
         if ($ctx->tokenAbilities === null) {
             return true;
         }
@@ -373,7 +396,17 @@ final class AuthorizationService
 
     private function hasTenantCapability(AuthContextDTO $ctx, array $policy, string $operation, array $policyOp): bool
     {
-        foreach ($policyOp['permissions'] as $permission) {
+        if (!empty($policyOp['capabilityOnly'])) {
+            foreach ($policyOp['permissions'] as $permission) {
+                if ($this->allowsCapability($ctx, $permission)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        $tenantPermissions = $policyOp['tenantPermissions'] ?? null;
+        $permissions = is_array($tenantPermissions) ? $tenantPermissions : $policyOp['permissions'];
+        foreach ($permissions as $permission) {
             if (!$ctx->tokenAllows($permission)) {
                 continue;
             }

@@ -63,7 +63,32 @@ final class MajorIncidentService
         private readonly NotificationService $notifications,
         private readonly ItsmConfig $config,
         private readonly ?PirService $pirs = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsCapability($ctx, $permission)
+            : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null
+            ? $this->authorization->allowsAnyCapability($ctx, $permissions)
+            : $ctx->canAny($permissions);
+    }
+
+    /** @param array<string, mixed> $input */
+    private function majorCan(AuthContextDTO $ctx, string $operation, TicketDTO $ticket): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        return $this->authorization->can($ctx, 'major_incident', $operation, IncidentPolicies::majorIncidentObject($ticket));
     }
 
     /**
@@ -76,9 +101,10 @@ final class MajorIncidentService
         $this->ticketService->show($ctx, $ticketId);
         $ticket = $this->findTicket($ctx, $ticketId);
         $staff = $this->isStaff($ctx);
-        $canSeeInternal = $ctx->can('app:tiny_tickets:tickets.commentInternal');
-        $canManage = $staff && $ctx->can('app:tiny_tickets:major_incidents.manage') && !$ticket->archived;
+        $canSeeInternal = $this->allows($ctx, 'app:tiny_tickets:tickets.commentInternal');
+        $canManage = $staff && $this->majorCan($ctx, 'manage', $ticket) && !$ticket->archived;
         $canPostUpdate = $staff && $this->canPostUpdate($ctx, $ticket);
+        $canPostInternal = $staff && $this->majorCan($ctx, 'post_internal', $ticket);
 
         $updates = [];
         foreach ($this->updates->forTicket($ticket->tenantId, $ticket->id) as $update) {
@@ -104,7 +130,13 @@ final class MajorIncidentService
             'permissions' => [
                 'canManage' => $canManage,
                 'canPostUpdate' => $canPostUpdate,
-                'canPostInternal' => $canPostUpdate && $ctx->can('app:tiny_tickets:tickets.commentInternal'),
+                'canPostInternal' => $canPostInternal,
+            ],
+            'access' => [
+                'read' => true,
+                'manage' => $canManage,
+                'post_update' => $canPostUpdate,
+                'post_internal' => $canPostInternal,
             ],
         ];
 
@@ -143,7 +175,7 @@ final class MajorIncidentService
             'children' => [],
         ];
 
-        if ($ctx->canAny(['app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.close'])) {
+        if ($this->allowsAny($ctx, ['app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.close'])) {
             foreach ($this->problems->forTenant($ticket->tenantId) as $problem) {
                 if ($problem->archived || !in_array($ticket->id, $problem->incidentIds, true)) {
                     continue;
@@ -155,7 +187,7 @@ final class MajorIncidentService
             }
         }
 
-        if ($ctx->canAny(['app:tiny_tickets:changes.viewBasic', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'])) {
+        if ($this->allowsAny($ctx, ['app:tiny_tickets:changes.viewBasic', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'])) {
             foreach ($this->changes->forTenant($ticket->tenantId) as $change) {
                 if ($change->archived || array_intersect($ticket->assetIds, $change->assetIds) === []) {
                     continue;
@@ -187,7 +219,7 @@ final class MajorIncidentService
             }
         }
 
-        if ($ctx->canAny(['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.viewAll'])) {
+        if ($this->allowsAny($ctx, ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.viewAll'])) {
             foreach ($ticket->assetIds as $assetId) {
                 $asset = $assetsMap[$assetId] ?? null;
                 if ($asset !== null) {
@@ -386,7 +418,7 @@ final class MajorIncidentService
         }
 
         $now = Dates::now();
-        if ($visibility === 'internal' && !$ctx->can('app:tiny_tickets:tickets.commentInternal')) {
+        if ($visibility === 'internal' && !$this->majorCan($ctx, 'post_internal', $ticket)) {
             throw HttpException::forbidden('You do not have permission to post internal major incident updates.');
         }
         $effectiveTitle = $title !== '' ? $title : 'Major incident update';
@@ -494,27 +526,17 @@ final class MajorIncidentService
 
     private function isStaff(AuthContextDTO $ctx): bool
     {
-        return $ctx->canAny(['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:major_incidents.manage']);
+        return $this->allowsAny($ctx, ['app:tiny_tickets:tickets.viewAll', 'app:tiny_tickets:tickets.viewGroup', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:major_incidents.manage']);
     }
 
     private function canPostUpdate(AuthContextDTO $ctx, TicketDTO $ticket): bool
     {
-        if (!$ticket->majorIncident || $ticket->archived) {
-            return false;
-        }
-        if (!$ctx->can('app:tiny_tickets:major_incidents.manage') && !$ctx->can('app:tiny_tickets:tickets.update')) {
-            return false;
-        }
-        if ($ctx->can('app:tiny_tickets:major_incidents.manage')) {
-            return true;
-        }
-        $assigned = array_values(array_filter([$ticket->incidentCommanderId, $ticket->commsLeadId, $ticket->scribeId], static fn (?string $id): bool => $id !== null && $id !== ''));
-        return in_array($ctx->user->id, $assigned, true);
+        return $this->majorCan($ctx, 'post_update', $ticket);
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:major_incidents.manage')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:major_incidents.manage')) {
             throw HttpException::forbidden('You do not have permission to manage major incidents.');
         }
     }

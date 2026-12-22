@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { initServerTable } from '../ui/table.js';
 import { renderFilterBar, renderChip, renderCardHead } from '../ui/components.js';
@@ -16,7 +17,7 @@ import { t } from '../i18n/messages.js';
 
 export async function renderTicketsPage(navCtx) {
   const path = '/tickets';
-  const isStaff = store.can('app:tiny_tickets:tickets.viewAll') || store.can('app:tiny_tickets:tickets.viewGroup') || store.can('app:tiny_tickets:tickets.update');
+  const isStaff = hasCapability('app:tiny_tickets:tickets.viewAll') || hasCapability('app:tiny_tickets:tickets.viewGroup') || hasCapability('app:tiny_tickets:tickets.update');
   const groups = store.list('groups');
   const assignable = store.list('assignableUsers');
   const statuses = store.list('statuses');
@@ -40,7 +41,7 @@ export async function renderTicketsPage(navCtx) {
     path,
     title: isStaff ? t('pages.tickets.titleStaff') : t('pages.tickets.titleMine'),
     subtitle: isStaff ? t('pages.tickets.subtitleStaff') : t('pages.tickets.subtitleMine'),
-    actionsHtml: store.can('app:tiny_tickets:tickets.create')
+    actionsHtml: hasCapability('app:tiny_tickets:tickets.create')
       ? `<a class="btn btn-primary" href="#/tickets/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.newIncident'))}</a>`
       : '',
     contentHtml: `

@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { toTicketDetailView } from '../transformers/view-models.js';
@@ -37,7 +38,9 @@ export async function renderTicketDetailPage(navCtx) {
     const ticketId = ticket.id;
     const host = shell.contentEl.querySelector('[data-major-incident-host]');
     if (!host) return;
-    const canManageMajor = store.can('app:tiny_tickets:major_incidents.manage');
+    const canManageMajor = ticket.access && typeof ticket.access === 'object'
+      ? canOperation('incident', 'major_manage', ticket)
+      : hasCapability('app:tiny_tickets:major_incidents.manage');
     if (!ticket.majorIncident && !canManageMajor) {
       host.innerHTML = '';
       currentMajorPanel = null;
@@ -69,7 +72,7 @@ export async function renderTicketDetailPage(navCtx) {
     shell.contentEl.appendChild(createAttachmentsPanel({
       entityType: 'ticket',
       entityId: ticket.id,
-      canUpload: store.can('app:tiny_tickets:tickets.update') || store.can('app:tiny_tickets:tickets.create'),
+      canUpload: hasCapability('app:tiny_tickets:tickets.update') || hasCapability('app:tiny_tickets:tickets.create'),
     }));
     appendWorkflowPanel(shell, { parentType: 'ticket', parentId: ticket.id });
     refreshMajorPanel(ticket);
@@ -155,7 +158,7 @@ export async function renderTicketDetailPage(navCtx) {
           formName: 'comment',
           values: { visibility: 'public', viaEmail: false },
           busyLabel: t('pages.ticketDetail.commentBusy'),
-          submitLabel: ticket.permissions && ticket.permissions.canCommentInternal ? t('pages.ticketDetail.submitAddUpdate') : t('pages.ticketDetail.submitSendReply'),
+          submitLabel: canOperation('incident', 'comment_internal', ticket) ? t('pages.ticketDetail.submitAddUpdate') : t('pages.ticketDetail.submitSendReply'),
           onSubmit: async (payload) => {
             submittedVisibility = payload.visibility;
             return dataSource.addComment(ticket.id, payload);
@@ -167,7 +170,7 @@ export async function renderTicketDetailPage(navCtx) {
             toast(t('pages.ticketDetail.internalNoteToast'), { type: 'success', title: t('pages.ticketDetail.internalNoteTitle') });
           } else if (reopened) {
             toast(t('pages.ticketDetail.reopenedToast'), { type: 'success', title: t('pages.ticketDetail.reopenedTitle') });
-          } else if (ticket.permissions && ticket.permissions.canCommentInternal) {
+          } else if (canOperation('incident', 'comment_internal', ticket)) {
             toast(t('pages.ticketDetail.publicReplyToast'), { type: 'success', title: t('pages.ticketDetail.replyPostedTitle') });
           } else {
             toast(t('pages.ticketDetail.replyToast'), { type: 'success', title: t('pages.ticketDetail.replyPostedTitle') });

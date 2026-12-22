@@ -157,7 +157,7 @@ final class AuthorizationPolicyRegistry
                 if (isset($operations[$name])) {
                     throw new RuntimeException(sprintf('Duplicate authorization operation "%s" on object type "%s" in %s.', $name, $id, $source));
                 }
-                $operations[$name] = ['name' => $name, 'permissions' => [], 'appScopes' => [], 'scopeTypes' => $objectScopes, 'overrideRoles' => [], 'scopeFields' => []];
+                $operations[$name] = ['name' => $name, 'permissions' => [], 'tenantPermissions' => null, 'skipTokenCheck' => false, 'capabilityOnly' => false, 'appScopes' => [], 'scopeTypes' => $objectScopes, 'overrideRoles' => [], 'scopeFields' => []];
                 $operations[$name] = $this->applyOperationConfig($operations[$name], $config, $objectScopes, $source, $id);
             }
         } else {
@@ -169,7 +169,7 @@ final class AuthorizationPolicyRegistry
                 if (isset($operations[$name])) {
                     throw new RuntimeException(sprintf('Duplicate authorization operation "%s" on object type "%s" in %s.', $name, $id, $source));
                 }
-                $operations[$name] = ['name' => $name, 'permissions' => [], 'appScopes' => [], 'scopeTypes' => $objectScopes, 'overrideRoles' => [], 'scopeFields' => []];
+                $operations[$name] = ['name' => $name, 'permissions' => [], 'tenantPermissions' => null, 'skipTokenCheck' => false, 'capabilityOnly' => false, 'appScopes' => [], 'scopeTypes' => $objectScopes, 'overrideRoles' => [], 'scopeFields' => []];
                 if (is_string($config)) {
                     $config = ['permission' => $config];
                 } elseif ($config === null) {
@@ -279,6 +279,18 @@ final class AuthorizationPolicyRegistry
             throw new RuntimeException(sprintf('Operation permissions must be a list for "%s.%s" in %s.', $typeId, $operation['name'], $source));
         }
         $operation['permissions'] = $this->normalizePermissionList($permissions, $source, $typeId . '.' . $operation['name']);
+        if (array_key_exists('tenantPermissions', $config)) {
+            $tenantPermissions = $config['tenantPermissions'];
+            if (is_string($tenantPermissions)) {
+                $tenantPermissions = [$tenantPermissions];
+            }
+            if (!is_array($tenantPermissions)) {
+                throw new RuntimeException(sprintf('Operation tenantPermissions must be a list for "%s.%s" in %s.', $typeId, $operation['name'], $source));
+            }
+            $operation['tenantPermissions'] = $this->normalizePermissionList($tenantPermissions, $source, $typeId . '.' . $operation['name']);
+        }
+        $operation['skipTokenCheck'] = !empty($config['skipTokenCheck']);
+        $operation['capabilityOnly'] = !empty($config['capabilityOnly']);
         if (array_key_exists('scopeTypes', $config)) {
             $operation['scopeTypes'] = $this->normalizeScopeTypes($config['scopeTypes'], $source, $typeId . '.' . $operation['name']);
         } else {
@@ -599,6 +611,9 @@ final class AuthorizationPolicyRegistry
                 $operations[] = $name;
                 $operationPolicies[$name] = [
                     'permissions' => $operation['permissions'],
+                    'tenantPermissions' => $operation['tenantPermissions'],
+                    'skipTokenCheck' => $operation['skipTokenCheck'],
+                    'capabilityOnly' => $operation['capabilityOnly'],
                     'appScopes' => $operation['appScopes'],
                     'scopeTypes' => $operation['scopeTypes'],
                     'overrideRoles' => $operation['overrideRoles'],
