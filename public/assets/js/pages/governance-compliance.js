@@ -178,13 +178,17 @@ function findingRowHtml(row) {
   const improvement = row.capabilities?.canCreateImprovement
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>`
     : '';
+  const taskButton = row.capabilities?.canCreateTask
+    ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>`
+    : '';
+  const taskCount = Array.isArray(row.linkedTaskIds) && row.linkedTaskIds.length ? ` ${badge(t('pages.governanceCompliance.taskLinkedCount', { count: String(row.linkedTaskIds.length) }), 'info', 'bi-list-task')}` : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
-    <td><strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>${linked}</td>
+    <td><strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>${linked}${taskCount}</td>
     <td>${findingBadge(row.status)} ${severityBadge(row.severity)} ${row.overdue ? badge(t('pages.governanceCompliance.overdue'), 'danger') : ''}</td>
     <td class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></td>
     <td class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}</td>
     <td class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</td>
-    <td class="text-end">${improvement ? `${improvement} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
+    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
   </tr>`;
 }
 
@@ -601,6 +605,22 @@ export async function renderGovernanceCompliancePage(navCtx) {
       try {
         const created = await dataSource.createGovernanceFindingImprovement(button.dataset.id || '');
         toast(t('pages.governanceCompliance.improvementCreatedToast', { id: created?.improvementAction?.id || '' }), { type: 'success' });
+        await reload();
+      } catch (error) {
+        toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
+    } else if (action === 'finding-task') {
+      const finding = (data.findings?.items || []).find((f) => f.id === button.dataset.id);
+      const confirmed = await confirmDialog({
+        title: t('pages.governanceCompliance.createTaskTitle'),
+        message: t('pages.governanceCompliance.createTaskMessage', { reference: finding?.reference || button.dataset.id || '' }),
+        confirmLabel: t('pages.governanceCompliance.createTaskAction'),
+        variant: 'primary',
+      });
+      if (!confirmed) return;
+      try {
+        const created = await dataSource.createGovernanceFindingTask(button.dataset.id || '', {});
+        toast(t('pages.governanceCompliance.taskCreatedToast', { id: created?.task?.id || '' }), { type: 'success' });
         await reload();
       } catch (error) {
         toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });

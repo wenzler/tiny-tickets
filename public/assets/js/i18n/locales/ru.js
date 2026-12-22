@@ -7723,6 +7723,11 @@ export default {
   "pages.governanceCompliance.createImprovementMessage": "Создать связанное действие непрерывного улучшения для находки {reference} с названием, ответственным и сроком находки.",
   "pages.governanceCompliance.improvementCreatedToast": "Действие улучшения {id} создано и связано.",
   "pages.governanceCompliance.improvementLinked": "Связано действие улучшения",
+  "pages.governanceCompliance.createTaskAction": "Создать задачу исправления",
+  "pages.governanceCompliance.createTaskTitle": "Создать задачу исправления для находки?",
+  "pages.governanceCompliance.createTaskMessage": "Создать задачу для находки управления {reference} с названием, ответственным и сроком.",
+  "pages.governanceCompliance.taskCreatedToast": "Задача исправления {id} создана и связана.",
+  "pages.governanceCompliance.taskLinkedCount": "Задач: {count}",
   "pages.drawer.nearLineBadge": "В ближнем архиве",
   "pages.drawer.stage1Action": "Восстановить из ближнего архива",
   "pages.drawer.restoreArchivedAction": "Восстановить пространство",
@@ -7777,5 +7782,6 @@ export default {
   "errors.code.governance_schedule_not_found": "Расписание оценок не найдено.",
   "errors.code.governance_service_not_found": "Досье соответствия сервиса не найдено.",
   "errors.code.governance_evidence_not_found": "Манифест доказательств не найден.",
-  "errors.code.governance_improvement_unavailable": "Реестр непрерывного улучшения недоступен."
+  "errors.code.governance_improvement_unavailable": "Реестр непрерывного улучшения недоступен.",
+  "errors.code.governance_task_unavailable": "Сервис задач недоступен."
 };

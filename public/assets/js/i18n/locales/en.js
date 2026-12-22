@@ -7723,6 +7723,11 @@ export default {
   "pages.governanceCompliance.createImprovementMessage": "Create a linked continual improvement action for finding {reference} using the finding title, owner and due date.",
   "pages.governanceCompliance.improvementCreatedToast": "Improvement action {id} created and linked.",
   "pages.governanceCompliance.improvementLinked": "Improvement action linked",
+  "pages.governanceCompliance.createTaskAction": "Create remediation task",
+  "pages.governanceCompliance.createTaskTitle": "Create remediation task for finding?",
+  "pages.governanceCompliance.createTaskMessage": "Create a task attached to governance finding {reference} using its title, owner and due date.",
+  "pages.governanceCompliance.taskCreatedToast": "Remediation task {id} created and linked.",
+  "pages.governanceCompliance.taskLinkedCount": "{count} task(s)",
   "pages.drawer.nearLineBadge": "Near-line archived",
   "pages.drawer.stage1Action": "Restore from near-line",
   "pages.drawer.restoreArchivedAction": "Restore drawer",
@@ -7777,5 +7782,6 @@ export default {
   "errors.code.governance_schedule_not_found": "Governance assessment schedule not found.",
   "errors.code.governance_service_not_found": "Governance service dossier not found.",
   "errors.code.governance_evidence_not_found": "Governance evidence manifest not found.",
-  "errors.code.governance_improvement_unavailable": "The continual improvement register is not available."
+  "errors.code.governance_improvement_unavailable": "The continual improvement register is not available.",
+  "errors.code.governance_task_unavailable": "The workflow task service is not available."
 };

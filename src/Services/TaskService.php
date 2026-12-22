@@ -34,7 +34,7 @@ final class TaskService
             'parent' => $parent,
             'tasks' => array_map(fn (TaskDTO $t): array => $this->transform($ctx, $t), $rows),
             'total' => count($rows),
-            'permissions' => ['canManage' => $ctx->can('app:tiny_tickets:tasks.manage')],
+            'permissions' => ['canManage' => $this->canManageParent($ctx, $parent['type'])],
         ];
     }
 
@@ -50,8 +50,9 @@ final class TaskService
     /** @return array<string, mixed> */
     public function create(AuthContextDTO $ctx, array $input): array
     {
-        $this->requireManage($ctx);
-        $parent = $this->parents->assertView($ctx, (string) ($input['parentType'] ?? ''), (string) ($input['parentId'] ?? ''));
+        $parentType = (string) ($input['parentType'] ?? '');
+        $this->requireManage($ctx, $parentType);
+        $parent = $this->parents->assertView($ctx, $parentType, (string) ($input['parentId'] ?? ''));
         $errors = [];
         $title = trim((string) ($input['title'] ?? ''));
         if (mb_strlen($title) < 3 || mb_strlen($title) > 200) {
@@ -108,7 +109,7 @@ final class TaskService
         $this->requireView($ctx);
         $task = $this->findOrFail($ctx, $id);
         $parent = $this->parents->assertView($ctx, $task->parentType, $task->parentId);
-        $canManage = $ctx->can('app:tiny_tickets:tasks.manage');
+        $canManage = $this->canManageTask($ctx, $task);
         $isAssignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
         if (!$canManage && !$isAssignee) {
             throw HttpException::forbidden('You do not have permission to update this task.');
@@ -195,9 +196,12 @@ final class TaskService
     /** @return array<string, mixed> */
     public function delete(AuthContextDTO $ctx, string $id): array
     {
-        $this->requireManage($ctx);
+        $this->requireView($ctx);
         $task = $this->findOrFail($ctx, $id);
         $this->parents->assertView($ctx, $task->parentType, $task->parentId);
+        if (!$this->canManageTask($ctx, $task)) {
+            throw HttpException::forbidden('You do not have permission to manage tasks.');
+        }
         $this->tasks->delete($ctx->tenant->id, $id);
         return ['deleted' => true, 'id' => $id];
     }
@@ -233,21 +237,42 @@ final class TaskService
     /** @return array{canManage:bool,canComplete:bool} */
     private function permissions(AuthContextDTO $ctx, TaskDTO $task): array
     {
-        $manage = $ctx->can('app:tiny_tickets:tasks.manage');
+        $manage = $this->canManageTask($ctx, $task);
         $assignee = $task->assigneeId !== null && $task->assigneeId === $ctx->user->id;
         return ['canManage' => $manage, 'canComplete' => $manage || $assignee];
     }
 
+    private function canGovernanceTasks(AuthContextDTO $ctx): bool
+    {
+        return $ctx->isMasterAdmin()
+            || $ctx->can('core:governance.manage')
+            || $ctx->can('core:governance.review')
+            || $ctx->can('core:governance.respond');
+    }
+
+    private function canManageParent(AuthContextDTO $ctx, string $parentType): bool
+    {
+        if ($ctx->can('app:tiny_tickets:tasks.manage')) {
+            return true;
+        }
+        return $parentType === 'governance_finding' && $this->canGovernanceTasks($ctx);
+    }
+
+    private function canManageTask(AuthContextDTO $ctx, TaskDTO $task): bool
+    {
+        return $this->canManageParent($ctx, $task->parentType);
+    }
+
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage'])) {
+        if (!$ctx->canAny(['app:tiny_tickets:tasks.view', 'app:tiny_tickets:tasks.manage']) && !$this->canGovernanceTasks($ctx)) {
             throw HttpException::forbidden('You do not have permission to view tasks.');
         }
     }
 
-    private function requireManage(AuthContextDTO $ctx): void
+    private function requireManage(AuthContextDTO $ctx, string $parentType = ''): void
     {
-        if (!$ctx->can('app:tiny_tickets:tasks.manage')) {
+        if (!$this->canManageParent($ctx, $parentType)) {
             throw HttpException::forbidden('You do not have permission to manage tasks.');
         }
     }

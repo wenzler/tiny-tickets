@@ -91,6 +91,7 @@ export class HttpDataSource {
   async createGovernanceFinding(payload) { return (await this.http.post('/governance/compliance/findings', payload)).data; }
   async updateGovernanceFinding(id, payload) { return (await this.http.patch(`/governance/compliance/findings/${encodeURIComponent(id)}`, payload)).data; }
   async createGovernanceFindingImprovement(id) { return (await this.http.post(`/governance/compliance/findings/${encodeURIComponent(id)}/improvement-action`, {})).data; }
+  async createGovernanceFindingTask(id, payload = {}) { return (await this.http.post(`/governance/compliance/findings/${encodeURIComponent(id)}/task`, payload)).data; }
   async listGovernanceSchedules() { return (await this.http.get('/governance/compliance/schedules')).data; }
   async createGovernanceSchedule(payload) { return (await this.http.post('/governance/compliance/schedules', payload)).data; }
   async updateGovernanceSchedule(id, payload) { return (await this.http.patch(`/governance/compliance/schedules/${encodeURIComponent(id)}`, payload)).data; }

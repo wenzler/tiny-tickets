@@ -13,7 +13,9 @@ use TinyTickets\Dto\AuthContextDTO;
 /** Resolves supported workflow parents and enforces parent-module access. */
 final class WorkflowParentService
 {
-    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir'];
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding'];
+
+    private ?GovernanceComplianceService $governance = null;
 
     public function __construct(
         private readonly TicketRepositoryInterface $tickets,
@@ -29,13 +31,18 @@ final class WorkflowParentService
     ) {
     }
 
+    public function setGovernanceCompliance(GovernanceComplianceService $governance): void
+    {
+        $this->governance = $governance;
+    }
+
     /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
     public function assertView(AuthContextDTO $ctx, string $parentType, string $parentId): array
     {
         $parentType = strtolower(trim($parentType));
         $parentId = trim($parentId);
         if (!in_array($parentType, self::TYPES, true)) {
-            throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request or pir).']);
+            throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request, pir or governance_finding).']);
         }
         if ($parentId === '') {
             throw HttpException::validation(['parentId' => 'Select a parent record.']);
@@ -47,6 +54,9 @@ final class WorkflowParentService
                 'problem' => $this->problemService->show($ctx, $parentId),
                 'service_request' => $this->serviceRequestService->show($ctx, $parentId),
                 'pir' => $this->pirService->showApi($ctx, $parentId),
+                'governance_finding' => $this->governance !== null
+                    ? $this->governance->findingParent($ctx, $parentId)
+                    : throw HttpException::notFound('Governance finding not found.', 'governance_finding_not_found'),
             };
         } catch (HttpException $e) {
             if ($e->status === 422) {
@@ -71,6 +81,12 @@ final class WorkflowParentService
             case 'service_request':
                 $row = $this->serviceRequests->find($tenantId, $parentId);
                 $info = ['reference' => $row?->reference ?? '', 'title' => $row?->title ?? '', 'createdById' => $row?->requestedById];
+                break;
+            case 'governance_finding':
+                $parent = $this->governance?->findingParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
                 break;
             default:
                 $row = $this->pirs->find($tenantId, $parentId);

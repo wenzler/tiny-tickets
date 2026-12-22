@@ -7723,6 +7723,11 @@ export default {
   "pages.governanceCompliance.createImprovementMessage": "Erstellt eine verknüpfte Verbesserungsmaßnahme für Feststellung {reference} mit Titel, Verantwortlichem und Frist der Feststellung.",
   "pages.governanceCompliance.improvementCreatedToast": "Verbesserungsmaßnahme {id} erstellt und verknüpft.",
   "pages.governanceCompliance.improvementLinked": "Verbesserungsmaßnahme verknüpft",
+  "pages.governanceCompliance.createTaskAction": "Abhilfeaufgabe erstellen",
+  "pages.governanceCompliance.createTaskTitle": "Abhilfeaufgabe für Feststellung erstellen?",
+  "pages.governanceCompliance.createTaskMessage": "Erstellt eine Aufgabe für Governance-Feststellung {reference} mit Titel, Verantwortlichem und Frist.",
+  "pages.governanceCompliance.taskCreatedToast": "Abhilfeaufgabe {id} erstellt und verknüpft.",
+  "pages.governanceCompliance.taskLinkedCount": "{count} Aufgabe(n)",
   "pages.drawer.nearLineBadge": "Nearline archiviert",
   "pages.drawer.stage1Action": "Aus Nearline wiederherstellen",
   "pages.drawer.restoreArchivedAction": "Drawer wiederherstellen",
@@ -7777,5 +7782,6 @@ export default {
   "errors.code.governance_schedule_not_found": "Governance-Bewertungszeitplan nicht gefunden.",
   "errors.code.governance_service_not_found": "Governance-Service-Dossier nicht gefunden.",
   "errors.code.governance_evidence_not_found": "Governance-Nachweis-Manifest nicht gefunden.",
-  "errors.code.governance_improvement_unavailable": "Das Register für kontinuierliche Verbesserung ist nicht verfügbar."
+  "errors.code.governance_improvement_unavailable": "Das Register für kontinuierliche Verbesserung ist nicht verfügbar.",
+  "errors.code.governance_task_unavailable": "Der Workflow-Aufgabendienst ist nicht verfügbar."
 };

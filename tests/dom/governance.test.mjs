@@ -109,7 +109,7 @@ function compliancePayload(overrides = {}) {
     ] },
     myAssessments: [{ id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', overdue: true }],
     reviewQueue: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'submitted' }],
-    findings: { total: 1, items: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', severity: 'high', ownerId: 'usr_1', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20, subject: { name: 'Payments & Payroll' }, capabilities: { canEdit: true, canAccept: true, canCreateImprovement: true } }] },
+    findings: { total: 1, items: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', severity: 'high', ownerId: 'usr_1', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20, subject: { name: 'Payments & Payroll' }, capabilities: { canEdit: true, canAccept: true, canCreateImprovement: true, canCreateTask: true } }] },
     schedules: [{ id: 'gsc_1', title: 'Annual ITIL review', templateTitle: 'ITIL 4 governance review', subject: { name: 'Payments & Payroll' }, interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true }],
     counts: { total: 2, draft: 1, submitted: 0, in_review: 0, changes_requested: 0, approved: 1, rejected: 0, expired: 0, withdrawn: 0, overdue: 1 },
     findingCounts: { open: 1, overdue: 1, pending_board: 0 },
@@ -313,12 +313,14 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   };
   const saves = [];
   const improvements = [];
+  const tasks = [];
   stubDataSource({
     getGovernanceCompliance: async () => compliancePayload(),
     getGovernanceAssessment: async () => assessmentDetail,
     saveGovernanceAssessmentAnswers: async (id, answers) => { saves.push({ id, answers }); return assessmentDetail; },
     submitGovernanceAssessment: async () => ({ ...assessmentDetail, status: 'submitted', reference: 'GAS-2' }),
     createGovernanceFindingImprovement: async (id) => { improvements.push(id); return { finding: { id }, improvementAction: { id: 'imp_1' } }; },
+    createGovernanceFindingTask: async (id) => { tasks.push(id); return { finding: { id }, task: { id: 'tsk_1' } }; },
     getForm: async () => policyForm,
   });
   await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
@@ -333,6 +335,7 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   assert.ok(body.querySelector('[data-governance-mapping="m1"]'));
   assert.ok(body.querySelector('[data-governance-template="gdpr_pre_pia"]'));
   assert.ok(body.querySelector('[data-governance-compliance-action="finding-improvement"][data-id="gof_1"]'));
+  assert.ok(body.querySelector('[data-governance-compliance-action="finding-task"][data-id="gof_1"]'));
   assert.ok(body.querySelector('[data-governance-service="ast_1"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-schedule"]'));
@@ -344,6 +347,14 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   improveConfirm.click();
   await waitFor(() => improvements.length === 1);
   assert.deepEqual(improvements, ['gof_1']);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Create a remediation task under the governance finding parent.
+  body.querySelector('[data-governance-compliance-action="finding-task"][data-id="gof_1"]').click();
+  const taskConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  taskConfirm.click();
+  await waitFor(() => tasks.length === 1);
+  assert.deepEqual(tasks, ['gof_1']);
   await waitFor(() => !document.querySelector('.modal.show'));
 
   // Open assessment detail and save draft answers through the dynamic question form.

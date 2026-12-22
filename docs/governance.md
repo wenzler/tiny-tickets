@@ -84,7 +84,7 @@ Schedules store template/version, subject snapshot, interval (`monthly`, `quarte
 
 ## Findings, risks and governing-body approval
 
-Findings can be raised standalone or from an assessment, with severity (`low`/`medium`/`high`/`critical`), likelihood/impact risk score, residual score, treatment (`mitigate`/`transfer`/`avoid`/`accept`/`other`), owner, due date, status (`open`, `in_treatment`, `pending_board_approval`, `accepted`, `closed`) and audit events. High/critical severity, scores at/above the board threshold (16 × 1) or exception wording require `core:governance.approve` to accept (`403 governance_board_approval_required`). Overdue open findings appear in the overview/dossier exceptions. Governance managers/reviewers can promote a finding into a linked continual-improvement action (`POST /api/governance/compliance/findings/{id}/improvement-action`) using `ImprovementActionService::createFromGovernance()`; promotion is idempotent and records source type `audit`, source id/label, priority from severity, owner and due date, and a linked id on the finding. Creating separate workflow tasks under a governance finding parent remains a follow-up.
+Findings can be raised standalone or from an assessment, with severity (`low`/`medium`/`high`/`critical`), likelihood/impact risk score, residual score, treatment (`mitigate`/`transfer`/`avoid`/`accept`/`other`), owner, due date, status (`open`, `in_treatment`, `pending_board_approval`, `accepted`, `closed`) and audit events. High/critical severity, scores at/above the board threshold (16 × 1) or exception wording require `core:governance.approve` to accept (`403 governance_board_approval_required`). Overdue open findings appear in the overview/dossier exceptions. Governance managers/reviewers can promote a finding into a linked continual-improvement action (`POST /api/governance/compliance/findings/{id}/improvement-action`) using `ImprovementActionService::createFromGovernance()`; promotion is idempotent and records source type `audit`, source id/label, priority from severity, owner and due date, and a linked id on the finding. They can also create workflow checklist tasks attached to a `governance_finding` parent (`POST /api/governance/compliance/findings/{id}/task`); `WorkflowParentService`/`TaskService` recognise the governance finding parent, enforce finding visibility (governance viewers or finding owner/creator/assessment participants), default assignee/due date from the finding and allow governance managers/reviewers/respondents to work governance-parent tasks without the Tiny Tickets task-manager role. Linked task ids are recorded on the finding and audit.
 
 ## Service compliance dossier
 
@@ -120,6 +120,7 @@ For every service/application CI visible to the actor:
 | POST | `/assessments/{id}/extend` | Extend deadline with reason |
 | POST | `/assessments/{id}/assign` | Reassign respondent or return to unassigned queue (audited, snapshots unchanged) |
 | POST | `/findings/{id}/improvement-action` | Promote finding to linked continual improvement action (idempotent; governance manager/reviewer) |
+| POST | `/findings/{id}/task` | Create a workflow checklist task attached to a `governance_finding` parent |
 | POST | `/assessments/{id}/evidence` | Multipart file upload to restricted GOV Drawer storage |
 | GET/POST | `/findings` | List scoped findings / create finding |
 | PATCH | `/findings/{id}` | Update status/treatment/owner/due/residual score |
@@ -150,4 +151,4 @@ Tenant files: `governance_assessments.json`, `governance_assessment_templates.js
 
 - Moving the core privacy request centre into Governance as the unified privacy element and broadening provider hooks beyond Tiny Tickets/Doc Drawer remains on backlog #42.
 - Provider lifecycle descriptors for Scope Crepe, Sale Sail and Work Plaza beyond current Doc Drawer/Tiny Tickets archive support remain follow-ups.
-- External workflow-task creation under findings, richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 comprehensive mapping packs remain extension points; the versioned framework/template model and starter crosswalk are in place for them.
+- Richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 comprehensive mapping packs remain extension points; the versioned framework/template model and starter crosswalk are in place for them.

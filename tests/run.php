@@ -15918,6 +15918,17 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     same($improvement['improvementAction']['id'], $improvement['finding']['linkedImprovementActionId'] ?? null);
     $duplicateImprovement = $app->governanceComplianceService->createImprovementFromFinding($managerCtx, $finding['id']);
     ok(!empty($duplicateImprovement['alreadyExists']), 'finding-to-improvement promotion is idempotent');
+    $taskResult = $app->governanceComplianceService->createTaskFromFinding($managerCtx, $finding['id']);
+    $taskId = (string) ($taskResult['task']['id'] ?? '');
+    ok($taskId !== '' && ($taskResult['task']['parentType'] ?? '') === 'governance_finding' && ($taskResult['task']['parentId'] ?? '') === $finding['id'], 'finding remediation task attached to governance finding parent');
+    same($respondent->id, $taskResult['task']['assigneeId'] ?? null);
+    same(3, (int) ($taskResult['task']['checklistTotal'] ?? 0));
+    ok(in_array($taskId, $taskResult['finding']['linkedTaskIds'] ?? [], true), 'finding records linked task id');
+    $taskList = $app->taskService->list($managerCtx, ['parentType' => 'governance_finding', 'parentId' => $finding['id']]);
+    same(1, $taskList['total'], 'governance finding tasks list via workflow service');
+    $completedTask = $app->taskService->complete($managerCtx, $taskId);
+    same('done', $completedTask['task']['status']);
+    expectHttp(fn () => $app->taskService->list($outsiderCtx, ['parentType' => 'governance_finding', 'parentId' => $finding['id']]), 403, 'forbidden');
 
     // Schedules create cycles idempotently and via the durable job handler.
     $schedule = $app->governanceComplianceService->createSchedule($managerCtx, [

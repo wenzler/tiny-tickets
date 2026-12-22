@@ -50,6 +50,7 @@ final class GovernanceModule implements ModuleInterface
         $router->post('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->createFinding($r));
         $router->patch('/api/governance/compliance/findings/{id}', fn (Request $r, array $p) => $controller->updateFinding($r, $p));
         $router->post('/api/governance/compliance/findings/{id}/improvement-action', fn (Request $r, array $p) => $controller->createFindingImprovement($r, $p));
+        $router->post('/api/governance/compliance/findings/{id}/task', fn (Request $r, array $p) => $controller->createFindingTask($r, $p));
         $router->get('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->schedules($r));
         $router->post('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->createSchedule($r));
         $router->patch('/api/governance/compliance/schedules/{id}', fn (Request $r, array $p) => $controller->updateSchedule($r, $p));

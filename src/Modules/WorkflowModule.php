@@ -40,6 +40,7 @@ final class WorkflowModule implements ModuleInterface
             ['id' => 'problem', 'label' => 'Problem'],
             ['id' => 'service_request', 'label' => 'Service request'],
             ['id' => 'pir', 'label' => 'Post-incident review'],
+            ['id' => 'governance_finding', 'label' => 'Governance finding'],
         ];
         $meta['taskStatuses'] = [
             ['id' => 'todo', 'label' => 'To do'],

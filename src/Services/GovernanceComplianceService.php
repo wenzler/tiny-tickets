@@ -56,6 +56,7 @@ final class GovernanceComplianceService
         private readonly ?TenantRepositoryInterface $tenants = null,
         private readonly ?NotificationService $notifications = null,
         private readonly ?ImprovementActionService $improvements = null,
+        private readonly ?TaskService $tasks = null,
     ) {
     }
 
@@ -2011,6 +2012,7 @@ final class GovernanceComplianceService
             'ownerName' => $finding['ownerName'] ?? null,
             'linkedImprovementActionId' => $finding['linkedImprovementActionId'] ?? null,
             'linkedImprovementAction' => $finding['linkedImprovementAction'] ?? null,
+            'linkedTaskIds' => is_array($finding['linkedTaskIds'] ?? null) ? array_values($finding['linkedTaskIds']) : [],
             'dueDate' => $finding['dueDate'] ?? null,
             'overdue' => $this->findingOverdue($finding, $now),
             'createdAt' => (string) ($finding['createdAt'] ?? ''),
@@ -2020,6 +2022,7 @@ final class GovernanceComplianceService
                 'canEdit' => $this->canManage($ctx) || $this->canReview($ctx) || $this->canApprove($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id,
                 'canAccept' => $this->canApprove($ctx),
                 'canCreateImprovement' => ($this->canManage($ctx) || $this->canReview($ctx)) && empty($finding['linkedImprovementActionId']),
+                'canCreateTask' => ($this->canManage($ctx) || $this->canReview($ctx)) && $this->tasks !== null,
             ],
         ];
     }
@@ -2126,6 +2129,7 @@ final class GovernanceComplianceService
             'status' => 'open',
             'linkedImprovementActionId' => null,
             'linkedImprovementAction' => null,
+            'linkedTaskIds' => [],
             'requiresBoardAcceptance' => $requiresBoard,
             'ownerId' => $owner?->id,
             'ownerName' => $owner?->name,
@@ -2354,6 +2358,102 @@ final class GovernanceComplianceService
             'finding' => $this->findingSummary($finding, Dates::now(), $ctx),
             'improvementAction' => $data,
             'alreadyExists' => false,
+        ];
+    }
+
+    /** @return array<string,mixed> */
+    public function findingParent(AuthContextDTO $ctx, string $findingId): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $finding = $this->findFindingOrFail($tenantId, $findingId);
+        $assessmentsById = [];
+        foreach ($this->allAssessments($tenantId) as $assessment) {
+            $assessmentsById[(string) ($assessment['id'] ?? '')] = $assessment;
+        }
+        if (!$this->canView($ctx) && !$this->findingAccessible($ctx, $finding, $assessmentsById)) {
+            throw HttpException::forbidden('You do not have access to this governance finding.');
+        }
+        return [
+            'type' => 'governance_finding',
+            'id' => $findingId,
+            'reference' => (string) ($finding['reference'] ?? ''),
+            'title' => (string) ($finding['title'] ?? ''),
+            'createdById' => $finding['createdById'] ?? null,
+        ];
+    }
+
+    /** @param array<string,mixed> $input @return array<string,mixed> */
+    public function createTaskFromFinding(AuthContextDTO $ctx, string $findingId, array $input = []): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $finding = $this->findFindingOrFail($tenantId, $findingId);
+        if (!$this->canManage($ctx) && !$this->canReview($ctx)) {
+            throw HttpException::forbidden('Only governance managers or reviewers can create remediation tasks for findings.');
+        }
+        if ($this->tasks === null) {
+            throw HttpException::conflict('The workflow task service is not available.', 'governance_task_unavailable');
+        }
+        $title = trim((string) ($input['title'] ?? ''));
+        if ($title === '') {
+            $title = 'Remediate: ' . (string) ($finding['title'] ?? '');
+        }
+        if (mb_strlen($title) > 200) {
+            $title = mb_substr($title, 0, 200);
+        }
+        $description = trim((string) ($input['description'] ?? ''));
+        if ($description === '') {
+            $description = trim((string) ($finding['reference'] ?? '') . ' — ' . (string) ($finding['description'] ?? ''));
+        }
+        if (mb_strlen($description) > 4000) {
+            $description = mb_substr($description, 0, 4000);
+        }
+        $assigneeRaw = trim((string) ($input['assigneeId'] ?? ($finding['ownerId'] ?? '')));
+        $assigneeId = '';
+        if ($assigneeRaw !== '') {
+            $owner = $this->users->findById($assigneeRaw);
+            if ($owner !== null && $owner->tenantId === $tenantId && $owner->active) {
+                $assigneeId = $owner->id;
+            }
+        }
+        $dueAt = trim((string) ($input['dueAt'] ?? ''));
+        if ($dueAt === '' && ($finding['dueDate'] ?? null) !== null && ($finding['dueDate'] ?? '') !== '') {
+            $dueAt = (string) $finding['dueDate'];
+        }
+        $payload = [
+            'parentType' => 'governance_finding',
+            'parentId' => $findingId,
+            'title' => $title,
+            'description' => $description,
+            'status' => 'todo',
+            'assigneeId' => $assigneeId !== '' ? $assigneeId : null,
+            'groupId' => null,
+            'dueAt' => $dueAt !== '' ? $dueAt : null,
+            'checklist' => [
+                ['label' => 'Review finding evidence and root cause'],
+                ['label' => 'Implement remediation and record evidence'],
+                ['label' => 'Verify effectiveness and close finding'],
+            ],
+        ];
+        $result = $this->tasks->create($ctx, $payload);
+        $task = $result['task'] ?? [];
+        $taskId = (string) ($task['id'] ?? '');
+        $linked = is_array($finding['linkedTaskIds'] ?? null) ? $finding['linkedTaskIds'] : [];
+        if ($taskId !== '' && !in_array($taskId, $linked, true)) {
+            $linked[] = $taskId;
+        }
+        $finding['linkedTaskIds'] = array_values($linked);
+        $finding['events'][] = [
+            'id' => Ids::new('gfe'), 'type' => 'task_linked', 'at' => Dates::now(),
+            'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+            'summary' => 'Remediation task ' . $taskId . ' created.', 'meta' => ['taskId' => $taskId],
+        ];
+        $finding['updatedAt'] = Dates::now();
+        $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'finding_task_linked', 'finding', $findingId, ['taskId' => $taskId]);
+        return [
+            'finding' => $this->findingSummary($finding, Dates::now(), $ctx),
+            'task' => $task,
+            'parent' => $result['parent'] ?? null,
         ];
     }
 

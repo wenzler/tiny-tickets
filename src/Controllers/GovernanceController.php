@@ -189,6 +189,11 @@ final class GovernanceController
         return Response::json(['data' => $this->compliance->createImprovementFromFinding($this->auth->requireContext(), (string) ($params['id'] ?? ''))], 201);
     }
 
+    public function createFindingTask(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->createTaskFromFinding($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
     public function schedules(Request $request): Response
     {
         return Response::json(['data' => $this->compliance->listSchedules($this->auth->requireContext())]);
