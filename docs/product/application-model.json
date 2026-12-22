@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.17.3",
+  "modelVersion": "2026.12.22.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -1315,8 +1315,7 @@
         "public/assets/js/pages/knowledge.js"
       ],
       "gapIds": [
-        "gap_knowledge_quality_loop",
-        "gap_ai_sidecar"
+        "gap_knowledge_quality_loop"
       ]
     },
     {
@@ -1935,7 +1934,7 @@
       "name": "Integration seams and extensibility",
       "specVersion": "1.0.0",
       "status": "partial",
-      "responsibility": "Provider/plugin seams for external systems: CI discovery CLI/plugins, vulnerability provider adapter, auth providers, future webhooks/jobs/events/AI sidecar.",
+      "responsibility": "Provider/plugin seams and API contracts for external systems: CI discovery CLI/plugins, vulnerability provider adapter, auth providers, future webhooks/jobs/events and external AI/automation bot clients.",
       "owns": [
         "CI discovery runner/plugin contract",
         "VulnerabilityProviderInterface example",
@@ -1944,7 +1943,8 @@
       ],
       "doesNotOwn": [
         "running external workers/daemons in core",
-        "vendor-specific monitoring/AI/alerting connectors",
+        "vendor-specific monitoring/alerting connectors or model hosting",
+        "AI assistant sidecars, suggestion feeds or model calls in core",
         "outbound webhooks (#7)",
         "background job runner (#20)"
       ],
@@ -1974,6 +1974,7 @@
         "external_integration_boundaries"
       ],
       "docs": [
+        "docs/api-contract.md",
         "docs/ci-discovery.md",
         "docs/vulnerabilities.md",
         "docs/storage.md"
@@ -1987,7 +1988,7 @@
       "gapIds": [
         "gap_webhooks_event_stream",
         "gap_monitoring_ingestion",
-        "gap_ai_sidecar",
+        "gap_ai_bot_api_spec",
         "gap_sql_scale_search_jobs"
       ]
     },
@@ -3067,26 +3068,28 @@
       ]
     },
     {
-      "id": "ai_sidecar",
-      "label": "AI assistant sidecar integration",
+      "id": "ai_bot_api_spec",
+      "label": "AI bot actor API specification and recipes",
       "status": "planned",
       "componentId": "integrations_extensibility",
-      "summary": "Permission-scoped human-in-the-loop suggestions (triage/reply/KB/duplicates) via external service and auditable suggestion records.",
+      "summary": "Versioned machine-readable API specification plus resolver/dispatcher recipes so external AI/automation bots act as API-only tenant users with normal roles, scoped assignments, permissions and audit; no sidecar assistant or suggestion workflow.",
       "roles": [
+        "service_manager",
         "service_operations_manager",
-        "product_owner",
         "people_manager_team_lead"
       ],
       "views": [
-        "incidents",
-        "knowledge"
+        "admin_governance",
+        "incidents"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "docs/api-contract.md"
+      ],
       "issues": [
         "#9"
       ],
       "gapIds": [
-        "gap_ai_sidecar"
+        "gap_ai_bot_api_spec"
       ]
     },
     {
@@ -4554,16 +4557,18 @@
       ]
     },
     {
-      "id": "gap_ai_sidecar",
-      "title": "No AI assistant sidecar integration",
-      "description": "No auditable human-in-the-loop suggestion API for triage, replies, knowledge or duplicate detection.",
+      "id": "gap_ai_bot_api_spec",
+      "title": "No maintained machine-readable API spec and bot actor recipes",
+      "description": "Routes are documented in prose but there is no versioned OpenAPI-level contract and validated actor recipes (auth, role/scoped permissions, resolver/dispatcher workflows) for external AI/automation bots. Sidecar AI assistants and suggestion feeds are explicitly rejected.",
       "affectedRoles": [
+        "service_manager",
         "service_operations_manager",
-        "product_owner",
         "people_manager_team_lead"
       ],
       "componentIds": [
-        "integrations_extensibility"
+        "integrations_extensibility",
+        "directory_identity",
+        "incidents"
       ],
       "severity": "medium",
       "status": "open",
@@ -4981,15 +4986,18 @@
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Core is self-hosted dependency-free PHP; email transport, feed fetching, alert connectors and AI models would add secrets, retries, scheduling and vendor coupling.",
-      "decision": "Core exposes APIs and provider/plugin interfaces; external agents/workers own transport, fetching, keys, retries and schedules. NIST NVD is an example provider adapter, mail transport is bin/mail-agent, CI discovery is a plugin CLI.",
-      "rationale": "Keeps request paths bounded and deployment simple; external tooling can evolve independently and use scoped service accounts.",
+      "decision": "Core exposes documented APIs and provider/plugin interfaces; external agents/workers/bots own transport, fetching, model calls, keys, retries and schedules. NIST NVD is an example provider adapter, mail transport is bin/mail-agent, CI discovery is a plugin CLI, and AI bots use the application as ordinary API-only tenant actors with scoped roles and audit; no sidecar assistant is built into core.",
+      "rationale": "Keeps request paths bounded and deployment simple; external tooling can evolve independently and use scoped service accounts without coupling core to AI model vendors or assistant UX.",
       "alternatives": [
         "Background workers in HTTP core",
-        "Vendor HTTP clients inside domain services"
+        "Vendor HTTP clients inside domain services",
+        "AI assistant sidecar, suggestion cards or model calls inside core"
       ],
       "consequences": [
         "External NVD/feed worker belongs to background jobs backlog",
-        "Webhooks/jobs/search sidecars are separate integration slices"
+        "AI bot actor API spec and resolver/dispatcher recipes are tracked in #9",
+        "Sidecar AI assistants, suggestion feeds and model hosting stay rejected/out of scope",
+        "Webhooks/jobs/search integrations are separate integration slices"
       ],
       "components": [
         "integrations_extensibility",
