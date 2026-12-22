@@ -3081,6 +3081,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
     sort($demoPresetTemplates);
     same(['gdpr_cia', 'gdpr_pre_pia', 'itil4_governance_review'], $demoPresetTemplates, 'demo yearly checklist schedules cover pre-PIA, CIA and ITIL review');
     ok(count(array_filter($demoGovAssessments, static fn (array $a): bool => ($a['templateId'] ?? '') === 'gdpr_cia' && ($a['status'] ?? '') === 'draft')) === 1, 'demo seeds upcoming CIA impact classification cycle');
+    $demoGovStages = $app->dataListService->listFor($demoCtx, \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES);
+    ok(in_array('Board escalation', array_column($demoGovStages, 'label'), true), 'demo seeds a tenant-added Governance option-list entry');
     $verificationChanges = $app->dataChangeService->listFor($demoCtx);
     $verificationStatuses = array_column($verificationChanges, 'status');
     ok(in_array('pending', $verificationStatuses, true), 'demo verification fixtures include a pending data change');
@@ -12527,6 +12529,134 @@ test('data-management changes require Data Manager approval and apply on approva
         $app->auth->setRequest(null);
     }
 });
+
+
+test('Governance option lists are contributed to shared Data administration and drive tenant validation and metadata', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $adminCtx->tenant->id;
+    $catalog = $app->dataAdminRegistry->catalogForContext($adminCtx);
+    $governanceLists = [];
+    foreach ($catalog['optionLists'] as $row) {
+        if (($row['group'] ?? '') === 'Governance') {
+            $governanceLists[(string) $row['key']] = $row;
+        }
+    }
+    $expected = [
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_SUBJECT_TYPES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_TEMPLATE_TYPES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_CONTROL_STATUSES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_OBLIGATION_RECURRENCES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_ANCHORS,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_EVIDENCE_STATUSES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_FOLLOW_UP_STATUSES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_QUESTION_TYPES,
+        \TinyTickets\Services\GovernanceComplianceService::OPTION_INTERVALS,
+    ];
+    foreach ($expected as $key) {
+        ok(isset($governanceLists[$key]), 'Governance contributes option list to data-admin catalog: ' . $key);
+        ok(($governanceLists[$key]['app'] ?? '') === 'governance', 'Governance option list carries its app owner: ' . $key);
+    }
+    $defs = $app->dataAdminRegistry->optionListDefinitions($tenantId);
+    ok(in_array('create', $defs[\TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES]['actions'] ?? [], true), 'Governance clock stages allow tenant entries');
+    ok(in_array('create', $defs[\TinyTickets\Services\GovernanceComplianceService::OPTION_SUBJECT_TYPES]['actions'] ?? [], true), 'Governance subject types allow tenant-defined types');
+    same([], $defs[\TinyTickets\Services\GovernanceComplianceService::OPTION_QUESTION_TYPES]['actions'] ?? null, 'Code-backed question types are exposed read-only');
+    same([], $defs[\TinyTickets\Services\GovernanceComplianceService::OPTION_INTERVALS]['actions'] ?? null, 'Code-backed schedule intervals are exposed read-only');
+    $clockBase = array_column($defs[\TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES]['base'] ?? [], 'label', 'id');
+    same('Early warning', $clockBase['early_warning'] ?? null, 'Governance option-list base entries come from config');
+    expectHttp(fn () => $app->dataListService->update($adminCtx, \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES, 'internal_escalation', ['label' => 'Nope']), 404, 'list_entry_not_found');
+    expectHttp(fn () => $app->dataListService->create($adminCtx, ['listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES, 'id' => 'custom', 'label' => 'Duplicate base']), 422, 'validation_failed');
+
+    $dataAdmin = $app->userService->create($adminCtx, [
+        'name' => 'Governance List Admin ' . $tag, 'email' => 'gov.list.admin.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $dataCtx = $app->auth->contextForUser($app->usersRepo->findById($dataAdmin->id));
+    $stageId = 'partner-alert-' . strtolower($tag);
+    $stageEntry = $app->dataListService->create($dataCtx, [
+        'listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES,
+        'id' => $stageId, 'label' => 'Partner alert ' . $tag, 'description' => 'Tenant-defined governance clock stage',
+    ]);
+    same($stageId, $stageEntry->id);
+    $recurrenceId = 'biennial-' . strtolower($tag);
+    $app->dataListService->create($dataCtx, [
+        'listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_OBLIGATION_RECURRENCES,
+        'id' => $recurrenceId, 'label' => 'Biennial ' . $tag,
+    ]);
+    $subjectTypeId = 'team-' . strtolower($tag);
+    $app->dataListService->create($dataCtx, [
+        'listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_SUBJECT_TYPES,
+        'id' => $subjectTypeId, 'label' => 'Team ' . $tag,
+    ]);
+    $templateTypeId = 'board-assurance-' . strtolower($tag);
+    $app->dataListService->create($dataCtx, [
+        'listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_TEMPLATE_TYPES,
+        'id' => $templateTypeId, 'label' => 'Board assurance ' . $tag,
+    ]);
+    $statusId = 'planned-' . strtolower($tag);
+    $app->dataListService->create($dataCtx, [
+        'listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_CONTROL_STATUSES,
+        'id' => $statusId, 'label' => 'Planned ' . $tag,
+    ]);
+    expectHttp(fn () => $app->dataListService->create($dataCtx, ['listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_QUESTION_TYPES, 'id' => 'custom-question', 'label' => 'Nope']), 403, 'forbidden');
+    expectHttp(fn () => $app->dataListService->create($dataCtx, ['listKey' => \TinyTickets\Services\GovernanceComplianceService::OPTION_INTERVALS, 'id' => 'custom-interval', 'label' => 'Nope']), 403, 'forbidden');
+
+    $meta = $app->modules->get('governance')->contributeMeta($adminCtx, [], $app);
+    ok(in_array($stageId, array_column($meta['governanceClockStages'] ?? [], 'id'), true), 'tenant governance clock stage appears in metadata');
+    ok(in_array($recurrenceId, array_column($meta['governanceObligationRecurrences'] ?? [], 'id'), true), 'tenant governance recurrence appears in metadata');
+    ok(in_array($subjectTypeId, array_column($meta['governanceSubjectTypes'] ?? [], 'id'), true), 'tenant governance subject type appears in metadata');
+    ok(in_array($templateTypeId, array_column($meta['governanceTemplateTypes'] ?? [], 'id'), true), 'tenant governance template type appears in metadata');
+    ok(in_array($statusId, array_column($meta['governanceControlStatuses'] ?? [], 'id'), true), 'tenant governance control status appears in metadata');
+    same('Early warning', array_column($meta['governanceClockStages'] ?? [], 'label', 'id')['early_warning'] ?? null);
+
+    $obligation = $app->governanceComplianceService->createObligation($adminCtx, [
+        'title' => 'Tenant option list obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => $recurrenceId, 'evidence' => 'Tenant evidence', 'serviceIds' => [],
+        'notificationClocks' => [['stage' => $stageId, 'label' => 'Partner notification', 'hours' => 12, 'anchor' => 'awareness', 'recipient' => 'Partner']],
+        'active' => true,
+    ]);
+    same($recurrenceId, $obligation['obligation']['recurrence'] ?? null, 'tenant recurrence option is accepted by obligation validation');
+    same($stageId, $obligation['obligation']['notificationClocks'][0]['stage'] ?? null, 'tenant clock stage option is accepted by obligation validation');
+
+    $assessment = $app->governanceComplianceService->createAssessment($adminCtx, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => $subjectTypeId, 'subjectName' => 'Platform team ' . $tag,
+        'title' => 'Tenant subject type assessment ' . $tag, 'dueAt' => '2099-01-01T00:00:00Z',
+    ]);
+    same($subjectTypeId, $assessment['subject']['type'] ?? null, 'tenant-defined subject type preserved on assessment');
+    same('Platform team ' . $tag, $assessment['subject']['name'] ?? null, 'tenant-defined subject type uses custom name');
+    $customTemplate = $app->governanceComplianceService->createTemplate($adminCtx, [
+        'frameworkId' => 'gdpr', 'title' => 'Tenant option template ' . $tag, 'type' => $templateTypeId,
+        'scopeTypes' => [$subjectTypeId, 'tenant'], 'defaultIntervalMonths' => 6,
+        'sections' => [['id' => 's1', 'title' => 'Control', 'questions' => [
+            ['id' => 'control', 'label' => 'Control status', 'type' => 'control_status', 'required' => true],
+        ]]],
+    ]);
+    same($templateTypeId, $customTemplate['template']['type'] ?? null, 'tenant template type accepted');
+    ok(in_array($subjectTypeId, $customTemplate['template']['scopeTypes'] ?? [], true), 'tenant subject type accepted in template scope');
+    $customAssessment = $app->governanceComplianceService->createAssessment($adminCtx, [
+        'templateId' => $customTemplate['template']['id'], 'subjectType' => 'tenant', 'title' => 'Tenant control status assessment ' . $tag,
+        'dueAt' => '2099-01-01T00:00:00Z',
+    ]);
+    $saved = $app->governanceComplianceService->saveAnswers($adminCtx, (string) $customAssessment['id'], ['answers' => ['control' => $statusId]]);
+    same($statusId, $saved['answers']['control'] ?? null, 'tenant control status option is accepted by answer validation');
+
+    // Deactivating a tenant clock-stage entry removes it from new metadata/validation while preserving existing records.
+    $app->dataListService->deactivate($dataCtx, \TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES, $stageId);
+    $metaAfter = $app->modules->get('governance')->contributeMeta($adminCtx, [], $app);
+    ok(!in_array($stageId, array_column($metaAfter['governanceClockStages'] ?? [], 'id'), true), 'deactivated tenant clock stage disappears from metadata');
+    expectHttp(fn () => $app->governanceComplianceService->createObligation($adminCtx, [
+        'title' => 'Inactive clock stage obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'annual', 'serviceIds' => [],
+        'notificationClocks' => [['stage' => $stageId, 'label' => 'Partner notification', 'hours' => 12, 'anchor' => 'awareness', 'recipient' => 'Partner']],
+        'active' => true,
+    ]), 422, 'validation_failed');
+    $retained = null;
+    foreach ($app->governanceComplianceService->listObligations($adminCtx)['items'] ?? [] as $row) {
+        if (($row['id'] ?? '') === ($obligation['obligation']['id'] ?? '')) { $retained = $row; break; }
+    }
+    same($stageId, $retained['notificationClocks'][0]['stage'] ?? null, 'existing obligation retains deactivated stage value');
+});
+
 
 test('data approval covers SLA, customers, routing rules, support queues and teams/groups', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));

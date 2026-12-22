@@ -39,6 +39,28 @@ final class GovernanceComplianceService
     public const SETTINGS_FILE = 'governance_settings.json';
     public const OBLIGATION_FILE = 'governance_obligations.json';
     public const AUDIT_FILE = 'governance_audit.json';
+    public const OPTION_SUBJECT_TYPES = 'governance_subject_types';
+    public const OPTION_QUESTION_TYPES = 'governance_question_types';
+    public const OPTION_CONTROL_STATUSES = 'governance_control_statuses';
+    public const OPTION_INTERVALS = 'governance_intervals';
+    public const OPTION_TEMPLATE_TYPES = 'governance_template_types';
+    public const OPTION_OBLIGATION_RECURRENCES = 'governance_obligation_recurrences';
+    public const OPTION_CLOCK_ANCHORS = 'governance_clock_anchors';
+    public const OPTION_CLOCK_STAGES = 'governance_clock_stages';
+    public const OPTION_EVIDENCE_STATUSES = 'governance_obligation_evidence_statuses';
+    public const OPTION_FOLLOW_UP_STATUSES = 'governance_follow_up_statuses';
+    private const OPTION_LIST_KEYS = [
+        'subjectTypes' => self::OPTION_SUBJECT_TYPES,
+        'questionTypes' => self::OPTION_QUESTION_TYPES,
+        'controlStatusOptions' => self::OPTION_CONTROL_STATUSES,
+        'intervals' => self::OPTION_INTERVALS,
+        'templateTypes' => self::OPTION_TEMPLATE_TYPES,
+        'obligationRecurrences' => self::OPTION_OBLIGATION_RECURRENCES,
+        'clockAnchors' => self::OPTION_CLOCK_ANCHORS,
+        'clockStages' => self::OPTION_CLOCK_STAGES,
+        'obligationEvidenceStatuses' => self::OPTION_EVIDENCE_STATUSES,
+        'followUpStatuses' => self::OPTION_FOLLOW_UP_STATUSES,
+    ];
     private const ITEM_DOC = ['version' => 1, 'items' => []];
     private const SETTINGS_DOC = ['version' => 1, 'enabledOptionalFrameworks' => []];
     private const MAX_ASSESSMENTS = 2000;
@@ -465,23 +487,56 @@ final class GovernanceComplianceService
     }
 
     /** @return array<string,string> */
-    private function optionIds(string $configKey, array $fallback): array
+    /** @return array<int, array{id:string,label:string,description:string}> */
+    private function optionRows(string $tenantId, string $configKey, array $fallback = []): array
     {
-        $rows = $this->governanceConfig()[$configKey] ?? null;
+        $listKey = self::OPTION_LIST_KEYS[$configKey] ?? null;
+        if ($listKey !== null && $this->lists !== null) {
+            $out = [];
+            foreach ($this->lists->optionsFor($tenantId, $listKey) as $row) {
+                $id = (string) ($row['id'] ?? '');
+                if ($id === '') {
+                    continue;
+                }
+                $out[] = [
+                    'id' => $id,
+                    'label' => (string) ($row['label'] ?? $id),
+                    'description' => (string) ($row['description'] ?? ''),
+                ];
+            }
+            if ($out !== []) {
+                return $out;
+            }
+        }
         $out = [];
+        $rows = $this->governanceConfig()[$configKey] ?? null;
         if (is_array($rows)) {
             foreach ($rows as $row) {
                 if (is_array($row) && isset($row['id'])) {
-                    $out[(string) $row['id']] = (string) ($row['label'] ?? $row['id']);
+                    $out[] = [
+                        'id' => (string) $row['id'],
+                        'label' => (string) ($row['label'] ?? $row['id']),
+                        'description' => (string) ($row['description'] ?? ''),
+                    ];
                 } elseif (is_string($row) && $row !== '') {
-                    $out[$row] = $row;
+                    $out[] = ['id' => $row, 'label' => $row, 'description' => ''];
                 }
             }
         }
         if ($out === []) {
             foreach ($fallback as $id) {
-                $out[$id] = $id;
+                $out[] = ['id' => (string) $id, 'label' => (string) $id, 'description' => ''];
             }
+        }
+        return $out;
+    }
+
+    /** @return array<string,string> */
+    private function optionIds(string $tenantId, string $configKey, array $fallback = []): array
+    {
+        $out = [];
+        foreach ($this->optionRows($tenantId, $configKey, $fallback) as $row) {
+            $out[$row['id']] = $row['label'];
         }
         return $out;
     }
@@ -524,7 +579,7 @@ final class GovernanceComplianceService
             $errors['regulator'] = 'Regulator / authority must be between 2 and 160 characters.';
         }
         $recurrence = trim((string) $value('recurrence', 'annual'));
-        $recurrences = $this->optionIds('obligationRecurrences', ['ongoing', 'event', 'monthly', 'quarterly', 'annual', 'annual / change', 'event / annual', 'per processing / change']);
+        $recurrences = $this->optionIds($tenantId, 'obligationRecurrences', ['ongoing', 'event', 'monthly', 'quarterly', 'annual', 'annual / change', 'event / annual', 'per processing / change']);
         if (!isset($recurrences[$recurrence])) {
             $errors['recurrence'] = 'Select a valid recurrence option.';
         }
@@ -561,8 +616,8 @@ final class GovernanceComplianceService
                 }
             }
         }
-        $stages = $this->optionIds('clockStages', ['internal_escalation', 'early_warning', 'incident_notification', 'final_report', 'supervisory_authority', 'data_subject_notification', 'custom']);
-        $anchors = $this->optionIds('clockAnchors', ['awareness', 'incident_start', 'confirmation', 'authority_request']);
+        $stages = $this->optionIds($tenantId, 'clockStages', ['internal_escalation', 'early_warning', 'incident_notification', 'final_report', 'supervisory_authority', 'data_subject_notification', 'custom']);
+        $anchors = $this->optionIds($tenantId, 'clockAnchors', ['awareness', 'incident_start', 'confirmation', 'authority_request']);
         $rawClocks = $value('notificationClocks', []);
         $clocks = [];
         if (!is_array($rawClocks)) {
@@ -799,7 +854,7 @@ final class GovernanceComplianceService
         if (!$this->canManageRisk($ctx) && !$isOwner) {
             throw HttpException::forbidden('Only the assigned evidence owner or a risk/governance manager can update obligation evidence.');
         }
-        $statuses = $this->optionIds('obligationEvidenceStatuses', ['pending', 'in_progress', 'provided', 'verified', 'rejected', 'not_applicable']);
+        $statuses = $this->optionIds($tenantId, 'obligationEvidenceStatuses', ['pending', 'in_progress', 'provided', 'verified', 'rejected', 'not_applicable']);
         $status = trim((string) ($input['evidenceStatus'] ?? ($existingMerged['evidenceStatus'] ?? 'pending')));
         if (!isset($statuses[$status])) {
             throw HttpException::validation(['evidenceStatus' => 'Select a valid obligation evidence status.']);
@@ -1135,7 +1190,7 @@ final class GovernanceComplianceService
             $errors['description'] = 'Template description must be 2000 characters or fewer.';
         }
         $type = trim((string) ($input['type'] ?? 'control_self_assessment'));
-        $types = ['screening', 'impact_assessment', 'risk_assessment', 'control_self_assessment', 'third_party', 'maturity_review', 'attestation'];
+        $types = array_keys($this->optionIds($tenantId, 'templateTypes', ['screening', 'impact_assessment', 'risk_assessment', 'control_self_assessment', 'third_party', 'maturity_review', 'attestation']));
         if (!in_array($type, $types, true)) {
             $errors['type'] = 'Select a valid assessment type.';
         }
@@ -1143,7 +1198,7 @@ final class GovernanceComplianceService
         if ($scopeTypes === []) {
             $scopeTypes = ['tenant'];
         }
-        $allowedScopes = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['subjectTypes'] ?? []);
+        $allowedScopes = array_keys($this->optionIds($tenantId, 'subjectTypes', ['tenant', 'service', 'asset', 'application', 'customer', 'contract', 'supplier', 'project', 'practice', 'custom']));
         foreach ($scopeTypes as $scopeType) {
             if (!in_array($scopeType, $allowedScopes, true)) {
                 $errors['scopeTypes'] = 'Scope types must use configured subject types.';
@@ -1169,7 +1224,7 @@ final class GovernanceComplianceService
         $cleanSections = [];
         $questionIds = [];
         $seenSectionIds = [];
-        $questionTypes = $this->governanceConfig()['questionTypes'] ?? [];
+        $questionTypes = array_keys($this->optionIds($tenantId, 'questionTypes', ['boolean', 'single_select', 'multi_select', 'text', 'textarea', 'rich_text', 'date', 'number', 'rating', 'risk', 'control_status', 'owner', 'service', 'evidence_link', 'follow_up']));
         $questionTypes[] = 'control_status';
         foreach ($sections as $sIndex => $section) {
             if (!is_array($section)) {
@@ -1513,9 +1568,9 @@ final class GovernanceComplianceService
             'serviceDossiers' => $this->serviceDossiers($ctx),
             'permissions' => $this->permissionPayload($ctx),
             'statuses' => $this->governanceConfig()['assessmentStatuses'] ?? [],
-            'subjectTypes' => $this->governanceConfig()['subjectTypes'] ?? [],
-            'intervals' => $this->governanceConfig()['intervals'] ?? [],
-            'controlStatusOptions' => $this->governanceConfig()['controlStatusOptions'] ?? ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'],
+            'subjectTypes' => $this->optionRows($tenantId, 'subjectTypes', ['tenant', 'service', 'asset', 'application', 'customer', 'contract', 'supplier', 'project', 'practice', 'custom']),
+            'intervals' => $this->optionRows($tenantId, 'intervals', ['monthly', 'quarterly', 'yearly', 'one_off', 'event_triggered', 'custom']),
+            'controlStatusOptions' => array_keys($this->optionIds($tenantId, 'controlStatusOptions', ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'])),
             'riskScaleMax' => (int) ($this->governanceConfig()['assessment']['riskScaleMax'] ?? 5),
         ];
     }
@@ -1812,7 +1867,7 @@ final class GovernanceComplianceService
         if ($sourceTemplate === null || $targetTemplate === null) {
             throw HttpException::conflict('The ISO/IEC 27001 migration templates are unavailable.', 'governance_template_not_found');
         }
-        $statuses = $this->governanceConfig()['controlStatusOptions'] ?? ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'];
+        $statuses = array_keys($this->optionIds($tenantId, 'controlStatusOptions', ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable']));
         $sourceAnswers = is_array($source['answers'] ?? null) ? $source['answers'] : [];
         $exact = [];
         $domain = [];
@@ -1927,11 +1982,11 @@ final class GovernanceComplianceService
     /** @return array{id:string,name:string,ownerId:?string,ownerName:?string,ownerEmail:?string,meta:array<string,mixed>} */
     private function resolveSubject(AuthContextDTO $ctx, string $subjectType, string $subjectId, string $subjectName = ''): array
     {
-        $allowed = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['subjectTypes'] ?? []);
+        $tenantId = $ctx->tenant->id;
+        $allowed = array_keys($this->optionIds($tenantId, 'subjectTypes', ['tenant', 'service', 'asset', 'application', 'customer', 'contract', 'supplier', 'project', 'practice', 'custom']));
         if (!in_array($subjectType, $allowed, true)) {
             throw HttpException::validation(['subjectType' => 'Select a valid subject type.']);
         }
-        $tenantId = $ctx->tenant->id;
         if ($subjectType === 'tenant') {
             return [
                 'id' => $tenantId,
@@ -2255,7 +2310,7 @@ final class GovernanceComplianceService
         $clean = [];
         $risks = [];
         $scaleMax = max(2, (int) ($template['riskScale'] ?? 5));
-        $controlStatuses = $this->governanceConfig()['controlStatusOptions'] ?? ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'];
+        $controlStatuses = array_keys($this->optionIds($tenantId, 'controlStatusOptions', ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable']));
         $questions = $this->templateQuestions($template);
         foreach ($questions as $question) {
             $qid = (string) $question['id'];
@@ -2399,7 +2454,7 @@ final class GovernanceComplianceService
                     $note = trim((string) ($raw['note'] ?? ''));
                     $followOwnerId = trim((string) ($raw['ownerId'] ?? ''));
                     $due = trim((string) ($raw['dueDate'] ?? ''));
-                    $statusOptions = array_keys($this->optionIds('followUpStatuses', ['open', 'in_progress', 'done']));
+                    $statusOptions = array_keys($this->optionIds($tenantId, 'followUpStatuses', ['open', 'in_progress', 'done']));
                     $status = trim((string) ($raw['status'] ?? 'open'));
                     $ok = true;
                     if (mb_strlen($note) > 2000) {
@@ -3982,7 +4037,7 @@ final class GovernanceComplianceService
             $interval = $defaults['interval'];
             $intervalDays = $defaults['intervalDays'];
         }
-        $intervals = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['intervals'] ?? []);
+        $intervals = array_keys($this->optionIds($tenantId, 'intervals', ['monthly', 'quarterly', 'yearly', 'one_off', 'event_triggered', 'custom']));
         if (!in_array($interval, $intervals, true)) {
             $errors['interval'] = 'Select a valid schedule interval.';
         }
@@ -4099,7 +4154,7 @@ final class GovernanceComplianceService
         if ($interval === '') {
             $interval = (string) ($preset['interval'] ?? 'yearly');
         }
-        $intervals = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['intervals'] ?? []);
+        $intervals = array_keys($this->optionIds($tenantId, 'intervals', ['monthly', 'quarterly', 'yearly', 'one_off', 'event_triggered', 'custom']));
         if (!in_array($interval, $intervals, true)) {
             $errors['interval'] = 'Select a valid schedule interval.';
         }

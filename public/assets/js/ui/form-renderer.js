@@ -1043,6 +1043,7 @@ export class FormRenderer {
     if (condition.field) {
       const value = this.values[condition.field];
       if (Array.isArray(condition.in)) return condition.in.includes(value);
+      if (Array.isArray(condition.notIn)) return !condition.notIn.includes(value);
       if (Object.prototype.hasOwnProperty.call(condition, 'equals')) return value === condition.equals;
       if (Object.prototype.hasOwnProperty.call(condition, 'notEquals')) return value !== condition.notEquals;
       return Boolean(value);

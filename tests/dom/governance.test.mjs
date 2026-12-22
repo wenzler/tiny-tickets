@@ -810,6 +810,36 @@ test('Governance forms use searchable autocomplete lookups for subjects, assessm
   assert.ok(!findingCreates[1].subjectName, 'hidden custom subject name is omitted from submitted values');
 });
 
+test('Governance assessment form supports tenant-defined subject types with custom-name fallback', async () => {
+  const assessmentCreates = [];
+  store.state.meta.governanceTemplates = [{ id: 'gdpr_pre_pia', label: 'Pre-PIA / PTA screening' }];
+  store.state.meta.governanceSubjectTypes = [...baseMeta().governanceSubjectTypes, { id: 'team', label: 'Team' }];
+  stubDataSource({
+    getGovernanceCompliance: async () => compliancePayload(),
+    getForm: async (name) => (name === 'governance_assessment_create' ? assessmentCreateForm : policyForm),
+    createGovernanceAssessment: async (payload) => { assessmentCreates.push(payload); return null; },
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
+  document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const field = (name) => modal.querySelector(`.tt-field[data-field="${name}"]`);
+  field('templateId').querySelector('select').value = 'gdpr_pre_pia';
+  const subjectType = field('subjectType').querySelector('select');
+  assert.ok([...subjectType.options].some((option) => option.value === 'team'), 'tenant-defined subject type is offered');
+  subjectType.value = 'team';
+  subjectType.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(field('subjectId').classList.contains('d-none'), true, 'tenant-defined type hides canonical record lookup');
+  assert.equal(field('subjectName').classList.contains('d-none'), false, 'tenant-defined type uses custom name fallback');
+  field('subjectName').querySelector('input').value = 'Platform team';
+  field('title').querySelector('input').value = 'Tenant team review';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => assessmentCreates.length === 1);
+  assert.equal(assessmentCreates[0].subjectType, 'team');
+  assert.equal(assessmentCreates[0].subjectId, '');
+  assert.equal(assessmentCreates[0].subjectName, 'Platform team');
+});
+
 test('Governance compliance page renders and edits the tenant obligation register with per-service scope and notification clocks', async () => {
   const creates = [];
   const updates = [];

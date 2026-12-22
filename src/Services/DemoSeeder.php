@@ -2142,6 +2142,7 @@ final class DemoSeeder
             if ($service === null) {
                 return;
             }
+            $this->ensureDemoListValue(\TinyTickets\Services\GovernanceComplianceService::OPTION_CLOCK_STAGES, 'Board escalation');
             $managerCtx = $this->roleContext('demo-governance-manager') ?? $this->ctx;
             $riskManagerCtx = $this->roleContext('demo-governance-risk-manager') ?? $managerCtx;
             $reviewerCtx = $this->roleContext('demo-governance-reviewer') ?? $this->ctx;

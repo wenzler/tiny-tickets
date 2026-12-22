@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\GovernanceController;
 use TinyTickets\Controllers\GovernancePrivacyController;
 use TinyTickets\Controllers\PrivacyController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\GovernanceComplianceService;
 
 /** Built-in Governance app: cross-app records lifecycle, policies and archive operations. */
-final class GovernanceModule implements ModuleInterface
+final class GovernanceModule implements ModuleInterface, DataAdminContributorInterface
 {
     public function id(): string
     {
@@ -149,11 +151,19 @@ final class GovernanceModule implements ModuleInterface
             'interval' => (string) $preset['interval'],
             'dueInDays' => (int) $preset['dueInDays'],
         ], $compliance->schedulePresets($tenantId)));
-        $meta['governanceSubjectTypes'] = array_values(array_filter(
-            is_array($app->itsm->get('governance', [])['subjectTypes'] ?? null) ? $app->itsm->get('governance', [])['subjectTypes'] : [],
-            static fn (array $r): bool => isset($r['id'])
-        ));
-        $meta['governanceIntervals'] = $app->itsm->get('governance', [])['intervals'] ?? [];
+        $optionRows = static function (string $listKey) use ($app, $tenantId): array {
+            $rows = [];
+            foreach ($app->dataListService->optionsFor($tenantId, $listKey) as $row) {
+                $id = (string) ($row['id'] ?? '');
+                if ($id === '') {
+                    continue;
+                }
+                $rows[] = ['id' => $id, 'label' => (string) ($row['label'] ?? $id)];
+            }
+            return $rows;
+        };
+        $meta['governanceSubjectTypes'] = $optionRows(GovernanceComplianceService::OPTION_SUBJECT_TYPES);
+        $meta['governanceIntervals'] = $optionRows(GovernanceComplianceService::OPTION_INTERVALS);
         $meta['governanceFindingSeverities'] = [
             ['id' => 'low', 'label' => 'Low'], ['id' => 'medium', 'label' => 'Medium'],
             ['id' => 'high', 'label' => 'High'], ['id' => 'critical', 'label' => 'Critical'],
@@ -174,37 +184,14 @@ final class GovernanceModule implements ModuleInterface
             ['id' => 'approve', 'label' => 'Approve'],
             ['id' => 'reject', 'label' => 'Reject'],
         ];
-        $meta['governanceControlStatuses'] = array_map(static fn (string $s): array => [
-            'id' => $s, 'label' => ucfirst(str_replace('_', ' ', $s)),
-        ], is_array($app->itsm->get('governance', [])['controlStatusOptions'] ?? null) ? $app->itsm->get('governance', [])['controlStatusOptions'] : []);
-        $governanceCfg = is_array($app->itsm->get('governance', [])) ? $app->itsm->get('governance', []) : [];
-        $meta['governanceObligationRecurrences'] = array_values(array_filter(
-            is_array($governanceCfg['obligationRecurrences'] ?? null) ? $governanceCfg['obligationRecurrences'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceClockAnchors'] = array_values(array_filter(
-            is_array($governanceCfg['clockAnchors'] ?? null) ? $governanceCfg['clockAnchors'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceClockStages'] = array_values(array_filter(
-            is_array($governanceCfg['clockStages'] ?? null) ? $governanceCfg['clockStages'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceObligationEvidenceStatuses'] = array_values(array_filter(
-            is_array($governanceCfg['obligationEvidenceStatuses'] ?? null) ? $governanceCfg['obligationEvidenceStatuses'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceFollowUpStatuses'] = array_values(array_filter(
-            is_array($governanceCfg['followUpStatuses'] ?? null) ? $governanceCfg['followUpStatuses'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceTemplateTypes'] = array_values(array_filter(
-            is_array($governanceCfg['templateTypes'] ?? null) ? $governanceCfg['templateTypes'] : [],
-            static fn (array $row): bool => isset($row['id'])
-        ));
-        $meta['governanceQuestionTypes'] = array_values(array_map(static fn (string $type): array => [
-            'id' => $type, 'label' => ucfirst(str_replace('_', ' ', $type)),
-        ], is_array($governanceCfg['questionTypes'] ?? null) ? $governanceCfg['questionTypes'] : []));
+        $meta['governanceControlStatuses'] = $optionRows(GovernanceComplianceService::OPTION_CONTROL_STATUSES);
+        $meta['governanceObligationRecurrences'] = $optionRows(GovernanceComplianceService::OPTION_OBLIGATION_RECURRENCES);
+        $meta['governanceClockAnchors'] = $optionRows(GovernanceComplianceService::OPTION_CLOCK_ANCHORS);
+        $meta['governanceClockStages'] = $optionRows(GovernanceComplianceService::OPTION_CLOCK_STAGES);
+        $meta['governanceObligationEvidenceStatuses'] = $optionRows(GovernanceComplianceService::OPTION_EVIDENCE_STATUSES);
+        $meta['governanceFollowUpStatuses'] = $optionRows(GovernanceComplianceService::OPTION_FOLLOW_UP_STATUSES);
+        $meta['governanceTemplateTypes'] = $optionRows(GovernanceComplianceService::OPTION_TEMPLATE_TYPES);
+        $meta['governanceQuestionTypes'] = $optionRows(GovernanceComplianceService::OPTION_QUESTION_TYPES);
         $governanceStaff = $compliance->canManage($ctx) || $compliance->canReview($ctx) || $compliance->canManageRisk($ctx);
         $scopedResponder = !$governanceStaff && $compliance->hasScopedRespondentWork($ctx);
         if ($governanceStaff) {
@@ -339,5 +326,102 @@ final class GovernanceModule implements ModuleInterface
             static fn (array $row): bool => ($row['id'] ?? '') !== 'hold_release'
         ));
         return $meta;
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        $cfg = $app->itsm->get('governance', []);
+        $cfg = is_array($cfg) ? $cfg : [];
+        $base = static function (mixed $rows): array {
+            $out = [];
+            foreach (is_array($rows) ? $rows : [] as $row) {
+                if (is_array($row) && isset($row['id'])) {
+                    $out[] = [
+                        'id' => (string) $row['id'],
+                        'label' => (string) ($row['label'] ?? $row['id']),
+                        'description' => (string) ($row['description'] ?? ''),
+                    ];
+                } elseif (is_string($row) && $row !== '') {
+                    $out[] = ['id' => $row, 'label' => ucfirst(str_replace('_', ' ', $row)), 'description' => ''];
+                }
+            }
+            return $out;
+        };
+        $all = ['create', 'update', 'deactivate'];
+        $readonly = [];
+        return [
+            'optionLists' => [
+                GovernanceComplianceService::OPTION_SUBJECT_TYPES => [
+                    'label' => 'Governance subject types',
+                    'description' => 'Subject types offered for assessments, schedules and findings. Tenant-specific types use the subject-name fallback because they have no canonical record lookup.',
+                    'base' => $base($cfg['subjectTypes'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_TEMPLATE_TYPES => [
+                    'label' => 'Governance template types',
+                    'description' => 'Assessment template categories used when authoring and filtering governance templates.',
+                    'base' => $base($cfg['templateTypes'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_CONTROL_STATUSES => [
+                    'label' => 'Governance control statuses',
+                    'description' => 'Implementation status choices used by control-status questions and assessments.',
+                    'base' => $base($cfg['controlStatusOptions'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_OBLIGATION_RECURRENCES => [
+                    'label' => 'Governance obligation recurrences',
+                    'description' => 'Recurrence choices for the tenant obligation register.',
+                    'base' => $base($cfg['obligationRecurrences'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_CLOCK_ANCHORS => [
+                    'label' => 'Governance clock anchors',
+                    'description' => 'Trigger anchors used by breach and notification clocks.',
+                    'base' => $base($cfg['clockAnchors'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_CLOCK_STAGES => [
+                    'label' => 'Governance clock stages',
+                    'description' => 'Stage choices for breach and notification clocks.',
+                    'base' => $base($cfg['clockStages'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_EVIDENCE_STATUSES => [
+                    'label' => 'Governance obligation evidence statuses',
+                    'description' => 'Evidence lifecycle statuses for obligation evidence acknowledgement.',
+                    'base' => $base($cfg['obligationEvidenceStatuses'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_FOLLOW_UP_STATUSES => [
+                    'label' => 'Governance follow-up statuses',
+                    'description' => 'Status choices for rich follow-up question widgets.',
+                    'base' => $base($cfg['followUpStatuses'] ?? []),
+                    'actions' => $all,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_QUESTION_TYPES => [
+                    'label' => 'Governance question types',
+                    'description' => 'Code-backed question types supported by the assessment renderer and validator; shown here for reference and metadata.',
+                    'base' => $base($cfg['questionTypes'] ?? []),
+                    'actions' => $readonly,
+                    'group' => 'Governance',
+                ],
+                GovernanceComplianceService::OPTION_INTERVALS => [
+                    'label' => 'Governance schedule intervals',
+                    'description' => 'Schedule interval vocabulary backed by core scheduling logic (monthly, quarterly, yearly, one-off, event-triggered, custom days).',
+                    'base' => $base($cfg['intervals'] ?? []),
+                    'actions' => $readonly,
+                    'group' => 'Governance',
+                ],
+            ],
+        ];
     }
 }

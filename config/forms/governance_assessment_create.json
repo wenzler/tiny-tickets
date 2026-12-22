@@ -91,32 +91,48 @@
     {
       "name": "subjectName",
       "label": {
-        "en": "Custom subject / practice name",
-        "de": "Name des eigenen Subjekts / der Praxis",
+        "en": "Custom / practice subject name",
+        "de": "Name des eigenen / Praxis-Subjekts",
         "ru": "Имя пользовательского субъекта / практики"
       },
       "type": "text",
       "col": 6,
       "maxLength": 200,
       "help": {
-        "en": "Required for custom or practice subjects if no existing record is selected.",
-        "de": "Erforderlich für eigene oder Praxis-Subjekte, wenn kein vorhandener Datensatz ausgewählt ist.",
-        "ru": "Требуется для пользовательских субъектов или практик, если не выбран существующий объект."
+        "en": "Required for practice or tenant-defined subject types without a canonical record lookup.",
+        "de": "Erforderlich für Praxis- oder mandantendefinierte Betrefftypen ohne kanonischen Datensatznachschlag.",
+        "ru": "Требуется для практик или определённых арендатором типов субъектов без канонического поиска записи."
       },
-      "visibleIf": {
-        "field": "subjectType",
-        "in": [
-          "custom",
-          "practice"
-        ]
-      },
-      "requiredIf": {
-        "field": "subjectType",
-        "in": [
-          "custom",
-          "practice"
-        ]
-      }
+      "visibleIf": [
+        {
+          "field": "subjectType",
+          "notIn": [
+            "tenant",
+            "service",
+            "asset",
+            "application",
+            "customer",
+            "contract",
+            "supplier",
+            "project"
+          ]
+        }
+      ],
+      "requiredIf": [
+        {
+          "field": "subjectType",
+          "notIn": [
+            "tenant",
+            "service",
+            "asset",
+            "application",
+            "customer",
+            "contract",
+            "supplier",
+            "project"
+          ]
+        }
+      ]
     },
     {
       "name": "assignedUserId",
