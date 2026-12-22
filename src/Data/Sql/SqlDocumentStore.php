@@ -228,7 +228,7 @@ final class SqlDocumentStore implements StorageInterface
      * @param array<string, mixed> $criteria
      * @return array<int, array<string, mixed>>
      */
-    public function reportingRows(string $collectionFile, string $tenantId, array $criteria, int $limit): array
+    public function reportingRows(string $collectionFile, string $tenantId, array $criteria, int $limit, ?callable $filter = null): array
     {
         $spec = $this->specs()[$collectionFile] ?? null;
         if ($spec === null) {
@@ -259,16 +259,28 @@ final class SqlDocumentStore implements StorageInterface
             $params[] = (string) $criteria['serviceId'];
         }
         $sql = 'SELECT payload FROM ' . $table . ' WHERE ' . implode(' AND ', $where)
-            . " ORDER BY COALESCE(json_extract(payload, '$.createdAt'), updated_at) DESC, id LIMIT ?";
+            . " ORDER BY COALESCE(json_extract(payload, '$.createdAt'), updated_at) DESC, id";
+        if ($filter === null) {
+            $sql .= ' LIMIT ?';
+        }
         $stmt = $this->pdo->prepare($sql);
         foreach ($params as $index => $value) {
             $stmt->bindValue($index + 1, $value, is_int($value) ? PDO::PARAM_INT : PDO::PARAM_STR);
         }
-        $stmt->bindValue(count($params) + 1, max(1, $limit + 1), PDO::PARAM_INT);
+        if ($filter === null) {
+            $stmt->bindValue(count($params) + 1, max(1, $limit + 1), PDO::PARAM_INT);
+        }
         $stmt->execute();
         $out = [];
         foreach ($stmt->fetchAll(PDO::FETCH_COLUMN) as $payload) {
-            $out[] = $this->decode((string) $payload, $collectionFile);
+            $row = $this->decode((string) $payload, $collectionFile);
+            if ($filter !== null && !$filter($row)) {
+                continue;
+            }
+            $out[] = $row;
+            if ($filter !== null && count($out) > $limit) {
+                break;
+            }
         }
         return $out;
     }

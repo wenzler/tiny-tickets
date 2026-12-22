@@ -10,9 +10,10 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Transformers\AssetTransformer;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** CMDB and DCIM: configuration items, dependencies, rooms/racks/networks. */
-final class AssetModule implements ModuleInterface
+final class AssetModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -26,7 +27,7 @@ final class AssetModule implements ModuleInterface
             $app->ticketService,
             $app->usersRepo,
             $app->groupsRepo,
-            new AssetTransformer($app->itsm, $app->dataListService),
+            new AssetTransformer($app->itsm, $app->dataListService, $app->authorization),
             $app->auth
         );
         $router->get('/api/assets', fn (Request $r, array $p = []) => $controller->index($r));
@@ -48,5 +49,10 @@ final class AssetModule implements ModuleInterface
         $meta['assetNetworks'] = $pick(['network']);
         $meta['assetSwitches'] = $pick(['switch']);
         return $meta;
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\AssetPolicies::assetPolicy();
     }
 }

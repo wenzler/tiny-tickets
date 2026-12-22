@@ -30,7 +30,24 @@ final class FeedbackService
         private readonly FeedbackRepositoryInterface $repo,
         private readonly TicketRepositoryInterface $tickets,
         private readonly UserRepositoryInterface $users,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allowsRead(AuthContextDTO $ctx): bool
+    {
+        if ($this->authorization === null) {
+            return $ctx->can('app:tiny_tickets:improvement.view') || $ctx->can('app:tiny_tickets:tickets.viewAll');
+        }
+        return $this->authorization->can($ctx, 'feedback', 'read');
+    }
+
+    private function feedbackAccess(AuthContextDTO $ctx, FeedbackDTO $feedback): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'feedback', ImprovementPolicies::feedbackObject($feedback), ImprovementPolicies::FEEDBACK_ACCESS_OPERATIONS);
+        }
+        return ['read' => $this->allowsRead($ctx)];
     }
 
     /**
@@ -164,7 +181,7 @@ final class FeedbackService
             if ($statusFilter !== '' && $feedback->status !== $statusFilter) {
                 continue;
             }
-            $rows[] = $this->toApi($feedback);
+            $rows[] = $this->toApi($feedback, $ctx);
         }
         return ['items' => $rows, 'summary' => $this->summarize($all)];
     }
@@ -201,17 +218,20 @@ final class FeedbackService
         ];
     }
 
-    private function toApi(FeedbackDTO $f): array
+    private function toApi(FeedbackDTO $f, ?AuthContextDTO $ctx = null): array
     {
         $data = $f->toArray();
         $data['expired'] = $f->status === 'pending' && Dates::isPast($f->expiresAt);
         $data['submittedByName'] = $f->consentContact ? 'Requester (contact consented)' : 'Requester';
+        if ($ctx !== null) {
+            $data['access'] = $this->feedbackAccess($ctx, $f);
+        }
         return $data;
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
+        if (!$this->allowsRead($ctx)) {
             throw HttpException::forbidden('You do not have permission to view post-closure feedback.');
         }
     }

@@ -51,6 +51,14 @@ const LEGACY_KEYS = {
   record_outcome: ['canRecordOutcome', 'recordOutcome'],
   link_pir: ['canLinkPir', 'linkPir'],
   link_improvement: ['canLinkImprovement', 'linkImprovement'],
+  submit_review: ['canSubmitReview', 'submitReview'],
+  publish: ['canPublish', 'publish'],
+  archive: ['canArchive', 'archive'],
+  decommission: ['canDecommission', 'decommission'],
+  reactivate: ['canReactivate', 'reactivate'],
+  upload_attachment: ['canUpload', 'upload'],
+  delete_attachment: ['canDelete', 'delete'],
+  close: ['canClose', 'close'],
 };
 
 function normalizeOperation(operation) {
@@ -190,6 +198,11 @@ export function operationAccess(objectType, operation, object = null, options = 
   const capability = catalogCapability(type, op);
   if (capability !== undefined) {
     return { allowed: capability, reason: capability ? 'catalog_capability_allowed' : 'catalog_capability_denied', source: 'catalog' };
+  }
+  const fallback = permissionList(options.capabilityFallback);
+  if (fallback.length) {
+    const allowed = fallback.some((permission) => hasCapability(permission));
+    return { allowed, reason: allowed ? 'capability_fallback_allowed' : 'capability_fallback_denied', source: 'legacy' };
   }
   return { allowed: false, reason: 'missing_catalog_capability', source: 'catalog' };
 }

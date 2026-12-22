@@ -42,6 +42,7 @@ final class AttachmentService
         private readonly KnowledgeService $knowledge,
         private readonly AssetService $assets,
         private readonly ?SaleSailRepositoryInterface $saleSail = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -418,6 +419,7 @@ final class AttachmentService
     /** @return array<string,mixed> */
     private function toPublic(AuthContextDTO $ctx, AttachmentDTO $attachment): array
     {
+        $canDelete = $attachment->uploadedById === $ctx->user->id || $this->canManageEntity($ctx, $attachment->entityType);
         return [
             'id' => $attachment->id,
             'entityType' => $attachment->entityType,
@@ -430,7 +432,8 @@ final class AttachmentService
             'uploadedById' => $attachment->uploadedById,
             'uploadedByName' => $attachment->uploadedByName,
             'uploadedAt' => $attachment->uploadedAt,
-            'canDelete' => $attachment->uploadedById === $ctx->user->id || $this->canManageEntity($ctx, $attachment->entityType),
+            'canDelete' => $canDelete,
+            'access' => ['read' => true, 'delete' => $canDelete],
         ];
     }
 
@@ -553,6 +556,14 @@ final class AttachmentService
 
     private function canManageEntity(AuthContextDTO $ctx, string $entityType): bool
     {
+        $policyMap = [
+            'asset' => 'asset',
+            'problem' => 'problem',
+            'knowledge' => 'knowledge_article',
+        ];
+        if ($this->authorization !== null && isset($policyMap[$entityType])) {
+            return $this->authorization->can($ctx, $policyMap[$entityType], 'delete_attachment');
+        }
         return match ($entityType) {
             'ticket' => $ctx->can('app:tiny_tickets:tickets.update'),
             'change' => $ctx->can('app:tiny_tickets:changes.manage'),
@@ -674,6 +685,14 @@ final class AttachmentService
 
     private function canUploadEntity(AuthContextDTO $ctx, string $entityType): bool
     {
+        $policyMap = [
+            'asset' => 'asset',
+            'problem' => 'problem',
+            'knowledge' => 'knowledge_article',
+        ];
+        if ($this->authorization !== null && isset($policyMap[$entityType])) {
+            return $this->authorization->can($ctx, $policyMap[$entityType], 'upload_attachment');
+        }
         if ($this->canManageEntity($ctx, $entityType)) {
             return true;
         }

@@ -10,9 +10,10 @@ use TinyTickets\Controllers\ImprovementActionController;
 use TinyTickets\Controllers\PirController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Post-closure feedback, post-incident reviews and continual improvement actions. */
-final class ImprovementModule implements ModuleInterface
+final class ImprovementModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -39,5 +40,10 @@ final class ImprovementModule implements ModuleInterface
         $router->post('/api/improvement-actions', fn (Request $r, array $p = []) => $actions->create($r));
         $router->patch('/api/improvement-actions/{id}', fn (Request $r, array $p) => $actions->update($r, $p));
         $router->delete('/api/improvement-actions/{id}', fn (Request $r, array $p) => $actions->delete($r, $p));
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\ImprovementPolicies::improvementPolicy();
     }
 }

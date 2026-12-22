@@ -4,6 +4,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
@@ -37,7 +38,11 @@ function sourceLabel(source) {
 function tz() { return store.timezone(); }
 
 export async function renderImprovementPage(navCtx) {
-  const canManage = store.can('app:tiny_tickets:improvement.manage') || store.can('app:tiny_tickets:tickets.viewAll');
+  const actionFallback = ['app:tiny_tickets:improvement.manage', 'app:tiny_tickets:tickets.viewAll'];
+  const pirFallback = ['app:tiny_tickets:improvement.manage', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:tickets.viewAll'];
+  const canCreatePir = canOperation('pir', 'create', null, { capabilityFallback: pirFallback });
+  const canManageActions = canOperation('improvement_action', 'create', null, { capabilityFallback: actionFallback });
+  const canManage = canCreatePir || canManageActions;
   const shell = renderShell({
     path: navCtx.path || '/improvement',
     title: t('pages.improvement.title'),
@@ -128,7 +133,7 @@ export async function renderImprovementPage(navCtx) {
                   </div>
                   <div class="d-flex flex-wrap gap-1">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.pirsTasks'))}</button>
-                    ${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>` : ''}
+                    ${canOperation('pir', 'update', p, { capabilityFallback: pirFallback }) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>` : ''}
                   </div>
                 </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.improvement.pirsEmpty'), className: 'small' })}
             </div>
@@ -150,7 +155,7 @@ export async function renderImprovementPage(navCtx) {
         pagination: actionRows.length > 10,
         sortName: null,
         rowAttributes: (row) => ({ 'data-improvement-action-id': row.id, ...(row.overdue ? { class: 'table-danger' } : {}) }),
-        onRowClick: canManage ? (row) => openActionEditor(row) : null,
+        onRowClick: (row) => { if (canOperation('improvement_action', 'update', row, { capabilityFallback: actionFallback })) openActionEditor(row); },
         columns: [
           {
             field: 'title',
@@ -193,7 +198,12 @@ export async function renderImprovementPage(navCtx) {
             title: '',
             sortable: false,
             align: 'right',
-            formatter: (value, a) => (canManage ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionEditAria'))}" title="${escapeHtml(t('pages.releases.edit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionDeleteLabel'))}" title="${escapeHtml(t('catalogue.fields.delete'))}"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : ''),
+            formatter: (value, a) => {
+              const canEdit = canOperation('improvement_action', 'update', a, { capabilityFallback: actionFallback });
+              const canDelete = canOperation('improvement_action', 'delete', a, { capabilityFallback: actionFallback });
+              if (!canEdit && !canDelete) return '';
+              return `<span class="tt-row-actions">${canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionEditAria'))}" title="${escapeHtml(t('pages.releases.edit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}${canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-action" data-action-id="${escapeHtml(a.id)}" aria-label="${escapeHtml(t('pages.improvement.actionDeleteLabel'))}" title="${escapeHtml(t('catalogue.fields.delete'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}</span>`;
+            },
           },
         ],
       });

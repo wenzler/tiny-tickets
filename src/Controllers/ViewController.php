@@ -26,7 +26,7 @@ final class ViewController
     {
         $ctx = $this->auth->requireContext();
         $view = $this->views->create($ctx, $request->json());
-        return Response::json(['data' => $view->toArray()], 201);
+        return Response::json(['data' => $this->views->viewApi($ctx, $view)], 201);
     }
 
     public function show(Request $request, array $params): Response
@@ -34,7 +34,7 @@ final class ViewController
         $ctx = $this->auth->requireContext();
         foreach ($this->views->accessible($ctx) as $view) {
             if ($view->id === (string) $params['id']) {
-                return Response::json(['data' => $view->toArray()]);
+                return Response::json(['data' => $this->views->viewApi($ctx, $view)]);
             }
         }
         return Response::json(['data' => null], 404);
@@ -44,7 +44,7 @@ final class ViewController
     {
         $ctx = $this->auth->requireContext();
         $view = $this->views->update($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $view->toArray()]);
+        return Response::json(['data' => $this->views->viewApi($ctx, $view)]);
     }
 
     public function delete(Request $request, array $params): Response

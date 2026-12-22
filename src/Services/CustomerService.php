@@ -41,7 +41,74 @@ final class CustomerService
         private readonly AssetRepositoryInterface $assets,
         private readonly ItsmConfig $config,
         private readonly ?DataListService $dataLists = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    public function allows(AuthContextDTO $ctx, string $objectType, string $operation, mixed $object = null): bool
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, $objectType, $operation, $object);
+        }
+        $permissions = match ($operation) {
+            'read' => $objectType === 'contract'
+                ? ['app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.view']
+                : ['app:tiny_tickets:customers.view'],
+            'create', 'update' => $objectType === 'contract'
+                ? ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:contracts.manage']
+                : ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:customers.manage'],
+            'provider_read' => $objectType === 'contract'
+                ? ['app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.sale_sail.read']
+                : ['app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.sale_sail.read'],
+            'provider_transfer' => [
+                'app:tiny_tickets:data.manage',
+                'app:tiny_tickets:data.approve',
+                'app:tiny_tickets:customers.manage',
+                'app:tiny_tickets:customers.sale_sail.transfer',
+            ],
+            'reference' => $objectType === 'contract'
+                ? ['app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.view']
+                : ['app:tiny_tickets:customers.view', 'app:tiny_tickets:contracts.view', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:assets.manage'],
+            default => [],
+        };
+        return $ctx->canAny($permissions);
+    }
+
+    /** @return array<string, bool> */
+    public function organisationAccess(AuthContextDTO $ctx, CustomerOrganisationDTO $org): array
+    {
+        return $this->accessMap($ctx, 'customer_organisation', CustomerPolicies::organisationObject($org));
+    }
+
+    /** @return array<string, bool> */
+    public function contactAccess(AuthContextDTO $ctx, CustomerContactDTO $contact): array
+    {
+        return $this->accessMap($ctx, 'customer_contact', CustomerPolicies::contactObject($contact));
+    }
+
+    /** @return array<string, bool> */
+    public function siteAccess(AuthContextDTO $ctx, CustomerSiteDTO $site): array
+    {
+        return $this->accessMap($ctx, 'customer_site', CustomerPolicies::siteObject($site));
+    }
+
+    /** @return array<string, bool> */
+    public function contractAccess(AuthContextDTO $ctx, ContractDTO $contract): array
+    {
+        return $this->accessMap($ctx, 'contract', CustomerPolicies::contractObject($contract));
+    }
+
+    /** @return array<string, bool> */
+    private function accessMap(AuthContextDTO $ctx, string $type, array $object): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, $type, $object, CustomerPolicies::ACCESS_OPERATIONS);
+        }
+        $out = [];
+        foreach (CustomerPolicies::ACCESS_OPERATIONS as $operation) {
+            $out[$operation] = $this->allows($ctx, $type, $operation, $object);
+        }
+        return $out;
     }
 
     /** @return CustomerOrganisationDTO[] */
@@ -121,12 +188,13 @@ final class CustomerService
         foreach ($this->contracts($ctx->tenant->id) as $c) {
             $counts['contracts'][$c->organisationId] = ($counts['contracts'][$c->organisationId] ?? 0) + 1;
         }
-        return array_map(function (CustomerOrganisationDTO $o) use ($users, $counts): array {
+        return array_map(function (CustomerOrganisationDTO $o) use ($ctx, $users, $counts): array {
             $data = $o->toArray();
             $data['accountManagerName'] = $o->accountManagerId !== null ? ($users[$o->accountManagerId] ?? null) : null;
             $data['contactCount'] = $counts['contacts'][$o->id] ?? 0;
             $data['siteCount'] = $counts['sites'][$o->id] ?? 0;
             $data['contractCount'] = $counts['contracts'][$o->id] ?? 0;
+            $data['access'] = $this->organisationAccess($ctx, $o);
             return $data;
         }, $this->organisations($ctx->tenant->id));
     }
@@ -137,10 +205,11 @@ final class CustomerService
         $this->requireCustomersView($ctx);
         $orgs = $this->organisationNames($ctx->tenant->id);
         $users = $this->userNames($ctx->tenant->id);
-        return array_map(static function (CustomerContactDTO $c) use ($orgs, $users): array {
+        return array_map(function (CustomerContactDTO $c) use ($ctx, $orgs, $users): array {
             $data = $c->toArray();
             $data['organisationName'] = $orgs[$c->organisationId] ?? null;
             $data['userName'] = $c->userId !== null ? ($users[$c->userId] ?? null) : null;
+            $data['access'] = $this->contactAccess($ctx, $c);
             return $data;
         }, $this->contacts($ctx->tenant->id));
     }
@@ -150,9 +219,10 @@ final class CustomerService
     {
         $this->requireCustomersView($ctx);
         $orgs = $this->organisationNames($ctx->tenant->id);
-        return array_map(static function (CustomerSiteDTO $s) use ($orgs): array {
+        return array_map(function (CustomerSiteDTO $s) use ($ctx, $orgs): array {
             $data = $s->toArray();
             $data['organisationName'] = $orgs[$s->organisationId] ?? null;
+            $data['access'] = $this->siteAccess($ctx, $s);
             return $data;
         }, $this->sites($ctx->tenant->id));
     }
@@ -167,12 +237,13 @@ final class CustomerService
         foreach ($this->assets->forTenant($ctx->tenant->id) as $asset) {
             $assets[$asset->id] = ['id' => $asset->id, 'ciNumber' => $asset->ciNumber, 'name' => $asset->name];
         }
-        return array_map(static function (ContractDTO $c) use ($orgs, $users, $assets): array {
+        return array_map(function (ContractDTO $c) use ($ctx, $orgs, $users, $assets): array {
             $data = $c->toArray();
             $data['organisationName'] = $orgs[$c->organisationId] ?? null;
             $data['ownerName'] = $c->ownerId !== null ? ($users[$c->ownerId] ?? null) : null;
             $data['coveredAssets'] = array_values(array_filter(array_map(static fn (string $id): ?array => $assets[$id] ?? null, $c->coveredAssetIds)));
             $data['coveredAssetCount'] = count($data['coveredAssets']);
+            $data['access'] = $this->contractAccess($ctx, $c);
             return $data;
         }, $this->contracts($ctx->tenant->id));
     }
@@ -259,7 +330,7 @@ final class CustomerService
 
     public function createProviderContact(AuthContextDTO $ctx, array $input): CustomerContactDTO
     {
-        $this->requireProviderTransfer($ctx);
+        $this->requireProviderTransfer($ctx, 'customer_contact');
         return $this->persistNewContact($ctx, $input, 'sale_sail');
     }
 
@@ -394,7 +465,7 @@ final class CustomerService
 
     public function createProviderContract(AuthContextDTO $ctx, array $input): ContractDTO
     {
-        $this->requireProviderTransfer($ctx);
+        $this->requireProviderTransfer($ctx, 'contract');
         return $this->persistNewContract($ctx, $input);
     }
 
@@ -432,19 +503,19 @@ final class CustomerService
     /** Remove records just created by an incomplete provider transfer (compensation). */
     public function deleteProviderContact(AuthContextDTO $ctx, string $id): void
     {
-        $this->requireProviderTransfer($ctx);
+        $this->requireProviderTransfer($ctx, 'customer_contact');
         $this->contacts->delete($ctx->tenant->id, $id);
     }
 
     public function deleteProviderContract(AuthContextDTO $ctx, string $id): void
     {
-        $this->requireProviderTransfer($ctx);
+        $this->requireProviderTransfer($ctx, 'contract');
         $this->contracts->delete($ctx->tenant->id, $id);
     }
 
     public function deleteProviderOrganisation(AuthContextDTO $ctx, string $id): void
     {
-        $this->requireProviderTransfer($ctx);
+        $this->requireProviderTransfer($ctx, 'customer_organisation');
         $this->organisations->delete($ctx->tenant->id, $id);
     }
 
@@ -1064,40 +1135,35 @@ final class CustomerService
 
     private function requireCustomersView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:customers.view')) {
+        if (!$this->allows($ctx, 'customer_organisation', 'read')) {
             throw HttpException::forbidden('You do not have permission to view customer records.');
         }
     }
 
     private function requireCustomersManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:customers.manage'])) {
+        if (!$this->allows($ctx, 'customer_organisation', 'update')) {
             throw HttpException::forbidden('You do not have permission to manage customer records.');
         }
     }
 
-    private function requireProviderTransfer(AuthContextDTO $ctx): void
+    private function requireProviderTransfer(AuthContextDTO $ctx, string $type = 'customer_organisation'): void
     {
-        if (!$ctx->canAny([
-            'app:tiny_tickets:data.manage',
-            'app:tiny_tickets:data.approve',
-            'app:tiny_tickets:customers.manage',
-            'app:tiny_tickets:customers.sale_sail.transfer',
-        ])) {
+        if (!$this->allows($ctx, $type, 'provider_transfer')) {
             throw HttpException::forbidden('You do not have permission to transfer customer records.', 'sale_sail_customer_forbidden');
         }
     }
 
     private function requireContractsView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:contracts.view') && !$ctx->can('app:tiny_tickets:customers.view')) {
+        if (!$this->allows($ctx, 'contract', 'read')) {
             throw HttpException::forbidden('You do not have permission to view contracts.');
         }
     }
 
     private function requireContractsManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:contracts.manage'])) {
+        if (!$this->allows($ctx, 'contract', 'update')) {
             throw HttpException::forbidden('You do not have permission to manage contracts.');
         }
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\ChangeDTO;
 use TinyTickets\Dto\ContractDTO;
@@ -38,7 +39,67 @@ final class ReportingService
         private readonly ?ReportingQueryService $queries = null,
         private readonly ?ItsmConfig $config = null,
         private readonly ?SlaService $sla = null,
+        private readonly ?AuthorizationService $authorization = null,
+        private readonly ?ChangeRepositoryInterface $changes = null,
     ) {
+    }
+
+    private function reportObject(AuthContextDTO $ctx): array
+    {
+        return ['id' => 'service_owner', 'tenantId' => $ctx->tenant->id, 'userId' => $ctx->user->id];
+    }
+
+    private function allowsReport(AuthContextDTO $ctx, string $operation): bool
+    {
+        if ($this->authorization === null) {
+            return match ($operation) {
+                'service_owner' => true,
+                'read', 'export', 'kpi_read', 'service_owner_all' => $ctx->can('app:tiny_tickets:reports.view'),
+                default => false,
+            };
+        }
+        return $this->authorization->can($ctx, 'report', $operation, $this->reportObject($ctx));
+    }
+
+    /** @return array<string, bool> */
+    private function reportAccess(AuthContextDTO $ctx): array
+    {
+        $operations = ['read', 'export', 'kpi_read', 'service_owner', 'service_owner_all'];
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'report', $this->reportObject($ctx), $operations);
+        }
+        $access = [];
+        foreach ($operations as $operation) {
+            $access[$operation] = $this->allowsReport($ctx, $operation);
+        }
+        return $access;
+    }
+
+    /** @param array<string, AssetDTO> $assetsById @param array<string, ChangeDTO> $changesById */
+    private function datasetFilter(string $collection, AuthContextDTO $ctx, array $assetsById, array $changesById): ?callable
+    {
+        if ($this->authorization === null) {
+            return null;
+        }
+        $auth = $this->authorization;
+        return match ($collection) {
+            'tickets' => static fn (array $row): bool => $auth->isVisible($ctx, 'incident', IncidentPolicies::ticketObject(TicketDTO::fromArray($row)), 'read'),
+            'changes' => static function (array $row) use ($auth, $ctx, $assetsById): bool {
+                $object = ChangePolicies::changeObject(ChangeDTO::fromArray($row), $assetsById);
+                return $auth->isVisible($ctx, 'change', $object, 'read_full')
+                    || $auth->isVisible($ctx, 'change', $object, 'read_basic');
+            },
+            'releases' => static fn (array $row): bool => $auth->isVisible($ctx, 'release', ChangePolicies::releaseObject(ReleaseDTO::fromArray($row), $changesById, $assetsById), 'read'),
+            'problems' => static fn (array $row): bool => $auth->isVisible($ctx, 'problem', ProblemPolicies::problemObject(ProblemDTO::fromArray($row)), 'read'),
+            'service_requests' => static fn (array $row): bool => $auth->isVisible($ctx, 'service_request', IncidentPolicies::serviceRequestObject(ServiceRequestDTO::fromArray($row)), 'read'),
+            'knowledge' => static fn (array $row): bool => $auth->isVisible($ctx, 'knowledge_article', KnowledgePolicies::articleObject(KnowledgeArticleDTO::fromArray($row)), 'read'),
+            'improvement_actions' => static fn (array $row): bool => $auth->isVisible($ctx, 'improvement_action', ImprovementPolicies::actionObject(ImprovementActionDTO::fromArray($row)), 'read'),
+            'pirs' => static fn (array $row): bool => $auth->isVisible($ctx, 'pir', ImprovementPolicies::pirObject(PirDTO::fromArray($row)), 'read'),
+            'feedback' => static fn (array $row): bool => $auth->isVisible($ctx, 'feedback', ImprovementPolicies::feedbackObject(FeedbackDTO::fromArray($row)), 'read'),
+            'customer_organisations' => static fn (array $row): bool => $auth->isVisible($ctx, 'customer_organisation', CustomerPolicies::organisationObject(CustomerOrganisationDTO::fromArray($row)), 'read'),
+            'customer_contracts' => static fn (array $row): bool => $auth->isVisible($ctx, 'contract', CustomerPolicies::contractObject(ContractDTO::fromArray($row)), 'read'),
+            default => null,
+        };
     }
 
     /** @param array<int, FeedbackDTO> $items */
@@ -72,9 +133,9 @@ final class ReportingService
     {
         $tenantId = $ctx->tenant->id;
         $userId = $ctx->user->id;
-        $snapshot = $this->serviceProfiles->snapshot($tenantId);
+        $canViewAll = $this->allowsReport($ctx, 'service_owner_all');
+        $snapshot = $this->serviceProfiles->visibleSnapshot($ctx, $canViewAll);
         $allAssets = $snapshot['assets'];
-        $canViewAll = $ctx->can('app:tiny_tickets:reports.view');
         $scopeAssets = $canViewAll
             ? $allAssets
             : array_values(array_filter($allAssets, static fn ($asset): bool => $asset->ownerId === $userId));
@@ -189,6 +250,7 @@ final class ReportingService
             'owner' => ['id' => $ctx->user->id, 'name' => $ctx->user->name],
             'serviceId' => $serviceId,
             'canViewAll' => $canViewAll,
+            'access' => $this->reportAccess($ctx),
             'satisfaction' => $this->summarizeFeedback($ownedFeedback),
             'ownedCiCount' => count($owned),
             'ownedServiceCount' => count($services),
@@ -216,6 +278,15 @@ final class ReportingService
     }
 
     /** @return array<string, mixed> */
+    public function definitionsFor(AuthContextDTO $ctx): array
+    {
+        if (!$this->allowsReport($ctx, 'read')) {
+            throw HttpException::forbidden('Reports are restricted to manager roles with reports.view.');
+        }
+        return $this->reportDefinitions();
+    }
+
+    /** @return array<string, mixed> */
     public function reportDefinitions(): array
     {
         $reports = $this->config?->get('reports', []);
@@ -231,7 +302,7 @@ final class ReportingService
 
     private function requireReportsView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:reports.view')) {
+        if (!$this->allowsReport($ctx, 'read')) {
             throw HttpException::forbidden('Reports are restricted to manager roles with reports.view.');
         }
     }
@@ -257,20 +328,31 @@ final class ReportingService
         $now = Dates::now();
         $todayLocal = (new \DateTimeImmutable('now', new \DateTimeZone($q->timezone)))->format('Y-m-d');
         $datasets = [];
-        $read = function (string $collection, bool $applyDate = true) use ($tenantId, $q, &$datasets): array {
-            $res = $this->queries->query($tenantId, $collection, $q, $q->limit, $applyDate);
+        $read = function (string $collection, bool $applyDate = true, ?callable $filter = null) use ($tenantId, $q, &$datasets): array {
+            $res = $this->queries->query($tenantId, $collection, $q, $q->limit, $applyDate, $filter);
             $datasets[$collection] = ['rows' => count($res['rows']), 'matched' => $res['total'], 'truncated' => $res['truncated'], 'mode' => $res['mode'], 'scanned' => $res['scanned']];
             return $res['rows'];
         };
+        $assetsById = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+        $changesById = [];
+        if ($this->changes !== null) {
+            foreach ($this->changes->forTenant($tenantId) as $change) {
+                $changesById[$change->id] = $change;
+            }
+        }
+        $filter = fn (string $collection): ?callable => $this->datasetFilter($collection, $ctx, $assetsById, $changesById);
 
-        $ticketRows = $read('tickets');
+        $ticketRows = $read('tickets', true, $filter('tickets'));
         $tickets = array_map(static fn (array $r): TicketDTO => TicketDTO::fromArray($r), $ticketRows);
         $ticketIds = [];
         foreach ($tickets as $ticket) { $ticketIds[$ticket->id] = true; }
         $ticketFiltersActive = $q->serviceId !== null || $q->groupId !== null || $q->priority !== null || $q->category !== null
             || $q->customerOrganisationId !== null || $q->contractId !== null;
 
-        $feedbackRows = $read('feedback');
+        $feedbackRows = $read('feedback', true, $filter('feedback'));
         $feedbacks = [];
         foreach ($feedbackRows as $row) {
             $fb = FeedbackDTO::fromArray($row);
@@ -279,18 +361,18 @@ final class ReportingService
             }
             $feedbacks[] = $fb;
         }
-        $changes = array_map(static fn (array $r): ChangeDTO => ChangeDTO::fromArray($r), $read('changes'));
-        $releases = array_map(static fn (array $r): ReleaseDTO => ReleaseDTO::fromArray($r), $read('releases'));
-        $problems = array_map(static fn (array $r): ProblemDTO => ProblemDTO::fromArray($r), $read('problems'));
-        $requests = array_map(static fn (array $r): ServiceRequestDTO => ServiceRequestDTO::fromArray($r), $read('service_requests'));
-        $knowledge = array_map(static fn (array $r): KnowledgeArticleDTO => KnowledgeArticleDTO::fromArray($r), $read('knowledge'));
-        $improvementActions = array_map(static fn (array $r): ImprovementActionDTO => ImprovementActionDTO::fromArray($r), $read('improvement_actions'));
-        $pirs = array_map(static fn (array $r): PirDTO => PirDTO::fromArray($r), $read('pirs'));
+        $changes = array_map(static fn (array $r): ChangeDTO => ChangeDTO::fromArray($r), $read('changes', true, $filter('changes')));
+        $releases = array_map(static fn (array $r): ReleaseDTO => ReleaseDTO::fromArray($r), $read('releases', true, $filter('releases')));
+        $problems = array_map(static fn (array $r): ProblemDTO => ProblemDTO::fromArray($r), $read('problems', true, $filter('problems')));
+        $requests = array_map(static fn (array $r): ServiceRequestDTO => ServiceRequestDTO::fromArray($r), $read('service_requests', true, $filter('service_requests')));
+        $knowledge = array_map(static fn (array $r): KnowledgeArticleDTO => KnowledgeArticleDTO::fromArray($r), $read('knowledge', true, $filter('knowledge')));
+        $improvementActions = array_map(static fn (array $r): ImprovementActionDTO => ImprovementActionDTO::fromArray($r), $read('improvement_actions', true, $filter('improvement_actions')));
+        $pirs = array_map(static fn (array $r): PirDTO => PirDTO::fromArray($r), $read('pirs', true, $filter('pirs')));
         if ($ticketFiltersActive) {
             $pirs = array_values(array_filter($pirs, static fn (PirDTO $p): bool => $p->ticketId !== null && isset($ticketIds[$p->ticketId])));
         }
-        $organisations = array_map(static fn (array $r): CustomerOrganisationDTO => CustomerOrganisationDTO::fromArray($r), $read('customer_organisations', false));
-        $contracts = array_map(static fn (array $r): ContractDTO => ContractDTO::fromArray($r), $read('customer_contracts', false));
+        $organisations = array_map(static fn (array $r): CustomerOrganisationDTO => CustomerOrganisationDTO::fromArray($r), $read('customer_organisations', false, $filter('customer_organisations')));
+        $contracts = array_map(static fn (array $r): ContractDTO => ContractDTO::fromArray($r), $read('customer_contracts', false, $filter('customer_contracts')));
 
         $activeStatuses = ['new', 'assigned', 'in_progress', 'on_hold'];
         $resolvedStatuses = ['resolved', 'closed'];
@@ -544,6 +626,7 @@ final class ReportingService
         return [
             'generatedAt' => $now,
             'report' => 'kpis',
+            'access' => $this->reportAccess($ctx),
             'filters' => $q->toApi(),
             'scope' => [
                 'tenantId' => $tenantId,

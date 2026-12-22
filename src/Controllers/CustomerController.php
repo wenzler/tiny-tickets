@@ -25,14 +25,14 @@ final class CustomerController
     {
         $ctx = $this->auth->requireContext();
         $org = $this->customers->createOrganisation($ctx, $request->json());
-        return Response::json(['data' => $org->toArray()], 201);
+        return Response::json(['data' => $org->toArray() + ['access' => $this->customers->organisationAccess($ctx, $org)]], 201);
     }
 
     public function updateOrganisation(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $org = $this->customers->updateOrganisation($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $org->toArray()]);
+        return Response::json(['data' => $org->toArray() + ['access' => $this->customers->organisationAccess($ctx, $org)]]);
     }
 
     public function contacts(Request $request): Response
@@ -45,14 +45,14 @@ final class CustomerController
     {
         $ctx = $this->auth->requireContext();
         $contact = $this->customers->createContact($ctx, $request->json());
-        return Response::json(['data' => $contact->toArray()], 201);
+        return Response::json(['data' => $contact->toArray() + ['access' => $this->customers->contactAccess($ctx, $contact)]], 201);
     }
 
     public function updateContact(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $contact = $this->customers->updateContact($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $contact->toArray()]);
+        return Response::json(['data' => $contact->toArray() + ['access' => $this->customers->contactAccess($ctx, $contact)]]);
     }
 
     public function sites(Request $request): Response
@@ -65,14 +65,14 @@ final class CustomerController
     {
         $ctx = $this->auth->requireContext();
         $site = $this->customers->createSite($ctx, $request->json());
-        return Response::json(['data' => $site->toArray()], 201);
+        return Response::json(['data' => $site->toArray() + ['access' => $this->customers->siteAccess($ctx, $site)]], 201);
     }
 
     public function updateSite(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $site = $this->customers->updateSite($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $site->toArray()]);
+        return Response::json(['data' => $site->toArray() + ['access' => $this->customers->siteAccess($ctx, $site)]]);
     }
 
     public function contracts(Request $request): Response
@@ -85,13 +85,13 @@ final class CustomerController
     {
         $ctx = $this->auth->requireContext();
         $contract = $this->customers->createContract($ctx, $request->json());
-        return Response::json(['data' => $contract->toArray()], 201);
+        return Response::json(['data' => $contract->toArray() + ['access' => $this->customers->contractAccess($ctx, $contract)]], 201);
     }
 
     public function updateContract(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $contract = $this->customers->updateContract($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $contract->toArray()]);
+        return Response::json(['data' => $contract->toArray() + ['access' => $this->customers->contractAccess($ctx, $contract)]]);
     }
 }

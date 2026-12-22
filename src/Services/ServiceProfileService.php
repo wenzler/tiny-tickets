@@ -57,6 +57,7 @@ final class ServiceProfileService
         private readonly ?VulnerabilityService $vulnerabilities = null,
         private readonly ?DataListService $dataLists = null,
         private readonly ?SlaService $sla = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -89,6 +90,52 @@ final class ServiceProfileService
             'findings' => $findings,
             'allFindings' => $findings,
         ];
+    }
+
+    /**
+     * Load the tenant dataset then narrow it to objects the actor may read.
+     * Report/service-owner callers can opt into all CMDB assets when reports.view
+     * grants tenant-wide service reporting.
+     *
+     * @return array<string, mixed>
+     */
+    public function visibleSnapshot(AuthContextDTO $ctx, bool $allAssets = false): array
+    {
+        $snapshot = $this->snapshot($ctx->tenant->id);
+        if ($this->authorization === null) {
+            return $snapshot;
+        }
+        $auth = $this->authorization;
+        $allAssetMap = $snapshot['assetsById'];
+        $assets = $allAssets
+            ? $snapshot['assets']
+            : array_values(array_filter($snapshot['assets'], static fn (AssetDTO $asset): bool => $auth->isVisible($ctx, 'asset', AssetPolicies::assetObject($asset), 'read')));
+        $assetsById = [];
+        foreach ($assets as $asset) {
+            $assetsById[$asset->id] = $asset;
+        }
+        $tickets = array_values(array_filter($snapshot['tickets'], static fn (TicketDTO $ticket): bool => $auth->isVisible($ctx, 'incident', IncidentPolicies::ticketObject($ticket), 'read')));
+        $changes = array_values(array_filter($snapshot['changes'], static function ($change) use ($auth, $ctx, $allAssetMap): bool {
+            $object = ChangePolicies::changeObject($change, $allAssetMap);
+            return $auth->isVisible($ctx, 'change', $object, 'read_full')
+                || $auth->isVisible($ctx, 'change', $object, 'read_basic');
+        }));
+        $problems = array_values(array_filter($snapshot['problems'], static fn ($problem): bool => $auth->isVisible($ctx, 'problem', ProblemPolicies::problemObject($problem), 'read')));
+        $requests = array_values(array_filter($snapshot['serviceRequests'], static fn ($request): bool => $auth->isVisible($ctx, 'service_request', IncidentPolicies::serviceRequestObject($request), 'read')));
+        $knowledge = array_values(array_filter($snapshot['knowledge'], static fn ($article): bool => $auth->isVisible($ctx, 'knowledge_article', KnowledgePolicies::articleObject($article), 'read')));
+        $feedback = array_values(array_filter($snapshot['feedback'], static fn ($row): bool => $auth->isVisible($ctx, 'feedback', ImprovementPolicies::feedbackObject($row), 'read')));
+        $findings = array_values(array_filter($snapshot['findings'], static fn (array $finding): bool => isset($assetsById[$finding['asset']['id']])));
+        return array_merge($snapshot, [
+            'assets' => array_values($assets),
+            'assetsById' => $assetsById,
+            'tickets' => $tickets,
+            'feedback' => $feedback,
+            'changes' => $changes,
+            'problems' => $problems,
+            'serviceRequests' => $requests,
+            'knowledge' => $knowledge,
+            'findings' => $findings,
+        ]);
     }
 
     /** @param array<string, mixed> $snapshot @return array<string, mixed> */
@@ -206,7 +253,7 @@ final class ServiceProfileService
     public function listServices(AuthContextDTO $ctx): array
     {
         $tenantId = $ctx->tenant->id;
-        $snapshot = $this->snapshot($tenantId);
+        $snapshot = $this->visibleSnapshot($ctx);
         $users = [];
         foreach ($this->users->forTenant($tenantId) as $user) {
             $users[$user->id] = $user;
@@ -243,6 +290,9 @@ final class ServiceProfileService
                 'satisfactionResponses' => $analysis['satisfaction']['responses'],
                 'vulnerabilityCount' => $analysis['vulnerabilities']['summary']['total'] ?? 0,
                 'kcsMissingCoverage' => count($analysis['publishedKb']) === 0,
+                'access' => $this->authorization !== null
+                    ? $this->authorization->accessMap($ctx, 'asset', AssetPolicies::assetObject($asset), AssetPolicies::ACCESS_OPERATIONS)
+                    : ['read' => true],
             ];
         }
         usort($items, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']) ?: strcmp($a['id'], $b['id']));
@@ -253,7 +303,7 @@ final class ServiceProfileService
     public function operationsDashboard(AuthContextDTO $ctx): array
     {
         $tenantId = $ctx->tenant->id;
-        $snapshot = $this->snapshot($tenantId);
+        $snapshot = $this->visibleSnapshot($ctx);
         $now = (string) $snapshot['generatedAt'];
         $currentYear = (int) gmdate('Y', strtotime($now));
         $users = [];
@@ -327,6 +377,9 @@ final class ServiceProfileService
                     'medium' => count(array_filter($serviceRisks, static fn ($r): bool => $r['severity'] === 'medium')),
                     'low' => count(array_filter($serviceRisks, static fn ($r): bool => $r['severity'] === 'low')),
                 ],
+                'access' => $this->authorization !== null
+                    ? $this->authorization->accessMap($ctx, 'asset', AssetPolicies::assetObject($service), AssetPolicies::ACCESS_OPERATIONS)
+                    : ['read' => true],
             ];
         }
 
@@ -630,7 +683,7 @@ final class ServiceProfileService
             throw HttpException::notFound('Service profile not found.', 'service_not_found');
         }
         $tenantId = $ctx->tenant->id;
-        $snapshot = $this->snapshot($tenantId);
+        $snapshot = $this->visibleSnapshot($ctx);
         $analysis = $this->analyzeService($asset, $snapshot);
         $summary = $this->publicSummary($analysis);
 
@@ -745,13 +798,21 @@ final class ServiceProfileService
         $linkedRequestIds = array_fill_keys(array_map(static fn ($r): string => $r->id, $analysis['requestsAffecting']), true);
         $linkedTicketIds = array_fill_keys(array_map(static fn (TicketDTO $t): string => $t->id, $analysis['linkedTickets']), true);
         $linkedTicketNumbers = array_fill_keys(array_map(static fn (TicketDTO $t): string => $t->number, $analysis['linkedTickets']), true);
-        $linkedPirs = array_values(array_filter($this->pirs->forTenant($tenantId), static fn ($p): bool => $p->ticketId !== null && isset($linkedTicketIds[$p->ticketId])));
+        $linkedPirs = array_values(array_filter($this->pirs->forTenant($tenantId), function ($p) use ($ctx, $linkedTicketIds): bool {
+            if ($p->ticketId === null || !isset($linkedTicketIds[$p->ticketId])) {
+                return false;
+            }
+            return $this->authorization === null || $this->authorization->isVisible($ctx, 'pir', ImprovementPolicies::pirObject($p), 'read');
+        }));
         $linkedPirIds = array_fill_keys(array_map(static fn ($p): string => $p->id, $linkedPirs), true);
         $linkedIds = $linkedProblemIds + $linkedChangeIds + $linkedRequestIds + $linkedPirIds + $linkedTicketIds + $linkedTicketNumbers;
         $todayDay = Dates::day((string) $snapshot['generatedAt']);
         $actions = [];
         foreach ($this->improvementActions->forTenant($tenantId) as $action) {
             if ($action->sourceId === null || !isset($linkedIds[$action->sourceId])) {
+                continue;
+            }
+            if ($this->authorization !== null && !$this->authorization->isVisible($ctx, 'improvement_action', ImprovementPolicies::actionObject($action), 'read')) {
                 continue;
             }
             $actions[] = [
@@ -774,6 +835,9 @@ final class ServiceProfileService
 
         return [
             'generatedAt' => $snapshot['generatedAt'],
+            'access' => $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'asset', AssetPolicies::assetObject($asset), AssetPolicies::ACCESS_OPERATIONS)
+                : ['read' => true],
             'service' => [
                 'id' => $asset->id,
                 'ciNumber' => $asset->ciNumber,

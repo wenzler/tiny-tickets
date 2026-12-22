@@ -51,6 +51,7 @@ final class AttachmentController
             'uploadedByName' => $attachment->uploadedByName,
             'uploadedAt' => $attachment->uploadedAt,
             'canDelete' => true,
+            'access' => ['read' => true, 'delete' => true],
         ]], 201);
     }
 

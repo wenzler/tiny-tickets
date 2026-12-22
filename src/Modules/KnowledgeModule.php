@@ -8,9 +8,10 @@ use TinyTickets\App;
 use TinyTickets\Controllers\KnowledgeController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Knowledge management / KCS articles and review lifecycle. */
-final class KnowledgeModule implements ModuleInterface
+final class KnowledgeModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -27,5 +28,10 @@ final class KnowledgeModule implements ModuleInterface
         $router->get('/api/knowledge/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->patch('/api/knowledge/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->post('/api/knowledge/{id}/action', fn (Request $r, array $p) => $controller->action($r, $p));
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\KnowledgePolicies::knowledgePolicy();
     }
 }

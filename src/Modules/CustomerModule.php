@@ -10,9 +10,11 @@ use TinyTickets\Controllers\CustomerController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\CustomerPolicies;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Customer organisations, contacts, sites and contracts/entitlements. */
-final class CustomerModule implements ModuleInterface, DataAdminContributorInterface
+final class CustomerModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -39,28 +41,42 @@ final class CustomerModule implements ModuleInterface, DataAdminContributorInter
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
         $tenantId = $ctx->tenant->id;
-        $canSeeCustomers = $ctx->can('app:tiny_tickets:customers.view') || $ctx->can('app:tiny_tickets:contracts.view') || $ctx->canAny(['app:tiny_tickets:tickets.update', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:assets.manage']);
-        if (!$canSeeCustomers) {
-            return $meta;
-        }
-        $meta['customerOrganisations'] = array_map(
-            static fn ($o): array => ['id' => $o->id, 'label' => $o->name . ($o->code !== '' ? ' (' . $o->code . ')' : '')],
-            $app->customerService->organisations($tenantId, true)
+        $options = static function (string $type, array $rows, callable $object, callable $label) use ($app, $ctx): array {
+            $out = [];
+            foreach ($rows as $row) {
+                $payload = $object($row);
+                if ($app->authorization->isVisible($ctx, $type, $payload, 'reference')) {
+                    $out[] = $label($row) + [
+                        'access' => $app->authorization->accessMap($ctx, $type, $payload, CustomerPolicies::ACCESS_OPERATIONS),
+                    ];
+                }
+            }
+            return $out;
+        };
+        $meta['customerOrganisations'] = $options(
+            'customer_organisation',
+            $app->customerService->organisations($tenantId, true),
+            static fn ($o): array => CustomerPolicies::organisationObject($o),
+            static fn ($o): array => ['id' => $o->id, 'label' => $o->name . ($o->code !== '' ? ' (' . $o->code . ')' : '')]
         );
-        $meta['customerContacts'] = array_map(
-            static fn ($c): array => ['id' => $c->id, 'label' => $c->name . ' - ' . $c->email],
-            $app->customerService->contacts($tenantId, true)
+        $meta['customerContacts'] = $options(
+            'customer_contact',
+            $app->customerService->contacts($tenantId, true),
+            static fn ($c): array => CustomerPolicies::contactObject($c),
+            static fn ($c): array => ['id' => $c->id, 'label' => $c->name . ' - ' . $c->email]
         );
-        $meta['customerSites'] = array_map(
-            static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' - ' . $s->location : '')],
-            $app->customerService->sites($tenantId, true)
+        $meta['customerSites'] = $options(
+            'customer_site',
+            $app->customerService->sites($tenantId, true),
+            static fn ($s): array => CustomerPolicies::siteObject($s),
+            static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' - ' . $s->location : '')]
         );
-        $meta['contracts'] = $ctx->can('app:tiny_tickets:contracts.view') || $ctx->can('app:tiny_tickets:customers.view')
-            ? array_map(
-                static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' - ' . $c->name . ' (' . $c->status . ')'],
-                $app->customerService->contracts($tenantId, false)
-            )
-            : [];
+        $meta['contracts'] = $options(
+            'contract',
+            $app->customerService->contracts($tenantId, false),
+            static fn ($c): array => CustomerPolicies::contractObject($c),
+            static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' - ' . $c->name . ' (' . $c->status . ')']
+        );
         return $meta;
     }
 
@@ -88,5 +104,10 @@ final class CustomerModule implements ModuleInterface, DataAdminContributorInter
                 'approval' => true,
             ]],
         ];
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\CustomerPolicies::customerPolicy();
     }
 }

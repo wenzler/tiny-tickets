@@ -19,14 +19,32 @@ final class ProblemService
         private readonly ?CustomerService $customers = null,
         private readonly ?ProjectRepositoryInterface $projects = null,
         private readonly ?WorkItemRepositoryInterface $workItems = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {}
+
+    private function allows(AuthContextDTO $ctx, string $operation, ?ProblemDTO $problem = null): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        return $this->authorization->can($ctx, 'problem', $operation, $problem !== null ? ProblemPolicies::problemObject($problem) : null);
+    }
+
+    private function problemVisible(AuthContextDTO $ctx, ProblemDTO $problem): bool
+    {
+        if ($this->authorization === null) {
+            return true;
+        }
+        return $this->authorization->isVisible($ctx, 'problem', ProblemPolicies::problemObject($problem), 'read');
+    }
     public function overview(AuthContextDTO $ctx, array $params = []): array {
-        if(!$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
+        if(!$this->allows($ctx, 'read')) throw HttpException::forbidden('You do not have permission to view problems.');
         $openedByMe = ($params['openedBy'] ?? '') === 'me';
         $refs=$this->refs($ctx->tenant->id); $buckets=['open'=>[],'knownErrors'=>[],'past'=>[]];
         foreach($this->problems->forTenant($ctx->tenant->id) as $p){
             if($openedByMe && $p->createdById!==$ctx->user->id) continue;
-            $item=$this->transform($p,$refs);
+            if (!$this->problemVisible($ctx, $p)) continue;
+            $item=$this->transform($p,$refs,false,$ctx);
             if(in_array($p->status,['identified','investigating'],true)) $buckets['open'][]=$item;
             elseif($p->status==='known_error'){ $buckets['open'][]=$item; $buckets['knownErrors'][]=$item; }
             else $buckets['past'][]=$item;
@@ -42,27 +60,29 @@ final class ProblemService
         return ['open'=>$buckets['open'],'knownErrors'=>$buckets['knownErrors'],'past'=>$buckets['past'],'counts'=>$counts];
     }
     public function show(AuthContextDTO $ctx,string $id): array {
-        if(!$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:problems.create')) throw HttpException::forbidden('You do not have permission to view problems.');
-        $p=$this->findOrFail($ctx,$id); $data=$this->transform($p,$this->refs($ctx->tenant->id),true);
+        if(!$this->allows($ctx, 'read')) throw HttpException::forbidden('You do not have permission to view problems.');
+        $p=$this->findOrFail($ctx,$id);
+        if (!$this->problemVisible($ctx, $p)) throw HttpException::notFound('Problem not found.','problem_not_found');
+        $data=$this->transform($p,$this->refs($ctx->tenant->id),true,$ctx);
         $data['linkedIncidents']=[]; foreach($p->incidentIds as $tid){ $t=$this->tickets->find($ctx->tenant->id,$tid); if($t!==null) $data['linkedIncidents'][]=['id'=>$t->id,'reference'=>$t->number,'title'=>$t->title,'status'=>$t->status]; }
         $data['linkedChanges']=[]; foreach($p->changeIds as $cid){ $c=$this->changes->find($ctx->tenant->id,$cid); if($c!==null) $data['linkedChanges'][]=['id'=>$c->id,'reference'=>$c->reference,'title'=>$c->title,'status'=>$c->status]; }
         return $data;
     }
     public function create(AuthContextDTO $ctx,array $input): ProblemDTO {
-        if(!$ctx->can('app:tiny_tickets:problems.create') && !$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to create problems.');
+        if(!$this->allows($ctx, 'create')) throw HttpException::forbidden('You do not have permission to create problems.');
         $now=Dates::now(); $errors=[]; $clean=$this->validate($ctx,$input,null,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p=new ProblemDTO(Ids::new('prb'),$ctx->tenant->id,$this->sequences->nextProblemNumber($ctx->tenant->id),$clean['title'],$clean['description'],$clean['category'],$clean['priority'],'identified',$clean['ownerId'],$clean['supportGroupId'],$clean['assetIds'],$clean['incidentIds'],$clean['changeIds'],$clean['symptoms'],$clean['workaround'],$clean['rootCause'],$clean['resolutionNotes'],$ctx->user->id,null,null,null,null,[],$now,$now,false,$clean['customerOrganisationId'],$clean['contractId'],$clean['projectId'],$clean['workItemId']);
         $this->event($p,'problem_created',$ctx,'Problem created.',$now); $this->problems->save($p); return $p;
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
-        if(!$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
+        if(!$this->allows($ctx, 'manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
         $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); if(in_array($p->status,['closed','cancelled'],true)) throw HttpException::conflict('Closed or cancelled problems cannot be edited.','problem_not_editable');
         $raw=array_merge($p->toArray(),$input); $errors=[]; $clean=$this->validate($ctx,$raw,$p,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p->title=$clean['title']; $p->description=$clean['description']; $p->category=$clean['category']; $p->priority=$clean['priority']; $p->ownerId=$clean['ownerId']; $p->supportGroupId=$clean['supportGroupId']; $p->assetIds=$clean['assetIds']; $p->incidentIds=$clean['incidentIds']; $p->changeIds=$clean['changeIds']; $p->symptoms=$clean['symptoms']; $p->workaround=$clean['workaround']; $p->rootCause=$clean['rootCause']; $p->resolutionNotes=$clean['resolutionNotes']; $p->customerOrganisationId=$clean['customerOrganisationId']; $p->contractId=$clean['contractId']; $p->projectId=$clean['projectId']; $p->workItemId=$clean['workItemId'];
         $now=Dates::now(); $p->updatedAt=$now; $this->event($p,'problem_updated',$ctx,'Problem updated.',$now); $this->problems->save($p); return $p;
     }
     public function transition(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
-        if(!$ctx->can('app:tiny_tickets:problems.manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
+        if(!$this->allows($ctx, 'manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
         $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $now=Dates::now(); $reason=trim((string)($input['reason']??''));
         $set = function(string $status,string $msg,string $type='problem_transitioned') use (&$p,$ctx,$now): void { $p->status=$status; $p->updatedAt=$now; $this->event($p,$type,$ctx,$msg,$now); };
         switch($action){
@@ -77,7 +97,7 @@ final class ProblemService
                 if($p->rootCause==='' || $p->resolutionNotes==='') throw HttpException::validation(['rootCause'=>'Root cause and resolution notes are required to resolve a problem.','resolutionNotes'=>'Enter resolution notes.']);
                 $p->resolvedAt=$now; $set('resolved','Problem resolved.','problem_resolved'); break;
             case 'close':
-                if(!$ctx->can('app:tiny_tickets:problems.close')) throw HttpException::forbidden('Only problem managers can close problems.');
+                if(!$this->allows($ctx, 'close_capability')) throw HttpException::forbidden('Only problem managers can close problems.');
                 if($p->status!=='resolved') throw HttpException::conflict('Only resolved problems can be closed.','problem_invalid_transition');
                 $p->closedAt=$now; $set('closed','Problem closed.','problem_closed'); break;
             case 'reopen':
@@ -111,10 +131,23 @@ final class ProblemService
         return ['title'=>$title,'description'=>$description,'category'=>$category,'priority'=>$priority,'ownerId'=>$ownerId!==''?$ownerId:null,'supportGroupId'=>$groupId!==''?$groupId:null,'assetIds'=>$assetIds,'incidentIds'=>$incidentIds,'changeIds'=>$changeIds,'symptoms'=>$str('symptoms',0,4000),'workaround'=>$str('workaround',0,4000),'rootCause'=>$str('rootCause',0,4000),'resolutionNotes'=>$str('resolutionNotes',0,4000),'customerOrganisationId'=>$customerOrgId,'contractId'=>$contractId,'projectId'=>$projectId,'workItemId'=>$workItemId];
     }
     private function refs(string $tenantId): array { $u=[]; foreach($this->users->forTenant($tenantId) as $x) $u[$x->id]=$x; $a=[]; foreach($this->assets->forTenant($tenantId) as $x) $a[$x->id]=$x; return ['usersById'=>$u,'assetsById'=>$a]; }
-    private function transform(ProblemDTO $p,array $refs,bool $detail=false): array {
+    private function transform(ProblemDTO $p,array $refs,bool $detail=false,?AuthContextDTO $ctx=null): array {
         $assets=[]; foreach($p->assetIds as $id){ $a=$refs['assetsById'][$id]??null; if($a!==null) $assets[]=['id'=>$a->id,'ciNumber'=>$a->ciNumber,'name'=>$a->name]; }
         $data=['id'=>$p->id,'reference'=>$p->reference,'title'=>$p->title,'description'=>$p->description,'category'=>$p->category,'priority'=>$p->priority,'status'=>$p->status,'ownerId'=>$p->ownerId,'ownerName'=>$p->ownerId!==null?($refs['usersById'][$p->ownerId]?->name??null):null,'supportGroupId'=>$p->supportGroupId,'assetIds'=>$p->assetIds,'assets'=>$assets,'incidentIds'=>$p->incidentIds,'changeIds'=>$p->changeIds,'isKnownError'=>$p->status==='known_error','workaround'=>$p->workaround,'symptoms'=>$p->symptoms,'knownErrorAt'=>$p->knownErrorAt,'resolvedAt'=>$p->resolvedAt,'closedAt'=>$p->closedAt,'createdAt'=>$p->createdAt,'updatedAt'=>$p->updatedAt,'archived'=>$p->archived,'customerOrganisationId'=>$p->customerOrganisationId,'contractId'=>$p->contractId,'projectId'=>$p->projectId,'workItemId'=>$p->workItemId];
-        if($detail){ $data['rootCause']=$p->rootCause; $data['resolutionNotes']=$p->resolutionNotes; $data['events']=array_map(fn($e)=>$e->toArray(),$p->events); $data['permissions']=['canEdit'=>$p->status!=='closed'&&$p->status!=='cancelled','canClose'=>$p->status==='resolved','canTransition'=>true]; }
+        if ($ctx !== null) {
+            $access = $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'problem', ProblemPolicies::problemObject($p), ProblemPolicies::ACCESS_OPERATIONS)
+                : ['read' => true, 'create' => false, 'update' => false, 'close' => false, 'upload_attachment' => false, 'delete_attachment' => false];
+            $data['access'] = $access;
+            if ($detail) {
+                $data['permissions'] = [
+                    'canEdit' => (bool) ($access['update'] ?? false),
+                    'canClose' => (bool) ($access['close'] ?? false),
+                    'canTransition' => $this->allows($ctx, 'manage'),
+                ];
+            }
+        }
+        if($detail){ $data['rootCause']=$p->rootCause; $data['resolutionNotes']=$p->resolutionNotes; $data['events']=array_map(fn($e)=>$e->toArray(),$p->events); }
         return $data;
     }
     private function event(ProblemDTO $p,string $type,AuthContextDTO $ctx,string $msg,string $at): void { $p->events[]=new TimelineEventDTO(Ids::new('evt'),$type,$at,$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,[]); }

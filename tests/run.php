@@ -19589,6 +19589,257 @@ test('change, release and calendar-window policies drive scoped access maps and 
     expectHttp(fn () => $app->releaseService->show($staffCtx, $release->id), 403, 'forbidden');
 });
 
+test('CMDB, customers, problems, knowledge, improvement and saved-view policies emit standard access maps and preserve visibility rules', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx, &$tenantB): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $registry = $app->authorizationPolicies;
+    foreach (['asset', 'customer_organisation', 'customer_contact', 'customer_site', 'contract', 'problem', 'knowledge_article', 'improvement_action', 'pir', 'feedback', 'saved_view', 'report'] as $type) {
+        ok($registry->hasObjectType($type), 'policy object type ' . $type . ' missing');
+    }
+
+    // Scoped configuration manager sees and manages only the in-scope CI; meta reference options follow the same decision.
+    $asset = $app->assetService->create($adminCtx, ['name' => 'Policy Scoped CI ' . $tag, 'type' => 'service']);
+    $otherAsset = $app->assetService->create($adminCtx, ['name' => 'Policy Unscoped CI ' . $tag, 'type' => 'service']);
+    $scopedManager = $app->userService->create($adminCtx, [
+        'name' => 'Scoped CI Manager ' . $tag, 'email' => 'ci.manager.' . strtolower($tag) . '@northwind.example',
+        'assignments' => [['role' => 'app:tiny_tickets:configuration_manager', 'scopeType' => 'ci', 'scopeId' => $asset->id]],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $scopedCtx = $app->auth->contextForUser($scopedManager);
+    $listedAssets = array_map(static fn ($a): string => $a->id, $app->assetService->list($scopedCtx));
+    ok(in_array($asset->id, $listedAssets, true) && !in_array($otherAsset->id, $listedAssets, true), 'scoped CI list hides out-of-scope assets');
+    expectHttp(fn () => $app->assetService->get($scopedCtx, $otherAsset->id), 404, 'asset_not_found');
+    expectHttp(fn () => $app->assetService->update($scopedCtx, $otherAsset->id, ['name' => 'Should fail']), 403, 'forbidden');
+    $transformer = new \TinyTickets\Transformers\AssetTransformer($app->itsm, $app->dataListService, $app->authorization);
+    $assetApi = $transformer->toApi($asset, $scopedCtx);
+    same(true, $assetApi['access']['read'] ?? null);
+    same(true, $assetApi['access']['update'] ?? null);
+    same(true, $assetApi['access']['decommission'] ?? null);
+    $scopedMeta = $app->metaService->build($scopedCtx);
+    $metaAssetIds = array_column($scopedMeta['assets'] ?? [], 'id');
+    ok(in_array($asset->id, $metaAssetIds, true) && !in_array($otherAsset->id, $metaAssetIds, true), 'CI reference options hide out-of-scope assets');
+    $ownedAsset = $app->assetService->create($adminCtx, ['name' => 'Owner Basic CI ' . $tag, 'type' => 'service', 'ownerId' => $requesterCtx->user->id]);
+    $ownerView = $transformer->toApi($ownedAsset, $requesterCtx);
+    same(true, $ownerView['access']['read'] ?? null);
+    same(false, $ownerView['access']['update'] ?? null);
+    $retiredAsset = $app->assetService->create($adminCtx, ['name' => 'Retired Policy CI ' . $tag, 'type' => 'service']);
+    $app->assetService->decommission($adminCtx, $retiredAsset->id, ['reason' => 'Policy retirement test']);
+    $retiredView = $transformer->toApi($app->assetService->get($adminCtx, $retiredAsset->id), $adminCtx);
+    same(false, $retiredView['access']['update'] ?? null);
+    same(false, $retiredView['access']['decommission'] ?? null);
+    same(true, $retiredView['access']['reactivate'] ?? null);
+
+    // Customer rows expose read/manage maps; read-only roles cannot mutate records.
+    $org = $app->customerService->createOrganisation($adminCtx, ['name' => 'Policy Customer ' . $tag, 'code' => 'PC_' . $tag]);
+    $contact = $app->customerService->createContact($adminCtx, ['organisationId' => $org->id, 'name' => 'Policy Contact', 'email' => 'policy.' . strtolower($tag) . '@customer.example']);
+    $site = $app->customerService->createSite($adminCtx, ['organisationId' => $org->id, 'name' => 'Policy Site ' . $tag]);
+    $contract = $app->customerService->createContract($adminCtx, ['organisationId' => $org->id, 'name' => 'Policy Contract ' . $tag, 'reference' => 'PC-' . $tag]);
+    $reader = $app->userService->create($adminCtx, [
+        'name' => 'Customer Reader ' . $tag, 'email' => 'customer.reader.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:incident_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $readerCtx = $app->auth->contextForUser($reader);
+    $orgRow = firstById($app->customerService->organisationsApi($readerCtx), $org->id);
+    ok($orgRow !== null && ($orgRow['access']['read'] ?? false) === true && ($orgRow['access']['update'] ?? true) === false, 'customer read-only access map');
+    $contactRow = firstById($app->customerService->contactsApi($readerCtx), $contact->id);
+    ok($contactRow !== null && ($contactRow['access']['update'] ?? true) === false);
+    $siteRow = firstById($app->customerService->sitesApi($readerCtx), $site->id);
+    ok($siteRow !== null && ($siteRow['access']['update'] ?? true) === false);
+    $contractRow = firstById($app->customerService->contractsApi($readerCtx), $contract->id);
+    ok($contractRow !== null && ($contractRow['access']['read'] ?? false) === true && ($contractRow['access']['update'] ?? true) === false);
+    expectHttp(fn () => $app->customerService->updateOrganisation($readerCtx, $org->id, ['description' => 'No']), 403, 'forbidden');
+    $adminOrgRow = firstById($app->customerService->organisationsApi($adminCtx), $org->id);
+    same(true, $adminOrgRow['access']['update'] ?? null);
+
+    // Problem lifecycle keeps domain gates while access maps reflect manage vs close capability/state.
+    $coordinator = $app->userService->create($adminCtx, [
+        'name' => 'Problem Policy Coordinator ' . $tag, 'email' => 'problem.policy.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:problem_coordinator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $coordCtx = $app->auth->contextForUser($coordinator);
+    $problem = $app->problemService->create($coordCtx, [
+        'title' => 'Policy problem ' . $tag, 'description' => 'Problem used to verify standard access maps and close gates.',
+        'category' => 'application', 'priority' => 'medium', 'assetIds' => [],
+    ]);
+    $problemDetail = $app->problemService->show($coordCtx, $problem->id);
+    same(true, $problemDetail['access']['update'] ?? null);
+    same(false, $problemDetail['access']['close'] ?? null);
+    $app->problemService->transition($coordCtx, $problem->id, ['action' => 'investigate']);
+    $app->problemService->transition($coordCtx, $problem->id, ['action' => 'resolve', 'rootCause' => 'Policy root cause', 'resolutionNotes' => 'Policy resolution notes.']);
+    $resolvedCoord = $app->problemService->show($coordCtx, $problem->id);
+    same(false, $resolvedCoord['access']['close'] ?? null, 'coordinator cannot close without problems.close');
+    expectHttp(fn () => $app->problemService->transition($coordCtx, $problem->id, ['action' => 'close']), 403, 'forbidden');
+    $app->problemService->transition($adminCtx, $problem->id, ['action' => 'close']);
+    $closedAdmin = $app->problemService->show($adminCtx, $problem->id);
+    same(false, $closedAdmin['access']['update'] ?? null, 'closed problems expose read-only access map');
+
+    // Knowledge author vs manager actions and published visibility.
+    $kbAuthor = $app->userService->create($adminCtx, [
+        'name' => 'KB Author ' . $tag, 'email' => 'kb.author.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:knowledge_user'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $kbPeer = $app->userService->create($adminCtx, [
+        'name' => 'KB Peer ' . $tag, 'email' => 'kb.peer.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:knowledge_user'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $agent = $app->userService->create($adminCtx, [
+        'name' => 'KB Agent ' . $tag, 'email' => 'kb.agent.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:support_agent'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $kbAuthorCtx = $app->auth->contextForUser($kbAuthor);
+    $kbPeerCtx = $app->auth->contextForUser($kbPeer);
+    $agentCtx = $app->auth->contextForUser($agent);
+    $article = $app->knowledgeService->create($kbAuthorCtx, [
+        'title' => 'Policy knowledge ' . $tag, 'summary' => 'Policy access map fixture',
+        'body' => 'Knowledge body used to verify author and manager policy access maps.',
+        'category' => 'howto', 'audience' => 'internal', 'assetIds' => [],
+    ]);
+    $authorDetail = $app->knowledgeService->show($kbAuthorCtx, $article->id);
+    same(true, $authorDetail['access']['update'] ?? null);
+    same(false, $authorDetail['access']['publish'] ?? null);
+    $peerDetail = $app->knowledgeService->show($kbPeerCtx, $article->id);
+    same(true, $peerDetail['access']['read'] ?? null);
+    same(false, $peerDetail['access']['update'] ?? null);
+    expectHttp(fn () => $app->knowledgeService->show($agentCtx, $article->id), 404, 'knowledge_not_found');
+    $app->knowledgeService->action($adminCtx, $article->id, ['action' => 'publish']);
+    $agentDetail = $app->knowledgeService->show($agentCtx, $article->id);
+    same(true, $agentDetail['access']['read'] ?? null);
+    same(false, $agentDetail['access']['update'] ?? null);
+    same(false, $agentDetail['access']['archive'] ?? null);
+    $adminKb = $app->knowledgeService->show($adminCtx, $article->id);
+    same(false, $adminKb['access']['publish'] ?? null, 'published article access map hides publish action');
+    same(true, $adminKb['access']['archive'] ?? null);
+
+    // Improvement actions, PIRs and feedback expose standard access maps and keep capability gates.
+    $action = $app->improvementActionService->create($adminCtx, [
+        'title' => 'Policy improvement action ' . $tag, 'description' => 'Policy access map action.',
+        'sourceType' => 'other', 'priority' => 'medium', 'status' => 'open',
+    ]);
+    $actionRow = firstById($app->improvementActionService->overview($adminCtx)['items'], $action->id);
+    ok($actionRow !== null && ($actionRow['access']['read'] ?? false) && ($actionRow['access']['update'] ?? false) && ($actionRow['access']['delete'] ?? false));
+    expectHttp(fn () => $app->improvementActionService->overview($requesterCtx), 403, 'forbidden');
+    $pirs = $app->pirService->listApi($adminCtx);
+    ok($pirs === [] || array_key_exists('access', $pirs[0]), 'PIR list items carry standard access maps');
+    $feedback = $app->feedbackService->staffOverview($adminCtx);
+    ok($feedback['items'] === [] || array_key_exists('access', $feedback['items'][0]), 'feedback rows carry standard access maps');
+
+    // Saved views keep shared/private ownership rules, mutation capability checks and exclude personal defaults from exports.
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $shared = $app->viewService->create($tessaCtx, ['name' => 'Policy shared ' . $tag, 'visibility' => 'shared', 'sections' => [['entity' => 'tickets', 'filters' => []]]]);
+    $private = $app->viewService->create($tessaCtx, ['name' => 'Policy private ' . $tag, 'visibility' => 'private', 'sections' => [['entity' => 'tickets', 'filters' => []]]]);
+    $viewer = $app->userService->create($adminCtx, [
+        'name' => 'View Reader ' . $tag, 'email' => 'view.reader.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:incident_coordinator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer);
+    $viewerOverview = $app->viewService->overview($viewerCtx);
+    $viewerIds = array_column($viewerOverview['views'], 'id');
+    ok(in_array($shared->id, $viewerIds, true) && !in_array($private->id, $viewerIds, true), 'private saved view hidden from other users');
+    $sharedForViewer = firstById($viewerOverview['views'], $shared->id);
+    ok($sharedForViewer !== null && ($sharedForViewer['access']['read'] ?? false) === true && ($sharedForViewer['access']['update'] ?? true) === false);
+    $sharedForOwner = firstById($app->viewService->overview($tessaCtx)['views'], $shared->id);
+    ok($sharedForOwner !== null && ($sharedForOwner['access']['update'] ?? false) === true && ($sharedForOwner['access']['delete'] ?? false) === true);
+    expectHttp(fn () => $app->viewService->run($viewerCtx, $private->id), 404, 'view_not_found');
+    expectHttp(fn () => $app->viewService->update($viewerCtx, $shared->id, ['name' => 'Should fail']), 403, 'forbidden');
+    $app->viewService->setDefault($adminCtx, $shared->id, true);
+    $bundle = $app->tenantTransferService->export($adminCtx, $adminCtx->tenant->id, ['mode' => 'full']);
+    ok(!array_key_exists('viewPreferences', $bundle['sections']), 'personal view defaults are not exported');
+    ok(!str_contains(json_encode($bundle['sections']['views'] ?? [], JSON_THROW_ON_ERROR), 'isPersonalDefault'), 'view export carries saved views only');
+});
+
+test('reporting, KPI exports and saved-view execution apply object visibility so hidden records never leak', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $service = $app->assetService->create($adminCtx, ['name' => 'Policy Reporting Service ' . $tag, 'type' => 'service', 'criticality' => 'high', 'environment' => 'production']);
+    $ticket = $app->ticketService->create($adminCtx, [
+        'title' => 'Policy reporting incident ' . $tag,
+        'description' => 'Incident linked to reporting service to verify report scope filtering.',
+        'category' => 'software', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'phone',
+        'requesterName' => 'Policy Reporter', 'requesterEmail' => 'policy.reporting.' . strtolower($tag) . '@northwind.example',
+        'assetIds' => [$service->id], 'notifyRequester' => false,
+    ]);
+    $change = $app->changeService->create($adminCtx, changePayload([$service->id], '2033-04-10T10:00:00Z', '2033-04-10T12:00:00Z', [
+        'title' => 'Policy reporting change ' . $tag,
+    ]));
+    $problem = $app->problemService->create($adminCtx, [
+        'title' => 'Policy reporting problem ' . $tag,
+        'description' => 'Problem linked to reporting service to verify report scope filtering.',
+        'category' => 'application', 'priority' => 'high', 'assetIds' => [$service->id],
+    ]);
+    $article = $app->knowledgeService->create($adminCtx, [
+        'title' => 'Policy reporting runbook ' . $tag, 'summary' => 'Reporting scope runbook',
+        'body' => 'Steps to operate and recover the policy reporting service fixture safely.',
+        'category' => 'howto', 'assetIds' => [$service->id],
+    ]);
+    $app->knowledgeService->action($adminCtx, $article->id, ['action' => 'publish']);
+
+    $changeManager = $app->userService->create($adminCtx, [
+        'name' => 'Reporting Change Manager ' . $tag, 'email' => 'reporting.change.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:change_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $changeCtx = $app->auth->contextForUser($changeManager);
+    $range = ['from' => '2024-01-01', 'to' => '2030-01-01', 'timezone' => 'UTC', 'serviceId' => $service->id, 'limit' => 100];
+    $adminKpi = $app->reportingService->kpiReport($adminCtx, $range);
+    same(1, $adminKpi['kpis']['incidents']['volume']);
+    same(1, $adminKpi['kpis']['changes']['volume']);
+    same(1, $adminKpi['kpis']['problems']['volume']);
+    same(1, $adminKpi['kpis']['knowledge']['total']);
+    ok(($adminKpi['access']['kpi_read'] ?? false) === true);
+    $changeKpi = $app->reportingService->kpiReport($changeCtx, $range);
+    same(0, $changeKpi['kpis']['incidents']['volume'], 'change manager without incident visibility sees no incident metrics');
+    same(1, $changeKpi['kpis']['changes']['volume']);
+    same(0, $changeKpi['kpis']['problems']['volume'], 'invisible problems are excluded from KPI totals');
+    same(0, $changeKpi['kpis']['knowledge']['total'], 'invisible knowledge is excluded from KPI totals');
+    ok(($changeKpi['access']['kpi_read'] ?? false) === true);
+    $csv = $app->reportingService->kpiCsv($changeCtx, $range);
+    ok(str_contains($csv['content'], 'incidents,volume,0,'), 'CSV export uses the same visibility-filtered KPI totals');
+    ok(str_contains($csv['content'], 'changes,volume,1,'), 'CSV export keeps visible change metrics');
+
+    // Non-reporting service owner sees owned CI totals but not inaccessible linked work or feedback.
+    $owner = $app->userService->create($adminCtx, [
+        'name' => 'Policy Service Owner ' . $tag, 'email' => 'policy.owner.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $ownedService = $app->assetService->create($adminCtx, ['name' => 'Policy Owned Service ' . $tag, 'type' => 'service', 'ownerId' => $owner->id]);
+    $app->ticketService->create($adminCtx, [
+        'title' => 'Policy owned service incident ' . $tag,
+        'description' => 'Incident linked to an owned service but not visible to the non-staff owner.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'phone',
+        'requesterName' => 'Policy Reporter', 'requesterEmail' => 'policy.reporting.' . strtolower($tag) . '@northwind.example',
+        'assetIds' => [$ownedService->id], 'notifyRequester' => false,
+    ]);
+    $ownerCtx = $app->auth->contextForUser($owner);
+    $ownerReport = $app->reportingService->serviceOwnerReport($ownerCtx);
+    same(true, ($ownerReport['access']['service_owner'] ?? false));
+    same(false, ($ownerReport['access']['kpi_read'] ?? true));
+    same(1, $ownerReport['ownedCiCount']);
+    same(1, $ownerReport['ownedServiceCount']);
+    same(0, count($ownerReport['backlog']['incidents']), 'service owner report hides linked incidents the owner cannot open');
+    $profile = $app->serviceProfileService->profile($ownerCtx, $ownedService->id);
+    same(0, $profile['counts']['openIncidents'], 'service profile backlog follows incident visibility');
+    same(false, $profile['access']['update'] ?? true);
+    expectHttp(fn () => $app->reportingService->kpiReport($ownerCtx, $range), 403, 'forbidden');
+
+    // Saved view execution serializes only rows the scoped actor may read.
+    $ciA = $app->assetService->create($adminCtx, ['name' => 'View Scope CI A ' . $tag, 'type' => 'service']);
+    $ciB = $app->assetService->create($adminCtx, ['name' => 'View Scope CI B ' . $tag, 'type' => 'service']);
+    $scopedChangeManager = $app->userService->create($adminCtx, [
+        'name' => 'View Scoped Change ' . $tag, 'email' => 'view.scoped.change.' . strtolower($tag) . '@northwind.example',
+        'assignments' => [['role' => 'app:tiny_tickets:change_manager', 'scopeType' => 'ci', 'scopeId' => $ciA->id]],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $changeA = $app->changeService->create($adminCtx, changePayload([$ciA->id], '2034-05-10T10:00:00Z', '2034-05-10T12:00:00Z', ['title' => 'View scoped change A ' . $tag]));
+    $changeB = $app->changeService->create($adminCtx, changePayload([$ciB->id], '2034-05-11T10:00:00Z', '2034-05-11T12:00:00Z', ['title' => 'View scoped change B ' . $tag]));
+    $view = $app->viewService->create($adminCtx, [
+        'name' => 'Scoped change view ' . $tag, 'visibility' => 'shared',
+        'sections' => [['label' => 'Scoped changes', 'entity' => 'changes', 'filters' => []]],
+    ]);
+    $scopedChangeCtx = $app->auth->contextForUser($scopedChangeManager);
+    $viewRun = $app->viewService->run($scopedChangeCtx, $view->id);
+    $rowIds = array_column($viewRun['sections'][0]['rows'], 'id');
+    ok(in_array($changeA->id, $rowIds, true), 'scoped change view includes in-scope change');
+    ok(!in_array($changeB->id, $rowIds, true), 'scoped change view hides out-of-scope change');
+    same(1, $viewRun['sections'][0]['total']);
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

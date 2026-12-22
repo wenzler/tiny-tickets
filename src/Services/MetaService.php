@@ -8,6 +8,7 @@ use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\TenantDirectoryRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
+use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Support\ItsmConfig;
 use TinyTickets\Transformers\AssetTransformer;
@@ -30,6 +31,7 @@ final class MetaService
         private readonly AssetTransformer $assetTransformer,
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
         private readonly mixed $moduleMeta = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -48,10 +50,6 @@ final class MetaService
         };
         $canSeeGroups = $canAny($ctx, ['app:tiny_tickets:tickets.update', 'core:admin.groups', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:service_catalog.manage']);
         $canAssign = $ctx->can('app:tiny_tickets:tickets.assign') || $ctx->can('app:tiny_tickets:tickets.update');
-        // Roles that use CI pickers (incident/change/problem/service request/knowledge
-        // forms and the service owner report) get the shared CI option list.
-        $canSeeAssets = $canAny($ctx, ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll', 'app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close', 'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:service_requests.manage', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage']);
-
         $tenantUsers = $this->users->forTenant($tenantId);
 
         $groups = [];
@@ -100,11 +98,18 @@ final class MetaService
         $assetOptions = [];
         $ownedAssetOptions = [];
         foreach ($this->assets->forTenant($tenantId) as $asset) {
-            if ($canSeeAssets) {
-                $assetOptions[] = $this->assetTransformer->toOption($asset);
+            $object = AssetPolicies::assetObject($asset);
+            $access = $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'asset', $object, AssetPolicies::ACCESS_OPERATIONS)
+                : ['read' => true, 'update' => false, 'decommission' => false, 'reactivate' => false, 'upload_attachment' => false, 'delete_attachment' => false];
+            $canReference = $this->authorization === null
+                ? $canAny($ctx, ['app:tiny_tickets:assets.view', 'app:tiny_tickets:assets.manage'])
+                : $this->authorization->isVisible($ctx, 'asset', $object, 'reference');
+            if ($canReference) {
+                $assetOptions[] = $this->assetTransformer->toOption($asset) + ['access' => $access];
             }
             if ($asset->ownerId === $ctx->user->id) {
-                $ownedAssetOptions[] = $this->assetTransformer->toOption($asset);
+                $ownedAssetOptions[] = $this->assetTransformer->toOption($asset) + ['access' => $access];
             }
         }
         $meta['assets'] = $assetOptions;

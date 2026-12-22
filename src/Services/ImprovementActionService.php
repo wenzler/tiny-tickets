@@ -23,7 +23,29 @@ final class ImprovementActionService
     public function __construct(
         private readonly ImprovementActionRepositoryInterface $repo,
         private readonly UserRepositoryInterface $users,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $operation, ?ImprovementActionDTO $action = null): bool
+    {
+        if ($this->authorization === null) {
+            return match ($operation) {
+                'read' => $ctx->can('app:tiny_tickets:improvement.view') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
+                'create', 'update', 'delete' => $ctx->can('app:tiny_tickets:improvement.manage') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
+                'create_from_governance' => $ctx->isMasterAdmin()
+                    || $ctx->can('core:governance.manage')
+                    || $ctx->can('core:governance.review')
+                    || $ctx->can('app:tiny_tickets:improvement.manage'),
+                default => false,
+            };
+        }
+        return $this->authorization->can(
+            $ctx,
+            'improvement_action',
+            $operation,
+            $action !== null ? ImprovementPolicies::actionObject($action) : null
+        );
     }
 
     /** @return array{items: array<int, array<string, mixed>>, summary: array<string, mixed>} */
@@ -45,7 +67,7 @@ final class ImprovementActionService
             if ($status !== '' && $action->status !== $status) {
                 continue;
             }
-            $rows[] = $this->toApi($action, $users);
+            $rows[] = $this->toApi($action, $users, $ctx);
         }
         $today = Dates::day(Dates::now());
         $summary = ['total' => count($all), 'open' => 0, 'inProgress' => 0, 'done' => 0, 'overdue' => 0, 'bySource' => []];
@@ -101,10 +123,7 @@ final class ImprovementActionService
      */
     public function createFromGovernance(AuthContextDTO $ctx, array $input): ImprovementActionDTO
     {
-        if (!$ctx->isMasterAdmin()
-            && !$ctx->can('core:governance.manage')
-            && !$ctx->can('core:governance.review')
-            && !$ctx->can('app:tiny_tickets:improvement.manage')) {
+        if (!$this->allows($ctx, 'create_from_governance')) {
             throw HttpException::forbidden('You do not have permission to create an improvement action from governance.');
         }
         $clean = $this->validate($ctx, array_merge($input, ['sourceType' => 'audit']), null);
@@ -175,26 +194,31 @@ final class ImprovementActionService
     }
 
     /** @param array<string,string> $users */
-    public function toApi(ImprovementActionDTO $action, array $users = []): array
+    public function toApi(ImprovementActionDTO $action, array $users = [], ?AuthContextDTO $ctx = null): array
     {
         $data = $action->toArray();
         $data['ownerName'] = $action->ownerId !== null ? ($users[$action->ownerId] ?? null) : null;
         $data['overdue'] = !in_array($action->status, ['done', 'cancelled'], true)
             && $action->dueDate !== null
             && $action->dueDate < Dates::day(Dates::now());
+        if ($ctx !== null) {
+            $data['access'] = $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'improvement_action', ImprovementPolicies::actionObject($action), ImprovementPolicies::ACTION_ACCESS_OPERATIONS)
+                : ['read' => true, 'create' => $this->allows($ctx, 'create'), 'create_from_governance' => $this->allows($ctx, 'create_from_governance'), 'update' => $this->allows($ctx, 'update'), 'delete' => $this->allows($ctx, 'delete')];
+        }
         return $data;
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
+        if (!$this->allows($ctx, 'read')) {
             throw HttpException::forbidden('You do not have permission to view the improvement register.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:improvement.manage') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
+        if (!$this->allows($ctx, 'create')) {
             throw HttpException::forbidden('You do not have permission to manage improvement actions.');
         }
     }

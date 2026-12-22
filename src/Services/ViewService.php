@@ -40,7 +40,50 @@ final class ViewService
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
         private readonly StorageInterface $store,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $operation, ?ViewDTO $view = null): bool
+    {
+        if ($this->authorization === null) {
+            return match ($operation) {
+                'create', 'manage' => $ctx->can('app:tiny_tickets:views.manage') || $ctx->isMasterAdmin(),
+                'update', 'delete' => ($ctx->can('app:tiny_tickets:views.manage') || $ctx->isMasterAdmin())
+                    && $view !== null
+                    && ($view->ownerId === $ctx->user->id || $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
+                'read' => $view !== null
+                    && ($view->visibility === 'shared' || $view->ownerId === $ctx->user->id || $ctx->isMasterAdmin()),
+                default => false,
+            };
+        }
+        return $this->authorization->can(
+            $ctx,
+            'saved_view',
+            $operation,
+            $view !== null ? ViewPolicies::viewObject($view) : null
+        );
+    }
+
+    private function viewVisible(AuthContextDTO $ctx, ViewDTO $view): bool
+    {
+        if ($this->authorization === null) {
+            return $view->visibility === 'shared' || $view->ownerId === $ctx->user->id || $ctx->isMasterAdmin();
+        }
+        return $this->authorization->isVisible($ctx, 'saved_view', ViewPolicies::viewObject($view), 'read');
+    }
+
+    /** @return array<string, bool> */
+    private function viewAccess(AuthContextDTO $ctx, ViewDTO $view): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'saved_view', ViewPolicies::viewObject($view), ViewPolicies::ACCESS_OPERATIONS);
+        }
+        $access = [];
+        foreach (ViewPolicies::ACCESS_OPERATIONS as $operation) {
+            $access[$operation] = $this->allows($ctx, $operation, $view);
+        }
+        return $access;
     }
 
     /** @return array{views:array<int,array<string,mixed>>,defaultViewId:?string,sharedDefaultViewId:?string} */
@@ -64,12 +107,8 @@ final class ViewService
     /** @return ViewDTO[] */
     public function accessible(AuthContextDTO $ctx): array
     {
-        $out = [];
-        foreach ($this->repo->forTenant($ctx->tenant->id) as $view) {
-            if ($view->visibility === 'shared' || $view->ownerId === $ctx->user->id || $ctx->isMasterAdmin()) {
-                $out[] = $view;
-            }
-        }
+        $views = $this->repo->forTenant($ctx->tenant->id);
+        $out = array_values(array_filter($views, fn (ViewDTO $view): bool => $this->viewVisible($ctx, $view)));
         usort($out, static function (ViewDTO $a, ViewDTO $b): int {
             $ad = $a->isDefault && $a->visibility === 'shared' ? 0 : 1;
             $bd = $b->isDefault && $b->visibility === 'shared' ? 0 : 1;
@@ -109,7 +148,7 @@ final class ViewService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): ViewDTO
     {
-        $this->requireManage($ctx);
+        $this->requireManage($ctx, 'manage');
         $existing = $this->repo->find($ctx->tenant->id, $id);
         if ($existing === null) {
             throw HttpException::notFound('View not found.', 'view_not_found');
@@ -142,7 +181,7 @@ final class ViewService
 
     public function delete(AuthContextDTO $ctx, string $id): void
     {
-        $this->requireManage($ctx);
+        $this->requireManage($ctx, 'delete');
         $existing = $this->repo->find($ctx->tenant->id, $id);
         if ($existing === null) {
             throw HttpException::notFound('View not found.', 'view_not_found');
@@ -421,17 +460,24 @@ final class ViewService
         $data['isPersonalDefault'] = $personalId === $v->id;
         $data['isSharedDefault'] = $v->isDefault && $v->visibility === 'shared' && $sharedDefaultId === $v->id;
         $data['isEffectiveDefault'] = $defaultId === $v->id;
-        $canManage = $ctx->can('app:tiny_tickets:views.manage');
-        $data['canEdit'] = $canManage && ($v->ownerId === $ctx->user->id || $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'));
-        $data['canDelete'] = $data['canEdit'];
+        $access = $this->viewAccess($ctx, $v);
+        $data['access'] = $access;
+        $data['canEdit'] = (bool) ($access['update'] ?? false);
+        $data['canDelete'] = (bool) ($access['delete'] ?? false);
         $data['sectionCount'] = count($v->sections);
         return $data;
+    }
+
+    /** @return array<string, mixed> */
+    public function viewApi(AuthContextDTO $ctx, ViewDTO $v): array
+    {
+        return $this->toApi($ctx, $v, null, null, null);
     }
 
     private function findAccessibleOrFail(AuthContextDTO $ctx, string $id): ViewDTO
     {
         $view = $this->repo->find($ctx->tenant->id, $id);
-        if ($view === null || ($view->visibility !== 'shared' && $view->ownerId !== $ctx->user->id && !$ctx->isMasterAdmin())) {
+        if ($view === null || !$this->viewVisible($ctx, $view)) {
             throw HttpException::notFound('View not found.', 'view_not_found');
         }
         return $view;
@@ -439,14 +485,14 @@ final class ViewService
 
     private function assertCanEdit(AuthContextDTO $ctx, ViewDTO $view): void
     {
-        if ($view->ownerId !== $ctx->user->id && !$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
+        if (!$this->allows($ctx, 'update', $view)) {
             throw HttpException::forbidden('You can only edit your own views.');
         }
     }
 
-    private function requireManage(AuthContextDTO $ctx): void
+    private function requireManage(AuthContextDTO $ctx, string $operation = 'create'): void
     {
-        if (!$ctx->can('app:tiny_tickets:views.manage') && !$ctx->isMasterAdmin()) {
+        if (!$this->allows($ctx, $operation)) {
             throw HttpException::forbidden('You do not have permission to manage saved views.');
         }
     }

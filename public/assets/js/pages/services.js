@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, formatDateTime, toast } from '../core/dom.js';
 import { openFormModal } from '../ui/modal.js';
@@ -22,7 +23,7 @@ function text(value, fallback = '-') {
 }
 function label(value) { return String(value || '').replace(/_/g, ' '); }
 function assetHref(id) {
-  return `#/${store.can('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
+  return `#/${hasCapability('app:tiny_tickets:assets.view') ? 'configuration' : 'my-cis'}?view=${encodeURIComponent(id)}`;
 }
 function serviceHref(id) { return `#/services/${encodeURIComponent(id)}`; }
 function itemHref(type, id) {
@@ -35,7 +36,7 @@ function itemHref(type, id) {
 function percent(value) { return value === null || value === undefined ? '-' : `${value}%`; }
 
 export async function renderServicesPage(navCtx) {
-  const canManage = store.can('app:tiny_tickets:assets.manage');
+  const canManage = canOperation('asset', 'create', null, { capabilityFallback: ['app:tiny_tickets:assets.manage', 'app:tiny_tickets:ci.register'] });
   const shell = renderShell({
     path: '/services',
     title: t('pages.services.title'),

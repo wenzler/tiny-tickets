@@ -1,6 +1,7 @@
 import { dataSource } from '../data/index.js';
 import { normalizePagedRows } from '../ui/data-shapes.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, relativeTime } from '../core/dom.js';
@@ -24,7 +25,7 @@ function normalizeBucket(value) {
 }
 
 export async function renderProblemsPage(navCtx) {
-  const canCreate = store.can('app:tiny_tickets:problems.create') || store.can('app:tiny_tickets:problems.manage');
+  const canCreate = canOperation('problem', 'create', null, { capabilityFallback: ['app:tiny_tickets:problems.create', 'app:tiny_tickets:problems.manage'] });
   const shell = renderShell({
     path: '/problems', title: t('pages.problems.title'), subtitle: t('pages.problems.subtitle'),
     actionsHtml: canCreate ? `<button type="button" class="btn btn-primary" data-action="new-problem"><i class="bi bi-plus-lg me-1"></i>${escapeHtml(t('pages.problems.newProblem'))}</button>` : '',

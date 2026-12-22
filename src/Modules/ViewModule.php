@@ -8,9 +8,10 @@ use TinyTickets\App;
 use TinyTickets\Controllers\ViewController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Saved cross-entity views / search profiles. */
-final class ViewModule implements ModuleInterface
+final class ViewModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -29,5 +30,10 @@ final class ViewModule implements ModuleInterface
         $router->get('/api/views/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->patch('/api/views/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->delete('/api/views/{id}', fn (Request $r, array $p) => $controller->delete($r, $p));
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\ViewPolicies::viewPolicy();
     }
 }

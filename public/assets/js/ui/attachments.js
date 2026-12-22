@@ -86,7 +86,7 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
         </div>
         <div class="tt-attachment-actions">
           <button type="button" class="btn btn-sm btn-outline-secondary" data-attachment-action="download" data-id="${escapeHtml(item.id)}" title="${escapeHtml(t('ui.attachments.downloadFile', { filename: item.filename }))}"><i class="bi bi-download" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('ui.attachments.downloadFile', { filename: item.filename }))}</span></button>
-          ${item.canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-attachment-action="delete" data-id="${escapeHtml(item.id)}" data-filename="${escapeHtml(item.filename)}" title="${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}</span></button>` : ''}
+          ${(item.access ? Boolean(item.access.delete) : item.canDelete) ? `<button type="button" class="btn btn-sm btn-outline-danger" data-attachment-action="delete" data-id="${escapeHtml(item.id)}" data-filename="${escapeHtml(item.filename)}" title="${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('ui.attachments.removeFile', { filename: item.filename }))}</span></button>` : ''}
         </div>
       </div>`).join('')}</div>`;
   }

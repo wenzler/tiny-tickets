@@ -28,10 +28,7 @@ final class ReportingController
     public function definitions(Request $r): Response
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->can('app:tiny_tickets:reports.view')) {
-            throw HttpException::forbidden('Reports are restricted to manager roles with reports.view.');
-        }
-        return Response::json(['data' => $this->reports->reportDefinitions()]);
+        return Response::json(['data' => $this->reports->definitionsFor($ctx)]);
     }
 
     public function kpis(Request $r): Response

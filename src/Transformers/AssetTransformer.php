@@ -8,6 +8,8 @@ use TinyTickets\Dto\AssetDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\UserDTO;
+use TinyTickets\Services\AssetPolicies;
+use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Support\ItsmConfig;
 
@@ -21,6 +23,7 @@ final class AssetTransformer
     public function __construct(
         private readonly ItsmConfig $config,
         private readonly ?DataListService $lists = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -42,7 +45,19 @@ final class AssetTransformer
         $decommissionedBy = $asset->decommissionedById !== null ? ($usersById[$asset->decommissionedById] ?? null) : null;
         $stats = $linkStats[$asset->id] ?? ['total' => 0, 'open' => 0];
         $decommissioned = $asset->isDecommissioned();
-        $canManage = $actor->can('app:tiny_tickets:assets.manage');
+        $access = $this->authorization !== null
+            ? $this->authorization->accessMap($actor, 'asset', AssetPolicies::assetObject($asset), AssetPolicies::ACCESS_OPERATIONS)
+            : [
+                'read' => true,
+                'update' => $actor->can('app:tiny_tickets:assets.manage') && !$decommissioned,
+                'decommission' => $actor->can('app:tiny_tickets:assets.manage') && !$decommissioned,
+                'reactivate' => $actor->can('app:tiny_tickets:assets.manage') && $decommissioned,
+                'upload_attachment' => $actor->can('app:tiny_tickets:assets.manage') || $actor->can('app:tiny_tickets:ci.updateAny'),
+                'delete_attachment' => $actor->can('app:tiny_tickets:assets.manage') || $actor->can('app:tiny_tickets:ci.updateAny'),
+            ];
+        $canManage = (bool) ($access['update'] ?? false);
+        $canDecommission = (bool) ($access['decommission'] ?? false);
+        $canReactivate = (bool) ($access['reactivate'] ?? false);
 
         return [
             'id' => $asset->id,
@@ -101,9 +116,10 @@ final class AssetTransformer
             'decommissionedById' => $asset->decommissionedById,
             'decommissionedByName' => $decommissionedBy?->name,
             'isDecommissioned' => $decommissioned,
-            'canEdit' => $canManage && !$decommissioned,
-            'canDecommission' => $canManage && !$decommissioned,
-            'canReactivate' => $canManage && $decommissioned,
+            'canEdit' => $canManage,
+            'canDecommission' => $canDecommission,
+            'canReactivate' => $canReactivate,
+            'access' => $access,
             'incidentCount' => (int) ($stats['total'] ?? 0),
             'openIncidentCount' => (int) ($stats['open'] ?? 0),
             'createdAt' => $asset->createdAt,

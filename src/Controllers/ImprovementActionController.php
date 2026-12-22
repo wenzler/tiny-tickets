@@ -25,14 +25,14 @@ final class ImprovementActionController
     {
         $ctx = $this->auth->requireContext();
         $action = $this->actions->create($ctx, $request->json());
-        return Response::json(['data' => $this->actions->toApi($action)], 201);
+        return Response::json(['data' => $this->actions->toApi($action, [], $ctx)], 201);
     }
 
     public function update(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $action = $this->actions->update($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $this->actions->toApi($action)]);
+        return Response::json(['data' => $this->actions->toApi($action, [], $ctx)]);
     }
 
     public function delete(Request $request, array $params): Response

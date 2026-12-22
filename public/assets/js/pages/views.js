@@ -6,6 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -66,7 +67,7 @@ function rowBadgesHtml(row) {
 }
 
 export async function renderViewsPage(navCtx) {
-  const canManage = store.can('app:tiny_tickets:views.manage') || store.isMasterAdmin();
+  const canManage = canOperation('saved_view', 'create', null, { capabilityFallback: ['app:tiny_tickets:views.manage'] });
   const shell = renderShell({
     path: '/views', title: t('pages.views.title'), subtitle: t('pages.views.subtitle'),
     actionsHtml: '', contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2"></span>${escapeHtml(t('pages.views.loading'))}</div></div>`,
@@ -119,8 +120,8 @@ export async function renderViewsPage(navCtx) {
           <div><h2 class="h5 fw-bold mb-1">${escapeHtml(active.name)} ${active.isSharedDefault ? badge(t('pages.views.sharedDefaultBadge'), 'success', 'bi-pin-angle-fill') : ''}</h2><div class="small text-body-secondary">${escapeHtml(active.description || '')}</div></div>
           <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-sm ${active.isPersonalDefault ? 'btn-success' : 'btn-outline-secondary'}" data-action="set-default" data-view-id="${escapeHtml(active.id)}"><i class="bi bi-pin-angle me-1"></i>${escapeHtml(active.isPersonalDefault ? t('pages.views.myDefault') : t('pages.views.setAsMyDefault'))}</button>
-            ${active.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-view" data-view-id="${escapeHtml(active.id)}"><i class="bi bi-pencil me-1"></i>${escapeHtml(t('pages.views.editButton'))}</button>` : ''}
-            ${active.canDelete ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-view" data-view-id="${escapeHtml(active.id)}"><i class="bi bi-trash"></i></button>` : ''}
+            ${canOperation('saved_view', 'update', active, { capabilityFallback: ['app:tiny_tickets:views.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-view" data-view-id="${escapeHtml(active.id)}"><i class="bi bi-pencil me-1"></i>${escapeHtml(t('pages.views.editButton'))}</button>` : ''}
+            ${canOperation('saved_view', 'delete', active, { capabilityFallback: ['app:tiny_tickets:views.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-danger" data-action="delete-view" data-view-id="${escapeHtml(active.id)}"><i class="bi bi-trash"></i></button>` : ''}
           </div>
         </div>
         ${sectionHtml}`;

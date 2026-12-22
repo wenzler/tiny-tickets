@@ -1,5 +1,6 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -12,7 +13,7 @@ import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStat
 import { t } from '../i18n/messages.js';
 
 export async function renderKnowledgePage(navCtx) {
-  const canCreate = store.can('app:tiny_tickets:knowledge.create') || store.can('app:tiny_tickets:knowledge.manage');
+  const canCreate = canOperation('knowledge_article', 'create', null, { capabilityFallback: ['app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage'] });
   const shell = renderShell({
     path: '/knowledge', title: t('pages.knowledge.title'), subtitle: t('pages.knowledge.subtitle'),
     actionsHtml: canCreate ? `<button class="btn btn-primary" data-action="new-kb"><i class="bi bi-plus-lg me-1"></i>${escapeHtml(t('pages.knowledge.newArticle'))}</button>` : '',
@@ -60,18 +61,18 @@ export async function renderKnowledgePage(navCtx) {
   async function openArticle(id) {
     try {
       const a = await dataSource.getKnowledge(id);
-      const canManage = store.can('app:tiny_tickets:knowledge.manage') || store.can('app:tiny_tickets:knowledge.create');
+      const fallbackEdit = ['app:tiny_tickets:knowledge.manage', 'app:tiny_tickets:knowledge.create'];
       const buttons = [];
-      if (canManage && !['archived'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="edit">${escapeHtml(t('pages.knowledge.actionEdit'))}</button>`);
-      if (inReviewAllowed(a.status) && canManage) buttons.push(`<button class="btn btn-sm btn-outline-primary" data-kb-action="submit_review">${escapeHtml(t('pages.knowledge.actionSubmitReview'))}</button>`);
-      if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-success" data-kb-action="publish">${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
-      if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push(`<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">${escapeHtml(t('pages.knowledge.actionArchive'))}</button>`);
-      if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">${escapeHtml(t('pages.knowledge.actionReopen'))}</button>`);
-      const modal = openModal({ title: `${a.reference} - ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}`, label: `${x.ciNumber} - ${x.name}` })).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
+      if (canOperation('knowledge_article', 'update', a, { capabilityFallback: fallbackEdit }) && !['archived'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="edit">${escapeHtml(t('pages.knowledge.actionEdit'))}</button>`);
+      if (inReviewAllowed(a.status) && canOperation('knowledge_article', 'submit_review', a, { capabilityFallback: fallbackEdit })) buttons.push(`<button class="btn btn-sm btn-outline-primary" data-kb-action="submit_review">${escapeHtml(t('pages.knowledge.actionSubmitReview'))}</button>`);
+      if (canOperation('knowledge_article', 'publish', a, { capabilityFallback: ['app:tiny_tickets:knowledge.publish'] }) && ['draft','in_review'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-success" data-kb-action="publish">${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
+      if (canOperation('knowledge_article', 'archive', a, { capabilityFallback: ['app:tiny_tickets:knowledge.archive'] }) && a.status !== 'archived') buttons.push(`<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">${escapeHtml(t('pages.knowledge.actionArchive'))}</button>`);
+      if (canOperation('knowledge_article', 'reopen', a, { capabilityFallback: fallbackEdit }) && a.status === 'archived') buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">${escapeHtml(t('pages.knowledge.actionReopen'))}</button>`);
+      const modal = openModal({ title: `${a.reference} - ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>renderLinkChip({ className: 'me-1', href: `#/${hasCapability('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}`, label: `${x.ciNumber} - ${x.name}` })).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'knowledge',
         entityId: a.id,
-        canUpload: store.can('app:tiny_tickets:knowledge.manage') || store.can('app:tiny_tickets:knowledge.create'),
+        canUpload: canOperation('knowledge_article', 'upload_attachment', a, { capabilityFallback: ['app:tiny_tickets:knowledge.manage', 'app:tiny_tickets:knowledge.create'] }),
       }));
       modal.el.addEventListener('click', async (e) => {
         const b = e.target.closest('[data-kb-action]'); if (!b) return;

@@ -1,5 +1,6 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { createDetailScreen, loadDetailScreen } from '../ui/detail-screen.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -17,13 +18,13 @@ export async function renderProblemDetailPage(navCtx) {
   const screen = createDetailScreen({ path: '/problems', title: t('pages.problemDetail.title'), subtitle: t('pages.problemDetail.loading'), actionsHtml: `<a class="btn btn-outline-secondary" href="#/problems"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problems.title'))}</a>` });
   const p = await loadDetailScreen(screen, navCtx, () => dataSource.getProblem(id), t('pages.problemDetail.unableLoad'));
   if (!p || !navCtx.isCurrent()) return;
-  const canManage = store.can('app:tiny_tickets:problems.manage');
+  const canManage = canOperation('problem', 'update', p, { capabilityFallback: ['app:tiny_tickets:problems.manage'] });
   const actions = [];
   if (canManage) actions.push(`<button class="btn btn-outline-secondary" data-action="edit-problem">${escapeHtml(t('pages.problemDetail.actionEdit'))}</button>`);
   if (p.status === 'identified' && canManage) actions.push(`<button class="btn btn-primary" data-action="investigate">${escapeHtml(t('pages.problemDetail.actionInvestigate'))}</button>`);
   if (['identified','investigating'].includes(p.status) && canManage) actions.push(`<button class="btn btn-outline-primary" data-action="known-error">${escapeHtml(t('pages.problemDetail.actionKnownError'))}</button>`);
   if (['investigating','known_error'].includes(p.status) && canManage) actions.push(`<button class="btn btn-success" data-action="resolve">${escapeHtml(t('pages.problemDetail.actionResolve'))}</button>`);
-  if (p.status === 'resolved' && store.can('app:tiny_tickets:problems.close')) actions.push(`<button class="btn btn-success" data-action="close">${escapeHtml(t('pages.problemDetail.actionClose'))}</button>`);
+  if (p.status === 'resolved' && canOperation('problem', 'close', p, { capabilityFallback: ['app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.close'] })) actions.push(`<button class="btn btn-success" data-action="close">${escapeHtml(t('pages.problemDetail.actionClose'))}</button>`);
   if (['resolved','closed','known_error'].includes(p.status) && canManage) actions.push(`<button class="btn btn-outline-secondary" data-action="reopen">${escapeHtml(t('pages.problemDetail.actionReopen'))}</button>`);
   if (!['closed','cancelled'].includes(p.status) && canManage) actions.push(`<button class="btn btn-outline-danger" data-action="cancel">${escapeHtml(t('pages.problemDetail.actionCancel'))}</button>`);
   actions.push(`<a class="btn btn-outline-secondary" href="#/problems">${escapeHtml(t('pages.problemDetail.actionBack'))}</a>`);
@@ -40,7 +41,7 @@ export async function renderProblemDetailPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.category'))}</dt><dd>${escapeHtml(metaLabel('problemCategories', p.category, p.category || ''))}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.owner'))}</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || t('pages.problemDetail.unknown')) : escapeHtml(p.ownerName || t('pages.problemDetail.unassigned'))}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.affectedCis'))}</dt><dd>${(p.assets || []).map((a) => renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} - ${a.name}` })).join('') || '-'}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.affectedCis'))}</dt><dd>${(p.assets || []).map((a) => renderLinkChip({ className: 'me-1', href: `#/${hasCapability('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} - ${a.name}` })).join('') || '-'}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedIncidents'))}</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> - ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '-')}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedChanges'))}</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> - ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '-')}</dd></div>
         </dl>
@@ -52,7 +53,7 @@ export async function renderProblemDetailPage(navCtx) {
   shell.contentEl.appendChild(createAttachmentsPanel({
     entityType: 'problem',
     entityId: p.id,
-    canUpload: store.can('app:tiny_tickets:problems.manage') || store.can('app:tiny_tickets:problems.create'),
+    canUpload: canOperation('problem', 'upload_attachment', p, { capabilityFallback: ['app:tiny_tickets:problems.manage', 'app:tiny_tickets:problems.create'] }),
   }));
   appendWorkflowPanel(shell, { parentType: 'problem', parentId: p.id });
   shell.app.addEventListener('click', async (e) => {

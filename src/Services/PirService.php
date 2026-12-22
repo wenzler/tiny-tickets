@@ -27,7 +27,32 @@ final class PirService
         private readonly UserRepositoryInterface $users,
         private readonly ?ChangeRepositoryInterface $changes = null,
         private readonly ?ReleaseRepositoryInterface $releases = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $operation, ?PirDTO $pir = null): bool
+    {
+        if ($this->authorization === null) {
+            return match ($operation) {
+                'read' => $ctx->can('app:tiny_tickets:improvement.view') || $ctx->can('app:tiny_tickets:problems.viewAll') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
+                'create', 'update' => $ctx->can('app:tiny_tickets:improvement.manage') || $ctx->can('app:tiny_tickets:problems.manage') || $ctx->can('app:tiny_tickets:tickets.viewAll'),
+                default => false,
+            };
+        }
+        return $this->authorization->can($ctx, 'pir', $operation, $pir !== null ? ImprovementPolicies::pirObject($pir) : null);
+    }
+
+    private function pirAccess(AuthContextDTO $ctx, PirDTO $pir): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'pir', ImprovementPolicies::pirObject($pir), ImprovementPolicies::PIR_ACCESS_OPERATIONS);
+        }
+        $access = [];
+        foreach (ImprovementPolicies::PIR_ACCESS_OPERATIONS as $operation) {
+            $access[$operation] = $this->allows($ctx, $operation, $pir);
+        }
+        return $access;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -38,7 +63,7 @@ final class PirService
         foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
             $users[$user->id] = $user->name;
         }
-        return array_map(fn (PirDTO $p): array => $this->toApi($p, $users), $this->repo->forTenant($ctx->tenant->id));
+        return array_map(fn (PirDTO $p): array => $this->toApi($p, $users, $ctx), $this->repo->forTenant($ctx->tenant->id));
     }
 
     public function showApi(AuthContextDTO $ctx, string $id): array
@@ -49,12 +74,12 @@ final class PirService
         foreach ($this->users->forTenant($ctx->tenant->id) as $user) {
             $users[$user->id] = $user->name;
         }
-        return $this->toApi($pir, $users);
+        return $this->toApi($pir, $users, $ctx);
     }
 
     public function create(AuthContextDTO $ctx, array $input): PirDTO
     {
-        $this->requireManage($ctx);
+        $this->requireManage($ctx, 'create');
         $now = Dates::now();
         $clean = $this->validate($ctx, $input, null, $errors);
         if ($errors !== []) {
@@ -100,7 +125,7 @@ final class PirService
 
     public function update(AuthContextDTO $ctx, string $id, array $input): PirDTO
     {
-        $this->requireManage($ctx);
+        $this->requireManage($ctx, 'update');
         $existing = $this->findOrFail($ctx, $id);
         $raw = array_merge($existing->toArray(), $input);
         $errors = [];
@@ -175,24 +200,27 @@ final class PirService
     }
 
     /** @param array<string,string> $users */
-    public function toApi(PirDTO $pir, array $users = []): array
+    public function toApi(PirDTO $pir, array $users = [], ?AuthContextDTO $ctx = null): array
     {
         $data = $pir->toArray();
         $data['facilitatorName'] = $pir->facilitatorId !== null ? ($users[$pir->facilitatorId] ?? null) : null;
         $data['createdByName'] = $users[$pir->createdById] ?? null;
+        if ($ctx !== null) {
+            $data['access'] = $this->pirAccess($ctx, $pir);
+        }
         return $data;
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:improvement.view') && !$ctx->can('app:tiny_tickets:problems.viewAll') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
+        if (!$this->allows($ctx, 'read')) {
             throw HttpException::forbidden('You do not have permission to view post-incident reviews.');
         }
     }
 
-    private function requireManage(AuthContextDTO $ctx): void
+    private function requireManage(AuthContextDTO $ctx, string $operation = 'update'): void
     {
-        if (!$ctx->can('app:tiny_tickets:improvement.manage') && !$ctx->can('app:tiny_tickets:problems.manage') && !$ctx->can('app:tiny_tickets:tickets.viewAll')) {
+        if (!$this->allows($ctx, $operation)) {
             throw HttpException::forbidden('You do not have permission to manage post-incident reviews.');
         }
     }

@@ -30,7 +30,7 @@ final class TinyTicketsCustomerApi
     public function organisations(AuthContextDTO $ctx, string $callingApp, array $params = []): array
     {
         $this->authorize($ctx, $callingApp, ['customers:read'], 'customers.organisations');
-        $this->requirePermission($ctx, ['app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.sale_sail.read'], 'You do not have permission to view customer records.');
+        $this->requireTypePermission($ctx, 'customer_organisation', 'provider_read', 'You do not have permission to view customer records.');
         $search = $this->searchTerm($params);
         $contactCounts = [];
         foreach ($this->customers->contacts($ctx->tenant->id) as $contact) {
@@ -55,7 +55,7 @@ final class TinyTicketsCustomerApi
     public function contacts(AuthContextDTO $ctx, string $callingApp, array $params = []): array
     {
         $this->authorize($ctx, $callingApp, ['customers:read'], 'customers.contacts');
-        $this->requirePermission($ctx, ['app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.sale_sail.read'], 'You do not have permission to view customer records.');
+        $this->requireTypePermission($ctx, 'customer_contact', 'provider_read', 'You do not have permission to view customer records.');
         $search = $this->searchTerm($params);
         $orgs = $this->organisationNames($ctx->tenant->id);
         $items = array_map(fn (CustomerContactDTO $c): array => $this->safeContact($c, $orgs), $this->customers->contacts($ctx->tenant->id));
@@ -70,7 +70,7 @@ final class TinyTicketsCustomerApi
     public function contracts(AuthContextDTO $ctx, string $callingApp, array $params = []): array
     {
         $this->authorize($ctx, $callingApp, ['contracts:read'], 'customers.contracts');
-        $this->requirePermission($ctx, ['app:tiny_tickets:contracts.view', 'app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.sale_sail.read'], 'You do not have permission to view contracts.');
+        $this->requireTypePermission($ctx, 'contract', 'provider_read', 'You do not have permission to view contracts.');
         $search = $this->searchTerm($params);
         $orgs = $this->organisationNames($ctx->tenant->id);
         $items = array_map(fn (ContractDTO $c): array => $this->safeContract($c, $orgs), $this->customers->contracts($ctx->tenant->id));
@@ -94,16 +94,11 @@ final class TinyTicketsCustomerApi
         if (is_string($input['createContract'] ?? null)) {
             $wantsContract = Input::bool($input['createContract'], false);
         }
-        $transferPermissions = [
-            'app:tiny_tickets:data.manage',
-            'app:tiny_tickets:data.approve',
-            'app:tiny_tickets:customers.manage',
-            'app:tiny_tickets:customers.sale_sail.transfer',
-        ];
         $this->authorize($ctx, $callingApp, $wantsContract ? ['customers:write', 'contracts:write'] : ['customers:write'], 'customers.transfer');
-        $this->requirePermission($ctx, $transferPermissions, 'You do not have permission to transfer customer records.');
+        $this->requireTypePermission($ctx, 'customer_organisation', 'provider_transfer', 'You do not have permission to transfer customer records.');
+        $this->requireTypePermission($ctx, 'customer_contact', 'provider_transfer', 'You do not have permission to transfer customer records.');
         if ($wantsContract) {
-            $this->requirePermission($ctx, $transferPermissions, 'You do not have permission to transfer contract records.');
+            $this->requireTypePermission($ctx, 'contract', 'provider_transfer', 'You do not have permission to transfer contract records.');
         }
 
         $companyName = trim((string) ($input['companyName'] ?? ''));
@@ -226,10 +221,9 @@ final class TinyTicketsCustomerApi
         $this->grants->authorize($ctx, $callingApp, AppGrantService::PROVIDER_TINY_TICKETS, $requiredScopes, $action);
     }
 
-    /** @param string[] $anyPermissions */
-    private function requirePermission(AuthContextDTO $ctx, array $anyPermissions, string $message): void
+    private function requireTypePermission(AuthContextDTO $ctx, string $objectType, string $operation, string $message): void
     {
-        if (!$ctx->canAny($anyPermissions)) {
+        if (!$this->customers->allows($ctx, $objectType, $operation)) {
             throw HttpException::forbidden($message, 'sale_sail_customer_forbidden');
         }
     }

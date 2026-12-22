@@ -9,6 +9,7 @@
 import { dataSource } from '../data/index.js';
 import { renderTableSkeleton, renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -252,8 +253,8 @@ function assetDetailHtml(asset) {
 }
 
 export async function renderAssetsPage(navCtx) {
-  const canViewAllAssets = store.can('app:tiny_tickets:assets.view');
-  const canManage = store.can('app:tiny_tickets:assets.manage');
+  const canViewAllAssets = hasCapability('app:tiny_tickets:assets.view');
+  const canManage = canOperation('asset', 'create', null, { capabilityFallback: ['app:tiny_tickets:assets.manage', 'app:tiny_tickets:ci.register'] });
   const meta = store.state.meta;
   const actionButtons = [];
   if (!canViewAllAssets) {
@@ -423,9 +424,9 @@ export async function renderAssetsPage(navCtx) {
             const name = row.name;
             return `<span class="tt-row-actions">
               <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="view-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.viewAria', { name }))}" title="${escapeHtml(t('pages.assets.viewCi'))}"><i class="bi bi-eye" aria-hidden="true"></i></button>
-              ${row.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.editAria', { name }))}" title="${escapeHtml(t('pages.assets.editCi'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}
-              ${row.canDecommission ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="decommission-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.decommissionAria', { name }))}" title="${escapeHtml(t('pages.assets.decommissionCi'))}"><i class="bi bi-archive" aria-hidden="true"></i></button>` : ''}
-              ${row.canReactivate ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="reactivate-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.reactivateAria', { name }))}" title="${escapeHtml(t('pages.assets.reactivateCi'))}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>` : ''}
+              ${canOperation('asset', 'update', row, { capabilityFallback: ['app:tiny_tickets:assets.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.editAria', { name }))}" title="${escapeHtml(t('pages.assets.editCi'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}
+              ${canOperation('asset', 'decommission', row, { capabilityFallback: ['app:tiny_tickets:assets.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="decommission-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.decommissionAria', { name }))}" title="${escapeHtml(t('pages.assets.decommissionCi'))}"><i class="bi bi-archive" aria-hidden="true"></i></button>` : ''}
+              ${canOperation('asset', 'reactivate', row, { capabilityFallback: ['app:tiny_tickets:assets.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="reactivate-asset" data-asset-id="${id}" aria-label="${escapeHtml(t('pages.assets.reactivateAria', { name }))}" title="${escapeHtml(t('pages.assets.reactivateCi'))}"><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i></button>` : ''}
             </span>`;
           },
         },
@@ -505,7 +506,7 @@ export async function renderAssetsPage(navCtx) {
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'asset',
         entityId: asset.id,
-        canUpload: store.can('app:tiny_tickets:assets.manage') || store.can('app:tiny_tickets:ci.updateAny'),
+        canUpload: canOperation('asset', 'upload_attachment', asset, { capabilityFallback: ['app:tiny_tickets:assets.manage', 'app:tiny_tickets:ci.updateAny'] }),
       }));
       modal.show();
     } catch (error) {

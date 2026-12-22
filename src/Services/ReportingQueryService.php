@@ -59,7 +59,7 @@ final class ReportingQueryService
     /**
      * @return array{rows: array<int, array<string, mixed>>, total: int, truncated: bool, scanned: int, mode: string}
      */
-    public function query(string $tenantId, string $collection, ReportQueryDTO $query, int $limit, bool $applyDate = true): array
+    public function query(string $tenantId, string $collection, ReportQueryDTO $query, int $limit, bool $applyDate = true, ?callable $filter = null): array
     {
         $file = self::FILES[$collection] ?? null;
         if ($file === null) {
@@ -69,7 +69,7 @@ final class ReportingQueryService
         if ($this->store instanceof SqlDocumentStore) {
             try {
                 $criteria = $this->criteria($collection, $query, $applyDate);
-                $rows = $this->store->reportingRows($file, $tenantId, $criteria, $limit);
+                $rows = $this->store->reportingRows($file, $tenantId, $criteria, $limit, $filter);
                 $truncated = count($rows) > $limit;
                 if ($truncated) {
                     $rows = array_slice($rows, 0, $limit);
@@ -87,9 +87,13 @@ final class ReportingQueryService
             if (!is_array($item)) {
                 continue;
             }
-            if ($this->matches($item, $tenantId, $collection, $query, $applyDate)) {
-                $matched[] = $item;
+            if (!$this->matches($item, $tenantId, $collection, $query, $applyDate)) {
+                continue;
             }
+            if ($filter !== null && !$filter($item)) {
+                continue;
+            }
+            $matched[] = $item;
         }
         $total = count($matched);
         usort($matched, static function (array $a, array $b): int {

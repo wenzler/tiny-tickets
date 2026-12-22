@@ -8,9 +8,10 @@ use TinyTickets\App;
 use TinyTickets\Controllers\ProblemController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** ITIL problem management: known errors, workarounds and root causes. */
-final class ProblemModule implements ModuleInterface
+final class ProblemModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -27,5 +28,10 @@ final class ProblemModule implements ModuleInterface
         $router->get('/api/problems/{id}', fn (Request $r, array $p) => $controller->show($r, $p));
         $router->patch('/api/problems/{id}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->post('/api/problems/{id}/transition', fn (Request $r, array $p) => $controller->transition($r, $p));
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\ProblemPolicies::problemPolicy();
     }
 }

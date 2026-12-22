@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -57,8 +58,10 @@ function contractValues(contract) {
 }
 
 export async function renderCustomersPage(navCtx) {
-  const canManageCustomers = store.can('app:tiny_tickets:customers.manage');
-  const canManageContracts = store.can('app:tiny_tickets:contracts.manage');
+  const customerManageFallback = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:customers.manage'];
+  const contractManageFallback = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:contracts.manage'];
+  const canManageCustomers = canOperation('customer_organisation', 'create', null, { capabilityFallback: customerManageFallback });
+  const canManageContracts = canOperation('contract', 'create', null, { capabilityFallback: contractManageFallback });
   const shell = renderShell({
     path: '/customers',
     title: t('nav.customers'),
@@ -124,7 +127,7 @@ export async function renderCustomersPage(navCtx) {
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, o) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: o.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, o) => (canOperation('customer_organisation', 'update', o, { capabilityFallback: customerManageFallback }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-organisation" data-id="${escapeHtml(o.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: o.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''),
       });
     }
     return columns;
@@ -160,7 +163,7 @@ export async function renderCustomersPage(navCtx) {
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, c) => (canOperation('customer_contact', 'update', c, { capabilityFallback: customerManageFallback }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contact" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''),
       });
     }
     return columns;
@@ -195,7 +198,7 @@ export async function renderCustomersPage(navCtx) {
     if (canManageCustomers) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, s) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: s.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, s) => (canOperation('customer_site', 'update', s, { capabilityFallback: customerManageFallback }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-site" data-id="${escapeHtml(s.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: s.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''),
       });
     }
     return columns;
@@ -235,7 +238,7 @@ export async function renderCustomersPage(navCtx) {
     if (canManageContracts) {
       columns.push({
         field: 'id', title: '', sortable: false, align: 'right', class: 'tt-col-action', width: 64,
-        formatter: (value, c) => `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`,
+        formatter: (value, c) => (canOperation('contract', 'update', c, { capabilityFallback: contractManageFallback }) ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-contract" data-id="${escapeHtml(c.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: c.name }))}" title="${escapeHtml(t('pages.problemDetail.actionEdit'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''),
       });
     }
     return columns;

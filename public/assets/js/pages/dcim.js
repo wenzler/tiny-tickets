@@ -6,6 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
 import { openModal, openFormModal } from '../ui/modal.js';
@@ -45,7 +46,6 @@ function matchesSearch(asset, query) {
 }
 
 export async function renderDcimPage(navCtx) {
-  const canManage = store.can('app:tiny_tickets:assets.manage');
   const shell = renderShell({
     path: '/dcim',
     title: t('pages.dcim.title'),
@@ -62,6 +62,8 @@ export async function renderDcimPage(navCtx) {
     return;
   }
   if (!navCtx.isCurrent()) return;
+  const canManageAsset = (asset) => canOperation('asset', 'update', asset, { capabilityFallback: ['app:tiny_tickets:assets.manage'] });
+  const canManage = assets.some((asset) => canManageAsset(asset));
 
   const state = {
     country: navCtx.query?.country || '',
@@ -176,16 +178,17 @@ export async function renderDcimPage(navCtx) {
           const isMatch = Boolean(query && matchesSearch(occ, query));
           const moved = occ.id === lastMovedId;
           const title = `${occ.ciNumber} - ${occ.name} (${occ.type}) ${assetRackLabel(occ)}${occ.hostname ? ' - ' + occ.hostname : ''}`;
-          rows.push(`<div class="tt-rack-node ${escapeHtml(occ.type)}${isMatch ? ' tt-rack-node-match' : ''}${moved ? ' tt-rack-node-moved' : ''}"${canManage ? ' draggable="true"' : ''} data-asset-id="${escapeHtml(occ.id)}" style="grid-row: ${row} / span ${span};" title="${escapeHtml(title)}">
+          rows.push(`<div class="tt-rack-node ${escapeHtml(occ.type)}${isMatch ? ' tt-rack-node-match' : ''}${moved ? ' tt-rack-node-moved' : ''}"${canManageAsset(occ) ? ' draggable="true"' : ''} data-asset-id="${escapeHtml(occ.id)}" style="grid-row: ${row} / span ${span};" title="${escapeHtml(title)}">
             <span class="tt-rack-node-u">${escapeHtml(assetRackLabel(occ))}</span>
             <span class="tt-rack-node-main"><strong>${escapeHtml(occ.ciNumber)}</strong> ${escapeHtml(occ.name)}</span>
           </div>`);
         }
       } else {
-        const actionAttrs = canManage
+        const rackEditable = canManageAsset(rack);
+        const actionAttrs = rackEditable
           ? ` data-rack-id="${escapeHtml(rack.id)}" role="button" tabindex="0" title="${escapeHtml(t('pages.dcim.slotActionTitle', { rack: rack.ciNumber, u }))}" aria-label="${escapeHtml(t('pages.dcim.slotActionAria', { u }))}"`
           : ` aria-label="${escapeHtml(t('pages.dcim.slotAria', { u }))}"`;
-        rows.push(`<div class="tt-rack-slot${canManage ? ' tt-rack-slot-action' : ''}" data-drop-u="${u}" ${actionAttrs} style="grid-row: ${row} / span 1;"><span class="tt-rack-u">U${u}</span>${canManage ? '<span class="tt-rack-slot-add" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>' : ''}</div>`);
+        rows.push(`<div class="tt-rack-slot${rackEditable ? ' tt-rack-slot-action' : ''}" data-drop-u="${u}" ${actionAttrs} style="grid-row: ${row} / span 1;"><span class="tt-rack-u">U${u}</span>${rackEditable ? '<span class="tt-rack-slot-add" aria-hidden="true"><i class="bi bi-plus-lg"></i></span>' : ''}</div>`);
       }
     }
     const occupiedU = occupants.reduce((sum, n) => sum + Math.max(1, Number(n.heightU) || 1), 0);
@@ -205,7 +208,7 @@ export async function renderDcimPage(navCtx) {
   }
 
   function unrackedHtml(d) {
-    if (!canManage || !d.unracked.length) return '';
+    if (!d.unracked.length || !d.unracked.some(canManageAsset)) return '';
     const sorted = [...d.unracked].sort((a, b) => String(a.ciNumber || '').localeCompare(String(b.ciNumber || ''), undefined, { numeric: true }));
     return `<section class="tt-card mb-3" data-dcim-unracked-panel>
       ${renderCardHead({ titleHtml: `<i class="bi bi-inbox" aria-hidden="true"></i>${escapeHtml(t('pages.dcim.unrackedTitle', { count: sorted.length }))}`, subtitleHtml: escapeHtml(t('pages.dcim.unrackedSubtitle')) })}

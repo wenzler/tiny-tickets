@@ -28,6 +28,12 @@ const { renderServiceRequestsPage } = await import('../../public/assets/js/pages
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
 const { renderChangeDetailPage } = await import('../../public/assets/js/pages/change-detail.js');
 const { renderReleaseDetailPage } = await import('../../public/assets/js/pages/release-detail.js');
+const { renderAssetsPage } = await import('../../public/assets/js/pages/assets.js');
+const { renderKnowledgePage } = await import('../../public/assets/js/pages/knowledge.js');
+const { renderProblemDetailPage } = await import('../../public/assets/js/pages/problem-detail.js');
+const { renderCustomersPage } = await import('../../public/assets/js/pages/customers.js');
+const { renderViewsPage } = await import('../../public/assets/js/pages/views.js');
+const { renderImprovementPage } = await import('../../public/assets/js/pages/improvement.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -433,4 +439,191 @@ test('change and release detail pages consume standard access maps over legacy p
   assert.equal(document.querySelector('[data-action="cancel-release"]'), null, 'standard release cancel=false hides Cancel despite legacy canCancel=true');
   assert.equal(document.querySelector('[data-action="release-create-pir"]'), null, 'standard release link_pir=false hides PIR action despite legacy canLinkPir=true');
   assert.ok(document.querySelector('[data-action="release-create-action"]'), 'standard release link_improvement=true shows improvement action despite legacy canLinkImprovement=false');
+});
+
+
+test('asset and knowledge pages consume standard access maps over conflicting legacy permissions', async () => {
+  store.applyContext({
+    user: store.state.user,
+    tenant: store.state.tenant,
+    tenants: [],
+    permissions: ['app:tiny_tickets:knowledge.viewPublished'],
+    meta: baseMeta(),
+    access: catalog(['app:tiny_tickets:knowledge.viewPublished'], {
+      asset: { read: true, create: true, update: false, decommission: false, reactivate: false },
+      knowledge_article: { read: true, create: false, update: false, publish: false, archive: false },
+    }),
+  });
+  const assetRows = [
+    {
+      id: 'ast_auth', ciNumber: 'CI-000900', name: 'Scoped payroll service', type: 'service', description: 'Policy migration fixture.',
+      lifecycleStatus: 'active', criticality: 'high', environment: 'production', ownerName: 'Tom', supportGroupName: 'Service Desk',
+      incidentCount: 0, openIncidentCount: 0, isDecommissioned: false, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-20T00:00:00Z',
+      canEdit: true, canDecommission: false, canReactivate: true,
+      access: { read: true, update: false, decommission: true, reactivate: false, upload_attachment: false, delete_attachment: false },
+    },
+    {
+      id: 'ast_retired', ciNumber: 'CI-000901', name: 'Retired payroll service', type: 'service', description: 'Retired fixture.',
+      lifecycleStatus: 'decommissioned', criticality: 'low', environment: 'production', ownerName: 'Tom', supportGroupName: 'Service Desk',
+      incidentCount: 0, openIncidentCount: 0, isDecommissioned: true, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-20T00:00:00Z',
+      canEdit: true, canDecommission: true, canReactivate: false,
+      access: { read: true, update: false, decommission: false, reactivate: true, upload_attachment: false, delete_attachment: false },
+    },
+  ];
+  const assetDetail = {
+    ...assetRows[0],
+    access: { read: true, update: false, decommission: true, reactivate: false, upload_attachment: false, delete_attachment: false },
+    linkedIncidents: [], linkedTotal: 0, goLiveDate: null, endOfSupportDate: null, reviewDate: null, refreshDate: null, lastVerifiedAt: null,
+    vendorSupportEndDate: null, complianceStatus: 'compliant', complianceExpiry: null, dependsOnIds: [], customFields: {}, networkInterfaces: [],
+  };
+  const article = {
+    id: 'kb_auth', reference: 'KB-000900', title: 'Standard access article', summary: 'Policy article summary', status: 'draft',
+    audience: 'internal', category: 'howto', authorId: 'usr_demo', tags: [], assetIds: [], assets: [],
+    updatedAt: '2026-12-20T00:00:00Z',
+    access: { read: true, update: false, submit_review: false, publish: true, archive: false, reopen: false, upload_attachment: false, delete_attachment: false },
+  };
+  const articleDetail = {
+    ...article, body: 'Article body used by the standard access DOM proof.',
+    events: [], permissions: { canEdit: true, canPublish: false },
+  };
+  stubDataSource({
+    listAssets: async () => ({ rows: assetRows }),
+    getAsset: async () => assetDetail,
+    listAttachments: async () => ({
+      items: [{
+        id: 'att_auth', filename: 'evidence.txt', mime: 'text/plain', extension: 'txt', sizeBytes: 10,
+        description: 'Fixture', uploadedByName: 'Dana', uploadedAt: '2026-12-20T00:00:00Z', canDelete: true,
+        access: { read: true, delete: false },
+      }],
+      limits: { maxBytes: 1024, maxPerEntity: 5 },
+    }),
+    listKnowledge: async () => ({ items: [article], counts: { total: 1 } }),
+    getKnowledge: async () => articleDetail,
+  });
+
+  await renderAssetsPage({ path: '/configuration', query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-asset-id="ast_auth"]'));
+  assert.equal(document.querySelector('[data-action="edit-asset"][data-asset-id="ast_auth"]'), null, 'asset update=false hides Edit despite legacy canEdit=true');
+  assert.ok(document.querySelector('[data-action="decommission-asset"][data-asset-id="ast_auth"]'), 'asset decommission=true shows Decommission despite legacy canDecommission=false');
+  assert.equal(document.querySelector('[data-action="reactivate-asset"][data-asset-id="ast_auth"]'), null, 'asset reactivate=false hides Reactivate despite legacy canReactivate=true');
+  assert.equal(document.querySelector('[data-action="decommission-asset"][data-asset-id="ast_retired"]'), null, 'decommissioned asset hides Decommission despite legacy canDecommission=true');
+  assert.ok(document.querySelector('[data-action="reactivate-asset"][data-asset-id="ast_retired"]'), 'decommissioned asset shows Reactivate from standard access');
+  document.querySelector('[data-action="view-asset"][data-asset-id="ast_auth"]').click();
+  await waitFor(() => document.querySelector('.modal.show [data-attachment-id="att_auth"]'));
+  assert.equal(document.querySelector('.modal.show [data-att-form]'), null, 'asset upload_attachment=false hides the upload form');
+  assert.equal(document.querySelector('.modal.show [data-attachment-action="delete"]'), null, 'attachment access.delete=false hides Delete despite legacy canDelete=true');
+
+  await renderKnowledgePage({ path: '/knowledge', query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-action="open-kb"][data-id="kb_auth"]'));
+  assert.equal(document.querySelector('[data-action="new-kb"]'), null, 'knowledge create=false hides New article');
+  document.querySelector('[data-action="open-kb"][data-id="kb_auth"]').click();
+  await waitFor(() => document.querySelector('.modal.show [data-kb-action="publish"]'));
+  assert.equal(document.querySelector('.modal.show [data-kb-action="edit"]'), null, 'knowledge update=false hides Edit despite legacy canEdit=true');
+  assert.ok(document.querySelector('.modal.show [data-kb-action="publish"]'), 'knowledge publish=true shows Publish despite legacy canPublish=false');
+  assert.equal(document.querySelector('.modal.show [data-kb-action="archive"]'), null, 'knowledge archive=false hides Archive');
+  assert.equal(document.querySelector('.modal.show .tt-attachments [data-att-form]'), null, 'knowledge upload_attachment=false hides upload form');
+});
+
+test('problem, customer, improvement and saved-view pages consume standard access maps over conflicting legacy permissions', async () => {
+  store.applyContext({
+    user: store.state.user,
+    tenant: store.state.tenant,
+    tenants: [],
+    permissions: ['app:tiny_tickets:customers.view', 'app:tiny_tickets:contracts.view', 'app:tiny_tickets:views.manage'],
+    meta: baseMeta(),
+    access: catalog(['app:tiny_tickets:customers.view', 'app:tiny_tickets:contracts.view', 'app:tiny_tickets:views.manage'], {
+      problem: { read: true, create: false, update: true, close: false },
+      customer_organisation: { read: true, create: false, update: false },
+      customer_contact: { read: true, create: false, update: false },
+      customer_site: { read: true, create: false, update: false },
+      contract: { read: true, create: false, update: false },
+      saved_view: { read: true, create: true, update: false, delete: false },
+      pir: { read: true, create: true, update: false },
+      improvement_action: { read: true, create: true, update: false, delete: false },
+      feedback: { read: true },
+    }),
+  });
+  const problem = {
+    id: 'prb_auth', reference: 'PRB-000900', title: 'Standard access problem', description: 'Problem detail proof fixture.',
+    category: 'application', priority: 'high', status: 'identified', ownerId: 'usr_demo', ownerName: 'Dana Demo', supportGroupId: null,
+    assetIds: [], assets: [], incidentIds: [], changeIds: [], linkedIncidents: [], linkedChanges: [], isKnownError: false,
+    workaround: '', symptoms: '', rootCause: '', resolutionNotes: '', events: [], archived: false,
+    access: { read: true, create: false, update: true, close: false, upload_attachment: false, delete_attachment: false },
+    permissions: { canEdit: false, canClose: true, canTransition: true },
+  };
+  const organisations = [{
+    id: 'org_auth', name: 'Standard Access Customer', code: 'STD', status: 'active', accountManagerName: null,
+    description: 'Fixture', contactCount: 1, siteCount: 0, contractCount: 1, source: 'manual', directoryScope: null,
+    access: { read: true, create: false, update: false, delete: false },
+  }];
+  const contacts = [{
+    id: 'ctc_auth', organisationId: 'org_auth', organisationName: 'Standard Access Customer', name: 'Cora Access',
+    email: 'cora.access@example.test', jobTitle: 'Buyer', phone: '', location: '', active: true, vip: false, source: 'manual',
+    userId: '', userName: null,
+    access: { read: true, create: false, update: false, delete: false },
+  }];
+  const views = [{
+    id: 'view_auth', name: 'Standard access view', description: 'Fixture', icon: 'bi-collection', visibility: 'shared',
+    isDefault: true, isSharedDefault: true, isPersonalDefault: false, isEffectiveDefault: true,
+    canEdit: true, canDelete: true, sections: [],
+    access: { read: true, create: true, manage: true, update: false, delete: false },
+  }];
+  const pirs = [{
+    id: 'pir_auth', ticketId: 'tkt_auth', ticketNumber: 'INC-000900', title: 'Standard access PIR', status: 'draft',
+    statusLabel: 'Draft', rootCause: 'Fixture', facilitatorName: 'Dana Demo', updatedAt: '2026-12-20T00:00:00Z',
+    access: { read: true, create: true, update: false },
+  }];
+  const actionsData = {
+    items: [{
+      id: 'imp_auth', title: 'Standard access action', description: 'Fixture action', sourceType: 'pir', sourceLabel: 'INC-000900',
+      priority: 'high', status: 'open', ownerName: 'Dana Demo', dueDate: null, overdue: false, benefit: 'Proof',
+      access: { read: true, create: true, update: false, delete: false },
+    }],
+    summary: { total: 1, open: 1, inProgress: 0, done: 0, overdue: 0, bySource: { pir: 1 } },
+  };
+  stubDataSource({
+    getProblem: async () => problem,
+    listAttachments: async () => ({ items: [], limits: { maxBytes: 1024, maxPerEntity: 5 } }),
+    listTasks: async () => ({ parent: { type: 'problem', id: problem.id }, tasks: [], total: 0, access: { read: true, create: false, manage: false }, permissions: { canManage: false } }),
+    listApprovals: async () => ({ parent: { type: 'problem', id: problem.id }, approvals: [], total: 0, access: { read: true, request: false, manage: false }, permissions: { canRequest: false } }),
+    listCustomerOrganisations: async () => organisations,
+    listCustomerContacts: async () => contacts,
+    listCustomerSites: async () => [],
+    listContracts: async () => [],
+    listViews: async () => ({ views, defaultViewId: 'view_auth', sharedDefaultViewId: 'view_auth' }),
+    getViewResults: async () => ({ view: views[0], total: 0, sections: [] }),
+    listFeedback: async () => ({ items: [], summary: { total: 0, responses: 0, pending: 0 } }),
+    listPirs: async () => pirs,
+    listImprovementActions: async () => actionsData,
+  });
+
+  await renderProblemDetailPage({ path: `/problems/${problem.id}`, params: { id: problem.id }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-title]')?.textContent === problem.title);
+  assert.ok(document.querySelector('[data-action="edit-problem"]'), 'problem update=true shows Edit despite legacy canEdit=false');
+  assert.equal(document.querySelector('[data-action="close"]'), null, 'problem close=false hides Close despite legacy canClose=true');
+  assert.equal(document.querySelector('.tt-attachments [data-att-form]'), null, 'problem upload_attachment=false hides upload form');
+
+  await renderCustomersPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-customer-org-id="org_auth"]'));
+  assert.equal(document.querySelector('[data-action="new-organisation"]'), null, 'customer create=false hides New organisation');
+  assert.equal(document.querySelector('[data-action="edit-organisation"]'), null, 'customer update=false hides Edit organisation');
+  document.querySelector('[data-customer-tab="contacts"]').click();
+  await waitFor(() => document.querySelector('[data-customer-contact-id="ctc_auth"]'));
+  assert.equal(document.querySelector('[data-action="new-contact"]'), null, 'contact create=false hides New contact');
+  assert.equal(document.querySelector('[data-action="edit-contact"]'), null, 'contact update=false hides Edit contact');
+
+  await renderViewsPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-view-section="tickets"], .tt-views-layout'));
+  await waitFor(() => document.querySelector('[data-action="edit-view"]') === null);
+  assert.equal(document.querySelector('[data-action="edit-view"]'), null, 'saved view update=false hides Edit despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-action="delete-view"]'), null, 'saved view delete=false hides Delete despite legacy canDelete=true');
+  assert.ok(document.querySelector('[data-action="new-view"]'), 'saved view create=true shows New view');
+
+  await renderImprovementPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-improvement-action-id="imp_auth"]'));
+  assert.ok(document.querySelector('[data-action="new-pir"]'), 'PIR create=true shows New PIR');
+  assert.ok(document.querySelector('[data-action="new-action"]'), 'improvement action create=true shows New action');
+  assert.equal(document.querySelector('[data-action="edit-pir"]'), null, 'PIR update=false hides Edit PIR');
+  assert.equal(document.querySelector('[data-action="edit-action"]'), null, 'improvement action update=false hides Edit action');
+  assert.equal(document.querySelector('[data-action="delete-action"]'), null, 'improvement action delete=false hides Delete action');
 });

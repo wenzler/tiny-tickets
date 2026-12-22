@@ -639,7 +639,8 @@ final class App
             $this->usersRepo,
             $this->assetsRepo,
             $this->itsm,
-            $this->dataListService
+            $this->dataListService,
+            $this->authorization
         );
         $this->slaCalendarService = new SlaCalendarService($this->slaCalendarsRepo, $this->assetsRepo, $this->groupsRepo, $this->contractsRepo);
         $this->slaPolicyService = new SlaPolicyService($this->slaPoliciesRepo, $this->itsm);
@@ -692,7 +693,8 @@ final class App
             new AssetInputTransformer(),
             $this->itsm,
             $this->dataListService,
-            $this->customerService
+            $this->customerService,
+            $this->authorization
         );
         $changeTransformer = new ChangeTransformer($this->itsm, $this->sla);
         $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService, $this->authorization);
@@ -729,9 +731,9 @@ final class App
             $this->itsm,
             $this->authorization
         );
-        $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo);
-        $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo);
-        $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo);
+        $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo, $this->authorization);
+        $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo, $this->authorization);
+        $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo, $this->authorization);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
         $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
@@ -836,16 +838,17 @@ final class App
             $this->usersRepo,
             $this->assetsRepo,
             new GroupTransformer($this->itsm),
-            new AssetTransformer($this->itsm, $this->dataListService),
+            new AssetTransformer($this->itsm, $this->dataListService, $this->authorization),
             $this->directoriesRepo,
-            fn (AuthContextDTO $ctx, array $meta): array => $this->workspacePlugins->contributeMeta($ctx, $this->modules->contributeMeta($ctx, $meta, $this))
+            fn (AuthContextDTO $ctx, array $meta): array => $this->workspacePlugins->contributeMeta($ctx, $this->modules->contributeMeta($ctx, $meta, $this)),
+            $this->authorization
         );
 
-        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo);
+        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization);
-        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService);
+        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
             $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
@@ -885,7 +888,8 @@ final class App
             $this->assetsRepo,
             $this->groupsRepo,
             $this->itsm,
-            $this->store
+            $this->store,
+            $this->authorization
         );
         $this->vulnerabilityService = new VulnerabilityService($this->vulnerabilitiesRepo, $this->assetsRepo, $this->dataListService);
         $this->serviceProfileService = new ServiceProfileService(
@@ -907,11 +911,12 @@ final class App
             $this->assetService,
             $this->vulnerabilityService,
             $this->dataListService,
-            $this->sla
+            $this->sla,
+            $this->authorization
         );
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
-        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization);
         $this->saleSailMailService = new SaleSailMailService(
             $this->saleSailRepo,
             $this->itsm,

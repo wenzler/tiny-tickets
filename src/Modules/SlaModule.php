@@ -14,10 +14,12 @@ use TinyTickets\Controllers\SlaPolicyController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\AssetPolicies;
 use TinyTickets\Services\SlaPolicyService;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Service level management matrix, business calendars, policy and reporting. */
-final class SlaModule implements ModuleInterface, DataAdminContributorInterface
+final class SlaModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -69,7 +71,17 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface
 
         $assets = [];
         foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
-            $assets[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' - ' . $asset->name, 'name' => $asset->name, 'active' => !$asset->isDecommissioned()];
+            $object = AssetPolicies::assetObject($asset);
+            if (!$app->authorization->isVisible($ctx, 'asset', $object, 'admin_reference')) {
+                continue;
+            }
+            $assets[] = [
+                'id' => $asset->id,
+                'label' => $asset->ciNumber . ' - ' . $asset->name,
+                'name' => $asset->name,
+                'active' => !$asset->isDecommissioned(),
+                'access' => $app->authorization->accessMap($ctx, 'asset', $object, AssetPolicies::ACCESS_OPERATIONS),
+            ];
         }
         usort($assets, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
         $meta['slaAssets'] = $assets;
@@ -139,5 +151,10 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface
                 ],
             ],
         ];
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\ReportPolicies::reportPolicy();
     }
 }
