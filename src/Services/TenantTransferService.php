@@ -428,7 +428,7 @@ final class TenantTransferService
     }
 
     /** @return array<string, array<string, mixed>> */
-    private function validateBundle(array $bundle): array
+    public function validateBundle(array $bundle): array
     {
         $errors = [];
         if (($bundle['format'] ?? null) !== self::FORMAT) {

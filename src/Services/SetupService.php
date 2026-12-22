@@ -169,6 +169,11 @@ final class SetupService
                 $errors['groupDescription'] = 'Description must be 500 characters or fewer.';
             }
 
+            $groupCode = strtoupper(trim(Input::str($input, 'groupCode', '') ?? ''));
+            if ($groupCode !== '' && preg_match('/^[A-Z0-9][A-Z0-9-]{0,19}$/', $groupCode) !== 1) {
+                $errors['groupCode'] = 'Use 1-20 letters, numbers or hyphens; start with a letter or number.';
+            }
+
             if ($errors !== []) {
                 throw HttpException::validation($errors);
             }
@@ -185,9 +190,12 @@ final class SetupService
                 updatedAt: $now,
             );
 
-            $code = substr(strtoupper(Input::slugify($groupName, '-')), 0, 20);
+            $code = $groupCode;
             if ($code === '') {
-                $code = 'SERVICE-DESK';
+                $code = substr(strtoupper(Input::slugify($groupName, '-')), 0, 20);
+                if ($code === '') {
+                    $code = 'SERVICE-DESK';
+                }
             }
             $group = new GroupDTO(
                 id: Ids::new('grp'),

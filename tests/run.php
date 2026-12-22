@@ -119,6 +119,43 @@ function expectHttp(callable $fn, int $status, ?string $code = null): HttpExcept
     throw new RuntimeException("Expected HTTP {$status} exception, but none was thrown");
 }
 
+/** @return array{0:int,1:string,2:string} */
+function runBinInstall(array $args, array $extraEnv = [], ?string $stdin = null): array
+{
+    global $root;
+    $env = getenv();
+    if (!is_array($env)) {
+        $env = [];
+    }
+    foreach ([
+        'TINY_TICKETS_DATA_DIR', 'TINY_TICKETS_STORAGE', 'TINY_TICKETS_SQLITE_PATH',
+        'TINY_TICKETS_READ_ONLY', 'TINY_TICKETS_URL',
+        'TINY_TICKETS_ADMIN_PASSWORD', 'TINY_TICKETS_LDAP_BIND_PASSWORD',
+    ] as $key) {
+        unset($env[$key]);
+    }
+    $env = array_merge($env, $extraEnv);
+    $proc = proc_open(
+        array_merge([PHP_BINARY, $root . '/bin/install'], $args),
+        [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+        $pipes,
+        null,
+        $env
+    );
+    if (!is_resource($proc)) {
+        throw new RuntimeException('Unable to start bin/install.');
+    }
+    if ($stdin !== null) {
+        fwrite($pipes[0], $stdin);
+    }
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1]);
+    $err = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    return [proc_close($proc), (string) $out, (string) $err];
+}
+
 require __DIR__ . '/storage_contract.php';
 
 $adminCtx = null;
@@ -196,6 +233,227 @@ test('setup cannot run twice', function () use ($app): void {
         'tenantName' => 'Another', 'adminName' => 'Another Admin', 'adminEmail' => 'another@example.com',
         'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Another Group',
     ]), 409, 'already_initialized');
+});
+
+test('bin/install supports scriptable local setup with password file and optional demo tenant', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $installDir = $tmp . '/install-local-' . $tag;
+    mkdir($installDir, 0770, true);
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            if (is_link($path) || !is_dir($path)) {
+                @unlink($path);
+            } else {
+                $cleanup($path);
+            }
+        }
+        @rmdir($dir);
+    };
+    try {
+        $passwordFile = $installDir . '/master-password.txt';
+        file_put_contents($passwordFile, "Str0ngPassword!123\n");
+        $args = [
+            '--data-dir=' . $installDir . '/data',
+            '--tenant-name=Script Corp ' . $tag,
+            '--tenant-slug=script-' . $tag,
+            '--support-email=desk@script.example',
+            '--mail-queue-email=no-reply@script.example',
+            '--timezone=Europe/London',
+            '--admin-name=Alex Admin',
+            '--admin-email=admin@script.example',
+            '--admin-password-file=' . $passwordFile,
+            '--group-name=Service Desk',
+            '--group-description=First-line support',
+            '--include-demo-tenant',
+        ];
+        [$code, $out, $err] = runBinInstall($args);
+        same(0, $code, 'install CLI succeeds: ' . $err);
+        ok(!str_contains($out, 'Str0ngPassword!123'), 'install output never echoes the password');
+        ok(str_contains($out, 'Installation complete.') && str_contains($out, 'Demo tenant:'), 'install output summarizes install and demo tenant');
+
+        $localConfig = $config;
+        $localConfig['data_dir'] = $installDir . '/data';
+        $localConfig['cold_archive_dir'] = $installDir . '/cold-archive';
+        $localConfig['storage_driver'] = 'json';
+        $localConfig['sqlite_path'] = '';
+        $localConfig['read_only'] = false;
+        $localConfig['debug'] = true;
+        $localConfig['session'] = ['name' => 'tt_install_cli_' . $tag, 'lifetime' => 3600];
+        $installed = new App($localConfig);
+        ok($installed->setup->isInitialized(), 'installed app is initialized');
+        $tenant = $installed->tenantsRepo->findBySlug('script-' . $tag);
+        ok($tenant !== null, 'tenant created with requested slug');
+        same('Script Corp ' . $tag, $tenant->name);
+        same('desk@script.example', $tenant->supportEmail);
+        same('Europe/London', $tenant->timezone);
+        $master = $installed->usersRepo->findByEmail('admin@script.example');
+        ok($master !== null && $master->hasRole('core:master_administrator'), 'master administrator created');
+        ok(password_verify('Str0ngPassword!123', $master->passwordHash), 'master password hash verifies');
+        $groups = $installed->groupsRepo->forTenant($tenant->id);
+        same(1, count($groups));
+        same('Service Desk', $groups[0]->name);
+        same('SERVICE-DESK', $groups[0]->code);
+        same('First-line support', $groups[0]->description);
+        $queues = $installed->mailQueuesRepo->forTenant($tenant->id);
+        same(1, count($queues));
+        same('no-reply@script.example', $queues[0]->email);
+        ok($queues[0]->isDefault, 'setup mailbox is default');
+        $demoTenant = $installed->tenantsRepo->findBySlug('northwind-demo');
+        ok($demoTenant !== null, 'demo tenant created when requested');
+        ok($installed->usersRepo->findByEmail('demo@northwind.example') !== null, 'demo login seeded');
+
+        [$codeAgain, $outAgain, $errAgain] = runBinInstall($args);
+        same(1, $codeAgain, 're-running install on initialized data fails');
+        ok(str_contains($errAgain, 'already set up'), 're-run error explains refusal');
+        ok(!str_contains($outAgain, 'Installation complete.'), 're-run does not report a new install');
+    } finally {
+        $cleanup($installDir);
+    }
+});
+
+test('bin/install passes LDAP setup parameters, group code and environment secrets', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $installDir = $tmp . '/install-ldap-' . $tag;
+    mkdir($installDir, 0770, true);
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            if (is_link($path) || !is_dir($path)) {
+                @unlink($path);
+            } else {
+                $cleanup($path);
+            }
+        }
+        @rmdir($dir);
+    };
+    try {
+        [$code, $out, $err] = runBinInstall([
+            '--data-dir=' . $installDir . '/data',
+            '--tenant-name=Directory Corp ' . $tag,
+            '--tenant-slug=dir-' . $tag,
+            '--support-email=desk@directory.example',
+            '--mail-queue-email=no-reply@directory.example',
+            '--timezone=UTC',
+            '--admin-name=Dana Admin',
+            '--admin-email=dana@directory.example',
+            '--group-name=Helpdesk',
+            '--group-code=HELPDESK',
+            '--group-description=Directory support',
+            '--auth-backend=ldap',
+            '--ldap-host=ldap.directory.example',
+            '--ldap-port=636',
+            '--ldap-encryption=ldaps',
+            '--ldap-tls-verify=0',
+            '--ldap-base-dn=dc=directory,dc=example',
+            '--ldap-bind-dn=cn=svc,dc=directory,dc=example',
+            '--ldap-bind-password=BindSecret123!',
+            '--ldap-user-filter=(|(mail={login})(uid={login}))',
+        ], ['TINY_TICKETS_ADMIN_PASSWORD' => 'Str0ngPassword!123']);
+        same(0, $code, 'LDAP install CLI succeeds: ' . $err);
+        ok(!str_contains($out, 'Str0ngPassword!123') && !str_contains($out, 'BindSecret123!'), 'secrets are not printed');
+        $localConfig = $config;
+        $localConfig['data_dir'] = $installDir . '/data';
+        $localConfig['cold_archive_dir'] = $installDir . '/cold-archive';
+        $localConfig['storage_driver'] = 'json';
+        $localConfig['sqlite_path'] = '';
+        $localConfig['read_only'] = false;
+        $localConfig['debug'] = true;
+        $localConfig['session'] = ['name' => 'tt_install_ldap_' . $tag, 'lifetime' => 3600];
+        $installed = new App($localConfig);
+        $tenant = $installed->tenantsRepo->findBySlug('dir-' . $tag);
+        ok($tenant !== null);
+        $groups = $installed->groupsRepo->forTenant($tenant->id);
+        same(1, count($groups));
+        same('HELPDESK', $groups[0]->code, 'explicit group code is honored');
+        $directory = $installed->directoriesRepo->find($tenant->id);
+        ok($directory !== null && $directory->enabled, 'LDAP directory connection created');
+        same('ldap.directory.example', $directory->host);
+        same(636, $directory->port);
+        same('ldaps', $directory->encryption);
+        same(false, $directory->tlsVerify);
+        same('dc=directory,dc=example', $directory->baseDn);
+        same('cn=svc,dc=directory,dc=example', $directory->bindDn);
+        same('(|(mail={login})(uid={login}))', $directory->userFilter);
+        ok($directory->bindPasswordEncrypted !== '' && !str_contains($directory->bindPasswordEncrypted, 'BindSecret123!'), 'bind password is encrypted');
+        $rawDirectory = (string) file_get_contents($installDir . '/data/tenants/' . $tenant->id . '/tenant_directories.json');
+        ok(!str_contains($rawDirectory, 'BindSecret123!'), 'bind password plaintext is not stored');
+        ok(str_contains($rawDirectory, 'v1:'), 'encrypted bind password marker expected');
+        $master = $installed->usersRepo->findByEmail('dana@directory.example');
+        ok($master !== null && password_verify('Str0ngPassword!123', $master->passwordHash), 'env admin password works');
+    } finally {
+        $cleanup($installDir);
+    }
+});
+
+test('bin/install validates required parameters and rejects tampered tenant dumps before setup', function () use ($tmp): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $installDir = $tmp . '/install-invalid-' . $tag;
+    mkdir($installDir, 0770, true);
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            if (is_link($path) || !is_dir($path)) {
+                @unlink($path);
+            } else {
+                $cleanup($path);
+            }
+        }
+        @rmdir($dir);
+    };
+    try {
+        [$helpCode, $helpOut] = runBinInstall(['--help']);
+        same(0, $helpCode);
+        ok(str_contains($helpOut, '--tenant-dump=FILE') && str_contains($helpOut, '--ldap-bind-password-file=FILE'), 'help lists setup and restore options');
+        [$unknownCode, , $unknownErr] = runBinInstall(['--not-a-real-option']);
+        same(2, $unknownCode);
+        ok(str_contains($unknownErr, 'Unknown option'), 'unknown option reports usage error');
+
+        [$missingCode, , $missingErr] = runBinInstall([
+            '--data-dir=' . $installDir . '/missing/data',
+            '--tenant-name=Missing Password',
+            '--admin-name=Admin User',
+            '--admin-email=admin@missing.example',
+            '--group-name=Service Desk',
+        ]);
+        same(1, $missingCode);
+        ok(str_contains($missingErr, 'Missing admin password'), 'missing password is explained');
+        ok(!is_file($installDir . '/missing/data/secrets.json'), 'missing password does not partially initialize');
+
+        $tampered = [
+            'format' => 'tiny-tickets-tenant',
+            'schemaVersion' => 1,
+            'exportedAt' => '2026-01-01T00:00:00.000Z',
+            'mode' => 'full',
+            'source' => ['tenantId' => 'ten_src', 'name' => 'Source', 'slug' => 'source'],
+            'warnings' => [],
+            'counts' => [],
+            'sections' => ['tenant' => ['name' => 'Source', 'slug' => 'source']],
+            'integrity' => ['algorithm' => 'sha256', 'sectionsSha256' => str_repeat('0', 64)],
+        ];
+        $dumpPath = $installDir . '/tampered.json';
+        file_put_contents($dumpPath, json_encode($tampered, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+        [$dumpCode, , $dumpErr] = runBinInstall([
+            '--data-dir=' . $installDir . '/tampered/data',
+            '--tenant-name=Restore Target',
+            '--admin-name=Admin User',
+            '--admin-email=admin@restore.example',
+            '--admin-password=Str0ngPassword!123',
+            '--group-name=Service Desk',
+            '--tenant-dump=' . $dumpPath,
+        ]);
+        same(1, $dumpCode);
+        ok(str_contains($dumpErr, 'integrity check failed'), 'tampered bundle rejected by preflight integrity check');
+        ok(!is_file($installDir . '/tampered/data/secrets.json'), 'invalid dump does not partially initialize installation');
+    } finally {
+        $cleanup($installDir);
+    }
 });
 
 test('login page context is neutral and lists enabled modules before sign-in', function () use ($app): void {
@@ -5495,6 +5753,121 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same(2, count($app->majorIncidentUpdatesRepo->forTenant($target->id)), 'merge imports major updates as fresh copies');
 });
 
+
+test('bin/install injects a full tenant dump into a fresh installation for restore', function () use ($app, &$adminCtx, $tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $installDir = $tmp . '/install-restore-' . $tag;
+    mkdir($installDir, 0770, true);
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            if (is_link($path) || !is_dir($path)) {
+                @unlink($path);
+            } else {
+                $cleanup($path);
+            }
+        }
+        @rmdir($dir);
+    };
+    $source = null;
+    try {
+        $source = $app->tenantService->create($adminCtx, [
+            'name' => 'Restore Source ' . $tag,
+            'slug' => 'restore-src-' . $tag,
+            'supportEmail' => 'desk@restore-source.example',
+            'timezone' => 'Europe/Paris',
+            'brandColor' => '#123456',
+            'strictFourEyes' => true,
+        ]);
+        $sourceCtx = $app->auth->contextForUser($adminCtx->user, $source->id);
+        $sourceGroup = $app->groupService->create($sourceCtx, [
+            'name' => 'Restored Support Hub', 'code' => 'HUB', 'description' => 'Restored from dump',
+        ]);
+        $sourceUser = $app->userService->create($sourceCtx, [
+            'name' => 'Source Tenant Admin', 'email' => 'source.admin.' . $tag . '@restore-source.example',
+            'roles' => ['core:tenant_administrator'], 'password' => 'SourcePassword!123', 'active' => true,
+        ]);
+        $sourceTicket = $app->ticketService->create($sourceCtx, [
+            'title' => 'Restored ticket ' . $tag,
+            'description' => 'Ticket stored in the tenant dump for restore verification.',
+            'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+            'requesterName' => 'Restore Requester', 'requesterEmail' => 'requester@restore-source.example',
+        ]);
+        $bundle = $app->tenantTransferService->export($adminCtx, $source->id, ['mode' => 'full', 'includeAttachments' => true]);
+        $bundlePath = $installDir . '/restore-bundle.json';
+        file_put_contents($bundlePath, json_encode($bundle, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+
+        $restoreAdmin = 'restore.admin.' . $tag . '@restore-target.example';
+        [$code, $out, $err] = runBinInstall([
+            '--data-dir=' . $installDir . '/data',
+            '--admin-name=Restore Master',
+            '--admin-email=' . $restoreAdmin,
+            '--tenant-dump=' . $bundlePath,
+        ], ['TINY_TICKETS_ADMIN_PASSWORD' => 'RestoreMaster!123']);
+        same(0, $code, 'restore install CLI succeeds: ' . $err);
+        ok(str_contains($out, 'Installation complete.') && str_contains($out, 'Dump:'), 'restore output reports dump injection');
+        ok(str_contains($out, 'Restored Support Hub'), 'tenant/group defaults derived from the dump');
+
+        $restoreConfig = $config;
+        $restoreConfig['data_dir'] = $installDir . '/data';
+        $restoreConfig['cold_archive_dir'] = $installDir . '/cold-archive';
+        $restoreConfig['storage_driver'] = 'json';
+        $restoreConfig['sqlite_path'] = '';
+        $restoreConfig['read_only'] = false;
+        $restoreConfig['debug'] = true;
+        $restoreConfig['session'] = ['name' => 'tt_install_restore_' . $tag, 'lifetime' => 3600];
+        $restored = new App($restoreConfig);
+        ok($restored->setup->isInitialized());
+        same(1, count($restored->tenantsRepo->all()), 'restore injects into the first tenant without creating extra tenants');
+        $tenant = $restored->tenantsRepo->findBySlug($source->slug);
+        ok($tenant !== null, 'restored tenant keeps source slug');
+        same($source->name, $tenant->name);
+        same($source->supportEmail, $tenant->supportEmail);
+        same('Europe/Paris', $tenant->timezone);
+        same('#123456', $tenant->brandColor, 'brand color restored from bundle');
+        same(true, $tenant->strictFourEyes, 'strict four-eyes setting restored from bundle');
+
+        $groups = $restored->groupsRepo->forTenant($tenant->id);
+        same(1, count($groups), 'setup group merges with the matching bundle group');
+        same('HUB', $groups[0]->code);
+        same('Restored Support Hub', $groups[0]->name);
+        same('Restored from dump', $groups[0]->description);
+        $queues = $restored->mailQueuesRepo->forTenant($tenant->id);
+        same(1, count($queues), 'setup mailbox merges with the bundle mailbox');
+        same('no-reply@' . $source->slug . '.example', $queues[0]->email);
+
+        $importedUser = $restored->usersRepo->findByEmail($sourceUser->email);
+        ok($importedUser !== null && $importedUser->tenantId === $tenant->id, 'tenant user restored');
+        ok($importedUser->hasRole('core:tenant_administrator'), 'tenant role restored');
+        ok(!password_verify('SourcePassword!123', $importedUser->passwordHash), 'exported passwords are not reusable');
+        $tickets = $restored->ticketsRepo->forTenant($tenant->id);
+        same(1, count($tickets));
+        same($sourceTicket['title'], $tickets[0]->title, 'transactional ticket restored');
+        same('requester@restore-source.example', $tickets[0]->requester->email);
+        same($sourceTicket['number'], $tickets[0]->number, 'ticket reference retained on a fresh restore');
+
+        $master = $restored->usersRepo->findByEmail($restoreAdmin);
+        ok($master !== null && $master->hasRole('core:master_administrator'), 'restore master administrator created');
+        ok(password_verify('RestoreMaster!123', $master->passwordHash), 'restore master password verifies');
+        $masterCtx = $restored->auth->contextForUser($master);
+        same(1, count($restored->tenantsRepo->all()), 'only restored tenant exists');
+        ok($masterCtx->isMasterAdmin(), 'restore master context works');
+    } finally {
+        if ($source !== null) {
+            try {
+                $current = $app->tenantsRepo->find($source->id);
+                if ($current !== null) {
+                    $app->tenantService->delete($adminCtx, $source->id, ['confirmSlug' => $current->slug]);
+                }
+            } catch (Throwable $e) {
+                // Best-effort cleanup of the throwaway source tenant.
+            }
+        }
+        $cleanup($installDir);
+    }
+});
 
 echo "\nCustomer organisations, contacts, sites, contracts and LDAP provisioning\n";
 

@@ -1,0 +1,476 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Scriptable first-run installation and restore CLI.
+ *
+ * Uses SetupService for the same validation and initialization as the web
+ * setup wizard. When --tenant-dump is supplied, the bundle is validated first
+ * and then injected into the newly created first tenant with TenantTransferService,
+ * so an empty installation can be restored from a full tenant export.
+ *
+ * Usage:
+ *   php bin/install --tenant-name=NAME --admin-name=NAME --admin-email=EMAIL \
+ *       --admin-password-file=FILE --group-name=NAME [options]
+ *   php bin/install --admin-name=NAME --admin-email=EMAIL \
+ *       --admin-password=... --tenant-dump=/path/to/tenant-full.json
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Core\HttpException;
+use TinyTickets\Support\Input;
+
+$valueFlags = [
+    'data-dir',
+    'storage',
+    'sqlite-path',
+    'app-url',
+    'tenant-name',
+    'tenant-slug',
+    'support-email',
+    'mail-queue-email',
+    'timezone',
+    'admin-name',
+    'admin-email',
+    'admin-password',
+    'admin-password-file',
+    'group-name',
+    'group-code',
+    'group-description',
+    'auth-backend',
+    'ldap-host',
+    'ldap-port',
+    'ldap-encryption',
+    'ldap-tls-verify',
+    'ldap-base-dn',
+    'ldap-bind-dn',
+    'ldap-bind-password',
+    'ldap-bind-password-file',
+    'ldap-user-filter',
+    'tenant-dump',
+];
+$booleanFlags = ['include-demo-tenant'];
+
+$options = [];
+$usageError = null;
+$args = array_slice($argv ?? [], 1);
+for ($i = 0; $i < count($args); $i++) {
+    $arg = $args[$i];
+    if ($arg === '--help' || $arg === '-h') {
+        $options['help'] = true;
+        continue;
+    }
+    if ($arg === '--no-include-demo-tenant') {
+        $options['include-demo-tenant'] = false;
+        continue;
+    }
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $arg, $m) === 1) {
+        $name = $m[1];
+        if (in_array($name, $booleanFlags, true)) {
+            $parsed = filter_var($m[2], FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed === null) {
+                $usageError = "Invalid boolean value for --{$name}: {$m[2]}";
+                break;
+            }
+            $options[$name] = $parsed;
+            continue;
+        }
+        if (!in_array($name, $valueFlags, true)) {
+            $usageError = "Unknown option: --{$name}";
+            break;
+        }
+        $options[$name] = $m[2];
+        continue;
+    }
+    if (str_starts_with($arg, '--')) {
+        $name = substr($arg, 2);
+        if (in_array($name, $booleanFlags, true)) {
+            $options[$name] = true;
+            continue;
+        }
+        if (!in_array($name, $valueFlags, true)) {
+            $usageError = "Unknown option: {$arg}";
+            break;
+        }
+        if (!isset($args[$i + 1])) {
+            $usageError = "Option --{$name} requires a value.";
+            break;
+        }
+        $options[$name] = $args[++$i];
+        continue;
+    }
+    $usageError = "Unexpected argument: {$arg}";
+    break;
+}
+
+function installUsage(): string
+{
+    return <<<'TEXT'
+Usage: php bin/install [options]
+
+Initializes a fresh Tiny Tickets installation non-interactively using the same
+core setup parameters as the web setup wizard. Refuses to overwrite an already
+initialized data directory.
+
+Required installation parameters (when not supplied by --tenant-dump):
+  --tenant-name=NAME             Organisation / first tenant name
+  --admin-name=NAME              Master administrator full name
+  --admin-email=EMAIL            Master administrator email
+  --admin-password=PASSWORD      Master administrator password (or use file/env)
+  --admin-password-file=FILE     Read the master password from a file
+                                 (or TINY_TICKETS_ADMIN_PASSWORD)
+  --group-name=NAME              First support group name
+
+Optional setup parameters:
+  --tenant-slug=SLUG             Workspace slug (default: derived from name)
+  --support-email=EMAIL          Service desk email
+  --mail-queue-email=EMAIL       Notification mailbox (default: no-reply@<slug>.example)
+  --timezone=ZONE                Display timezone (default: UTC)
+  --group-code=CODE              Support group short code (default: derived from name)
+  --group-description=TEXT       First support group description
+  --auth-backend=local|ldap      Authentication source (default: local)
+  --ldap-host=HOST               LDAP / AD server host
+  --ldap-port=PORT               LDAP port (default: 389, or 636 for ldaps)
+  --ldap-encryption=starttls|ldaps|none
+  --ldap-tls-verify=1|0          Verify TLS certificate (default: 1)
+  --ldap-base-dn=DN              Directory base DN
+  --ldap-bind-dn=DN              Service bind DN
+  --ldap-bind-password=PASSWORD  Service bind password
+  --ldap-bind-password-file=FILE Read bind password from a file
+                                 (or TINY_TICKETS_LDAP_BIND_PASSWORD)
+  --ldap-user-filter=FILTER      User search filter containing {login}
+  --include-demo-tenant          Also create the separate sample demo tenant
+
+Runtime / configuration overrides:
+  --data-dir=DIR                 Data directory (default: TINY_TICKETS_DATA_DIR or data/)
+  --storage=json|sqlite          Storage driver (default: json)
+  --sqlite-path=FILE             SQLite database path (default: <data-dir>/storage.sqlite)
+  --app-url=URL                  Public base URL for generated links
+  --help, -h                     Show this help
+
+Restore / tenant dump injection:
+  --tenant-dump=FILE             Validate a Tiny Tickets tenant export JSON bundle
+                                 (full or blueprint; use - for stdin) before setup and
+                                 inject it into the created first tenant. On an empty
+                                 data directory this restores a full export. Omitted
+                                 tenant, group and mailbox setup values default to
+                                 the bundle's values where present.
+
+Examples:
+  php bin/install \
+    --tenant-name="Northwind Traders" --tenant-slug=northwind \
+    --support-email=servicedesk@northwind.example --timezone=Europe/London \
+    --admin-name="Alex Morgan" --admin-email=alex.morgan@northwind.example \
+    --admin-password-file=/run/secrets/master-password \
+    --group-name="Service Desk" --group-description="First-line support"
+
+  TINY_TICKETS_ADMIN_PASSWORD='Str0ngPassword!123' php bin/install \
+    --data-dir=/srv/tiny-tickets-restored \
+    --admin-name="Alex Morgan" --admin-email=alex.morgan@northwind.example \
+    --tenant-dump=/backups/contoso-full.json
+
+Notes:
+  - Login passwords and API tokens from a tenant dump are never exported; restored
+    tenant users need a new password set by an administrator. The master
+    administrator created by this script is the local break-glass login.
+  - The installation is created in an empty/uninitialized data directory only.
+    Keep TINY_TICKETS_READ_ONLY disabled while installing.
+TEXT;
+}
+
+if (!empty($options['help'])) {
+    echo installUsage() . "\n";
+    exit(0);
+}
+if ($usageError !== null) {
+    fwrite(STDERR, $usageError . "\n\n" . installUsage() . "\n");
+    exit(2);
+}
+
+/**
+ * Read a secret from a file, removing only a trailing newline.
+ */
+function readSecretFile(string $path, string $label): string
+{
+    if ($path === '' || !is_file($path) || !is_readable($path)) {
+        throw new RuntimeException("Unable to read {$label} file: {$path}");
+    }
+    $contents = file_get_contents($path);
+    if ($contents === false) {
+        throw new RuntimeException("Unable to read {$label} file: {$path}");
+    }
+    return rtrim($contents, "\r\n");
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function readTenantDump(string $path): array
+{
+    if ($path === '-') {
+        $raw = stream_get_contents(STDIN);
+        if ($raw === false) {
+            throw new RuntimeException('Unable to read tenant dump from stdin.');
+        }
+    } else {
+        if ($path === '' || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException("Unable to read tenant dump file: {$path}");
+        }
+        $raw = file_get_contents($path);
+        if ($raw === false) {
+            throw new RuntimeException("Unable to read tenant dump file: {$path}");
+        }
+    }
+    try {
+        $bundle = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        throw new RuntimeException('Tenant dump is not valid JSON: ' . $e->getMessage());
+    }
+    if (!is_array($bundle)) {
+        throw new RuntimeException('Tenant dump must contain a JSON object.');
+    }
+    return $bundle;
+}
+
+try {
+    if (array_key_exists('storage', $options)) {
+        $driver = strtolower(trim((string) $options['storage']));
+        if (!in_array($driver, ['json', 'sqlite'], true)) {
+            throw new RuntimeException("Unsupported storage driver: {$options['storage']} (expected json or sqlite).");
+        }
+        $options['storage'] = $driver;
+    }
+
+    // Apply environment-backed config overrides before loading config/config.php.
+    foreach ([
+        'data-dir' => 'TINY_TICKETS_DATA_DIR',
+        'storage' => 'TINY_TICKETS_STORAGE',
+        'sqlite-path' => 'TINY_TICKETS_SQLITE_PATH',
+        'app-url' => 'TINY_TICKETS_URL',
+    ] as $optionName => $envName) {
+        if (array_key_exists($optionName, $options)) {
+            putenv($envName . '=' . $options[$optionName]);
+        }
+    }
+    $config = require $root . '/config/config.php';
+    $dataDir = rtrim((string) $config['data_dir'], '/');
+    if ((bool) ($config['read_only'] ?? false)) {
+        throw new RuntimeException('TINY_TICKETS_READ_ONLY is enabled; disable read-only mode before installing.');
+    }
+    if (!is_dir($dataDir) && !mkdir($dataDir, 0770, true) && !is_dir($dataDir)) {
+        throw new RuntimeException("Unable to create data directory: {$dataDir}");
+    }
+
+    // Resolve secrets from flags, files or environment without printing them.
+    if (array_key_exists('admin-password-file', $options)) {
+        $options['admin-password'] = readSecretFile((string) $options['admin-password-file'], 'admin password');
+    } elseif (!array_key_exists('admin-password', $options)) {
+        $envPassword = getenv('TINY_TICKETS_ADMIN_PASSWORD');
+        if (is_string($envPassword) && $envPassword !== '') {
+            $options['admin-password'] = $envPassword;
+        }
+    }
+    if (array_key_exists('ldap-bind-password-file', $options)) {
+        $options['ldap-bind-password'] = readSecretFile((string) $options['ldap-bind-password-file'], 'LDAP bind password');
+    } elseif (!array_key_exists('ldap-bind-password', $options)) {
+        $envPassword = getenv('TINY_TICKETS_LDAP_BIND_PASSWORD');
+        if (is_string($envPassword) && $envPassword !== '') {
+            $options['ldap-bind-password'] = $envPassword;
+        }
+    }
+
+    $app = new App($config);
+    if ($app->setup->isInitialized()) {
+        throw new RuntimeException('This installation is already set up. bin/install refuses to overwrite existing data; choose an empty data directory.');
+    }
+
+    $bundle = null;
+    $bundleSections = null;
+    if (array_key_exists('tenant-dump', $options)) {
+        $bundle = readTenantDump((string) $options['tenant-dump']);
+        $bundleSections = $app->tenantTransferService->validateBundle($bundle);
+
+        $bundleTenant = is_array($bundleSections['tenant'] ?? null) ? $bundleSections['tenant'] : [];
+        $derived = [
+            'tenant-name' => trim((string) ($bundleTenant['name'] ?? '')),
+            'tenant-slug' => trim((string) ($bundleTenant['slug'] ?? '')),
+            'support-email' => trim((string) ($bundleTenant['supportEmail'] ?? '')),
+            'timezone' => trim((string) ($bundleTenant['timezone'] ?? '')),
+        ];
+        foreach ($derived as $optionName => $value) {
+            if (!array_key_exists($optionName, $options) && $value !== '') {
+                $options[$optionName] = $value;
+            }
+        }
+
+        $bundleGroups = array_values(array_filter(
+            is_array($bundleSections['groups'] ?? null) ? $bundleSections['groups'] : [],
+            static fn (mixed $row): bool => is_array($row) && trim((string) ($row['name'] ?? '')) !== ''
+        ));
+        $selectedGroup = null;
+        if (!array_key_exists('group-name', $options) && $bundleGroups !== []) {
+            foreach ($bundleGroups as $candidate) {
+                $candidateName = trim((string) ($candidate['name'] ?? ''));
+                $derivedCode = substr(strtoupper(Input::slugify($candidateName, '-')), 0, 20);
+                if ($derivedCode !== '' && $derivedCode === strtoupper(trim((string) ($candidate['code'] ?? '')))) {
+                    $selectedGroup = $candidate;
+                    break;
+                }
+            }
+            $selectedGroup ??= $bundleGroups[0];
+            $options['group-name'] = trim((string) $selectedGroup['name']);
+            if (!array_key_exists('group-code', $options) && trim((string) ($selectedGroup['code'] ?? '')) !== '') {
+                $options['group-code'] = strtoupper(trim((string) $selectedGroup['code']));
+            }
+            if (!array_key_exists('group-description', $options)) {
+                $options['group-description'] = (string) ($selectedGroup['description'] ?? '');
+            }
+        } elseif (array_key_exists('group-name', $options) && !array_key_exists('group-code', $options)) {
+            foreach ($bundleGroups as $candidate) {
+                if (strcasecmp(trim((string) ($candidate['name'] ?? '')), trim((string) $options['group-name'])) === 0) {
+                    if (trim((string) ($candidate['code'] ?? '')) !== '') {
+                        $options['group-code'] = strtoupper(trim((string) $candidate['code']));
+                    }
+                    break;
+                }
+            }
+        }
+
+        if (!array_key_exists('mail-queue-email', $options)) {
+            $queues = array_values(array_filter(
+                is_array($bundleSections['mailQueues'] ?? null) ? $bundleSections['mailQueues'] : [],
+                static fn (mixed $row): bool => is_array($row) && Input::isEmail(strtolower(trim((string) ($row['email'] ?? ''))))
+            ));
+            $chosenQueue = null;
+            foreach ($queues as $queue) {
+                if (!empty($queue['isDefault'])) {
+                    $chosenQueue = $queue;
+                    break;
+                }
+            }
+            $chosenQueue ??= $queues[0] ?? null;
+            if ($chosenQueue !== null) {
+                $options['mail-queue-email'] = strtolower(trim((string) $chosenQueue['email']));
+            }
+        }
+    }
+
+    if (!array_key_exists('admin-password', $options) || (string) $options['admin-password'] === '') {
+        throw new RuntimeException('Missing admin password. Use --admin-password, --admin-password-file or TINY_TICKETS_ADMIN_PASSWORD.');
+    }
+
+    $setupInput = [
+        'adminPassword' => (string) $options['admin-password'],
+        'adminPasswordConfirm' => (string) $options['admin-password'],
+    ];
+    foreach ([
+        'tenant-name' => 'tenantName',
+        'tenant-slug' => 'tenantSlug',
+        'support-email' => 'supportEmail',
+        'mail-queue-email' => 'mailQueueEmail',
+        'timezone' => 'timezone',
+        'admin-name' => 'adminName',
+        'admin-email' => 'adminEmail',
+        'group-name' => 'groupName',
+        'group-code' => 'groupCode',
+        'group-description' => 'groupDescription',
+        'auth-backend' => 'authBackend',
+        'ldap-host' => 'ldapHost',
+        'ldap-port' => 'ldapPort',
+        'ldap-encryption' => 'ldapEncryption',
+        'ldap-tls-verify' => 'ldapTlsVerify',
+        'ldap-base-dn' => 'ldapBaseDn',
+        'ldap-bind-dn' => 'ldapBindDn',
+        'ldap-bind-password' => 'ldapBindPassword',
+        'ldap-user-filter' => 'ldapUserFilter',
+    ] as $optionName => $inputName) {
+        if (array_key_exists($optionName, $options)) {
+            $setupInput[$inputName] = $options[$optionName];
+        }
+    }
+    if (array_key_exists('ldap-port', $setupInput) && is_numeric($setupInput['ldapPort'])) {
+        $setupInput['ldapPort'] = (int) $setupInput['ldapPort'];
+    }
+
+    $setup = $app->setup->complete($setupInput);
+    $tenant = $setup['tenant'];
+    $masterCtx = $app->auth->contextForUser($setup['user'], $tenant->id);
+
+    $dumpResult = null;
+    if ($bundle !== null && $bundleSections !== null) {
+        $tenantUpdate = [];
+        $bundleTenant = is_array($bundleSections['tenant'] ?? null) ? $bundleSections['tenant'] : [];
+        if (Input::isColor((string) ($bundleTenant['brandColor'] ?? ''))) {
+            $tenantUpdate['brandColor'] = strtolower((string) $bundleTenant['brandColor']);
+        }
+        if (array_key_exists('strictFourEyes', $bundleTenant)) {
+            $tenantUpdate['strictFourEyes'] = Input::bool($bundleTenant['strictFourEyes'], false);
+        }
+        if ($tenantUpdate !== []) {
+            $tenant = $app->tenantService->update($masterCtx, $tenant->id, $tenantUpdate);
+            $masterCtx = $app->auth->contextForUser($setup['user'], $tenant->id);
+        }
+        try {
+            $dumpResult = $app->tenantTransferService->importInto($masterCtx, $tenant->id, $bundle, []);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Setup completed, but tenant dump injection failed: ' . $e->getMessage(), 0, $e);
+        }
+    }
+
+    $demoSummary = null;
+    if (!empty($options['include-demo-tenant'])) {
+        try {
+            $demoSummary = $app->demoSeeder->seedAdditionalTenant($setup['user']);
+        } catch (Throwable $e) {
+            throw new RuntimeException('Installation completed, but demo tenant seeding failed: ' . $e->getMessage(), 0, $e);
+        }
+    }
+
+    $queueRows = $app->mailQueuesRepo->forTenant($tenant->id);
+    $defaultQueue = null;
+    foreach ($queueRows as $queue) {
+        if ($queue->isDefault) {
+            $defaultQueue = $queue;
+            break;
+        }
+    }
+    $defaultQueue ??= $queueRows[0] ?? null;
+
+    echo "Installation complete.\n";
+    echo '  Data dir:    ' . $config['data_dir'] . "\n";
+    echo '  Tenant:      ' . $tenant->name . ' (' . $tenant->slug . ') [' . $tenant->id . "]\n";
+    echo '  Admin:       ' . $setup['user']->email . " (master administrator)\n";
+    echo '  Group:       ' . $setup['group']->name . ' (' . $setup['group']->code . ")\n";
+    if ($defaultQueue !== null) {
+        echo '  Mailbox:     ' . $defaultQueue->email . "\n";
+    }
+    if ($dumpResult !== null && $bundle !== null) {
+        $counts = is_array($dumpResult['counts'] ?? null) ? $dumpResult['counts'] : [];
+        $warnings = is_array($dumpResult['warnings'] ?? null) ? $dumpResult['warnings'] : [];
+        echo '  Dump:        ' . (string) ($bundle['mode'] ?? 'unknown') . ' bundle injected (' . count($counts)
+            . ' sections, ' . array_sum(array_map('intval', $counts)) . ' records, ' . count($warnings) . " warnings)\n";
+        foreach ($warnings as $warning) {
+            echo '  Warning:     ' . str_replace(["\r", "\n"], ' ', (string) $warning) . "\n";
+        }
+    }
+    if ($demoSummary !== null) {
+        echo '  Demo tenant: ' . (string) ($demoSummary['tenantName'] ?? '') . ' (' . (string) ($demoSummary['tenantSlug'] ?? '')
+            . ') [' . (string) ($demoSummary['tenantId'] ?? '') . "]\n";
+    }
+    exit(0);
+} catch (HttpException $e) {
+    fwrite(STDERR, 'Install failed: ' . $e->getMessage() . "\n");
+    $fields = is_array($e->details['fields'] ?? null) ? $e->details['fields'] : [];
+    foreach ($fields as $field => $message) {
+        fwrite(STDERR, '  ' . $field . ': ' . (string) $message . "\n");
+    }
+    exit(1);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Install failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
