@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\ChangeCalendarWindowController;
 use TinyTickets\Controllers\ChangeController;
 use TinyTickets\Controllers\ChangeTemplateController;
@@ -12,7 +13,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Change management, approvals and the nearby-change calendar feed. */
-final class ChangeModule implements ModuleInterface
+final class ChangeModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -49,4 +50,10 @@ final class ChangeModule implements ModuleInterface
         $router->patch('/api/change-calendar/windows/{id}', fn (Request $r, array $p) => $windows->update($r, $p));
         $router->delete('/api/change-calendar/windows/{id}', fn (Request $r, array $p) => $windows->delete($r, $p));
     }
+
+    public function authorizationPolicy(): array
+    {
+        return \TinyTickets\Services\ChangePolicies::changePolicy();
+    }
+
 }

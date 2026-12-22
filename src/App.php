@@ -695,8 +695,8 @@ final class App
             $this->customerService
         );
         $changeTransformer = new ChangeTransformer($this->itsm, $this->sla);
-        $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService);
-        $this->calendarWindowService = new ChangeCalendarWindowService($this->calendarWindowsRepo, $this->assetsRepo);
+        $this->changeTemplateService = new ChangeTemplateService($this->changeTemplatesRepo, $this->itsm, $this->categoryService, $this->authorization);
+        $this->calendarWindowService = new ChangeCalendarWindowService($this->calendarWindowsRepo, $this->assetsRepo, $this->authorization);
         $this->changeService = new ChangeService(
             $this->changesRepo,
             $this->sequenceRepo,
@@ -711,7 +711,8 @@ final class App
             $this->customerService,
             $this->releasesRepo,
             $this->sla,
-            $this->approvalPolicyService
+            $this->approvalPolicyService,
+            $this->authorization
         );
         $this->releaseService = new ReleaseService(
             $this->releasesRepo,
@@ -725,7 +726,8 @@ final class App
             $this->ticketsRepo,
             $this->pirRepo,
             $this->improvementActionsRepo,
-            $this->itsm
+            $this->itsm,
+            $this->authorization
         );
         $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo);
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo);

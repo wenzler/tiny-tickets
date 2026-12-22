@@ -8,6 +8,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { createDetailScreen } from '../ui/detail-screen.js';
 import { openFormModal } from '../ui/modal.js';
 import { toChangeView } from '../transformers/view-models.js';
@@ -121,8 +122,7 @@ function changeSlaHtml(sla) {
 function fullDetailHtml(vm) {
   const currentUserId = store.state.user.id;
   const isOwn = vm.createdById === currentUserId;
-  const permissions = vm.permissions || {};
-  const canViewAssets = store.can('app:tiny_tickets:assets.view');
+  const canViewAssets = hasCapability('app:tiny_tickets:assets.view');
 
   let statusAlert = '';
   if (vm.status === 'draft') {
@@ -296,27 +296,26 @@ function headerActions(vm) {
   if (vm.scope === 'basic') {
     return `<a class="btn btn-outline-secondary" href="#/changes"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.titleMine'))}</a>`;
   }
-  const permissions = vm.permissions || {};
   const parts = [];
-  if (permissions.canEdit) {
+  if (canOperation('change', 'update', vm)) {
     parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-change"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionEdit'))}</button>`);
   }
-  if (permissions.canSubmit) {
+  if (canOperation('change', 'submit', vm)) {
     parts.push(`<button type="button" class="btn btn-primary" data-action="submit-change"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionSubmitForApproval'))}</button>`);
   }
-  if (permissions.canApprove) {
+  if (canOperation('change', 'approve', vm)) {
     parts.push(`<button type="button" class="btn btn-success" data-action="approve-change"${vm.hasCollisions || vm.hasFreezeConflict ? ` disabled title="${escapeHtml(t('pages.changeDetail.approveDisabledTitle'))}"` : ''}><i class="bi bi-check-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionApprove'))}</button>`);
   }
-  if (permissions.canReject) {
+  if (canOperation('change', 'reject', vm)) {
     parts.push(`<button type="button" class="btn btn-outline-danger" data-action="reject-change"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionReject'))}</button>`);
   }
-  if (permissions.canStart) {
+  if (canOperation('change', 'start', vm)) {
     parts.push(`<button type="button" class="btn btn-primary" data-action="start-change"${vm.hasCollisions || vm.hasFreezeConflict ? ` disabled title="${escapeHtml(t('pages.changeDetail.startDisabledTitle'))}"` : ''}><i class="bi bi-lightning-charge me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionStartImplementation'))}</button>`);
   }
-  if (permissions.canComplete) {
+  if (canOperation('change', 'complete', vm)) {
     parts.push(`<button type="button" class="btn btn-primary" data-action="complete-change"><i class="bi bi-flag me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.actionRecordOutcome'))}</button>`);
   }
-  if (permissions.canCancel) {
+  if (canOperation('change', 'cancel', vm)) {
     parts.push(`<button type="button" class="btn btn-outline-danger" data-action="cancel-change"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionCancel'))}</button>`);
   }
   parts.push(`<a class="btn btn-outline-secondary" href="#/changes" aria-label="${escapeHtml(t('pages.changeDetail.backToChanges'))}"><i class="bi bi-arrow-left" aria-hidden="true"></i></a>`);
@@ -375,7 +374,7 @@ export async function renderChangeDetailPage(navCtx) {
     shell.contentEl.appendChild(createAttachmentsPanel({
       entityType: 'change',
       entityId: data.id,
-      canUpload: store.can('app:tiny_tickets:changes.manage'),
+      canUpload: hasCapability('app:tiny_tickets:changes.manage'),
     }));
     if (vm.scope !== 'basic') appendWorkflowPanel(shell, { parentType: 'change', parentId: data.id });
   }

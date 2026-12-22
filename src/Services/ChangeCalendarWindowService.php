@@ -30,7 +30,19 @@ final class ChangeCalendarWindowService
     public function __construct(
         private readonly ChangeCalendarWindowRepositoryInterface $repo,
         private readonly AssetRepositoryInterface $assets,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsAnyCapability($ctx, $permissions) : $ctx->canAny($permissions);
     }
 
     /** @return ChangeCalendarWindowDTO[] */
@@ -47,7 +59,7 @@ final class ChangeCalendarWindowService
      */
     public function listApi(AuthContextDTO $ctx, bool $activeOnly = false): array
     {
-        if (!$ctx->can('app:tiny_tickets:changes.viewAll') && !$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allowsAny($ctx, ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'])) {
             throw HttpException::forbidden('You do not have permission to view change calendar windows.');
         }
         $assets = $this->assetMap($ctx->tenant->id);
@@ -215,7 +227,7 @@ final class ChangeCalendarWindowService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage change calendar windows.');
         }
     }

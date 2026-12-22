@@ -26,6 +26,8 @@ const { renderWorkItemDetailPage } = await import('../../public/assets/js/pages/
 const { renderTicketDetailPage } = await import('../../public/assets/js/pages/ticket-detail.js');
 const { renderServiceRequestsPage } = await import('../../public/assets/js/pages/service-requests.js');
 const { appendWorkflowPanel } = await import('../../public/assets/js/ui/workflow-panel.js');
+const { renderChangeDetailPage } = await import('../../public/assets/js/pages/change-detail.js');
+const { renderReleaseDetailPage } = await import('../../public/assets/js/pages/release-detail.js');
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -377,4 +379,58 @@ test('service request detail actions and workflow panel consume standard access 
   assert.equal(panel.querySelector('[data-wf-action="request-approval"]'), null, 'standard approval request=false hides Request approval');
   assert.equal(panel.querySelector('[data-wf-action="decide"]'), null, 'standard step decide=false hides approval decision buttons despite legacy canDecide=true');
   assert.equal(panel.querySelector('[data-wf-action="cancel-approval"]'), null, 'standard approval cancel=false hides Cancel request');
+});
+
+
+test('change and release detail pages consume standard access maps over legacy permission flags', async () => {
+  const change = {
+    id: 'chg_std', reference: 'CHG-000777', title: 'Standard access change', description: 'Change detail fixture.', reason: 'Policy migration verification.',
+    type: 'normal', status: 'approved', risk: 'medium', impact: 'medium', category: 'other',
+    plannedStart: '2030-06-10T10:00:00.000Z', plannedEnd: '2030-06-10T12:00:00.000Z', windowLabel: '10 Jun 2030 10:00 - 12:00 UTC',
+    assetIds: ['ast_1'], assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll', type: 'service', lifecycleStatus: 'active' }], assetCount: 1,
+    createdById: 'usr_tom', createdByName: 'Tom Becker', submittedAt: '2026-12-01T10:00:00.000Z', submittedById: 'usr_tom', submittedByName: 'Tom Becker',
+    decidedAt: '2026-12-02T10:00:00.000Z', decidedById: 'usr_approver', decidedByName: 'Approver', decisionNote: 'Approved',
+    startedAt: null, startedById: null, startedByName: null, actualEndAt: null, outcome: null, implementationNotes: null,
+    cancelledAt: null, cancelledById: null, cancelledByName: null, cancelReason: null,
+    implementationPlan: 'Implement carefully.', rollbackPlan: 'Rollback carefully.', testPlan: 'Test carefully.',
+    collisions: [], freezeConflicts: [], events: [], timeline: [], hasCollisions: false, collisionCount: 0, hasFreezeConflict: false, freezeCount: 0,
+    selfApproved: false, scope: 'full',
+    access: { read: true, update: true, submit: false, approve: false, reject: false, start: true, complete: false, cancel: false },
+    permissions: { canEdit: true, canSubmit: true, canApprove: false, canReject: false, canStart: false, canComplete: true, canCancel: true },
+  };
+  const release = {
+    id: 'rel_std', reference: 'REL-000777', name: 'Standard access release', description: 'Release detail fixture.', version: '1.0',
+    status: 'ready', plannedStart: '2030-06-10T10:00:00.000Z', plannedEnd: '2030-06-10T12:00:00.000Z', windowLabel: '10 Jun 2030 10:00 - 12:00 UTC',
+    ownerId: 'usr_tom', ownerName: 'Tom Becker', supportGroupId: null, supportGroupName: null,
+    maintenanceWindowId: null, maintenanceWindow: null, goNoGo: [{ id: 'gng_1', label: 'Reviewed', done: true, notes: '' }],
+    actualStart: null, actualEnd: null, outcome: null, outcomeNotes: '', rollbackReason: null, verificationResult: null,
+    incidentIds: [], incidents: [], assets: [], collisions: [], freezeConflicts: [], linkedPirs: [], improvementActions: [],
+    linkedChanges: [{ id: 'chg_std', reference: 'CHG-000777', title: 'Standard access change', status: 'approved', plannedStart: '2030-06-10T10:00:00.000Z', plannedEnd: '2030-06-10T12:00:00.000Z', assets: [] }],
+    events: [], timeline: [], createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-19T09:00:00.000Z', archived: false,
+    readiness: { hasChanges: true, unapprovedChangeCount: 0, unapprovedChanges: [], goNoGoComplete: true, goNoGoRemaining: 0, collisionCount: 0, freezeConflictCount: 0, canDeploy: true },
+    access: { read: true, update: true, manage: true, mark_ready: false, start: true, record_outcome: false, cancel: false, link_pir: false, link_improvement: true },
+    permissions: { canEdit: false, canMarkReady: true, canStart: false, canRecordOutcome: false, canCancel: true, canManage: true, canLinkPir: true, canLinkImprovement: false },
+  };
+  stubDataSource({
+    getChange: async () => change,
+    getRelease: async () => release,
+    listAttachments: async () => ({ items: [], limits: { maxBytes: 1024, maxPerEntity: 5 } }),
+    listTasks: async () => ({ parent: { type: 'change', id: change.id }, tasks: [], total: 0, access: { read: true, create: false, manage: false }, permissions: { canManage: false } }),
+    listApprovals: async () => ({ parent: { type: 'change', id: change.id }, approvals: [], total: 0, access: { read: true, request: false, manage: false }, permissions: { canRequest: false } }),
+  });
+  await renderChangeDetailPage({ path: '/changes/chg_std', params: { id: change.id }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-title]')?.textContent === 'Standard access change');
+  assert.ok(document.querySelector('[data-action="edit-change"]'), 'standard change update=true shows Edit despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-action="submit-change"]'), null, 'standard change submit=false hides Submit despite legacy canSubmit=true');
+  assert.equal(document.querySelector('[data-action="complete-change"]'), null, 'standard change complete=false hides Record outcome despite legacy canComplete=true');
+  assert.equal(document.querySelector('[data-action="cancel-change"]'), null, 'standard change cancel=false hides Cancel despite legacy canCancel=true');
+
+  await renderReleaseDetailPage({ path: '/releases/rel_std', params: { id: release.id }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#release-summary-title'));
+  assert.ok(document.querySelector('[data-action="edit-release"]'), 'standard release update=true shows Edit despite legacy canEdit=false');
+  assert.ok(document.querySelector('[data-action="start-release"]'), 'standard release start=true shows Start deployment despite legacy canStart=false');
+  assert.equal(document.querySelector('[data-action="ready-release"]'), null, 'standard release mark_ready=false hides Mark ready despite legacy canMarkReady=true');
+  assert.equal(document.querySelector('[data-action="cancel-release"]'), null, 'standard release cancel=false hides Cancel despite legacy canCancel=true');
+  assert.equal(document.querySelector('[data-action="release-create-pir"]'), null, 'standard release link_pir=false hides PIR action despite legacy canLinkPir=true');
+  assert.ok(document.querySelector('[data-action="release-create-action"]'), 'standard release link_improvement=true shows improvement action despite legacy canLinkImprovement=false');
 });

@@ -26,7 +26,19 @@ final class ChangeTemplateService
         private readonly ChangeTemplateRepositoryInterface $repo,
         private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsAnyCapability($ctx, $permissions) : $ctx->canAny($permissions);
     }
 
     /** @return ChangeTemplateDTO[] */
@@ -61,10 +73,10 @@ final class ChangeTemplateService
     /** @return array<int, array<string, mixed>> */
     public function listApi(AuthContextDTO $ctx, bool $includeInactive = false): array
     {
-        if (!$ctx->can('app:tiny_tickets:changes.viewAll') && !$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allowsAny($ctx, ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'])) {
             throw HttpException::forbidden('You do not have permission to view change templates.');
         }
-        return array_map(fn (ChangeTemplateDTO $t): array => $this->toApi($t), $this->allForTenant($ctx->tenant->id, $includeInactive && $ctx->can('app:tiny_tickets:changes.manage')));
+        return array_map(fn (ChangeTemplateDTO $t): array => $this->toApi($t), $this->allForTenant($ctx->tenant->id, $includeInactive && $this->allows($ctx, 'app:tiny_tickets:changes.manage')));
     }
 
     public function create(AuthContextDTO $ctx, array $input): ChangeTemplateDTO
@@ -227,7 +239,7 @@ final class ChangeTemplateService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage change templates.');
         }
     }

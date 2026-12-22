@@ -66,7 +66,46 @@ final class ReleaseService
         private readonly PirRepositoryInterface $pirs,
         private readonly ImprovementActionRepositoryInterface $improvementActions,
         private readonly ItsmConfig $config,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsAnyCapability($ctx, $permissions) : $ctx->canAny($permissions);
+    }
+
+    /** @param array<string, mixed> $refs */
+    private function releaseCan(AuthContextDTO $ctx, string $operation, ReleaseDTO $release, array $refs): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        return $this->authorization->can($ctx, 'release', $operation, ChangePolicies::releaseObject($release, $refs['changesById'], $refs['assetsById']));
+    }
+
+    /** @param string[] $assetIds @param array<string, AssetDTO>|null $assetsById */
+    private function releaseScopeCan(AuthContextDTO $ctx, string $operation, string $tenantId, array $assetIds, ?string $supportGroupId, ?array $assetsById = null): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        $assetsById ??= $this->assetMap($tenantId);
+        $groups = [];
+        foreach ($assetIds as $assetId) {
+            $groups[$assetId] = $assetsById[$assetId]?->supportGroupId;
+        }
+        return $this->authorization->can($ctx, 'release', $operation, [
+            'assetIds' => array_values($assetIds),
+            'assetSupportGroups' => $groups,
+            'supportGroupId' => $supportGroupId,
+        ]);
     }
 
     /**
@@ -417,12 +456,10 @@ final class ReleaseService
                 $errors['incidentIds'] = 'One or more linked incidents do not exist in this tenant.';
                 break;
             }
-            if (!$ctx->tenantCan('app:tiny_tickets:changes.manage')) {
-                $scopeRefs ??= $this->refs($ctx->tenant->id);
-                if (!$this->scopeCoversAssets($ctx, ['app:tiny_tickets:changes.manage'], $ticket->assetIds, $scopeRefs['assetsById'], $ticket->groupId, false)) {
-                    $errors['incidentIds'] = 'One or more linked incidents are outside your change scope.';
-                    break;
-                }
+            $scopeRefs ??= $this->refs($ctx->tenant->id);
+            if (!$this->releaseScopeCan($ctx, 'record_outcome', $ctx->tenant->id, $ticket->assetIds, null, $scopeRefs['assetsById'])) {
+                $errors['incidentIds'] = 'One or more linked incidents are outside your change scope.';
+                break;
             }
         }
         if ($errors !== []) {
@@ -705,6 +742,17 @@ final class ReleaseService
                 'canManage' => $canManage,
                 'canLinkPir' => $canManage && in_array($release->outcome, ['rolled_back', 'failed'], true),
                 'canLinkImprovement' => $canManage,
+            ],
+            'access' => [
+                'read' => true,
+                'manage' => $canManage,
+                'update' => $canEdit,
+                'mark_ready' => $canManage && $release->status === 'planned',
+                'start' => $canManage && $release->status === 'ready',
+                'record_outcome' => $canManage && $release->status === 'deploying',
+                'cancel' => $canManage && in_array($release->status, self::CANCELABLE_STATUSES, true),
+                'link_pir' => $canManage && in_array($release->outcome, ['rolled_back', 'failed'], true),
+                'link_improvement' => $canManage,
             ],
         ];
     }
@@ -1029,7 +1077,7 @@ final class ReleaseService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.viewAll') && !$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allowsAny($ctx, ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'])) {
             throw HttpException::forbidden('You do not have permission to view releases.');
         }
     }
@@ -1037,7 +1085,7 @@ final class ReleaseService
     /** @param string[] $assetIds */
     private function requireManage(AuthContextDTO $ctx, ?ReleaseDTO $release = null, ?array $assetIds = null, ?string $supportGroupId = null): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage releases.');
         }
         if ($release !== null && $release->archived) {
@@ -1049,98 +1097,32 @@ final class ReleaseService
             $assetIds = $this->releaseAssetIds($release, $refs['changesById']);
             $supportGroupId = $supportGroupId ?? $release->supportGroupId;
         }
-        $assetIds = $assetIds ?? [];
-        if ($this->canManageRelease($ctx, $release, $supportGroupId, $refs, $assetIds)) {
+        if ($release !== null) {
+            $refs ??= $this->refs($ctx->tenant->id);
+            $allowed = $this->releaseCan($ctx, 'manage', $release, $refs);
+        } else {
+            $allowed = $this->releaseScopeCan($ctx, 'manage', $ctx->tenant->id, $assetIds ?? [], $supportGroupId);
+        }
+        if ($allowed) {
             return;
         }
         throw HttpException::forbidden('You do not have permission to manage releases in this scope.');
     }
 
-    /**
-     * True only when every provided asset (and, when required, the release
-     * support group) is inside the actor's scope for at least one of the
-     * supplied permissions. Scoped users never gain access to a release with
-     * a single in-scope CI when other linked CIs or queues are out of scope.
-     *
-     * @param string[] $permissions
-     * @param string[] $assetIds
-     * @param array<string, AssetDTO> $assetsById
-     */
-    private function scopeCoversAssets(AuthContextDTO $ctx, array $permissions, array $assetIds, array $assetsById, ?string $supportGroupId = null, bool $requireGroup = true): bool
-    {
-        foreach ($permissions as $permission) {
-            if ($ctx->tenantCan($permission)) {
-                return true;
-            }
-        }
-        if ($assetIds === []) {
-            if ($supportGroupId === null || $supportGroupId === '') {
-                return false;
-            }
-            foreach ($permissions as $permission) {
-                if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        foreach ($permissions as $permission) {
-            if (!$ctx->can($permission)) {
-                continue;
-            }
-            $allCovered = true;
-            foreach ($assetIds as $assetId) {
-                $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
-                $asset = $assetsById[$assetId] ?? null;
-                if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
-                    $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
-                }
-                if (!$covered) {
-                    $allCovered = false;
-                    break;
-                }
-            }
-            if (!$allCovered) {
-                continue;
-            }
-            if ($requireGroup && $supportGroupId !== null && $supportGroupId !== '' && !$ctx->allowsScoped($permission, 'queue', [$supportGroupId])) {
-                continue;
-            }
-            return true;
-        }
-        return false;
-    }
-
     /** @param array<string, mixed>|null $refs @param string[]|null $assetIds */
     private function canManageRelease(AuthContextDTO $ctx, ?ReleaseDTO $release, ?string $supportGroupId, ?array $refs, ?array $assetIds = null): bool
     {
-        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
+        if ($release === null) {
             return false;
         }
-        if ($ctx->tenantCan('app:tiny_tickets:changes.manage')) {
-            return true;
-        }
-        if ($refs === null) {
-            $refs = $this->refs($release?->tenantId ?? $ctx->tenant->id);
-        }
-        if ($assetIds === null) {
-            $assetIds = $release !== null ? $this->releaseAssetIds($release, $refs['changesById']) : [];
-        }
-        $assetsById = $refs['assetsById'] ?? $this->assetMap($ctx->tenant->id);
-        return $this->scopeCoversAssets($ctx, ['app:tiny_tickets:changes.manage'], $assetIds, $assetsById, $supportGroupId, true);
+        $refs ??= $this->refs($ctx->tenant->id);
+        return $this->releaseCan($ctx, 'manage', $release, $refs);
     }
 
     /** @param string[] $assetIds @param array<string, mixed> $refs */
     private function canViewRelease(AuthContextDTO $ctx, ReleaseDTO $release, array $assetIds, array $refs): bool
     {
-        return $this->scopeCoversAssets(
-            $ctx,
-            ['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'],
-            $assetIds,
-            $refs['assetsById'],
-            $release->supportGroupId,
-            true
-        );
+        return $this->releaseCan($ctx, 'read', $release, $refs);
     }
 
     /** @return array<string, AssetDTO> */

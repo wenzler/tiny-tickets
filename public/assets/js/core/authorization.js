@@ -47,6 +47,10 @@ const LEGACY_KEYS = {
   reopen: ['canReopen', 'reopen'],
   post_update: ['canPostUpdate', 'postUpdate'],
   post_internal: ['canPostInternal', 'postInternal'],
+  mark_ready: ['canMarkReady', 'markReady'],
+  record_outcome: ['canRecordOutcome', 'recordOutcome'],
+  link_pir: ['canLinkPir', 'linkPir'],
+  link_improvement: ['canLinkImprovement', 'linkImprovement'],
 };
 
 function normalizeOperation(operation) {

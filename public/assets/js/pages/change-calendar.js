@@ -3,6 +3,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -51,7 +52,7 @@ function windowValues(window = {}) {
 }
 
 export async function renderChangeCalendarPage(navCtx) {
-  const canManage = store.can('app:tiny_tickets:changes.manage');
+  const canManage = hasCapability('app:tiny_tickets:changes.manage');
   const anchor = parseMonth(navCtx.query?.month);
   const month = monthKey(anchor);
   const prev = new Date(anchor.getTime()); prev.setUTCMonth(prev.getUTCMonth() - 1);

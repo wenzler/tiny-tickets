@@ -74,7 +74,104 @@ final class ChangeService
         private readonly ?ReleaseRepositoryInterface $releases = null,
         private readonly ?SlaService $sla = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsAnyCapability($ctx, $permissions) : $ctx->canAny($permissions);
+    }
+
+    /** @return array<string, AssetDTO> */
+    private function assetMap(string $tenantId): array
+    {
+        $map = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            $map[$asset->id] = $asset;
+        }
+        return $map;
+    }
+
+    /** @param array<string, AssetDTO>|null $assetsById */
+    private function changeCan(AuthContextDTO $ctx, string $operation, ChangeDTO $change, ?array $assetsById = null): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        $assetsById ??= $this->assetMap($ctx->tenant->id);
+        return $this->authorization->can($ctx, 'change', $operation, ChangePolicies::changeObject($change, $assetsById));
+    }
+
+    /** @param string[] $assetIds @param array<string, AssetDTO>|null $assetsById */
+    private function changeScopeCan(AuthContextDTO $ctx, string $operation, array $assetIds, ?array $assetsById = null): bool
+    {
+        if ($this->authorization === null) {
+            return false;
+        }
+        $assetsById ??= $this->assetMap($ctx->tenant->id);
+        return $this->authorization->can($ctx, 'change', $operation, ChangePolicies::changeScopeObject($assetIds, $assetsById));
+    }
+
+    /** @param array<string, mixed> $data @param array<string, AssetDTO> $assetsById @return array<string, mixed> */
+    private function withChangeAccess(array $data, AuthContextDTO $ctx, ChangeDTO $change, array $assetsById): array
+    {
+        $manage = !$change->archived && $this->changeCan($ctx, 'manage', $change, $assetsById);
+        $canDecide = $this->changeCan($ctx, 'approve', $change, $assetsById) || $this->changeCan($ctx, 'reject', $change, $assetsById);
+        $verdict = $this->selfApprovalVerdict($ctx, $change);
+        $approve = !$change->archived && $canDecide && $change->status === 'submitted' && !($verdict['self'] && $verdict['blocked']);
+        $reject = !$change->archived && $canDecide && $change->status === 'submitted';
+        $edit = $manage && in_array($change->status, self::EDITABLE_STATUSES, true);
+        $submit = $manage && in_array($change->status, ['draft', 'rejected'], true);
+        $start = $manage && $change->status === 'approved';
+        $complete = $manage && $change->status === 'in_progress';
+        $cancel = $manage && in_array($change->status, self::CANCELABLE_STATUSES, true);
+        $data['permissions'] = [
+            'canEdit' => $edit,
+            'canSubmit' => $submit,
+            'canApprove' => $approve,
+            'canReject' => $reject,
+            'canStart' => $start,
+            'canComplete' => $complete,
+            'canCancel' => $cancel,
+        ];
+        $data['access'] = [
+            'read' => true,
+            'read_basic' => false,
+            'manage' => $manage,
+            'update' => $edit,
+            'submit' => $submit,
+            'approve' => $approve,
+            'reject' => $reject,
+            'start' => $start,
+            'complete' => $complete,
+            'cancel' => $cancel,
+        ];
+        return $data;
+    }
+
+    /** @param array<string, mixed> $data @return array<string, mixed> */
+    private function withBasicChangeAccess(array $data, AuthContextDTO $ctx, ChangeDTO $change, array $assetsById): array
+    {
+        $data['access'] = [
+            'read' => true,
+            'read_basic' => $this->changeCan($ctx, 'read_basic', $change, $assetsById),
+            'manage' => false,
+            'update' => false,
+            'submit' => false,
+            'approve' => false,
+            'reject' => false,
+            'start' => false,
+            'complete' => false,
+            'cancel' => false,
+        ];
+        return $data;
     }
 
     /**
@@ -93,7 +190,7 @@ final class ChangeService
         $ownedCiCount = 0;
         $activeCollisionCount = 0;
 
-        if ($ctx->can('app:tiny_tickets:changes.viewAll')) {
+        if ($this->allows($ctx, 'app:tiny_tickets:changes.viewAll')) {
             $scope = 'full';
             foreach ($all as $change) {
                 if ($openedByMe && $change->createdById !== $ctx->user->id) {
@@ -128,15 +225,12 @@ final class ChangeService
                 if ($openedByMe && $change->createdById !== $ctx->user->id) {
                     continue;
                 }
-                if (!in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
-                    continue;
-                }
-                if (array_intersect($change->assetIds, $ownedIds) === []) {
+                if (!$this->changeCan($ctx, 'read_basic', $change, $refs['assetsById'])) {
                     continue;
                 }
                 $buckets[$this->config->changeStatusGroup($change->status)][] = [
                     'sort' => $change->plannedStart,
-                    'item' => $this->transformer->toBasic($change, $ctx, $refs['assetsById']),
+                    'item' => $this->withBasicChangeAccess($this->transformer->toBasic($change, $ctx, $refs['assetsById']), $ctx, $change, $refs['assetsById']),
                 ];
             }
         }
@@ -204,7 +298,7 @@ final class ChangeService
         $change = $this->findOrFail($ctx, $id);
         $refs = $this->refs($ctx->tenant->id);
 
-        if ($ctx->can('app:tiny_tickets:changes.viewAll') && $this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
+        if ($this->allows($ctx, 'app:tiny_tickets:changes.viewAll') && $this->canViewChangeFull($ctx, $change, $refs['assetsById'])) {
             $collisions = in_array($change->status, self::ACTIVE_FOR_COLLISION_STATUSES, true)
                 ? $this->collisions($change, $refs['assetsById'])
                 : [];
@@ -212,25 +306,12 @@ final class ChangeService
                 ? $this->freezeConflicts($change, $refs['assetsById'])
                 : [];
             $data = $this->transformer->toApi($change, $ctx, $refs, $collisions, $freezes);
-            $canDecide = $this->canActOnScope($ctx, 'app:tiny_tickets:changes.approve', $change->assetIds);
-            $verdict = $this->selfApprovalVerdict($ctx, $change);
-            $data['permissions']['canApprove'] = $canDecide && $change->status === 'submitted'
-                && !($verdict['self'] && $verdict['blocked']);
-            $data['permissions']['canReject'] = $canDecide && $change->status === 'submitted';
             $data['selfApproved'] = $change->decidedById !== null && $change->decidedById === $change->createdById;
-            return $data;
+            return $this->withChangeAccess($data, $ctx, $change, $refs['assetsById']);
         }
 
-        if (in_array($change->status, self::OWNER_VISIBLE_STATUSES, true)) {
-            $ownedIds = [];
-            foreach ($refs['assetsById'] as $asset) {
-                if ($asset->ownerId === $ctx->user->id) {
-                    $ownedIds[] = $asset->id;
-                }
-            }
-            if (array_intersect($change->assetIds, $ownedIds) !== []) {
-                return $this->transformer->toBasic($change, $ctx, $refs['assetsById']);
-            }
+        if ($this->changeCan($ctx, 'read_basic', $change, $refs['assetsById'])) {
+            return $this->withBasicChangeAccess($this->transformer->toBasic($change, $ctx, $refs['assetsById']), $ctx, $change, $refs['assetsById']);
         }
 
         throw HttpException::notFound('Change not found.', 'change_not_found');
@@ -244,7 +325,7 @@ final class ChangeService
      */
     public function calendar(AuthContextDTO $ctx, string $from, string $to): array
     {
-        if (!$ctx->can('app:tiny_tickets:changes.viewAll')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.viewAll')) {
             throw HttpException::forbidden('You do not have permission to view the change calendar.');
         }
         $fromDate = $this->calendarDate($from);
@@ -364,47 +445,20 @@ final class ChangeService
      */
     private function canViewReleaseFull(AuthContextDTO $ctx, ReleaseDTO $release, array $assetIds, array $assetsById): bool
     {
-        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
-            if ($ctx->tenantCan($permission)) {
-                return true;
-            }
-        }
-        if ($assetIds === []) {
-            if ($release->supportGroupId === null) {
-                return false;
-            }
-            foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
-                if ($ctx->can($permission) && $ctx->allowsScoped($permission, 'queue', [$release->supportGroupId])) {
-                    return true;
-                }
-            }
+        if ($this->authorization === null) {
             return false;
         }
-        foreach (['app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:changes.manage'] as $permission) {
-            if (!$ctx->can($permission)) {
-                continue;
-            }
-            $allCovered = true;
-            foreach ($assetIds as $assetId) {
-                $covered = $ctx->allowsScoped($permission, 'ci', [$assetId]);
-                $asset = $assetsById[$assetId] ?? null;
-                if (!$covered && $asset !== null && $asset->supportGroupId !== null) {
-                    $covered = $ctx->allowsScoped($permission, 'queue', [$asset->supportGroupId]);
-                }
-                if (!$covered) {
-                    $allCovered = false;
-                    break;
-                }
-            }
-            if (!$allCovered) {
-                continue;
-            }
-            if ($release->supportGroupId !== null && !$ctx->allowsScoped($permission, 'queue', [$release->supportGroupId])) {
-                continue;
-            }
-            return true;
+        $groups = [];
+        foreach ($assetIds as $assetId) {
+            $groups[$assetId] = $assetsById[$assetId]?->supportGroupId;
         }
-        return false;
+        return $this->authorization->can($ctx, 'release', 'read', [
+            'id' => $release->id,
+            'tenantId' => $release->tenantId,
+            'assetIds' => array_values($assetIds),
+            'assetSupportGroups' => $groups,
+            'supportGroupId' => $release->supportGroupId,
+        ]);
     }
 
     private function calendarDate(string $value): ?string
@@ -958,27 +1012,29 @@ final class ChangeService
 
     private function requireManage(AuthContextDTO $ctx, ?ChangeDTO $change = null, ?array $assetIds = null): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.manage')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.manage')) {
             throw HttpException::forbidden('You do not have permission to manage changes.');
         }
         if ($change !== null && $change->archived) {
             throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
         }
         $scopeAssets = $assetIds ?? ($change?->assetIds ?? []);
-        if ($scopeAssets !== [] && !$this->canActOnScope($ctx, 'app:tiny_tickets:changes.manage', $scopeAssets)) {
+        if ($scopeAssets !== [] && !($change !== null
+            ? $this->changeCan($ctx, 'manage', $change)
+            : $this->changeScopeCan($ctx, 'manage', $scopeAssets))) {
             throw HttpException::forbidden('You do not have permission to manage changes in this scope.');
         }
     }
 
     private function requireApprove(AuthContextDTO $ctx, ?ChangeDTO $change = null): void
     {
-        if (!$ctx->can('app:tiny_tickets:changes.approve')) {
+        if (!$this->allows($ctx, 'app:tiny_tickets:changes.approve')) {
             throw HttpException::forbidden('Only change managers can approve or reject changes.');
         }
         if ($change !== null && $change->archived) {
             throw HttpException::conflict('Archived changes are read-only.', 'record_archived');
         }
-        if ($change !== null && !$this->canActOnScope($ctx, 'app:tiny_tickets:changes.approve', $change->assetIds)) {
+        if ($change !== null && !($this->changeCan($ctx, 'approve', $change) || $this->changeCan($ctx, 'reject', $change))) {
             throw HttpException::forbidden('You do not have permission to approve changes in this scope.');
         }
     }
@@ -986,44 +1042,16 @@ final class ChangeService
     /** @param array<string,AssetDTO> $assetsById */
     private function canViewChangeFull(AuthContextDTO $ctx, ChangeDTO $change, array $assetsById): bool
     {
-        if ($ctx->tenantCan('app:tiny_tickets:changes.viewAll')) {
-            return true;
-        }
-        if (!$ctx->can('app:tiny_tickets:changes.viewAll')) {
-            return false;
-        }
-        if ($ctx->allowsScoped('app:tiny_tickets:changes.viewAll', 'ci', $change->assetIds)) {
-            return true;
-        }
-        $queueIds = [];
-        foreach ($change->assetIds as $assetId) {
-            $asset = $assetsById[$assetId] ?? null;
-            if ($asset !== null && $asset->supportGroupId !== null) {
-                $queueIds[] = $asset->supportGroupId;
-            }
-        }
-        return $queueIds !== [] && $ctx->allowsScoped('app:tiny_tickets:changes.viewAll', 'queue', $queueIds);
+        return $this->changeCan($ctx, 'read_full', $change, $assetsById);
     }
 
     /** @param string[] $assetIds */
     private function canActOnScope(AuthContextDTO $ctx, string $permission, array $assetIds): bool
     {
-        if ($ctx->tenantCan($permission)) {
-            return true;
+        if ($permission === 'app:tiny_tickets:changes.approve') {
+            return $this->changeScopeCan($ctx, 'approve', $assetIds) || $this->changeScopeCan($ctx, 'reject', $assetIds);
         }
-        if ($assetIds === [] || !$ctx->can($permission)) {
-            return false;
-        }
-        if ($ctx->allowsScoped($permission, 'ci', $assetIds)) {
-            return true;
-        }
-        $queueIds = [];
-        foreach ($this->assets->forTenant($ctx->tenant->id) as $asset) {
-            if (in_array($asset->id, $assetIds, true) && $asset->supportGroupId !== null) {
-                $queueIds[] = $asset->supportGroupId;
-            }
-        }
-        return $queueIds !== [] && $ctx->allowsScoped($permission, 'queue', $queueIds);
+        return $this->changeScopeCan($ctx, 'manage', $assetIds);
     }
 
     /** @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */

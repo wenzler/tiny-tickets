@@ -8,6 +8,7 @@
 import { dataSource } from '../data/index.js';
 import { normalizePagedRows } from '../ui/data-shapes.js';
 import { store } from '../core/store.js';
+import { hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, relativeTime } from '../core/dom.js';
 import { toChangeView } from '../transformers/view-models.js';
@@ -88,13 +89,13 @@ function changeColumns(scope) {
 }
 
 export async function renderChangesPage(navCtx) {
-  const full = store.can('app:tiny_tickets:changes.viewAll');
+  const full = hasCapability('app:tiny_tickets:changes.viewAll');
   const shell = renderShell({
     path: '/changes',
     title: full ? t('pages.changes.title') : t('pages.changes.titleMine'),
     subtitle: full ? t('pages.changes.subtitle') : t('pages.changes.subtitleMine'),
     actionsHtml: full
-      ? `${store.can('app:tiny_tickets:changes.manage') ? `<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.templates'))}</a> ` : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.calendar'))}</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.releases'))}</a> ${store.can('app:tiny_tickets:changes.manage') ? `<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.newChange'))}</a>` : ''}`
+      ? `${hasCapability('app:tiny_tickets:changes.manage') ? `<a class="btn btn-outline-secondary" href="#/change-templates"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.templates'))}</a> ` : ''}<a class="btn btn-outline-secondary" href="#/change-calendar"><i class="bi bi-calendar3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.calendar'))}</a> <a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.releases'))}</a> ${hasCapability('app:tiny_tickets:changes.manage') ? `<a class="btn btn-primary" href="#/changes/new"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.newChange'))}</a>` : ''}`
       : '',
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('pages.changes.loading'))}</div></div>`,
   });
@@ -116,7 +117,7 @@ export async function renderChangesPage(navCtx) {
   // Header may need the owner links once we know the scope from the server.
   if (scope === 'basic') {
     const actions = [];
-    if ((meta.ownedCiCount || 0) > 0 && !store.can('app:tiny_tickets:assets.view')) {
+    if ((meta.ownedCiCount || 0) > 0 && !hasCapability('app:tiny_tickets:assets.view')) {
       actions.push(`<a class="btn btn-outline-secondary" href="#/my-cis"><i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${escapeHtml(t('pages.changes.myCis'))}</a>`);
     }
     shell.setHeader({ actionsHtml: actions.join('') });

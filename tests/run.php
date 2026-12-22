@@ -19511,6 +19511,84 @@ test('core incident, service request and workflow policies emit standard access 
     same(true, $shownApproval['approval']['steps'][0]['access']['decide'] ?? null);
 });
 
+test('change, release and calendar-window policies drive scoped access maps and preserve workflow gates', function () use ($app, &$adminCtx, &$tenantAdmin, &$serviceAsset): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    $registry = $app->authorizationPolicies;
+    ok($registry->hasObjectType('change') && $registry->hasObjectType('release') && $registry->hasObjectType('change_template') && $registry->hasObjectType('change_calendar_window'));
+    $meta = $registry->catalogMetadata()['objectTypes'];
+    ok(in_array('approve', $meta['change']['operations'], true) && in_array('record_outcome', $meta['release']['operations'], true));
+
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Change Manager ' . $tag,
+        'email' => 'change.manager.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:change_manager',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $requesterCtx = $app->auth->contextForUser($app->usersRepo->findByEmail('rita@northwind.example'));
+    $start = gmdate('Y-m-d\TH:i:s\Z', time() + 86400 * 5);
+    $end = gmdate('Y-m-d\TH:i:s\Z', time() + 86400 * 5 + 7200);
+    $change = $app->changeService->create($managerCtx, changePayload([$serviceAsset->id], $start, $end, ['title' => 'Policy change ' . $tag]));
+    same('draft', $change->status);
+
+    $managerView = $app->changeService->show($managerCtx, $change->id);
+    same(true, $managerView['access']['read'] ?? null);
+    same(true, $managerView['access']['update'] ?? null);
+    same(true, $managerView['access']['submit'] ?? null);
+    same(false, $managerView['access']['approve'] ?? null);
+    same(false, $managerView['access']['start'] ?? null);
+    same(true, $managerView['access']['cancel'] ?? null);
+    // Requester/outsider cannot open the draft change.
+    expectHttp(fn () => $app->changeService->show($requesterCtx, $change->id), 404, 'change_not_found');
+
+    $submitted = $app->changeService->submit($managerCtx, $change->id);
+    same('submitted', $submitted->status);
+    $approver = $app->userService->create($adminCtx, [
+        'name' => 'Change Approver ' . $tag,
+        'email' => 'change.approver.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:change_manager',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+    ]);
+    $approverCtx = $app->auth->contextForUser($app->usersRepo->findById($approver->id));
+    $submittedView = $app->changeService->show($approverCtx, $change->id);
+    same(true, $submittedView['access']['approve'] ?? null, 'eligible non-self manager sees approval access map');
+    // Change manager cannot skip policy with a non-manager; basic-only role cannot approve.
+    $staff = $app->userService->create($adminCtx, [
+        'name' => 'Incident Agent ' . $tag,
+        'email' => 'incident.agent.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:incident_coordinator',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+    ]);
+    $staffCtx = $app->auth->contextForUser($app->usersRepo->findById($staff->id));
+    expectHttp(fn () => $app->changeService->approve($staffCtx, $change->id), 403, 'forbidden');
+
+    // Calendar windows use the change policy capability layer.
+    $window = $app->calendarWindowService->create($managerCtx, [
+        'name' => 'Policy maintenance '.$tag, 'type' => 'maintenance',
+        'start' => $start, 'end' => $end, 'description' => 'Policy test window', 'assetIds' => [$serviceAsset->id],
+    ]);
+    ok(in_array($window->id, array_column($app->calendarWindowService->listApi($managerCtx), 'id'), true));
+
+    // Release access map follows change scope and status gates.
+    $release = $app->releaseService->create($managerCtx, [
+        'name' => 'Policy release '.$tag, 'version' => '1.0', 'description' => 'Release policy test.',
+        'plannedStart' => $start, 'plannedEnd' => $end, 'changeIds' => [$change->id],
+        'goNoGo' => [['label' => 'Notes reviewed', 'done' => true]],
+    ]);
+    $releaseView = $app->releaseService->show($managerCtx, $release->id);
+    same(true, $releaseView['access']['read'] ?? null);
+    same(true, $releaseView['access']['update'] ?? null);
+    same(true, $releaseView['access']['mark_ready'] ?? null);
+    same(false, $releaseView['access']['start'] ?? null);
+    same(true, $releaseView['access']['cancel'] ?? null);
+    expectHttp(fn () => $app->releaseService->markReady($staffCtx, $release->id), 403, 'forbidden');
+    expectHttp(fn () => $app->releaseService->show($staffCtx, $release->id), 403, 'forbidden');
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

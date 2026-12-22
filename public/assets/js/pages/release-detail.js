@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { createDetailScreen } from '../ui/detail-screen.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -66,7 +67,7 @@ function statusAlertHtml(vm) {
 }
 
 function detailHtml(vm) {
-  const permissions = vm.permissions || {};
+  const canEditRelease = canOperation('release', 'update', vm);
   const readiness = vm.readiness || {};
   const changes = Array.isArray(vm.linkedChanges) ? vm.linkedChanges : [];
   const collisions = Array.isArray(vm.collisions) ? vm.collisions : [];
@@ -113,7 +114,7 @@ function detailHtml(vm) {
           <div class="tt-card-body pt-1" data-release-gonogo>
             ${goNoGo.length ? `<div class="tt-list-tight">${goNoGo.map((item) => `
               <label class="d-flex align-items-start gap-2 border-bottom py-2 mb-0" for="gng_${escapeHtml(item.id)}">
-                <input class="form-check-input mt-1" type="checkbox" id="gng_${escapeHtml(item.id)}" data-go-no-go-item="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${permissions.canEdit ? '' : ' disabled'}>
+                <input class="form-check-input mt-1" type="checkbox" id="gng_${escapeHtml(item.id)}" data-go-no-go-item="${escapeHtml(item.id)}"${item.done ? ' checked' : ''}${canEditRelease ? '' : ' disabled'}>
                 <span><span class="fw-semibold small ${item.done ? 'text-decoration-line-through text-body-secondary' : ''}">${escapeHtml(item.label)}</span>${item.notes ? `<span class="d-block small text-body-secondary">${escapeHtml(item.notes)}</span>` : ''}</span>
               </label>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.goNoGoEmpty')) })}
           </div>
@@ -121,8 +122,8 @@ function detailHtml(vm) {
 
         <section class="tt-card mb-4" aria-labelledby="release-followup-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.followupTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.followupSubtitle')), actionsHtml: `<div class="d-flex flex-wrap gap-2">
-              ${vm.permissions?.canLinkPir ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-pir"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.createDraftPir'))}</button>` : ''}
-              ${vm.permissions?.canLinkImprovement ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.improvementActionButton'))}</button>` : ''}
+              ${canOperation('release', 'link_pir', vm) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-pir"><i class="bi bi-journal-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.createDraftPir'))}</button>` : ''}
+              ${canOperation('release', 'link_improvement', vm) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="release-create-action"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.improvementActionButton'))}</button>` : ''}
             </div>`, headingId: "release-followup-title" })}
           <div class="tt-card-body pt-1">
             <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.releaseDetail.pirsHeading', { count: pirs.length }))}</div>
@@ -176,13 +177,12 @@ function detailHtml(vm) {
 }
 
 function headerActions(vm) {
-  const permissions = vm.permissions || {};
   const parts = [`<a class="btn btn-outline-secondary" href="#/releases"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.title'))}</a>`];
-  if (permissions.canEdit) parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-release"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>`);
-  if (permissions.canMarkReady) parts.push(`<button type="button" class="btn btn-primary" data-action="ready-release"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.markReady'))}</button>`);
-  if (permissions.canStart) parts.push(`<button type="button" class="btn btn-primary" data-action="start-release"${vm.readiness?.canDeploy ? '' : ` disabled title="${escapeHtml(t('pages.releaseDetail.startDeploymentDisabledTitle'))}"`}><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.startDeployment'))}</button>`);
-  if (permissions.canRecordOutcome) parts.push(`<button type="button" class="btn btn-primary" data-action="outcome-release"><i class="bi bi-flag me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.recordOutcome'))}</button>`);
-  if (permissions.canCancel) parts.push(`<button type="button" class="btn btn-outline-danger" data-action="cancel-release"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.cancel'))}</button>`);
+  if (canOperation('release', 'update', vm)) parts.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-release"><i class="bi bi-pencil-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releases.edit'))}</button>`);
+  if (canOperation('release', 'mark_ready', vm)) parts.push(`<button type="button" class="btn btn-primary" data-action="ready-release"><i class="bi bi-clipboard-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.markReady'))}</button>`);
+  if (canOperation('release', 'start', vm)) parts.push(`<button type="button" class="btn btn-primary" data-action="start-release"${vm.readiness?.canDeploy ? '' : ` disabled title="${escapeHtml(t('pages.releaseDetail.startDeploymentDisabledTitle'))}"`}><i class="bi bi-rocket-takeoff me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.startDeployment'))}</button>`);
+  if (canOperation('release', 'record_outcome', vm)) parts.push(`<button type="button" class="btn btn-primary" data-action="outcome-release"><i class="bi bi-flag me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.recordOutcome'))}</button>`);
+  if (canOperation('release', 'cancel', vm)) parts.push(`<button type="button" class="btn btn-outline-danger" data-action="cancel-release"><i class="bi bi-slash-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.cancel'))}</button>`);
   return parts.join('');
 }
 
@@ -234,8 +234,7 @@ export async function renderReleaseDetailPage(navCtx) {
   shell.contentEl.addEventListener('change', async (event) => {
     const control = event.target.closest('[data-go-no-go-item]');
     if (!control || !current) return;
-    const permissions = current.permissions || {};
-    if (!permissions.canEdit) return;
+    if (!canOperation('release', 'update', current)) return;
     const itemId = control.dataset.goNoGoItem;
     const goNoGo = (current.goNoGo || []).map((item) => (item.id === itemId ? { ...item, done: Boolean(control.checked) } : item));
     try {
