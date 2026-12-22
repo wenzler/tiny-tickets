@@ -300,11 +300,11 @@
     {
       "name": "assetIds",
       "label": {
-        "en": "Affected configuration items (CIs)",
-        "de": "Betroffene Konfigurationselemente (CIs)",
-        "ru": "Затронутые конфигурационные единицы (CI)"
+        "en": "Affected CIs / services",
+        "de": "Betroffene CIs / Services",
+        "ru": "Затронутые CI / услуги"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "section": "schedule",
       "col": 12,
       "required": true,

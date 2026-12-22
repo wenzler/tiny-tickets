@@ -352,6 +352,20 @@ function drawerTreeHtml(nodes, activeNodeId, depth = 0) {
   }).join('');
 }
 
+function drawerLibraryGroupHtml({ active = false, canCreateDocument = false } = {}) {
+  return `<div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.library'))}</div>
+      <div class="tt-tree-links">
+        <a class="tt-tree-link${active ? ' active' : ''}" href="#/drawer"${active ? ' aria-current="page"' : ''} data-drawer-nav="library"><i class="bi bi-journals" aria-hidden="true"></i><span>${escapeHtml(t('ui.pluginSidebar.library'))}</span></a>
+        ${canCreateDocument ? `<a class="tt-tree-link" href="#/drawer?new=document" data-drawer-nav="new-document"><i class="bi bi-file-earmark-plus" aria-hidden="true"></i><span>${escapeHtml(t('pages.drawer.newDocument'))}</span></a>` : ''}
+      </div>
+    </div>
+    <div class="tt-tree-group" data-drawer-bookmarks-deferred>
+      <div class="tt-tree-label"><i class="bi bi-bookmark" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.bookmarks'))} <span class="tt-chip">${escapeHtml(t('ui.pluginSidebar.backlog'))}</span></div>
+      <div class="small text-body-secondary px-1">${escapeHtml(t('ui.pluginSidebar.bookmarksDeferred'))}</div>
+    </div>`;
+}
+
 export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activeNodeId = '', view = 'home' } = {}) {
   const list = Array.isArray(drawers) ? drawers : [];
   const activeDrawer = list.find((drawer) => drawer.id === activeDrawerId) || null;
@@ -362,11 +376,31 @@ export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activ
     href: `#/drawer/drawers/${encodeURIComponent(drawer.id || '')}`,
     current: drawer.id === activeDrawerId,
   }));
+  const canEdit = (drawer) => Boolean(drawer && drawer.permissions?.canEdit && !drawer.archived && drawer.storageStage !== 'stage1');
+  if (!activeDrawer && !activeDrawerId) {
+    const drawerLinks = list.map((drawer) => `<a class="tt-tree-link" href="#/drawer/drawers/${encodeURIComponent(drawer.id || '')}" data-drawer-nav="drawer"><span class="tt-tree-mini-key">${escapeHtml(drawer.key || '')}</span><span>${escapeHtml(drawer.name || t('ui.pluginSidebar.untitledDrawer'))}</span></a>`).join('');
+    return `<nav class="tt-plugin-tree tt-project-tree tt-drawer-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.docDrawerNavigation'))}" data-drawer-sidebar>
+      ${drawerLibraryGroupHtml({ active: true, canCreateDocument: list.some(canEdit) })}
+      <details class="tt-tree-details" open data-drawer-list>
+        <summary class="tt-tree-label">${escapeHtml(t('ui.pluginSidebar.drawers'))} <span class="tt-chip">${escapeHtml(String(list.length))}</span></summary>
+        <div class="tt-tree-links">${drawerLinks || `<span class="small text-body-secondary">${escapeHtml(t('ui.pluginSidebar.noDrawersYet'))}</span>`}</div>
+      </details>
+    </nav>`;
+  }
   const switchKey = activeDrawer ? (activeDrawer.key || '') : 'DOC DRAWER';
   const switchName = activeDrawer ? (activeDrawer.name || '') : t('ui.pluginSidebar.chooseDrawer');
+  const mainHref = activeDrawer ? `#/drawer/drawers/${encodeURIComponent(activeDrawer.id || '')}` : '#/drawer';
   return `<nav class="tt-plugin-tree tt-project-tree tt-drawer-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.docDrawerNavigation'))}" data-drawer-sidebar>
-    ${treeRootSwitcherHtml({ icon: 'bi-journal-richtext', key: switchKey, name: switchName, items: switcherItems, ariaLabel: t('ui.pluginSidebar.switchDrawer') })}
-    ${activeDrawer ? (tree ? `<div class="tt-tree-links tt-drawer-side-tree">${tree}</div>` : `<span class="tt-tree-empty">${escapeHtml(t('ui.pluginSidebar.noPagesOrFilesYet'))}</span>`) : ''}
+    ${drawerLibraryGroupHtml({ active: false, canCreateDocument: list.some(canEdit) })}
+    <div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.currentDrawer'))}</div>
+      ${treeRootSwitcherHtml({ icon: 'bi-journal-richtext', key: switchKey, name: switchName, items: switcherItems, ariaLabel: t('ui.pluginSidebar.switchDrawer') })}
+      <div class="tt-tree-links">
+        ${activeDrawer ? `<a class="tt-tree-link${view === 'space' ? ' active' : ''}" href="${mainHref}"${view === 'space' ? ' aria-current="page"' : ''} data-drawer-main-page><i class="bi bi-speedometer2" aria-hidden="true"></i><span>${escapeHtml(t('ui.pluginSidebar.drawerMainPage'))}</span></a>` : ''}
+        ${canEdit(activeDrawer) ? `<a class="tt-tree-link" href="${mainHref}?new=document" data-drawer-sidebar-new-document><i class="bi bi-file-earmark-plus" aria-hidden="true"></i><span>${escapeHtml(t('pages.drawer.newDocument'))}</span></a>` : ''}
+      </div>
+    </div>
+    ${tree ? `<div class="tt-tree-links tt-drawer-side-tree">${tree}</div>` : `<span class="tt-tree-empty">${escapeHtml(t('ui.pluginSidebar.noPagesOrFilesYet'))}</span>`}
   </nav>`;
 }
 
@@ -495,7 +529,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     const drawers = Array.isArray(meta.drawers) ? meta.drawers : [];
     const match = /^\/drawer\/drawers\/([^/]+)/.exec(path);
     const activeDrawerId = match ? decodeURIComponent(match[1]) : '';
-    renderDrawerSidebar(shell, { drawers, activeDrawerId, view: 'home' });
+    renderDrawerSidebar(shell, { drawers, activeDrawerId, view: match ? 'space' : 'home' });
     return true;
   }
   if (id === 'governance') {

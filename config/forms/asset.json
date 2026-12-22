@@ -333,7 +333,7 @@
         "de": "CI-Eigentümer",
         "ru": "Владелец CI"
       },
-      "type": "select",
+      "type": "autocomplete",
       "section": "ownership",
       "col": 6,
       "required": false,
@@ -356,7 +356,7 @@
         "de": "Support-Gruppe",
         "ru": "Группа поддержки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "section": "ownership",
       "col": 6,
       "required": false,
@@ -1094,7 +1094,7 @@
         "de": "Abhängige CIs",
         "ru": "Зависимые CI"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "section": "relationships",
       "col": 12,
       "optionsSource": "assets"

@@ -210,6 +210,66 @@ test('FormRenderer autocomplete fields search options, select canonical IDs, fil
   assert.match(owner.querySelector('[data-error]').textContent, /Select an option from the list/);
 });
 
+test('FormRenderer auto-switches long selects to searchable autocomplete and large multi-selects to Bootstrap Table pickers', async () => {
+  const longOptions = Array.from({ length: 31 }, (_, index) => ({ id: `opt_${index + 1}`, label: `Option ${index + 1}` }));
+  const manyAssets = Array.from({ length: 14 }, (_, index) => ({
+    id: `ast_${index + 1}`, ciNumber: `CI-${String(index + 1).padStart(3, '0')}`, name: `Service ${index + 1}`, label: `CI-${String(index + 1).padStart(3, '0')} - Service ${index + 1}`,
+  }));
+  const renderer = new FormRenderer({
+    form: {
+      id: 'adaptive_widgets',
+      fields: [
+        { name: 'small', label: 'Small list', type: 'select', options: [{ value: 'a', label: 'A' }, { value: 'b', label: 'B' }], col: 6 },
+        { name: 'large', label: 'Large list', type: 'select', optionsSource: 'longOptions', col: 6, required: true },
+        { name: 'assets', label: 'Affected CIs / services', type: 'checkbox-group', optionsSource: 'assets', col: 12 },
+        { name: 'changes', label: 'Linked changes', type: 'multiselect-table', optionsSource: 'changeOptions', col: 12 },
+      ],
+    },
+    meta: {
+      longOptions,
+      assets: manyAssets,
+      changeOptions: [{ id: 'chg_1', label: 'CHG-1 - First' }, { id: 'chg_2', label: 'CHG-2 - Second' }],
+    },
+    permissions: [],
+    values: { large: 'opt_30', assets: ['ast_1'], changes: ['chg_1'] },
+    onSubmit: async () => {},
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  renderer.mount(host);
+  const field = (name) => host.querySelector(`[data-field="${name}"]`);
+  assert.ok(field('small').querySelector('select'), 'small selects stay native selects');
+  assert.equal(field('large').querySelector('select'), null, '31-option select switches to autocomplete');
+  const largeInput = field('large').querySelector('[data-autocomplete-input]');
+  assert.equal(largeInput.value, 'Option 30');
+  largeInput.focus();
+  largeInput.value = 'Option 31';
+  largeInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.ok(field('large').querySelector('[data-autocomplete-option-value="opt_31"]'));
+  field('large').querySelector('[data-autocomplete-option-value="opt_31"]').click();
+  assert.equal(field('large').querySelector('[data-autocomplete-value]').value, 'opt_31');
+
+  assert.ok(field('assets').querySelector('[data-multiselect-table]'), 'large checkbox-group switches to Bootstrap Table picker');
+  assert.equal(field('assets').querySelector('.tt-check-grid'), null);
+  const assetRoot = field('assets');
+  assert.ok(assetRoot.querySelector('.bootstrap-table'));
+  const asset2 = await waitFor(() => assetRoot.querySelector('tr[data-multiselect-value="ast_2"] input[type="checkbox"]'));
+  asset2.click();
+  assert.deepEqual(renderer.getValues().assets, ['ast_1', 'ast_2']);
+  const search = assetRoot.querySelector('.fixed-table-toolbar input');
+  assert.ok(search, 'table picker is searchable');
+  search.value = 'Service 12';
+  search.dispatchEvent(new Event('keyup', { bubbles: true }));
+  await waitFor(() => assetRoot.querySelectorAll('tbody tr').length === 1, { timeout: 2000 });
+  assert.ok(assetRoot.querySelector('tr[data-multiselect-value="ast_12"]'));
+  assetRoot.querySelector('tr[data-multiselect-value="ast_12"] input[type="checkbox"]').click();
+  assert.deepEqual(renderer.getValues().assets, ['ast_1', 'ast_2', 'ast_12'], 'filtering the picker keeps hidden selections');
+
+  const changeRoot = field('changes');
+  assert.ok(changeRoot.querySelector('tr[data-multiselect-value="chg_1"] input[type="checkbox"]').checked);
+  assert.deepEqual(renderer.getValues().changes, ['chg_1']);
+});
+
 test('FormRenderer normalizes uppercase fields while typing, on setValues and on submit', () => {
   const renderer = new FormRenderer({
     form: {
@@ -337,6 +397,7 @@ test('knowledge cards open the article modal with attachments (regression)', asy
   });
   await renderKnowledgePage({ query: {}, params: {}, isCurrent: () => true });
   const card = await waitFor(() => document.querySelector('[data-action="open-kb"]'));
+  assert.ok(document.querySelector('#knowledge-table')?.closest('.bootstrap-table'), 'knowledge list uses Bootstrap Table');
   assert.ok(document.querySelector('#kb-audience'), 'knowledge list exposes audience filter');
   assert.match(card.textContent, /End user/, 'knowledge card shows end-user audience badge');
   card.click();
@@ -434,19 +495,24 @@ test('requester autocomplete queries the tenant directory and fills contact fiel
   document.body.appendChild(host);
   renderer.mount(host);
   attachRequesterAutocomplete(renderer);
+  const nameField = host.querySelector('.tt-field[data-field="requesterName"]');
+  const emailField = host.querySelector('.tt-field[data-field="requesterEmail"]');
+  assert.ok(nameField.querySelector('[data-autocomplete]'), 'requester name uses the shared autocomplete widget');
+  assert.ok(emailField.querySelector('[data-autocomplete]'), 'requester email uses the shared autocomplete widget');
   const nameInput = host.querySelector('[name="requesterName"]');
   nameInput.value = 'Alex';
   nameInput.dispatchEvent(new Event('input', { bubbles: true }));
-  await waitFor(() => document.querySelectorAll('.tt-suggest-item').length === 1, { timeout: 2000 });
+  const option = await waitFor(() => nameField.querySelector('[data-autocomplete-menu] [data-autocomplete-option]'), { timeout: 2000 });
   assert.equal(queries.at(-1), 'Alex');
-  assert.match(document.querySelector('.tt-suggest-meta').textContent, /alex@example.com/);
-  document.querySelector('.tt-suggest-item').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+  assert.match(nameField.querySelector('.tt-autocomplete-option-meta').textContent, /alex@example.com/);
+  option.click();
   assert.equal(host.querySelector('[name="requesterName"]').value, 'Alex Morgan');
   assert.equal(host.querySelector('[name="requesterEmail"]').value, 'alex@example.com');
   assert.equal(host.querySelector('[name="requesterJobTitle"]').value, 'Incident Manager');
   assert.equal(host.querySelector('[name="requesterPhone"]').value, '+44 1234');
   assert.equal(host.querySelector('[name="requesterLocation"]').value, 'London');
-  assert.equal(document.querySelector('.tt-suggest-menu').classList.contains('d-none'), true);
+  assert.equal(nameField.querySelector('[data-autocomplete-menu]').hidden, true);
+  assert.equal(renderer.getValues().requesterEmail, 'alex@example.com', 'selected requester fills submitted values');
 });
 
 test('clicking a user contact link opens the contact card modal', async () => {

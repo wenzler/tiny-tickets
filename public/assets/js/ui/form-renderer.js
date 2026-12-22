@@ -12,9 +12,13 @@ import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso 
 import { t, tOptional } from '../i18n/messages.js';
 import { localizedText } from './i18n-text.js';
 import { AutocompleteWidget, autocompleteHtml } from './autocomplete.js';
+import { MultiSelectTableWidget } from './multi-select-table.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ADAPTIVE_AUTOCOMPLETE_THRESHOLD = 30;
+const ADAPTIVE_MULTISELECT_THRESHOLD = 12;
+const MULTI_VALUE_TYPES = ['checkbox-group', 'ci-multiselect', 'multiselect-table'];
 
 function fieldLabel(field) {
   return localizedText(field.label, field.name || '');
@@ -81,6 +85,8 @@ export class FormRenderer {
     this.fields = this.selectFields();
     this.wrappers = {};
     this.autocompleteWidgets = new Map();
+    this.multiSelectWidgets = new Map();
+    this.pendingMultiSelectTables = [];
     this.values = {};
     this.requiredState = {};
     this.errors = {};
@@ -114,11 +120,11 @@ export class FormRenderer {
     if (value === undefined || value === null) {
       if (field.default !== undefined) value = field.default;
       else if (field.type === 'checkbox') value = false;
-      else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') value = [];
+      else if (MULTI_VALUE_TYPES.includes(field.type)) value = [];
       else value = '';
     }
     if (field.type === 'checkbox') return Boolean(value);
-    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return Array.isArray(value) ? value.map(String) : [];
+    if (MULTI_VALUE_TYPES.includes(field.type)) return Array.isArray(value) ? value.map(String) : [];
     if (field.type === 'role-assignments') return Array.isArray(value) ? value.filter((v) => v && typeof v === 'object') : [];
     if (field.type === 'key-value') {
       let obj = value;
@@ -320,6 +326,25 @@ export class FormRenderer {
     return options;
   }
 
+  shouldUseAdaptiveAutocomplete(field, options) {
+    if (field.forceSelect === true || field.autocompleteMode === 'select') return false;
+    if (field.type !== 'select' && field.type !== 'ci-select') return false;
+    const threshold = field.autocompleteThreshold !== undefined
+      ? Number(field.autocompleteThreshold)
+      : ADAPTIVE_AUTOCOMPLETE_THRESHOLD;
+    return options.length > threshold;
+  }
+
+  shouldUseMultiSelectTable(field, options) {
+    if (field.type === 'multiselect-table') return true;
+    if (field.multiSelectMode === 'checkbox-group') return false;
+    if (field.type !== 'checkbox-group' && field.type !== 'ci-multiselect') return false;
+    const threshold = field.multiSelectThreshold !== undefined
+      ? Number(field.multiSelectThreshold)
+      : ADAPTIVE_MULTISELECT_THRESHOLD;
+    return options.length > threshold;
+  }
+
   selectOptionsHtml(field, options, selectedValue) {
     const parts = [];
     if (hasEmptyOption(field)) {
@@ -415,8 +440,18 @@ export class FormRenderer {
       return wrapper;
     }
 
-    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
+    if (MULTI_VALUE_TYPES.includes(field.type)) {
       const options = this.optionsFor(field);
+      if (this.shouldUseMultiSelectTable(field, options)) {
+        wrapper.innerHTML = `
+          <span class="form-label tt-label d-block">${escapeHtml(fieldLabel(field))} ${this.requiredMark()}</span>
+          <div class="tt-multiselect" data-multiselect-table data-multiselect-field="${escapeHtml(field.name)}" aria-describedby="${describedBy}"></div>
+          ${helpHtml}
+          <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+        const root = wrapper.querySelector('[data-multiselect-table]');
+        this.pendingMultiSelectTables.push({ field, root, options });
+        return wrapper;
+      }
       const selected = this.values[field.name] || [];
       const items = options.map((option) => {
         const id = this.controlId(field, option.value);
@@ -442,36 +477,42 @@ export class FormRenderer {
     const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
     const value = this.values[field.name] ?? '';
 
-    if (field.type === 'autocomplete') {
+    if (field.type === 'autocomplete' || field.type === 'select' || field.type === 'ci-select') {
       const options = this.optionsFor(field);
-      const current = value === null || value === undefined ? '' : String(value);
-      const selected = options.find((option) => String(option.value) === current);
-      const allowCustom = this.isAutocompleteAllowCustom(field);
-      const display = current === '' ? '' : (selected ? selected.label : (allowCustom ? current : t('ui.formRenderer.existingValue', { value: current })));
-      wrapper.innerHTML = `
-        ${labelHtml}
-        ${autocompleteHtml({
-          id: controlId,
-          name: field.name,
-          value: current,
-          displayValue: display,
-          placeholder: placeholderValue,
-          describedBy,
-        })}
-        ${helpHtml}
-        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
-      const widget = new AutocompleteWidget(wrapper.querySelector('[data-autocomplete]'), {
-        options,
-        allowCustom,
-        formatExistingValue: (existing) => t('ui.formRenderer.existingValue', { value: existing }),
-        noResultsText: t('ui.formRenderer.noResults'),
-      });
-      this.autocompleteWidgets.set(field.name, widget);
-      return wrapper;
-    }
-
-    if (field.type === 'select' || field.type === 'ci-select') {
-      const options = this.optionsFor(field);
+      const useAutocomplete = field.type === 'autocomplete' || this.shouldUseAdaptiveAutocomplete(field, options);
+      if (useAutocomplete) {
+        const current = value === null || value === undefined ? '' : String(value);
+        const allowCustom = field.type === 'autocomplete' ? this.isAutocompleteAllowCustom(field) : false;
+        let widgetOptions = options;
+        if (current !== '' && !allowCustom && !options.some((option) => String(option.value) === current)) {
+          widgetOptions = [...options, {
+            value: current,
+            label: t('ui.formRenderer.existingValue', { value: current }),
+          }];
+        }
+        const selected = widgetOptions.find((option) => String(option.value) === current);
+        const display = current === '' ? '' : (selected ? selected.label : (allowCustom ? current : t('ui.formRenderer.existingValue', { value: current })));
+        wrapper.innerHTML = `
+          ${labelHtml}
+          ${autocompleteHtml({
+            id: controlId,
+            name: field.name,
+            value: current,
+            displayValue: display,
+            placeholder: placeholderValue,
+            describedBy,
+          })}
+          ${helpHtml}
+          <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+        const widget = new AutocompleteWidget(wrapper.querySelector('[data-autocomplete]'), {
+          options: widgetOptions,
+          allowCustom,
+          formatExistingValue: (existing) => t('ui.formRenderer.existingValue', { value: existing }),
+          noResultsText: t('ui.formRenderer.noResults'),
+        });
+        this.autocompleteWidgets.set(field.name, widget);
+        return wrapper;
+      }
       wrapper.innerHTML = `
         ${labelHtml}
         <select class="form-select" id="${controlId}" name="${escapeHtml(field.name)}" aria-describedby="${describedBy}">
@@ -872,7 +913,27 @@ export class FormRenderer {
 
   mount(container) {
     container.replaceChildren(this.formEl);
+    this.mountMultiSelectTables();
+    this.applyConditions();
     return this.formEl;
+  }
+
+  mountMultiSelectTables() {
+    if (!this.pendingMultiSelectTables.length) return;
+    const pending = this.pendingMultiSelectTables;
+    this.pendingMultiSelectTables = [];
+    pending.forEach(({ field, root, options }) => {
+      if (this.multiSelectWidgets.has(field.name)) return;
+      const widget = new MultiSelectTableWidget(root, {
+        options,
+        selected: this.values[field.name] || [],
+        entityLabel: fieldLabel(field) || t('ui.table.entityRecords'),
+        onChange: (selected) => {
+          this.values[field.name] = selected;
+        },
+      });
+      this.multiSelectWidgets.set(field.name, widget);
+    });
   }
 
   /**
@@ -894,12 +955,17 @@ export class FormRenderer {
         if (input) input.checked = checked;
         return;
       }
-      if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
+      if (MULTI_VALUE_TYPES.includes(field.type)) {
         const selected = Array.isArray(rawValue) ? rawValue.map(String) : [];
         this.values[name] = selected;
-        wrapper.querySelectorAll('input[type="checkbox"]').forEach((input) => {
-          input.checked = selected.includes(String(input.value));
-        });
+        const tableWidget = this.multiSelectWidgets.get(name);
+        if (tableWidget) {
+          tableWidget.setSelected(selected);
+        } else {
+          wrapper.querySelectorAll('input[type="checkbox"]').forEach((input) => {
+            input.checked = selected.includes(String(input.value));
+          });
+        }
         return;
       }
       if (field.type === 'role-assignments') {
@@ -927,7 +993,7 @@ export class FormRenderer {
         this.renderListRows(wrapper, field);
         return;
       }
-      if (field.type === 'autocomplete') {
+      if (field.type === 'autocomplete' || this.autocompleteWidgets.has(name)) {
         this.values[name] = rawValue === null || rawValue === undefined ? '' : String(rawValue);
         this.refreshDependentOptions(field);
         return;
@@ -943,7 +1009,7 @@ export class FormRenderer {
         return;
       }
       this.values[name] = text;
-      const control = wrapper.querySelector('input, textarea, select');
+      const control = wrapper.querySelector('input:not([type="hidden"]):not([data-autocomplete-value]), textarea, select');
       if (control) control.value = text;
     });
     this.fields.forEach((field) => {
@@ -988,13 +1054,17 @@ export class FormRenderer {
       } else if (field.type === 'checkbox') {
         const input = wrapper.querySelector('input[type="checkbox"]');
         this.values[field.name] = Boolean(input && input.checked);
-      } else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
-        this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
-      } else if (field.type === 'autocomplete') {
+      } else if (MULTI_VALUE_TYPES.includes(field.type)) {
+        const tableWidget = this.multiSelectWidgets.get(field.name);
+        if (tableWidget) this.values[field.name] = tableWidget.getValue();
+        else if (wrapper.querySelector('[data-multiselect-table]')) return;
+        else this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
+      } else if (field.type === 'autocomplete' || this.autocompleteWidgets.has(field.name)) {
         const hidden = wrapper.querySelector('[data-autocomplete-value]');
         this.values[field.name] = hidden ? String(hidden.value ?? '') : '';
       } else {
-        const control = wrapper.querySelector('select, textarea, input');
+        const control = wrapper.querySelector('select, textarea, input:not([type="hidden"]):not([data-autocomplete-value])')
+          || wrapper.querySelector('select, textarea, input');
         if (control) this.values[field.name] = field.uppercase === true && typeof control.value === 'string' ? control.value.toUpperCase() : control.value;
       }
     });
@@ -1003,17 +1073,31 @@ export class FormRenderer {
   refreshDependentOptions(field) {
     const wrapper = this.wrappers[field.name];
     if (!wrapper) return;
-    if (field.type === 'autocomplete') {
+    const multiWidget = this.multiSelectWidgets.get(field.name);
+    if (multiWidget) {
+      const options = this.optionsFor(field);
+      const allowed = new Set(options.map((option) => String(option.value)));
+      const current = Array.isArray(this.values[field.name]) ? this.values[field.name].map(String) : [];
+      const next = current.filter((value) => allowed.has(value));
+      this.values[field.name] = next;
+      multiWidget.setOptions(options);
+      multiWidget.setSelected(next);
+      return;
+    }
+    if (field.type === 'autocomplete' || this.autocompleteWidgets.has(field.name)) {
       const widget = this.autocompleteWidgets.get(field.name);
       if (!widget) return;
       const options = this.optionsFor(field);
       const current = String(this.values[field.name] ?? '');
-      const allowCustom = this.isAutocompleteAllowCustom(field);
+      const allowCustom = field.type === 'autocomplete' ? this.isAutocompleteAllowCustom(field) : false;
       const next = current !== '' && (allowCustom || options.some((option) => String(option.value) === current)) ? current : '';
       this.values[field.name] = next;
+      const widgetOptions = next !== '' && !allowCustom && !options.some((option) => String(option.value) === next)
+        ? [...options, { value: next, label: t('ui.formRenderer.existingValue', { value: next }) }]
+        : options;
       widget.setAllowCustom(allowCustom);
-      widget.setOptions(options);
-      const match = options.find((option) => String(option.value) === next);
+      widget.setOptions(widgetOptions);
+      const match = widgetOptions.find((option) => String(option.value) === next);
       widget.setValue(next, match ? match.label : (allowCustom && next !== '' ? next : null), { silent: true });
       return;
     }
@@ -1134,7 +1218,7 @@ export class FormRenderer {
         out[field.name] = (Array.isArray(value) ? value : []).map((row) => ({ ...row }));
       } else if (field.type === 'checkbox') {
         out[field.name] = Boolean(value);
-      } else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
+      } else if (MULTI_VALUE_TYPES.includes(field.type)) {
         out[field.name] = Array.isArray(value) ? [...value] : [];
       } else if (field.type === 'role-assignments') {
         out[field.name] = Array.isArray(value) ? value.map((row) => ({ ...row })) : [];
@@ -1211,7 +1295,7 @@ export class FormRenderer {
           ? value.length === 0
           : value === '' || value === null || value === undefined;
 
-      if (field.type === 'autocomplete' && isEmpty && !this.isAutocompleteAllowCustom(field)) {
+      if ((field.type === 'autocomplete' || this.autocompleteWidgets.has(field.name)) && isEmpty && !this.isAutocompleteAllowCustom(field)) {
         const visible = wrapper.querySelector('[data-autocomplete-input]');
         if (visible && String(visible.value ?? '').trim() !== '') {
           errors[field.name] = t('ui.formRenderer.selectListedOption');
@@ -1222,7 +1306,7 @@ export class FormRenderer {
         errors[field.name] = this.requiredMessage(field);
         return;
       }
-      if (isEmpty || field.type === 'checkbox' || field.type === 'checkbox-group' || field.type === 'ci-multiselect') return;
+      if (isEmpty || field.type === 'checkbox' || MULTI_VALUE_TYPES.includes(field.type)) return;
 
       const text = String(value);
       if (field.minLength && text.length < Number(field.minLength)) {
@@ -1279,8 +1363,8 @@ export class FormRenderer {
 
   requiredMessage(field) {
     if (field.requiredMessage !== undefined) return localizedText(field.requiredMessage, '');
-    if (field.type === 'select' || field.type === 'ci-select' || field.type === 'autocomplete') return t('ui.formRenderer.selectField', { field: String(fieldLabel(field) || t('ui.formRenderer.anOption')).toLowerCase() });
-    if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return t('ui.formRenderer.selectAtLeastOne');
+    if (field.type === 'select' || field.type === 'ci-select' || field.type === 'autocomplete' || this.autocompleteWidgets.has(field.name)) return t('ui.formRenderer.selectField', { field: String(fieldLabel(field) || t('ui.formRenderer.anOption')).toLowerCase() });
+    if (MULTI_VALUE_TYPES.includes(field.type)) return t('ui.formRenderer.selectAtLeastOne');
     return t('ui.formRenderer.fieldRequired', { field: fieldLabel(field) || t('ui.formRenderer.thisField') });
   }
 
@@ -1313,7 +1397,7 @@ export class FormRenderer {
       }
       if (message) {
         controls.forEach((control) => control.classList.add('is-invalid'));
-        wrapper.querySelectorAll('.tt-check-grid').forEach((grid) => grid.classList.add('tt-invalid'));
+        wrapper.querySelectorAll('.tt-check-grid, .tt-multiselect-wrap').forEach((grid) => grid.classList.add('tt-invalid'));
       }
     });
 

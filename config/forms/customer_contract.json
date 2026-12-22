@@ -106,7 +106,7 @@
         "de": "Vertragseigentümer",
         "ru": "Владелец договора"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "optionsSource": "assetOwners",
       "emptyOption": {
@@ -221,7 +221,7 @@
         "de": "Abgedeckte CIs / Services",
         "ru": "Охваченные CI / услуги"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "assets",
       "help": {

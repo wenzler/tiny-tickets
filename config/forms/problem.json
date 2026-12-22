@@ -73,7 +73,7 @@
         "de": "Support-Gruppe",
         "ru": "Группа поддержки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
@@ -90,7 +90,7 @@
         "de": "Problemeigentümer",
         "ru": "Владелец проблемы"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 12,
       "required": false,
       "optionsSource": "assetOwners",
@@ -107,7 +107,7 @@
         "de": "Betroffene CIs / Services",
         "ru": "Затронутые CI / услуги"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "assets"
     },

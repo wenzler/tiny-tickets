@@ -12,39 +12,44 @@ import {
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import { openModal } from '../ui/modal.js';
 import { confirmDialog } from '../core/dom.js';
-import { renderAlert, renderChip, renderLinkChip } from '../ui/components.js';
+import { renderAlert, renderChip, renderLinkChip, renderFilterBar } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 import { t } from '../i18n/messages.js';
 
-function drawerCard(drawer) {
+function drawerIdentityHtml(drawer) {
   const counts = drawer.counts || {};
-  return `<article class="tt-card tt-drawer-card mb-3" data-drawer-id="${escapeHtml(drawer.id)}">
-    <div class="tt-card-body">
-      <div class="d-flex flex-wrap justify-content-between gap-3 align-items-start">
-        <div class="min-w-0">
-          <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
-            <span class="tt-ticket-number">${escapeHtml(drawer.key)}</span>
-            ${badge(drawer.visibility === 'restricted' ? t('pages.drawer.restricted') : t('pages.drawer.tenantWideRead'), drawer.visibility === 'restricted' ? 'warning' : 'info', drawer.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
-            ${drawer.storageStage === 'stage1' ? badge(t('pages.drawer.nearLineBadge'), 'dark', 'bi-archive') : (drawer.archived ? badge(t('pages.tickets.archived'), 'secondary', 'bi-archive') : '')}
-          </div>
-          <h2 class="h5 fw-bold mb-1">${drawer.storageStage === 'stage1' ? escapeHtml(drawer.name) : `<a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a>`}</h2>
-          ${drawer.description ? `<p class="text-body-secondary small mb-2">${escapeHtml(drawer.description)}</p>` : ''}
-          <div class="d-flex flex-wrap gap-2 small text-body-secondary">
-            ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.pageCount', { count: String(counts.pages || 0) }))}` })}
-            ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.folderCount', { count: String(counts.folders || 0) }))}` })}
-            ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.fileCount', { count: String(counts.files || 0) }))}` })}
-          </div>
-        </div>
-        <div class="d-flex flex-wrap gap-2">
-          ${drawer.storageStage === 'stage1'
-            ? (drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-archive" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.stage1Action'))}</button>` : '')
-            : `<a class="btn btn-sm btn-primary" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.openDrawer'))}</a>`}
-          ${drawer.archived && drawer.storageStage !== 'stage1' && drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-drawer" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restoreArchivedAction'))}</button>` : ''}
-          ${drawer.storageStage !== 'stage1' && drawer.permissions?.canEdit && !drawer.archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
-        </div>
+  return `<div class="tt-drawer-card" data-drawer-card>
+    <div class="min-w-0">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <span class="tt-ticket-number">${escapeHtml(drawer.key)}</span>
+        ${badge(drawer.visibility === 'restricted' ? t('pages.drawer.restricted') : t('pages.drawer.tenantWideRead'), drawer.visibility === 'restricted' ? 'warning' : 'info', drawer.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
+        ${drawer.storageStage === 'stage1' ? badge(t('pages.drawer.nearLineBadge'), 'dark', 'bi-archive') : (drawer.archived ? badge(t('pages.tickets.archived'), 'secondary', 'bi-archive') : '')}
       </div>
-      ${(drawer.recentPages || []).length ? `<div class="mt-3"><div class="small text-body-secondary text-uppercase mb-1">${escapeHtml(t('pages.drawer.recentlyUpdated'))}</div><div class="d-flex flex-wrap gap-2">${(drawer.recentPages || []).slice(0, 5).map((page) => renderLinkChip({ href: `#/drawer/pages/${encodeURIComponent(page.id)}`, contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(page.title)}` })).join('')}</div></div>` : ''}
+      <h2 class="h5 fw-bold mb-1">${drawer.storageStage === 'stage1' ? escapeHtml(drawer.name) : `<a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a>`}</h2>
+      ${drawer.description ? `<p class="text-body-secondary small mb-0">${escapeHtml(drawer.description)}</p>` : ''}
+      <div class="d-flex flex-wrap gap-2 small text-body-secondary mt-2">
+        ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.pageCount', { count: String(counts.pages || 0) }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.folderCount', { count: String(counts.folders || 0) }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.fileCount', { count: String(counts.files || 0) }))}` })}
+      </div>
     </div>
-  </article>`;
+  </div>`;
+}
+
+function drawerRecentHtml(drawer) {
+  const recent = Array.isArray(drawer.recentPages) ? drawer.recentPages : [];
+  if (!recent.length) return `<span class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.noDocuments'))}</span>`;
+  return `<div class="d-flex flex-wrap gap-2">${recent.slice(0, 5).map((page) => renderLinkChip({ href: `#/drawer/pages/${encodeURIComponent(page.id)}`, contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(page.title)}` })).join('')}</div>`;
+}
+
+function drawerActionsHtml(drawer) {
+  return `<div class="d-flex flex-wrap gap-2 justify-content-end">
+    ${drawer.storageStage === 'stage1'
+      ? (drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-archive" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.stage1Action'))}</button>` : '')
+      : `<a class="btn btn-sm btn-primary" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.openDrawer'))}</a>`}
+    ${drawer.archived && drawer.storageStage !== 'stage1' && drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-drawer" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restoreArchivedAction'))}</button>` : ''}
+    ${drawer.storageStage !== 'stage1' && drawer.permissions?.canEdit && !drawer.archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
+  </div>`;
 }
 
 export async function renderDrawerHomePage(navCtx) {
@@ -66,15 +71,57 @@ export async function renderDrawerHomePage(navCtx) {
   const drawers = data.drawers || [];
   renderDrawerSidebar(shell, { drawers, view: 'home' });
   const canManage = data.permissions?.canManage ?? canManageDrawers();
-  const canEditAny = data.permissions?.canEditAny ?? false;
+  const canEditAny = Boolean(data.permissions?.canEditAny ?? false)
+    || drawers.some((drawer) => drawer.permissions?.canEdit && !drawer.archived && drawer.storageStage !== 'stage1');
   shell.setHeader({
     title: t('pages.drawer.title'),
     subtitle: t('pages.drawer.subtitle'),
     actionsHtml: `${canEditAny && drawers.length ? `<button type="button" class="btn btn-primary" data-action="new-document"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}${canManage ? ` <button type="button" class="btn btn-outline-secondary" data-action="manage-connectors"><i class="bi bi-plug me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.connectorsAction'))}</button> <button type="button" class="btn btn-outline-secondary" data-action="manage-templates"><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.templatesAction'))}</button> <button type="button" class="btn btn-outline-secondary" data-action="new-drawer"><i class="bi bi-folder-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDrawer'))}</button>` : ''}`,
   });
-  shell.contentEl.innerHTML = `${drawers.length
-    ? `<div class="tt-drawer-list">${drawers.map(drawerCard).join('')}</div>`
-    : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-journals', t('pages.drawer.emptyTitle'), canManage ? t('pages.drawer.emptyMessageCreate') : t('pages.drawer.emptyMessageAdmin'))}</div></div>`}`;
+  if (drawers.length) {
+    shell.contentEl.innerHTML = `<section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.drawer.libraryTitle'))}">
+      <div class="tt-card-body">
+        ${renderFilterBar({
+          ariaLabel: t('pages.drawer.libraryFilterAria'),
+          filtersHtml: `<div class="tt-filter"><label for="drawer-library-visibility">${escapeHtml(t('pages.drawer.filterVisibility'))}</label><select class="form-select" id="drawer-library-visibility" data-drawer-filter="visibility"><option value="">${escapeHtml(t('pages.drawer.allVisibilities'))}</option><option value="tenant">${escapeHtml(t('pages.drawer.tenantWideRead'))}</option><option value="restricted">${escapeHtml(t('pages.drawer.restricted'))}</option></select></div>
+            <div class="tt-filter"><label for="drawer-library-status">${escapeHtml(t('pages.drawer.filterStatus'))}</label><select class="form-select" id="drawer-library-status" data-drawer-filter="status"><option value="">${escapeHtml(t('pages.drawer.allStatuses'))}</option><option value="active">${escapeHtml(t('pages.drawer.statusActive'))}</option><option value="archived">${escapeHtml(t('pages.drawer.statusArchived'))}</option><option value="stage1">${escapeHtml(t('pages.drawer.statusNearLine'))}</option></select></div>`,
+        })}
+        <div class="tt-table-wrap"><table id="drawer-library-table" aria-label="${escapeHtml(t('pages.drawer.libraryTitle'))}"></table></div>
+      </div>
+    </section>`;
+  } else {
+    shell.contentEl.innerHTML = `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-journals', t('pages.drawer.emptyTitle'), canManage ? t('pages.drawer.emptyMessageCreate') : t('pages.drawer.emptyMessageAdmin'))}</div></div>`;
+  }
+
+  const filteredDrawers = () => {
+    const visibility = shell.contentEl.querySelector('[data-drawer-filter="visibility"]')?.value || '';
+    const status = shell.contentEl.querySelector('[data-drawer-filter="status"]')?.value || '';
+    return drawers.filter((drawer) => {
+      if (visibility && String(drawer.visibility || 'tenant') !== visibility) return false;
+      if (status === 'active' && (drawer.archived || drawer.storageStage === 'stage1')) return false;
+      if (status === 'archived' && !drawer.archived) return false;
+      if (status === 'stage1' && drawer.storageStage !== 'stage1') return false;
+      return true;
+    });
+  };
+  const drawLibrary = () => {
+    if (!drawers.length) return;
+    const rows = filteredDrawers();
+    initDataTable('#drawer-library-table', {
+      columns: [
+        { field: 'name', title: t('pages.drawer.libraryDrawerColumn'), sortable: true, formatter: (value, row) => drawerIdentityHtml(row) },
+        { field: 'recentPages', title: t('pages.drawer.recentlyUpdated'), formatter: (value, row) => drawerRecentHtml(row) },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => drawerActionsHtml(row) },
+      ],
+      data: rows,
+      pagination: rows.length > 10,
+      search: true,
+      searchPlaceholder: t('pages.drawer.searchPlaceholder'),
+      entityLabel: t('pages.drawer.entity'),
+      rowAttributes: (row) => ({ 'data-drawer-id': row.id }),
+    });
+  };
+  drawLibrary();
 
   const openNewDoc = async (drawerId = '') => {
     const created = await openNewDocumentModal(drawers, { defaultDrawerId: drawerId });
@@ -82,6 +129,10 @@ export async function renderDrawerHomePage(navCtx) {
       // Modal helper navigates to the editor after creation.
     }
   };
+
+  shell.contentEl.addEventListener('change', (event) => {
+    if (event.target.matches('[data-drawer-filter]')) drawLibrary();
+  });
 
   if ((navCtx.query?.new === '1' || navCtx.query?.new === 1) && navCtx.isCurrent()) {
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/drawer`);
@@ -91,8 +142,19 @@ export async function renderDrawerHomePage(navCtx) {
       toast(t('pages.drawer.noCreatePermissionToast'), { type: 'warning' });
     }
   }
+  if (navCtx.query?.new === 'document' && navCtx.isCurrent()) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/drawer`);
+    if (canEditAny && drawers.length) await openNewDoc();
+    else toast(t('pages.drawer.noCreatePermissionToast'), { type: 'warning' });
+  }
 
   shell.app.addEventListener('click', async (event) => {
+    const sidebarNewDoc = event.target.closest('[data-drawer-nav="new-document"]');
+    if (sidebarNewDoc) {
+      event.preventDefault();
+      if (canEditAny && drawers.length) await openNewDoc();
+      return;
+    }
     const newDocIn = event.target.closest('[data-new-doc-in]');
     if (newDocIn) {
       await openNewDoc(newDocIn.dataset.newDocIn);

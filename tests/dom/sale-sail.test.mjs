@@ -866,6 +866,53 @@ test('Sale Sail ownership scopes lists and detail, exposes unassigned claim/assi
   await waitFor(() => opportunityCalls.some((call) => call.ownerId === 'unassigned'));
 });
 
+test('Sale Sail lead and opportunity details show the owner once and keep a non-sales current owner selectable', async () => {
+  const legacyLead = {
+    ...makeLead(false),
+    ownerId: 'usr_legacy', ownerName: 'Legacy Owner',
+    permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: false, canTransfer: false },
+    offers: [], opportunities: [],
+  };
+  const legacyOpp = {
+    id: 'sso_legacy', leadId: 'ssl_1', name: 'Legacy opportunity', companyName: 'Harbour Logistics',
+    contactName: 'Priya Nair', email: 'priya@harbour.example', stage: 'proposal', amount: 24000, currency: 'GBP',
+    probability: 60, weightedAmount: 14400, expectedCloseDate: '2030-06-30', ownerId: 'usr_legacy', ownerName: 'Legacy Owner',
+    nextStep: 'Send proposal', notes: '', lostReason: '', closedAt: null, checklistComplete: false,
+    checklistState: { done: 0, total: 1, percent: 0, complete: false, next: 'confirm', missing: ['confirm'], items: [] },
+    activities: [], offers: [], converted: false,
+    permissions: { canManage: true, canAssign: true, canClaim: false },
+  };
+  let activeLead = legacyLead;
+  stubDataSource({
+    getForm: async (name) => forms[name],
+    getSaleSailLead: async () => activeLead,
+    getSaleSailOpportunity: async () => legacyOpp,
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: { outboundAccounts: [], canSend: false } }),
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  let detail = await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
+  let ownerSelect = detail.querySelector('[data-sale-sail-assign-lead]');
+  assert.equal(ownerSelect.value, 'usr_legacy');
+  assert.match(ownerSelect.querySelector('option:checked').textContent, /Legacy Owner/);
+  assert.equal((detail.textContent.match(/Legacy Owner/g) || []).length, 1, 'legacy owner is shown once in the lead owner field');
+  assert.equal(detail.querySelectorAll('[data-sale-sail-assign-lead]').length, 1);
+
+  activeLead = makeLead(false);
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  detail = await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
+  ownerSelect = detail.querySelector('[data-sale-sail-assign-lead]');
+  assert.equal(ownerSelect.value, 'usr_rep');
+  assert.equal((detail.textContent.match(/Dana Rep/g) || []).length, 1, 'active owner is not duplicated before the assign select');
+  assert.doesNotMatch(detail.textContent, /Dana Rep[\s\S]*Dana Rep/);
+
+  await renderSaleSailPage({ path: '/sale-sail/opportunities/sso_legacy', query: {}, params: {} });
+  const oppDetail = await waitFor(() => document.querySelector('[data-sale-sail-opportunity-detail="sso_legacy"]'));
+  const oppOwner = oppDetail.querySelector('[data-sale-sail-assign-opportunity]');
+  assert.equal(oppOwner.value, 'usr_legacy');
+  assert.match(oppOwner.querySelector('option:checked').textContent, /Legacy Owner/);
+  assert.equal((oppDetail.textContent.match(/Legacy Owner/g) || []).length, 1);
+});
+
 test('Sale Sail manager approvals queue lists only offers and reports owner/team filters render and act', async () => {
   const approvedOffers = [];
   const reportCalls = [];
@@ -994,6 +1041,10 @@ test('Sale Sail renders granted Tiny Tickets customers and reports, with clear p
   store.state.permissions = ['app:sale_sail:manage'];
   await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
   await waitFor(() => document.querySelector('#app').textContent.includes('does not include permission to view Sale Sail'));
+  assert.equal(document.querySelector('.tt-sidebar'), null, 'access-denied page hides the Sale Sail sidebar');
+  assert.equal(document.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.equal(document.querySelector('[data-error-page]')?.dataset.errorCode, '403');
+  assert.ok(saleSailModule.routes.filter((route) => route.path.startsWith('/sale-sail')).every((route) => route.permissions.includes('app:sale_sail:view')));
 });
 
 test('Sale Sail lead preparation checklist fields, next action and quick activities save from the lead workspace', async () => {

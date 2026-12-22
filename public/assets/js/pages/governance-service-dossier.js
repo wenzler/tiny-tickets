@@ -7,6 +7,7 @@ import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { openFormModal } from '../ui/modal.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
+import { initDataTable } from '../ui/table.js';
 import { t } from '../i18n/messages.js';
 import { openGovernanceAssessmentModal } from './governance-compliance.js';
 
@@ -51,15 +52,6 @@ export async function renderGovernanceServiceDossiersPage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const services = Array.isArray(data.services) ? data.services : [];
   const exceptions = Array.isArray(data.exceptions) ? data.exceptions : [];
-  const rows = services.length ? services.map((s) => `<tr data-governance-service-row="${escapeHtml(s.id || '')}">
-    <td><strong>${escapeHtml(s.name || '')}</strong><div class="small text-body-secondary">${escapeHtml(s.ciNumber || '')} - ${escapeHtml(s.criticality || '')} / ${escapeHtml(s.environment || '')}</div></td>
-    <td class="small">${escapeHtml(s.ownerName || t('pages.governanceCompliance.unassigned'))}${s.unowned ? ` ${badge(t('pages.governanceCompliance.unowned'), 'danger')}` : ''}${s.ownerChanged ? ` ${badge(t('pages.governanceDossier.ownerChanged'), 'warning')}` : ''}</td>
-    <td class="small">${escapeHtml(String(s.openAssessmentCount || 0))} / ${escapeHtml(String(s.assessmentCount || 0))}${s.overdueAssessmentCount ? ` - ${badge(t('pages.governanceCompliance.overdueCount', { count: String(s.overdueAssessmentCount) }), 'danger')}` : ''}</td>
-    <td class="small">${escapeHtml(String(s.openFindingCount || 0))}</td>
-    <td class="small">${s.maxRiskScore !== null && s.maxRiskScore !== undefined ? escapeHtml(String(s.maxRiskScore)) : '-'}</td>
-    <td class="small">${s.nextDueAt ? escapeHtml(formatDateTime(s.nextDueAt, store.timezone())) : '-'}</td>
-    <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="#/governance/services/${encodeURIComponent(s.id || '')}" data-governance-open-service="${escapeHtml(s.id || '')}">${escapeHtml(t('pages.governanceCompliance.openDossierAction'))}</a></td>
-  </tr>`).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noServices'))}</td></tr>`;
   const exceptionHtml = exceptions.length ? renderAlert({
     tone: 'warning', icon: 'bi-exclamation-triangle',
     contentHtml: `<strong>${escapeHtml(t('pages.governanceCompliance.exceptionsTitle'))}</strong><ul class="small mb-0 mt-1">${exceptions.map((ex) => `<li>${escapeHtml(ex.serviceName || '')}: ${escapeHtml(ex.message || ex.type || '')}</li>`).join('')}</ul>`,
@@ -68,11 +60,24 @@ export async function renderGovernanceServiceDossiersPage(navCtx) {
     ${exceptionHtml}
     <section class="tt-card" aria-labelledby="governance-service-dossiers-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.dossiersSubtitle')), headingId: 'governance-service-dossiers-title' })}
-      <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}">
-        <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colService'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colOwner'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colAssessments'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colFindings'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colRisk'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colNextDue'))}</th><th></th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div></div>
+      <div class="tt-card-body tt-card-body-flush"><table id="governance-services-table" aria-label="${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}"></table></div>
     </section>`;
+  initDataTable('#governance-services-table', {
+    entityLabel: t('pages.governanceCompliance.dossiersTitle'),
+    data: services,
+    pagination: services.length > 10,
+    search: true,
+    rowAttributes: (row) => ({ 'data-governance-service-row': row.id || '' }),
+    columns: [
+      { field: 'name', title: t('pages.governanceCompliance.colService'), sortable: true, formatter: (value, row) => `<strong>${escapeHtml(row.name || '')}</strong><div class="small text-body-secondary">${escapeHtml(row.ciNumber || '')} - ${escapeHtml(row.criticality || '')} / ${escapeHtml(row.environment || '')}</div>` },
+      { field: 'ownerName', title: t('pages.governanceCompliance.colOwner'), formatter: (value, row) => `<span class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}${row.unowned ? ` ${badge(t('pages.governanceCompliance.unowned'), 'danger')}` : ''}${row.ownerChanged ? ` ${badge(t('pages.governanceDossier.ownerChanged'), 'warning')}` : ''}</span>` },
+      { field: 'openAssessmentCount', title: t('pages.governanceCompliance.colAssessments'), formatter: (value, row) => `<span class="small">${escapeHtml(String(row.openAssessmentCount || 0))} / ${escapeHtml(String(row.assessmentCount || 0))}${row.overdueAssessmentCount ? ` - ${badge(t('pages.governanceCompliance.overdueCount', { count: String(row.overdueAssessmentCount) }), 'danger')}` : ''}</span>` },
+      { field: 'openFindingCount', title: t('pages.governanceCompliance.colFindings'), formatter: (value) => `<span class="small">${escapeHtml(String(value || 0))}</span>` },
+      { field: 'maxRiskScore', title: t('pages.governanceCompliance.colRisk'), sortable: true, formatter: (value) => `<span class="small">${value !== null && value !== undefined ? escapeHtml(String(value)) : '-'}</span>` },
+      { field: 'nextDueAt', title: t('pages.governanceCompliance.colNextDue'), sortable: true, formatter: (value) => `<span class="small">${value ? escapeHtml(formatDateTime(value, store.timezone())) : '-'}</span>` },
+      { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<a class="btn btn-sm btn-outline-primary" href="#/governance/services/${encodeURIComponent(row.id || '')}" data-governance-open-service="${escapeHtml(row.id || '')}">${escapeHtml(t('pages.governanceCompliance.openDossierAction'))}</a>` },
+    ],
+  });
 }
 
 export async function renderGovernanceServiceDossierPage(navCtx) {
@@ -167,31 +172,90 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
       ${chips}${exceptionHtml}
       <section class="tt-card mb-3" aria-labelledby="governance-dossier-frameworks-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-bank" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.frameworksSubtitle')), headingId: 'governance-dossier-frameworks-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colFramework'))}</th><th>${escapeHtml(t('pages.governanceDossier.colObligations'))}</th></tr></thead><tbody>${obligationRows}</tbody></table></div></div>
+        <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-frameworks-table" aria-label="${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}"></table></div>
       </section>
       <section class="tt-card mb-3" aria-labelledby="governance-dossier-schedules-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-week" aria-hidden="true"></i>${escapeHtml(t('pages.governanceDossier.schedulesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.schedulesSubtitle')), headingId: 'governance-dossier-schedules-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceDossier.schedulesTitle'))}">
-          <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colSchedule'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colInterval'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colNextDue'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colStatus'))}</th><th>${escapeHtml(t('pages.governanceDossier.colLastRun'))}</th></tr></thead>
-          <tbody>${scheduleRows}</tbody>
-        </table></div></div>
+        <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-schedules-table" aria-label="${escapeHtml(t('pages.governanceDossier.schedulesTitle'))}"></table></div>
       </section>
       <section class="tt-card mb-3" aria-labelledby="governance-dossier-assessments-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.assessmentsSubtitle')), headingId: 'governance-dossier-assessments-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colAssessment'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colFramework'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colStatus'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colDue'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colRisk'))}</th><th></th></tr></thead><tbody>${assessmentRows}</tbody></table></div></div>
+        <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-assessments-table" aria-label="${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}"></table></div>
       </section>
       <section class="tt-card mb-3" aria-labelledby="governance-dossier-findings-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.findingsSubtitle')), headingId: 'governance-dossier-findings-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colFinding'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colStatus'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colOwner'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colDue'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colRisk'))}</th></tr></thead><tbody>${findingRows}</tbody></table></div></div>
+        <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-findings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}"></table></div>
       </section>
       <section class="tt-card mb-3" aria-labelledby="governance-dossier-evidence-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.evidenceTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.evidenceSubtitle')), headingId: 'governance-dossier-evidence-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colAssessment'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colStatus'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colEvidence'))}</th><th>${escapeHtml(t('pages.governanceDossier.colManifest'))}</th><th></th></tr></thead><tbody>${evidenceRows}</tbody></table></div></div>
+        <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-evidence-table" aria-label="${escapeHtml(t('pages.governanceCompliance.evidenceTitle'))}"></table></div>
       </section>
       <section class="tt-card" aria-labelledby="governance-dossier-history-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.governanceDossier.historyTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.historySubtitle')), headingId: 'governance-dossier-history-title' })}
         <div class="tt-card-body">${historyHtml}</div>
       </section>`;
+    initDataTable('#governance-dossier-frameworks-table', {
+      entityLabel: t('pages.governanceCompliance.frameworksTitle'),
+      data: frameworks,
+      pagination: frameworks.length > 10,
+      rowAttributes: (row) => ({ 'data-governance-dossier-framework': row.id || '' }),
+      columns: [
+        { field: 'label', title: t('pages.governanceCompliance.colFramework'), formatter: (value, row) => `<strong>${escapeHtml(row.label || '')}</strong><div class="small text-body-secondary">v${escapeHtml(row.version || '')}</div>` },
+        { field: 'obligations', title: t('pages.governanceDossier.colObligations'), formatter: (value, row) => `<span class="small">${(row.obligations || []).length ? `<ul class="mb-0 ps-3">${(row.obligations || []).map((ob) => `<li data-governance-dossier-obligation="${escapeHtml(ob.id || '')}"><strong>${escapeHtml(ob.title || '')}</strong> - ${escapeHtml(ob.reference || '')} - ${escapeHtml(ob.recurrence || '')}${ob.regulator ? ` - ${escapeHtml(t('pages.governanceDossier.regulatorLabel'))}: ${escapeHtml(ob.regulator)}` : ''}${ob.evidenceOwnerName ? ` - ${escapeHtml(t('pages.governanceDossier.evidenceOwnerLabel'))}: ${escapeHtml(ob.evidenceOwnerName)}` : ''}${ob.evidence ? `<div class="text-body-secondary">${escapeHtml(t('pages.governanceDossier.evidenceExpectationLabel'))}: ${escapeHtml(ob.evidence)}</div>` : ''}${clocksHtml(ob.notificationClocks) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.governanceDossier.clocksLabel'))}</div>${clocksHtml(ob.notificationClocks)}` : ''}</li>`).join('')}</ul>` : `<span class="text-body-secondary">${escapeHtml(row.baselineNote || '')}</span>`}</span>` },
+      ],
+    });
+    initDataTable('#governance-dossier-schedules-table', {
+      entityLabel: t('pages.governanceDossier.schedulesTitle'),
+      data: schedules,
+      pagination: schedules.length > 10,
+      rowAttributes: (row) => ({ 'data-governance-dossier-schedule': row.id || '' }),
+      columns: [
+        { field: 'title', title: t('pages.governanceCompliance.colSchedule'), formatter: (value, row) => `<strong>${escapeHtml(row.title || '')}</strong>${row.presetId ? ` ${badge(t('pages.governanceCompliance.presetBadge'), 'info')}` : ''}<div class="small text-body-secondary">${escapeHtml(row.templateTitle || row.templateId || '')}</div>` },
+        { field: 'interval', title: t('pages.governanceCompliance.colInterval'), formatter: (value, row) => `<span class="small">${escapeHtml(String(row.interval || '').replace(/_/g, ' '))}${row.intervalDays ? ` (${escapeHtml(String(row.intervalDays))} d)` : ''}</span>` },
+        { field: 'nextDueAt', title: t('pages.governanceCompliance.colNextDue'), formatter: (value, row) => `<span class="small">${row.nextDueAt ? escapeHtml(formatDateTime(row.nextDueAt, store.timezone())) : '-'}${row.overdue ? ` ${badge(t('pages.governanceCompliance.overdue'), 'danger')}` : ''}</span>` },
+        { field: 'active', title: t('pages.governanceCompliance.colStatus'), formatter: (value, row) => row.active ? badge(t('pages.governanceDossier.scheduleActive'), 'success') : badge(t('pages.governanceDossier.schedulePaused'), 'secondary') },
+        { field: 'lastRunAt', title: t('pages.governanceDossier.colLastRun'), formatter: (value) => `<span class="small text-body-secondary">${value ? escapeHtml(formatDateTime(value, store.timezone())) : '-'}</span>` },
+      ],
+    });
+    initDataTable('#governance-dossier-assessments-table', {
+      entityLabel: t('pages.governanceCompliance.assessmentsTitle'),
+      data: assessments,
+      pagination: assessments.length > 10,
+      rowAttributes: (row) => ({ 'data-governance-dossier-assessment': row.id || '' }),
+      columns: [
+        { field: 'reference', title: t('pages.governanceCompliance.colAssessment'), formatter: (value, row) => `<strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>` },
+        { field: 'frameworkLabel', title: t('pages.governanceCompliance.colFramework'), formatter: (value, row) => `<span class="small">${escapeHtml(row.frameworkLabel || '')}<div class="text-body-secondary">${escapeHtml(row.templateTitle || '')} v${escapeHtml(String(row.templateVersion || 1))}</div></span>` },
+        { field: 'status', title: t('pages.governanceCompliance.colStatus'), formatter: (value, row) => `${badge(statusLabel(row.status), STATUS_TONES[row.status] || 'secondary')} ${row.overdue ? badge(t('pages.governanceCompliance.overdue'), 'danger') : ''}` },
+        { field: 'dueAt', title: t('pages.governanceCompliance.colDue'), formatter: (value) => `<span class="small">${value ? escapeHtml(formatDateTime(value, store.timezone())) : '-'}</span>` },
+        { field: 'riskScore', title: t('pages.governanceCompliance.colRisk'), formatter: (value, row) => `<span class="small">${row.riskScore !== null && row.riskScore !== undefined ? `${escapeHtml(String(row.riskScore))} (${escapeHtml(row.riskLevel || '')})` : '-'}</span>` },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-dossier-action="open-assessment" data-id="${escapeHtml(row.id || '')}">${escapeHtml(t('pages.governanceCompliance.openAction'))}</button>` },
+      ],
+    });
+    initDataTable('#governance-dossier-findings-table', {
+      entityLabel: t('pages.governanceCompliance.findingsTitle'),
+      data: findings,
+      pagination: findings.length > 10,
+      columns: [
+        { field: 'reference', title: t('pages.governanceCompliance.colFinding'), formatter: (value, row) => `<strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>` },
+        { field: 'status', title: t('pages.governanceCompliance.colStatus'), formatter: (value, row) => badge(String(row.status || '').replace(/_/g, ' '), row.status === 'closed' ? 'success' : 'warning') },
+        { field: 'ownerName', title: t('pages.governanceCompliance.colOwner'), formatter: (value, row) => `<span class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}</span>` },
+        { field: 'dueDate', title: t('pages.governanceCompliance.colDue'), formatter: (value, row) => `<span class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}${row.overdue ? ` ${badge(t('pages.governanceCompliance.overdue'), 'danger')}` : ''}</span>` },
+        { field: 'riskScore', title: t('pages.governanceCompliance.colRisk'), formatter: (value, row) => `<span class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</span>` },
+      ],
+    });
+    initDataTable('#governance-dossier-evidence-table', {
+      entityLabel: t('pages.governanceCompliance.evidenceTitle'),
+      data: evidence,
+      pagination: evidence.length > 10,
+      rowAttributes: (row) => ({ 'data-governance-dossier-evidence': row.manifestId || '' }),
+      columns: [
+        { field: 'reference', title: t('pages.governanceCompliance.colAssessment'), formatter: (value, row) => `<strong>${escapeHtml(row.reference || '')}</strong><div class="small text-body-secondary">${escapeHtml(row.assessmentId || '')}</div>` },
+        { field: 'status', title: t('pages.governanceCompliance.colStatus'), formatter: (value) => `<span class="small">${escapeHtml(value || '')}</span>` },
+        { field: 'verified', title: t('pages.governanceCompliance.colEvidence'), formatter: (value) => value ? badge(t('pages.governanceCompliance.evidenceVerified'), 'success', 'bi-patch-check') : badge(t('pages.governanceCompliance.evidencePending'), 'warning') },
+        { field: 'manifestId', title: t('pages.governanceDossier.colManifest'), formatter: (value) => `<span class="small tt-mono">${escapeHtml(String(value || ''))}</span>` },
+        { field: 'manifestId', title: '', sortable: false, align: 'right', formatter: (value, row) => row.manifestId ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-dossier-action="download-evidence" data-manifest-id="${escapeHtml(row.manifestId)}">${escapeHtml(t('pages.governanceCompliance.downloadEvidence'))}</button>` : '' },
+      ],
+    });
   };
   const reload = async () => {
     dossier = await dataSource.getGovernanceServiceDossier(id);

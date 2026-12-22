@@ -7,6 +7,7 @@ import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { renderEmptyState, renderFilterBar, renderChip, renderLinkChip } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 import { knowledgeAudience as audienceFor, knowledgeAudienceBadge, knowledgeStatusBadge } from '../ui/decorators/knowledge.js';
 import { t } from '../i18n/messages.js';
 
@@ -33,13 +34,27 @@ export async function renderKnowledgePage(navCtx) {
     const items = data.items || [];
     shell.contentEl.innerHTML = `${renderFilterBar({ ariaLabel: t('pages.knowledge.filterAria'), filtersHtml: `      <div class="tt-filter"><label for="kb-mine">${escapeHtml(t('pages.knowledge.authoredBy'))}</label><select class="form-select" id="kb-mine"><option value="">${escapeHtml(t('pages.knowledge.anyone'))}</option><option value="mine"${mine ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.authoredByMe'))}</option></select></div>
       <div class="tt-filter"><label for="kb-audience">${escapeHtml(t('pages.knowledge.audience'))}</label><select class="form-select" id="kb-audience"><option value="">${escapeHtml(t('pages.knowledge.allAudiences'))}</option><option value="internal"${audience === 'internal' ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.agentsOnly'))}</option><option value="end_user"${audience === 'end_user' ? ' selected' : ''}>${escapeHtml(t('pages.knowledge.endUserHelp'))}</option></select></div>
-    ` })}${items.length ? `<div class="tt-change-list">${items.map((a) => `
-      <div class="tt-change-card" role="button" tabindex="0" data-action="open-kb" data-id="${escapeHtml(a.id)}">
-        <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
-        <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
-        <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
-        ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} - ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
-      </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.knowledge.empty'), className: 'py-5' })}`;
+    ` })}${items.length ? `<section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.knowledge.title'))}"><div class="tt-card-body tt-card-body-flush"><table id="knowledge-table" aria-label="${escapeHtml(t('pages.knowledge.title'))}"></table></div></section>` : renderEmptyState({ title: t('pages.knowledge.empty'), className: 'py-5' })}`;
+    if (items.length) {
+      initDataTable('#knowledge-table', {
+        entityLabel: t('pages.knowledge.title'),
+        data: items,
+        pagination: items.length > 10,
+        search: true,
+        rowAttributes: (row) => ({ 'data-knowledge-row': row.id || '' }),
+        columns: [{
+          field: 'title',
+          title: t('pages.knowledge.title'),
+          sortable: true,
+          formatter: (value, a) => `<div class="tt-change-card" role="button" tabindex="0" data-action="open-kb" data-id="${escapeHtml(a.id)}">
+            <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
+            <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
+            <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
+            ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} - ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
+          </div>`,
+        }],
+      });
+    }
   }
   render();
   async function openArticle(id) {

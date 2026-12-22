@@ -15,6 +15,7 @@ import {
 } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
 import { renderFilterBar, renderChip, renderLinkChip, renderCardHead } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 import { t } from '../i18n/messages.js';
 
 function toMs(value) {
@@ -61,17 +62,30 @@ function dependenciesHtml(dependencies) {
   if (!dependencies.length) {
     return emptyBlock('bi-diagram-3', t('pages.roadmap.noDependenciesTitle'), t('pages.roadmap.noDependenciesMessage'));
   }
-  const rows = dependencies.map((edge) => `<tr data-dependency-from="${escapeHtml(edge.from.id)}" data-dependency-to="${escapeHtml(edge.to.id)}"${edge.crossProject ? ' data-cross-project="true"' : ''}>
-    <td><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.from.projectKey || '')} - ${escapeHtml(edge.from.type || '')}</div></td>
-    <td>${badge(t('pages.roadmap.dependsOnBadge'), 'secondary', 'bi-link-45deg')}</td>
-    <td><a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.to.projectKey || '')} - ${escapeHtml(metaLabel('workItemStatuses', edge.to.status, edge.to.status || ''))}</div></td>
-    <td>${edge.crossProject ? badge(t('pages.roadmap.crossProjectBadge'), 'info', 'bi-diagram-3') : badge(t('pages.roadmap.sameProjectBadge'), 'secondary', 'bi-folder')}</td>
-    <td>${edge.blocked ? badge(t('pages.roadmap.unresolvedBlockerBadge'), 'danger', 'bi-exclamation-octagon') : badge(t('domain.problem.status.resolved'), 'success', 'bi-check2-circle')}</td>
-  </tr>`).join('');
-  return `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-dependency-table>
-    <thead><tr><th>${escapeHtml(t('pages.roadmap.colWorkItem'))}</th><th>${escapeHtml(t('pages.roadmap.colRelationship'))}</th><th>${escapeHtml(t('pages.roadmap.dependsOnBadge'))}</th><th>${escapeHtml(t('pages.roadmap.colScope'))}</th><th>${escapeHtml(t('pages.roadmap.colState'))}</th></tr></thead>
-    <tbody>${rows}</tbody>
-  </table></div>`;
+  return `<div class="tt-roadmap-dependencies-host"><table id="roadmap-dependencies-table" data-dependency-table aria-label="${escapeHtml(t('pages.roadmap.dependencyViewTitle'))}"></table></div>`;
+}
+
+function renderDependenciesTable(dependencies) {
+  const table = document.querySelector('#roadmap-dependencies-table');
+  if (!table) return;
+  initDataTable('#roadmap-dependencies-table', {
+    entityLabel: t('pages.roadmap.colWorkItem'),
+    data: dependencies.map((edge, index) => ({ id: `${edge.from.id}-${edge.to.id}-${index}`, ...edge })),
+    pagination: dependencies.length > 10,
+    search: true,
+    rowAttributes: (row) => ({
+      'data-dependency-from': row.from?.id || '',
+      'data-dependency-to': row.to?.id || '',
+      ...(row.crossProject ? { 'data-cross-project': 'true' } : {}),
+    }),
+    columns: [
+      { field: 'from', title: t('pages.roadmap.colWorkItem'), formatter: (value, edge) => `<a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.from.id)}">${escapeHtml(edge.from.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.from.projectKey || '')} - ${escapeHtml(edge.from.type || '')}</div>` },
+      { field: 'relationship', title: t('pages.roadmap.colRelationship'), formatter: () => badge(t('pages.roadmap.dependsOnBadge'), 'secondary', 'bi-link-45deg') },
+      { field: 'to', title: t('pages.roadmap.dependsOnBadge'), formatter: (value, edge) => `<a class="tt-ticket-number me-1" href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.reference)}</a><a href="#/work-items/${encodeURIComponent(edge.to.id)}">${escapeHtml(edge.to.title)}</a><div class="small text-body-secondary">${escapeHtml(edge.to.projectKey || '')} - ${escapeHtml(metaLabel('workItemStatuses', edge.to.status, edge.to.status || ''))}</div>` },
+      { field: 'crossProject', title: t('pages.roadmap.colScope'), formatter: (value, edge) => edge.crossProject ? badge(t('pages.roadmap.crossProjectBadge'), 'info', 'bi-diagram-3') : badge(t('pages.roadmap.sameProjectBadge'), 'secondary', 'bi-folder') },
+      { field: 'blocked', title: t('pages.roadmap.colState'), formatter: (value, edge) => edge.blocked ? badge(t('pages.roadmap.unresolvedBlockerBadge'), 'danger', 'bi-exclamation-octagon') : badge(t('domain.problem.status.resolved'), 'success', 'bi-check2-circle') },
+    ],
+  });
 }
 
 function projectOptionsHtml(projects, selectedId, includeAll) {
@@ -158,7 +172,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
   else if (selectedProject) renderProjectSidebar(shell, selectedProject, 'roadmap', { projects: allProjects });
   else renderPortfolioSidebar(shell, allProjects, { active: 'roadmap' });
 
-  const rows = epics.map((epic) => {
+  const roadmapRowHtml = (epic) => {
     const deps = epic.dependsOn || [];
     return `<article class="tt-card tt-roadmap-row mb-2" data-epic-id="${escapeHtml(epic.id)}" data-project-id="${escapeHtml(epic.projectId || '')}">
     <div class="tt-card-body">
@@ -186,7 +200,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       </div>
     </div>
   </article>`;
-  }).join('');
+  };
 
   const projectChips = allProjects
     .filter((p) => !projectFilter || p.id === projectFilter)
@@ -249,11 +263,28 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       ${renderChip({ contentHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.roadmap.dependencyLinkCount', { count: dependencies.length }))}` })}
       ${!portfolio && selectedProject ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(selectedProject.id)}/backlog`, contentHtml: `<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>${escapeHtml(t('pages.roadmap.projectBacklogLink', { key: selectedProject.key }))}` })}` : ''}
     </div>
-    ${epics.length ? `<div class="tt-roadmap-list">${rows}</div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', t('pages.roadmap.noEpicsTitle'), portfolio ? t('pages.roadmap.noEpicsPortfolioMessage') : t('pages.roadmap.noEpicsProjectMessage'))}</div></div>`}
+    ${epics.length ? `<div class="tt-roadmap-list"><section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.roadmap.epicSchedule'))}"><div class="tt-card-body tt-card-body-flush"><table id="roadmap-table" aria-label="${escapeHtml(t('pages.roadmap.epicSchedule'))}"></table></div></section></div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', t('pages.roadmap.noEpicsTitle'), portfolio ? t('pages.roadmap.noEpicsPortfolioMessage') : t('pages.roadmap.noEpicsProjectMessage'))}</div></div>`}
     <section class="tt-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>
       ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.roadmap.dependencyViewTitle'))}`, subtitleHtml: escapeHtml(t('pages.roadmap.dependencyViewSubtitle')), actionsHtml: `${renderChip({ contentHtml: escapeHtml(t('pages.roadmap.linkCount', { count: dependencies.length })) })}`, headingId: "roadmap-dependencies-title" })}
       <div class="tt-card-body">${dependenciesHtml(dependencies)}</div>
     </section>`;
+
+  if (epics.length) {
+    initDataTable('#roadmap-table', {
+      entityLabel: t('pages.roadmap.epicSchedule'),
+      data: epics,
+      pagination: epics.length > 10,
+      search: true,
+      rowAttributes: (row) => ({ 'data-epic-row': row.id || '' }),
+      columns: [{
+        field: 'title',
+        title: t('pages.roadmap.epicSchedule'),
+        sortable: true,
+        formatter: (value, row) => roadmapRowHtml(row),
+      }],
+    });
+  }
+  renderDependenciesTable(dependencies);
 
   const navigatePortfolio = (patch = {}) => {
     const next = {

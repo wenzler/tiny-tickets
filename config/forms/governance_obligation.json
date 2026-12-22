@@ -120,7 +120,7 @@
         "de": "Geltende Services (leer = alle Services)",
         "ru": "Применимые сервисы (пусто = все сервисы)"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "governanceServiceOptions",
       "help": {

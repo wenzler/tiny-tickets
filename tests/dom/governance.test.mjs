@@ -11,7 +11,7 @@ const { dataSource } = await import('../../public/assets/js/data/index.js');
 const governanceModule = (await import('../../public/assets/js/modules/governance.js')).default;
 const { renderGovernancePage } = await import('../../public/assets/js/pages/governance.js');
 const { renderGovernanceCompliancePage } = await import('../../public/assets/js/pages/governance-compliance.js');
-const { renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
+const { renderGovernanceServiceDossiersPage, renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
 const { renderGovernanceAuditPage } = await import('../../public/assets/js/pages/governance-audit.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
@@ -596,6 +596,9 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   assert.ok(body.querySelector('[data-governance-compliance-action="finding-improvement"][data-id="gof_1"]'));
   assert.ok(body.querySelector('[data-governance-compliance-action="finding-task"][data-id="gof_1"]'));
   assert.ok(body.querySelector('[data-governance-service="ast_1"]'));
+  for (const id of ['governance-assessments-table', 'governance-findings-table', 'governance-schedules-table', 'governance-dossiers-table', 'governance-obligations-table', 'governance-mappings-table', 'governance-templates-table']) {
+    assert.ok(body.querySelector(`#${id}`)?.closest('.bootstrap-table'), `${id} uses Bootstrap Table`);
+  }
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-schedule"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="apply-schedule-preset"]'));
@@ -631,6 +634,25 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   assert.deepEqual(saves[0], { id: 'gas_2', answers: { activity_name: 'Payroll', screening_trigger: true, screening_notes: 'Updated notes', risk_residual: { likelihood: 4, impact: 5 } } });
 });
 
+test('Governance service dossiers list uses a searchable Bootstrap Table', async () => {
+  stubDataSource({
+    getGovernanceServiceDossiers: async () => ({
+      services: [{
+        id: 'ast_1', name: 'Payments & Payroll', ciNumber: 'CI-001', criticality: 'critical', environment: 'production',
+        ownerName: 'Demo Service Owner', unowned: false, ownerChanged: false,
+        assessmentCount: 2, openAssessmentCount: 1, overdueAssessmentCount: 0, openFindingCount: 1,
+        maxRiskScore: 8, nextDueAt: '2027-01-01T00:00:00Z',
+      }],
+      exceptions: [],
+    }),
+  });
+  await renderGovernanceServiceDossiersPage({ path: '/governance/services', params: {}, query: {}, isCurrent: () => true });
+  const row = await waitFor(() => document.querySelector('[data-governance-service-row="ast_1"]'));
+  assert.ok(document.querySelector('#governance-services-table')?.closest('.bootstrap-table'));
+  assert.match(row.textContent, /Payments & Payroll[\s\S]*Demo Service Owner/);
+  assert.ok(row.querySelector('[data-governance-open-service="ast_1"]'));
+});
+
 test('Governance service dossier page renders live ownership, obligations, assessments, evidence and history', async () => {
   const dossier = {
     service: { id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', ownerId: 'usr_1', ownerName: 'Demo Service Owner', unowned: false, criticality: 'critical', environment: 'production' },
@@ -659,6 +681,9 @@ test('Governance service dossier page renders live ownership, obligations, asses
   await renderGovernanceServiceDossierPage({ path: '/governance/services/ast_1', params: { id: 'ast_1' }, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-governance-dossier-assessment="gas_1"]'));
+  for (const id of ['governance-dossier-frameworks-table', 'governance-dossier-schedules-table', 'governance-dossier-assessments-table', 'governance-dossier-findings-table', 'governance-dossier-evidence-table']) {
+    assert.ok(body.querySelector(`#${id}`)?.closest('.bootstrap-table'), `${id} uses Bootstrap Table`);
+  }
   assert.ok(body.querySelector('[data-governance-dossier-framework="gdpr"]').textContent.includes('DSR workflow'));
   assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /EU supervisory authority/);
   assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /Demo Service Owner/);
@@ -886,8 +911,10 @@ test('Governance compliance page renders and edits the tenant obligation registe
   modal.querySelector('.tt-field[data-field="recurrence"] select').value = 'event';
   await chooseAutocomplete(modal.querySelector('.tt-field[data-field="evidenceOwnerId"]'), 'usr_1');
   modal.querySelector('.tt-field[data-field="evidence"] textarea').value = 'Notification receipt';
-  const scopeChecks = modal.querySelectorAll('.tt-field[data-field="serviceIds"] input[type="checkbox"]');
-  scopeChecks[0].checked = true;
+  const scopeField = modal.querySelector('.tt-field[data-field="serviceIds"]');
+  assert.ok(scopeField.querySelector('[data-multiselect-table]'), 'obligation service scope uses searchable table picker');
+  const scopeCheckbox = await waitFor(() => scopeField.querySelector('tr[data-multiselect-value="ast_1"] input[type="checkbox"]'));
+  scopeCheckbox.click();
   const clockField = modal.querySelector('.tt-field[data-field="notificationClocks"]');
   clockField.querySelector('[data-list-add]').click();
   const clockRow = clockField.querySelector('[data-list-row]');

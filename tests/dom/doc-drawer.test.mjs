@@ -200,6 +200,31 @@ test('Doc Drawer home shows app rail, New drawer sidebar action, drawer cards an
   await waitFor(() => window.location.hash === '#/drawer/drawers/drw_new');
 });
 
+test('Doc Drawer Library sidebar follows portfolio pattern, filters drawers in a Bootstrap Table and defers bookmarks', async () => {
+  const restrictedDrawer = {
+    ...drawerSummary, id: 'drw_restricted', key: 'RES', name: 'Restricted runbooks', visibility: 'restricted',
+    description: 'Restricted documentation.', tree: [], recentPages: [],
+  };
+  stubDataSource({
+    listDrawers: async () => ({ drawers: [drawerSummary, restrictedDrawer], total: 2, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
+  });
+  await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-drawer-id="drw_1"]'));
+  const sidebar = document.querySelector('#tt-sidebar');
+  assert.ok(sidebar.querySelector('[data-drawer-nav="library"].active'));
+  assert.ok(sidebar.querySelector('[data-drawer-nav="drawer"][href="#/drawer/drawers/drw_restricted"]'), 'sidebar lists drawers');
+  assert.equal(sidebar.querySelector('[data-drawer-nav="new-document"]').getAttribute('href'), '#/drawer?new=document');
+  assert.match(sidebar.querySelector('[data-drawer-bookmarks-deferred]').textContent, /Bookmarks[\s\S]*Backlog|Bookmarks[\s\S]*backlog/i);
+  const table = document.querySelector('#drawer-library-table');
+  assert.ok(table.closest('.bootstrap-table'));
+  assert.ok(table.closest('.bootstrap-table').querySelector('.fixed-table-toolbar input'), 'Library table is searchable');
+  const visibility = document.querySelector('[data-drawer-filter="visibility"]');
+  visibility.value = 'restricted';
+  visibility.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => document.querySelector('[data-drawer-id="drw_restricted"]') && !document.querySelector('[data-drawer-id="drw_1"]'));
+});
+
 test('Doc Drawer authors without manage permission cannot open New drawer but keep New document discoverable', async () => {
   store.state.meta = { ...baseMeta(), drawerPermissions: { canManage: false, canEdit: false } };
   const authorDrawer = {
@@ -214,7 +239,8 @@ test('Doc Drawer authors without manage permission cannot open New drawer but ke
   assert.equal(document.querySelector('.modal.show'), null, 'author does not get the New drawer modal');
   assert.equal(window.location.hash, '#/drawer', 'new=1 query is cleared for unauthorized authors');
   assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-drawer"]'), null);
-  assert.equal(document.querySelector('[data-page-actions] [data-action="new-document"]'), null);
+  assert.ok(document.querySelector('[data-page-actions] [data-action="new-document"]'), 'author sees discoverable New document action');
+  assert.ok(document.querySelector('#tt-sidebar [data-drawer-nav="new-document"]'), 'sidebar exposes New document action');
   const newDocInDrawer = document.querySelector('[data-new-doc-in="drw_1"]');
   assert.ok(newDocInDrawer, 'per-drawer New document action remains discoverable');
   const toast = await waitFor(() => document.querySelector('.toast')?.textContent);
@@ -290,6 +316,8 @@ test('Doc Drawer space page renders tree, recent pages and creates a folder thro
   assert.match(body.textContent, /Runbooks/);
   assert.match(body.textContent, /VPN maintenance summary/);
   assert.ok(body.querySelector('a[href="#/drawer/pages/drn_page"]'));
+  assert.equal(document.querySelector('#tt-sidebar [data-drawer-main-page]').getAttribute('href'), '#/drawer/drawers/drw_1');
+  assert.ok(document.querySelector('#tt-sidebar [data-drawer-sidebar-new-document]'));
   assert.ok(document.querySelector('[data-action="upload-file"]'));
   document.querySelector('[data-action="new-folder"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));

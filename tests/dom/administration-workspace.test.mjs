@@ -294,6 +294,7 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
   });
   await renderCategoriesPage({ query: { tab: 'sla' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('#cat-host [data-sla-id="sla_p1"]'));
+  assert.ok(document.querySelector('#data-sla-table')?.closest('.bootstrap-table'), 'SLA levels use Bootstrap Table');
   assert.match(document.querySelector('#cat-host').textContent, /SLA levels/);
   assert.ok(document.querySelector('[data-data-tab="approvals"]'));
   document.querySelector('[data-data-tab="approvals"]').click();
@@ -328,6 +329,7 @@ test('Core Data management renders contributed resource catalog and respects per
   });
   await renderCategoriesPage({ query: { tab: 'lists', list: 'plugin_vocab' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('#cat-host [data-list-entry="custom_1"]'));
+  assert.ok(document.querySelector('#data-lists-table')?.closest('.bootstrap-table'), 'option lists use Bootstrap Table');
   assert.ok(document.querySelector('[data-page-actions] [data-action="add-list"]'), 'create action shows Add list entry');
   assert.ok(document.querySelector('[data-action="edit-list"][data-id="custom_1"]'), 'update action shows Edit');
   assert.equal(document.querySelector('[data-action="off-list"][data-id="custom_1"]'), null, 'missing deactivate action hides Deactivate');
@@ -342,6 +344,7 @@ test('Core Data management renders contributed resource catalog and respects per
 
   await renderCategoriesPage({ query: { tab: 'resources' }, params: {}, isCurrent: () => true });
   const resourcesHost = await waitFor(() => document.querySelector('[data-data-resource="lists"]'));
+  assert.ok(document.querySelector('#data-resources-table')?.closest('.bootstrap-table'), 'data resources use Bootstrap Table');
   assert.ok(document.querySelector('[data-data-tab="resources"]'));
   assert.match(resourcesHost.textContent, /Core/);
   assert.match(resourcesHost.textContent, /Option lists/);
@@ -359,6 +362,7 @@ test('Data management change log renders traceability entries and filters for da
   stubDataSource({ getDataManagementLog: async () => ({ entries, total: entries.length, permissions: { canView: true } }) });
   await renderCategoriesPage({ query: { tab: 'log' }, params: {}, isCurrent: () => true });
   const row = await waitFor(() => document.querySelector('[data-log-entry="dml_1"]'));
+  assert.ok(document.querySelector('#data-log-table')?.closest('.bootstrap-table'), 'data change log uses Bootstrap Table');
   const host = document.querySelector('#cat-host');
   assert.ok(document.querySelector('[data-data-tab="log"]'));
   assert.match(host.textContent, /Change log/);

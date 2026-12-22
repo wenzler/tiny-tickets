@@ -208,7 +208,7 @@
         "de": "Mitgliedschaft in Teams / Gruppen",
         "ru": "Членство в командах / группах"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "groups",
       "help": {

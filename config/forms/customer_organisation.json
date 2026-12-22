@@ -76,7 +76,7 @@
         "de": "Kundenbetreuer",
         "ru": "Менеджер по работе с клиентами"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 8,
       "optionsSource": "assetOwners",
       "emptyOption": {

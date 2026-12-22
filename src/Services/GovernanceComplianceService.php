@@ -5007,57 +5007,110 @@ final class GovernanceComplianceService
         $service = is_array($pack['service'] ?? null) ? $pack['service'] : [];
         $summary = is_array($pack['summary'] ?? null) ? $pack['summary'] : [];
         $lines = [];
-        $lines[] = 'Management review pack';
+        $lines[] = '# Management review pack';
         $lines[] = 'Service: ' . (string) ($service['name'] ?? $serviceId) . ' (' . (string) ($service['ciNumber'] ?? '') . ')';
-        $lines[] = 'Owner: ' . (string) ($service['ownerName'] ?? 'Unassigned') . ' | Criticality: ' . (string) ($service['criticality'] ?? '') . ' | Environment: ' . (string) ($service['environment'] ?? '');
+        $lines[] = 'Owner: ' . (string) ($service['ownerName'] ?? 'Unassigned') . ' | Criticality: ' . (string) ($service['criticality'] ?? 'n/a') . ' | Environment: ' . (string) ($service['environment'] ?? 'n/a');
         $lines[] = 'Generated: ' . (string) $pack['generatedAt'] . ' by ' . (string) $pack['generatedByName'];
         $lines[] = 'Content hash: ' . (string) ($pack['integrity']['contentHash'] ?? '');
         $lines[] = '';
-        $lines[] = 'SUMMARY';
+        $lines[] = '## Executive summary';
+        $summaryLabels = [
+            'assessmentCount' => 'Assessments',
+            'openAssessmentCount' => 'Open assessments',
+            'overdueAssessmentCount' => 'Overdue assessments',
+            'findingCount' => 'Findings',
+            'openFindingCount' => 'Open findings',
+            'overdueFindingCount' => 'Overdue findings',
+            'obligationCount' => 'Applicable obligations',
+            'notificationClockCount' => 'Notification clocks',
+            'verifiedEvidenceCount' => 'Verified evidence items',
+            'scheduleCount' => 'Schedules',
+            'exceptionCount' => 'Exceptions',
+            'maxRiskScore' => 'Maximum risk score',
+            'nextDueAt' => 'Next due date',
+        ];
         foreach ($summary as $key => $value) {
-            $lines[] = sprintf('- %s: %s', ucwords(str_replace(['_', 'At'], [' ', ' at'], (string) $key)), is_scalar($value) || $value === null ? (string) ($value ?? 'n/a') : json_encode($value));
+            $label = $summaryLabels[(string) $key] ?? ucwords(str_replace(['_', 'At'], [' ', ' at'], (string) $key));
+            $lines[] = '- ' . $label . ': ' . (is_scalar($value) || $value === null ? (string) ($value ?? 'n/a') : json_encode($value));
         }
         $lines[] = '';
-        $lines[] = 'AGENDA';
+        $lines[] = '## Review agenda';
         foreach (($pack['reviewAgenda'] ?? []) as $index => $item) {
             $lines[] = sprintf('%d. %s', (int) $index + 1, (string) $item);
         }
         $lines[] = '';
-        $lines[] = 'OBLIGATIONS AND NOTIFICATION CLOCKS';
-        foreach (($pack['obligations'] ?? []) as $obligation) {
+        $lines[] = '## Applicable obligations and notification clocks';
+        $obligations = is_array($pack['obligations'] ?? null) ? $pack['obligations'] : [];
+        if ($obligations === []) {
+            $lines[] = '- No obligations are mapped to this service.';
+        }
+        foreach ($obligations as $obligation) {
             if (!is_array($obligation)) {
                 continue;
             }
-            $lines[] = sprintf('- %s [%s] | regulator: %s | recurrence: %s | evidence owner: %s | status: %s', (string) ($obligation['title'] ?? ''), (string) ($obligation['frameworkLabel'] ?? $obligation['frameworkId'] ?? ''), (string) ($obligation['regulator'] ?? ''), (string) ($obligation['recurrence'] ?? ''), (string) ($obligation['evidenceOwnerName'] ?? 'Unassigned'), (string) ($obligation['evidenceStatus'] ?? 'pending'));
-            foreach ((is_array($obligation['notificationClocks'] ?? null) ? $obligation['notificationClocks'] : []) as $clock) {
-                if (is_array($clock)) {
-                    $lines[] = sprintf('    clock: %s | %dh from %s | recipient: %s', (string) ($clock['label'] ?? ''), (int) ($clock['hours'] ?? 0), (string) ($clock['anchor'] ?? ''), (string) ($clock['recipient'] ?? ''));
+            $lines[] = '### ' . (string) ($obligation['title'] ?? 'Obligation');
+            $lines[] = '- Framework: ' . (string) ($obligation['frameworkLabel'] ?? $obligation['frameworkId'] ?? 'n/a');
+            $lines[] = '- Regulator: ' . (string) ($obligation['regulator'] ?? 'n/a') . ' | Recurrence: ' . (string) ($obligation['recurrence'] ?? 'n/a');
+            $lines[] = '- Evidence owner: ' . (string) ($obligation['evidenceOwnerName'] ?? 'Unassigned') . ' | Evidence status: ' . (string) ($obligation['evidenceStatus'] ?? 'pending');
+            if (($obligation['reference'] ?? '') !== '') {
+                $lines[] = '- Reference: ' . (string) $obligation['reference'];
+            }
+            $clocks = is_array($obligation['notificationClocks'] ?? null) ? $obligation['notificationClocks'] : [];
+            if ($clocks === []) {
+                $lines[] = '  Notification clocks: none';
+            } else {
+                $lines[] = '  Notification clocks:';
+                foreach ($clocks as $clock) {
+                    if (is_array($clock)) {
+                        $lines[] = sprintf('    - %s: %dh from %s | Recipient: %s', (string) ($clock['label'] ?? ''), (int) ($clock['hours'] ?? 0), (string) ($clock['anchor'] ?? 'n/a'), (string) ($clock['recipient'] ?? 'n/a'));
+                    }
                 }
             }
         }
         $lines[] = '';
-        $lines[] = 'ASSESSMENTS';
-        foreach (($pack['assessments'] ?? []) as $assessment) {
-            if (is_array($assessment)) {
-                $lines[] = sprintf('- %s %s | %s | status: %s | due: %s | risk: %s%s', (string) ($assessment['reference'] ?? ''), (string) ($assessment['title'] ?? ''), (string) ($assessment['templateTitle'] ?? ''), (string) ($assessment['status'] ?? ''), (string) ($assessment['dueAt'] ?? 'n/a'), (string) ($assessment['riskScore'] ?? 'n/a'), !empty($assessment['overdue']) ? ' | OVERDUE' : '');
+        $lines[] = '## Assessments';
+        $assessments = is_array($pack['assessments'] ?? null) ? $pack['assessments'] : [];
+        if ($assessments === []) {
+            $lines[] = '- No assessments recorded for this service.';
+        }
+        foreach ($assessments as $assessment) {
+            if (!is_array($assessment)) {
+                continue;
+            }
+            $lines[] = '### ' . trim((string) ($assessment['reference'] ?? '') . ' ' . (string) ($assessment['title'] ?? ''));
+            $lines[] = '- Template: ' . (string) ($assessment['templateTitle'] ?? 'n/a') . ' | Status: ' . (string) ($assessment['status'] ?? 'n/a');
+            $lines[] = '- Due: ' . (string) ($assessment['dueAt'] ?? 'n/a') . ' | Risk score: ' . (string) ($assessment['riskScore'] ?? 'n/a') . (!empty($assessment['overdue']) ? ' | OVERDUE' : '');
+        }
+        $lines[] = '';
+        $lines[] = '## Findings and treatments';
+        $findings = is_array($pack['findings'] ?? null) ? $pack['findings'] : [];
+        if ($findings === []) {
+            $lines[] = '- No findings recorded for this service.';
+        }
+        foreach ($findings as $finding) {
+            if (!is_array($finding)) {
+                continue;
+            }
+            $lines[] = '### ' . trim((string) ($finding['reference'] ?? '') . ' ' . (string) ($finding['title'] ?? ''));
+            $lines[] = '- Severity: ' . (string) ($finding['severity'] ?? 'n/a') . ' | Status: ' . (string) ($finding['status'] ?? 'n/a');
+            $lines[] = '- Owner: ' . (string) ($finding['ownerName'] ?? 'Unassigned') . ' | Due: ' . (string) ($finding['dueDate'] ?? 'n/a') . (!empty($finding['overdue']) ? ' | OVERDUE' : '');
+            if (($finding['description'] ?? '') !== '') {
+                $lines[] = '- Description: ' . (string) $finding['description'];
             }
         }
         $lines[] = '';
-        $lines[] = 'FINDINGS AND TREATMENTS';
-        foreach (($pack['findings'] ?? []) as $finding) {
-            if (is_array($finding)) {
-                $lines[] = sprintf('- %s %s | severity: %s | status: %s | owner: %s | due: %s%s', (string) ($finding['reference'] ?? ''), (string) ($finding['title'] ?? ''), (string) ($finding['severity'] ?? ''), (string) ($finding['status'] ?? ''), (string) ($finding['ownerName'] ?? 'Unassigned'), (string) ($finding['dueDate'] ?? 'n/a'), !empty($finding['overdue']) ? ' | OVERDUE' : '');
-            }
+        $lines[] = '## Evidence';
+        $evidence = is_array($pack['evidence'] ?? null) ? $pack['evidence'] : [];
+        if ($evidence === []) {
+            $lines[] = '- No evidence manifests recorded for this service.';
         }
-        $lines[] = '';
-        $lines[] = 'EVIDENCE';
-        foreach (($pack['evidence'] ?? []) as $ev) {
+        foreach ($evidence as $ev) {
             if (is_array($ev)) {
-                $lines[] = sprintf('- %s | %s | verified: %s | manifest: %s', (string) ($ev['reference'] ?? ''), (string) ($ev['status'] ?? ''), !empty($ev['verified']) ? 'yes' : 'no', (string) ($ev['manifestId'] ?? ''));
+                $lines[] = '- ' . (string) ($ev['reference'] ?? 'Evidence') . ' | Status: ' . (string) ($ev['status'] ?? 'n/a') . ' | Verified: ' . (!empty($ev['verified']) ? 'yes' : 'no') . ' | Manifest: ' . (string) ($ev['manifestId'] ?? 'n/a');
             }
         }
         $lines[] = '';
-        $lines[] = 'EXCEPTIONS';
+        $lines[] = '## Exceptions';
         if (($pack['exceptions'] ?? []) === []) {
             $lines[] = '- None recorded.';
         } else {
@@ -5068,50 +5121,157 @@ final class GovernanceComplianceService
             }
         }
         $lines[] = '';
-        $lines[] = 'REVIEW DECISIONS AND SIGN-OFF';
-        $lines[] = 'Review date: ____________________  Chair: ____________________';
-        $lines[] = 'Decisions / actions / management sign-off: ________________________________________________________________';
-        $lines[] = '__________________________________________________________________________________________________________';
+        $lines[] = '## Review decisions and sign-off';
+        $lines[] = '- Review date: ____________________    Chair: ____________________';
+        $lines[] = '- Attendees: ____________________________________________________________________';
+        $lines[] = '- Decisions, actions and management sign-off:';
+        $lines[] = '  ________________________________________________________________________________';
+        $lines[] = '  ________________________________________________________________________________';
+        $lines[] = '  ________________________________________________________________________________';
         $bytes = $this->buildTextPdf($lines);
         $safe = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) ($service['ciNumber'] ?? $serviceId)) ?: $serviceId;
         return ['filename' => 'management-review-pack-' . trim($safe, '-') . '.pdf', 'bytes' => $bytes, 'pack' => $pack];
     }
 
-    /** @param string[] $lines */
+    /**
+     * Build a readable text PDF from lightweight line markup:
+     *   # title, ## section, ### subsection, - bullet, "  " detail.
+     * Uses Helvetica and Helvetica-Bold, wraps long lines, keeps section
+     * headings with their content, and adds page numbers.
+     *
+     * @param string[] $lines
+     */
     private function buildTextPdf(array $lines): string
     {
-        $clean = [];
-        foreach ($lines as $line) {
-            $line = preg_replace('/[^\x20-\x7E]/', '?', (string) $line) ?? '';
-            $wrapped = wordwrap($line, 102, "\n", true);
-            foreach (explode("\n", $wrapped) as $part) {
-                $clean[] = $part;
+        $styles = [
+            'title' => ['font' => 'F2', 'size' => 17.0, 'indent' => 0.0, 'before' => 0.0, 'after' => 9.0, 'width' => 78, 'rule' => false],
+            'section' => ['font' => 'F2', 'size' => 12.5, 'indent' => 0.0, 'before' => 14.0, 'after' => 5.0, 'width' => 86, 'rule' => true],
+            'subsection' => ['font' => 'F2', 'size' => 10.5, 'indent' => 0.0, 'before' => 8.0, 'after' => 2.0, 'width' => 90, 'rule' => false],
+            'bullet' => ['font' => 'F1', 'size' => 9.5, 'indent' => 10.0, 'before' => 0.0, 'after' => 2.0, 'width' => 92, 'rule' => false],
+            'detail' => ['font' => 'F1', 'size' => 9.0, 'indent' => 24.0, 'before' => 0.0, 'after' => 1.5, 'width' => 88, 'rule' => false],
+            'body' => ['font' => 'F1', 'size' => 9.5, 'indent' => 0.0, 'before' => 0.0, 'after' => 2.0, 'width' => 94, 'rule' => false],
+            'blank' => ['font' => 'F1', 'size' => 5.0, 'indent' => 0.0, 'before' => 0.0, 'after' => 0.0, 'width' => 10, 'rule' => false],
+        ];
+        $blocks = [];
+        foreach ($lines as $raw) {
+            $line = str_replace("\t", '    ', (string) $raw);
+            $line = preg_replace('/[^\x20-\x7E]/', '?', $line) ?? '';
+            $line = rtrim($line);
+            if (trim($line) === '') {
+                $blocks[] = ['style' => 'blank', 'text' => ''];
+                continue;
+            }
+            $style = 'body';
+            if (str_starts_with($line, '### ')) {
+                $style = 'subsection';
+                $line = substr($line, 4);
+            } elseif (str_starts_with($line, '## ')) {
+                $style = 'section';
+                $line = substr($line, 3);
+            } elseif (str_starts_with($line, '# ')) {
+                $style = 'title';
+                $line = substr($line, 2);
+            } elseif (str_starts_with($line, '    ')) {
+                $style = 'detail';
+                $line = substr($line, 4);
+            } elseif (str_starts_with($line, '  ')) {
+                $style = 'detail';
+                $line = substr($line, 2);
+            } elseif (str_starts_with($line, '- ')) {
+                $style = 'bullet';
+                $line = substr($line, 2);
+            }
+            $def = $styles[$style];
+            $wrapped = explode("\n", wordwrap(trim($line), (int) $def['width'], "\n", true));
+            foreach ($wrapped as $index => $part) {
+                $blocks[] = [
+                    'style' => $style,
+                    'text' => $part,
+                    'continuation' => $index > 0,
+                    'rule' => $style === 'section' && $index === count($wrapped) - 1 ? true : false,
+                ];
             }
         }
-        $pages = array_chunk($clean, 48);
-        if ($pages === []) {
-            $pages = [['']];
+        if ($blocks === []) {
+            $blocks[] = ['style' => 'blank', 'text' => ''];
+        }
+        $pageWidth = 595.28;
+        $pageHeight = 841.89;
+        $left = 42.0;
+        $right = 42.0;
+        $top = 52.0;
+        $bottom = 48.0;
+        $usableWidth = $pageWidth - $left - $right;
+        $pages = [];
+        $current = [];
+        $y = $pageHeight - $top;
+        $placeBlock = static function (array $block) use (&$pages, &$current, &$y, $styles, $pageHeight, $top, $bottom, $left): void {
+            $def = $styles[$block['style']];
+            $lineHeight = $def['size'] * 1.35;
+            $needed = $def['before'] + $lineHeight + $def['after'];
+            if ($block['style'] === 'section') {
+                $needed += 28.0;
+            }
+            if ($current !== [] && ($y - $needed) < $bottom) {
+                $pages[] = $current;
+                $current = [];
+                $y = $pageHeight - $top;
+            }
+            $before = $current === [] ? 0.0 : $def['before'];
+            if ($block['style'] === 'blank' && $current === []) {
+                return;
+            }
+            $y -= $before;
+            $baseline = $y - $def['size'];
+            $drawText = $block['text'];
+            if ($block['style'] === 'bullet' && empty($block['continuation'])) {
+                $drawText = '- ' . $drawText;
+            } elseif (!empty($block['continuation'])) {
+                $drawText = '  ' . $drawText;
+            }
+            $current[] = [
+                'font' => $def['font'],
+                'size' => $def['size'],
+                'x' => $left + $def['indent'],
+                'y' => $baseline,
+                'text' => $drawText,
+                'rule' => !empty($block['rule']),
+                'ruleY' => $baseline - 4.0,
+            ];
+            $y = $baseline - ($def['after'] - ($def['size'] * 0.35));
+        };
+        foreach ($blocks as $block) {
+            $placeBlock($block);
+        }
+        if ($current !== [] || $pages === []) {
+            $pages[] = $current;
         }
         $objects = [];
         $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
         $objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        $objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
         $pageIds = [];
-        $nextId = 4;
-        $pagesObj = [];
-        foreach ($pages as $pageLines) {
+        $nextId = 5;
+        $pageCount = count($pages);
+        foreach ($pages as $pageIndex => $entries) {
             $pageId = $nextId++;
             $contentId = $nextId++;
             $pageIds[] = $pageId;
-            $stream = "BT\n/F1 9 Tf\n40 802 Td\n12 TL\n";
-            foreach ($pageLines as $line) {
-                $escaped = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $line);
-                $stream .= '(' . $escaped . ") Tj\nT*\n";
+            $stream = "BT\n";
+            foreach ($entries as $entry) {
+                $escaped = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], (string) $entry['text']);
+                $stream .= sprintf("/%s %.1f Tf\n1 0 0 1 %.2f %.2f Tm\n(%s) Tj\n", $entry['font'], $entry['size'], $entry['x'], $entry['y'], $escaped);
+                if (!empty($entry['rule'])) {
+                    $stream .= sprintf("ET\nq 0.65 w 0.55 0.60 0.68 RG %.2f %.2f m %.2f %.2f l S Q\nBT\n", $left, $entry['ruleY'], $pageWidth - $right, $entry['ruleY']);
+                }
             }
+            $footer = 'Management review pack | Page ' . ($pageIndex + 1) . ' of ' . $pageCount;
+            $stream .= sprintf("/F1 8.0 Tf\n1 0 0 1 %.2f 26.00 Tm\n(%s) Tj\n", $left, str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $footer));
             $stream .= "ET\n";
-            $objects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>', $contentId);
+            $objects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %.2f %.2f] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents %d 0 R >>', $pageWidth, $pageHeight, $contentId);
             $objects[$contentId] = '<< /Length ' . strlen($stream) . " >>\nstream\n" . $stream . "endstream";
         }
-        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', array_map(static fn (int $id): string => $id . ' 0 R', $pageIds)) . '] /Count ' . count($pageIds) . ' >>';
+        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', array_map(static fn (int $id): string => $id . ' 0 R', $pageIds)) . '] /Count ' . $pageCount . ' >>';
         ksort($objects);
         $pdf = "%PDF-1.4\n";
         $offsets = [0];

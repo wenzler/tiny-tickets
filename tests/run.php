@@ -18337,6 +18337,8 @@ test('Governance rich question widgets, shared approval chains and management re
     $pdfHash = (string) ($pdf['pack']['integrity']['contentHash'] ?? '');
     ok(preg_match('/^[a-f0-9]{64}$/', $pdfHash) === 1, 'review pack PDF response carries pack content hash');
     ok(str_contains((string) $pdf['bytes'], 'Management review pack') && str_contains((string) $pdf['bytes'], 'Item5 Service ' . $tag) && str_contains((string) $pdf['bytes'], $pdfHash), 'review pack PDF includes service identity, title and integrity hash');
+    ok(str_contains((string) $pdf['bytes'], '/F2 12.5 Tf') && str_contains((string) $pdf['bytes'], '(Executive summary) Tj') && str_contains((string) $pdf['bytes'], '(Review decisions and sign-off) Tj'), 'review pack PDF uses styled section headings and separated sections');
+    ok(str_contains((string) $pdf['bytes'], '(Management review pack | Page 1 of ') && str_contains((string) $pdf['bytes'], '0.55 0.60 0.68 RG'), 'review pack PDF adds page footers and section rules');
     $ownerPack = $app->governanceComplianceService->managementReviewPack($respondentCtx, $serviceId);
     same($serviceId, $ownerPack['service']['id'] ?? null);
     same('tiny-tickets-governance-management-review-pack-v1', $ownerPack['schema'] ?? null);

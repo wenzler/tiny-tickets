@@ -2737,12 +2737,6 @@ a.tt-asset-linked:hover {
 /* Contact links and requester autocomplete */
 .tt-contact-link { border: 0; background: none; padding: 0; color: var(--bs-link-color); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; font: inherit; text-align: left; }
 .tt-contact-link:hover, .tt-contact-link:focus { color: var(--bs-link-hover-color); }
-.tt-suggest-menu { position: absolute; z-index: 1065; max-height: 280px; overflow-y: auto; background: var(--bs-body-bg); border: 1px solid var(--tt-border-strong, #334155); border-radius: .55rem; box-shadow: 0 12px 30px rgba(0,0,0,.35); padding: .25rem; }
-.tt-suggest-item { display: block; width: 100%; border: 0; background: transparent; text-align: left; padding: .45rem .6rem; border-radius: .4rem; color: var(--bs-body-color); }
-.tt-suggest-item:hover, .tt-suggest-item.active { background: rgba(79,140,255,.14); }
-.tt-suggest-name { display: block; font-weight: 600; }
-.tt-suggest-meta { display: block; font-size: .76rem; color: var(--tt-text-muted, #94a3b8); }
-.tt-suggest-empty { padding: .5rem .6rem; font-size: .82rem; color: var(--tt-text-muted, #94a3b8); }
 
 
 /* --- Change calendar month grid ----------------------------------------- */
@@ -2809,3 +2803,9 @@ a.tt-asset-linked:hover {
 .tt-autocomplete-menu .tt-autocomplete-option:last-child { border-bottom-left-radius: .4rem; border-bottom-right-radius: .4rem; }
 .tt-autocomplete-menu .tt-autocomplete-option[data-selected="true"] { font-weight: 600; }
 .tt-autocomplete-menu .tt-autocomplete-empty { border: 0; }
+.tt-autocomplete-option-label { display: block; }
+.tt-autocomplete-option-meta { display: block; font-size: .76rem; color: var(--tt-text-muted, #94a3b8); }
+.tt-autocomplete-option.active .tt-autocomplete-option-meta { color: inherit; opacity: .85; }
+.tt-multiselect-wrap .bootstrap-table { margin: 0; }
+.tt-multiselect-wrap .bootstrap-table .fixed-table-container { border: 0; }
+.tt-multiselect-table tbody td { vertical-align: middle; }

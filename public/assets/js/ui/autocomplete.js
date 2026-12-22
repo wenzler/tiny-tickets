@@ -26,10 +26,13 @@ export function normalizeAutocompleteOptions(options = []) {
         raw.ciNumber,
         raw.code,
         raw.key,
+        raw.phone,
+        raw.location,
       ].filter((part) => part !== undefined && part !== null && String(part) !== '').join(' '));
-      return { value: String(value), label, searchText, raw };
+      const meta = String(option.meta ?? '').trim();
+      return { value: String(value), label, meta, searchText, raw };
     }
-    return { value: String(option), label: String(option), searchText: String(option), raw: option };
+    return { value: String(option), label: String(option), meta: '', searchText: String(option), raw: option };
   }).filter((option) => option.value !== '');
 }
 
@@ -60,6 +63,9 @@ export class AutocompleteWidget {
     formatExistingValue = (value) => String(value),
     noResultsText = 'No matching options',
     maxItems = 100,
+    fetchOptions = null,
+    fetchDelay = 180,
+    onSelect = null,
   } = {}) {
     if (!root) throw new Error('AutocompleteWidget requires a root element.');
     this.root = root;
@@ -71,6 +77,11 @@ export class AutocompleteWidget {
     this.formatExistingValue = typeof formatExistingValue === 'function' ? formatExistingValue : (value) => String(value);
     this.noResultsText = String(noResultsText || 'No matching options');
     this.maxItems = Math.max(1, Number(maxItems) || 100);
+    this.fetchOptions = typeof fetchOptions === 'function' ? fetchOptions : null;
+    this.fetchDelay = Math.max(0, Number(fetchDelay) || 0);
+    this.onSelect = typeof onSelect === 'function' ? onSelect : null;
+    this.fetchTimer = null;
+    this.fetchToken = 0;
     this.options = [];
     this.filtered = [];
     this.activeIndex = -1;
@@ -93,9 +104,14 @@ export class AutocompleteWidget {
       const index = Number(option.dataset.autocompleteOption);
       if (Number.isInteger(index)) this.selectIndex(index);
     });
-    this.input.addEventListener('focus', () => this.openMenu(true));
+    this.input.addEventListener('focus', () => {
+      if (this.fetchOptions) this.scheduleFetch({ immediate: true });
+      else this.openMenu(true);
+    });
     this.input.addEventListener('click', () => {
-      if (!this.isOpen) this.openMenu(true);
+      if (this.isOpen) return;
+      if (this.fetchOptions) this.scheduleFetch();
+      else this.openMenu(true);
     });
     this.input.addEventListener('input', () => {
       const raw = String(this.input.value ?? '');
@@ -113,7 +129,8 @@ export class AutocompleteWidget {
           this.notify();
         }
       }
-      this.openMenu(false);
+      if (this.fetchOptions) this.scheduleFetch();
+      else this.openMenu(false);
     });
     this.input.addEventListener('keydown', (event) => {
       if (event.key === 'ArrowDown') {
@@ -149,6 +166,27 @@ export class AutocompleteWidget {
       this.normalizeDisplay();
       this.close();
     });
+  }
+
+  scheduleFetch({ immediate = false } = {}) {
+    if (!this.fetchOptions) return;
+    window.clearTimeout(this.fetchTimer);
+    const run = async () => {
+      const query = String(this.input.value ?? '');
+      const token = ++this.fetchToken;
+      let rows = [];
+      try {
+        const result = await this.fetchOptions(query);
+        rows = Array.isArray(result) ? result : [];
+      } catch (error) {
+        rows = [];
+      }
+      if (token !== this.fetchToken) return;
+      this.setOptions(rows, { preserveDisplay: true });
+      if (!this.input.disabled) this.openMenu(false);
+    };
+    if (immediate) run();
+    else this.fetchTimer = window.setTimeout(run, this.fetchDelay);
   }
 
   setAllowCustom(allowCustom) {
@@ -226,7 +264,7 @@ export class AutocompleteWidget {
       this.menu.innerHTML = `<div class="list-group-item tt-autocomplete-empty small text-body-secondary">${escapeHtml(this.noResultsText)}</div>`;
       return;
     }
-    this.menu.innerHTML = this.filtered.map((option, index) => `<button type="button" class="list-group-item list-group-item-action tt-autocomplete-option${index === this.activeIndex ? ' active' : ''}" id="${escapeHtml(`${this.uid}-opt-${index}`)}" role="option" aria-selected="${option.value === this.hidden.value ? 'true' : 'false'}" data-autocomplete-option="${index}" data-autocomplete-option-value="${escapeHtml(option.value)}"${option.value === this.hidden.value ? ' data-selected="true"' : ''}>${escapeHtml(option.label)}</button>`).join('');
+    this.menu.innerHTML = this.filtered.map((option, index) => `<button type="button" class="list-group-item list-group-item-action tt-autocomplete-option${index === this.activeIndex ? ' active' : ''}" id="${escapeHtml(`${this.uid}-opt-${index}`)}" role="option" aria-selected="${option.value === this.hidden.value ? 'true' : 'false'}" data-autocomplete-option="${index}" data-autocomplete-option-value="${escapeHtml(option.value)}"${option.value === this.hidden.value ? ' data-selected="true"' : ''}><span class="tt-autocomplete-option-label">${escapeHtml(option.label)}</span>${option.meta ? `<span class="tt-autocomplete-option-meta">${escapeHtml(option.meta)}</span>` : ''}</button>`).join('');
   }
 
   selectIndex(index) {
@@ -236,6 +274,7 @@ export class AutocompleteWidget {
     this.input.value = option.label;
     this.close();
     this.notify();
+    if (this.onSelect) this.onSelect(option);
   }
 
   normalizeDisplay() {

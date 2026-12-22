@@ -186,7 +186,7 @@
         "de": "An Support-Gruppe leiten",
         "ru": "Направить в группу поддержки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "optionsSource": "groups",

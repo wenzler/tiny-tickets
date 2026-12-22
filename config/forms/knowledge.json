@@ -101,7 +101,7 @@
         "de": "Verwandte Services / CIs",
         "ru": "Связанные услуги / CI"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "assets"
     },

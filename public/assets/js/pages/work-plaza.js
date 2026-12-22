@@ -19,6 +19,7 @@ import { workflowStatusBadge } from '../ui/decorators/operations.js';
 import { metaLabel } from '../ui/meta.js';
 import { pricingLinesForItem, formatPricingLine } from '../ui/pricing.js';
 import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 import { t, tOptional } from '../i18n/messages.js';
 import { TABS, VISIBILITY_LABELS, pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from '../ui/work-plaza-widgets.js';
 
@@ -63,6 +64,19 @@ export async function renderWorkPlazaPage(navCtx) {
     return `#/plaza${qs ? '?' + qs : ''}`;
   }
 
+  function renderListTable(selector, { columns, rows, entityLabel, rowAttributes = null, pagination = true, search = true, searchPlaceholder = undefined }) {
+    if (!document.querySelector(selector)) return;
+    initDataTable(selector, {
+      columns,
+      data: rows,
+      entityLabel,
+      pagination: pagination && rows.length > 10,
+      search,
+      ...(searchPlaceholder ? { searchPlaceholder } : {}),
+      ...(rowAttributes ? { rowAttributes } : {}),
+    });
+  }
+
   function offeringCardsHtml() {
     return offeringState.items.map((item) => `<div class="col-md-6 col-xl-4">
       <article class="tt-card h-100" data-plaza-offering="${escapeHtml(item.id)}">
@@ -93,7 +107,31 @@ export async function renderWorkPlazaPage(navCtx) {
       host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noOfferingsMatch')) });
       return;
     }
-    host.innerHTML = `<div class="row g-3">${offeringCardsHtml()}</div>${offeringState.items.length < offeringState.total ? `<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.loadMoreOfferings'))}</button></div>` : ''}`;
+    host.innerHTML = `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-offerings-table" aria-label="${escapeHtml(t('pages.workPlaza.browseOfferings'))}"></table></div></section>${offeringState.items.length < offeringState.total ? `<div class="text-center mt-3"><button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-load-more><i class="bi bi-arrow-down-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.loadMoreOfferings'))}</button></div>` : ''}`;
+    renderListTable('#plaza-offerings-table', {
+      columns: [
+        { field: 'name', title: t('pages.workPlaza.columns.offering'), sortable: true, formatter: (value, row) => `<div class="tt-card tt-plaza-row-card" data-plaza-offering="${escapeHtml(row.id)}">
+          <div class="tt-card-body d-flex flex-column h-100">
+            <div class="d-flex align-items-center gap-2 mb-2">
+              <span class="tt-stat-icon tt-stat-icon--item" style="--stat-color: var(--bs-${escapeHtml(row.color || 'primary')});"><i class="bi ${escapeHtml(row.icon || 'bi-box-seam')}" aria-hidden="true"></i></span>
+              <div><div class="small text-body-secondary">${escapeHtml(humanizeKey(row.category || 'other'))}</div><h2 class="h6 fw-bold mb-0">${escapeHtml(row.name)}</h2></div>
+            </div>
+            <p class="small text-body-secondary flex-grow-1">${escapeHtml(row.description || '')}</p>
+            <div class="d-flex flex-wrap gap-1 mb-2">
+              ${pricingChipsHtml(row)}
+              ${row.billingModel === 'subscription' ? renderChip({ contentHtml: `<i class="bi bi-arrow-repeat" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.subscription'))}` }) : ''}
+              ${row.approvalRequired ? renderChip({ contentHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.managerApproval'))}` }) : ''}
+              ${row.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.fulfilmentMinutes', { minutes: row.fulfilmentDurationMinutes }))}` })}` : ''}
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(row.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
+          </div>
+        </div>` },
+      ],
+      rows: offeringState.items,
+      entityLabel: t('pages.workPlaza.offeringsEntity'),
+      rowAttributes: (row) => ({ 'data-plaza-offering-row': row.id }),
+      searchPlaceholder: t('pages.workPlaza.searchOfferingsPlaceholder'),
+    });
   }
 
   function categoryLabel(id) {
@@ -165,7 +203,18 @@ export async function renderWorkPlazaPage(navCtx) {
       host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t(productScope === 'all' ? 'pages.workPlaza.noProductInventory' : 'pages.workPlaza.noOwnProducts')) });
       return;
     }
-    host.innerHTML = products.map((product) => productCardHtml(product, productScope === 'all', overview?.permissions?.canSubmitRequests !== false)).join('');
+    host.innerHTML = `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-products-table" aria-label="${escapeHtml(t(productScope === 'all' ? 'pages.workPlaza.productInventoryHeading' : 'pages.workPlaza.myProductsHeading'))}"></table></div></section>`;
+    renderListTable('#plaza-products-table', {
+      columns: [{
+        field: 'offeringName',
+        title: t('pages.workPlaza.columns.product'),
+        sortable: true,
+        formatter: (value, row) => productCardHtml(row, productScope === 'all', overview?.permissions?.canSubmitRequests !== false),
+      }],
+      rows: products,
+      entityLabel: t('pages.workPlaza.productsEntity'),
+      rowAttributes: (row) => ({ 'data-plaza-product-row': row.id }),
+    });
   }
 
   async function openProductRemoval(product) {
@@ -228,14 +277,25 @@ export async function renderWorkPlazaPage(navCtx) {
       host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noHelpArticles')) });
       return;
     }
-    host.innerHTML = `<div class="tt-change-list">${filtered.map((a) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(a.id)}" data-plaza-help-open="${escapeHtml(a.id)}">
-      <div class="tt-change-card-top">
-        <div class="d-flex flex-wrap gap-2 align-items-center">${renderChip({ label: humanizeKey(a.category || 'other') })}<span class="small text-body-secondary">${escapeHtml(a.reference || '')}</span></div>
-        <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
-      </div>
-      <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
-      <div class="tt-change-card-desc">${escapeHtml(a.summary || '')}</div>
-    </article>`).join('')}</div>`;
+    host.innerHTML = `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-help-table" aria-label="${escapeHtml(t('pages.workPlaza.helpArticlesHeading'))}"></table></div></section>`;
+    renderListTable('#plaza-help-table', {
+      columns: [{
+        field: 'title',
+        title: t('pages.workPlaza.columns.article'),
+        sortable: true,
+        formatter: (value, article) => `<article class="tt-change-card" role="button" tabindex="0" data-plaza-help-card="${escapeHtml(article.id)}" data-plaza-help-open="${escapeHtml(article.id)}">
+          <div class="tt-change-card-top">
+            <div class="d-flex flex-wrap gap-2 align-items-center">${renderChip({ label: humanizeKey(article.category || 'other') })}<span class="small text-body-secondary">${escapeHtml(article.reference || '')}</span></div>
+            <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
+          </div>
+          <div class="tt-change-card-title">${escapeHtml(article.title)}</div>
+          <div class="tt-change-card-desc">${escapeHtml(article.summary || '')}</div>
+        </article>`,
+      }],
+      rows: filtered,
+      entityLabel: t('pages.workPlaza.helpEntity'),
+      rowAttributes: (row) => ({ 'data-plaza-help-row': row.id }),
+    });
   }
 
   function renderApprovals() {
@@ -245,10 +305,15 @@ export async function renderWorkPlazaPage(navCtx) {
       host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noPendingApprovals')) });
       return;
     }
-    host.innerHTML = approvals.map((row) => {
-      const approval = row.approval || {};
-      const request = row.request || {};
-      return `<article class="tt-card mb-3" data-plaza-approval-card="${escapeHtml(approval.id || '')}">
+    host.innerHTML = `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-approvals-table" aria-label="${escapeHtml(t('pages.workPlaza.approvalInboxHeading'))}"></table></div></section>`;
+    renderListTable('#plaza-approvals-table', {
+      columns: [{
+        field: 'title',
+        title: t('pages.workPlaza.columns.approval'),
+        formatter: (value, row) => {
+          const approval = row.approval || {};
+          const request = row.request || {};
+          return `<article class="tt-card tt-plaza-row-card" data-plaza-approval-card="${escapeHtml(approval.id || '')}">
         <div class="tt-card-body">
           <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
             <div class="min-w-0">
@@ -269,7 +334,12 @@ export async function renderWorkPlazaPage(navCtx) {
           </div>
         </div>
       </article>`;
-    }).join('');
+        },
+      }],
+      rows: approvals.map((row) => ({ id: row.approval?.id || row.request?.id || '', ...row })),
+      entityLabel: t('pages.workPlaza.approvalsEntity'),
+      rowAttributes: (row) => ({ 'data-plaza-approval-row': row.id || '' }),
+    });
   }
 
   async function openOfferingModal(item) {
@@ -518,8 +588,14 @@ export async function renderWorkPlazaPage(navCtx) {
       requests = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="requests">
         <h2 class="tt-section-title"><i class="bi bi-cart-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myRequestsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(requests.length))}` })}</h2>
-        ${requests.length ? requests.map(requestCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noRequestsYet'), actionsHtml: `<a class="btn btn-sm btn-primary" href="#/plaza">${escapeHtml(t('pages.workPlaza.browseOfferings'))}</a>` })}
+        ${requests.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-requests-table" aria-label="${escapeHtml(t('pages.workPlaza.myRequestsHeading'))}"></table></div></section>` : renderEmptyState({ title: t('pages.workPlaza.noRequestsYet'), actionsHtml: `<a class="btn btn-sm btn-primary" href="#/plaza">${escapeHtml(t('pages.workPlaza.browseOfferings'))}</a>` })}
       </div>`;
+      if (requests.length) renderListTable('#plaza-requests-table', {
+        columns: [{ field: 'reference', title: t('pages.workPlaza.columns.request'), sortable: true, formatter: (value, row) => requestCardHtml(row) }],
+        rows: requests,
+        entityLabel: t('pages.workPlaza.requestsEntity'),
+        rowAttributes: (row) => ({ 'data-plaza-request-row': row.id }),
+      });
       return;
     }
     if (activeTab === 'products') {
@@ -543,8 +619,14 @@ export async function renderWorkPlazaPage(navCtx) {
       incidents = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="incidents">
         <h2 class="tt-section-title"><i class="bi bi-ticket-perforated me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.myIncidentsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(incidents.length))}` })}</h2>
-        ${incidents.length ? incidents.map(incidentCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noIncidents') })}
+        ${incidents.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-incidents-table" aria-label="${escapeHtml(t('pages.workPlaza.myIncidentsHeading'))}"></table></div></section>` : renderEmptyState({ title: t('pages.workPlaza.noIncidents') })}
       </div>`;
+      if (incidents.length) renderListTable('#plaza-incidents-table', {
+        columns: [{ field: 'number', title: t('pages.workPlaza.columns.incident'), sortable: true, formatter: (value, row) => incidentCardHtml(row) }],
+        rows: incidents,
+        entityLabel: t('pages.workPlaza.incidentsEntity'),
+        rowAttributes: (row) => ({ 'data-plaza-incident-row': row.id }),
+      });
       return;
     }
     if (activeTab === 'approvals') {
@@ -567,8 +649,14 @@ export async function renderWorkPlazaPage(navCtx) {
       feedback = Array.isArray(data.items) ? data.items : [];
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="feedback">
         <h2 class="tt-section-title"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.feedbackHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(feedback.length))}` })}</h2>
-        ${feedback.length ? feedback.map(feedbackCardHtml).join('') : renderEmptyState({ title: t('pages.workPlaza.noFeedback') })}
+        ${feedback.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="plaza-feedback-table" aria-label="${escapeHtml(t('pages.workPlaza.feedbackHeading'))}"></table></div></section>` : renderEmptyState({ title: t('pages.workPlaza.noFeedback') })}
       </div>`;
+      if (feedback.length) renderListTable('#plaza-feedback-table', {
+        columns: [{ field: 'ticketNumber', title: t('pages.workPlaza.columns.feedback'), sortable: true, formatter: (value, row) => feedbackCardHtml(row) }],
+        rows: feedback,
+        entityLabel: t('pages.workPlaza.feedbackEntity'),
+        rowAttributes: (row) => ({ 'data-plaza-feedback-row': row.id }),
+      });
       return;
     }
     const data = await dataSource.listPlazaHelp();

@@ -23,7 +23,7 @@
         "de": "Katalogeintrag",
         "ru": "Позиция каталога"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "default": "other",
@@ -95,7 +95,7 @@
         "de": "Support-Warteschlange / Erfüllungsteam",
         "ru": "Очередь поддержки / команда выполнения"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
@@ -117,7 +117,7 @@
         "de": "Verwandte CIs",
         "ru": "Связанные CI"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "assets"
     },

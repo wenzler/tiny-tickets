@@ -234,7 +234,7 @@
         "de": "Zugewiesene Support-Gruppen",
         "ru": "Назначенные группы поддержки"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "slaSupportGroups"
     },
@@ -245,7 +245,7 @@
         "de": "Zugewiesene Konfigurationselemente / Services",
         "ru": "Назначенные конфигурационные единицы / услуги"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "slaAssets"
     },
@@ -256,7 +256,7 @@
         "de": "Zugewiesene Kundenverträge",
         "ru": "Назначенные договоры с клиентами"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "slaContracts"
     }

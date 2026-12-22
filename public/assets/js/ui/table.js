@@ -145,6 +145,7 @@ export function initServerTable(selector, {
     search,
     searchable: true,
     searchDelay: 350,
+    searchTimeOut: 350,
     searchText,
     searchPlaceholder,
     showRefresh,
@@ -189,6 +190,7 @@ export function initDataTable(selector, {
   rowAttributes = null,
   rowHref = null,
   onRowClick = null,
+  noRecordsText = '',
 } = {}) {
   const $table = destroyExisting(selector);
   const rowAttrs = mergedRowAttributes(rowAttributes, rowHref, onRowClick);
@@ -208,6 +210,7 @@ export function initDataTable(selector, {
     pageList,
     search,
     searchDelay: 200,
+    searchTimeOut: 200,
     searchPlaceholder,
     sortName: sortName || undefined,
     sortOrder,
@@ -216,7 +219,7 @@ export function initDataTable(selector, {
     showColumns: false,
     showToggle: false,
     uniqueId: 'id',
-    formatNoMatches: () => renderEmptyState({ title: t('ui.table.noRecords', { entity: String(entityLabel).replace(/[<>&"]/g, '') }), className: 'py-5 text-body-secondary' }),
+    formatNoMatches: () => renderEmptyState({ title: noRecordsText || t('ui.table.noRecords', { entity: String(entityLabel).replace(/[<>&"]/g, '') }), className: 'py-5 text-body-secondary' }),
   };
   $table.bootstrapTable(options);
   bindRowClicks($table, { rowHref, onRowClick });

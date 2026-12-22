@@ -61,7 +61,7 @@
         "de": "Zuständige Person",
         "ru": "Исполнитель"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "optionsSource": "assignableUsers",
       "emptyOption": {
@@ -77,7 +77,7 @@
         "de": "Support-Gruppe",
         "ru": "Группа поддержки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "optionsSource": "groups",
       "emptyOption": {

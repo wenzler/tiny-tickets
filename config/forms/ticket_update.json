@@ -83,7 +83,7 @@
         "de": "Support-Gruppe",
         "ru": "Группа поддержки"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "groups",
@@ -100,7 +100,7 @@
         "de": "Zuständige Person",
         "ru": "Исполнитель"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
       "required": false,
       "optionsSource": "assignableUsers",
@@ -296,11 +296,11 @@
     {
       "name": "assetIds",
       "label": {
-        "en": "Affected configuration items (CIs)",
-        "de": "Betroffene Konfigurationselemente (CIs)",
-        "ru": "Затронутые конфигурационные единицы (CI)"
+        "en": "Affected CIs / services",
+        "de": "Betroffene CIs / Services",
+        "ru": "Затронутые CI / услуги"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "required": false,
       "optionsSource": "assets",

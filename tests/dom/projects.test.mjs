@@ -203,6 +203,7 @@ test('projects portfolio renders cards, filters through the hash router and crea
   await renderProjectsPage({ query: {}, params: {}, isCurrent: () => true });
   const cards = await waitFor(() => document.querySelectorAll('.tt-project-card'));
   assert.equal(cards.length, 3);
+  assert.ok(document.querySelector('#projects-table')?.closest('.bootstrap-table'), 'projects portfolio uses Bootstrap Table');
   assert.ok(document.querySelector('a[href="#/portfolio/roadmap"]'), 'projects page links to the portfolio roadmap');
   assert.ok(document.querySelector('a[href="#/portfolio/report"]'), 'projects page links to the delivery report');
   assert.match(document.querySelector('.tt-project-list').textContent, /Atlas Replatform/);
@@ -1099,8 +1100,10 @@ test('roadmap defaults to a project-local timeline with dependency view and epic
   assert.match(body.textContent, /31 Mar 2026/);
   assert.ok(body.querySelector('.tt-roadmap-row[data-epic-id="wi_epic"] .tt-roadmap-bar'));
   assert.ok(body.querySelector('[data-epic-dependencies] a[href="#/work-items/wi_epic2"]'));
+  assert.ok(body.querySelector('#roadmap-table')?.closest('.bootstrap-table'), 'roadmap epics use Bootstrap Table');
   const depTable = body.querySelector('[data-dependency-table]');
   assert.ok(depTable, 'dependency view table rendered');
+  assert.ok(depTable.closest('.bootstrap-table'), 'dependency view uses Bootstrap Table');
   assert.match(depTable.textContent, /OPS-1/);
   assert.match(depTable.textContent, /Cross-project/);
   assert.match(depTable.textContent, /Unresolved blocker/);
@@ -1356,7 +1359,9 @@ test('work item detail renders planning fields, child links, comments and timeli
   assert.equal(modal.querySelector('select[name="sprintId"]').value, 'spr_1');
   assert.equal(modal.querySelector('input[name="storyPoints"]').value, '5');
   assert.equal(modal.querySelector('input[name="labels"]').value, 'portal, customer');
-  const depCheckbox = modal.querySelector('input[name="dependsOnIds"][value="wi_dep_beta"]');
+  const depField = modal.querySelector('.tt-field[data-field="dependsOnIds"]');
+  assert.ok(depField.querySelector('[data-multiselect-table]'), 'work item dependencies use searchable table picker');
+  const depCheckbox = await waitFor(() => depField.querySelector('tr[data-multiselect-value="wi_dep_beta"] input[type="checkbox"]'));
   assert.ok(depCheckbox, 'work item form lists dependency candidates');
   assert.equal(depCheckbox.checked, true, 'existing dependency is selected in the edit form');
   modal.querySelector('input[name="title"]').value = 'Customer tracks request status';

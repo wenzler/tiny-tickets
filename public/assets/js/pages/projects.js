@@ -12,6 +12,7 @@ import { renderPortfolioSidebar } from '../ui/plugin-sidebar.js';
 import { projectStatusBadge, projectTypeBadge, progressBarHtml, formatMoney, emptyBlock } from '../ui/project-widgets.js';
 import { metaLabel } from '../ui/meta.js';
 import { renderFilterBar, renderChip } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 import { t } from '../i18n/messages.js';
 
 function projectCard(p) {
@@ -139,8 +140,24 @@ export async function renderProjectsPage(navCtx) {
 
   shell.contentEl.innerHTML = `${filters}
     <div class="tt-project-list">${projects.length
-      ? projects.map(projectCard).join('')
+      ? `<section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.projects.title'))}"><div class="tt-card-body tt-card-body-flush"><table id="projects-table" aria-label="${escapeHtml(t('pages.projects.title'))}"></table></div></section>`
       : emptyBlock('bi-kanban', t('pages.projects.emptyTitle'), canManage ? t('pages.projects.emptyMessageManager') : t('pages.projects.emptyMessageOther'))}</div>`;
+  if (projects.length) {
+    initDataTable('#projects-table', {
+      entityLabel: t('pages.projects.title'),
+      data: projects,
+      pagination: projects.length > 10,
+      search: true,
+      searchPlaceholder: t('pages.projects.searchPlaceholder'),
+      rowAttributes: (row) => ({ 'data-project-row': row.id || '' }),
+      columns: [{
+        field: 'name',
+        title: t('pages.projects.title'),
+        sortable: true,
+        formatter: (value, row) => projectCard(row),
+      }],
+    });
+  }
 
   const navigate = (patch) => {
     const next = { type, status, search, ...patch };

@@ -128,6 +128,7 @@ test('Work Plaza starts with category tiles, fetches offerings only after a cate
 
   await renderWorkPlazaPage({ path: '/plaza', query: { category: 'hardware' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-plaza-offering="cat_laptop"]'));
+  assert.ok(document.querySelector('#plaza-offerings-table')?.closest('.bootstrap-table'), 'Work Plaza offerings use Bootstrap Table');
   assert.equal(catalogueCalls.length, 1);
   assert.equal(catalogueCalls[0].category, 'hardware');
   assert.equal(document.querySelector('[data-plaza-offering="cat_access"]'), null, 'category listing is server-filtered');
@@ -186,6 +187,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
   });
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'requests' }, params: {}, isCurrent: () => true });
   const requestCard = await waitFor(() => document.querySelector('[data-plaza-request-card="srv_1"]'));
+  assert.ok(document.querySelector('#plaza-requests-table')?.closest('.bootstrap-table'), 'Work Plaza requests use Bootstrap Table');
   assert.match(requestCard.textContent, /SR-000101/);
   assert.match(requestCard.textContent, /Awaiting manager approval/);
   requestCard.querySelector('[data-plaza-open-request="srv_1"]').click();
@@ -201,6 +203,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
 
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'incidents' }, params: {}, isCurrent: () => true });
   const incidentCard = await waitFor(() => document.querySelector('[data-plaza-incident-card="tkt_1"]'));
+  assert.ok(document.querySelector('#plaza-incidents-table')?.closest('.bootstrap-table'), 'Work Plaza incidents use Bootstrap Table');
   assert.match(incidentCard.textContent, /INC-000001/);
   incidentCard.querySelector('[data-plaza-open-incident="tkt_1"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -237,6 +240,7 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   });
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'approvals' }, params: {}, isCurrent: () => true });
   const approvalCard = await waitFor(() => document.querySelector('[data-plaza-approval-card="apr_1"]'));
+  assert.ok(document.querySelector('#plaza-approvals-table')?.closest('.bootstrap-table'), 'Work Plaza approvals use Bootstrap Table');
   assert.match(approvalCard.textContent, /New starter laptop/);
   approvalCard.querySelector('[data-plaza-reject="apr_1"]').click();
   let modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -251,12 +255,14 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
 
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'feedback' }, params: {}, isCurrent: () => true });
   const feedbackCards = await waitFor(() => document.querySelectorAll('[data-plaza-feedback-card]'));
+  assert.ok(document.querySelector('#plaza-feedback-table')?.closest('.bootstrap-table'), 'Work Plaza feedback uses Bootstrap Table');
   assert.equal(feedbackCards.length, 2);
   assert.ok(document.querySelector('[data-plaza-feedback-card="fbk_1"] a[href="#/feedback?token=abc123"]'));
   assert.match(document.querySelector('[data-plaza-feedback-card="fbk_2"]').textContent, /5 \/ 5/);
 
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'help' }, params: {}, isCurrent: () => true });
   const helpCard = await waitFor(() => document.querySelector('[data-plaza-help-card="kb_1"]'));
+  assert.ok(document.querySelector('#plaza-help-table')?.closest('.bootstrap-table'), 'Work Plaza help uses Bootstrap Table');
   assert.match(helpCard.textContent, /Reconnect VPN/);
   assert.equal(helpCard.tagName, 'ARTICLE');
   assert.ok(helpCard.classList.contains('tt-change-card'));
@@ -343,6 +349,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
   });
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products' }, params: {}, isCurrent: () => true });
   const card = await waitFor(() => document.querySelector('[data-plaza-product-card="prd_1"]'));
+  assert.ok(document.querySelector('#plaza-products-table')?.closest('.bootstrap-table'), 'Work Plaza products use Bootstrap Table');
   assert.match(card.textContent, /Office license/);
   assert.match(card.textContent, /Quantity:\s*3/);
   assert.match(card.textContent, /Activated from SR-000101/);

@@ -265,6 +265,11 @@ export async function renderDrawerSpacePage(navCtx) {
       </div>
     </div>`;
 
+  if (navCtx.query?.new === 'document' && canEdit && navCtx.isCurrent()) {
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}#/drawer/drawers/${encodeURIComponent(id)}`);
+    await openNewPageInDrawer(data.id, data.nodes || []);
+  }
+
   shell.app.addEventListener('click', async (event) => {
     const button = event.target.closest('[data-action]');
     if (!button) return;

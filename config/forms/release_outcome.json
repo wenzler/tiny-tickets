@@ -117,7 +117,7 @@
         "de": "Verknüpfte Vorfälle nach dem Release",
         "ru": "Связанные инциденты после релиза"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "releaseIncidents",
       "help": {

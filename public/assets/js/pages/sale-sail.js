@@ -19,7 +19,7 @@ import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
 import { renderSaleSailSidebar } from '../ui/plugin-sidebar.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { pageErrorHtml, renderErrorPage, renderPluginLoadError, errorStatus } from '../ui/page-error.js';
 import { initDataTable } from '../ui/table.js';
 import { metaLabel } from '../ui/meta.js';
 import { t, getLocale } from '../i18n/messages.js';
@@ -40,6 +40,50 @@ import {
 } from '../ui/sale-sail-widgets.js';
 import { bestTimeNextDayIso, buildCallScriptSections, callScriptHtml, localClockHint, nextActionCardHtml, onboardingCardHtml, openCallScriptEditor, openTemplateModal, ownerLabel, suggestNextAction, watchlistCardHtml } from '../ui/sale-sail-lead-widgets.js';
 import { openSaleSailImportModal, renderColdCalling } from '../ui/sale-sail-cold-calling.js';
+
+function saleSailAssignableOwners(currentOwnerId = '', currentOwnerName = '') {
+  const owners = (Array.isArray(store.state.meta?.saleSailOwners) ? store.state.meta.saleSailOwners : [])
+    .map((owner) => ({ id: String(owner.id ?? owner.value ?? ''), label: String(owner.label || owner.name || owner.id || '') }))
+    .filter((owner) => owner.id !== '' && owner.id !== 'me' && owner.id !== 'unassigned');
+  const current = currentOwnerId === null || currentOwnerId === undefined ? '' : String(currentOwnerId);
+  if (current !== '' && !owners.some((owner) => owner.id === current)) {
+    const label = ownerLabel(current, currentOwnerName || '');
+    owners.push({ id: current, label: t('pages.saleSail.currentOwnerOption', { name: label }) });
+  }
+  return owners;
+}
+
+function saleSailOwnerFieldHtml({
+  ownerId = null,
+  ownerName = '',
+  canAssign = false,
+  selectAttr = '',
+  saveAttr = '',
+  wrapAttr = '',
+  ariaLabel = '',
+} = {}) {
+  const ownerLabelText = escapeHtml(t('pages.saleSail.ownerLabel'));
+  if (!canAssign) {
+    const value = ownerId === null || ownerId === undefined || ownerId === ''
+      ? badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation')
+      : escapeHtml(ownerLabel(ownerId, ownerName || ''));
+    return `<span class="text-body-secondary">${ownerLabelText}</span> ${value}`;
+  }
+  const current = ownerId === null || ownerId === undefined ? '' : String(ownerId);
+  const owners = saleSailAssignableOwners(current, ownerName);
+  const currentOption = current !== '' ? owners.find((owner) => owner.id === current) : null;
+  const orderedOwners = currentOption
+    ? [currentOption, ...owners.filter((owner) => owner.id !== current)]
+    : owners;
+  const unassignedOption = `<option value=""${current === '' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassigned'))}</option>`;
+  const ownerOptions = orderedOwners.map((owner) => `<option value="${escapeHtml(owner.id)}"${current === owner.id ? ' selected' : ''}>${escapeHtml(owner.label)}</option>`).join('');
+  const options = currentOption ? `${ownerOptions}${unassignedOption}` : `${unassignedOption}${ownerOptions}`;
+  return `<label class="text-body-secondary d-block" for="${escapeHtml(selectAttr.replace(/^data-/, ''))}">${ownerLabelText}</label>
+    <div class="d-flex flex-wrap gap-1 align-items-center mt-1" ${wrapAttr}>
+      <select class="form-select form-select-sm tt-max-w-220" id="${escapeHtml(selectAttr.replace(/^data-/, ''))}" ${selectAttr} aria-label="${escapeHtml(ariaLabel)}">${options}</select>
+      <button type="button" class="btn btn-outline-primary btn-sm" ${saveAttr}>${escapeHtml(t('pages.saleSail.assignAction'))}</button>
+    </div>`;
+}
 
 // --- Overview ---------------------------------------------------------------
 
@@ -342,7 +386,15 @@ async function renderLeadDetail(shell, id) {
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.emailLabel'))}</span> <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a></div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.phoneLabel'))}</span> ${lead.phone ? telLink(lead.phone) : '-'}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.estimatedValueLabel'))}</span> <strong>${money(lead.estimatedValue, lead.currency)}</strong></div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.ownerLabel'))}</span> ${lead.ownerId === null ? badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(lead.ownerId, lead.ownerName || ''))}${canAssignLead ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-lead-wrap><select class="form-select form-select-sm tt-max-w-220"  data-sale-sail-assign-lead aria-label="${escapeHtml(t('pages.saleSail.assignLeadOwnerAria'))}"><option value=""${!lead.ownerId ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassigned'))}</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${lead.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-lead-save>${escapeHtml(t('pages.saleSail.assignAction'))}</button></div>` : ''}</div>
+              <div class="col-md-6">${saleSailOwnerFieldHtml({
+                ownerId: lead.ownerId,
+                ownerName: lead.ownerName || '',
+                canAssign: canAssignLead,
+                selectAttr: 'data-sale-sail-assign-lead',
+                saveAttr: 'data-sale-sail-assign-lead-save',
+                wrapAttr: 'data-sale-sail-assign-lead-wrap',
+                ariaLabel: t('pages.saleSail.assignLeadOwnerAria'),
+              })}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.lastContactLabel'))}</span> ${safeDate(lead.lastContactAt, true)}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.bestTimeToCallLabel'))}</span> ${escapeHtml(lead.bestCallTime || t('pages.saleSail.notSet'))} <span class="text-body-tertiary">${escapeHtml(t('pages.saleSail.nowClockHint', { time: clockHint }))}</span></div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.callAttemptsLabel'))}</span> ${escapeHtml(String(lead.callAttempts ?? 0))}</div>
@@ -670,7 +722,15 @@ async function renderOpportunityDetail(shell, id) {
               <div class="col-md-4"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.probabilityLabel'))}</span> <strong>${escapeHtml(String(opp.probability))}%</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.weightedLabel'))}</span> <strong>${money(opp.weightedAmount ?? 0, opp.currency)}</strong></div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.expectedCloseLabel'))}</span> ${safeDate(opp.expectedCloseDate)}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.ownerLabel'))}</span> ${opp.ownerId === null ? badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(opp.ownerId, opp.ownerName || ''))}${canAssignOpp ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-opportunity-wrap><select class="form-select form-select-sm tt-max-w-220"  data-sale-sail-assign-opportunity aria-label="${escapeHtml(t('pages.saleSail.assignOpportunityOwnerAria'))}"><option value=""${!opp.ownerId ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassigned'))}</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${opp.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-opportunity-save>${escapeHtml(t('pages.saleSail.assignAction'))}</button></div>` : ''}</div>
+              <div class="col-md-6">${saleSailOwnerFieldHtml({
+                ownerId: opp.ownerId,
+                ownerName: opp.ownerName || '',
+                canAssign: canAssignOpp,
+                selectAttr: 'data-sale-sail-assign-opportunity',
+                saveAttr: 'data-sale-sail-assign-opportunity-save',
+                wrapAttr: 'data-sale-sail-assign-opportunity-wrap',
+                ariaLabel: t('pages.saleSail.assignOpportunityOwnerAria'),
+              })}</div>
               ${opp.closedAt ? `<div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.closedLabel'))}</span> ${safeDate(opp.closedAt, true)}</div>` : ''}
               ${opp.winReason ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.winReasonLabel'))}</span> ${escapeHtml(opp.winReason)}</div>` : ''}
               ${opp.lostReason ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.lostReasonLabel'))}</span> ${escapeHtml(opp.lostReason)}</div>` : ''}
@@ -1308,6 +1368,15 @@ async function renderApprovals(shell) {
 /** Single page entry used by every Sale Sail route. */
 export async function renderSaleSailPage(ctx = {}) {
   const route = resolveRoute(ctx);
+  if (!store.can('app:sale_sail:view')) {
+    renderErrorPage({
+      path: ctx.path || '/sale-sail',
+      kind: 'forbidden',
+      pluginId: 'sale_sail',
+      message: t('pages.saleSail.noViewPermission'),
+    });
+    return;
+  }
   const shell = renderShell({
     path: ctx.path || '/sale-sail',
     title: t('pages.saleSail.title'),
@@ -1315,10 +1384,6 @@ export async function renderSaleSailPage(ctx = {}) {
     contentHtml: renderLoadingCard({ title: t('pages.saleSail.loadingSaleSail'), lines: [65, 100] }),
   });
   renderSaleSailSidebar(shell, route.section, route.id || '');
-  if (!store.can('app:sale_sail:view')) {
-    shell.contentEl.innerHTML = pageErrorHtml({ message: t('pages.saleSail.noViewPermission') }, t('pages.saleSail.unavailableTitle'));
-    return;
-  }
   try {
     if (route.leadDetail) await renderLeadDetail(shell, route.id);
     else if (route.opportunityDetail) await renderOpportunityDetail(shell, route.id);
@@ -1335,6 +1400,11 @@ export async function renderSaleSailPage(ctx = {}) {
     else if (route.section === 'reports') await renderReports(shell, ctx);
     else await renderOverview(shell, ctx);
   } catch (error) {
+    if (ctx?.isCurrent && !ctx.isCurrent()) return;
+    if (errorStatus(error) === 403) {
+      renderPluginLoadError(ctx, error, { path: ctx.path || '/sale-sail', pluginId: 'sale_sail' });
+      return;
+    }
     shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.saleSail.unableLoadSaleSail'));
   }
 }

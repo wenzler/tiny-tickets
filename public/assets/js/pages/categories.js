@@ -8,6 +8,7 @@ import { openRequestFieldsEditor, requestFieldsSummaryHtml } from '../ui/request
 import { t } from '../i18n/messages.js';
 import { formatItemPricing } from '../ui/pricing.js';
 import { renderAlert, renderCardHead } from '../ui/components.js';
+import { initDataTable } from '../ui/table.js';
 
 const TYPES = [['incident','pages.categories.typeIncidents'],['change','pages.categories.typeChanges'],['asset','pages.categories.typeAssets'],['problem','pages.categories.typeProblems'],['service_request','pages.categories.typeServiceRequests'],['knowledge','pages.categories.typeKnowledge']];
 
@@ -82,9 +83,35 @@ export async function renderCategoriesPage(navCtx) {
     </div>`;
   }
 
+  function renderDataTable(selector, { columns, rows, rowAttributes = null, entityLabel = '', pagination = true, search = true, noRecordsText = '' }) {
+    if (!host.querySelector(selector)) return;
+    initDataTable(selector, {
+      columns,
+      data: rows,
+      entityLabel: entityLabel || t('ui.table.entityRecords'),
+      pagination: pagination && rows.length > 10,
+      search,
+      ...(noRecordsText ? { noRecordsText } : {}),
+      ...(rowAttributes ? { rowAttributes } : {}),
+    });
+  }
+
   function renderCategories() {
     const rows = categoryData?.categories || [];
-    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">${escapeHtml(t('pages.categories.filterObjectType'))}</label><select id="cat-type" class="form-select form-select-sm tt-max-w-220" >${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${escapeHtml(t(l))}</option>`).join('')}</select></div>` })}<div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.categories.colKey'))}</th><th>${escapeHtml(t('pages.categories.colLabel'))}</th><th>${escapeHtml(t('pages.categories.colDescription'))}</th><th>${escapeHtml(t('pages.categories.colSource'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${r.base?badge(t('pages.categories.badgeBase'),'secondary','bi-lock'):badge(t('pages.categories.badgeCustom'),'primary','bi-tag')}</td><td>${r.active?badge(t('pages.categories.badgeActive'),'success'):badge(t('pages.categories.badgeInactive'),'secondary')}</td><td class="text-end">${r.base?'':`<button class="btn btn-sm btn-outline-secondary" data-action="edit-cat" data-id="${escapeHtml(r.id)}" data-label="${escapeHtml(r.label)}" data-desc="${escapeHtml(r.description||'')}">${escapeHtml(t('catalogue.fields.edit'))}</button> <button class="btn btn-sm btn-outline-danger" data-action="off-cat" data-id="${escapeHtml(r.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>`}</td></tr>`).join('')}</tbody></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">${escapeHtml(t('pages.categories.filterObjectType'))}</label><select id="cat-type" class="form-select form-select-sm tt-max-w-220" >${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${escapeHtml(t(l))}</option>`).join('')}</select></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-categories-table" aria-label="${escapeHtml(t('pages.categories.tabCategories'))}"></table></div></div>`;
+    renderDataTable('#data-categories-table', {
+      entityLabel: t('pages.categories.tabCategories'),
+      rows,
+      rowAttributes: (row) => ({ 'data-category-record': row.id || '' }),
+      columns: [
+        { field: 'id', title: t('pages.categories.colKey'), sortable: true, formatter: (value) => `<span class="tt-mono">${escapeHtml(value || '')}</span>` },
+        { field: 'label', title: t('pages.categories.colLabel'), sortable: true, formatter: (value) => escapeHtml(value || '') },
+        { field: 'description', title: t('pages.categories.colDescription'), formatter: (value) => escapeHtml(value || '') },
+        { field: 'base', title: t('pages.categories.colSource'), formatter: (value) => value ? badge(t('pages.categories.badgeBase'),'secondary','bi-lock') : badge(t('pages.categories.badgeCustom'),'primary','bi-tag') },
+        { field: 'active', title: t('pages.categories.colStatus'), formatter: (value) => value ? badge(t('pages.categories.badgeActive'),'success') : badge(t('pages.categories.badgeInactive'),'secondary') },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => row.base ? '' : `<button class="btn btn-sm btn-outline-secondary" data-action="edit-cat" data-id="${escapeHtml(row.id)}" data-label="${escapeHtml(row.label)}" data-desc="${escapeHtml(row.description||'')}">${escapeHtml(t('catalogue.fields.edit'))}</button> <button class="btn btn-sm btn-outline-danger" data-action="off-cat" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>` },
+      ],
+    });
   }
 
   function renderLists() {
@@ -98,11 +125,39 @@ export async function renderCategoriesPage(navCtx) {
       if (!r.icon && !r.color && !(r.sortOrder && r.sortOrder !== 100)) return '<span class="text-body-secondary">-</span>';
       return `<span class="d-inline-flex align-items-center gap-2"><span class="tt-stat-icon tt-stat-icon--sm" style="--stat-color: var(--bs-${escapeHtml(r.color || 'primary')});"><i class="bi ${escapeHtml(r.icon || 'bi-tag')}" aria-hidden="true"></i></span><span class="tt-mono small">${escapeHtml(String(r.sortOrder ?? 100))}</span></span>`;
     };
-    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.categories.colKey'))}</th><th>${escapeHtml(t('pages.categories.colLabel'))}</th><th>${escapeHtml(t('pages.categories.colDescription'))}</th><th>${escapeHtml(t('pages.categories.colAppearance'))}</th><th>${escapeHtml(t('pages.categories.colSource'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th></th></tr></thead><tbody>${entries.map(r=>`<tr data-list-entry="${escapeHtml(r.id)}"><td class="tt-mono">${escapeHtml(r.id)}</td><td>${escapeHtml(r.label)}</td><td>${escapeHtml(r.description||'')}</td><td>${appearance(r)}</td><td>${r.base?badge(t('pages.categories.badgeBase'),'secondary','bi-lock'):badge(t('pages.categories.badgeCustom'),'primary','bi-tag')}</td><td>${r.active?badge(t('pages.categories.badgeActive'),'success'):badge(t('pages.categories.badgeInactive'),'secondary')}</td><td class="text-end">${r.base?'':`${canEdit?`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(r.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button> `:''}${canDeactivate?`<button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(r.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>`:''}`}</td></tr>`).join('')}</tbody></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-lists-table" aria-label="${escapeHtml(t('pages.categories.tabLists'))}"></table></div></div>`;
+    renderDataTable('#data-lists-table', {
+      entityLabel: t('pages.categories.tabLists'),
+      rows: entries,
+      rowAttributes: (row) => ({ 'data-list-entry': row.id || '' }),
+      columns: [
+        { field: 'id', title: t('pages.categories.colKey'), sortable: true, formatter: (value) => `<span class="tt-mono">${escapeHtml(value || '')}</span>` },
+        { field: 'label', title: t('pages.categories.colLabel'), sortable: true, formatter: (value) => escapeHtml(value || '') },
+        { field: 'description', title: t('pages.categories.colDescription'), formatter: (value) => escapeHtml(value || '') },
+        { field: 'icon', title: t('pages.categories.colAppearance'), formatter: (value, row) => appearance(row) },
+        { field: 'base', title: t('pages.categories.colSource'), formatter: (value) => value ? badge(t('pages.categories.badgeBase'),'secondary','bi-lock') : badge(t('pages.categories.badgeCustom'),'primary','bi-tag') },
+        { field: 'active', title: t('pages.categories.colStatus'), formatter: (value) => value ? badge(t('pages.categories.badgeActive'),'success') : badge(t('pages.categories.badgeInactive'),'secondary') },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => row.base ? '' : `${canEdit?`<button class="btn btn-sm btn-outline-secondary" data-action="edit-list" data-id="${escapeHtml(row.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button> `:''}${canDeactivate?`<button class="btn btn-sm btn-outline-danger" data-action="off-list" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>`:''}` },
+      ],
+    });
   }
 
   function renderSla() {
-    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.tabSla')), subtitleHtml: escapeHtml(t('pages.categories.slaCardSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.tabSla'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colLevel'))}</th><th>${escapeHtml(t('pages.categories.colCriticality'))}</th><th>${escapeHtml(t('pages.categories.colEnvironment'))}</th><th>${escapeHtml(t('pages.categories.colResponseMinutes'))}</th><th>${escapeHtml(t('pages.categories.colResolutionMinutes'))}</th><th>${escapeHtml(t('pages.categories.colAvailability'))}</th><th></th></tr></thead><tbody>${slaRows.map(r=>`<tr data-sla-id="${escapeHtml(r.id)}"><td>${escapeHtml(r.name)}</td><td>${escapeHtml(r.criticality)}</td><td>${escapeHtml(r.environment)}</td><td>${r.responseMinutes}</td><td>${r.resolutionMinutes}</td><td>${escapeHtml(r.availabilityTarget||'-')}</td><td class="text-end">${canManage?`<button class="btn btn-sm btn-outline-secondary" data-action="edit-sla" data-id="${escapeHtml(r.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button>`:''}</td></tr>`).join('')}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.tabSla')), subtitleHtml: escapeHtml(t('pages.categories.slaCardSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-sla-table" aria-label="${escapeHtml(t('pages.categories.tabSla'))}"></table></div></div>`;
+    renderDataTable('#data-sla-table', {
+      entityLabel: t('pages.categories.tabSla'),
+      rows: slaRows,
+      rowAttributes: (row) => ({ 'data-sla-id': row.id || '' }),
+      columns: [
+        { field: 'name', title: t('pages.categories.colLevel'), sortable: true, formatter: (value) => escapeHtml(value || '') },
+        { field: 'criticality', title: t('pages.categories.colCriticality'), sortable: true, formatter: (value) => escapeHtml(value || '') },
+        { field: 'environment', title: t('pages.categories.colEnvironment'), sortable: true, formatter: (value) => escapeHtml(value || '') },
+        { field: 'responseMinutes', title: t('pages.categories.colResponseMinutes'), sortable: true, formatter: (value) => escapeHtml(String(value ?? '')) },
+        { field: 'resolutionMinutes', title: t('pages.categories.colResolutionMinutes'), sortable: true, formatter: (value) => escapeHtml(String(value ?? '')) },
+        { field: 'availabilityTarget', title: t('pages.categories.colAvailability'), formatter: (value) => escapeHtml(value || '-') },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => canManage?`<button class="btn btn-sm btn-outline-secondary" data-action="edit-sla" data-id="${escapeHtml(row.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button>`:'' },
+      ],
+    });
   }
 
   function renderCatalogue() {
@@ -111,29 +166,46 @@ export async function renderCategoriesPage(navCtx) {
     const categoryLabels = new Map((store.state.meta?.serviceCatalogCategories || []).map((c) => [String(c.id), c.label || c.id]));
     const pricingLabel = (i) => formatItemPricing(i);
     const ownScope = catalogueData?.permissions?.canManage === false && catalogueData?.permissions?.canManageOwn;
-    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colItem'))}</th><th>${escapeHtml(t('pages.categories.colCategory'))}</th><th>${escapeHtml(t('pages.categories.colSupportQueue'))}</th><th>${escapeHtml(t('pages.categories.colVisibility'))}</th><th>${escapeHtml(t('pages.categories.colPriority'))}</th><th>${escapeHtml(t('pages.categories.colPricing'))}</th><th>${escapeHtml(t('pages.categories.colFormFields'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th></th></tr></thead><tbody>${items.length ? items.map((i) => `<tr data-catalogue-item="${escapeHtml(i.id)}"><td><strong>${escapeHtml(i.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(i.code)}</span> - v${escapeHtml(String(i.version ?? 1))}${i.billingModel === 'subscription' ? ` - ${escapeHtml(t('pages.categories.subscriptionSuffix'))}` : ''}</div></td><td>${escapeHtml(categoryLabels.get(String(i.category || 'other')) || i.category || 'other')}</td><td>${escapeHtml(groupNames.get(i.supportGroupId) || i.supportGroupId || '-')}</td><td>${badge(i.visibility || 'public', i.visibility === 'hidden' ? 'secondary' : i.visibility === 'internal' ? 'warning' : 'info', 'bi-eye')}</td><td>${escapeHtml(i.defaultPriority || 'medium')}</td><td class="small">${escapeHtml(pricingLabel(i))}</td><td>${escapeHtml(String((i.formFields || []).length))}</td><td>${i.active ? badge(t('pages.categories.badgeActive'), 'success', 'bi-check-circle') : badge(t('pages.categories.badgeInactive'), 'secondary', 'bi-slash-circle')}</td><td class="text-end"><button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(i.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button>${i.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(i.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>` : ''}</td></tr>`).join('') : `<tr><td colspan="9" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.catalogueEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-catalogue-table" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"></table></div></div>`;
+    renderDataTable('#data-catalogue-table', {
+      entityLabel: t('pages.categories.tabCatalogue'),
+      rows: items,
+      rowAttributes: (row) => ({ 'data-catalogue-item': row.id || '' }),
+      columns: [
+        { field: 'name', title: t('pages.categories.colItem'), sortable: true, formatter: (value, row) => `<strong>${escapeHtml(row.name)}</strong><div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(row.code)}</span> - v${escapeHtml(String(row.version ?? 1))}${row.billingModel === 'subscription' ? ` - ${escapeHtml(t('pages.categories.subscriptionSuffix'))}` : ''}</div>` },
+        { field: 'category', title: t('pages.categories.colCategory'), sortable: true, formatter: (value) => escapeHtml(categoryLabels.get(String(value || 'other')) || value || 'other') },
+        { field: 'supportGroupId', title: t('pages.categories.colSupportQueue'), formatter: (value) => escapeHtml(groupNames.get(value) || value || '-') },
+        { field: 'visibility', title: t('pages.categories.colVisibility'), formatter: (value) => badge(value || 'public', value === 'hidden' ? 'secondary' : value === 'internal' ? 'warning' : 'info', 'bi-eye') },
+        { field: 'defaultPriority', title: t('pages.categories.colPriority'), formatter: (value) => escapeHtml(value || 'medium') },
+        { field: 'pricing', title: t('pages.categories.colPricing'), formatter: (value, row) => `<span class="small">${escapeHtml(pricingLabel(row))}</span>` },
+        { field: 'formFields', title: t('pages.categories.colFormFields'), formatter: (value, row) => escapeHtml(String((row.formFields || []).length)) },
+        { field: 'active', title: t('pages.categories.colStatus'), formatter: (value) => value ? badge(t('pages.categories.badgeActive'), 'success', 'bi-check-circle') : badge(t('pages.categories.badgeInactive'), 'secondary', 'bi-slash-circle') },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<button class="btn btn-sm btn-outline-secondary" data-action="edit-catalogue" data-id="${escapeHtml(row.id)}">${escapeHtml(t('catalogue.fields.edit'))}</button>${row.active ? ` <button class="btn btn-sm btn-outline-danger" data-action="off-catalogue" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.categories.actionDeactivate'))}</button>` : ''}` },
+      ],
+    });
   }
-
 
   function renderResources() {
     const catalog = store.state.meta?.dataAdmin || {};
     const resources = Array.isArray(catalog.resources) ? catalog.resources : [];
-    const rows = resources.map((resource) => {
-      const actionNames = Array.isArray(resource.actionNames) ? resource.actionNames : Object.keys(resource.actions || {});
-      const kindKey = resource.kind === 'option_lists' ? 'pages.categories.resourceKindOptionLists' : 'pages.categories.resourceKindResource';
-      const approval = resource.approval
-        ? badge(t('pages.categories.resourceMakerChecker'), 'warning', 'bi-shield-check')
-        : (resource.auditOnly ? badge(t('pages.categories.resourceAuditOnly'), 'info', 'bi-journal-text') : badge(t('pages.categories.resourceDirect'), 'secondary', 'bi-lightning'));
-      return `<tr data-data-resource="${escapeHtml(resource.id || '')}">
-        <td><strong>${escapeHtml(resource.label || resource.id || '')}</strong><div class="small text-body-secondary">${escapeHtml(resource.description || '')}</div><div class="small tt-mono">${escapeHtml(resource.id || '')}</div></td>
-        <td class="small">${escapeHtml(resource.group || resource.app || 'Core')}</td>
-        <td class="small">${escapeHtml(t(kindKey))}</td>
-        <td>${actionNames.map((action) => badge(action, 'light', 'bi-lightning-charge')).join(' ')}</td>
-        <td>${approval}</td>
-        <td class="text-end">${resource.route ? `<a class="btn btn-sm btn-outline-secondary" href="#${escapeHtml(resource.route)}">${escapeHtml(t('pages.categories.resourceOpen'))}</a>` : ''}</td>
-      </tr>`;
-    }).join('');
-    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colResource'))}</th><th>${escapeHtml(t('pages.categories.colResourceGroup'))}</th><th>${escapeHtml(t('pages.categories.colResourceKind'))}</th><th>${escapeHtml(t('pages.categories.colResourceActions'))}</th><th>${escapeHtml(t('pages.categories.colResourceApproval'))}</th><th></th></tr></thead><tbody>${rows || `<tr><td colspan="6" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.resourcesEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
+    const kindLabel = (resource) => t(resource.kind === 'option_lists' ? 'pages.categories.resourceKindOptionLists' : 'pages.categories.resourceKindResource');
+    const approvalBadge = (resource) => resource.approval
+      ? badge(t('pages.categories.resourceMakerChecker'), 'warning', 'bi-shield-check')
+      : (resource.auditOnly ? badge(t('pages.categories.resourceAuditOnly'), 'info', 'bi-journal-text') : badge(t('pages.categories.resourceDirect'), 'secondary', 'bi-lightning'));
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-resources-table" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"></table></div></div>`;
+    renderDataTable('#data-resources-table', {
+      entityLabel: t('pages.categories.tabResources'),
+      rows: resources,
+      rowAttributes: (row) => ({ 'data-data-resource': row.id || '' }),
+      columns: [
+        { field: 'label', title: t('pages.categories.colResource'), sortable: true, formatter: (value, row) => `<strong>${escapeHtml(row.label || row.id || '')}</strong><div class="small text-body-secondary">${escapeHtml(row.description || '')}</div><div class="small tt-mono">${escapeHtml(row.id || '')}</div>` },
+        { field: 'group', title: t('pages.categories.colResourceGroup'), sortable: true, formatter: (value, row) => `<span class="small">${escapeHtml(row.group || row.app || 'Core')}</span>` },
+        { field: 'kind', title: t('pages.categories.colResourceKind'), formatter: (value, row) => `<span class="small">${escapeHtml(kindLabel(row))}</span>` },
+        { field: 'actionNames', title: t('pages.categories.colResourceActions'), formatter: (value, row) => { const names = Array.isArray(row.actionNames) ? row.actionNames : Object.keys(row.actions || {}); return names.map((action) => badge(action, 'light', 'bi-lightning-charge')).join(' '); } },
+        { field: 'approval', title: t('pages.categories.colResourceApproval'), formatter: (value, row) => approvalBadge(row) },
+        { field: 'route', title: '', sortable: false, align: 'right', formatter: (value, row) => row.route ? `<a class="btn btn-sm btn-outline-secondary" href="#${escapeHtml(row.route)}">${escapeHtml(t('pages.categories.resourceOpen'))}</a>` : '' },
+      ],
+    });
   }
 
   const LOG_AREA_KEYS = {
@@ -195,33 +267,49 @@ export async function renderCategoriesPage(navCtx) {
       </select>
       <input id="log-search" class="form-control form-control-sm tt-max-w-260" type="search" value="${escapeHtml(logSearch)}" placeholder="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}" aria-label="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}">
     </div>`;
-    const rowsHtml = filtered.map((row) => {
-      const eventDef = LOG_EVENT_KEYS[row.event] || [null, 'secondary', 'bi-dot'];
-      const eventLabel = eventDef[0] ? t(eventDef[0]) : String(row.event || '-');
-      const details = {
-        event: row.event, method: row.method, path: row.path,
-        ...(row.scope ? { scope: row.scope } : {}),
-        ...(row.summary ? { summary: row.summary } : {}),
-        ...(row.changeId ? { changeId: row.changeId } : {}),
-        ...(row.decisionNote ? { decisionNote: row.decisionNote } : {}),
-        payload: row.payload ?? {},
-      };
-      return `<tr data-log-entry="${escapeHtml(row.id || '')}" data-log-area="${escapeHtml(row.area || '')}" data-log-event="${escapeHtml(row.event || '')}">
-        <td class="small text-nowrap">${escapeHtml(formatDateTime(row.at, store.timezone()))}</td>
-        <td class="small"><strong>${escapeHtml(row.actorName || '-')}</strong><div class="text-body-secondary">${escapeHtml(row.actorEmail || '')}</div></td>
-        <td>${badge(eventLabel, eventDef[1], eventDef[2])}</td>
-        <td class="small">${escapeHtml(logText(LOG_AREA_KEYS, row.area))}${row.scope ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.scope)}</div>` : ''}</td>
-        <td class="small">${escapeHtml(logText(LOG_ACTION_KEYS, row.action))}</td>
-        <td class="small"><strong>${escapeHtml(row.targetLabel || row.targetId || '-')}</strong>${row.targetId && row.targetId !== row.targetLabel ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.targetId)}</div>` : ''}</td>
-        <td class="small"><details data-log-details="${escapeHtml(row.id || '')}"><summary>${escapeHtml(t('pages.categories.logDetails'))}</summary><pre class="tt-pre-wrap tt-mono small mb-0 mt-1">${escapeHtml(JSON.stringify(details, null, 2))}</pre></details></td>
-      </tr>`;
-    }).join('');
-    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.logTitle')), subtitleHtml: escapeHtml(t('pages.categories.logSubtitle')), extraHtml: filters })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.logTitle'))}"><thead><tr><th>${escapeHtml(t('pages.categories.logColWhen'))}</th><th>${escapeHtml(t('pages.categories.logColActor'))}</th><th>${escapeHtml(t('pages.categories.logColEvent'))}</th><th>${escapeHtml(t('pages.categories.logColArea'))}</th><th>${escapeHtml(t('pages.categories.logColAction'))}</th><th>${escapeHtml(t('pages.categories.logColTarget'))}</th><th>${escapeHtml(t('pages.categories.logDetails'))}</th></tr></thead><tbody>${rowsHtml || `<tr><td colspan="7" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.logEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.logTitle')), subtitleHtml: escapeHtml(t('pages.categories.logSubtitle')), extraHtml: filters })}<div class="tt-card-body tt-card-body-flush"><table id="data-log-table" aria-label="${escapeHtml(t('pages.categories.logTitle'))}"></table></div></div>`;
+    renderDataTable('#data-log-table', {
+      entityLabel: t('pages.categories.tabLog'),
+      noRecordsText: t('pages.categories.logEmpty'),
+      rows: filtered.map((row) => ({ id: row.id || '', ...row })),
+      rowAttributes: (row) => ({ 'data-log-entry': row.id || '', 'data-log-area': row.area || '', 'data-log-event': row.event || '' }),
+      columns: [
+        { field: 'at', title: t('pages.categories.logColWhen'), sortable: true, formatter: (value) => `<span class="small text-nowrap">${escapeHtml(formatDateTime(value, store.timezone()))}</span>` },
+        { field: 'actorName', title: t('pages.categories.logColActor'), formatter: (value, row) => `<span class="small"><strong>${escapeHtml(row.actorName || '-')}</strong><div class="text-body-secondary">${escapeHtml(row.actorEmail || '')}</div></span>` },
+        { field: 'event', title: t('pages.categories.logColEvent'), formatter: (value, row) => { const def = LOG_EVENT_KEYS[row.event] || [null, 'secondary', 'bi-dot']; return badge(def[0] ? t(def[0]) : String(row.event || '-'), def[1], def[2]); } },
+        { field: 'area', title: t('pages.categories.logColArea'), formatter: (value, row) => `<span class="small">${escapeHtml(logText(LOG_AREA_KEYS, row.area))}${row.scope ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.scope)}</div>` : ''}</span>` },
+        { field: 'action', title: t('pages.categories.logColAction'), formatter: (value) => `<span class="small">${escapeHtml(logText(LOG_ACTION_KEYS, value))}</span>` },
+        { field: 'targetLabel', title: t('pages.categories.logColTarget'), formatter: (value, row) => `<span class="small"><strong>${escapeHtml(row.targetLabel || row.targetId || '-')}</strong>${row.targetId && row.targetId !== row.targetLabel ? `<div class="text-body-secondary tt-mono">${escapeHtml(row.targetId)}</div>` : ''}</span>` },
+        { field: 'payload', title: t('pages.categories.logDetails'), formatter: (value, row) => {
+          const details = {
+            event: row.event, method: row.method, path: row.path,
+            ...(row.scope ? { scope: row.scope } : {}),
+            ...(row.summary ? { summary: row.summary } : {}),
+            ...(row.changeId ? { changeId: row.changeId } : {}),
+            ...(row.decisionNote ? { decisionNote: row.decisionNote } : {}),
+            payload: row.payload ?? {},
+          };
+          return `<span class="small"><details data-log-details="${escapeHtml(row.id || '')}"><summary>${escapeHtml(t('pages.categories.logDetails'))}</summary><pre class="tt-pre-wrap tt-mono small mb-0 mt-1">${escapeHtml(JSON.stringify(details, null, 2))}</pre></details></span>`;
+        } },
+      ],
+    });
   }
 
   function renderApprovals() {
     const changes = changesData?.changes || [];
-    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>${escapeHtml(t('pages.categories.approvalsInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.approvalsTitle')), subtitleHtml: escapeHtml(t(canApprove ? 'pages.categories.approvalsSubtitleApprover' : 'pages.categories.approvalsSubtitleSubmitter')) })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.categories.approvalsTitle'))}"><thead><tr><th>${escapeHtml(t('pages.categories.colChange'))}</th><th>${escapeHtml(t('pages.categories.colSubmittedBy'))}</th><th>${escapeHtml(t('pages.categories.colStatus'))}</th><th>${escapeHtml(t('pages.categories.colDecision'))}</th><th></th></tr></thead><tbody>${changes.length?changes.map(c=>`<tr data-data-change="${escapeHtml(c.id)}"><td><strong>${escapeHtml(c.summary||t('pages.categories.fallbackChangeSummary'))}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(c.method||'')} ${escapeHtml(c.path||'')}</div></td><td class="small">${escapeHtml(c.submittedByName||'')}<div class="text-body-secondary">${escapeHtml(String(c.submittedAt||'').slice(0,16).replace('T',' '))}</div></td><td>${c.status==='pending'?badge(t('pages.categories.statusPending'),'warning','bi-hourglass-split'):c.status==='approved'?badge(t('pages.categories.statusApproved'),'success','bi-check2-circle'):badge(t('pages.categories.statusRejected'),'danger','bi-x-circle')}</td><td class="small">${escapeHtml(c.decidedByName||'-')}${c.decisionNote?`<div class="text-body-secondary">${escapeHtml(c.decisionNote)}</div>`:''}</td><td class="text-end">${canApprove && c.status==='pending'?`<button class="btn btn-sm btn-primary" data-action="approve-change" data-id="${escapeHtml(c.id)}">${escapeHtml(t('pages.categories.actionApprove'))}</button> <button class="btn btn-sm btn-outline-danger" data-action="reject-change" data-id="${escapeHtml(c.id)}">${escapeHtml(t('pages.categories.actionReject'))}</button>`:''}</td></tr>`).join(''):`<tr><td colspan="5" class="text-center text-body-secondary py-4">${escapeHtml(t('pages.categories.approvalsEmpty'))}</td></tr>`}</tbody></table></div></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>${escapeHtml(t('pages.categories.approvalsInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.approvalsTitle')), subtitleHtml: escapeHtml(t(canApprove ? 'pages.categories.approvalsSubtitleApprover' : 'pages.categories.approvalsSubtitleSubmitter')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-approvals-table" aria-label="${escapeHtml(t('pages.categories.approvalsTitle'))}"></table></div></div>`;
+    renderDataTable('#data-approvals-table', {
+      entityLabel: t('pages.categories.tabApprovals'),
+      rows: changes,
+      rowAttributes: (row) => ({ 'data-data-change': row.id || '' }),
+      columns: [
+        { field: 'summary', title: t('pages.categories.colChange'), formatter: (value, row) => `<strong>${escapeHtml(row.summary||t('pages.categories.fallbackChangeSummary'))}</strong><div class="small text-body-secondary tt-mono">${escapeHtml(row.method||'')} ${escapeHtml(row.path||'')}</div>` },
+        { field: 'submittedByName', title: t('pages.categories.colSubmittedBy'), formatter: (value, row) => `<span class="small">${escapeHtml(row.submittedByName||'')}<div class="text-body-secondary">${escapeHtml(String(row.submittedAt||'').slice(0,16).replace('T',' '))}</div></span>` },
+        { field: 'status', title: t('pages.categories.colStatus'), formatter: (value) => value==='pending'?badge(t('pages.categories.statusPending'),'warning','bi-hourglass-split'):value==='approved'?badge(t('pages.categories.statusApproved'),'success','bi-check2-circle'):badge(t('pages.categories.statusRejected'),'danger','bi-x-circle') },
+        { field: 'decidedByName', title: t('pages.categories.colDecision'), formatter: (value, row) => `<span class="small">${escapeHtml(row.decidedByName||'-')}${row.decisionNote?`<div class="text-body-secondary">${escapeHtml(row.decisionNote)}</div>`:''}</span>` },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => canApprove && row.status==='pending'?`<button class="btn btn-sm btn-primary" data-action="approve-change" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.categories.actionApprove'))}</button> <button class="btn btn-sm btn-outline-danger" data-action="reject-change" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.categories.actionReject'))}</button>`:'' },
+      ],
+    });
   }
 
   async function load() {

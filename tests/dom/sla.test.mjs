@@ -136,7 +136,10 @@ test('SLA & calendars page renders calendars, policy and alerts and manages cale
   assert.match(modal.querySelector('textarea[name="holidays"]').value, /2026-12-25, Christmas/);
   assert.equal(modal.querySelector('[data-list-row] select[data-list-field="day"]').value, '1');
   assert.equal(modal.querySelector('[data-list-row] input[data-list-field="start"]').value, '09:00');
-  assert.equal(modal.querySelector('input[name="supportGroupIds"][value="grp_1"]').checked, true);
+  const supportField = modal.querySelector('.tt-field[data-field="supportGroupIds"]');
+  assert.ok(supportField.querySelector('[data-multiselect-table]'), 'SLA support groups use searchable table picker');
+  const supportGroupCheckbox = await waitFor(() => supportField.querySelector('tr[data-multiselect-value="grp_1"] input[type="checkbox"]'));
+  assert.equal(supportGroupCheckbox.checked, true);
   modal.querySelector('input[name="name"]').value = 'UK support hours updated';
   modal.querySelector('[data-list-row] input[data-list-field="start"]').value = '08:30';
   modal.querySelector('textarea[name="holidays"]').value = '2026-12-25, Christmas Day\n2027-01-01, New Year';

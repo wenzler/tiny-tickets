@@ -100,7 +100,7 @@
         "de": "Gilt für CIs (leer lassen für alle CIs)",
         "ru": "Применяется к CI (оставьте пустым для всех CI)"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "assets",
       "activeOnly": true,

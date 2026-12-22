@@ -215,7 +215,7 @@
         "de": "Hängt ab von (blockiert durch)",
         "ru": "Зависит от (блокируется)"
       },
-      "type": "checkbox-group",
+      "type": "multiselect-table",
       "col": 12,
       "optionsSource": "projectWorkItems",
       "activeOnly": true,
