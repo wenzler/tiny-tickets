@@ -58,6 +58,17 @@ final class DrawerStorage
         return is_file($this->directory($tenantId) . '/' . $sha256 . '.bin');
     }
 
+    public function delete(string $tenantId, string $sha256): void
+    {
+        if (preg_match('/^[a-f0-9]{64}$/', $sha256) !== 1) {
+            return;
+        }
+        $path = $this->directory($tenantId) . '/' . $sha256 . '.bin';
+        if (is_file($path)) {
+            @unlink($path);
+        }
+    }
+
     private function directory(string $tenantId): string
     {
         return $this->store->tenantDirectory($tenantId) . '/drawer_blobs';

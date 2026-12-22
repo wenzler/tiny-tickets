@@ -1,7 +1,7 @@
 /** Read-only Doc Drawer page view with section indexes and print/PDF support. */
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { renderMarkdownHtml, hydrateDrawioEmbeds, hydrateConnectorEmbeds, loadDrawerNavigation, fileContentUrl, openDrawerModal, openNodeAccessModal } from '../ui/drawer-common.js';
@@ -31,6 +31,7 @@ export async function renderDrawerPagePage(navCtx) {
   if (perms.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.requestChanges'))}</button>`);
   if (perms.canPublish) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
   if (perms.canManage) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.access'))}</button>`);
+  if (canEdit) actions.push(`<button type="button" class="btn btn-outline-danger" data-action="archive-node" data-node-id="${escapeHtml(id)}"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.archiveNodeAction'))}</button>`);
   actions.push(`<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}/history"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.historyAndDiff'))}</a>`);
   actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="print-page"><i class="bi bi-printer me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.printPdf'))}</button>`);
 
@@ -532,6 +533,21 @@ export async function renderDrawerPagePage(navCtx) {
     }
     if (event.target.closest('[data-action="node-access"]')) {
       await openNodeAccessModal(id);
+      return;
+    }
+    if (event.target.closest('[data-action="archive-node"]')) {
+      const confirmed = await confirmDialog({
+        title: t('pages.drawerSpace.archiveNodeConfirmTitle'),
+        message: t('pages.drawerSpace.archiveNodeConfirmMessage', { title: data.node.title }),
+        confirmLabel: t('pages.drawerSpace.archiveNodeAction'),
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+      try {
+        await dataSource.archiveDrawerNode(id);
+        toast(t('pages.drawerSpace.nodeArchivedToast'), { type: 'success' });
+        window.location.hash = `#/drawer/drawers/${encodeURIComponent(data.drawer.id)}`;
+      } catch (error) { toast(error?.message || t('pages.drawerSpace.archiveFailed'), { type: 'danger' }); }
       return;
     }
     // Tiny Tickets uses hash routing; raw href="#summary" links would replace

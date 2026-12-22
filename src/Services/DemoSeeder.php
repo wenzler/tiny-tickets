@@ -296,6 +296,8 @@ final class DemoSeeder
             ['demo-drawer-owner', 'demo-drawer-owner@northwind.example', 'Demo Drawer Owner', 'Drawer Owner', ['app:doc_drawer:drawer_admin'], [$servicedesk]],
             ['demo-data-admin', 'demo-data-admin@northwind.example', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
             ['demo-data-manager', 'demo-data-manager@northwind.example', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
+            ['demo-governance-manager', 'demo-governance-manager@northwind.example', 'Demo Governance Manager', 'Governance Manager', ['core:governance_manager'], []],
+            ['demo-governance-board', 'demo-governance-board@northwind.example', 'Demo Governance Board', 'Governance Board', ['core:governance_board'], []],
             ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], []],
             ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], []],
         ];
@@ -1606,7 +1608,15 @@ final class DemoSeeder
                 ]);
                 $publish($scopeConnectorPage['node']['id']);
             }
-            // 14) Inactive sample external connector definition (credentials are added by administrators in the Connectors modal).
+            // 14) Archived folder/page/file fixture for the Doc Drawer archive and restore workflow.
+            $archivedFixture = $this->app->drawerService->createNode($ctx, $drawer['id'], [
+                'type' => 'page', 'title' => 'Archived verification page', 'parentId' => $filesFolder['node']['id'],
+                'markdown' => "# Archived verification page\n\nThis page is a standing fixture for the Doc Drawer archive/restore workflow. Restore it to return it to the active tree.\n",
+                'message' => 'Archived Doc Drawer fixture',
+            ]);
+            $this->app->drawerService->setNodeArchived($ctx, $archivedFixture['node']['id'], true);
+
+            // 15) Inactive sample external connector definition (credentials are added by administrators in the Connectors modal).
             if ($this->app->drawerConnectors->exportConnectorsForTenant($this->tenantId) === []) {
                 $this->app->drawerConnectors->createConnector($ctx, [
                     'name' => 'Example Jira (inactive sample)',
@@ -2141,6 +2151,8 @@ final class DemoSeeder
                 'demo-drawer-owner@northwind.example' => 'Drawer Admin (Doc Drawer)',
                 'demo-data-admin@northwind.example' => 'Data Administrator (submits changes)',
                 'demo-data-manager@northwind.example' => 'Data Manager (approves changes)',
+                'demo-governance-manager@northwind.example' => 'Governance Manager (data lifecycle policies and archive/restores)',
+                'demo-governance-board@northwind.example' => 'Governance Board (read-only lifecycle oversight)',
                 'demo-sales-rep@northwind.example' => 'Sales Representative (Sale Sail)',
                 'demo-sales-manager@northwind.example' => 'Sales Manager (Sale Sail transfers and reports)',
             ],

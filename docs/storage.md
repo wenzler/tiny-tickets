@@ -50,6 +50,8 @@ data/
       vulnerabilities.json
       views.json
       view_preferences.json
+      governance_lifecycle_policies.json
+      governance_lifecycle_ledger.json
       counters.json
       archive/
         <year>/
@@ -57,10 +59,11 @@ data/
           changes.json
           problems.json
           service_requests.json
+          drawer_drawers.json
 ```
 
 - **Tenant is the hard isolation boundary**: each tenant has its own directory and documents; tenant-scoped repositories read/write only `tenants/<tenantId>/...`. Tenant deletion removes the whole tenant directory, tenants' users in `secrets.json` and their attachment blobs.
-- **Time-partitioned archives**: closed/terminal records move under the owning tenant's `archive/<year>/` tree, which is read-only for normal searches and resolvable by id. Queue/support group is mutable routing metadata (a query filter), not a physical partition key.
+- **Time-partitioned archives**: closed/terminal records move under the owning tenant's `archive/<year>/` tree, which is read-only for normal searches and resolvable by id; Governance lifecycle policies/ledger live in tenant documents (`governance_lifecycle_policies.json`, `governance_lifecycle_ledger.json`). Archived Doc Drawer spaces are sealed as checksummed packages in `archive/<year>/drawer_drawers.json` (including blobs as verified base64) and removed from active drawer files until restored. Queue/support group is mutable routing metadata (a query filter), not a physical partition key.
 - **Tenant id validation**: paths are validated (`^[A-Za-z0-9_-]{1,80}$`) before any filesystem access; no user-controlled paths.
 - **Atomic writes**: every document has a sibling lock file; mutations take an exclusive lock, write a temp file and rename atomically. Nested tenant/archive directories are created on demand.
 - **Read-only mode**: `TINY_TICKETS_READ_ONLY=1` refuses mutations and tenant directory deletion.

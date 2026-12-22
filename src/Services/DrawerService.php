@@ -35,6 +35,7 @@ final class DrawerService
         private readonly ?GroupRepositoryInterface $groups = null,
         private readonly ?StorageInterface $store = null,
         private readonly ?DrawerConnectorService $connectors = null,
+        private readonly ?DrawerArchiveService $drawerArchive = null,
     ) {
     }
 
@@ -1572,6 +1573,47 @@ final class DrawerService
             }
             $rows[] = $this->summary($ctx, $drawer);
         }
+        if ($this->drawerArchive !== null && ($this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage') || $ctx->can('core:governance.view'))) {
+            $activeIds = array_column($rows, 'id');
+            foreach ($this->drawerArchive->listArchived($ctx->tenant->id) as $package) {
+                $drawerId = (string) ($package['drawerId'] ?? $package['id'] ?? '');
+                if ($drawerId === '' || in_array($drawerId, $activeIds, true)) {
+                    continue;
+                }
+                $rows[] = [
+                    'id' => $drawerId,
+                    'key' => (string) ($package['key'] ?? ''),
+                    'name' => (string) ($package['name'] ?? ''),
+                    'description' => (string) ($package['description'] ?? ''),
+                    'visibility' => 'tenant',
+                    'archived' => true,
+                    'storageStage' => 'stage1',
+                    'archiveEntryId' => (string) ($package['archiveEntryId'] ?? ''),
+                    'archiveYear' => (string) ($package['archiveYear'] ?? ''),
+                    'archivedAt' => (string) ($package['archivedAt'] ?? ''),
+                    'createdBy' => '',
+                    'createdAt' => '',
+                    'updatedAt' => '',
+                    'tree' => [],
+                    'nodes' => [],
+                    'recentPages' => [],
+                    'counts' => is_array($package['counts'] ?? null) ? $package['counts'] : [],
+                    'permissions' => [
+                        'canEdit' => false,
+                        'canManage' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
+                        'canViewRestricted' => false,
+                        'canReview' => false,
+                        'canPublish' => false,
+                    ],
+                    'access' => [],
+                    'accessEvents' => [],
+                    'effectiveAccess' => [],
+                    'warnings' => [],
+                    'adminCoverage' => null,
+                    'limits' => $this->limits(),
+                ];
+            }
+        }
         usort($rows, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
         return [
             'drawers' => $rows,
@@ -1655,6 +1697,93 @@ final class DrawerService
         $drawer->updatedAt = Dates::now();
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);
+    }
+
+    /** @return array<string, mixed> */
+    public function archiveDrawer(AuthContextDTO $ctx, string $id): array
+    {
+        $drawer = $this->findDrawerOrFail($ctx, $id);
+        $this->access->requireManage($ctx, $drawer);
+        if (!$drawer->archived) {
+            $drawer->archived = true;
+            $drawer->updatedAt = Dates::now();
+            $this->appendAccessEvent($drawer, $ctx, 'drawer_archived', sprintf('Drawer "%s" archived (read-only).', $drawer->name), ['archived' => true]);
+            $this->repo->saveDrawer($drawer);
+        }
+        return $this->detail($ctx, $drawer);
+    }
+
+    /** @return array<string, mixed> */
+    public function restoreDrawer(AuthContextDTO $ctx, string $id): array
+    {
+        $drawer = $this->repo->findDrawer($ctx->tenant->id, $id);
+        if ($drawer !== null) {
+            $this->access->requireManage($ctx, $drawer);
+            if ($drawer->archived) {
+                $drawer->archived = false;
+                $drawer->updatedAt = Dates::now();
+                $this->appendAccessEvent($drawer, $ctx, 'drawer_restored', sprintf('Drawer "%s" restored from archive.', $drawer->name), ['archived' => false]);
+                $this->repo->saveDrawer($drawer);
+            }
+            return $this->detail($ctx, $drawer);
+        }
+        if (!$this->access->canManageDrawers($ctx) && !$ctx->can('core:governance.manage')) {
+            throw HttpException::forbidden('You do not have permission to restore archived drawers.');
+        }
+        if ($this->drawerArchive === null) {
+            throw HttpException::notFound('Drawer not found.', 'drawer_not_found');
+        }
+        $this->drawerArchive->restore($ctx->tenant->id, $id, false);
+        $restored = $this->repo->findDrawer($ctx->tenant->id, $id);
+        if ($restored === null) {
+            throw HttpException::notFound('Drawer not found after archive restore.', 'drawer_not_found');
+        }
+        $restored->updatedAt = Dates::now();
+        $this->appendAccessEvent($restored, $ctx, 'drawer_restored_from_archive', sprintf('Drawer "%s" restored from near-line archive.', $restored->name), ['archived' => $restored->archived, 'storageStage' => 'active']);
+        $this->repo->saveDrawer($restored);
+        return $this->detail($ctx, $restored);
+    }
+
+    /** @return array<string, mixed> */
+    public function setNodeArchived(AuthContextDTO $ctx, string $id, bool $archived): array
+    {
+        $node = $this->findNodeOrFail($ctx, $id);
+        $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $this->requireNodePermission($ctx, $drawer, $node, 'edit', 'You do not have permission to archive this document.', $nodes);
+        $ids = [$node->id => true];
+        $changed = true;
+        while ($changed) {
+            $changed = false;
+            foreach ($nodes as $candidate) {
+                if ($candidate->parentId !== null && isset($ids[$candidate->parentId]) && !isset($ids[$candidate->id])) {
+                    $ids[$candidate->id] = true;
+                    $changed = true;
+                }
+            }
+        }
+        foreach ($nodes as $candidate) {
+            if (isset($ids[$candidate->id])) {
+                $this->requireNodePermission($ctx, $drawer, $candidate, 'edit', 'You do not have permission to archive this document or its descendants.', $nodes);
+            }
+        }
+        $now = Dates::now();
+        foreach ($nodes as $candidate) {
+            if (isset($ids[$candidate->id]) && $candidate->archived !== $archived) {
+                $candidate->archived = $archived;
+                $candidate->updatedAt = $now;
+                $this->repo->saveNode($candidate);
+            }
+        }
+        $this->appendAccessEvent($drawer, $ctx, $archived ? 'node_archived' : 'node_restored', sprintf('Node "%s" %s.', $node->title, $archived ? 'archived' : 'restored from archive'), [
+            'scope' => 'node', 'nodeId' => $node->id, 'nodeTitle' => $node->title, 'archived' => $archived, 'affected' => count($ids),
+        ]);
+        $drawer->updatedAt = $now;
+        $this->repo->saveDrawer($drawer);
+        return ['node' => ['id' => $node->id, 'type' => $node->type, 'title' => $node->title, 'archived' => $archived], 'affected' => count($ids), 'drawerId' => $drawer->id];
     }
 
     /** @return array<string, mixed> */
@@ -2043,6 +2172,9 @@ final class DrawerService
     {
         $drawer = $this->findDrawerOrFail($ctx, $drawerId);
         $this->access->requireEdit($ctx, $drawer);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
         $errors = [];
         $type = strtolower(trim((string) ($input['type'] ?? 'page')));
         if (!in_array($type, ['page', 'folder'], true)) {
@@ -2230,6 +2362,9 @@ final class DrawerService
         $node = $this->findNodeOrFail($ctx, $id);
         $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
         $this->requireNodePermission($ctx, $drawer, $node, 'edit', 'You do not have permission to edit this document.');
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
         if ($node->archived) {
             throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
         }
@@ -2439,6 +2574,9 @@ final class DrawerService
     {
         $drawer = $this->findDrawerOrFail($ctx, $drawerId);
         $this->access->requireEdit($ctx, $drawer);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
         $spec = $this->validateUpload($file, true);
         $bytes = (string) file_get_contents((string) $file['tmp_name']);
         $fileDto = $this->storeFile($ctx, $drawer, null, $bytes, $spec);
@@ -2462,6 +2600,9 @@ final class DrawerService
     {
         $drawer = $this->findDrawerOrFail($ctx, $drawerId);
         $this->access->requireEdit($ctx, $drawer);
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
         $spec = $this->validateUpload($file, false);
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
@@ -2504,6 +2645,9 @@ final class DrawerService
         $node = $this->findNodeOrFail($ctx, $nodeId);
         $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
         $this->requireNodePermission($ctx, $drawer, $node, 'edit', 'You do not have permission to update this file.');
+        if ($drawer->archived) {
+            throw HttpException::conflict('Archived drawers are read-only.', 'drawer_archived');
+        }
         if ($node->archived || $node->type !== 'file') {
             throw HttpException::validation(['node' => 'Select a file node to upload a new version.']);
         }
@@ -2631,6 +2775,17 @@ final class DrawerService
         $pages = array_values(array_filter($visible, static fn (DrawerNodeDTO $n): bool => $n->type === 'page'));
         usort($pages, static fn (DrawerNodeDTO $a, DrawerNodeDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
         $recent = array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node), array_slice($pages, 0, 8));
+        $archivedNodes = [];
+        foreach ($nodes as $node) {
+            if (!$node->archived) {
+                continue;
+            }
+            $nodePerms = $this->access->nodePermissions($ctx, $drawer, $nodes, $node);
+            if ($nodePerms['view']) {
+                $archivedNodes[] = $this->nodeSummary($node);
+            }
+        }
+        usort($archivedNodes, static fn (array $a, array $b): int => strnatcasecmp((string) $a['title'], (string) $b['title']));
         $accessPreview = $canManage ? $this->drawerAccessPreview($ctx, $drawer, $nodes) : null;
         return [
             'id' => $drawer->id,
@@ -2644,6 +2799,7 @@ final class DrawerService
             'updatedAt' => $drawer->updatedAt,
             'tree' => $this->buildTree($visible),
             'nodes' => array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node), $visible),
+            'archivedNodes' => array_slice($archivedNodes, 0, 200),
             'recentPages' => $recent,
             'counts' => [
                 'pages' => count(array_filter($visible, static fn (DrawerNodeDTO $n): bool => $n->type === 'page')),
@@ -2707,6 +2863,7 @@ final class DrawerService
             'restricted' => $node->restricted, 'currentRevisionId' => $node->currentRevisionId,
             'publishedRevisionId' => $node->publishedRevisionId,
             'currentFileId' => $node->currentFileId, 'updatedAt' => $node->updatedAt,
+            'archived' => $node->archived,
             'inheritAccess' => $node->inheritAccess,
             'hasAccessOverride' => $node->access !== [] || !$node->inheritAccess,
         ];

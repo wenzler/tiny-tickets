@@ -43,7 +43,11 @@ final class ArchiveService
     }
 
     /** @return array<string,mixed> */
-    public function run(int $olderThanDays = 90, bool $dryRun = false): array
+    /**
+     * @param string[]|null $types optional subset of core record types
+     * @return array<string,mixed>
+     */
+    public function run(int $olderThanDays = 90, bool $dryRun = false, ?string $tenantId = null, ?array $types = null): array
     {
         if ($this->store->isReadOnly()) {
             throw new \RuntimeException('The data store is read-only; archival cannot run.');
@@ -54,11 +58,19 @@ final class ArchiveService
         $summary = ['olderThanDays' => $olderThanDays, 'dryRun' => $dryRun, 'moved' => [], 'archivedYears' => []];
         $archivedAt = Dates::now();
 
-        foreach (self::TYPES as $type => $config) {
+        $selectedTypes = self::TYPES;
+        if ($types !== null) {
+            $selectedTypes = array_intersect_key(self::TYPES, array_flip(array_map('strval', $types)));
+            if ($selectedTypes === []) {
+                return $summary;
+            }
+        }
+        foreach ($selectedTypes as $type => $config) {
             $summary['moved'][$type] = $summary['moved'][$type] ?? 0;
         }
-        foreach ($this->store->tenantIds() as $tenantId) {
-            foreach (self::TYPES as $type => $config) {
+        $tenantIds = $tenantId !== null ? [$tenantId] : $this->store->tenantIds();
+        foreach ($tenantIds as $tenantId) {
+            foreach ($selectedTypes as $type => $config) {
                 $file = $config['file'];
                 if (!$this->store->tenantFileExists($tenantId, $file)) {
                     continue;

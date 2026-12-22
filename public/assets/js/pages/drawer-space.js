@@ -1,7 +1,7 @@
 /** Drawer space page: tree of folders/pages/files and document actions. */
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { store } from '../core/store.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
@@ -19,18 +19,39 @@ function nodeAccessButton(node) {
   return `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn ms-1" data-action="node-access" data-node-id="${escapeHtml(node.id)}" title="${escapeHtml(t('pages.drawerSpace.nodeAccessTitle'))}" aria-label="${escapeHtml(t('pages.drawerSpace.accessSettingsAria', { title: node.title || t('pages.drawerSpace.documentFallback') }))}"><i class="bi bi-shield-lock" aria-hidden="true"></i></button>`;
 }
 
-function treeHtml(nodes, canManage = false) {
+function nodeArchiveButton(node, canEdit = false) {
+  if (!canEdit) return '';
+  return `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn ms-1" data-action="archive-node" data-node-id="${escapeHtml(node.id)}" title="${escapeHtml(t('pages.drawerSpace.archiveNodeTitle'))}" aria-label="${escapeHtml(t('pages.drawerSpace.archiveNodeAria', { title: node.title || '' }))}"><i class="bi bi-archive" aria-hidden="true"></i></button>`;
+}
+
+function treeHtml(nodes, canManage = false, canEdit = false) {
   if (!nodes?.length) return '';
   return nodes.map((node) => {
     const id = encodeURIComponent(node.id);
     const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: t('pages.drawerSpace.nodeAccessTitle'), contentHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restrictedSubtree'))}` })}` : '';
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}</summary><ul>${treeHtml(node.children || [], canManage) || `<li class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.emptyFolder'))}</li>`}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder" data-tree-node="${escapeHtml(node.id)}"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, canEdit)}</summary><ul>${treeHtml(node.children || [], canManage, canEdit) || `<li class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.emptyFolder'))}</li>`}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage)}</ul>` : ''}</li>`;
+    return `<li data-tree-node="${escapeHtml(node.id)}"><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, canEdit)}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage, canEdit)}</ul>` : ''}</li>`;
   }).join('');
+}
+
+function archivedNodesHtml(nodes, canEdit = false) {
+  if (!nodes?.length) return '';
+  const iconFor = (type) => type === 'folder' ? 'bi-folder2' : (type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down');
+  return `<section class="tt-card mt-4" aria-labelledby="drawer-archived-items-title" data-archived-items>
+    ${renderCardHead({ titleHtml: `<i class="bi bi-archive" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.archivedNodesTitle'))} ${renderChip({ label: String(nodes.length) })}`, subtitleHtml: escapeHtml(t('pages.drawerSpace.archivedNodesSubtitle')), headingId: 'drawer-archived-items-title' })}
+    <div class="tt-card-body">
+      <ul class="list-unstyled mb-0">
+        ${nodes.map((node) => `<li class="d-flex flex-wrap justify-content-between align-items-center gap-2 py-1 border-bottom" data-archived-node="${escapeHtml(node.id)}">
+          <span><i class="bi ${iconFor(node.type)} me-1" aria-hidden="true"></i>${escapeHtml(node.title || '')} <span class="small text-body-secondary">(${escapeHtml(node.type || '')})</span></span>
+          ${canEdit ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-node" data-node-id="${escapeHtml(node.id)}" title="${escapeHtml(t('pages.drawerSpace.restoreNodeTitle'))}" aria-label="${escapeHtml(t('pages.drawerSpace.restoreNodeAria', { title: node.title || '' }))}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restoreNodeAction'))}</button>` : ''}
+        </li>`).join('')}
+      </ul>
+    </div>
+  </section>`;
 }
 
 function openNewPageInDrawer(drawerId, nodes) {
@@ -200,6 +221,9 @@ export async function renderDrawerSpacePage(navCtx) {
   if (canManage) {
     actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="access-drawer"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.accessAction'))}</button>`);
     actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-drawer"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.settingsAction'))}</button>`);
+    actions.push(data.archived
+      ? `<button type="button" class="btn btn-outline-primary" data-action="restore-drawer"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restoreDrawerAction'))}</button>`
+      : `<button type="button" class="btn btn-outline-danger" data-action="archive-drawer"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.archiveDrawerAction'))}</button>`);
   }
 
   const shell = renderShell({
@@ -226,9 +250,10 @@ export async function renderDrawerSpacePage(navCtx) {
         <section class="tt-card" aria-labelledby="drawer-tree-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.pagesAndFilesTitle'))}`, subtitleHtml: escapeHtml(t('pages.drawerSpace.treeSubtitle')), headingId: "drawer-tree-title" })}
           <div class="tt-card-body">
-            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage)}</ul>` : emptyBlock('bi-journal-plus', t('pages.drawerSpace.emptyTitle'), canEdit ? t('pages.drawerSpace.emptyMessageEdit') : t('pages.drawerSpace.emptyMessageRead'))}
+            ${(data.tree || []).length ? `<ul class="tt-drawer-tree">${treeHtml(data.tree, canManage, canEdit)}</ul>` : emptyBlock('bi-journal-plus', t('pages.drawerSpace.emptyTitle'), canEdit ? t('pages.drawerSpace.emptyMessageEdit') : t('pages.drawerSpace.emptyMessageRead'))}
           </div>
         </section>
+        ${archivedNodesHtml(data.archivedNodes || [], canEdit)}
       </div>
       <div class="col-xl-4">
         <section class="tt-card" aria-labelledby="drawer-recent-title">
@@ -244,6 +269,56 @@ export async function renderDrawerSpacePage(navCtx) {
     const button = event.target.closest('[data-action]');
     if (!button) return;
     const action = button.dataset.action;
+    if (action === 'archive-drawer') {
+      const confirmed = await confirmDialog({
+        title: t('pages.drawerSpace.archiveDrawerConfirmTitle'),
+        message: t('pages.drawerSpace.archiveDrawerConfirmMessage', { name: data.name || data.key }),
+        confirmLabel: t('pages.drawerSpace.archiveDrawerAction'),
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+      try {
+        await dataSource.archiveDrawer(data.id);
+        toast(t('pages.drawerSpace.drawerArchivedToast'), { type: 'success' });
+        location.reload();
+      } catch (error) { toast(error?.message || t('pages.drawerSpace.archiveFailed'), { type: 'danger' }); }
+      return;
+    }
+    if (action === 'restore-drawer') {
+      const confirmed = await confirmDialog({
+        title: t('pages.drawerSpace.restoreDrawerConfirmTitle'),
+        message: t('pages.drawerSpace.restoreDrawerConfirmMessage', { name: data.name || data.key }),
+        confirmLabel: t('pages.drawerSpace.restoreDrawerAction'),
+        variant: 'primary',
+      });
+      if (!confirmed) return;
+      try {
+        await dataSource.restoreDrawer(data.id);
+        toast(t('pages.drawerSpace.drawerRestoredToast'), { type: 'success' });
+        location.reload();
+      } catch (error) { toast(error?.message || t('pages.drawerSpace.restoreFailed'), { type: 'danger' }); }
+      return;
+    }
+    if (action === 'archive-node' || action === 'restore-node') {
+      event.preventDefault();
+      const nodeId = button.dataset.nodeId || '';
+      const node = [...(data.nodes || []), ...(data.archivedNodes || [])].find((row) => row.id === nodeId);
+      const archiving = action === 'archive-node';
+      const confirmed = await confirmDialog({
+        title: t(archiving ? 'pages.drawerSpace.archiveNodeConfirmTitle' : 'pages.drawerSpace.restoreNodeConfirmTitle'),
+        message: t(archiving ? 'pages.drawerSpace.archiveNodeConfirmMessage' : 'pages.drawerSpace.restoreNodeConfirmMessage', { title: node?.title || nodeId }),
+        confirmLabel: t(archiving ? 'pages.drawerSpace.archiveNodeAction' : 'pages.drawerSpace.restoreNodeAction'),
+        variant: archiving ? 'danger' : 'primary',
+      });
+      if (!confirmed) return;
+      try {
+        if (archiving) await dataSource.archiveDrawerNode(nodeId);
+        else await dataSource.restoreDrawerNode(nodeId);
+        toast(t(archiving ? 'pages.drawerSpace.nodeArchivedToast' : 'pages.drawerSpace.nodeRestoredToast'), { type: 'success' });
+        location.reload();
+      } catch (error) { toast(error?.message || t(archiving ? 'pages.drawerSpace.archiveFailed' : 'pages.drawerSpace.restoreFailed'), { type: 'danger' }); }
+      return;
+    }
     if (action === 'new-page') await openNewPageInDrawer(data.id, data.nodes || []);
     else if (action === 'new-folder') await openNewFolderModal(data.id, data.nodes || []);
     else if (action === 'upload-file') await openUploadFileModal(data.id, data.nodes || []);

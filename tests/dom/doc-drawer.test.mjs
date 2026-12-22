@@ -149,7 +149,7 @@ test('doc drawer module routes load their page functions and dataSource methods 
     const mod = await route.load();
     assert.equal(typeof mod[route.exportName], 'function', `${route.path} must export ${route.exportName}`);
   }
-  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams', 'listDrawerConnectors', 'listDrawerConnectorOptions', 'getDrawerConnector', 'createDrawerConnector', 'updateDrawerConnector', 'deleteDrawerConnector', 'testDrawerConnector', 'listDrawerConnectorAudit', 'invokeDrawerConnector']) {
+  for (const method of ['listDrawerTemplates', 'createDrawerTemplate', 'updateDrawerTemplate', 'deleteDrawerTemplate', 'listDrawerComments', 'createDrawerComment', 'resolveDrawerComment', 'reopenDrawerComment', 'deleteDrawerComment', 'listDrawers', 'getDrawer', 'createDrawer', 'updateDrawer', 'updateDrawerAccess', 'archiveDrawer', 'restoreDrawer', 'archiveDrawerNode', 'restoreDrawerNode', 'getDrawerNodeAccess', 'updateDrawerNodeAccess', 'createDrawerNode', 'getDrawerNode', 'updateDrawerNode', 'deleteDrawerNode', 'saveDrawerPage', 'drawerWorkflow', 'listDrawerRevisions', 'getDrawerRevision', 'uploadDrawerImage', 'uploadDrawerFile', 'uploadDrawerFileVersion', 'downloadDrawerFile', 'listDrawerManifests', 'createDrawerManifest', 'getDrawerManifest', 'attachDrawerManifestPdf', 'addDrawerManifestSignature', 'revokeDrawerManifestSignature', 'revokeDrawerManifest', 'verifyDrawerManifest', 'downloadDrawerManifestPdf', 'downloadDrawerManifestBundle', 'getDrawerDiagram', 'listDrawerDiagrams', 'listDrawerConnectors', 'listDrawerConnectorOptions', 'getDrawerConnector', 'createDrawerConnector', 'updateDrawerConnector', 'deleteDrawerConnector', 'testDrawerConnector', 'listDrawerConnectorAudit', 'invokeDrawerConnector']) {
     assert.equal(typeof dataSource[method], 'function', `dataSource.${method} must exist`);
   }
 });
@@ -1314,4 +1314,104 @@ test('bad drawer and page URLs render 404 pages with hydrated Doc Drawer navigat
   card = document.querySelector('[data-error-page]');
   assert.equal(card.dataset.errorCode, '404');
   assert.equal(document.querySelector('[data-error-back]').getAttribute('href'), '#/drawer');
+});
+
+test('Doc Drawer exposes archive and restore actions for drawers and archived nodes', async () => {
+  const calls = [];
+  const archivedDrawer = {
+    ...drawerSummary,
+    archived: true,
+    permissions: { ...drawerSummary.permissions, canEdit: false, canManage: true },
+    archivedNodes: [
+      { id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary', updatedAt: '2026-02-10T10:00:00Z' },
+      { id: 'drn_folder', drawerId: 'drw_1', parentId: null, type: 'folder', title: 'Runbooks', updatedAt: '2026-02-10T10:00:00Z' },
+    ],
+  };
+  stubDataSource({
+    getDrawer: async () => archivedDrawer,
+    listDrawers: async () => ({ drawers: [archivedDrawer], total: 1, permissions: { canManage: true, canEditAny: true } }),
+    restoreDrawerNode: async (nodeId) => { calls.push({ type: 'restore-node', nodeId }); return { node: { id: nodeId }, affected: 1 }; },
+    restoreDrawer: async (drawerId) => { calls.push({ type: 'restore-drawer', drawerId }); return { ...drawerSummary, archived: false }; },
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#cat-host, [data-page-body]'));
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-archived-node="drn_page"]'));
+  assert.match(body.textContent, /This drawer is archived and read-only/);
+  assert.ok(document.querySelector('[data-page-actions] [data-action="restore-drawer"]'), 'archived drawer offers restore action');
+  const archivedSection = body.querySelector('[data-archived-items]');
+  assert.ok(archivedSection, 'archived nodes panel is rendered');
+  assert.match(archivedSection.textContent, /Archived items/);
+  assert.match(archivedSection.textContent, /VPN maintenance summary/);
+  assert.equal(archivedSection.querySelector('[data-action="restore-node"]'), null, 'node restores wait until the drawer is restored');
+  document.querySelector('[data-page-actions] [data-action="restore-drawer"]').click();
+  const confirmDrawer = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirmDrawer.click();
+  await waitFor(() => calls.some((c) => c.type === 'restore-drawer'));
+  assert.deepEqual(calls.find((c) => c.type === 'restore-drawer'), { type: 'restore-drawer', drawerId: 'drw_1' });
+});
+
+test('Doc Drawer tree exposes archive action for folders/files and drawer archive action', async () => {
+  const calls = [];
+  const activeDrawer = {
+    ...drawerSummary,
+    permissions: { ...drawerSummary.permissions, canEdit: true, canManage: true },
+    archivedNodes: [{ id: 'drn_old', drawerId: 'drw_1', parentId: null, type: 'file', title: 'Retired evidence.pdf', updatedAt: '2026-02-09T10:00:00Z' }],
+  };
+  stubDataSource({
+    getDrawer: async () => activeDrawer,
+    listDrawers: async () => ({ drawers: [activeDrawer], total: 1, permissions: { canManage: true, canEditAny: true } }),
+    archiveDrawerNode: async (nodeId) => { calls.push({ type: 'archive-node', nodeId }); return { node: { id: nodeId }, affected: 2 }; },
+    restoreDrawerNode: async (nodeId) => { calls.push({ type: 'restore-node', nodeId }); return { node: { id: nodeId }, affected: 1 }; },
+    archiveDrawer: async (drawerId) => { calls.push({ type: 'archive-drawer', drawerId }); return { ...activeDrawer, archived: true }; },
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-tree'));
+  assert.ok(document.querySelector('[data-page-actions] [data-action="archive-drawer"]'), 'drawer archive action is available');
+  assert.ok(body.querySelector('[data-tree-node="drn_folder"] [data-action="archive-node"]'), 'folder archive action is available');
+  assert.ok(body.querySelector('[data-tree-node="drn_page"] [data-action="archive-node"]'), 'page/file archive action is available');
+  assert.ok(body.querySelector('[data-archived-node="drn_old"] [data-action="restore-node"]'), 'archived file offers restore action on an active drawer');
+  body.querySelector('[data-archived-node="drn_old"] [data-action="restore-node"]').click();
+  const confirmRestoreNode = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirmRestoreNode.click();
+  await waitFor(() => calls.some((c) => c.type === 'restore-node'));
+  assert.deepEqual(calls.find((c) => c.type === 'restore-node'), { type: 'restore-node', nodeId: 'drn_old' });
+  await waitFor(() => !document.querySelector('.modal.show'));
+  body.querySelector('[data-tree-node="drn_folder"] [data-action="archive-node"]').click();
+  const confirmNode = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirmNode.click();
+  await waitFor(() => calls.some((c) => c.type === 'archive-node'));
+  assert.deepEqual(calls.find((c) => c.type === 'archive-node'), { type: 'archive-node', nodeId: 'drn_folder' });
+  await waitFor(() => !document.querySelector('.modal.show'));
+  document.querySelector('[data-page-actions] [data-action="archive-drawer"]').click();
+  const confirmDrawer = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirmDrawer.click();
+  await waitFor(() => calls.some((c) => c.type === 'archive-drawer'));
+  assert.deepEqual(calls.find((c) => c.type === 'archive-drawer'), { type: 'archive-drawer', drawerId: 'drw_1' });
+});
+
+test('Doc Drawer home shows near-line archived drawers with restore from archive action', async () => {
+  let restoredId = null;
+  const nearLine = {
+    ...drawerSummary,
+    id: 'drw_old', key: 'OLD', name: 'Near-line old docs', archived: true, storageStage: 'stage1',
+    counts: { pages: 3, folders: 1, files: 2 }, tree: [], recentPages: [],
+    permissions: { canEdit: false, canManage: true },
+  };
+  stubDataSource({
+    listDrawers: async () => ({ drawers: [drawerSummary, nearLine], total: 2, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
+    restoreDrawer: async (id) => { restoredId = id; return { ...nearLine, archived: true, storageStage: undefined }; },
+  });
+  await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-drawer-id="drw_old"]'));
+  assert.match(card.textContent, /Near-line archived/);
+  assert.equal(card.querySelector('a[href="#/drawer/drawers/drw_old"]'), null, 'stage-1 drawer is not opened as active drawer');
+  const restore = card.querySelector('[data-action="restore-archive"]');
+  assert.ok(restore, 'stage-1 drawer offers restore action');
+  assert.match(restore.textContent, /Restore from near-line/);
+  restore.click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => restoredId === 'drw_old');
 });

@@ -1,0 +1,53 @@
+{
+  "id": "governance_lifecycle_policy",
+  "title": {
+    "en": "Lifecycle retention policy",
+    "de": "Aufbewahrungsrichtlinie",
+    "ru": "Политика хранения"
+  },
+  "description": {
+    "en": "Configure when eligible records or archived spaces move into the near-line archive after their business lifecycle ends.",
+    "de": "Konfiguriert, wann geeignete Datensätze oder archivierte Bereiche nach Ende ihres Geschäftslebenszyklus in das Nearline-Archiv verschoben werden.",
+    "ru": "Настройка срока, после которого подходящие записи или архивированные пространства переходят в ближнее архивное хранилище."
+  },
+  "submitLabel": {
+    "en": "Save policy",
+    "de": "Richtlinie speichern",
+    "ru": "Сохранить политику"
+  },
+  "fields": [
+    {
+      "name": "enabled",
+      "label": {
+        "en": "Policy enabled",
+        "de": "Richtlinie aktiviert",
+        "ru": "Политика включена"
+      },
+      "type": "checkbox",
+      "col": 12,
+      "help": {
+        "en": "Disable to skip this object type during archive sweeps.",
+        "de": "Deaktivieren, um diesen Objekttyp bei Archivierungsläufen zu überspringen.",
+        "ru": "Отключите, чтобы пропускать этот тип объектов при архивировании."
+      }
+    },
+    {
+      "name": "ageDays",
+      "label": {
+        "en": "Move after (days)",
+        "de": "Verschieben nach (Tagen)",
+        "ru": "Переместить через (дней)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1,
+      "max": 3650,
+      "help": {
+        "en": "Days a record or archived Doc Drawer must remain unchanged after its terminal/archived timestamp before it is eligible. Default is 90 days.",
+        "de": "Tage, die ein Datensatz oder archivierter Doc Drawer nach dem Abschluss-/Archivierungszeitpunkt unverändert bleiben muss, bevor er geeignet ist. Standard sind 90 Tage.",
+        "ru": "Число дней, в течение которых запись или архивированный Doc Drawer должна оставаться без изменений после завершения/архивирования. По умолчанию 90 дней."
+      }
+    }
+  ]
+}

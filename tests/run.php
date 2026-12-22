@@ -2896,6 +2896,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-drawer-owner@northwind.example' => ['app:doc_drawer:drawer_admin'],
         'demo-data-admin@northwind.example' => ['app:tiny_tickets:data_admin'],
         'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
+        'demo-governance-manager@northwind.example' => ['core:governance_manager'],
+        'demo-governance-board@northwind.example' => ['core:governance_board'],
         'demo-sales-rep@northwind.example' => ['app:sale_sail:sales_rep'],
         'demo-sales-manager@northwind.example' => ['app:sale_sail:sales_manager'],
     ];
@@ -3084,6 +3086,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     sort($accessTypes);
     same(['directory_group', 'group', 'user'], $accessTypes, 'verification drawer ACL covers users, support groups and AD/LDAP groups');
     $verDrawerDetail = $app->drawerService->showDrawer($demoCtx, $verDrawer->id);
+    ok(count(array_filter($verDrawerDetail['archivedNodes'] ?? [], static fn (array $n): bool => ($n['title'] ?? '') === 'Archived verification page')) === 1, 'verification drawer seeds an archived page fixture');
     $verNodes = $app->drawersRepo->nodesForDrawer($tenant->id, $verDrawer->id);
     $verAclFolder = null;
     $verBrokenPage = null;
@@ -15100,6 +15103,176 @@ test('i18n catalog editor lists keys, flags gaps and writes validated locale upd
     ok(isset($e->details['fields']['translations']), 'placeholder mismatch rejected');
     $tenantCtx = $app->auth->contextForUser($tenantAdmin);
     expectHttp(fn () => $service->overview($tenantCtx), 403, 'forbidden');
+});
+
+
+test('Governance built-in app manages data lifecycle policies and Doc Drawer near-line archive/restore', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $tenantAdmin->tenantId;
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+
+    // Governance is a built-in always-enabled app: it is present without data, cannot be disabled and does not replace the workspace main app.
+    $enabled = $app->workspacePlugins->enabledIds($tenantId);
+    ok(in_array('governance', $enabled, true), 'governance app is enabled as a built-in default');
+    ok(!in_array('governance', array_column($app->platformService->mainApp($ctx)['options'], 'id'), true), 'governance is not offered as a workspace main app');
+    $disabled = expectHttp(fn () => $app->workspacePlugins->setEnabled($ctx, 'governance', false), 409, 'app_always_enabled');
+    ok($app->workspacePlugins->isEnabled($tenantId, 'governance'), 'governance cannot be toggled off');
+    $platformOverview = $app->platformService->overview($ctx);
+    $governanceApp = null;
+    foreach ($platformOverview['apps'] as $appRow) {
+        if (($appRow['id'] ?? '') === 'governance') {
+            $governanceApp = $appRow;
+            break;
+        }
+    }
+    ok($governanceApp !== null && $governanceApp['enabled'] && $governanceApp['alwaysEnabled'] && !$governanceApp['canToggle'], 'platform overview exposes governance as enabled always-on app without toggle');
+    ok($app->pluginCatalog->appForModule('governance') === 'governance', 'governance module ownership mapped');
+    same('governance', $app->platformService->appForApiPath('/api/governance/lifecycle'), 'governance API prefix mapped');
+
+    // Role separation: governance manager manages lifecycle, board has read-only visibility, requester has neither.
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Greta Governance ' . $tag,
+        'email' => 'greta.gov.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_manager'],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $board = $app->userService->create($adminCtx, [
+        'name' => 'Boris Board ' . $tag,
+        'email' => 'boris.board.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_board'],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $requester = $app->userService->create($adminCtx, [
+        'name' => 'Rita Requester ' . $tag,
+        'email' => 'rita.govreq.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'],
+        'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $requesterCtx = $app->auth->contextForUser($app->usersRepo->findById($requester->id));
+    expectHttp(fn () => $app->dataLifecycleService->overview($requesterCtx), 403, 'forbidden');
+    $boardOverview = $app->dataLifecycleService->overview($boardCtx);
+    ok($boardOverview['permissions']['canView'] && !$boardOverview['permissions']['canManage'], 'governance board can read lifecycle overview');
+    expectHttp(fn () => $app->dataLifecycleService->updatePolicy($boardCtx, 'drawers', ['ageDays' => 5]), 403, 'forbidden');
+    $policyResult = $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['enabled' => true, 'ageDays' => 1]);
+    same(1, $policyResult['policy']['ageDays']);
+    same(true, $policyResult['policy']['enabled']);
+    expectHttp(fn () => $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['ageDays' => 0]), 422, 'validation_failed');
+    expectHttp(fn () => $app->dataLifecycleService->updatePolicy($managerCtx, 'unknown_type', ['ageDays' => 5]), 404, 'governance_object_type_not_found');
+
+    // Drawer business archive/restore for levels (folder/page/file) and whole drawer.
+    $drawer = $app->drawerService->createDrawer($ctx, [
+        'key' => 'G' . $tag, 'name' => 'Governance Archive Drawer ' . $tag, 'description' => 'Archive fixture', 'visibility' => 'tenant',
+    ]);
+    $folder = $app->drawerService->createNode($ctx, $drawer['id'], ['type' => 'folder', 'title' => 'Policies folder']);
+    $page = $app->drawerService->createNode($ctx, $drawer['id'], ['type' => 'page', 'title' => 'Retention policy guide', 'parentId' => $folder['node']['id'], 'markdown' => '# Retention guide']);
+    $sibling = $app->drawerService->createNode($ctx, $drawer['id'], ['type' => 'page', 'title' => 'Active sibling', 'markdown' => '# Still active']);
+    $pdfBytes = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Tag ($tag) >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+    $tmpPdf = tempnam(sys_get_temp_dir(), 'tt-gov-pdf-');
+    file_put_contents($tmpPdf, $pdfBytes);
+    $fileNode = $app->drawerService->uploadFileNode($ctx, $drawer['id'], [
+        'name' => 'evidence.pdf', 'type' => 'application/pdf', 'tmp_name' => $tmpPdf, 'error' => UPLOAD_ERR_OK, 'size' => strlen($pdfBytes),
+    ], ['parentId' => $folder['node']['id'], 'title' => 'Evidence document']);
+    @unlink($tmpPdf);
+    $fileSha = hash('sha256', $pdfBytes);
+    $fileId = $fileNode['file']['id'];
+
+    $archivedFolder = $app->drawerService->setNodeArchived($ctx, $folder['node']['id'], true);
+    same(3, $archivedFolder['affected'], 'folder archive cascades to page and file');
+    $drawerDetail = $app->drawerService->showDrawer($ctx, $drawer['id']);
+    $archivedIds = array_column($drawerDetail['archivedNodes'] ?? [], 'id');
+    ok(in_array($folder['node']['id'], $archivedIds, true) && in_array($page['node']['id'], $archivedIds, true) && in_array($fileNode['node']['id'], $archivedIds, true), 'archived nodes listed separately for restore');
+    ok(!in_array($folder['node']['id'], array_column($drawerDetail['nodes'] ?? [], 'id'), true), 'archived subtree hidden from active tree');
+    expectHttp(fn () => $app->drawerService->showNode($ctx, $page['node']['id']), 404, 'drawer_node_not_found');
+    $restoredFolder = $app->drawerService->setNodeArchived($ctx, $folder['node']['id'], false);
+    same(3, $restoredFolder['affected']);
+    same('Retention policy guide', $app->drawerService->showNode($ctx, $page['node']['id'])['node']['title']);
+    ok($app->drawerService->showDrawer($ctx, $drawer['id'])['archivedNodes'] === [], 'restored subtree leaves archived items list');
+
+    // Whole drawer archive, then stage-1 near-line package sweep and restore.
+    $archivedDrawer = $app->drawerService->archiveDrawer($ctx, $drawer['id']);
+    same(true, $archivedDrawer['archived']);
+    expectHttp(fn () => $app->drawerService->createNode($ctx, $drawer['id'], ['type' => 'page', 'title' => 'Should fail']), 409, 'drawer_archived');
+    $drawerRecord = $app->drawersRepo->findDrawer($tenantId, $drawer['id']);
+    ok($drawerRecord !== null, 'drawer found for age fixture');
+    $drawerRecord->updatedAt = '2020-02-03T04:05:06Z';
+    $app->drawersRepo->saveDrawer($drawerRecord);
+
+    $preview = $app->dataLifecycleService->run($managerCtx, ['dryRun' => true, 'objectTypes' => ['drawers']]);
+    same(true, $preview['dryRun']);
+    same(1, $preview['moved']['drawers'] ?? null, 'dry-run identifies eligible archived drawer');
+    ok($app->drawersRepo->findDrawer($tenantId, $drawer['id']) !== null, 'dry-run leaves active drawer untouched');
+    same(true, $app->drawerStorage->exists($tenantId, $fileSha), 'dry-run leaves blobs untouched');
+
+    $run = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['drawers']]);
+    same(1, $run['moved']['drawers'] ?? null, 'archive sweep packages eligible drawer');
+    same('stage1', $run['drawerEntries'][0]['storageStage'] ?? 'stage1');
+    same([], $run['errors'] ?? []);
+    ok($app->drawersRepo->findDrawer($tenantId, $drawer['id']) === null, 'drawer moved out of active repository');
+    ok($app->drawersRepo->nodesForDrawer($tenantId, $drawer['id']) === [], 'drawer nodes moved out of active repository');
+    ok($app->drawersRepo->revisionsForNode($tenantId, $page['node']['id']) === [], 'drawer revisions moved out of active repository');
+    ok($app->drawersRepo->filesForDrawer($tenantId, $drawer['id']) === [], 'drawer files moved out of active repository');
+    same(false, $app->drawerStorage->exists($tenantId, $fileSha), 'unreferenced blob removed from active storage after verified package write');
+    $archiveFiles = $app->store->tenantArchiveFiles($tenantId, 'drawer_drawers');
+    ok(in_array('archive/2020/drawer_drawers.json', $archiveFiles, true), 'drawer package stored under archive year');
+    $archiveDoc = $app->store->readTenant($tenantId, 'archive/2020/drawer_drawers.json', ['version' => 1, 'items' => []]);
+    $package = null;
+    foreach (($archiveDoc['items'] ?? []) as $row) { if (($row['id'] ?? '') === $drawer['id']) { $package = $row; break; } }
+    ok($package !== null && strlen((string) ($package['checksum'] ?? '')) === 64, 'drawer package carries integrity checksum');
+    ok(isset($package['blobs'][$fileSha]), 'file blobs sealed in drawer package');
+    ok(count($package['revisions'] ?? []) >= 2 && count($package['nodes'] ?? []) >= 4, 'package includes drawer nodes and revisions');
+
+    $listed = $app->drawerService->listDrawers($ctx);
+    $nearLine = array_values(array_filter($listed['drawers'], static fn (array $d): bool => $d['id'] === $drawer['id']));
+    ok(count($nearLine) === 1 && ($nearLine[0]['storageStage'] ?? '') === 'stage1' && ($nearLine[0]['archived'] ?? false), 'Doc Drawer home list exposes near-line drawer');
+    $governanceOverview = $app->dataLifecycleService->overview($managerCtx);
+    ok(count(array_filter($governanceOverview['drawerArchives'], static fn (array $a): bool => ($a['drawerId'] ?? '') === $drawer['id'])) === 1, 'governance overview lists near-line drawer package');
+    ok(count(array_filter($governanceOverview['ledger'], static fn (array $e): bool => ($e['action'] ?? '') === 'policy_updated')) >= 1, 'policy changes recorded in lifecycle ledger');
+
+    // Integrity failure must not restore partial data.
+    $app->store->mutateTenant($tenantId, 'archive/2020/drawer_drawers.json', static function (array &$doc) use ($drawer): void {
+        foreach ($doc['items'] as $i => $row) { if (is_array($row) && ($row['id'] ?? '') === $drawer['id']) { $doc['items'][$i]['drawer']['name'] = 'Tampered name'; break; } }
+    }, ['version' => 1, 'items' => []]);
+    expectHttp(fn () => $app->dataLifecycleService->restoreDrawer($managerCtx, $drawer['id']), 409, 'drawer_archive_integrity_failed');
+    ok($app->drawersRepo->findDrawer($tenantId, $drawer['id']) === null, 'tampered package does not restore active data');
+    $app->store->mutateTenant($tenantId, 'archive/2020/drawer_drawers.json', static function (array &$doc) use ($package, $drawer): void {
+        foreach ($doc['items'] as $i => $row) { if (is_array($row) && ($row['id'] ?? '') === $drawer['id']) { $doc['items'][$i] = $package; break; } }
+    }, ['version' => 1, 'items' => []]);
+
+    $restorePreview = $app->dataLifecycleService->restoreDrawer($managerCtx, $drawer['id'], true);
+    same(true, $restorePreview['dryRun']);
+    ok($app->drawersRepo->findDrawer($tenantId, $drawer['id']) === null, 'restore dry-run leaves drawer in near-line archive');
+    $restored = $app->dataLifecycleService->restoreDrawer($managerCtx, $drawer['id'], false);
+    same($drawer['id'], $restored['drawerId']);
+    $activeDrawer = $app->drawersRepo->findDrawer($tenantId, $drawer['id']);
+    ok($activeDrawer !== null && $activeDrawer->archived, 'near-line restore returns drawer in archived read-only state');
+    same($pdfBytes, $app->drawerStorage->read($tenantId, $fileSha), 'restore reinstates verified blob');
+    ok($app->drawersRepo->findFile($tenantId, $fileId) !== null, 'restore reinstates file metadata');
+    same('Retention policy guide', $app->drawerService->showNode($ctx, $page['node']['id'])['node']['title']);
+    same($drawer['id'], $app->drawersRepo->findDrawer($tenantId, $drawer['id'])->id);
+    ok(count(array_filter($app->dataLifecycleService->ledger($tenantId), static fn (array $e): bool => ($e['action'] ?? '') === 'restore')) >= 1, 'restore recorded in lifecycle ledger');
+    $app->store->mutateTenant($tenantId, 'archive/2020/drawer_drawers.json', static function (array &$doc) use ($drawer): void {
+        $doc['items'] = array_values(array_filter($doc['items'], static fn (mixed $row): bool => !(is_array($row) && ($row['id'] ?? '') === $drawer)));
+    }, ['version' => 1, 'items' => []]);
+
+    $physicallyRestored = $app->drawerService->restoreDrawer($ctx, $drawer['id']);
+    same(false, $physicallyRestored['archived'], 'drawer can then be unarchived for production editing');
+    ok($physicallyRestored['permissions']['canEdit'], 'restored drawer is editable again');
+    $ledgerActions = array_column($app->dataLifecycleService->ledger($tenantId), 'action');
+    ok(in_array('policy_updated', $ledgerActions, true) && in_array('preview', $ledgerActions, true) && in_array('archive', $ledgerActions, true) && in_array('restore', $ledgerActions, true), 'lifecycle ledger records policy, preview, archive and restore events');
+    // Durable worker handler runs the same tenant policy sweep.
+    $lifecycleJob = $app->jobService->enqueueJob('data_lifecycle', ['dryRun' => true, 'objectTypes' => ['drawers']], $tenantId, 'governance-lifecycle-' . $tag);
+    $jobSummary = $app->jobService->dispatchOnce('governance-worker', 10, 60, ['data_lifecycle']);
+    ok(($jobSummary['succeeded'] ?? 0) >= 1, 'data_lifecycle job dispatches through worker');
+    $lifecycleDone = $app->jobRepository->find($lifecycleJob->id);
+    same('succeeded', $lifecycleDone?->status, 'data lifecycle job succeeds');
+    ok(isset($lifecycleDone?->result['tenants'][$tenantId]), 'data lifecycle job reports tenant summary');
+
+    // Restore original drawers age policy so later/default fixture behavior stays 90 days.
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['enabled' => true, 'ageDays' => 90]);
+    $app->drawerService->deleteNode($ctx, $sibling['node']['id']);
 });
 
 echo "\n----------------------------------------\n";

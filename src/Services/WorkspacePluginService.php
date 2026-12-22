@@ -93,6 +93,26 @@ final class WorkspacePluginService
     public function catalog(): array { return $this->catalog; }
 
     /** @return string[] */
+    public function alwaysEnabledIds(): array
+    {
+        $out = [];
+        foreach ($this->catalog as $id => $plugin) {
+            if ((bool) ($plugin['alwaysEnabled'] ?? false)) {
+                $out[] = (string) $id;
+            }
+        }
+        return $out;
+    }
+
+    /** @param string[] $ids @return string[] */
+    private function withAlwaysEnabled(array $ids): array
+    {
+        $allIds = array_keys($this->catalog);
+        $merged = array_values(array_unique(array_merge($ids, $this->alwaysEnabledIds())));
+        return array_values(array_intersect($allIds, $merged));
+    }
+
+    /** @return string[] */
     public function enabledIds(string $tenantId): array
     {
         $allIds = array_keys($this->catalog);
@@ -100,7 +120,7 @@ final class WorkspacePluginService
             $doc = $this->store->readTenant($tenantId, self::FILE, ['version' => 1, 'enabled' => []]);
             $ids = is_array($doc['enabled'] ?? null) ? array_map('strval', $doc['enabled']) : [];
             if ((int) ($doc['appsVersion'] ?? 1) >= 2) {
-                return array_values(array_intersect($allIds, $ids));
+                return $this->withAlwaysEnabled(array_values(array_intersect($allIds, $ids)));
             }
             // Legacy workspace_plugins.json stored only optional plugins; the
             // core Tiny Tickets app was implicit and remains enabled until the
@@ -109,7 +129,7 @@ final class WorkspacePluginService
             if (isset($this->catalog['tiny_tickets']) && !in_array('tiny_tickets', $legacy, true)) {
                 array_unshift($legacy, 'tiny_tickets');
             }
-            return array_values(array_unique($legacy));
+            return $this->withAlwaysEnabled(array_values(array_unique($legacy)));
         }
         // Tenants without an explicit setting enable built-in default apps when their data exists.
         $ids = [];
@@ -133,7 +153,7 @@ final class WorkspacePluginService
                 }
             }
         }
-        return $ids;
+        return $this->withAlwaysEnabled($ids);
     }
 
     public function isEnabled(string $tenantId, string $pluginId): bool
@@ -173,6 +193,9 @@ final class WorkspacePluginService
         }
         if (!isset($this->catalog[$appId])) {
             throw HttpException::validation(['appId' => 'Select a valid app.']);
+        }
+        if ((bool) ($this->catalog[$appId]['alwaysEnabled'] ?? false)) {
+            throw HttpException::conflict('This built-in app is always enabled and cannot be toggled.', 'app_always_enabled');
         }
         $tenantId = $ctx->tenant->id;
         $ids = $this->enabledIds($tenantId);

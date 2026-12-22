@@ -43,7 +43,8 @@ final class PlatformService
         $tenantId = $ctx->tenant->id;
         $pluginList = $this->plugins->listFor($ctx);
         $enabledOptional = $pluginList['enabled'];
-        if (!$this->canAccessSetup($ctx) && $enabledOptional !== []) {
+        $optionalEnabled = array_values(array_diff($enabledOptional, $this->plugins->alwaysEnabledIds()));
+        if (!$this->canAccessSetup($ctx) && $optionalEnabled !== []) {
             throw HttpException::forbidden('Administration is only available to master and tenant administrators.');
         }
         $apps = [];
@@ -182,6 +183,9 @@ final class PlatformService
         $preference = $this->preference($ctx);
         $options = [];
         foreach ($this->catalog->all() as $app) {
+            if (($app['mainApp'] ?? true) === false) {
+                continue;
+            }
             if (!$this->plugins->isEnabled($ctx->tenant->id, (string) $app['id'])) {
                 continue;
             }
@@ -374,7 +378,7 @@ final class PlatformService
             'id' => (string) $app['id'],
             'kind' => (string) ($app['kind'] ?? 'app'),
             'builtIn' => (bool) ($app['builtIn'] ?? false),
-            'alwaysEnabled' => false,
+            'alwaysEnabled' => (bool) ($app['alwaysEnabled'] ?? false),
             'label' => (string) ($app['label'] ?? $app['brand'] ?? $app['id']),
             'brand' => (string) ($app['brand'] ?? $app['label'] ?? $app['id']),
             'version' => (string) ($app['version'] ?? '1.0.0'),
@@ -384,7 +388,7 @@ final class PlatformService
             'entryRoute' => (string) ($app['entryRoute'] ?? '/dashboard'),
             'sidebarNote' => (string) ($app['sidebarNote'] ?? ''),
             'enabled' => $enabled,
-            'canToggle' => $canManage,
+            'canToggle' => $canManage && !(bool) ($app['alwaysEnabled'] ?? false),
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
             'grants' => $this->grants?->grantStateFor($tenantId, (string) $app['id']) ?? [],
             'credentials' => $this->credentials?->credentialsForTenant($tenantId, (string) $app['id']) ?? [],

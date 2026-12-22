@@ -151,6 +151,7 @@ const PLUGIN_NOTE_KEYS = {
   scope_crepe: 'ui.pluginSidebar.noteProjects',
   doc_drawer: 'ui.pluginSidebar.noteDocDrawer',
   sale_sail: 'ui.pluginSidebar.noteSaleSail',
+  governance: 'ui.pluginSidebar.noteGovernance',
 };
 
 export function pluginSidebarNoteLabel(plugin) {

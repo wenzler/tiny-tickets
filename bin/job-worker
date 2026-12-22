@@ -7,7 +7,7 @@ declare(strict_types=1);
  * Durable background job/outbox CLI worker.
  *
  * Usage:
- *   php bin/job-worker --once [--limit=10] [--lease=60] [--type=sla_check,archive_records]
+ *   php bin/job-worker --once [--limit=10] [--lease=60] [--type=sla_check,archive_records,data_lifecycle]
  *   php bin/job-worker [--limit=10] [--worker=name]       # loop until SIGTERM/SIGINT
  *   php bin/job-worker --inspect [--status=] [--type=] [--tenant=] [--limit=50]
  *   php bin/job-worker --dry-run [--type=] [--limit=50]
@@ -42,7 +42,7 @@ if (isset($options['help'])) {
     echo "  php bin/job-worker --inspect [--status=queued|leased|succeeded|dead_letter] [--type=] [--tenant=slug|id] [--limit=50] [--json]\n";
     echo "  php bin/job-worker --dry-run [--type=] [--limit=50] [--json]\n";
     echo "  php bin/job-worker --enqueue=<type> [--tenant=slug|id] [--payload='{\"dryRun\":true}'] [--idempotency-key=key] [--max-attempts=5] [--available-at=ISO] [--json]\n";
-    echo "Core handlers: sla_check, archive_records\n";
+    echo "Core handlers: sla_check, archive_records, data_lifecycle\n";
     exit(0);
 }
 

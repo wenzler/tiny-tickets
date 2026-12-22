@@ -472,6 +472,51 @@
           "description": "Sale Sail CRM sender account binding, plain-text mail policy and known-prospect inbound domains."
         }
       ]
+    },
+    {
+      "id": "governance",
+      "kind": "app",
+      "moduleId": "governance",
+      "label": "Governance",
+      "brand": "Governance",
+      "version": "1.0.0",
+      "description": "Cross-app governance workspace for records and data lifecycle policies, archive operations and retention oversight.",
+      "railIcon": "bi-shield-check",
+      "railShortLabel": "GV",
+      "entryRoute": "/governance",
+      "sidebarNote": "Records and data lifecycle governance",
+      "alwaysEnabled": true,
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "data_lifecycle:read",
+          "data_lifecycle:write"
+        ],
+        "requestedGrants": [],
+        "moduleIds": [
+          "governance"
+        ],
+        "frontendModules": [
+          "governance"
+        ],
+        "apiPrefixes": [
+          "/api/governance"
+        ]
+      },
+      "builtIn": true,
+      "moduleIds": [
+        "governance"
+      ],
+      "frontendModules": [
+        "governance"
+      ],
+      "apiPrefixes": [
+        "/api/governance"
+      ],
+      "mainApp": false
     }
   ]
 }

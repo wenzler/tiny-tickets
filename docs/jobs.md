@@ -30,7 +30,8 @@ Successful handlers store a bounded JSON `result`, clear errors/leases and recor
 Built-in handlers:
 
 - `sla_check` (`SlaCheckJobHandler`): wraps `SlaAlertService::checkTenant()` (tenant-scoped job; payload `dryRun`) or `checkAll()` (global job). Idempotent SLA near-breach/breach alerts and outbox escalation pointers remain owned by the existing SLA service.
-- `archive_records` (`ArchiveRecordsJobHandler`): wraps `ArchiveService::run()` with payload `{olderThanDays?:90, dryRun?:false}`.
+- `archive_records` (`ArchiveRecordsJobHandler`): wraps core record `ArchiveService::run()` with payload `{olderThanDays?:90, dryRun?:false}`.
+- `data_lifecycle` (`DataLifecycleJobHandler`): runs Governance tenant lifecycle policies (`{dryRun?, objectTypes?}`, tenant-scoped job or all tenants when global) through `DataLifecycleService::runSystem()`, covering core records and near-line Doc Drawer packages and recording ledger entries as `Data lifecycle scheduler`.
 
 Additional core or external-agent job types can be registered in `App`/the CLI worker without changing the queue or request paths. Enqueueing an unknown type is allowed (to prepare external-worker jobs), and a worker without a handler marks attempts failed/dead-lettered with `No handler registered for job type`.
 
@@ -52,7 +53,7 @@ php bin/job-worker --dry-run --type=sla_check --json
 * * * * * cd /srv/tiny-tickets && php bin/job-worker --once --limit=20 --lease=60 --json >> /var/log/tiny-tickets-jobs.log 2>&1
 
 # Long-lived worker loop: stops gracefully on SIGTERM/SIGINT between batches
-php bin/job-worker --limit=20 --lease=60 --type=sla_check,archive_records --worker=cron-a
+php bin/job-worker --limit=20 --lease=60 --type=sla_check,archive_records,data_lifecycle --worker=cron-a
 ```
 
 Flags: `--once`, `--limit` (1-100 default 10), `--lease` seconds (min 1, default 60), `--worker` id (`[A-Za-z0-9_.:@-]{1,100}`), `--type=a,b` filter, `--json` machine-readable batch/summary output, `--inspect` with `--status`/`--type`/`--tenant`/`--limit`, `--dry-run`, `--enqueue=<type>` with `--tenant` (slug or id), `--payload` JSON object, `--idempotency-key`, `--max-attempts`, `--available-at`, `--help`. Read-only deployments allow `--inspect` but reject enqueue/worker mutations cleanly. Multiple cron/worker processes are safe; `--once` exits after one bounded batch.
@@ -63,4 +64,4 @@ Long-lived worker mode uses `pcntl_signal` when available for graceful SIGTERM/S
 
 - Tenant transfer bundles do **not** export runtime queue records/jobs (like outbox bodies); jobs are operator runtime state. Tenant cascade deletion purges tenant-scoped jobs (`jobs.json` rows on JSON, `DELETE FROM jobs` for SQLite via repository and tenant directory deletion) while preserving global jobs. Expired/old success/dead-letter rows can be removed via `JobService`/repository delete or direct maintenance tooling.
 - Core HTTP actions remain bounded and successful when no worker runs; work stays queued for later cron/manual execution.
-- **Tests:** `tests/storage_contract.php` covers JSON job create/idempotency/claim/reclaim/list/purge/delete; PHP tests cover secret redaction and validation, idempotency scoping, success/retry/backoff/dead-letter/unknown handler, expired lease recapture, real `sla_check`/`archive_records` handlers, tenant deletion/export exclusion, CLI inspect/enqueue/idempotency/dry-run/once/concurrent worker exclusivity/read-only behavior and SQLite migration/indexed table/cross-connection atomic claims.
+- **Tests:** `tests/storage_contract.php` covers JSON job create/idempotency/claim/reclaim/list/purge/delete; PHP tests cover secret redaction and validation, idempotency scoping, success/retry/backoff/dead-letter/unknown handler, expired lease recapture, real `sla_check`/`archive_records`/`data_lifecycle` handlers, tenant deletion/export exclusion, CLI inspect/enqueue/idempotency/dry-run/once/concurrent worker exclusivity/read-only behavior and SQLite migration/indexed table/cross-connection atomic claims.

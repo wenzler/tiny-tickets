@@ -40,6 +40,8 @@ final class DrawerModule implements ModuleInterface
         $router->post('/api/drawer/drawers', fn (Request $r, array $p = []) => $controller->createDrawer($r));
         $router->get('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->showDrawer($r, $p));
         $router->patch('/api/drawer/drawers/{id}', fn (Request $r, array $p) => $controller->updateDrawer($r, $p));
+        $router->post('/api/drawer/drawers/{id}/archive', fn (Request $r, array $p) => $controller->archiveDrawer($r, $p));
+        $router->post('/api/drawer/drawers/{id}/restore', fn (Request $r, array $p) => $controller->restoreDrawer($r, $p));
         $router->patch('/api/drawer/drawers/{id}/access', fn (Request $r, array $p) => $controller->updateAccess($r, $p));
         $router->post('/api/drawer/drawers/{id}/nodes', fn (Request $r, array $p) => $controller->createNode($r, $p));
         $router->post('/api/drawer/drawers/{id}/files', fn (Request $r, array $p) => $controller->uploadFile($r, $p));
@@ -49,6 +51,8 @@ final class DrawerModule implements ModuleInterface
         $router->get('/api/drawer/nodes/{id}/access', fn (Request $r, array $p) => $controller->nodeAccess($r, $p));
         $router->patch('/api/drawer/nodes/{id}/access', fn (Request $r, array $p) => $controller->updateNodeAccess($r, $p));
         $router->delete('/api/drawer/nodes/{id}', fn (Request $r, array $p) => $controller->deleteNode($r, $p));
+        $router->post('/api/drawer/nodes/{id}/archive', fn (Request $r, array $p) => $controller->archiveNode($r, $p));
+        $router->post('/api/drawer/nodes/{id}/restore', fn (Request $r, array $p) => $controller->restoreNode($r, $p));
         $router->post('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->savePage($r, $p));
         $router->post('/api/drawer/nodes/{id}/workflow', fn (Request $r, array $p) => $controller->workflow($r, $p));
         $router->get('/api/drawer/nodes/{id}/revisions', fn (Request $r, array $p) => $controller->listRevisions($r, $p));

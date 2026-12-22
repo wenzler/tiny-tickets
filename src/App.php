@@ -37,6 +37,9 @@ use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataChangeModule;
 use TinyTickets\Services\DataAuditService;
+use TinyTickets\Services\DataLifecycleService;
+use TinyTickets\Services\DataLifecycleJobHandler;
+use TinyTickets\Services\DrawerArchiveService;
 use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
 use TinyTickets\Services\ReportingReadModelService;
@@ -329,7 +332,9 @@ final class App
     public readonly DrawerStorage $drawerStorage;
     public readonly DrawerAccessService $drawerAccess;
     public readonly DrawerConnectorService $drawerConnectors;
+    public readonly DrawerArchiveService $drawerArchiveService;
     public readonly DrawerService $drawerService;
+    public readonly DataLifecycleService $dataLifecycleService;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
     public readonly JsonSprintRepository $sprintsRepo;
@@ -670,6 +675,7 @@ final class App
         $this->modules->register(new ProblemModule());
         $this->modules->register(new RoutingRuleModule());
         $this->modules->register(new DataChangeModule());
+        $this->modules->register(new \TinyTickets\Modules\GovernanceModule());
         $this->modules->register(new NotificationSettingsModule());
         $this->modules->register(new SupportQueueModule());
         $this->modules->register(new WorkflowModule());
@@ -819,7 +825,10 @@ final class App
             is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null,
             new DrawerBuiltinConnectorService($this->workItemService, $this->projectService)
         );
-        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors);
+        $this->drawerArchiveService = new DrawerArchiveService($this->store, $this->drawersRepo, $this->drawerStorage);
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors, $this->drawerArchiveService);
+        $this->dataLifecycleService = new DataLifecycleService($this->store, $this->archiveService, $this->drawerArchiveService);
+        $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->dataChangeService = new DataChangeService($this->store);
         $this->dataAuditService = new DataAuditService($this->store);
 

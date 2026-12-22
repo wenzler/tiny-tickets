@@ -139,6 +139,7 @@ final class TenantTransferService
                 $this->app->categoriesRepo->forTenant($tenantId),
                 static fn (CategoryDTO $c): bool => !$c->base
             ))),
+            'governanceLifecyclePolicies' => $this->app->dataLifecycleService->exportPoliciesForTenant($tenantId),
             'valueLists' => array_map(static fn (DataListEntryDTO $v): array => $v->toArray(), $this->app->dataListsRepo->forTenant($tenantId)),
             'slaLevels' => array_map(static fn (SlaLevelDTO $s): array => $s->toArray(), $this->app->slaLevelsRepo->forTenant($tenantId)),
             'slaCalendars' => array_map(static fn (SlaCalendarDTO $c): array => $c->toArray(), $this->app->slaCalendarsRepo->forTenant($tenantId)),
@@ -941,6 +942,9 @@ final class TenantTransferService
                     $doc['updatedAt'] = Dates::now();
                 }, ['version' => 1, 'enabled' => []]);
             }
+        }
+        if (is_array($sections['governanceLifecyclePolicies'] ?? null)) {
+            $counts['governanceLifecyclePolicies'] = $this->app->dataLifecycleService->importPolicies($realTarget, $sections['governanceLifecyclePolicies'], $dry);
         }
         if (is_array($sections['appGrants'] ?? null)) {
             $importedGrants = [];

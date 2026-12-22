@@ -17,6 +17,22 @@
       "permission": "core:admin.users"
     },
     {
+      "id": "core:governance_manager",
+      "label": "Governance Manager",
+      "description": "Owns records and data lifecycle policies, runs archive sweeps, restores archived content and maintains governance evidence.",
+      "rank": 44,
+      "color": "info",
+      "permission": "core:governance.manage"
+    },
+    {
+      "id": "core:governance_board",
+      "label": "Governance Board",
+      "description": "Oversees records and data lifecycle governance with read-only access to policies, ledger and archive status.",
+      "rank": 45,
+      "color": "secondary",
+      "permission": "core:governance.view"
+    },
+    {
       "id": "app:tiny_tickets:change_manager",
       "label": "Change Manager",
       "description": "Authorises changes through the approval procedure, manages the change schedule and sees every change in full. Combine with another role for day-to-day work.",

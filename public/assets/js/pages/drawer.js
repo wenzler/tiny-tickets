@@ -24,9 +24,9 @@ function drawerCard(drawer) {
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
             <span class="tt-ticket-number">${escapeHtml(drawer.key)}</span>
             ${badge(drawer.visibility === 'restricted' ? t('pages.drawer.restricted') : t('pages.drawer.tenantWideRead'), drawer.visibility === 'restricted' ? 'warning' : 'info', drawer.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
-            ${drawer.archived ? badge(t('pages.tickets.archived'), 'secondary', 'bi-archive') : ''}
+            ${drawer.storageStage === 'stage1' ? badge(t('pages.drawer.nearLineBadge'), 'dark', 'bi-archive') : (drawer.archived ? badge(t('pages.tickets.archived'), 'secondary', 'bi-archive') : '')}
           </div>
-          <h2 class="h5 fw-bold mb-1"><a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a></h2>
+          <h2 class="h5 fw-bold mb-1">${drawer.storageStage === 'stage1' ? escapeHtml(drawer.name) : `<a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a>`}</h2>
           ${drawer.description ? `<p class="text-body-secondary small mb-2">${escapeHtml(drawer.description)}</p>` : ''}
           <div class="d-flex flex-wrap gap-2 small text-body-secondary">
             ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.pageCount', { count: String(counts.pages || 0) }))}` })}
@@ -35,8 +35,11 @@ function drawerCard(drawer) {
           </div>
         </div>
         <div class="d-flex flex-wrap gap-2">
-          <a class="btn btn-sm btn-primary" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.openDrawer'))}</a>
-          ${drawer.permissions?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
+          ${drawer.storageStage === 'stage1'
+            ? (drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-archive" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.stage1Action'))}</button>` : '')
+            : `<a class="btn btn-sm btn-primary" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.openDrawer'))}</a>`}
+          ${drawer.archived && drawer.storageStage !== 'stage1' && drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-drawer" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restoreArchivedAction'))}</button>` : ''}
+          ${drawer.storageStage !== 'stage1' && drawer.permissions?.canEdit && !drawer.archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
         </div>
       </div>
       ${(drawer.recentPages || []).length ? `<div class="mt-3"><div class="small text-body-secondary text-uppercase mb-1">${escapeHtml(t('pages.drawer.recentlyUpdated'))}</div><div class="d-flex flex-wrap gap-2">${(drawer.recentPages || []).slice(0, 5).map((page) => renderLinkChip({ href: `#/drawer/pages/${encodeURIComponent(page.id)}`, contentHtml: `<i class="bi bi-file-earmark-richtext" aria-hidden="true"></i>${escapeHtml(page.title)}` })).join('')}</div></div>` : ''}
@@ -97,6 +100,30 @@ export async function renderDrawerHomePage(navCtx) {
     }
     const action = event.target.closest('[data-action]');
     if (!action) return;
+    if (action.dataset.action === 'restore-archive' || action.dataset.action === 'restore-drawer') {
+      const drawerId = action.dataset.drawerId || '';
+      const target = drawers.find((entry) => entry.id === drawerId);
+      const isStage1 = action.dataset.action === 'restore-archive';
+      const confirmed = await confirmDialog({
+        title: t(isStage1 ? 'pages.governance.restoreConfirmTitle' : 'pages.drawerSpace.restoreDrawerConfirmTitle'),
+        message: isStage1
+          ? t('pages.governance.restoreConfirmMessage', { drawer: target ? `${target.key} · ${target.name}` : drawerId })
+          : t('pages.drawerSpace.restoreDrawerConfirmMessage', { name: target?.name || drawerId }),
+        confirmLabel: t(isStage1 ? 'pages.drawer.stage1Action' : 'pages.drawer.restoreArchivedAction'),
+        variant: 'primary',
+      });
+      if (!confirmed) return;
+      action.disabled = true;
+      try {
+        await dataSource.restoreDrawer(drawerId);
+        toast(t(isStage1 ? 'pages.drawerSpace.restoreArchiveToast' : 'pages.drawerSpace.drawerRestoredToast'), { type: 'success' });
+        location.reload();
+      } catch (error) {
+        action.disabled = false;
+        toast(error?.message || t('pages.drawerSpace.restoreFailed'), { type: 'danger' });
+      }
+      return;
+    }
     if (action.dataset.action === 'new-drawer') {
       await openNewDrawerModal();
     } else if (action.dataset.action === 'new-document') {

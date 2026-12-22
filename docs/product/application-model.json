@@ -784,6 +784,30 @@
       ],
       "label": "Sales Mail Gateway Agent",
       "description": "Application principal for the Sale Sail mail agent: leases plain-text CRM messages, reports delivery results and downloads outbound attachments."
+    },
+    {
+      "id": "core:governance_manager",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Owns records and data lifecycle policies, archive sweeps, retention/restore operations and governance evidence.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "service_manager"
+      ],
+      "label": "Governance Manager",
+      "description": "Owns records and data lifecycle policies, runs archive sweeps, restores archived content and maintains governance evidence."
+    },
+    {
+      "id": "core:governance_board",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Oversees records and data lifecycle governance and reviews policies, ledger and archive status.",
+      "mapsToOrgRoles": [
+        "portfolio_manager",
+        "service_operations_manager"
+      ],
+      "label": "Governance Board",
+      "description": "Oversees records and data lifecycle governance with read-only access to policies, ledger and archive status."
     }
   ],
   "components": [
@@ -6568,6 +6592,5 @@
         "Page descriptors and detail/form controllers standardize repetitive screens; the visual request-form fields editor makes catalogue forms user-administrable, while bespoke workspaces remain modular JS components"
       ]
     }
-
   ]
 }

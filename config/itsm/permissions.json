@@ -74,7 +74,9 @@
       "app:sale_sail:mail.use",
       "app:sale_sail:viewAll",
       "app:sale_sail:assign",
-      "app:sale_sail:offers.approve"
+      "app:sale_sail:offers.approve",
+      "core:governance.view",
+      "core:governance.manage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -418,6 +420,13 @@
     ],
     "app:sale_sail:mail_agent": [
       "app:sale_sail:mail.agent"
+    ],
+    "core:governance_manager": [
+      "core:governance.view",
+      "core:governance.manage"
+    ],
+    "core:governance_board": [
+      "core:governance.view"
     ]
   }
 }

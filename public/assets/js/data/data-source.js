@@ -58,6 +58,12 @@ export class HttpDataSource {
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }
 
+  // --- Governance data lifecycle ------------------------------------------
+  async getGovernanceLifecycle() { return (await this.http.get('/governance/lifecycle')).data; }
+  async updateGovernanceLifecyclePolicy(objectType, payload) { return (await this.http.patch(`/governance/lifecycle/policies/${encodeURIComponent(objectType)}`, payload)).data; }
+  async runGovernanceLifecycle(payload = {}) { return (await this.http.post('/governance/lifecycle/run', payload)).data; }
+  async restoreGovernanceDrawer(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/drawers/${encodeURIComponent(id)}/restore`, payload)).data; }
+
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {
     if (!fresh && this.formCache.has(name)) {
@@ -596,12 +602,16 @@ export class HttpDataSource {
   async createDrawer(payload) { return (await this.http.post('/drawer/drawers', payload)).data; }
   async updateDrawer(id, payload) { return (await this.http.patch(`/drawer/drawers/${encodeURIComponent(id)}`, payload)).data; }
   async updateDrawerAccess(id, payload) { return (await this.http.patch(`/drawer/drawers/${encodeURIComponent(id)}/access`, payload)).data; }
+  async archiveDrawer(id) { return (await this.http.post(`/drawer/drawers/${encodeURIComponent(id)}/archive`, {})).data; }
+  async restoreDrawer(id) { return (await this.http.post(`/drawer/drawers/${encodeURIComponent(id)}/restore`, {})).data; }
   async createDrawerNode(drawerId, payload) { return (await this.http.post(`/drawer/drawers/${encodeURIComponent(drawerId)}/nodes`, payload)).data; }
   async getDrawerNode(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
   async updateDrawerNode(id, payload) { return (await this.http.patch(`/drawer/nodes/${encodeURIComponent(id)}`, payload)).data; }
   async getDrawerNodeAccess(id) { return (await this.http.get(`/drawer/nodes/${encodeURIComponent(id)}/access`)).data; }
   async updateDrawerNodeAccess(id, payload) { return (await this.http.patch(`/drawer/nodes/${encodeURIComponent(id)}/access`, payload)).data; }
   async deleteDrawerNode(id) { return (await this.http.delete(`/drawer/nodes/${encodeURIComponent(id)}`)).data; }
+  async archiveDrawerNode(id) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/archive`, {})).data; }
+  async restoreDrawerNode(id) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/restore`, {})).data; }
   async saveDrawerPage(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/revisions`, payload)).data; }
   async drawerWorkflow(id, payload) { return (await this.http.post(`/drawer/nodes/${encodeURIComponent(id)}/workflow`, payload)).data; }
   async listTasks(params = {}) { return (await this.http.get('/tasks', params)).data; }

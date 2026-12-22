@@ -163,6 +163,26 @@ final class DrawerController
         return Response::json(['data' => $this->drawers->updateDrawer($this->ctx(), (string) $p['id'], $r->json())]);
     }
 
+    public function archiveDrawer(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->archiveDrawer($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function restoreDrawer(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->restoreDrawer($this->ctx(), (string) $p['id'])]);
+    }
+
+    public function archiveNode(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->setNodeArchived($this->ctx(), (string) $p['id'], true)]);
+    }
+
+    public function restoreNode(Request $r, array $p): Response
+    {
+        return Response::json(['data' => $this->drawers->setNodeArchived($this->ctx(), (string) $p['id'], false)]);
+    }
+
     public function updateAccess(Request $r, array $p): Response
     {
         return Response::json(['data' => $this->drawers->updateAccess($this->ctx(), (string) $p['id'], $r->json())]);

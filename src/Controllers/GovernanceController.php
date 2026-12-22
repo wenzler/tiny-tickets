@@ -1,0 +1,46 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Controllers;
+
+use TinyTickets\Core\Request;
+use TinyTickets\Core\Response;
+use TinyTickets\Services\AuthService;
+use TinyTickets\Services\DataLifecycleService;
+
+/** Governance app control-plane endpoints (phase 1: records/data lifecycle). */
+final class GovernanceController
+{
+    public function __construct(
+        private readonly DataLifecycleService $lifecycle,
+        private readonly AuthService $auth,
+    ) {
+    }
+
+    public function lifecycle(Request $request): Response
+    {
+        return Response::json(['data' => $this->lifecycle->overview($this->auth->requireContext())]);
+    }
+
+    public function updatePolicy(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->lifecycle->updatePolicy(
+            $this->auth->requireContext(),
+            (string) ($params['objectType'] ?? ''),
+            $request->json()
+        )]);
+    }
+
+    public function runLifecycle(Request $request): Response
+    {
+        return Response::json(['data' => $this->lifecycle->run($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function restoreDrawer(Request $request, array $params): Response
+    {
+        $body = $request->json();
+        $dryRun = filter_var($body['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        return Response::json(['data' => $this->lifecycle->restoreDrawer($this->auth->requireContext(), (string) ($params['id'] ?? ''), $dryRun)]);
+    }
+}
