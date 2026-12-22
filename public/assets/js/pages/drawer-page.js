@@ -1,5 +1,6 @@
 /** Read-only Doc Drawer page view with section indexes and print/PDF support. */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -21,16 +22,16 @@ export async function renderDrawerPagePage(navCtx) {
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;
-  const canEdit = Boolean(data.permissions?.canEdit);
-  const perms = data.permissions || {};
+  const pageFallback = ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'];
+  const canEdit = canOperation('drawer_page', 'edit', data, { capabilityFallback: pageFallback });
   const actions = [];
   if (canEdit && data.canSave !== false) actions.push(`<a class="btn btn-primary" href="#/drawer/pages/${encodeURIComponent(id)}/edit"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.editDraft'))}</a>`);
-  if (perms.canSubmit) actions.push(`<button type="button" class="btn btn-outline-primary" data-drawer-workflow="submit"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.submitForReview'))}</button>`);
-  if (perms.canWithdraw) actions.push(`<button type="button" class="btn btn-outline-secondary" data-drawer-workflow="withdraw"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.withdraw'))}</button>`);
-  if (perms.canApprove) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.approve'))}</button>`);
-  if (perms.canReject) actions.push(`<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.requestChanges'))}</button>`);
-  if (perms.canPublish) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
-  if (perms.canManage) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.access'))}</button>`);
+  if (canOperation('drawer_page', 'submit', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-outline-primary" data-drawer-workflow="submit"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.submitForReview'))}</button>`);
+  if (canOperation('drawer_page', 'withdraw', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-outline-secondary" data-drawer-workflow="withdraw"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.withdraw'))}</button>`);
+  if (canOperation('drawer_page', 'approve', data, { capabilityFallback: ['app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.approve'))}</button>`);
+  if (canOperation('drawer_page', 'reject', data, { capabilityFallback: ['app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-outline-danger" data-drawer-workflow="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.requestChanges'))}</button>`);
+  if (canOperation('drawer_page', 'publish', data, { capabilityFallback: ['app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-success" data-drawer-workflow="publish"><i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
+  if (canOperation('drawer_page', 'manage', data, { capabilityFallback: ['app:doc_drawer:drawer.manage'] })) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="node-access"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.access'))}</button>`);
   if (canEdit) actions.push(`<button type="button" class="btn btn-outline-danger" data-action="archive-node" data-node-id="${escapeHtml(id)}"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.archiveNodeAction'))}</button>`);
   actions.push(`<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}/history"><i class="bi bi-clock-history me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.historyAndDiff'))}</a>`);
   actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="print-page"><i class="bi bi-printer me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.printPdf'))}</button>`);
@@ -161,6 +162,14 @@ export async function renderDrawerPagePage(navCtx) {
       canSign: Boolean(data.permissions?.canCreateManifest),
       canManage: Boolean(data.permissions?.canCreateManifest),
     },
+    accessMap: data.accessMap ? {
+      view: true,
+      manifest_create: Boolean(data.accessMap.manifest_create),
+      manifest_sign: Boolean(data.accessMap.manifest_sign),
+      manifest_revoke: Boolean(data.accessMap.manifest_revoke),
+      manifest_verify: Boolean(data.accessMap.manifest_verify),
+      download: Boolean(data.accessMap.download),
+    } : undefined,
   };
   const manifestsHost = shell.contentEl.querySelector('[data-drawer-manifests]');
   const manifestsToolbar = shell.contentEl.querySelector('[data-drawer-manifest-toolbar]');
@@ -175,7 +184,12 @@ export async function renderDrawerPagePage(navCtx) {
   const renderManifests = () => {
     if (!manifestsHost || !manifestsToolbar) return;
     const manifests = manifestState.manifests || [];
-    const perms = manifestState.permissions || {};
+    const manifestFallback = ['app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'];
+    const perms = {
+      canCreate: canOperation('drawer_manifest', 'manifest_create', manifestState, { capabilityFallback: manifestFallback }),
+      canSign: canOperation('drawer_manifest', 'manifest_sign', manifestState, { capabilityFallback: manifestFallback }),
+      canManage: canOperation('drawer_manifest', 'manifest_create', manifestState, { capabilityFallback: manifestFallback }),
+    };
     if (manifestsCount) manifestsCount.textContent = String(manifests.length);
     const eligible = eligibleManifestRevisions();
     manifestsToolbar.innerHTML = perms.canCreate === false ? '' : (eligible.length
@@ -248,6 +262,7 @@ export async function renderDrawerPagePage(navCtx) {
       manifestState = {
         manifests: Array.isArray(result?.manifests) ? result.manifests : [],
         permissions: result?.permissions || manifestState.permissions,
+        accessMap: result?.accessMap || manifestState.accessMap,
       };
       renderManifests();
     } catch (error) {
@@ -325,7 +340,7 @@ export async function renderDrawerPagePage(navCtx) {
     });
   };
 
-  let commentsState = { comments: [], permissions: {}, revisionId: revision?.id || '' };
+  let commentsState = { comments: [], permissions: {}, accessMap: undefined, revisionId: revision?.id || '' };
   const commentsHost = shell.contentEl.querySelector('[data-drawer-comments]');
   const commentsToolbar = shell.contentEl.querySelector('[data-drawer-comment-toolbar]');
   const commentsCount = shell.contentEl.querySelector('[data-drawer-comment-count]');
@@ -334,8 +349,8 @@ export async function renderDrawerPagePage(navCtx) {
     const statusBadge = root.isResolved ? badge(t('domain.incident.status.resolved'), 'success', 'bi-check2-circle') : badge(t('domain.improvement.action.open'), 'warning', 'bi-chat-left-text');
     const anchor = root.anchor ? `<div class="small mb-1">${renderChip({ contentHtml: `<i class="bi bi-quote" aria-hidden="true"></i>${escapeHtml(root.anchor.quote || '')}` })} ${root.orphaned ? badge(t('pages.drawerPage.anchorOrphanedBadge'), 'warning', 'bi-exclamation-triangle') : badge(t('pages.drawerPage.inlineAnchorBadge'), 'info', 'bi-link-45deg')}</div>` : '';
     const actions = [];
-    if (commentsState.permissions?.canComment && !root.isResolved && !data.drawer.archived) actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reply="${escapeHtml(root.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.replyAction'))}</button>`);
-    if (commentsState.permissions?.canResolve && !data.drawer.archived) actions.push(root.isResolved
+    if (canOperation('drawer_comment', 'comment', commentsState, { capabilityFallback: ['app:doc_drawer:drawer.view'] }) && !root.isResolved && !data.drawer.archived) actions.push(`<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reply="${escapeHtml(root.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.replyAction'))}</button>`);
+    if (canOperation('drawer_comment', 'resolve', commentsState, { capabilityFallback: pageFallback }) && !data.drawer.archived) actions.push(root.isResolved
       ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-reopen="${escapeHtml(root.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionReopen'))}</button>`
       : `<button type="button" class="btn btn-sm btn-success" data-drawer-comment-resolve="${escapeHtml(root.id)}"><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.actionResolve'))}</button>`);
     const replyHtml = replies.map((reply) => `<div class="tt-drawer-comment-reply border-start ps-2 ms-2 mt-2" data-drawer-comment="${escapeHtml(reply.id)}">
@@ -361,8 +376,8 @@ export async function renderDrawerPagePage(navCtx) {
       repliesByParent.get(reply.parentId).push(reply);
     });
     if (commentsCount) commentsCount.textContent = String(comments.length);
-    const perms = commentsState.permissions || {};
-    commentsToolbar.innerHTML = perms.canComment && !data.drawer.archived
+    const canComment = canOperation('drawer_comment', 'comment', commentsState, { capabilityFallback: ['app:doc_drawer:drawer.view'] });
+    commentsToolbar.innerHTML = canComment && !data.drawer.archived
       ? `<div class="d-flex flex-wrap gap-2 mb-3"><button type="button" class="btn btn-sm btn-primary" data-drawer-comment-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.addPageComment'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-drawer-comment-inline><i class="bi bi-quote me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.commentOnSelection'))}</button></div>`
       : '';
     commentsHost.innerHTML = roots.length
@@ -420,6 +435,7 @@ export async function renderDrawerPagePage(navCtx) {
       commentsState = {
         comments: Array.isArray(result?.comments) ? result.comments : [],
         permissions: result?.permissions || {},
+        accessMap: result?.accessMap || commentsState.accessMap,
         revisionId: result?.revisionId || revision?.id || '',
       };
       renderComments();

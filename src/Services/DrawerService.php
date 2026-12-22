@@ -448,8 +448,9 @@ final class DrawerService
             $rows[] = $this->decorateComment($comment, $displayRevision, $users);
         }
         usort($rows, static fn (array $a, array $b): int => strcmp((string) ($a['createdAt'] ?? ''), (string) ($b['createdAt'] ?? '')) ?: strcmp((string) ($a['id'] ?? ''), (string) ($b['id'] ?? '')));
-        $canResolve = $nodePerms['edit'] || $nodePerms['review'] || $nodePerms['manage'];
-        $canComment = !$drawer->archived && ($canSeeDrafts || $node->publishedRevisionId !== null);
+        $operations = $this->access->nodeOperationMap($ctx, $drawer, $nodes, $node);
+        $canResolve = (bool) ($operations['resolve'] ?? false);
+        $canComment = (bool) ($operations['comment'] ?? false) && ($canSeeDrafts || $node->publishedRevisionId !== null);
         return [
             'nodeId' => $node->id,
             'drawerId' => $drawer->id,
@@ -458,8 +459,13 @@ final class DrawerService
             'total' => count($rows),
             'permissions' => [
                 'canComment' => $canComment,
-                'canResolve' => $canResolve && !$drawer->archived,
+                'canResolve' => $canResolve,
                 'canSeeDrafts' => $canSeeDrafts,
+            ],
+            'accessMap' => [
+                'view' => (bool) ($operations['view'] ?? false),
+                'comment' => $canComment,
+                'resolve' => $canResolve,
             ],
         ];
     }
@@ -581,8 +587,9 @@ final class DrawerService
         $node = $this->findNodeOrFail($ctx, (string) $comment['nodeId']);
         $drawer = $this->findDrawerOrFail($ctx, $node->drawerId);
         $this->access->requireView($ctx, $drawer);
-        $nodePerms = $this->requireNodeVisible($ctx, $drawer, $node);
-        $canResolve = $nodePerms['edit'] || $nodePerms['review'] || $nodePerms['manage'];
+        $this->requireNodeVisible($ctx, $drawer, $node);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $canResolve = $this->access->canNodeOperation($ctx, $drawer, $nodes, $node, 'resolve');
         if (!$canResolve) {
             throw HttpException::forbidden('Only drawer authors, reviewers or admins can resolve or reopen comment threads.');
         }
@@ -759,7 +766,9 @@ final class DrawerService
             $manifests[] = $this->manifestPayload($ctx, $manifest);
         }
         usort($manifests, static fn (array $a, array $b): int => strcmp((string) ($b['createdAt'] ?? ''), (string) ($a['createdAt'] ?? '')));
-        $canManageManifest = !$drawer->archived && ($nodePerms['publish'] || $nodePerms['manage']);
+        $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
+        $operations = $this->access->nodeOperationMap($ctx, $drawer, $nodes, $node);
+        $canManageManifest = (bool) ($operations['manifest_create'] ?? false);
         return [
             'nodeId' => $node->id,
             'drawerId' => $drawer->id,
@@ -768,9 +777,17 @@ final class DrawerService
             'total' => count($manifests),
             'permissions' => [
                 'canCreate' => $canManageManifest,
-                'canSign' => $canManageManifest,
+                'canSign' => (bool) ($operations['manifest_sign'] ?? false),
                 'canManage' => $canManageManifest,
                 'canSeeDrafts' => $canSeeDrafts,
+            ],
+            'accessMap' => [
+                'view' => (bool) ($operations['view'] ?? false),
+                'manifest_create' => $canManageManifest,
+                'manifest_sign' => (bool) ($operations['manifest_sign'] ?? false),
+                'manifest_revoke' => (bool) ($operations['manifest_revoke'] ?? false),
+                'manifest_verify' => (bool) ($operations['manifest_verify'] ?? false),
+                'download' => (bool) ($operations['download'] ?? false),
             ],
         ];
     }
@@ -804,14 +821,7 @@ final class DrawerService
             $key = (string) ($entry['principalType'] ?? '') . ':' . (string) ($entry['principalId'] ?? '');
             $existing[$key] = (string) ($entry['role'] ?? '');
         }
-        $rolePrefs = [
-            'core:governance_manager' => ['app:doc_drawer:drawer_admin', 5],
-            'core:tenant_administrator' => ['app:doc_drawer:drawer_admin', 5],
-            'core:governance_board' => ['app:doc_drawer:drawer_reviewer', 4],
-            'core:governance_reviewer' => ['app:doc_drawer:drawer_reviewer', 3],
-            'core:governance_risk_manager' => ['app:doc_drawer:drawer_reviewer', 3],
-            'core:governance_auditor' => ['app:doc_drawer:drawer_reader', 2],
-        ];
+        $rolePrefs = DrawerPolicies::GOVERNANCE_ROLE_PREFERENCES;
         foreach ($this->users->forTenant($tenantId) as $user) {
             if (!$user->active) {
                 continue;
@@ -837,7 +847,7 @@ final class DrawerService
         }
         $actorKey = 'user:' . $actorId;
         if (!isset($existing[$actorKey])) {
-            $drawer->access[] = ['principalType' => 'user', 'principalId' => $actorId, 'role' => 'app:doc_drawer:drawer_admin'];
+            $drawer->access[] = ['principalType' => 'user', 'principalId' => $actorId, 'role' => DrawerPolicies::ROLE_ADMIN];
             $changed = true;
         }
         if ($changed) {
@@ -1759,7 +1769,7 @@ final class DrawerService
         if ($node->archived) {
             throw HttpException::notFound('Document node not found.', 'drawer_node_not_found');
         }
-        if (!($perms['publish'] || $perms['manage'])) {
+        if (!$this->access->canNodeOperation($ctx, $drawer, $nodes, $node, 'manifest_create')) {
             throw HttpException::forbidden('Only drawer publishers or admins can manage snapshot manifests.');
         }
         return [$manifest, $node, $drawer, $perms];
@@ -1976,6 +1986,15 @@ final class DrawerService
                         'canReview' => false,
                         'canPublish' => false,
                     ],
+                    'accessMap' => [
+                        'view' => true,
+                        'edit' => false,
+                        'review' => false,
+                        'publish' => false,
+                        'manage' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
+                        'restore' => $this->access->canManageDrawers($ctx) || $ctx->can('core:governance.manage'),
+                        'download' => true,
+                    ],
                     'access' => [],
                     'accessEvents' => [],
                     'effectiveAccess' => [],
@@ -1991,7 +2010,11 @@ final class DrawerService
             'total' => count($rows),
             'permissions' => [
                 'canManage' => $this->access->canManageDrawers($ctx),
-                'canEditAny' => $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage'),
+                'canEditAny' => $this->access->canEditAnyDrawer($ctx),
+            ],
+            'accessMap' => [
+                'manage_drawers' => $this->access->canManageDrawers($ctx),
+                'edit_any' => $this->access->canEditAnyDrawer($ctx),
             ],
             'limits' => $this->limits(),
         ];
@@ -2022,7 +2045,7 @@ final class DrawerService
         }
         $now = Dates::now();
         $drawer = new DrawerDTO(Ids::new('drw'), $ctx->tenant->id, $key, $name, $description, $visibility, $ctx->user->id, $now, $now, false, [
-            ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => DrawerPolicies::ROLE_ADMIN],
         ]);
         $this->appendAccessEvent($drawer, $ctx, 'drawer_access_updated', 'Drawer created with owner admin access.', ['scope' => 'drawer', 'entryCount' => 1]);
         $this->repo->saveDrawer($drawer);
@@ -2463,12 +2486,12 @@ final class DrawerService
                 continue;
             }
             $perms = $roleMap[$assignment->role] ?? [];
-            if (in_array('*', $perms, true) || in_array('app:doc_drawer:drawer.manage', $perms, true)) {
+            if (in_array('*', $perms, true) || in_array(DrawerPolicies::CORE_OPERATION_PERMISSIONS['manage'], $perms, true)) {
                 return true;
             }
         }
         foreach ($drawer->access as $entry) {
-            if ((string) ($entry['role'] ?? '') === 'app:doc_drawer:drawer_admin' && $this->principalMatchesUser($user, (string) ($entry['principalType'] ?? ''), (string) ($entry['principalId'] ?? ''))) {
+            if ((string) ($entry['role'] ?? '') === DrawerPolicies::ROLE_ADMIN && $this->principalMatchesUser($user, (string) ($entry['principalType'] ?? ''), (string) ($entry['principalId'] ?? ''))) {
                 return true;
             }
         }
@@ -2481,13 +2504,13 @@ final class DrawerService
         $labels = [];
         foreach ($user->assignments as $assignment) {
             if ($assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id && str_contains($assignment->role, 'doc_drawer')) {
-                $labels[] = ucfirst(str_replace('drawer_', '', substr($assignment->role, strrpos($assignment->role, ':') + 1)));
+                $labels[] = DrawerPolicies::roleLabel($assignment->role);
             }
         }
         foreach ($drawer->access as $entry) {
             $role = (string) ($entry['role'] ?? '');
             if ($role !== '' && $this->principalMatchesUser($user, (string) ($entry['principalType'] ?? ''), (string) ($entry['principalId'] ?? ''))) {
-                $labels[] = ucfirst(str_replace('drawer_', '', substr($role, strrpos($role, ':') + 1)));
+                $labels[] = DrawerPolicies::roleLabel($role);
             }
         }
         $labels = array_values(array_unique($labels));
@@ -3127,6 +3150,7 @@ final class DrawerService
     {
         $nodes = $this->repo->nodesForDrawer($ctx->tenant->id, $drawer->id);
         $visible = [];
+        $nodeAccessMaps = [];
         $restrictedAccess = $this->access->canViewRestricted($ctx, $drawer->id);
         $canEdit = $this->access->canEdit($ctx, $drawer->id);
         $canManage = $this->access->canManage($ctx, $drawer->id);
@@ -3142,10 +3166,11 @@ final class DrawerService
                 continue;
             }
             $visible[] = $node;
+            $nodeAccessMaps[$node->id] = $this->access->nodeAccessMap($ctx, $drawer, $nodes, $node);
         }
         $pages = array_values(array_filter($visible, static fn (DrawerNodeDTO $n): bool => $n->type === 'page'));
         usort($pages, static fn (DrawerNodeDTO $a, DrawerNodeDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
-        $recent = array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node), array_slice($pages, 0, 8));
+        $recent = array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node, $nodeAccessMaps[$node->id] ?? null), array_slice($pages, 0, 8));
         $archivedNodes = [];
         foreach ($nodes as $node) {
             if (!$node->archived) {
@@ -3153,7 +3178,7 @@ final class DrawerService
             }
             $nodePerms = $this->access->nodePermissions($ctx, $drawer, $nodes, $node);
             if ($nodePerms['view']) {
-                $archivedNodes[] = $this->nodeSummary($node);
+                $archivedNodes[] = $this->nodeSummary($node, $this->access->nodeAccessMap($ctx, $drawer, $nodes, $node));
             }
         }
         usort($archivedNodes, static fn (array $a, array $b): int => strnatcasecmp((string) $a['title'], (string) $b['title']));
@@ -3170,8 +3195,8 @@ final class DrawerService
             'isMember' => $this->access->isMember($ctx, $drawer),
             'createdAt' => $drawer->createdAt,
             'updatedAt' => $drawer->updatedAt,
-            'tree' => $this->buildTree($visible),
-            'nodes' => array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node), $visible),
+            'tree' => $this->buildTree($visible, $nodeAccessMaps),
+            'nodes' => array_map(fn (DrawerNodeDTO $node): array => $this->nodeSummary($node, $nodeAccessMaps[$node->id] ?? null), $visible),
             'archivedNodes' => array_slice($archivedNodes, 0, 200),
             'recentPages' => $recent,
             'counts' => [
@@ -3186,6 +3211,7 @@ final class DrawerService
                 'canReview' => $this->access->canReview($ctx, $drawer->id),
                 'canPublish' => $this->access->canPublish($ctx, $drawer->id),
             ],
+            'accessMap' => $this->access->drawerAccessMap($ctx, $drawer),
             'access' => $canManage ? $this->resolvedAccess($ctx, $drawer) : [],
             'accessEvents' => $canManage ? array_slice(array_reverse($drawer->accessEvents), 0, 100) : [],
             'effectiveAccess' => $accessPreview['users'] ?? [],
@@ -3204,7 +3230,7 @@ final class DrawerService
     }
 
     /** @return array<int, array<string, mixed>> */
-    private function buildTree(array $nodes): array
+    private function buildTree(array $nodes, array $accessByNode = []): array
     {
         $byParent = [];
         foreach ($nodes as $node) {
@@ -3215,10 +3241,10 @@ final class DrawerService
             usort($list, static fn (DrawerNodeDTO $a, DrawerNodeDTO $b): int => ($a->type === 'folder' ? 0 : 1) <=> ($b->type === 'folder' ? 0 : 1) ?: ($a->position <=> $b->position) ?: strnatcasecmp($a->title, $b->title));
         }
         unset($list);
-        $build = function (string $parentId) use (&$build, $byParent): array {
+        $build = function (string $parentId) use (&$build, $byParent, $accessByNode): array {
             $out = [];
             foreach ($byParent[$parentId] ?? [] as $node) {
-                $row = $this->nodeSummary($node);
+                $row = $this->nodeSummary($node, $accessByNode[$node->id] ?? null);
                 $row['children'] = $build($node->id);
                 $out[] = $row;
             }
@@ -3227,10 +3253,10 @@ final class DrawerService
         return $build('');
     }
 
-    /** @return array<string, mixed> */
-    private function nodeSummary(DrawerNodeDTO $node): array
+    /** @param array<string, bool>|null $accessMap @return array<string, mixed> */
+    private function nodeSummary(DrawerNodeDTO $node, ?array $accessMap = null): array
     {
-        return [
+        $row = [
             'id' => $node->id, 'drawerId' => $node->drawerId, 'parentId' => $node->parentId,
             'type' => $node->type, 'title' => $node->title, 'position' => $node->position,
             'restricted' => $node->restricted, 'currentRevisionId' => $node->currentRevisionId,
@@ -3240,6 +3266,10 @@ final class DrawerService
             'inheritAccess' => $node->inheritAccess,
             'hasAccessOverride' => $node->access !== [] || !$node->inheritAccess,
         ];
+        if ($accessMap !== null) {
+            $row['accessMap'] = $accessMap;
+        }
+        return $row;
     }
 
     /** @return array<string, mixed> */
@@ -3269,6 +3299,7 @@ final class DrawerService
                 }
             }
         }
+        $base['accessMap'] = $this->access->nodeAccessMap($ctx, $drawer, $nodes, $node);
         $drawerCanManage = $this->access->canManage($ctx, $drawer->id);
         $canEdit = $nodePerms['edit'] && !$drawer->archived;
         $canManage = $nodePerms['manage'];
@@ -3281,6 +3312,7 @@ final class DrawerService
         ];
         $detail = [
             'node' => $base,
+            'accessMap' => $base['accessMap'],
             'drawer' => [
                 'id' => $drawer->id, 'key' => $drawer->key, 'name' => $drawer->name,
                 'visibility' => $drawer->visibility, 'archived' => $drawer->archived,

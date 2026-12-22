@@ -1,5 +1,6 @@
 /** WYSIWYG Markdown editor for a Doc Drawer page (Milkdown Crepe vendored locally). */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -26,7 +27,7 @@ export async function renderDrawerEditorPage(navCtx) {
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'page') return;
-  if (!data.permissions?.canEdit) {
+  if (!canOperation('drawer_page', 'edit', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] })) {
     shellFallback(navCtx, data, t('pages.drawerEditor.noEditPermission'));
     return;
   }

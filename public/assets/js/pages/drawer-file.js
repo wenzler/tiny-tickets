@@ -1,5 +1,6 @@
 /** Doc Drawer file node: metadata, preview, download and immutable versions. */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -18,7 +19,7 @@ export async function renderDrawerFilePage(navCtx) {
     return;
   }
   if (!navCtx.isCurrent() || data.node?.type !== 'file') return;
-  const canEdit = Boolean(data.permissions?.canEdit);
+  const canEdit = canOperation('drawer_file', 'edit', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] });
   const actions = [`<a class="btn btn-outline-secondary" href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.backToDrawer'))}</a>`];
   if (canEdit) actions.push(`<button type="button" class="btn btn-primary" data-action="upload-version"><i class="bi bi-upload me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.uploadNewVersion'))}</button>`);
   if (canEdit) actions.push(`<button type="button" class="btn btn-outline-danger" data-action="archive-node" data-node-id="${escapeHtml(id)}"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.archiveNodeAction'))}</button>`);

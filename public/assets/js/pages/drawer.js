@@ -1,5 +1,6 @@
 /** Doc Drawer home: drawer (space) portfolio and creation actions. */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { drawerConnectorTypeBadge } from '../ui/decorators/drawer.js';
 import { renderShell } from '../ui/shell.js';
@@ -7,7 +8,7 @@ import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import {
-  openNewDrawerModal, openNewDocumentModal, canManageDrawers,
+  openNewDrawerModal, openNewDocumentModal,
 } from '../ui/drawer-common.js';
 import { renderDrawerSidebar } from '../ui/plugin-sidebar.js';
 import { openModal } from '../ui/modal.js';
@@ -45,10 +46,10 @@ function drawerRecentHtml(drawer) {
 function drawerActionsHtml(drawer) {
   return `<div class="d-flex flex-wrap gap-2 justify-content-end">
     ${drawer.storageStage === 'stage1'
-      ? (drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-archive" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.stage1Action'))}</button>` : '')
+      ? (canOperation('drawer', 'manage', drawer, { capabilityFallback: ['app:doc_drawer:drawer.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-archive" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.stage1Action'))}</button>` : '')
       : `<a class="btn btn-sm btn-primary" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.openDrawer'))}</a>`}
-    ${drawer.archived && drawer.storageStage !== 'stage1' && drawer.permissions?.canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-drawer" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restoreArchivedAction'))}</button>` : ''}
-    ${drawer.storageStage !== 'stage1' && drawer.permissions?.canEdit && !drawer.archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
+    ${drawer.archived && drawer.storageStage !== 'stage1' && canOperation('drawer', 'manage', drawer, { capabilityFallback: ['app:doc_drawer:drawer.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-action="restore-drawer" data-drawer-id="${escapeHtml(drawer.id)}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.restoreArchivedAction'))}</button>` : ''}
+    ${drawer.storageStage !== 'stage1' && !drawer.archived && canOperation('drawer', 'edit', drawer, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-new-doc-in="${escapeHtml(drawer.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newDocument'))}</button>` : ''}
   </div>`;
 }
 
@@ -70,9 +71,9 @@ export async function renderDrawerHomePage(navCtx) {
   if (!navCtx.isCurrent()) return;
   const drawers = data.drawers || [];
   renderDrawerSidebar(shell, { drawers, view: 'home' });
-  const canManage = data.permissions?.canManage ?? canManageDrawers();
-  const canEditAny = Boolean(data.permissions?.canEditAny ?? false)
-    || drawers.some((drawer) => drawer.permissions?.canEdit && !drawer.archived && drawer.storageStage !== 'stage1');
+  const canManage = canOperation('drawer', 'manage_drawers', data, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
+  const canEditAny = canOperation('drawer', 'edit_any', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] })
+    || drawers.some((drawer) => canOperation('drawer', 'edit', drawer, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) && !drawer.archived && drawer.storageStage !== 'stage1');
   shell.setHeader({
     title: t('pages.drawer.title'),
     subtitle: t('pages.drawer.subtitle'),
@@ -463,7 +464,7 @@ function openTemplateManager() {
 
   const renderManager = () => {
     const templates = payload.templates || [];
-    const canManage = Boolean(payload.permissions?.canManage);
+    const canManage = canOperation('drawer', 'template_manage', payload, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
     const rows = templates.map((tpl) => `<div class="d-flex flex-wrap justify-content-between gap-2 align-items-start border-bottom py-2" data-template-id="${escapeHtml(tpl.id)}">
       <div class="min-w-0"><div class="d-flex flex-wrap align-items-center gap-2"><i class="bi ${escapeHtml(tpl.icon || 'bi-file-earmark-text')}" aria-hidden="true"></i><strong>${escapeHtml(tpl.label || tpl.id)}</strong>${tpl.builtIn ? badge(t('pages.drawer.builtInBadge'), 'secondary', 'bi-gear') : badge(t('pages.drawer.customBadge'), 'info', 'bi-person')}${tpl.active === false ? badge(t('pages.groups.inactive'), 'warning', 'bi-pause-circle') : ''}</div>
       <div class="small text-body-secondary">${escapeHtml(tpl.description || '')}</div>${(tpl.headings || []).length ? `<div class="small text-body-secondary">${escapeHtml(t('pages.drawer.headingsLine', { headings: (tpl.headings || []).join(', ') }))}</div>` : ''}</div>
@@ -478,7 +479,7 @@ function openTemplateManager() {
   const load = async () => {
     try {
       payload = await dataSource.listDrawerTemplates();
-      if (typeof payload?.permissions?.canManage !== 'boolean') payload.permissions = { canManage: Boolean(store.state.meta?.drawerPermissions?.canManage || store.state.meta?.drawerPermissions?.canEdit) };
+      if (typeof payload?.permissions?.canManage !== 'boolean') payload.permissions = { canManage: canOperation('drawer', 'manage_drawers', store.state.meta || {}, { capabilityFallback: ['app:doc_drawer:drawer.manage'] }) };
       loaded = true;
       renderManager();
     } catch (error) {

@@ -1459,3 +1459,103 @@ test('Doc Drawer home shows near-line archived drawers with restore from archive
   confirm.click();
   await waitFor(() => restoredId === 'drw_old');
 });
+
+test('Doc Drawer controls consume server accessMap over legacy permissions and catalog role metadata', async () => {
+  store.state.meta = {
+    ...baseMeta(),
+    drawerRoles: [{ id: 'app:doc_drawer:drawer_reader', label: 'Catalog reader role' }],
+  };
+  const strictDrawer = {
+    ...drawerSummary,
+    permissions: { canEdit: true, canManage: true, canViewRestricted: true, canReview: true, canPublish: true },
+    accessMap: { view: true, edit: false, manage: false, review: false, publish: false, comment: false, resolve: false, upload: false, download: true, archive: false, restore: false, manage_access: false },
+    tree: [{
+      ...drawerSummary.tree[0],
+      accessMap: { view: true, edit: false, manage: false, review: false, publish: false, archive: false, restore: false },
+    }],
+  };
+  stubDataSource({
+    getDrawer: async () => strictDrawer,
+    listDrawers: async () => ({ drawers: [strictDrawer], total: 1, permissions: { canManage: true, canEditAny: true } }),
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('.tt-drawer-tree'));
+  assert.equal(document.querySelector('[data-action="new-page"]'), null, 'drawer edit=false hides new page despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-action="new-folder"]'), null, 'drawer edit=false hides new folder');
+  assert.equal(document.querySelector('[data-action="upload-file"]'), null, 'drawer edit=false hides upload file');
+  assert.equal(document.querySelector('[data-action="access-drawer"]'), null, 'drawer manage=false hides access settings');
+  assert.equal(document.querySelector('[data-action="archive-drawer"]'), null, 'drawer manage=false hides archive');
+  assert.equal(document.querySelector('[data-action="node-access"]'), null, 'node manage=false hides node access button');
+  assert.equal(document.querySelector('[data-action="archive-node"]'), null, 'node edit=false hides node archive button');
+
+  const hiddenPage = pageDetail({
+    permissions: { canEdit: true, canManage: true, canReview: true, canPublish: true, canSubmit: true, canWithdraw: true, canApprove: true, canReject: true, canCreateManifest: true },
+    accessMap: { view: true, edit: false, manage: false, review: false, publish: false, submit: false, withdraw: false, approve: false, reject: false, comment: false, resolve: false, archive: false, manifest_create: false, manifest_sign: false, manifest_revoke: false, manifest_verify: true, download: true },
+  });
+  let commentsLoaded = 0;
+  let manifestsLoaded = 0;
+  stubDataSource({
+    getDrawerNode: async () => hiddenPage,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1 }),
+    listDrawerComments: async () => {
+      commentsLoaded++;
+      return {
+        nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', total: 1,
+        permissions: { canComment: true, canResolve: true, canSeeDrafts: true },
+        accessMap: { view: true, comment: false, resolve: false },
+        comments: [{ id: 'dcm_policy', parentId: null, body: 'Policy comment', authorName: 'Dana Demo', createdAt: '2026-02-10T11:00:00Z', isResolved: false, events: [] }],
+      };
+    },
+    listDrawerManifests: async () => {
+      manifestsLoaded++;
+      return {
+        nodeId: 'drn_page', drawerId: 'drw_1', revisionId: 'drev_2', manifests: [], total: 0,
+        permissions: { canCreate: true, canSign: true, canManage: true, canSeeDrafts: true },
+        accessMap: { view: true, manifest_create: false, manifest_sign: false, manifest_revoke: false, manifest_verify: true, download: true },
+      };
+    },
+  });
+  await renderDrawerPagePage({ params: { id: 'drn_page' }, query: {}, isCurrent: () => true });
+  const pageBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => pageBody.querySelector('.tt-drawer-doc-content h1'));
+  await waitFor(() => commentsLoaded === 1 && manifestsLoaded === 1);
+  assert.equal(document.querySelector('a[href="#/drawer/pages/drn_page/edit"]'), null, 'node edit=false hides Edit draft despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-drawer-workflow="submit"]'), null, 'node submit=false hides submit');
+  assert.equal(document.querySelector('[data-drawer-workflow="publish"]'), null, 'node publish=false hides publish');
+  assert.equal(document.querySelector('[data-action="node-access"]'), null, 'node manage=false hides access');
+  assert.equal(document.querySelector('[data-action="archive-node"]'), null, 'node edit=false hides archive');
+  await waitFor(() => document.querySelector('[data-drawer-comment="dcm_policy"]'));
+  assert.equal(document.querySelector('[data-drawer-comment-new]'), null, 'comment accessMap=false hides new comment despite legacy canComment=true');
+  assert.equal(document.querySelector('[data-drawer-comment-resolve="dcm_policy"]'), null, 'resolve accessMap=false hides resolve despite legacy canResolve=true');
+  assert.equal(document.querySelector('[data-drawer-manifest-new]'), null, 'manifest accessMap=false hides manifest creation despite legacy canCreate=true');
+
+  const hiddenFile = {
+    node: { id: 'drn_file', drawerId: 'drw_1', parentId: null, type: 'file', title: 'Restricted file', restricted: false, currentFileId: 'drf_2', children: [], breadcrumbs: [] },
+    drawer: { id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', archived: false },
+    permissions: { canEdit: true, canManage: true },
+    accessMap: { view: true, edit: false, upload: false, archive: false, download: true },
+    file: { id: 'drf_2', filename: 'policy.pdf', mime: 'application/pdf', sizeBytes: 2048, sha256: 'abcdef1234567890', uploadedByName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z' },
+    files: [{ id: 'drf_2', filename: 'policy.pdf', mime: 'application/pdf', sizeBytes: 2048, sha256: 'abcdef1234567890', uploadedByName: 'Dana Demo', createdAt: '2026-02-10T10:00:00Z' }],
+    limits: { effectiveMaxBytes: 1048576 },
+  };
+  stubDataSource({ getDrawerNode: async () => hiddenFile });
+  await renderDrawerFilePage({ params: { id: 'drn_file' }, query: {}, isCurrent: () => true });
+  const fileBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => fileBody.querySelector('.tt-drawer-file-frame'));
+  assert.equal(document.querySelector('[data-action="upload-version"]'), null, 'file edit=false hides upload version despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-action="archive-node"]'), null, 'file edit=false hides archive');
+
+  // Access modal role options come from metadata/catalog, with no local default role list.
+  store.state.meta = { ...baseMeta(), drawerRoles: [{ id: 'app:doc_drawer:drawer_reader', label: 'Catalog reader role' }] };
+  stubDataSource({
+    getDrawer: async () => drawerSummary,
+    listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true } }),
+  });
+  await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-action="access-drawer"]'));
+  document.querySelector('[data-action="access-drawer"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const roleOptions = Array.from(modal.querySelectorAll('[data-access-role] option')).map((option) => [option.value, option.textContent.trim()]);
+  assert.deepEqual(roleOptions, [['', 'Select role...'], ['app:doc_drawer:drawer_reader', 'Catalog reader role']]);
+});

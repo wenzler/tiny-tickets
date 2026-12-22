@@ -3,6 +3,7 @@ import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { emptyBlock } from '../ui/project-widgets.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -29,12 +30,14 @@ function treeHtml(nodes, canManage = false, canEdit = false) {
   return nodes.map((node) => {
     const id = encodeURIComponent(node.id);
     const overrideChip = node.hasAccessOverride ? ` ${renderChip({ title: t('pages.drawerSpace.nodeAccessTitle'), contentHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restrictedSubtree'))}` })}` : '';
+    const nodeCanManage = node.accessMap ? Boolean(node.accessMap.manage) : canManage;
+    const nodeCanEdit = node.accessMap ? Boolean(node.accessMap.edit) : canEdit;
     if (node.type === 'folder') {
-      return `<li class="tt-drawer-tree-folder" data-tree-node="${escapeHtml(node.id)}"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, canEdit)}</summary><ul>${treeHtml(node.children || [], canManage, canEdit) || `<li class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.emptyFolder'))}</li>`}</ul></details></li>`;
+      return `<li class="tt-drawer-tree-folder" data-tree-node="${escapeHtml(node.id)}"><details open><summary><i class="bi bi-folder2" aria-hidden="true"></i><strong>${escapeHtml(node.title)}</strong>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${nodeCanManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, nodeCanEdit)}</summary><ul>${treeHtml(node.children || [], canManage, canEdit) || `<li class="small text-body-secondary">${escapeHtml(t('pages.drawerSpace.emptyFolder'))}</li>`}</ul></details></li>`;
     }
     const href = node.type === 'page' ? `#/drawer/pages/${id}` : `#/drawer/files/${id}`;
     const icon = node.type === 'page' ? 'bi-file-earmark-richtext' : 'bi-file-earmark-arrow-down';
-    return `<li data-tree-node="${escapeHtml(node.id)}"><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${canManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, canEdit)}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage, canEdit)}</ul>` : ''}</li>`;
+    return `<li data-tree-node="${escapeHtml(node.id)}"><a href="${href}" class="tt-drawer-tree-link"><i class="bi ${icon}" aria-hidden="true"></i>${escapeHtml(node.title)}</a>${node.restricted ? ` ${renderChip({ contentHtml: `<i class="bi bi-lock" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.restricted'))}` })}` : ''}${overrideChip}${nodeCanManage ? nodeAccessButton(node) : ''}${nodeArchiveButton(node, nodeCanEdit)}${(node.children || []).length ? `<ul>${treeHtml(node.children, canManage, canEdit)}</ul>` : ''}</li>`;
   }).join('');
 }
 
@@ -89,19 +92,12 @@ function openNewPageInDrawer(drawerId, nodes) {
   });
 }
 
-const DEFAULT_DRAWER_ROLES = [
-  { id: 'app:doc_drawer:drawer_reader', labelKey: 'pages.drawerSpace.roleReader' },
-  { id: 'app:doc_drawer:drawer_author', labelKey: 'pages.drawerSpace.roleAuthor' },
-  { id: 'app:doc_drawer:drawer_reviewer', labelKey: 'pages.drawerSpace.roleReviewer' },
-  { id: 'app:doc_drawer:drawer_publisher', labelKey: 'pages.drawerSpace.rolePublisher' },
-  { id: 'app:doc_drawer:drawer_admin', labelKey: 'pages.drawerSpace.roleAdmin' },
-];
 
 function openAccessModal(drawer) {
   const meta = store.state.meta || {};
   const users = Array.isArray(meta.drawerUsers) && meta.drawerUsers.length ? meta.drawerUsers : (meta.assignableUsers || []);
   const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
-  const roles = Array.isArray(meta.drawerRoles) && meta.drawerRoles.length ? meta.drawerRoles : DEFAULT_DRAWER_ROLES;
+  const roles = Array.isArray(meta.drawerRoles) ? meta.drawerRoles : [];
   const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || (role.labelKey ? t(role.labelKey) : '') || role.id)}</option>`).join('');
   const principalOptions = (type, selected = '') => {
     if (type === 'user') {
@@ -210,8 +206,8 @@ export async function renderDrawerSpacePage(navCtx) {
     return;
   }
   if (!navCtx.isCurrent()) return;
-  const canEdit = Boolean(data.permissions?.canEdit && !data.archived);
-  const canManage = Boolean(data.permissions?.canManage);
+  const canEdit = canOperation('drawer', 'edit', data, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) && !data.archived;
+  const canManage = canOperation('drawer', 'manage', data, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
   const actions = [];
   if (canEdit) {
     actions.push(`<button type="button" class="btn btn-primary" data-action="new-page"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.newDocumentTitle'))}</button>`);

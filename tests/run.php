@@ -19840,6 +19840,184 @@ test('reporting, KPI exports and saved-view execution apply object visibility so
     same(1, $viewRun['sections'][0]['total']);
 });
 
+test('Doc Drawer policy descriptors, access maps and effective previews align with enforcement across drawer and node ACLs', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', true);
+    $registry = $app->authorizationPolicies;
+    foreach (['drawer', 'drawer_node', 'drawer_folder', 'drawer_page', 'drawer_file', 'drawer_revision', 'drawer_comment', 'drawer_manifest', 'drawer_connector', 'drawer_archive_package'] as $type) {
+        ok($registry->hasObjectType($type), 'missing drawer policy object type ' . $type);
+    }
+    $drawerPolicy = $registry->objectType('drawer');
+    ok(isset($drawerPolicy['roleGrants']['app:doc_drawer:drawer_admin']) && in_array('manage', $drawerPolicy['roleGrants']['app:doc_drawer:drawer_admin'], true), 'drawer role grants live in the policy descriptor');
+    ok(isset($drawerPolicy['operations']['comment'], $drawerPolicy['operations']['manifest_sign'], $drawerPolicy['operations']['connector_invoke'], $drawerPolicy['operations']['archive']), 'drawer operations cover comments, manifests, connectors and archive');
+    same(['app:doc_drawer:drawer.view'], $app->drawerAccess->rolePermissions()['app:doc_drawer:drawer_reader']);
+
+    $drawer = $app->drawerService->createDrawer($tessaCtx, [
+        'key' => 'DP' . $tag, 'name' => 'Policy Drawer ' . $tag, 'visibility' => 'restricted',
+    ]);
+    $mkUser = static function (string $key, array $assignments = [], array $extra = []) use ($app, $adminCtx, $tag): array {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Policy ' . $tag,
+            'email' => strtolower($key) . '.policy.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => array_merge([['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]], $assignments),
+        ], $extra));
+        return [$user, $app->auth->contextForUser($app->usersRepo->findById($user->id))];
+    };
+    [$author, $authorCtx] = $mkUser('author', [['role' => 'app:doc_drawer:drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]]);
+    [$reader, $readerCtx] = $mkUser('reader', [['role' => 'app:doc_drawer:drawer_reader', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]]);
+    [$dirUser, $dirCtx] = $mkUser('dir', [], ['groupIds' => []]);
+    $dirStored = $app->usersRepo->findById($dirUser->id);
+    ok($dirStored !== null);
+    $dirStored->directoryGroups = ['CN=PolicyReviewers,OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($dirStored);
+    $dirCtx = $app->auth->contextForUser($app->usersRepo->findById($dirUser->id));
+    [$outsider, $outsiderCtx] = $mkUser('outsider', [], ['groupIds' => []]);
+    $drawer = $app->drawerService->updateAccess($tessaCtx, $drawer['id'], ['access' => [
+        ['principalType' => 'user', 'principalId' => $tessaCtx->user->id, 'role' => 'app:doc_drawer:drawer_admin'],
+        ['principalType' => 'directory_group', 'principalId' => 'cn=policyreviewers, ou=groups, dc=northwind, dc=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
+    ]]);
+    ok(is_array($drawer['access']) && in_array('directory_group', array_column($drawer['access'], 'principalType'), true), 'ACL entries remain exposed under access');
+    ok(isset($drawer['accessMap']['manage']) && ($drawer['accessMap']['manage'] ?? null) === true, 'standard drawer accessMap is present beside ACL entries');
+    $page = $app->drawerService->createNode($authorCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Policy page ' . $tag,
+        'markdown' => "# Policy page\n\nInitial draft for drawer policy verification.",
+    ]);
+    $pageId = $page['node']['id'];
+    $app->drawerService->workflow($authorCtx, $pageId, ['action' => 'submit']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'approve']);
+    $app->drawerService->workflow($tessaCtx, $pageId, ['action' => 'publish']);
+
+    $readerDetail = $app->drawerService->showDrawer($readerCtx, $drawer['id']);
+    same(true, $readerDetail['accessMap']['view'] ?? null);
+    same(false, $readerDetail['accessMap']['edit'] ?? null);
+    $authorNode = $app->drawerService->showNode($authorCtx, $pageId);
+    same(true, $authorNode['accessMap']['edit'] ?? null);
+    same(true, $authorNode['permissions']['canEdit']);
+    $dirNode = $app->drawerService->showNode($dirCtx, $pageId);
+    same(true, $dirNode['accessMap']['review'] ?? null);
+    same(false, $dirNode['accessMap']['edit'] ?? null);
+    expectHttp(fn () => $app->drawerService->showDrawer($outsiderCtx, $drawer['id']), 403, 'forbidden');
+
+    // Effective drawer preview matches live enforcement for every actor row.
+    $fullDrawer = $app->drawerService->showDrawer($tessaCtx, $drawer['id']);
+    $drawerDto = $app->drawersRepo->findDrawer($tessaCtx->tenant->id, $drawer['id']);
+    ok($drawerDto !== null);
+    $previewByUser = [];
+    foreach ($fullDrawer['effectiveAccess'] as $row) {
+        $previewByUser[$row['userId']] = $row;
+    }
+    foreach ([[$author, $authorCtx], [$reader, $readerCtx], [$dirUser, $dirCtx], [$outsider, $outsiderCtx]] as [$user, $ctx]) {
+        $preview = $previewByUser[$user->id] ?? null;
+        ok($preview !== null, 'effective preview includes user ' . $user->id);
+        $enforced = $app->drawerAccess->drawerPermissions($ctx, $drawerDto);
+        same($preview['permissions'], $enforced, 'drawer preview matches enforcement for ' . $user->name);
+        if ($preview['permissions']['view']) {
+            $shown = $app->drawerService->showDrawer($ctx, $drawer['id']);
+            same($preview['permissions']['edit'], $shown['permissions']['canEdit']);
+            same($preview['permissions']['review'], $shown['permissions']['canReview']);
+            same($preview['permissions']['publish'], $shown['permissions']['canPublish']);
+            same($preview['permissions']['manage'], $shown['permissions']['canManage']);
+        } else {
+            expectHttp(fn () => $app->drawerService->showDrawer($ctx, $drawer['id']), 403, 'forbidden');
+        }
+    }
+
+    // Node restrict-only allowlist narrows reader and directory-group cases; preview matches enforcement.
+    $nodeAccess = $app->drawerService->updateNodeAccess($tessaCtx, $pageId, [
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'user', 'principalId' => $tessaCtx->user->id, 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => $author->id, 'role' => 'app:doc_drawer:drawer_author'],
+            ['principalType' => 'directory_group', 'principalId' => 'CN=PolicyReviewers,OU=Groups,DC=northwind,DC=example', 'role' => 'app:doc_drawer:drawer_reviewer'],
+        ],
+    ]);
+    $nodePreview = [];
+    foreach ($nodeAccess['effectiveAccess'] as $row) {
+        $nodePreview[$row['userId']] = $row;
+    }
+    ok(($nodePreview[$author->id]['permissions']['view'] ?? false) && ($nodePreview[$author->id]['permissions']['edit'] ?? false));
+    ok(($nodePreview[$dirUser->id]['permissions']['view'] ?? false) && ($nodePreview[$dirUser->id]['permissions']['review'] ?? false));
+    same(false, $nodePreview[$reader->id]['permissions']['view'] ?? true);
+    expectHttp(fn () => $app->drawerService->showNode($readerCtx, $pageId), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->showNode($outsiderCtx, $pageId), 403, 'forbidden');
+    $authorRestricted = $app->drawerService->showNode($authorCtx, $pageId);
+    same(true, $authorRestricted['accessMap']['edit'] ?? null);
+    same(false, $authorRestricted['accessMap']['manage'] ?? null);
+    $dirRestricted = $app->drawerService->showNode($dirCtx, $pageId);
+    same(true, $dirRestricted['accessMap']['review'] ?? null);
+
+    // Archived drawers are read-only through policy access maps while managers retain restore access.
+    $archived = $app->drawerService->archiveDrawer($tessaCtx, $drawer['id']);
+    same(true, $archived['archived']);
+    same(false, $archived['accessMap']['edit'] ?? null);
+    same(false, $archived['accessMap']['comment'] ?? null);
+    same(true, $archived['accessMap']['restore'] ?? null);
+    expectHttp(fn () => $app->drawerService->createNode($tessaCtx, $drawer['id'], ['type' => 'page', 'title' => 'Blocked']), 409, 'drawer_archived');
+    expectHttp(fn () => $app->drawerService->showDrawer($authorCtx, $drawer['id']), 403, 'forbidden');
+});
+
+test('offline Doc Drawer grant migration normalizes drawer and node ACLs with dry-run and idempotency', function () use ($root): void {
+    $dir = sys_get_temp_dir() . '/tiny-tickets-drawer-migrate-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($dir . '/tenants/ten_drawer', 0770, true);
+    $drawerPath = $dir . '/tenants/ten_drawer/drawer_drawers.json';
+    $nodePath = $dir . '/tenants/ten_drawer/drawer_nodes.json';
+    file_put_contents($drawerPath, json_encode(['version' => 1, 'items' => [[
+        'id' => 'drw_legacy', 'tenantId' => 'ten_drawer', 'key' => 'LEG', 'name' => 'Legacy', 'visibility' => 'restricted',
+        'access' => [
+            ['principalType' => 'User', 'principalId' => ' usr_a ', 'role' => ' app:doc_drawer:drawer_admin '],
+            ['principalType' => 'user', 'principalId' => 'USR_A', 'role' => 'app:doc_drawer:drawer_admin'],
+            ['principalType' => 'user', 'principalId' => 'usr_bad', 'role' => 'drawer_superuser'],
+        ],
+    ]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    file_put_contents($nodePath, json_encode(['version' => 1, 'items' => [[
+        'id' => 'drn_legacy', 'tenantId' => 'ten_drawer', 'drawerId' => 'drw_legacy', 'type' => 'page', 'title' => 'Legacy page',
+        'inheritAccess' => true,
+        'access' => [
+            ['principalType' => 'group', 'principalId' => ' grp_a ', 'role' => 'app:doc_drawer:drawer_reader'],
+            ['principalType' => 'group', 'principalId' => 'grp_a', 'role' => 'app:doc_drawer:drawer_reader'],
+        ],
+    ]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    $run = static function (array $args) use ($root): array {
+        $proc = proc_open(array_merge([PHP_BINARY, $root . '/bin/migrate-drawer-grants'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return [proc_close($proc), (string) $out, (string) $err];
+    };
+    try {
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir, '--dry-run']);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'DRY RUN') && str_contains($out, 'Documents changed: 2'), $out);
+        $untouched = json_decode((string) file_get_contents($drawerPath), true);
+        same('User', $untouched['items'][0]['access'][0]['principalType'] ?? null, 'dry run leaves legacy values untouched');
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        $drawerDoc = json_decode((string) file_get_contents($drawerPath), true);
+        $nodeDoc = json_decode((string) file_get_contents($nodePath), true);
+        same(1, count($drawerDoc['items'][0]['access']));
+        same('user', $drawerDoc['items'][0]['access'][0]['principalType']);
+        same('usr_a', $drawerDoc['items'][0]['access'][0]['principalId']);
+        same('app:doc_drawer:drawer_admin', $drawerDoc['items'][0]['access'][0]['role']);
+        same(1, count($nodeDoc['items'][0]['access']));
+        same('grp_a', $nodeDoc['items'][0]['access'][0]['principalId']);
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'Documents changed: 0') && str_contains($out, 'Tenants changed: 0'), 'second migration run is idempotent: ' . $out);
+    } finally {
+        if (is_dir($dir)) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($it as $file) {
+                $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+            }
+            @rmdir($dir);
+        }
+    }
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

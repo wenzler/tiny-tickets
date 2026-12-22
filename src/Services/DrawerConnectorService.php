@@ -31,7 +31,6 @@ final class DrawerConnectorService
     private const AUDIT_DOC = ['version' => 1, 'items' => []];
     private const USAGE_FILE = 'drawer_connector_usage.json';
     private const USAGE_DOC = ['version' => 1, 'items' => []];
-    private const MANAGE_PERMISSION = 'app:doc_drawer:drawer.manage';
     private const CREDENTIAL_FIELDS = ['token', 'username', 'password', 'apiKey'];
 
     /** @var array<string, mixed> */
@@ -95,7 +94,7 @@ final class DrawerConnectorService
     /** Active connector metadata for embedding/options (no base URL or credentials). */
     public function connectorOptions(AuthContextDTO $ctx): array
     {
-        if (!$ctx->canAny(['app:doc_drawer:drawer.view', 'app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.review', 'app:doc_drawer:drawer.publish', 'app:doc_drawer:drawer.manage'])) {
+        if (!$this->access->canUseConnectors($ctx)) {
             throw HttpException::forbidden('You do not have permission to list Doc Drawer connectors.');
         }
         $rows = [];
@@ -291,7 +290,7 @@ final class DrawerConnectorService
         $this->access->requireView($ctx, $drawer);
         $nodes = $this->drawers->nodesForDrawer($ctx->tenant->id, $drawer->id);
         $perms = $this->access->nodePermissions($ctx, $drawer, $nodes, $node);
-        if (empty($perms['view'])) {
+        if (empty($perms['view']) || !$this->access->canNodeOperation($ctx, $drawer, $nodes, $node, 'connector_invoke')) {
             throw HttpException::forbidden('You do not have permission to view this document.');
         }
         if ($node->archived) {
@@ -1470,7 +1469,7 @@ final class DrawerConnectorService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->tenantCan(self::MANAGE_PERMISSION)) {
+        if (!$this->access->canManageConnectors($ctx)) {
             throw HttpException::forbidden('Doc Drawer connector administration requires drawer manage permission.');
         }
     }

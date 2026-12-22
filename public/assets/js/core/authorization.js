@@ -59,6 +59,18 @@ const LEGACY_KEYS = {
   upload_attachment: ['canUpload', 'upload'],
   delete_attachment: ['canDelete', 'delete'],
   close: ['canClose', 'close'],
+  review: ['canReview', 'review'],
+  resolve: ['canResolve', 'resolve'],
+  withdraw: ['canWithdraw', 'withdraw'],
+  manifest_create: ['canCreate', 'canCreateManifest', 'manifest_create'],
+  manifest_sign: ['canSign', 'canCreateManifest', 'manifest_sign'],
+  manifest_revoke: ['canRevoke', 'canManage', 'manifest_revoke'],
+  manifest_verify: ['canVerify', 'canView', 'manifest_verify'],
+  connector_invoke: ['canInvoke', 'connectorInvoke'],
+  manage_drawers: ['canManageDrawers', 'canManage', 'manage_drawers'],
+  edit_any: ['canEditAny', 'canEdit', 'edit_any'],
+  template_manage: ['canManage', 'templateManage'],
+  connector_manage: ['canManage', 'connectorManage'],
 };
 
 function normalizeOperation(operation) {
@@ -170,6 +182,13 @@ export function operationAccess(objectType, operation, object = null, options = 
       }
       return { allowed: false, reason: 'access_missing_operation', source: 'access' };
     }
+    if (isPlainObject(object.accessMap)) {
+      const decision = readAccessMapValue(object.accessMap, op);
+      if (decision !== undefined) {
+        return { allowed: decision, reason: decision ? 'access_allowed' : 'access_denied', source: 'accessMap' };
+      }
+      return { allowed: false, reason: 'access_missing_operation', source: 'accessMap' };
+    }
     if (options.legacy !== false && isPlainObject(object.permissions)) {
       const decision = readLegacyPermission(object.permissions, op);
       if (decision !== undefined) {
@@ -222,6 +241,11 @@ export function isVisible(object, options = {}) {
   if (object.hidden === true || object.visible === false) return false;
   if (isPlainObject(object.access)) {
     const decision = readAccessMapValue(object.access, 'read');
+    if (decision !== undefined) return decision;
+    return false;
+  }
+  if (isPlainObject(object.accessMap)) {
+    const decision = readAccessMapValue(object.accessMap, 'read');
     if (decision !== undefined) return decision;
     return false;
   }

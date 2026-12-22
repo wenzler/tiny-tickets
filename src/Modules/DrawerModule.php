@@ -3,16 +3,18 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\DrawerConnectorController;
 use TinyTickets\Controllers\DrawerController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
+use TinyTickets\Services\DrawerPolicies;
 use TinyTickets\Services\WorkspacePluginService;
 
 /** Doc Drawer documentation workspace plugin: drawers, pages, files and revisions. */
-final class DrawerModule implements ModuleInterface
+final class DrawerModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -85,7 +87,7 @@ final class DrawerModule implements ModuleInterface
         }
         $drawers = [];
         $canManageAny = $app->drawerAccess->canManageDrawers($ctx);
-        $canEditAny = $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage');
+        $canEditAny = $app->drawerAccess->canEditAnyDrawer($ctx);
         foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
             if (!$app->drawerAccess->canView($ctx, $drawer)) {
                 continue;
@@ -104,12 +106,17 @@ final class DrawerModule implements ModuleInterface
                 'visibility' => $drawer->visibility,
                 'isOwner' => $app->drawerAccess->isOwner($ctx, $drawer),
                 'isMember' => $app->drawerAccess->isMember($ctx, $drawer),
+                'accessMap' => $app->drawerAccess->drawerAccessMap($ctx, $drawer),
             ];
         }
         $meta['drawers'] = $drawers;
         $meta['drawerPermissions'] = [
             'canManage' => $canManageAny,
             'canEdit' => $canEditAny,
+            'accessMap' => [
+                'manage_drawers' => $canManageAny,
+                'edit_any' => $canEditAny,
+            ],
         ];
         if ($canEditAny) {
             $meta['drawerTemplates'] = $app->drawerService->allTemplates($ctx->tenant->id, false);
@@ -122,9 +129,15 @@ final class DrawerModule implements ModuleInterface
                 ['id' => 'tenant', 'label' => 'Tenant-wide read (all users in this tenant)'],
                 ['id' => 'restricted', 'label' => 'Restricted (drawer roles only)'],
             ];
-            $meta['drawerRoles'] = array_map(static function (string $role): array {
-                return ['id' => $role, 'label' => ucfirst(str_replace('drawer_', '', $role))];
-            }, array_keys($app->drawerAccess->rolePermissions()));
+            $drawerPolicy = $app->authorizationPolicies->objectType('drawer');
+            $roleGrants = is_array($drawerPolicy['roleGrants'] ?? null) ? $drawerPolicy['roleGrants'] : DrawerPolicies::roleOperationGrants();
+            $meta['drawerRoles'] = array_map(static function (string $role) use ($roleGrants): array {
+                return [
+                    'id' => $role,
+                    'label' => DrawerPolicies::roleLabel($role),
+                    'operations' => array_values(is_array($roleGrants[$role] ?? null) ? $roleGrants[$role] : []),
+                ];
+            }, array_keys($roleGrants));
             $drawerUsers = [];
             foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
                 if ($user->active) {
@@ -143,5 +156,10 @@ final class DrawerModule implements ModuleInterface
             $meta['drawerGroups'] = $drawerGroups;
         }
         return $meta;
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return DrawerPolicies::drawerPolicy();
     }
 }

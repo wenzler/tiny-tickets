@@ -4,6 +4,7 @@
 import { dataSource } from '../data/index.js';
 import { renderAlert } from './components.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { escapeHtml, toast } from '../core/dom.js';
 import { openModal, openFormModal } from './modal.js';
 import { renderDrawerSidebar } from './plugin-sidebar.js';
@@ -113,12 +114,12 @@ export async function openNewDrawerModal() {
 }
 
 export function editableDrawers(drawers = []) {
-  return drawers.filter((drawer) => drawer.permissions?.canEdit && !drawer.archived);
+  return drawers.filter((drawer) => canOperation('drawer', 'edit', drawer, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) && !drawer.archived);
 }
 
 export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' } = {}) {
   const editable = editableDrawers(drawers);
-  const choices = editable.length ? editable : drawers.filter((d) => !d.archived);
+  const choices = editable.length ? editable : drawers.filter((d) => !d.archived && canOperation('drawer', 'view', d, { capabilityFallback: ['app:doc_drawer:drawer.view'] }));
   if (!choices.length) {
     toast(t('ui.drawerModals.createDrawerFirstToast'), { type: 'warning' });
     return null;
@@ -204,13 +205,14 @@ export async function openUploadFileModal(drawerId, nodes = [], parentId = '') {
 }
 
 export function drawerEditAllowed(space) {
-  return Boolean(space?.permissions?.canEdit && !space?.archived);
+  return Boolean(canOperation('drawer', 'edit', space, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) && !space?.archived);
 }
 
 export function canManageDrawers(meta = store.state.meta) {
-  return typeof meta?.drawerPermissions?.canManage === 'boolean'
-    ? meta.drawerPermissions.canManage
-    : store.can('app:doc_drawer:drawer.manage');
+  if (typeof meta?.drawerPermissions?.accessMap?.manage_drawers === 'boolean') {
+    return meta.drawerPermissions.accessMap.manage_drawers;
+  }
+  return Boolean(meta?.drawerPermissions?.canManage);
 }
 
 const DRAWER_PERMISSION_KEYS = ['view', 'edit', 'review', 'publish', 'manage'];
@@ -253,9 +255,7 @@ export async function openNodeAccessModal(nodeId) {
   const meta = store.state.meta || {};
   const users = Array.isArray(meta.drawerUsers) && meta.drawerUsers.length ? meta.drawerUsers : (meta.assignableUsers || []);
   const groups = Array.isArray(meta.drawerGroups) && meta.drawerGroups.length ? meta.drawerGroups : (meta.groups || []);
-  const roles = Array.isArray(meta.drawerRoles) && meta.drawerRoles.length
-    ? meta.drawerRoles
-    : [{ id: 'app:doc_drawer:drawer_reader', label: t('ui.drawerModals.roleReader') }, { id: 'app:doc_drawer:drawer_author', label: t('ui.drawerModals.roleAuthor') }, { id: 'app:doc_drawer:drawer_reviewer', label: t('ui.drawerModals.roleReviewer') }, { id: 'app:doc_drawer:drawer_publisher', label: t('ui.drawerModals.rolePublisher') }, { id: 'app:doc_drawer:drawer_admin', label: t('ui.drawerModals.roleAdmin') }];
+  const roles = Array.isArray(meta.drawerRoles) ? meta.drawerRoles : [];
   const roleOptions = (selected = '') => roles.map((role) => `<option value="${escapeHtml(role.id)}"${role.id === selected ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
   const principalOptions = (type, selected = '') => {
     if (type === 'user') {

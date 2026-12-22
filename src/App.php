@@ -950,7 +950,7 @@ final class App
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo, $this->projectInsights);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
-        $this->drawerAccess = new DrawerAccessService($this->drawersRepo, $this->usersRepo, $this->itsm, $this->approvalPolicyService);
+        $this->drawerAccess = new DrawerAccessService($this->drawersRepo, $this->usersRepo, $this->itsm, $this->approvalPolicyService, $this->authorization);
         $this->drawerConnectors = new DrawerConnectorService(
             $this->store,
             $this->itsm,
