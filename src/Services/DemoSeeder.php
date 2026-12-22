@@ -298,6 +298,8 @@ final class DemoSeeder
             ['demo-data-manager', 'demo-data-manager@northwind.example', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
             ['demo-governance-manager', 'demo-governance-manager@northwind.example', 'Demo Governance Manager', 'Governance Manager', ['core:governance_manager'], []],
             ['demo-governance-board', 'demo-governance-board@northwind.example', 'Demo Governance Board', 'Governance Board', ['core:governance_board'], []],
+            ['demo-governance-reviewer', 'demo-governance-reviewer@northwind.example', 'Demo Governance Reviewer', 'Governance Reviewer', ['core:governance_reviewer'], []],
+            ['demo-governance-auditor', 'demo-governance-auditor@northwind.example', 'Demo Governance Auditor', 'Governance Auditor', ['core:governance_auditor'], []],
             ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], []],
             ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], []],
         ];
@@ -356,6 +358,7 @@ final class DemoSeeder
         $this->seedVerificationPrivacy();
         $this->seedAppCredentials();
         $this->seedGovernanceLifecycle();
+        $this->seedGovernanceCompliance();
     }
 
     /**
@@ -2122,6 +2125,135 @@ final class DemoSeeder
         }
     }
 
+    /**
+     * Standing Governance compliance fixtures: restricted GOV evidence/playbook
+     * drawer, derivative ITIL 4/governance pages, a completed assessment with
+     * verified manifest/PDF, an overdue cycle, a schedule and a sample finding.
+     */
+    private function seedGovernanceCompliance(): void
+    {
+        try {
+            $service = $this->services[0] ?? null;
+            if ($service === null) {
+                return;
+            }
+            $managerCtx = $this->roleContext('demo-governance-manager') ?? $this->ctx;
+            $reviewerCtx = $this->roleContext('demo-governance-reviewer') ?? $this->ctx;
+            $respondentCtx = $this->roleContext('demo-service-owner') ?? $managerCtx;
+
+            // Restricted GOV drawer with derivative ITIL 4/governance playbook pages.
+            $drawer = $this->app->drawersRepo->findDrawerByKey($this->tenantId, 'GOV');
+            if ($drawer === null) {
+                $created = $this->app->drawerService->createDrawer($this->ctx, [
+                    'key' => 'GOV',
+                    'name' => 'Governance evidence & ITIL 4 playbook',
+                    'description' => 'Restricted governance evidence snapshots and derivative ITIL 4/governance playbook. Contains no licensed verbatim source text.',
+                    'visibility' => 'restricted',
+                ]);
+                $drawer = $this->app->drawersRepo->findDrawer($this->tenantId, $created['id']);
+            }
+            if ($drawer !== null) {
+                $this->app->drawerService->ensureGovernanceEvidenceDrawer($this->tenantId, $this->ctx->user->id, $this->ctx->user->name);
+                $nodes = $this->app->drawersRepo->nodesForDrawer($this->tenantId, $drawer->id);
+                $folder = null;
+                foreach ($nodes as $node) {
+                    if ($node->type === 'folder' && $node->title === 'ITIL 4 & governance playbook') {
+                        $folder = $node;
+                        break;
+                    }
+                }
+                if ($folder === null) {
+                    $folderRes = $this->app->drawerService->createNode($this->ctx, $drawer->id, ['type' => 'folder', 'title' => 'ITIL 4 & governance playbook']);
+                    $folder = $this->app->drawersRepo->findNode($this->tenantId, $folderRes['node']['id']);
+                }
+                $playbook = $this->app->itsm->get('governance', [])['playbook'] ?? [];
+                foreach ((is_array($playbook) ? $playbook : []) as $page) {
+                    if (!is_array($page) || !isset($page['title'], $page['markdown'])) {
+                        continue;
+                    }
+                    $title = (string) $page['title'];
+                    $existing = null;
+                    foreach ($this->app->drawersRepo->nodesForDrawer($this->tenantId, $drawer->id) as $node) {
+                        if ($node->type === 'page' && $node->title === $title) {
+                            $existing = $node;
+                            break;
+                        }
+                    }
+                    if ($existing !== null) {
+                        continue;
+                    }
+                    $createdNode = $this->app->drawerService->createNode($this->ctx, $drawer->id, [
+                        'type' => 'page', 'title' => $title, 'parentId' => $folder?->id,
+                        'markdown' => (string) $page['markdown'], 'message' => 'Governance playbook seed',
+                    ]);
+                    try {
+                        $nodeId = $createdNode['node']['id'];
+                        $this->app->drawerService->workflow($this->ctx, $nodeId, ['action' => 'submit', 'note' => 'Governance playbook seed']);
+                        $this->app->drawerService->workflow($managerCtx, $nodeId, ['action' => 'approve', 'note' => 'Derivative governance playbook approved for demo']);
+                        $this->app->drawerService->workflow($managerCtx, $nodeId, ['action' => 'publish', 'note' => 'Published demo playbook']);
+                    } catch (\Throwable $e) {
+                        error_log('[tiny-tickets] governance playbook publish skipped: ' . $e->getMessage());
+                    }
+                }
+            }
+
+            $existingAssessments = $this->app->governanceComplianceService->allAssessments($this->tenantId);
+            $existingSchedules = $this->app->governanceComplianceService->allSchedules($this->tenantId);
+            if ($existingAssessments === []) {
+                // Completed ITIL 4 service governance review with sealed snapshot + verified manifest/PDF.
+                $approved = $this->app->governanceComplianceService->createAssessment($managerCtx, [
+                    'templateId' => 'itil4_governance_review', 'subjectType' => 'service', 'subjectId' => $service->id,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Annual ITIL 4 service governance review · ' . $service->name,
+                    'dueAt' => $this->date(-5),
+                ]);
+                $aid = $approved['id'];
+                $this->app->governanceComplianceService->saveAnswers($respondentCtx, $aid, ['answers' => [
+                    'governing_body' => 4, 'service_owner' => 4, 'value_streams' => 3, 'four_dimensions' => 4, 'kpis' => 3,
+                    'incident_problem' => 'implemented', 'change_release' => 'implemented', 'configuration_knowledge' => 'partially_implemented',
+                    'supplier_continuity' => 'partially_implemented', 'risk_security' => 'implemented', 'retention_privacy' => 'implemented',
+                    'continual_improvement' => 4,
+                ]]);
+                $this->app->governanceComplianceService->submitAssessment($respondentCtx, $aid);
+                $this->app->governanceComplianceService->reviewAssessment($reviewerCtx, $aid, ['action' => 'start_review']);
+                $final = $this->app->governanceComplianceService->reviewAssessment($reviewerCtx, $aid, ['action' => 'approve', 'note' => 'Demo approved ITIL 4 governance review']);
+                $manifestId = (string) ($final['evidence']['manifestId'] ?? '');
+                if ($manifestId !== '') {
+                    try {
+                        $pdf = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R >>\nendobj\n4 0 obj\n<< /Length 58 >>\nstream\nBT /F1 12 Tf 20 72 Td (Governance assessment snapshot " . strtoupper(substr($aid, -6)) . ") Tj ET\nendstream\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF\n";
+                        $this->app->drawerService->attachManifestPdf($this->ctx, $manifestId, [
+                            'pdfBase64' => base64_encode($pdf), 'pdfFilename' => 'governance-assessment-snapshot.pdf',
+                        ]);
+                    } catch (\Throwable $e) {
+                        error_log('[tiny-tickets] governance evidence PDF seed skipped: ' . $e->getMessage());
+                    }
+                }
+
+                // Overdue draft screening cycle for service-owner inbox demonstration.
+                $this->app->governanceComplianceService->createAssessment($managerCtx, [
+                    'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $service->id,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Quarterly GDPR pre-PIA screening · ' . $service->name,
+                    'dueAt' => $this->date(-3),
+                ]);
+                // Sample remediation finding linked to the approved review.
+                $this->app->governanceComplianceService->createFinding($managerCtx, [
+                    'assessmentId' => $aid, 'title' => 'Refresh service continuity and DR test evidence',
+                    'description' => 'Complete the annual continuity exercise and attach the signed test record to the next governance cycle.',
+                    'severity' => 'medium', 'likelihood' => 3, 'impact' => 4, 'treatment' => 'mitigate',
+                    'ownerId' => $respondentCtx->user->id, 'dueDate' => $this->date(21),
+                ]);
+            }
+            if ($existingSchedules === []) {
+                $this->app->governanceComplianceService->createSchedule($managerCtx, [
+                    'templateId' => 'itil4_governance_review', 'subjectType' => 'service', 'subjectId' => $service->id,
+                    'interval' => 'yearly', 'nextDueAt' => $this->date(30), 'assignedUserId' => $respondentCtx->user->id,
+                    'title' => 'Annual ITIL 4 service governance review · ' . $service->name,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] governance compliance demo fixture skipped: ' . $e->getMessage());
+        }
+    }
+
     /** Standing fixture: a Work Plaza service-principal credential bound to an API-only demo service account. */
     private function seedAppCredentials(): void
     {
@@ -2171,8 +2303,10 @@ final class DemoSeeder
                 'demo-drawer-owner@northwind.example' => 'Drawer Admin (Doc Drawer)',
                 'demo-data-admin@northwind.example' => 'Data Administrator (submits changes)',
                 'demo-data-manager@northwind.example' => 'Data Manager (approves changes)',
-                'demo-governance-manager@northwind.example' => 'Governance Manager (data lifecycle policies and archive/restores)',
-                'demo-governance-board@northwind.example' => 'Governance Board (read-only lifecycle oversight)',
+                'demo-governance-manager@northwind.example' => 'Governance Manager (lifecycle, compliance assessments and evidence)',
+                'demo-governance-board@northwind.example' => 'Governance Board (approvals, risk acceptance and oversight)',
+                'demo-governance-reviewer@northwind.example' => 'Governance Reviewer (review queue and evidence verification)',
+                'demo-governance-auditor@northwind.example' => 'Governance Auditor (read-only approved evidence)',
                 'demo-sales-rep@northwind.example' => 'Sales Representative (Sale Sail)',
                 'demo-sales-manager@northwind.example' => 'Sales Manager (Sale Sail transfers and reports)',
             ],

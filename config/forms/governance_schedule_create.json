@@ -1,0 +1,123 @@
+{
+  "id": "governance_schedule_create",
+  "title": {
+    "en": "Assessment schedule",
+    "de": "Bewertungszeitplan",
+    "ru": "Расписание оценок"
+  },
+  "description": {
+    "en": "Create idempotent assessment cycles for a scoped subject. Never auto-approves; overdue cycles remain visible in the inbox.",
+    "de": "Erstellt idempotente Bewertungszyklen für ein abgegrenztes Subjekt. Nie automatisch genehmigt; überfällige Zyklen bleiben sichtbar.",
+    "ru": "Создаёт идемпотентные циклы оценки для выбранного субъекта. Никогда не одобряет автоматически; просроченные циклы остаются в списке."
+  },
+  "submitLabel": {
+    "en": "Create schedule",
+    "de": "Zeitplan erstellen",
+    "ru": "Создать расписание"
+  },
+  "fields": [
+    {
+      "name": "templateId",
+      "label": {
+        "en": "Template",
+        "de": "Vorlage",
+        "ru": "Шаблон"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceTemplates"
+    },
+    {
+      "name": "subjectType",
+      "label": {
+        "en": "Subject type",
+        "de": "Betrefftyp",
+        "ru": "Тип субъекта"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceSubjectTypes"
+    },
+    {
+      "name": "subjectId",
+      "label": {
+        "en": "Subject / service id",
+        "de": "Betreff-/Service-ID",
+        "ru": "ID субъекта/сервиса"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 120
+    },
+    {
+      "name": "subjectName",
+      "label": {
+        "en": "Subject name",
+        "de": "Betreffname",
+        "ru": "Имя субъекта"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200
+    },
+    {
+      "name": "interval",
+      "label": {
+        "en": "Interval",
+        "de": "Intervall",
+        "ru": "Интервал"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceIntervals"
+    },
+    {
+      "name": "intervalDays",
+      "label": {
+        "en": "Custom interval days",
+        "de": "Eigene Intervalltage",
+        "ru": "Дни своего интервала"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 1,
+      "max": 3650
+    },
+    {
+      "name": "nextDueAt",
+      "label": {
+        "en": "Next due date",
+        "de": "Nächste Fälligkeit",
+        "ru": "Следующий срок"
+      },
+      "type": "date",
+      "col": 6,
+      "required": true
+    },
+    {
+      "name": "assignedUserId",
+      "label": {
+        "en": "Assigned respondent",
+        "de": "Zugewiesener Antwortender",
+        "ru": "Назначенный респондент"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceRespondentUsers"
+    },
+    {
+      "name": "title",
+      "label": {
+        "en": "Schedule title",
+        "de": "Zeitplantitel",
+        "ru": "Название расписания"
+      },
+      "type": "text",
+      "col": 12,
+      "maxLength": 240
+    }
+  ]
+}

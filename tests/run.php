@@ -2899,6 +2899,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
         'demo-governance-manager@northwind.example' => ['core:governance_manager'],
         'demo-governance-board@northwind.example' => ['core:governance_board'],
+        'demo-governance-reviewer@northwind.example' => ['core:governance_reviewer'],
+        'demo-governance-auditor@northwind.example' => ['core:governance_auditor'],
         'demo-sales-rep@northwind.example' => ['app:sale_sail:sales_rep'],
         'demo-sales-manager@northwind.example' => ['app:sale_sail:sales_manager'],
     ];
@@ -2918,6 +2920,18 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoUserAccount = $app->usersRepo->findByEmail('demo-user@northwind.example');
     ok($demoUserAccount !== null && $app->platformService->canAccessSetup($app->auth->contextForUser($demoUserAccount)) === false, 'demo-user has no Administration access');
     ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');
+    $demoGovDrawer = $app->drawersRepo->findDrawerByKey($tenant->id, 'GOV');
+    ok($demoGovDrawer !== null && $demoGovDrawer->visibility === 'restricted', 'demo seeds restricted GOV governance evidence drawer');
+    $demoGovNodeTitles = array_map(static fn ($n): string => $n->title, $app->drawersRepo->nodesForDrawer($tenant->id, $demoGovDrawer->id));
+    ok(in_array('ITIL 4 governance, GRC and value system', $demoGovNodeTitles, true) && in_array('Service owner operating manual', $demoGovNodeTitles, true) && in_array('European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)', $demoGovNodeTitles, true), 'demo GOV drawer contains derivative ITIL 4/compliance playbook pages');
+    $demoGovAssessments = $app->governanceComplianceService->allAssessments($tenant->id);
+    $demoApprovedGov = array_values(array_filter($demoGovAssessments, static fn (array $a): bool => ($a['status'] ?? '') === 'approved' && ($a['evidence']['manifestId'] ?? null) !== null));
+    ok(count($demoApprovedGov) >= 1, 'demo seeds completed governance assessment with evidence manifest');
+    $demoGovManifest = $app->drawerService->governanceEvidenceManifest($tenant->id, (string) $demoApprovedGov[0]['evidence']['manifestId']);
+    ok($demoGovManifest !== null && ($demoGovManifest['verification']['active'] ?? false) === true, 'demo governance evidence manifest verifies');
+    ok(is_array($demoGovManifest['pdf'] ?? null), 'demo governance evidence manifest includes PDF snapshot');
+    ok(count(array_filter($app->governanceComplianceService->allFindings($tenant->id), static fn (array $f): bool => ($f['title'] ?? '') === 'Refresh service continuity and DR test evidence')) === 1, 'demo seeds governance finding fixture');
+    ok(count(array_filter($app->governanceComplianceService->allSchedules($tenant->id), static fn (array $s): bool => str_contains((string) ($s['title'] ?? ''), 'Annual ITIL 4 service governance review'))) === 1, 'demo seeds governance assessment schedule');
     $verificationChanges = $app->dataChangeService->listFor($demoCtx);
     $verificationStatuses = array_column($verificationChanges, 'status');
     ok(in_array('pending', $verificationStatuses, true), 'demo verification fixtures include a pending data change');
@@ -15699,6 +15713,268 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     // Restore policies to defaults for later tests.
     $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
     $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
+});
+
+test('Governance compliance assessments, evidence manifests, findings, schedules and service dossiers work end to end', function () use ($app, &$adminCtx, &$tenantAdmin, $tmp): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $tenantId = $tenantAdmin->tenantId;
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Gov Compliance Manager ' . $tag, 'email' => 'gov.comp.mgr.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $reviewer = $app->userService->create($adminCtx, [
+        'name' => 'Gov Compliance Reviewer ' . $tag, 'email' => 'gov.comp.rev.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $auditor = $app->userService->create($adminCtx, [
+        'name' => 'Gov Compliance Auditor ' . $tag, 'email' => 'gov.comp.aud.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_auditor'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $board = $app->userService->create($adminCtx, [
+        'name' => 'Gov Compliance Board ' . $tag, 'email' => 'gov.comp.board.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $respondent = $app->userService->create($adminCtx, [
+        'name' => 'Gov Service Owner ' . $tag, 'email' => 'gov.owner.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $outsider = $app->userService->create($adminCtx, [
+        'name' => 'Gov Unrelated ' . $tag, 'email' => 'gov.unrelated.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
+    $auditorCtx = $app->auth->contextForUser($app->usersRepo->findById($auditor->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $respondentCtx = $app->auth->contextForUser($app->usersRepo->findById($respondent->id));
+    $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+
+    $serviceAsset = $app->assetService->create($adminCtx, [
+        'name' => 'Compliance Service ' . $tag, 'type' => 'service', 'description' => 'Service compliance dossier fixture.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $serviceId = $serviceAsset->id;
+
+    // Framework catalogue and optional pack activation.
+    $overview = $app->governanceComplianceService->overview($managerCtx);
+    $fwMap = [];
+    foreach ($overview['frameworks'] as $fw) { $fwMap[$fw['id']] = $fw; }
+    ok(isset($fwMap['gdpr'], $fwMap['iso27001'], $fwMap['itil4'], $fwMap['nis2']));
+    same('2013', $fwMap['iso27001']['version'], 'ISO/IEC 27001 baseline version is explicit');
+    ok($fwMap['gdpr']['active'] && $fwMap['iso27001']['active'] && $fwMap['itil4']['active'], 'baseline frameworks active');
+    ok(!$fwMap['nis2']['active'], 'optional NIS2 pack inactive by default');
+    expectHttp(fn () => $app->governanceComplianceService->updateSettings($reviewerCtx, ['enabledOptionalFrameworks' => ['nis2']]), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->updateSettings($managerCtx, ['enabledOptionalFrameworks' => ['dora']]), 422, 'validation_failed');
+    $settings = $app->governanceComplianceService->updateSettings($managerCtx, ['enabledOptionalFrameworks' => ['nis2']]);
+    ok(in_array('nis2', $settings['settings']['enabledOptionalFrameworks'], true));
+    $fwMap = [];
+    foreach ($app->governanceComplianceService->frameworks($tenantId) as $fw) { $fwMap[$fw['id']] = $fw; }
+    ok($fwMap['nis2']['active'], 'NIS2 pack activated for tenant');
+
+    // Template versioning: immutable built-ins and custom versions.
+    $templates = $app->governanceComplianceService->templates($managerCtx);
+    ok(count(array_filter($templates, static fn (array $t): bool => ($t['id'] ?? '') === 'gdpr_pre_pia' && ($t['version'] ?? 0) === 1)) === 1);
+    $custom = $app->governanceComplianceService->createTemplate($managerCtx, [
+        'frameworkId' => 'itil4', 'title' => 'Custom practice check ' . $tag, 'description' => 'Tenant tailored review.',
+        'type' => 'maturity_review', 'scopeTypes' => ['service', 'practice'], 'defaultIntervalMonths' => 6,
+        'sections' => [['id' => 's1', 'title' => 'Practice', 'questions' => [
+            ['id' => 'q1', 'label' => 'Practice evidence current?', 'type' => 'boolean', 'required' => true],
+            ['id' => 'q2', 'label' => 'Notes', 'type' => 'textarea', 'required' => false],
+        ]]],
+    ]);
+    $customId = $custom['template']['id'];
+    same(1, $custom['template']['version']);
+    $v2 = $app->governanceComplianceService->createTemplateVersion($managerCtx, $customId, ['title' => 'Custom practice check v2 ' . $tag]);
+    same(2, $v2['template']['version']);
+    same('Custom practice check ' . $tag, $app->governanceComplianceService->templateDefinition($tenantId, $customId, 1)['title']);
+    same('Custom practice check v2 ' . $tag, $app->governanceComplianceService->templateDefinition($tenantId, $customId)['title']);
+    expectHttp(fn () => $app->governanceComplianceService->createTemplateVersion($managerCtx, 'gdpr_pre_pia', ['title' => 'Nope']), 409, 'governance_template_builtin');
+
+    // Scoped screening assessment, evidence upload, submit, branch to DPIA.
+    $assessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 14 * 86400),
+    ]);
+    $assessmentId = $assessment['id'];
+    same($respondent->id, $assessment['subject']['ownerId'], 'service owner snapshot captured');
+    expectHttp(fn () => $app->governanceComplianceService->showAssessment($outsiderCtx, $assessmentId), 403, 'forbidden');
+    $detail = $app->governanceComplianceService->showAssessment($respondentCtx, $assessmentId);
+    same(true, $detail['capabilities']['canEdit'], 'assigned late-bound service owner can respond');
+    expectHttp(fn () => $app->governanceComplianceService->submitAssessment($respondentCtx, $assessmentId), 422, 'validation_failed');
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $assessmentId, ['answers' => [
+        'activity_name' => 'Payroll central service ' . $tag,
+        'personal_data_categories' => ['contact', 'employment'], 'special_category' => false,
+        'systematic_monitoring' => false, 'screening_trigger' => true, 'screening_notes' => 'High-risk trigger test ' . $tag,
+    ]]);
+    $evidenceFile = $tmp . '/gov-evidence-' . strtolower($tag) . '.txt';
+    file_put_contents($evidenceFile, "Governance evidence file for {$tag}\n");
+    $uploaded = $app->governanceComplianceService->uploadEvidence($respondentCtx, $assessmentId, [
+        'name' => 'evidence.txt', 'type' => 'text/plain', 'tmp_name' => $evidenceFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($evidenceFile),
+    ], ['title' => 'Screening evidence']);
+    ok(($uploaded['file']['id'] ?? '') !== '' && strlen((string) $uploaded['file']['sha256']) === 64, 'evidence file stored content-addressed');
+    ok($app->drawerStorage->read($tenantId, (string) $uploaded['file']['sha256']) === "Governance evidence file for {$tag}\n");
+    $submitted = $app->governanceComplianceService->submitAssessment($respondentCtx, $assessmentId);
+    same('submitted', $submitted['status']);
+    ok(($submitted['evidence']['drawerKey'] ?? '') === 'GOV' && ($submitted['evidence']['nodeId'] ?? '') !== '' && ($submitted['evidence']['revisionId'] ?? '') !== '');
+    ok(count($submitted['linkedAssessmentIds'] ?? []) === 1, 'screening answer branches to a follow-up DPIA draft');
+    $branch = $app->governanceComplianceService->showAssessment($respondentCtx, $submitted['linkedAssessmentIds'][0]);
+    same('gdpr_dpia', $branch['templateId']);
+    same('draft', $branch['status']);
+    $govDrawer = $app->drawersRepo->findDrawerByKey($tenantId, 'GOV');
+    ok($govDrawer !== null && $govDrawer->visibility === 'restricted', 'GOV evidence drawer is restricted');
+    $drawerNode = $app->drawersRepo->findNode($tenantId, (string) $submitted['evidence']['nodeId']);
+    ok($drawerNode !== null && $drawerNode->type === 'page');
+    $revision1 = $app->drawersRepo->findRevision($tenantId, (string) $submitted['evidence']['revisionId']);
+    ok($revision1 !== null && str_contains($revision1->markdown, 'High-risk trigger test ' . $tag));
+    ok(str_contains($revision1->markdown, 'drawer-file://' . $uploaded['file']['id']), 'evidence markdown references Drawer file');
+    ok(count($revision1->attachments) === 1 && ($revision1->attachments[0]['sha256'] ?? '') === $uploaded['file']['sha256'], 'evidence revision pins file hash');
+    $drawerRoles = [];
+    foreach ($govDrawer->access as $entry) { $drawerRoles[(string) ($entry['principalId'] ?? '')] = (string) ($entry['role'] ?? ''); }
+    ok(($drawerRoles[$manager->id] ?? '') === 'app:doc_drawer:drawer_admin' && ($drawerRoles[$auditor->id] ?? '') === 'app:doc_drawer:drawer_reader', 'governance roles synchronised on evidence drawer ACL');
+
+    // Review lifecycle, changes requested, new immutable revision, approval manifest.
+    $auditorDenied = expectHttp(fn () => $app->governanceComplianceService->reviewAssessment($auditorCtx, $assessmentId, ['action' => 'start_review']), 403, 'forbidden');
+    $inReview = $app->governanceComplianceService->reviewAssessment($reviewerCtx, $assessmentId, ['action' => 'start_review']);
+    same('in_review', $inReview['status']);
+    $changes = $app->governanceComplianceService->reviewAssessment($reviewerCtx, $assessmentId, ['action' => 'request_changes', 'note' => 'Add retention detail']);
+    same('changes_requested', $changes['status']);
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $assessmentId, ['answers' => ['screening_notes' => 'Updated screening notes ' . $tag]]);
+    $resubmitted = $app->governanceComplianceService->submitAssessment($respondentCtx, $assessmentId);
+    ok(($resubmitted['evidence']['revisionId'] ?? '') !== $submitted['evidence']['revisionId'], 'resubmission creates a new revision');
+    $oldRevision = $app->drawersRepo->findRevision($tenantId, (string) $submitted['evidence']['revisionId']);
+    same('superseded', $oldRevision?->status, 'previous non-published snapshot revision superseded');
+    $app->governanceComplianceService->reviewAssessment($reviewerCtx, $assessmentId, ['action' => 'start_review']);
+    $approved = $app->governanceComplianceService->reviewAssessment($reviewerCtx, $assessmentId, ['action' => 'approve', 'note' => 'Evidence verified']);
+    same('approved', $approved['status']);
+    ok(($approved['evidence']['manifestId'] ?? '') !== '' && !empty($approved['evidence']['verified']), 'approval registers verified evidence manifest');
+    $manifestInfo = $app->governanceComplianceService->evidenceManifest($auditorCtx, (string) $approved['evidence']['manifestId']);
+    same(true, $manifestInfo['manifest']['verification']['active'] ?? false, 'manifest verification active');
+    same('tiny-tickets-governance-evidence-bundle-v1', $manifestInfo['bundle']['schema']);
+    ok(count($manifestInfo['manifest']['signatures'] ?? []) >= 1, 'manifest includes audit signatures');
+    expectHttp(fn () => $app->governanceComplianceService->evidenceManifest($outsiderCtx, (string) $approved['evidence']['manifestId']), 403, 'forbidden');
+
+    // Risk scoring and governing-body approval for high residual risks.
+    $riskAssessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'iso27001_risk', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 7 * 86400),
+    ]);
+    $riskId = $riskAssessment['id'];
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $riskId, ['answers' => [
+        'asset_process' => 'Payroll service', 'threat' => 'Credential theft', 'vulnerability' => 'Weak MFA',
+        'existing_controls' => 'Partial logging', 'likelihood' => 5, 'impact' => 5,
+        'residual_risk' => ['likelihood' => 4, 'impact' => 4], 'treatment' => 'mitigate',
+    ]]);
+    $riskSubmitted = $app->governanceComplianceService->submitAssessment($respondentCtx, $riskId);
+    same(25, $riskSubmitted['riskScore'], 'likelihood x impact computed');
+    same(true, $riskSubmitted['requiresBoardApproval'], 'high residual risk flags board approval');
+    $app->governanceComplianceService->reviewAssessment($reviewerCtx, $riskId, ['action' => 'start_review']);
+    expectHttp(fn () => $app->governanceComplianceService->reviewAssessment($reviewerCtx, $riskId, ['action' => 'approve']), 403, 'governance_board_approval_required');
+    $boardApproved = $app->governanceComplianceService->reviewAssessment($boardCtx, $riskId, ['action' => 'approve', 'note' => 'Board accepted residual risk']);
+    same('approved', $boardApproved['status']);
+
+    // Submission is blocked when Doc Drawer is disabled; no mutable-only fallback is stored.
+    $offlineAssessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $customId, 'subjectType' => 'service', 'subjectId' => $serviceId, 'assignedUserId' => $respondent->id,
+    ]);
+    $offlineId = $offlineAssessment['id'];
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $offlineId, ['answers' => ['q1' => true, 'q2' => 'Ready']]);
+    $reassigned = $app->governanceComplianceService->assignAssessment($reviewerCtx, $offlineId, ['assignedUserId' => $outsider->id]);
+    same($outsider->id, $reassigned['assignedToId'], 'assessment can be reassigned to another tenant user');
+    same('draft', $app->governanceComplianceService->showAssessment($outsiderCtx, $offlineId)['status'], 'reassigned respondent can access the assessment');
+    expectHttp(fn () => $app->governanceComplianceService->assignAssessment($respondentCtx, $offlineId, ['assignedUserId' => $outsider->id]), 403, 'forbidden');
+    $app->governanceComplianceService->assignAssessment($reviewerCtx, $offlineId, ['assignedUserId' => $respondent->id]);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', false);
+    expectHttp(fn () => $app->governanceComplianceService->submitAssessment($respondentCtx, $offlineId), 409, 'governance_evidence_unavailable');
+    same('draft', $app->governanceComplianceService->showAssessment($respondentCtx, $offlineId)['status']);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+
+    // Findings: high residual/exception acceptance requires board approval; overdue computed.
+    $finding = $app->governanceComplianceService->createFinding($respondentCtx, [
+        'assessmentId' => $riskId, 'title' => 'Exception for legacy MFA gap ' . $tag, 'description' => 'Residual risk acceptance through compensating controls.',
+        'severity' => 'high', 'likelihood' => 5, 'impact' => 4, 'treatment' => 'accept', 'ownerId' => $respondent->id,
+        'dueDate' => gmdate('Y-m-d', time() - 86400),
+    ]);
+    ok(!empty($finding['requiresBoardAcceptance']) && !empty($finding['overdue']));
+    $managerFindings = $app->governanceComplianceService->listFindings($managerCtx, ['overdue' => true]);
+    ok(in_array($finding['id'], array_column($managerFindings['items'], 'id'), true), 'manager sees overdue findings');
+    $outsiderFindings = $app->governanceComplianceService->listFindings($outsiderCtx);
+    same(0, $outsiderFindings['total'], 'unrelated user sees no findings');
+    expectHttp(fn () => $app->governanceComplianceService->updateFinding($managerCtx, $finding['id'], ['status' => 'accepted']), 403, 'governance_board_approval_required');
+    $accepted = $app->governanceComplianceService->updateFinding($boardCtx, $finding['id'], ['status' => 'accepted']);
+    same('accepted', $accepted['status']);
+
+    // Schedules create cycles idempotently and via the durable job handler.
+    $schedule = $app->governanceComplianceService->createSchedule($managerCtx, [
+        'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'interval' => 'monthly', 'nextDueAt' => '2031-01-15T00:00:00Z', 'assignedUserId' => $respondent->id, 'title' => 'Monthly screening ' . $tag,
+    ]);
+    $scheduleId = $schedule['schedule']['id'];
+    $run1 = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-01-20T00:00:00Z');
+    same(1, $run1['createdCount'], 'due schedule creates one cycle');
+    same('2031-01', $run1['created'][0]['periodKey']);
+    $run2 = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-01-25T00:00:00Z');
+    same(0, $run2['createdCount'], 'schedule not due again in same period');
+    // Re-running the same period after rolling the schedule due date back is idempotent.
+    $app->governanceComplianceService->updateSchedule($managerCtx, $scheduleId, ['nextDueAt' => '2031-01-15T00:00:00Z']);
+    $runDuplicate = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-01-26T00:00:00Z');
+    same(0, $runDuplicate['createdCount'], 'existing schedule/period cycle not duplicated');
+    ok(count(array_filter($runDuplicate['skipped'], static fn (array $s): bool => ($s['scheduleId'] ?? '') === $scheduleId && ($s['periodKey'] ?? '') === '2031-01')) === 1);
+    $run3 = $app->governanceComplianceService->runSchedulesSystem($tenantId, '2031-02-20T00:00:00Z');
+    same(1, $run3['createdCount'], 'next period creates a new cycle');
+    $job = $app->jobService->enqueueJob('governance_assessments', ['now' => '2031-03-20T00:00:00Z'], $tenantId, 'gov-assess-' . $tag);
+    $jobResult = $app->jobService->dispatchOnce('governance-worker', 10, 60, ['governance_assessments']);
+    ok(($jobResult['succeeded'] ?? 0) >= 1, 'governance assessment job dispatches');
+    $doneJob = $app->jobRepository->find($job->id);
+    same('succeeded', $doneJob?->status);
+    same(1, $doneJob?->result['tenants'][$tenantId]['createdCount'] ?? null, 'durable job creates March cycle');
+
+    // Service dossier aggregates ownership, operations, obligations, evidence and exceptions.
+    $dossier = $app->governanceComplianceService->serviceDossier($managerCtx, $serviceId);
+    same($respondent->id, $dossier['service']['ownerId']);
+    ok(count(array_filter($dossier['evidence'], static fn (array $e): bool => ($e['manifestId'] ?? '') !== '' && !empty($e['verified']))) >= 1, 'dossier lists verified evidence');
+    ok(count(array_filter($dossier['assessments'], static fn (array $a): bool => ($a['id'] ?? '') === $assessmentId)) === 1);
+    ok(in_array('nis2', array_column($dossier['frameworks'], 'id'), true), 'dossier includes tenant-activated NIS2 obligations');
+    ok(count($dossier['history']) >= 1, 'dossier includes review/audit history');
+    expectHttp(fn () => $app->governanceComplianceService->serviceDossier($outsiderCtx, $serviceId), 403, 'forbidden');
+    same($serviceId, $app->governanceComplianceService->serviceDossier($respondentCtx, $serviceId)['service']['id']);
+    $newOwner = $app->userService->create($adminCtx, [
+        'name' => 'Gov New Owner ' . $tag, 'email' => 'gov.newowner.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $app->assetService->update($adminCtx, $serviceId, ['ownerId' => $newOwner->id]);
+    $dossierChanged = $app->governanceComplianceService->serviceDossier($managerCtx, $serviceId);
+    ok(count($dossierChanged['ownershipChanged']) >= 1, 'current owner change flagged without rewriting snapshots');
+    ok(in_array('owner_changed', array_column($dossierChanged['exceptions'], 'type'), true));
+    $unownedService = $app->assetService->create($adminCtx, [
+        'name' => 'Unowned Service ' . $tag, 'type' => 'service', 'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active',
+    ]);
+    $allDossiers = $app->governanceComplianceService->serviceDossiers($managerCtx);
+    ok(count(array_filter($allDossiers['exceptions'], static fn (array $ex): bool => ($ex['type'] ?? '') === 'unowned_service' && ($ex['serviceId'] ?? '') === $unownedService->id)) === 1, 'unowned service raises governance exception');
+
+    // Template/settings export-import and tenant deletion purge.
+    $exportedTemplates = $app->governanceComplianceService->exportTemplatesForTenant($tenantId);
+    ok(count(array_filter($exportedTemplates, static fn (array $t): bool => ($t['id'] ?? '') === $customId)) >= 2, 'custom template versions exported');
+    $exportedSettings = $app->governanceComplianceService->exportSettingsForTenant($tenantId);
+    $tempTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Compliance Transfer ' . $tag, 'slug' => 'gov-compliance-transfer-' . strtolower($tag),
+        'supportEmail' => 'gov.' . strtolower($tag) . '@transfer.example', 'timezone' => 'UTC',
+    ]);
+    same(2, $app->governanceComplianceService->importTemplates($tempTenant->id, $exportedTemplates));
+    same(1, $app->governanceComplianceService->importSettings($tempTenant->id, $exportedSettings));
+    $tempOverview = $app->governanceComplianceService->overview($app->auth->contextForUser($adminCtx->user, $tempTenant->id));
+    ok(count(array_filter($tempOverview['templates'], static fn (array $t): bool => ($t['id'] ?? '') === $customId && ($t['version'] ?? 0) === 2)) === 1, 'imported template version available');
+    ok(in_array('nis2', $tempOverview['settings']['enabledOptionalFrameworks'], true), 'imported optional frameworks enabled');
+    foreach (['governance_assessments.json', 'governance_assessment_templates.json', 'governance_schedules.json', 'governance_findings.json', 'governance_settings.json', 'governance_audit.json'] as $govFile) {
+        $app->store->mutateTenant($tempTenant->id, $govFile, static function (array &$doc) use ($govFile): void {
+            $doc = ['version' => 1, 'items' => [['id' => 'fixture_' . substr($govFile, 0, 12), 'tenantId' => 'x']]];
+            if ($govFile === 'governance_settings.json') { $doc = ['version' => 1, 'enabledOptionalFrameworks' => []]; }
+        }, ['version' => 1, 'items' => []]);
+    }
+    $deleted = $app->tenantService->delete($adminCtx, $tempTenant->id, ['confirmSlug' => $tempTenant->slug]);
+    ok(isset($deleted['removed']['governance_assessments.json'], $deleted['removed']['governance_assessment_templates.json'], $deleted['removed']['governance_findings.json']), 'tenant deletion purges governance compliance files');
+    @unlink($evidenceFile);
 });
 
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {

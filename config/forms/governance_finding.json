@@ -1,0 +1,168 @@
+{
+  "id": "governance_finding",
+  "title": {
+    "en": "Governance finding",
+    "de": "Governance-Feststellung",
+    "ru": "Выявленное несоответствие"
+  },
+  "description": {
+    "en": "Record a risk, control gap, audit finding or exception with an owner and remediation due date.",
+    "de": "Erfasst ein Risiko, eine Kontrolllücke, einen Prüfungsbefund oder eine Ausnahme mit Verantwortlichem und Frist.",
+    "ru": "Зафиксировать риск, пробел контроля, аудиторскую находку или исключение с ответственным и сроком."
+  },
+  "submitLabel": {
+    "en": "Create finding",
+    "de": "Feststellung erstellen",
+    "ru": "Создать находку"
+  },
+  "fields": [
+    {
+      "name": "assessmentId",
+      "label": {
+        "en": "Assessment id (optional)",
+        "de": "Bewertungs-ID (optional)",
+        "ru": "ID оценки (необязательно)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 80
+    },
+    {
+      "name": "title",
+      "label": {
+        "en": "Title",
+        "de": "Titel",
+        "ru": "Название"
+      },
+      "type": "text",
+      "col": 12,
+      "required": true,
+      "maxLength": 240
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description and evidence",
+        "de": "Beschreibung und Nachweise",
+        "ru": "Описание и доказательства"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 4000
+    },
+    {
+      "name": "severity",
+      "label": {
+        "en": "Severity",
+        "de": "Schweregrad",
+        "ru": "Критичность"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "governanceFindingSeverities"
+    },
+    {
+      "name": "treatment",
+      "label": {
+        "en": "Treatment",
+        "de": "Behandlung",
+        "ru": "Обработка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "governanceTreatmentOptions"
+    },
+    {
+      "name": "ownerId",
+      "label": {
+        "en": "Remediation owner",
+        "de": "Verantwortlicher",
+        "ru": "Ответственный"
+      },
+      "type": "select",
+      "col": 4,
+      "optionsSource": "governanceRespondentUsers"
+    },
+    {
+      "name": "likelihood",
+      "label": {
+        "en": "Likelihood (1-5)",
+        "de": "Wahrscheinlichkeit (1-5)",
+        "ru": "Вероятность (1-5)"
+      },
+      "type": "number",
+      "col": 4,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "impact",
+      "label": {
+        "en": "Impact (1-5)",
+        "de": "Auswirkung (1-5)",
+        "ru": "Влияние (1-5)"
+      },
+      "type": "number",
+      "col": 4,
+      "min": 1,
+      "max": 5
+    },
+    {
+      "name": "residualScore",
+      "label": {
+        "en": "Residual score",
+        "de": "Residualrisiko",
+        "ru": "Остаточный риск"
+      },
+      "type": "number",
+      "col": 4,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "dueDate",
+      "label": {
+        "en": "Due date",
+        "de": "Fälligkeitsdatum",
+        "ru": "Срок"
+      },
+      "type": "date",
+      "col": 6
+    },
+    {
+      "name": "subjectType",
+      "label": {
+        "en": "Subject type (when no assessment)",
+        "de": "Betrefftyp (ohne Bewertung)",
+        "ru": "Тип субъекта (без оценки)"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceSubjectTypes"
+    },
+    {
+      "name": "subjectId",
+      "label": {
+        "en": "Subject id",
+        "de": "Betreff-ID",
+        "ru": "ID субъекта"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 120
+    },
+    {
+      "name": "subjectName",
+      "label": {
+        "en": "Subject name",
+        "de": "Betreffname",
+        "ru": "Имя субъекта"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200
+    }
+  ]
+}

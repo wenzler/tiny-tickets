@@ -1,0 +1,36 @@
+{
+  "id": "governance_assessment_assign",
+  "title": {
+    "en": "Assign assessment",
+    "de": "Bewertung zuweisen",
+    "ru": "Назначить оценку"
+  },
+  "description": {
+    "en": "Assign or reassign the respondent. Ownership snapshots remain unchanged for audit history.",
+    "de": "Weist den Antwortenden zu oder neu zu. Verantwortungs-Snapshots bleiben für die Historie unverändert.",
+    "ru": "Назначьте или переназначьте респондента. Снимки владельца сохраняются для истории."
+  },
+  "submitLabel": {
+    "en": "Assign",
+    "de": "Zuweisen",
+    "ru": "Назначить"
+  },
+  "fields": [
+    {
+      "name": "assignedUserId",
+      "label": {
+        "en": "Assigned respondent",
+        "de": "Zugewiesener Antwortender",
+        "ru": "Назначенный респондент"
+      },
+      "type": "select",
+      "col": 12,
+      "optionsSource": "governanceRespondentUsers",
+      "help": {
+        "en": "Leave blank to return the cycle to the unassigned queue.",
+        "de": "Leer lassen, um den Zyklus in die nicht zugewiesene Warteschlange zurückzugeben.",
+        "ru": "Оставьте пустым, чтобы вернуть цикл в очередь без ответственного."
+      }
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "id": "governance_review",
+  "title": {
+    "en": "Review assessment",
+    "de": "Bewertung prüfen",
+    "ru": "Проверить оценку"
+  },
+  "description": {
+    "en": "Record the review decision. Requesting changes or rejecting requires a reason. High residual risks require governing-body approval.",
+    "de": "Erfasst die Prüfentscheidung. Änderungswünsche oder Ablehnung erfordern eine Begründung. Hohe Residualrisiken erfordern die Zustimmung des Leitungsorgans.",
+    "ru": "Зафиксировать решение проверки. Запрос изменений или отклонение требует причины. Высокие остаточные риски требуют одобрения руководящего органа."
+  },
+  "submitLabel": {
+    "en": "Apply review action",
+    "de": "Prüfaktion anwenden",
+    "ru": "Применить действие"
+  },
+  "fields": [
+    {
+      "name": "action",
+      "label": {
+        "en": "Action",
+        "de": "Aktion",
+        "ru": "Действие"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceReviewActions"
+    },
+    {
+      "name": "note",
+      "label": {
+        "en": "Note / reason",
+        "de": "Notiz / Begründung",
+        "ru": "Примечание / причина"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000
+    }
+  ]
+}

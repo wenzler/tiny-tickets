@@ -1,0 +1,43 @@
+{
+  "id": "governance_assessment_extend",
+  "title": {
+    "en": "Extend assessment deadline",
+    "de": "Bewertungsfrist verlängern",
+    "ru": "Продлить срок оценки"
+  },
+  "description": {
+    "en": "Move the due date with a documented reason. Extensions are audited.",
+    "de": "Verschiebt das Fälligkeitsdatum mit dokumentierter Begründung. Verlängerungen werden protokolliert.",
+    "ru": "Перенести срок с документированной причиной. Продления аудируются."
+  },
+  "submitLabel": {
+    "en": "Extend deadline",
+    "de": "Frist verlängern",
+    "ru": "Продлить срок"
+  },
+  "fields": [
+    {
+      "name": "dueAt",
+      "label": {
+        "en": "New due date",
+        "de": "Neues Fälligkeitsdatum",
+        "ru": "Новый срок"
+      },
+      "type": "date",
+      "col": 6,
+      "required": true
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Reason",
+        "de": "Begründung",
+        "ru": "Причина"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "maxLength": 2000
+    }
+  ]
+}

@@ -1,0 +1,113 @@
+{
+  "id": "governance_assessment_create",
+  "title": {
+    "en": "New governance assessment",
+    "de": "Neue Governance-Bewertung",
+    "ru": "Новая оценка управления"
+  },
+  "description": {
+    "en": "Create a scoped assessment cycle using a versioned governance template.",
+    "de": "Erstellt einen abgegrenzten Bewertungszyklus mit einer versionierten Governance-Vorlage.",
+    "ru": "Создать цикл оценки по версионированному шаблону управления."
+  },
+  "submitLabel": {
+    "en": "Create assessment",
+    "de": "Bewertung erstellen",
+    "ru": "Создать оценку"
+  },
+  "fields": [
+    {
+      "name": "templateId",
+      "label": {
+        "en": "Template",
+        "de": "Vorlage",
+        "ru": "Шаблон"
+      },
+      "type": "select",
+      "col": 12,
+      "required": true,
+      "optionsSource": "governanceTemplates"
+    },
+    {
+      "name": "subjectType",
+      "label": {
+        "en": "Subject type",
+        "de": "Betrefftyp",
+        "ru": "Тип субъекта"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceSubjectTypes"
+    },
+    {
+      "name": "subjectId",
+      "label": {
+        "en": "Subject / service id",
+        "de": "Betreff-/Service-ID",
+        "ru": "ID субъекта/сервиса"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 120,
+      "help": {
+        "en": "Service CI id for service/asset scope, or a custom subject id.",
+        "de": "Service-CI-ID für Service-/Asset-Bereich oder eine eigene Betreff-ID.",
+        "ru": "ID сервиса CI для области сервиса/актива или пользовательский ID."
+      }
+    },
+    {
+      "name": "subjectName",
+      "label": {
+        "en": "Subject name (for custom subjects)",
+        "de": "Betreffname (für eigene Subjekte)",
+        "ru": "Имя субъекта (для пользовательских)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200
+    },
+    {
+      "name": "assignedUserId",
+      "label": {
+        "en": "Assigned respondent",
+        "de": "Zugewiesener Antwortender",
+        "ru": "Назначенный респондент"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceRespondentUsers",
+      "help": {
+        "en": "Defaults to the service owner when available.",
+        "de": "Standardmäßig der Service-Owner, falls vorhanden.",
+        "ru": "По умолчанию владелец сервиса, если доступен."
+      }
+    },
+    {
+      "name": "title",
+      "label": {
+        "en": "Title (optional)",
+        "de": "Titel (optional)",
+        "ru": "Название (необязательно)"
+      },
+      "type": "text",
+      "col": 12,
+      "maxLength": 240
+    },
+    {
+      "name": "dueAt",
+      "label": {
+        "en": "Due date",
+        "de": "Fälligkeitsdatum",
+        "ru": "Срок"
+      },
+      "type": "date",
+      "col": 6,
+      "help": {
+        "en": "Defaults to 30 days from now.",
+        "de": "Standardmäßig 30 Tage ab heute.",
+        "ru": "По умолчанию 30 дней с сегодняшнего дня."
+      }
+    }
+  ]
+}

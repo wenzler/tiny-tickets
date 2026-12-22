@@ -20,7 +20,7 @@ final class GovernanceModule implements ModuleInterface
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new GovernanceController($app->dataLifecycleService, $app->auth);
+        $controller = new GovernanceController($app->dataLifecycleService, $app->governanceComplianceService, $app->auth);
         $router->get('/api/governance/lifecycle', fn (Request $r, array $p = []) => $controller->lifecycle($r));
         $router->patch('/api/governance/lifecycle/policies/{objectType}', fn (Request $r, array $p) => $controller->updatePolicy($r, $p));
         $router->post('/api/governance/lifecycle/run', fn (Request $r, array $p = []) => $controller->runLifecycle($r));
@@ -28,16 +28,107 @@ final class GovernanceModule implements ModuleInterface
         $router->post('/api/governance/lifecycle/stage2/{id}/restore', fn (Request $r, array $p) => $controller->restoreStage2($r, $p));
         $router->post('/api/governance/lifecycle/holds', fn (Request $r, array $p = []) => $controller->createHold($r));
         $router->post('/api/governance/lifecycle/holds/{id}/release', fn (Request $r, array $p) => $controller->releaseHold($r, $p));
+
+        $router->get('/api/governance/compliance', fn (Request $r, array $p = []) => $controller->compliance($r));
+        $router->patch('/api/governance/compliance/settings', fn (Request $r, array $p = []) => $controller->updateComplianceSettings($r));
+        $router->get('/api/governance/compliance/templates', fn (Request $r, array $p = []) => $controller->complianceTemplates($r));
+        $router->post('/api/governance/compliance/templates', fn (Request $r, array $p = []) => $controller->createComplianceTemplate($r));
+        $router->get('/api/governance/compliance/templates/{id}/versions', fn (Request $r, array $p) => $controller->complianceTemplateVersions($r, $p));
+        $router->post('/api/governance/compliance/templates/{id}/versions', fn (Request $r, array $p) => $controller->createComplianceTemplateVersion($r, $p));
+        $router->get('/api/governance/compliance/assessments', fn (Request $r, array $p = []) => $controller->assessments($r));
+        $router->post('/api/governance/compliance/assessments', fn (Request $r, array $p = []) => $controller->createAssessment($r));
+        $router->get('/api/governance/compliance/assessments/{id}', fn (Request $r, array $p) => $controller->showAssessment($r, $p));
+        $router->patch('/api/governance/compliance/assessments/{id}/answers', fn (Request $r, array $p) => $controller->saveAssessmentAnswers($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/submit', fn (Request $r, array $p) => $controller->submitAssessment($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/review', fn (Request $r, array $p) => $controller->reviewAssessment($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/withdraw', fn (Request $r, array $p) => $controller->withdrawAssessment($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/extend', fn (Request $r, array $p) => $controller->extendAssessment($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/assign', fn (Request $r, array $p) => $controller->assignAssessment($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/evidence', fn (Request $r, array $p) => $controller->uploadAssessmentEvidence($r, $p));
+        $router->get('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->findings($r));
+        $router->post('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->createFinding($r));
+        $router->patch('/api/governance/compliance/findings/{id}', fn (Request $r, array $p) => $controller->updateFinding($r, $p));
+        $router->get('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->schedules($r));
+        $router->post('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->createSchedule($r));
+        $router->patch('/api/governance/compliance/schedules/{id}', fn (Request $r, array $p) => $controller->updateSchedule($r, $p));
+        $router->post('/api/governance/compliance/schedules/run', fn (Request $r, array $p = []) => $controller->runSchedules($r));
+        $router->get('/api/governance/compliance/services', fn (Request $r, array $p = []) => $controller->serviceDossiers($r));
+        $router->get('/api/governance/compliance/services/{id}', fn (Request $r, array $p) => $controller->serviceDossier($r, $p));
+        $router->get('/api/governance/compliance/evidence/{id}', fn (Request $r, array $p) => $controller->evidenceManifest($r, $p));
+        $router->get('/api/governance/compliance/evidence/{id}/bundle', fn (Request $r, array $p) => $controller->evidenceManifestBundle($r, $p));
+        $router->get('/api/governance/compliance/audit', fn (Request $r, array $p = []) => $controller->auditLog($r));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
     {
+        $compliance = $app->governanceComplianceService;
         $meta['governance'] = [
             'permissions' => [
                 'canView' => $app->dataLifecycleService->canView($ctx),
                 'canManage' => $app->dataLifecycleService->canManage($ctx),
             ],
+            'compliancePermissions' => [
+                'canView' => $compliance->canView($ctx),
+                'canManage' => $compliance->canManage($ctx),
+                'canRespond' => $compliance->canRespond($ctx),
+                'canReview' => $compliance->canReview($ctx),
+                'canApprove' => $compliance->canApprove($ctx),
+                'canAudit' => $compliance->canAudit($ctx),
+            ],
         ];
+        $tenantId = $ctx->tenant->id;
+        $activeFrameworks = array_values(array_filter($compliance->frameworks($tenantId), static fn (array $f): bool => (bool) ($f['active'] ?? false)));
+        $meta['governanceFrameworks'] = array_map(static fn (array $f): array => [
+            'id' => (string) $f['id'], 'label' => (string) $f['label'], 'version' => (string) $f['version'],
+            'optional' => (bool) ($f['optional'] ?? false), 'active' => (bool) ($f['active'] ?? false),
+            'baselineNote' => (string) ($f['baselineNote'] ?? ''),
+        ], $compliance->frameworks($tenantId));
+        $meta['governanceOptionalFrameworks'] = array_values(array_map(static fn (array $f): array => [
+            'id' => (string) $f['id'], 'label' => (string) $f['label'] . ' (' . (string) $f['version'] . ')',
+        ], array_filter($compliance->frameworks($tenantId), static fn (array $f): bool => (bool) ($f['optional'] ?? false))));
+        $meta['governanceTemplates'] = array_values(array_map(static fn (array $t): array => [
+            'id' => (string) $t['id'], 'label' => (string) $t['title'] . ' · ' . (string) $t['frameworkLabel'] . ' v' . (int) $t['version'],
+            'frameworkId' => (string) $t['frameworkId'], 'frameworkActive' => (bool) ($t['frameworkActive'] ?? false),
+        ], array_filter($compliance->templates($ctx), static fn (array $t): bool => (bool) ($t['frameworkActive'] ?? false))));
+        $meta['governanceSubjectTypes'] = array_values(array_filter(
+            is_array($app->itsm->get('governance', [])['subjectTypes'] ?? null) ? $app->itsm->get('governance', [])['subjectTypes'] : [],
+            static fn (array $r): bool => isset($r['id'])
+        ));
+        $meta['governanceIntervals'] = $app->itsm->get('governance', [])['intervals'] ?? [];
+        $meta['governanceFindingSeverities'] = [
+            ['id' => 'low', 'label' => 'Low'], ['id' => 'medium', 'label' => 'Medium'],
+            ['id' => 'high', 'label' => 'High'], ['id' => 'critical', 'label' => 'Critical'],
+        ];
+        $meta['governanceTreatmentOptions'] = [
+            ['id' => 'mitigate', 'label' => 'Mitigate'], ['id' => 'transfer', 'label' => 'Transfer'],
+            ['id' => 'avoid', 'label' => 'Avoid'], ['id' => 'accept', 'label' => 'Accept'],
+            ['id' => 'other', 'label' => 'Other'],
+        ];
+        $meta['governanceFindingStatuses'] = [
+            ['id' => 'open', 'label' => 'Open'], ['id' => 'in_treatment', 'label' => 'In treatment'],
+            ['id' => 'pending_board_approval', 'label' => 'Pending board approval'],
+            ['id' => 'accepted', 'label' => 'Accepted'], ['id' => 'closed', 'label' => 'Closed'],
+        ];
+        $meta['governanceReviewActions'] = [
+            ['id' => 'start_review', 'label' => 'Start review'],
+            ['id' => 'request_changes', 'label' => 'Request changes'],
+            ['id' => 'approve', 'label' => 'Approve'],
+            ['id' => 'reject', 'label' => 'Reject'],
+        ];
+        $meta['governanceControlStatuses'] = array_map(static fn (string $s): array => [
+            'id' => $s, 'label' => ucfirst(str_replace('_', ' ', $s)),
+        ], is_array($app->itsm->get('governance', [])['controlStatusOptions'] ?? null) ? $app->itsm->get('governance', [])['controlStatusOptions'] : []);
+        // Only governance managers/reviewers need the assignable respondent list; ordinary users receive no tenant user directory.
+        if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {
+            $respondents = [];
+            foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+                if ($user->active) {
+                    $respondents[] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
+                }
+            }
+            usort($respondents, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['governanceRespondentUsers'] = $respondents;
+        }
         $meta['governanceStage1NextActions'] = [
             ['id' => 'stage2', 'label' => 'Move to long-term stage 2'],
             ['id' => 'expire', 'label' => 'Expire after stage-1 retention'],

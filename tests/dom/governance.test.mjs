@@ -10,6 +10,8 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const governanceModule = (await import('../../public/assets/js/modules/governance.js')).default;
 const { renderGovernancePage } = await import('../../public/assets/js/pages/governance.js');
+const { renderGovernanceCompliancePage } = await import('../../public/assets/js/pages/governance-compliance.js');
+const { renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
 
@@ -33,7 +35,8 @@ function baseMeta() {
       },
       enabled: ['governance'], canManage: true,
     },
-    governance: { permissions: { canView: true, canManage: true } },
+    governance: { permissions: { canView: true, canManage: true }, compliancePermissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } },
+    governanceFrameworks: [], governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [], governanceRespondentUsers: [],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     governanceStage1NextActions: [
       { id: 'stage2', label: 'Move to long-term stage 2' },
@@ -87,6 +90,34 @@ function lifecyclePayload(overrides = {}) {
   };
 }
 
+function compliancePayload(overrides = {}) {
+  return {
+    frameworks: [
+      { id: 'gdpr', label: 'GDPR & ePrivacy', version: '2016/679 + ePrivacy', category: 'privacy', optional: false, active: true, baselineNote: 'Primary privacy pack.', obligations: [{ id: 'o1', title: 'DSR workflow', reference: 'Art. 12-22', recurrence: 'event' }] },
+      { id: 'iso27001', label: 'ISO/IEC 27001:2013', version: '2013', category: 'security', optional: false, active: true, baselineNote: 'Available baseline; 2022 future slot.', obligations: [] },
+      { id: 'nis2', label: 'NIS2 readiness', version: '2022/2555', category: 'legal', optional: true, active: false, baselineNote: 'Optional pack.', obligations: [] },
+    ],
+    templates: [
+      { id: 'gdpr_pre_pia', version: 1, frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy', title: 'Pre-PIA / PTA screening', description: 'Screening', type: 'screening', questionCount: 5, builtIn: true, frameworkActive: true },
+      { id: 'itil4_governance_review', version: 1, frameworkId: 'itil4', frameworkLabel: 'ITIL 4', frameworkVersion: '4', title: 'ITIL 4 governance review', description: 'Review', type: 'maturity_review', questionCount: 12, builtIn: true, frameworkActive: true },
+    ],
+    settings: { enabledOptionalFrameworks: [] },
+    assessments: { total: 2, items: [
+      { id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'approved', frameworkId: 'itil4', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, assignedToName: 'Demo Service Owner', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { nodeId: 'node_1', manifestId: 'dman_1', verified: true, drawerLink: '/drawer/drawers/drw_gov' } },
+      { id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', templateTitle: 'Pre-PIA / PTA screening', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, assignedToName: 'Demo Service Owner', dueAt: '2026-01-01T00:00:00Z', riskScore: null, overdue: true, evidence: {} },
+    ] },
+    myAssessments: [{ id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', overdue: true }],
+    reviewQueue: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'submitted' }],
+    findings: { total: 1, items: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', severity: 'high', ownerId: 'usr_1', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20, subject: { name: 'Payments & Payroll' }, capabilities: { canEdit: true, canAccept: true } }] },
+    schedules: [{ id: 'gsc_1', title: 'Annual ITIL review', templateTitle: 'ITIL 4 governance review', subject: { name: 'Payments & Payroll' }, interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true }],
+    counts: { total: 2, draft: 1, submitted: 0, in_review: 0, changes_requested: 0, approved: 1, rejected: 0, expired: 0, withdrawn: 0, overdue: 1 },
+    findingCounts: { open: 1, overdue: 1, pending_board: 0 },
+    serviceDossiers: { total: 1, services: [{ id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', criticality: 'critical', environment: 'production', ownerName: 'Demo Service Owner', unowned: false, assessmentCount: 2, openAssessmentCount: 1, overdueAssessmentCount: 1, openFindingCount: 1, nextDueAt: '2026-01-01T00:00:00Z' }], exceptions: [] },
+    permissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
+    ...overrides,
+  };
+}
+
 beforeEach(() => {
   dom.window.close();
   dom = createDom();
@@ -108,9 +139,11 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.equal(governanceModule.id, 'governance');
   assert.equal(governanceModule.plugin, 'governance');
   assert.equal(governanceModule.brand, 'Governance');
-  assert.equal(governanceModule.routes.length, 1);
+  assert.equal(governanceModule.routes.length, 4);
   assert.equal(governanceModule.routes[0].path, '/governance');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage2', 'createGovernanceHold', 'releaseGovernanceHold']) {
+  assert.ok(governanceModule.routes.some((r) => r.path === '/governance/compliance'));
+  assert.ok(governanceModule.routes.some((r) => r.path === '/governance/services/:id'));
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage2', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }
   const mod = await governanceModule.routes[0].load();
@@ -263,6 +296,78 @@ test('Governance page restores stage-2 packages, creates and releases legal hold
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => holdReleases.length === 1);
   assert.deepEqual(holdReleases[0], { id: 'ahl_2', payload: { reason: 'Investigation closed' } });
+});
+
+test('Governance compliance page renders assessments, findings, schedules, frameworks, templates and service dossiers', async () => {
+  const assessmentDetail = {
+    id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679', templateTitle: 'Pre-PIA / PTA screening', templateVersion: 1,
+    subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, dueAt: '2026-01-01T00:00:00Z', riskScore: null, answers: { activity_name: 'Payroll', screening_trigger: true },
+    template: { sections: [{ id: 'context', title: 'Processing context', questions: [
+      { id: 'activity_name', label: 'Processing activity', type: 'text', required: true },
+      { id: 'screening_trigger', label: 'High-risk trigger?', type: 'boolean', required: true },
+      { id: 'risk_residual', label: 'Residual risk', type: 'risk', required: true },
+      { id: 'screening_notes', label: 'Notes', type: 'textarea', required: true },
+    ] }] },
+    evidence: { nodeId: 'node_2', drawerLink: '/drawer/drawers/drw_gov' }, events: [], findings: [], linkedAssessmentIds: [], capabilities: { canEdit: true, canSubmit: true, canWithdraw: true, canReview: false, canApprove: false, canExtend: true, canManageFindings: true },
+  };
+  const saves = [];
+  stubDataSource({
+    getGovernanceCompliance: async () => compliancePayload(),
+    getGovernanceAssessment: async () => assessmentDetail,
+    saveGovernanceAssessmentAnswers: async (id, answers) => { saves.push({ id, answers }); return assessmentDetail; },
+    submitGovernanceAssessment: async () => ({ ...assessmentDetail, status: 'submitted', reference: 'GAS-2' }),
+    getForm: async () => policyForm,
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-assessment="gas_1"]'));
+  assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance/compliance"]'));
+  assert.ok(body.querySelector('[data-governance-assessment="gas_1"]'));
+  assert.ok(body.querySelector('[data-governance-assessment="gas_2"]').textContent.includes('Overdue'));
+  assert.ok(body.querySelector('[data-governance-finding="gof_1"]'));
+  assert.ok(body.querySelector('[data-governance-schedule="gsc_1"]'));
+  assert.ok(body.querySelector('[data-governance-framework="nis2"]'));
+  assert.ok(body.querySelector('[data-governance-template="gdpr_pre_pia"]'));
+  assert.ok(body.querySelector('[data-governance-service="ast_1"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-schedule"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="run-schedules"]'));
+
+  // Open assessment detail and save draft answers through the dynamic question form.
+  body.querySelector('[data-governance-compliance-action="open-assessment"][data-id="gas_2"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-governance-assessment-detail="gas_2"]'));
+  assert.equal(modal.querySelector('input[data-answer="activity_name"]').value, 'Payroll');
+  assert.equal(modal.querySelector('input[data-answer="screening_trigger"]').checked, true);
+  modal.querySelector('input[data-answer-risk="risk_residual"][data-risk-part="likelihood"]').value = '4';
+  modal.querySelector('input[data-answer-risk="risk_residual"][data-risk-part="impact"]').value = '5';
+  modal.querySelector('textarea[data-answer="screening_notes"]').value = 'Updated notes';
+  modal.querySelector('[data-governance-compliance-action="save-answers"]').click();
+  await waitFor(() => saves.length === 1);
+  assert.deepEqual(saves[0], { id: 'gas_2', answers: { activity_name: 'Payroll', screening_trigger: true, screening_notes: 'Updated notes', risk_residual: { likelihood: 4, impact: 5 } } });
+});
+
+test('Governance service dossier page renders live ownership, obligations, assessments, evidence and history', async () => {
+  const dossier = {
+    service: { id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', ownerId: 'usr_1', ownerName: 'Demo Service Owner', unowned: false, criticality: 'critical', environment: 'production' },
+    operations: { openIncidents: 2, activeChanges: 1, openProblems: 0, openRequests: 3, publishedKnowledge: 4, vulnerabilities: { total: 2 }, satisfaction: {} },
+    frameworks: [{ id: 'gdpr', label: 'GDPR & ePrivacy', version: '2016/679 + ePrivacy', obligations: [{ id: 'o1', title: 'DSR workflow', reference: 'Art. 12-22', recurrence: 'event' }], baselineNote: 'Primary pack.' }],
+    assessments: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual review', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, status: 'approved', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { manifestId: 'dman_1' } }],
+    findings: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20 }],
+    evidence: [{ assessmentId: 'gas_1', reference: 'GAS-1', status: 'approved', manifestId: 'dman_1', verified: true }],
+    exceptions: [{ type: 'overdue_findings', message: '1 overdue finding(s).' }],
+    history: [{ at: '2026-02-01T10:00:00Z', byName: 'Demo Governance Reviewer', type: 'approved', summary: 'Assessment approved', reference: 'GAS-1' }],
+    permissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
+  };
+  stubDataSource({ getGovernanceServiceDossier: async () => dossier });
+  await renderGovernanceServiceDossierPage({ path: '/governance/services/ast_1', params: { id: 'ast_1' }, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-dossier-assessment="gas_1"]'));
+  assert.ok(body.querySelector('[data-governance-dossier-framework="gdpr"]').textContent.includes('DSR workflow'));
+  assert.ok(body.querySelector('[data-governance-dossier-evidence="dman_1"]'));
+  assert.match(body.textContent, /1 overdue finding/);
+  assert.match(body.textContent, /Assessment approved/);
+  assert.match(body.textContent, /Refresh DR evidence/);
 });
 
 test('403 pages omit plugin sidebars (no leaked names) while other plugin error pages hydrate safely', async () => {

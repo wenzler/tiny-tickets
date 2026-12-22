@@ -76,7 +76,11 @@
       "app:sale_sail:assign",
       "app:sale_sail:offers.approve",
       "core:governance.view",
-      "core:governance.manage"
+      "core:governance.manage",
+      "core:governance.respond",
+      "core:governance.review",
+      "core:governance.approve",
+      "core:governance.audit"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -181,7 +185,8 @@
       "app:tiny_tickets:tasks.view",
       "app:tiny_tickets:tasks.manage",
       "app:tiny_tickets:approvals.view",
-      "app:tiny_tickets:reports.view"
+      "app:tiny_tickets:reports.view",
+      "core:governance.respond"
     ],
     "core:message_gateway": [
       "core:mail.agent"
@@ -423,10 +428,23 @@
     ],
     "core:governance_manager": [
       "core:governance.view",
-      "core:governance.manage"
+      "core:governance.manage",
+      "core:governance.respond",
+      "core:governance.review"
     ],
     "core:governance_board": [
-      "core:governance.view"
+      "core:governance.view",
+      "core:governance.approve",
+      "core:governance.audit"
+    ],
+    "core:governance_reviewer": [
+      "core:governance.view",
+      "core:governance.respond",
+      "core:governance.review"
+    ],
+    "core:governance_auditor": [
+      "core:governance.view",
+      "core:governance.audit"
     ]
   }
 }

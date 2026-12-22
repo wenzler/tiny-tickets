@@ -1,0 +1,31 @@
+{
+  "id": "governance_settings",
+  "title": {
+    "en": "Compliance framework settings",
+    "de": "Einstellungen der Compliance-Rahmenwerke",
+    "ru": "Настройки рамок соответствия"
+  },
+  "description": {
+    "en": "Activate optional tenant packs. GDPR and ISO/IEC 27001:2013 plus ITIL 4 remain baseline. Optional frameworks are labelled and never silently blended.",
+    "de": "Aktiviert optionale Mandantenpakete. GDPR und ISO/IEC 27001:2013 sowie ITIL 4 bleiben Basis. Optionale Rahmenwerke sind gekennzeichnet und werden nie still vermischt.",
+    "ru": "Активировать дополнительные пакеты арендатора. GDPR, ISO/IEC 27001:2013 и ITIL 4 остаются базовыми. Дополнительные рамки помечены и не смешиваются скрытно."
+  },
+  "submitLabel": {
+    "en": "Save settings",
+    "de": "Einstellungen speichern",
+    "ru": "Сохранить настройки"
+  },
+  "fields": [
+    {
+      "name": "enabledOptionalFrameworks",
+      "label": {
+        "en": "Enabled optional frameworks",
+        "de": "Aktivierte optionale Rahmenwerke",
+        "ru": "Включённые дополнительные рамки"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "governanceOptionalFrameworks"
+    }
+  ]
+}

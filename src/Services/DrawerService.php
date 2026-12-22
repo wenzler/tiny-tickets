@@ -775,6 +775,374 @@ final class DrawerService
         ];
     }
 
+    /**
+     * Ensure the restricted Doc Drawer used for governance assessment
+     * evidence exists and that active governance participants can read it.
+     * Called by the trusted Governance backend service; normal drawer ACLs
+     * still restrict access to other users.
+     *
+     * @return array<string, mixed>
+     */
+    public function ensureGovernanceEvidenceDrawer(string $tenantId, string $actorId, string $actorName): array
+    {
+        $drawer = $this->repo->findDrawerByKey($tenantId, 'GOV');
+        $now = Dates::now();
+        $created = false;
+        if ($drawer === null) {
+            $drawer = new DrawerDTO(
+                Ids::new('drw'), $tenantId, 'GOV', 'Governance evidence',
+                'Restricted, audit-safe governance assessment snapshots, evidence files and approved snapshot manifests.',
+                'restricted', $actorId, $now, $now, false, [], []
+            );
+            $created = true;
+        }
+        $changed = $created || $drawer->visibility !== 'restricted';
+        $drawer->visibility = 'restricted';
+        $drawer->archived = false;
+        $existing = [];
+        foreach ($drawer->access as $entry) {
+            $key = (string) ($entry['principalType'] ?? '') . ':' . (string) ($entry['principalId'] ?? '');
+            $existing[$key] = (string) ($entry['role'] ?? '');
+        }
+        $rolePrefs = [
+            'core:governance_manager' => ['app:doc_drawer:drawer_admin', 5],
+            'core:tenant_administrator' => ['app:doc_drawer:drawer_admin', 5],
+            'core:governance_board' => ['app:doc_drawer:drawer_reviewer', 4],
+            'core:governance_reviewer' => ['app:doc_drawer:drawer_reviewer', 3],
+            'core:governance_auditor' => ['app:doc_drawer:drawer_reader', 2],
+        ];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if (!$user->active) {
+                continue;
+            }
+            $bestRole = null;
+            $bestRank = 0;
+            foreach ($rolePrefs as $roleId => [$drawerRole, $rank]) {
+                if (in_array($roleId, $user->roles, true) && $rank > $bestRank) {
+                    $bestRole = $drawerRole;
+                    $bestRank = $rank;
+                }
+            }
+            if ($bestRole === null) {
+                continue;
+            }
+            $key = 'user:' . $user->id;
+            if (!isset($existing[$key]) || $existing[$key] !== $bestRole) {
+                $drawer->access = array_values(array_filter($drawer->access, static fn (array $e): bool => !(($e['principalType'] ?? '') === 'user' && ($e['principalId'] ?? '') === $user->id)));
+                $drawer->access[] = ['principalType' => 'user', 'principalId' => $user->id, 'role' => $bestRole];
+                $existing[$key] = $bestRole;
+                $changed = true;
+            }
+        }
+        $actorKey = 'user:' . $actorId;
+        if (!isset($existing[$actorKey])) {
+            $drawer->access[] = ['principalType' => 'user', 'principalId' => $actorId, 'role' => 'app:doc_drawer:drawer_admin'];
+            $changed = true;
+        }
+        if ($changed) {
+            $drawer->updatedAt = $now;
+            $drawer->accessEvents[] = [
+                'id' => Ids::new('dae'),
+                'type' => $created ? 'drawer_created' : 'drawer_access_updated',
+                'at' => $now,
+                'by' => $actorId,
+                'byName' => $actorName,
+                'scope' => 'drawer',
+                'summary' => $created ? 'Governance evidence drawer created.' : 'Governance evidence drawer access synchronised.',
+            ];
+            if (count($drawer->accessEvents) > 100) {
+                $drawer->accessEvents = array_slice($drawer->accessEvents, -100);
+            }
+            $this->repo->saveDrawer($drawer);
+        }
+        return [
+            'id' => $drawer->id,
+            'key' => $drawer->key,
+            'name' => $drawer->name,
+            'visibility' => $drawer->visibility,
+            'created' => $created,
+            'drawerLink' => '/drawer/drawers/' . rawurlencode($drawer->id),
+        ];
+    }
+
+    /**
+     * Store an evidence upload in the governance evidence drawer's
+     * content-addressed blob store and register its immutable file metadata.
+     *
+     * @param array{name?:string,type?:string,tmp_name?:string,error?:int,size?:int} $file
+     * @return array<string, mixed>
+     */
+    public function storeGovernanceEvidenceFile(string $tenantId, string $actorId, string $actorName, array $file, string $title = ''): array
+    {
+        $drawerInfo = $this->ensureGovernanceEvidenceDrawer($tenantId, $actorId, $actorName);
+        $drawer = $this->repo->findDrawer($tenantId, (string) $drawerInfo['id']);
+        if ($drawer === null) {
+            throw HttpException::conflict('Governance evidence drawer is unavailable.', 'governance_evidence_unavailable');
+        }
+        $spec = $this->validateUpload($file, false);
+        $bytes = (string) file_get_contents((string) $file['tmp_name']);
+        $sha = hash('sha256', $bytes);
+        $this->storage->write($tenantId, $sha, $bytes);
+        $record = new DrawerFileDTO(
+            Ids::new('drf'), $tenantId, $drawer->id, null, $spec['filename'],
+            $spec['contentType'], $spec['extension'], strlen($bytes), $sha, $actorId, $actorName, Dates::now()
+        );
+        $this->repo->saveFile($record);
+        return [
+            'id' => $record->id,
+            'filename' => $record->filename,
+            'mime' => $record->mime,
+            'extension' => $record->extension,
+            'sizeBytes' => $record->sizeBytes,
+            'sha256' => $record->sha256,
+            'title' => trim($title) !== '' ? trim($title) : $record->filename,
+            'drawerId' => $drawer->id,
+            'uploadedAt' => $record->createdAt,
+        ];
+    }
+
+    /**
+     * Write an immutable governance assessment snapshot into the restricted
+     * GOV drawer. Each submission creates a new revision on the assessment's
+     * evidence page (previous non-published revisions become superseded).
+     *
+     * @param array<string, mixed> $spec
+     * @return array<string, mixed>
+     */
+    public function writeGovernanceEvidenceSnapshot(string $tenantId, array $spec, string $actorId, string $actorName): array
+    {
+        $drawerInfo = $this->ensureGovernanceEvidenceDrawer($tenantId, $actorId, $actorName);
+        $drawer = $this->repo->findDrawer($tenantId, (string) $drawerInfo['id']);
+        if ($drawer === null) {
+            throw HttpException::conflict('Governance evidence drawer is unavailable.', 'governance_evidence_unavailable');
+        }
+        $now = Dates::now();
+        $nodes = $this->repo->nodesForDrawer($tenantId, $drawer->id);
+        $ensureFolder = function (string $title, ?string $parentId) use (&$nodes, $drawer, $tenantId, $now, $actorId): string {
+            foreach ($nodes as $existing) {
+                if ($existing->type === 'folder' && $existing->title === $title && $existing->parentId === $parentId) {
+                    return $existing->id;
+                }
+            }
+            $position = 1;
+            foreach ($nodes as $existing) {
+                if ($existing->parentId === $parentId) {
+                    $position = max($position, $existing->position + 1);
+                }
+            }
+            $folder = new DrawerNodeDTO(
+                Ids::new('drn'), $tenantId, $drawer->id, $parentId, 'folder', $title, $position,
+                true, null, null, $actorId, $now, $now, false
+            );
+            $this->repo->saveNode($folder);
+            $nodes[] = $folder;
+            return $folder->id;
+        };
+        $frameworkFolderId = $ensureFolder((string) ($spec['frameworkLabel'] ?? $spec['frameworkId'] ?? 'Governance'), null);
+        $periodFolderId = $ensureFolder((string) ($spec['periodKey'] ?? gmdate('Y')), $frameworkFolderId);
+        $nodeId = trim((string) ($spec['nodeId'] ?? ''));
+        $node = $nodeId !== '' ? $this->repo->findNode($tenantId, $nodeId) : null;
+        if ($node === null || $node->drawerId !== $drawer->id || $node->type !== 'page') {
+            $title = trim((string) ($spec['nodeTitle'] ?? ($spec['reference'] ?? 'Assessment') . ' · ' . ($spec['title'] ?? 'Evidence snapshot')));
+            if (mb_strlen($title) > 200) {
+                $title = mb_substr($title, 0, 200);
+            }
+            $position = 1;
+            foreach ($nodes as $existing) {
+                if ($existing->parentId === $periodFolderId) {
+                    $position = max($position, $existing->position + 1);
+                }
+            }
+            $node = new DrawerNodeDTO(
+                Ids::new('drn'), $tenantId, $drawer->id, $periodFolderId, 'page', $title, $position,
+                true, null, null, $actorId, $now, $now, false
+            );
+            $this->repo->saveNode($node);
+            $nodes[] = $node;
+        }
+        $markdown = $this->normalizeMarkdown((string) ($spec['markdown'] ?? ''));
+        $existingRevisions = $this->repo->revisionsForNode($tenantId, $node->id);
+        $next = 1;
+        foreach ($existingRevisions as $rev) {
+            $next = max($next, $rev->revisionNumber + 1);
+            if ($rev->id === $node->currentRevisionId && !in_array($rev->status, ['published', 'superseded'], true)) {
+                $rev->status = 'superseded';
+                $rev->workflow[] = ['action' => 'superseded', 'byId' => $actorId, 'byName' => $actorName, 'at' => $now, 'note' => 'Newer governance evidence submission created.'];
+                $this->repo->saveRevision($rev);
+            }
+        }
+        $fileIds = [];
+        if (preg_match_all('/drawer-file:\/\/([a-zA-Z0-9_]+)/', $markdown, $matches)) {
+            $fileIds = array_values(array_unique($matches[1]));
+        }
+        $attachments = [];
+        foreach ($fileIds as $fileId) {
+            $file = $this->repo->findFile($tenantId, $fileId);
+            if ($file !== null && $file->drawerId === $drawer->id) {
+                $attachments[] = [
+                    'id' => $file->id, 'filename' => $file->filename, 'mime' => $file->mime,
+                    'sizeBytes' => $file->sizeBytes, 'sha256' => $file->sha256,
+                ];
+            }
+        }
+        usort($attachments, static fn (array $a, array $b): int => strcmp($a['id'], $b['id']));
+        $message = trim((string) ($spec['message'] ?? 'Governance evidence snapshot'));
+        if (mb_strlen($message) > 300) {
+            $message = mb_substr($message, 0, 300);
+        }
+        $hash = DrawerManifestVerifier::revisionHash($node->title, $markdown, $attachments, []);
+        $workflow = [[
+            'action' => 'submitted',
+            'byId' => $actorId,
+            'byName' => $actorName,
+            'at' => $now,
+            'note' => (string) ($spec['reference'] ?? '') . ' evidence snapshot',
+        ]];
+        $revision = new DrawerRevisionDTO(
+            Ids::new('drev'), $tenantId, $drawer->id, $node->id, $next, $node->currentRevisionId,
+            $hash, $node->title, $markdown, $message, $attachments, $actorId, $actorName, $now, 'in_review', $workflow, []
+        );
+        $this->repo->saveRevision($revision);
+        $node->currentRevisionId = $revision->id;
+        $node->updatedAt = $now;
+        $this->repo->saveNode($node);
+        return [
+            'drawerId' => $drawer->id,
+            'drawerKey' => $drawer->key,
+            'drawerLink' => '/drawer/drawers/' . rawurlencode($drawer->id),
+            'folderId' => $periodFolderId,
+            'nodeId' => $node->id,
+            'nodeTitle' => $node->title,
+            'revisionId' => $revision->id,
+            'revisionNumber' => $revision->revisionNumber,
+            'revisionHash' => $revision->hash,
+            'attachments' => $attachments,
+            'createdAt' => $now,
+        ];
+    }
+
+    /**
+     * Publish an approved governance evidence revision and register and verify
+     * its immutable snapshot manifest.
+     *
+     * @return array<string, mixed>
+     */
+    public function finalizeGovernanceEvidenceSnapshot(string $tenantId, string $nodeId, string $revisionId, string $note, string $actorId, string $actorName): array
+    {
+        $node = $this->repo->findNode($tenantId, $nodeId);
+        $revision = $this->repo->findRevision($tenantId, $revisionId);
+        if ($node === null || $revision === null || $revision->nodeId !== $node->id) {
+            throw HttpException::conflict('The governance evidence snapshot is missing.', 'governance_evidence_unavailable');
+        }
+        $drawer = $this->repo->findDrawer($tenantId, $node->drawerId);
+        if ($drawer === null || $drawer->key !== 'GOV') {
+            throw HttpException::conflict('The governance evidence drawer is missing.', 'governance_evidence_unavailable');
+        }
+        $now = Dates::now();
+        if ($node->publishedRevisionId !== null && $node->publishedRevisionId !== $revision->id) {
+            $old = $this->repo->findRevision($tenantId, $node->publishedRevisionId);
+            if ($old !== null && $old->status === 'published') {
+                $old->status = 'superseded';
+                $old->workflow[] = ['action' => 'superseded', 'byId' => $actorId, 'byName' => $actorName, 'at' => $now, 'note' => 'Superseded by approved evidence.'];
+                $this->repo->saveRevision($old);
+            }
+        }
+        $revision->status = 'published';
+        $revision->workflow[] = ['action' => 'approved', 'byId' => $actorId, 'byName' => $actorName, 'at' => $now, 'note' => $note, 'selfApproved' => false];
+        $revision->workflow[] = ['action' => 'published', 'byId' => $actorId, 'byName' => $actorName, 'at' => $now, 'note' => $note];
+        $this->repo->saveRevision($revision);
+        $node->currentRevisionId = $revision->id;
+        $node->publishedRevisionId = $revision->id;
+        $node->updatedAt = $now;
+        $this->repo->saveNode($node);
+        $manifest = [
+            'id' => Ids::new('dman'),
+            'schema' => DrawerManifestVerifier::SCHEMA,
+            'tenantId' => $tenantId,
+            'drawerId' => $drawer->id,
+            'nodeId' => $node->id,
+            'nodeTitle' => $node->title,
+            'revisionId' => $revision->id,
+            'revisionStatus' => $revision->status,
+            'revisionNumber' => $revision->revisionNumber,
+            'revisionHash' => $revision->hash,
+            'title' => $revision->title,
+            'message' => $revision->message,
+            'authorId' => $revision->authorId,
+            'authorName' => $revision->authorName,
+            'revisionCreatedAt' => $revision->createdAt,
+            'attachments' => array_values($revision->attachments),
+            'workflow' => array_values($revision->workflow),
+            'connectorSnapshots' => array_values($revision->connectorSnapshots),
+            'pdf' => null,
+            'signatures' => [],
+            'createdById' => $actorId,
+            'createdByName' => $actorName,
+            'createdAt' => $now,
+            'revokedAt' => null,
+            'revokedById' => null,
+            'revokedByName' => null,
+            'revokeReason' => null,
+        ];
+        $manifest['hash'] = DrawerManifestVerifier::hash($manifest);
+        $manifest['signatures'] = $this->manifestAuditSignatures($tenantId, $manifest, $revision, $drawer);
+        $this->saveManifestRow($manifest);
+        $verification = $this->manifestVerification($tenantId, $manifest);
+        if (($verification['active'] ?? false) !== true) {
+            throw HttpException::conflict('The governance evidence manifest failed verification.', 'governance_evidence_unavailable');
+        }
+        return [
+            'drawerId' => $drawer->id,
+            'drawerKey' => $drawer->key,
+            'drawerLink' => '/drawer/drawers/' . rawurlencode($drawer->id),
+            'nodeId' => $node->id,
+            'revisionId' => $revision->id,
+            'manifestId' => $manifest['id'],
+            'manifestHash' => $manifest['hash'],
+            'manifestStatus' => $verification['status'] ?? 'active',
+            'verified' => true,
+            'signatures' => count($manifest['signatures']),
+        ];
+    }
+
+    /** @return array<string, mixed>|null */
+    public function governanceEvidenceManifest(string $tenantId, string $manifestId): ?array
+    {
+        $manifest = $this->findManifestRow($tenantId, $manifestId);
+        if ($manifest === null) {
+            return null;
+        }
+        $verification = $this->manifestVerification($tenantId, $manifest);
+        $payload = $manifest;
+        $payload['status'] = $verification['status'] ?? 'invalid';
+        $payload['active'] = $verification['active'] ?? false;
+        $payload['verification'] = $verification;
+        return $payload;
+    }
+
+    /** @return array<string, mixed> */
+    public function governanceEvidenceManifestBundle(string $tenantId, string $manifestId): array
+    {
+        $manifest = $this->findManifestRow($tenantId, $manifestId);
+        if ($manifest === null) {
+            throw HttpException::notFound('Governance evidence manifest not found.', 'governance_evidence_not_found');
+        }
+        $revision = $this->repo->findRevision($tenantId, (string) ($manifest['revisionId'] ?? ''));
+        $verification = $this->manifestVerification($tenantId, $manifest);
+        return [
+            'schema' => 'tiny-tickets-governance-evidence-bundle-v1',
+            'generatedAt' => Dates::now(),
+            'manifest' => $manifest,
+            'revision' => $revision !== null ? $this->manifestRevisionData($revision) : null,
+            'verification' => $verification,
+            'notes' => [
+                'Verify the manifest content hash, referenced Drawer revision hash, attachment hashes and audit/crypto signatures.',
+                'Corrections and revocations are new events/revisions; approved evidence snapshots are never edited in place.',
+                'Use php bin/verify-drawer-manifest for offline verification of the manifest bundle.',
+            ],
+        ];
+    }
+
     /** @return array<string, mixed> */
     public function createManifest(AuthContextDTO $ctx, string $nodeId, array $input): array
     {

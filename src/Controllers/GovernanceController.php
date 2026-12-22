@@ -4,16 +4,19 @@ declare(strict_types=1);
 
 namespace TinyTickets\Controllers;
 
+use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\DataLifecycleService;
+use TinyTickets\Services\GovernanceComplianceService;
 
-/** Governance app control-plane endpoints (records/data lifecycle, stage-2 archive and legal holds). */
+/** Governance app control-plane endpoints: lifecycle/archive, holds, compliance assessments and service dossiers. */
 final class GovernanceController
 {
     public function __construct(
         private readonly DataLifecycleService $lifecycle,
+        private readonly GovernanceComplianceService $compliance,
         private readonly AuthService $auth,
     ) {
     }
@@ -59,5 +62,169 @@ final class GovernanceController
     public function releaseHold(Request $request, array $params): Response
     {
         return Response::json(['data' => $this->lifecycle->releaseHold($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function compliance(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->overview($this->auth->requireContext())]);
+    }
+
+    public function updateComplianceSettings(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->updateSettings($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function complianceTemplates(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => [
+            'frameworks' => $this->compliance->frameworks($ctx->tenant->id),
+            'templates' => $this->compliance->templates($ctx, $request->query),
+            'settings' => $this->compliance->settings($ctx->tenant->id),
+        ]]);
+    }
+
+    public function createComplianceTemplate(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->createTemplate($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function createComplianceTemplateVersion(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->createTemplateVersion($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function complianceTemplateVersions(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => ['versions' => $this->compliance->templateVersions($ctx, (string) ($params['id'] ?? ''))]]);
+    }
+
+    public function assessments(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->listAssessments($this->auth->requireContext(), $request->query)]);
+    }
+
+    public function createAssessment(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->createAssessment($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function showAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->showAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function saveAssessmentAnswers(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->saveAnswers($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function submitAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->submitAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function reviewAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->reviewAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function withdrawAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->withdrawAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function extendAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->extendAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function assignAssessment(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->assignAssessment($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function uploadAssessmentEvidence(Request $request, array $params): Response
+    {
+        $file = $request->file('file');
+        if ($file === null) {
+            throw HttpException::validation(['file' => 'Choose an evidence file to upload.']);
+        }
+        return Response::json(['data' => $this->compliance->uploadEvidence(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            $file,
+            ['title' => $request->formValue('title')]
+        )], 201);
+    }
+
+    public function findings(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->listFindings($this->auth->requireContext(), $request->query)]);
+    }
+
+    public function createFinding(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->createFinding($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function updateFinding(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->updateFinding($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function schedules(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->listSchedules($this->auth->requireContext())]);
+    }
+
+    public function createSchedule(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->createSchedule($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function updateSchedule(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->updateSchedule($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function runSchedules(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->runSchedules($this->auth->requireContext(), $request->json())]);
+    }
+
+    public function serviceDossiers(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->serviceDossiers($this->auth->requireContext())]);
+    }
+
+    public function serviceDossier(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->serviceDossier($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function evidenceManifest(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->evidenceManifest($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function evidenceManifestBundle(Request $request, array $params): Response
+    {
+        $payload = $this->compliance->evidenceManifest($this->auth->requireContext(), (string) ($params['id'] ?? ''));
+        $bytes = (string) json_encode($payload['bundle'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        $filename = 'governance-evidence-' . preg_replace('/[^A-Za-z0-9_-]/', '_', (string) ($params['id'] ?? 'manifest')) . '.json';
+        return new Response(200, [
+            'Content-Type' => 'application/json; charset=utf-8',
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], $bytes);
+    }
+
+    public function auditLog(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->auditLog($this->auth->requireContext(), $request->query)]);
     }
 }

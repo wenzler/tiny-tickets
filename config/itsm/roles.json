@@ -19,7 +19,7 @@
     {
       "id": "core:governance_manager",
       "label": "Governance Manager",
-      "description": "Owns records and data lifecycle policies, runs archive sweeps, restores archived content and maintains governance evidence.",
+      "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence.",
       "rank": 44,
       "color": "info",
       "permission": "core:governance.manage"
@@ -27,10 +27,26 @@
     {
       "id": "core:governance_board",
       "label": "Governance Board",
-      "description": "Oversees records and data lifecycle governance with read-only access to policies, ledger and archive status.",
+      "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence.",
       "rank": 45,
       "color": "secondary",
-      "permission": "core:governance.view"
+      "permission": "core:governance.approve"
+    },
+    {
+      "id": "core:governance_reviewer",
+      "label": "Governance Reviewer",
+      "description": "Governance team reviewer: reviews assessment submissions, requests changes, verifies evidence and findings, and can respond to assigned assessments.",
+      "rank": 43,
+      "color": "info",
+      "permission": "core:governance.review"
+    },
+    {
+      "id": "core:governance_auditor",
+      "label": "Governance Auditor",
+      "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing.",
+      "rank": 42,
+      "color": "secondary",
+      "permission": "core:governance.audit"
     },
     {
       "id": "app:tiny_tickets:change_manager",

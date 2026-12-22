@@ -40,6 +40,8 @@ use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
 use TinyTickets\Services\DataLifecycleJobHandler;
 use TinyTickets\Services\ArchiveHoldService;
+use TinyTickets\Services\GovernanceComplianceService;
+use TinyTickets\Services\GovernanceAssessmentJobHandler;
 use TinyTickets\Services\LocalColdArchiveProvider;
 use TinyTickets\Services\DrawerArchiveService;
 use TinyTickets\Services\DataChangeService;
@@ -340,6 +342,7 @@ final class App
     public readonly DataLifecycleService $dataLifecycleService;
     public readonly ArchiveHoldService $archiveHoldService;
     public readonly ArchiveStorageProviderInterface $coldArchiveProvider;
+    public readonly GovernanceComplianceService $governanceComplianceService;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
     public readonly JsonSprintRepository $sprintsRepo;
@@ -846,7 +849,17 @@ final class App
             new DrawerBuiltinConnectorService($this->workItemService, $this->projectService)
         );
         $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors, $this->drawerArchiveService);
+        $this->governanceComplianceService = new GovernanceComplianceService(
+            $this->store,
+            $this->itsm,
+            $this->assetsRepo,
+            $this->usersRepo,
+            $this->workspacePlugins,
+            $this->drawerService,
+            $this->serviceProfileService
+        );
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
+        $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
         $this->dataChangeService = new DataChangeService($this->store);
         $this->dataAuditService = new DataAuditService($this->store);
 

@@ -1,0 +1,87 @@
+{
+  "id": "governance_finding_update",
+  "title": {
+    "en": "Update governance finding",
+    "de": "Governance-Feststellung aktualisieren",
+    "ru": "Обновить находку"
+  },
+  "description": {
+    "en": "Update status, treatment, owner and due date. High residual risks and exceptions require governing-body acceptance.",
+    "de": "Aktualisiert Status, Behandlung, Verantwortlichem und Frist. Hohe Residualrisiken und Ausnahmen erfordern die Zustimmung des Leitungsorgans.",
+    "ru": "Обновить статус, обработку, ответственного и срок. Высокие остаточные риски и исключения требуют одобрения руководящего органа."
+  },
+  "submitLabel": {
+    "en": "Save finding",
+    "de": "Feststellung speichern",
+    "ru": "Сохранить находку"
+  },
+  "fields": [
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceFindingStatuses"
+    },
+    {
+      "name": "severity",
+      "label": {
+        "en": "Severity",
+        "de": "Schweregrad",
+        "ru": "Критичность"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceFindingSeverities"
+    },
+    {
+      "name": "treatment",
+      "label": {
+        "en": "Treatment",
+        "de": "Behandlung",
+        "ru": "Обработка"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceTreatmentOptions"
+    },
+    {
+      "name": "ownerId",
+      "label": {
+        "en": "Remediation owner",
+        "de": "Verantwortlicher",
+        "ru": "Ответственный"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceRespondentUsers"
+    },
+    {
+      "name": "dueDate",
+      "label": {
+        "en": "Due date",
+        "de": "Fälligkeitsdatum",
+        "ru": "Срок"
+      },
+      "type": "date",
+      "col": 6
+    },
+    {
+      "name": "residualScore",
+      "label": {
+        "en": "Residual score",
+        "de": "Residualrisiko",
+        "ru": "Остаточный риск"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 100
+    }
+  ]
+}

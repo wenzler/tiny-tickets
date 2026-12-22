@@ -66,6 +66,38 @@ export class HttpDataSource {
   async restoreGovernanceStage2(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/stage2/${encodeURIComponent(id)}/restore`, payload)).data; }
   async createGovernanceHold(payload) { return (await this.http.post('/governance/lifecycle/holds', payload)).data; }
   async releaseGovernanceHold(id, payload) { return (await this.http.post(`/governance/lifecycle/holds/${encodeURIComponent(id)}/release`, payload)).data; }
+  async getGovernanceCompliance(params = {}) { return (await this.http.get('/governance/compliance', params)).data; }
+  async updateGovernanceComplianceSettings(payload) { return (await this.http.patch('/governance/compliance/settings', payload)).data; }
+  async getGovernanceComplianceTemplates(params = {}) { return (await this.http.get('/governance/compliance/templates', params)).data; }
+  async createGovernanceComplianceTemplate(payload) { return (await this.http.post('/governance/compliance/templates', payload)).data; }
+  async createGovernanceComplianceTemplateVersion(id, payload) { return (await this.http.post(`/governance/compliance/templates/${encodeURIComponent(id)}/versions`, payload)).data; }
+  async listGovernanceAssessments(params = {}) { return (await this.http.get('/governance/compliance/assessments', params)).data; }
+  async createGovernanceAssessment(payload) { return (await this.http.post('/governance/compliance/assessments', payload)).data; }
+  async getGovernanceAssessment(id) { return (await this.http.get(`/governance/compliance/assessments/${encodeURIComponent(id)}`)).data; }
+  async saveGovernanceAssessmentAnswers(id, answers) { return (await this.http.patch(`/governance/compliance/assessments/${encodeURIComponent(id)}/answers`, { answers })).data; }
+  async submitGovernanceAssessment(id) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/submit`, {})).data; }
+  async reviewGovernanceAssessment(id, payload) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/review`, payload)).data; }
+  async withdrawGovernanceAssessment(id, payload = {}) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/withdraw`, payload)).data; }
+  async extendGovernanceAssessment(id, payload) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/extend`, payload)).data; }
+  async assignGovernanceAssessment(id, payload) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/assign`, payload)).data; }
+  async uploadGovernanceAssessmentEvidence(id, file, title = '') {
+    const fd = new FormData();
+    if (title) fd.append('title', title);
+    fd.append('file', file, file.name || 'evidence');
+    return (await this.http.upload(`/governance/compliance/assessments/${encodeURIComponent(id)}/evidence`, fd)).data;
+  }
+  async listGovernanceFindings(params = {}) { return (await this.http.get('/governance/compliance/findings', params)).data; }
+  async createGovernanceFinding(payload) { return (await this.http.post('/governance/compliance/findings', payload)).data; }
+  async updateGovernanceFinding(id, payload) { return (await this.http.patch(`/governance/compliance/findings/${encodeURIComponent(id)}`, payload)).data; }
+  async listGovernanceSchedules() { return (await this.http.get('/governance/compliance/schedules')).data; }
+  async createGovernanceSchedule(payload) { return (await this.http.post('/governance/compliance/schedules', payload)).data; }
+  async updateGovernanceSchedule(id, payload) { return (await this.http.patch(`/governance/compliance/schedules/${encodeURIComponent(id)}`, payload)).data; }
+  async runGovernanceSchedules() { return (await this.http.post('/governance/compliance/schedules/run', {})).data; }
+  async getGovernanceServiceDossiers() { return (await this.http.get('/governance/compliance/services')).data; }
+  async getGovernanceServiceDossier(id) { return (await this.http.get(`/governance/compliance/services/${encodeURIComponent(id)}`)).data; }
+  async getGovernanceEvidenceManifest(id) { return (await this.http.get(`/governance/compliance/evidence/${encodeURIComponent(id)}`)).data; }
+  async downloadGovernanceEvidenceBundle(id) { return this.http.download(`/governance/compliance/evidence/${encodeURIComponent(id)}/bundle`); }
+  async getGovernanceAudit(params = {}) { return (await this.http.get('/governance/compliance/audit', params)).data; }
 
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {

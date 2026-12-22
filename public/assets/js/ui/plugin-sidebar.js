@@ -445,6 +445,8 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
   const links = [
     { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
+    { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
+    { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
   ];
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.governance.navigation'))}" data-governance-sidebar>
     <div class="tt-tree-group">
@@ -482,7 +484,8 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     return true;
   }
   if (id === 'governance') {
-    renderGovernanceSidebar(shell, 'lifecycle');
+    const active = path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : 'lifecycle');
+    renderGovernanceSidebar(shell, active);
     return true;
   }
   if (id === 'work_plaza') {

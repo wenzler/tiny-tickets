@@ -1,0 +1,1509 @@
+{
+  "governance": {
+    "assessment": {
+      "defaultIntervalMonths": 12,
+      "riskScaleMax": 5,
+      "evidenceDrawerKey": "GOV",
+      "maxAnswersBytes": 200000,
+      "maxEvidenceBytes": 10485760
+    },
+    "frameworks": [
+      {
+        "id": "gdpr",
+        "version": "2016/679 + ePrivacy",
+        "label": "GDPR & ePrivacy",
+        "shortLabel": "GDPR",
+        "category": "privacy",
+        "optional": false,
+        "baselineNote": "Primary EU privacy obligation pack for classical IT providers. Evidence outputs use exact legal terms; summaries are derivative internal guidance.",
+        "obligations": [
+          {
+            "id": "gdpr.accountability",
+            "title": "Controller accountability and records",
+            "reference": "GDPR Art. 5(2), 24, 30",
+            "recurrence": "ongoing",
+            "evidence": "ROPA review, policy approvals"
+          },
+          {
+            "id": "gdpr.dsr",
+            "title": "Data-subject rights workflow",
+            "reference": "GDPR Art. 12-22",
+            "recurrence": "event",
+            "evidence": "Privacy request queue and cross-stage archive records"
+          },
+          {
+            "id": "gdpr.dpia_tia",
+            "title": "DPIA and transfer impact assessment",
+            "reference": "GDPR Art. 35, Chapter V",
+            "recurrence": "per processing / change",
+            "evidence": "Approved DPIA/TIA snapshots"
+          },
+          {
+            "id": "gdpr.breach",
+            "title": "Personal-data breach readiness and notification evidence",
+            "reference": "GDPR Art. 33-34",
+            "recurrence": "event",
+            "evidence": "Incident timeline, breach decision log and notification evidence; configure clock in policy"
+          },
+          {
+            "id": "gdpr.retention",
+            "title": "Retention, erasure and legal hold control",
+            "reference": "GDPR Art. 5(1)(e), 17",
+            "recurrence": "quarterly",
+            "evidence": "Governance lifecycle ledger and holds"
+          }
+        ],
+        "frameworkCode": "gdpr:eu-2016-679+ePrivacy",
+        "futureVersions": [
+          "gdpr:eu-2026-slot"
+        ]
+      },
+      {
+        "id": "iso27001",
+        "version": "2013",
+        "label": "ISO/IEC 27001:2013 (with 27002:2013)",
+        "shortLabel": "ISO 27001:2013",
+        "category": "security",
+        "optional": false,
+        "baselineNote": "Available owner baseline is ISO/IEC 27001:2013 and 27002:2013 (14 Annex A domains). Keep 2022 (4 themes, 93 controls) as a future framework version/migration slot; do not blend 2022 mappings into 2013 results.",
+        "obligations": [
+          {
+            "id": "iso.scope",
+            "title": "ISMS context, scope and leadership",
+            "reference": "ISO 27001:2013 Cl. 4-5",
+            "recurrence": "annual",
+            "evidence": "Scope statement, management-review record"
+          },
+          {
+            "id": "iso.risk",
+            "title": "Information security risk assessment and treatment",
+            "reference": "ISO 27001:2013 Cl. 6",
+            "recurrence": "annual / change",
+            "evidence": "Approved risk assessment and treatment plan"
+          },
+          {
+            "id": "iso.soa",
+            "title": "Statement of Applicability",
+            "reference": "ISO 27001:2013 Cl. 6.1.3",
+            "recurrence": "annual / change",
+            "evidence": "SoA approvals and control status"
+          },
+          {
+            "id": "iso.annexa",
+            "title": "Annex A control self-assessment",
+            "reference": "ISO 27001:2013 Annex A A.5-A.18",
+            "recurrence": "annual",
+            "evidence": "Control self-assessment snapshots and evidence hashes"
+          },
+          {
+            "id": "iso.review",
+            "title": "Internal audit and management review",
+            "reference": "ISO 27001:2013 Cl. 9-10",
+            "recurrence": "annual",
+            "evidence": "Audit findings, corrective actions and review minutes"
+          }
+        ],
+        "frameworkCode": "iso27001:2013",
+        "relatedCodes": [
+          "iso27002:2013"
+        ],
+        "futureVersions": [
+          "iso27001:2022",
+          "iso27002:2022"
+        ]
+      },
+      {
+        "id": "itil4",
+        "version": "4 (2019-2020 practice guidance)",
+        "label": "ITIL 4 governance and practices",
+        "shortLabel": "ITIL 4",
+        "category": "service-management",
+        "optional": false,
+        "baselineNote": "Derivative practice-governance guidance based on owner-supplied ITIL 4 Practice Guides and Strategist DPI courseware. Academic/verbatim source text is not stored; edition references are recorded for attribution.",
+        "obligations": [
+          {
+            "id": "itil.governance",
+            "title": "Governing body direction, GRC and evaluation",
+            "reference": "ITIL 4 DPI / Service Value System",
+            "recurrence": "quarterly",
+            "evidence": "Governance board calendar, decisions and management reports"
+          },
+          {
+            "id": "itil.service-owner",
+            "title": "Service owner accountability and service governance review",
+            "reference": "ITIL 4 Service Catalogue / SLM / Supplier practices",
+            "recurrence": "quarterly",
+            "evidence": "Service compliance dossier and review pack"
+          },
+          {
+            "id": "itil.operations",
+            "title": "Incident, problem, change, release and request practices",
+            "reference": "ITIL 4 Incident/Problem/Change enablement/Release/Service request",
+            "recurrence": "monthly",
+            "evidence": "Ticket/PIR/change/release records and practice KPIs"
+          },
+          {
+            "id": "itil.continual",
+            "title": "Measurement, reporting and continual improvement",
+            "reference": "ITIL 4 Measurement and reporting / Continual improvement",
+            "recurrence": "quarterly",
+            "evidence": "CSAT, improvement actions, KPI review"
+          }
+        ],
+        "frameworkCode": "itil4:2019-2020",
+        "futureVersions": [
+          "itil5:future-slot"
+        ]
+      },
+      {
+        "id": "nis2",
+        "version": "2022/2555",
+        "label": "NIS2 readiness (optional pack)",
+        "shortLabel": "NIS2",
+        "category": "legal",
+        "optional": true,
+        "baselineNote": "Optional tenant-activated obligation pack. Applicability depends on sector/size and cloud/managed-service scope; national transposition differs. ISO/IEC 27001 or NIST CSF mapping supports but does not equal NIS2 compliance.",
+        "obligations": [
+          {
+            "id": "nis2.screening",
+            "title": "Entity applicability and registration screening",
+            "reference": "NIS2 Art. 2-6",
+            "recurrence": "event / annual",
+            "evidence": "Screening questionnaire and registration evidence"
+          },
+          {
+            "id": "nis2.risk",
+            "title": "Risk-management measures and management oversight",
+            "reference": "NIS2 Art. 21",
+            "recurrence": "annual",
+            "evidence": "Control mapping, management approval and training"
+          },
+          {
+            "id": "nis2.incident",
+            "title": "Incident notification readiness",
+            "reference": "NIS2 Art. 23",
+            "recurrence": "event",
+            "evidence": "Staged notification runbook, clocks configured per tenant, exercise record"
+          },
+          {
+            "id": "nis2.supply",
+            "title": "Supply-chain security and supplier reviews",
+            "reference": "NIS2 Art. 21(2)(d)",
+            "recurrence": "annual",
+            "evidence": "Supplier criticality register and due-diligence snapshots"
+          }
+        ],
+        "frameworkCode": "nis2:2022/2555",
+        "futureVersions": [
+          "nis2:national-transposition-slot"
+        ]
+      },
+      {
+        "id": "nist_csf",
+        "version": "2.0",
+        "label": "NIST Cybersecurity Framework 2.0 (optional crosswalk)",
+        "shortLabel": "NIST CSF 2.0",
+        "category": "reference",
+        "optional": true,
+        "baselineNote": "Optional voluntary crosswalk/profile reference. Not a legal substitute for GDPR or NIS2 duties.",
+        "obligations": [],
+        "frameworkCode": "nist_csf:2.0",
+        "relatedCodes": [
+          "nist_csf:1.1-crosswalk"
+        ],
+        "futureVersions": []
+      },
+      {
+        "id": "bsi200_3",
+        "version": "200-3",
+        "label": "BSI Standard 200-3 risk analysis (optional reference)",
+        "shortLabel": "BSI 200-3",
+        "category": "reference",
+        "optional": true,
+        "baselineNote": "Optional EU/DE risk-analysis method reference for complementary risk workshops; no verbatim standard text included.",
+        "obligations": [],
+        "frameworkCode": "bsi:200-3",
+        "futureVersions": []
+      }
+    ],
+    "templates": [
+      {
+        "id": "gdpr_pre_pia",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "Pre-PIA / PTA screening",
+        "type": "screening",
+        "scopeTypes": [
+          "service",
+          "asset",
+          "application",
+          "project",
+          "supplier",
+          "practice",
+          "tenant",
+          "custom"
+        ],
+        "description": "Threshold screening before starting a DPIA/PIA or transfer impact assessment. Yes on the trigger question branches to create a DPIA cycle.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "branchRules": [
+          {
+            "questionId": "screening_trigger",
+            "equals": true,
+            "templateId": "gdpr_dpia"
+          }
+        ],
+        "sections": [
+          {
+            "id": "context",
+            "title": "Processing context",
+            "questions": [
+              {
+                "id": "activity_name",
+                "label": "Processing activity or change name",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "personal_data_categories",
+                "label": "Categories of personal data",
+                "type": "multi_select",
+                "required": true,
+                "options": [
+                  "contact",
+                  "employment",
+                  "financial",
+                  "health",
+                  "location",
+                  "online_identifier",
+                  "criminal",
+                  "other"
+                ]
+              },
+              {
+                "id": "special_category",
+                "label": "Special-category or criminal-offence data?",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "systematic_monitoring",
+                "label": "Systematic monitoring or large-scale profiling?",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "screening_trigger",
+                "label": "High-risk trigger identified (branch to DPIA)?",
+                "type": "boolean",
+                "required": true,
+                "help": "Answering yes creates a linked DPIA draft for the same subject."
+              },
+              {
+                "id": "screening_notes",
+                "label": "Screening rationale and references",
+                "type": "textarea",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gdpr_dpia",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "PIA / DPIA",
+        "type": "impact_assessment",
+        "scopeTypes": [
+          "service",
+          "asset",
+          "application",
+          "project",
+          "supplier",
+          "practice",
+          "custom"
+        ],
+        "description": "Data protection impact assessment with likelihood x impact scoring, safeguards and DPO advice.",
+        "defaultIntervalMonths": 36,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "processing",
+            "title": "Processing and necessity",
+            "questions": [
+              {
+                "id": "purpose",
+                "label": "Purpose and lawful basis",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "necessity_proportionality",
+                "label": "Necessity and proportionality assessment",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "data_subjects",
+                "label": "Data subjects and volumes",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "retention",
+                "label": "Retention and deletion alignment",
+                "type": "text",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "risk",
+            "title": "Risk and safeguards",
+            "questions": [
+              {
+                "id": "risk_likelihood",
+                "label": "Risk likelihood (1-5)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "risk_impact",
+                "label": "Risk impact (1-5)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "safeguards",
+                "label": "Technical and organisational safeguards",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "dpo_advice",
+                "label": "DPO advice recorded",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "residual_risk",
+                "label": "Residual risk score",
+                "type": "risk",
+                "required": true
+              },
+              {
+                "id": "decision",
+                "label": "Outcome recommendation",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "proceed",
+                  "proceed_with_conditions",
+                  "do_not_proceed",
+                  "refer_to_board"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gdpr_tia",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "Transfer impact assessment (TIA)",
+        "type": "impact_assessment",
+        "scopeTypes": [
+          "service",
+          "supplier",
+          "application",
+          "practice",
+          "custom"
+        ],
+        "description": "Assess third-country transfers, safeguards, supplementary measures and residual risk.",
+        "defaultIntervalMonths": 36,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "transfer",
+            "title": "Transfer and safeguards",
+            "questions": [
+              {
+                "id": "recipient",
+                "label": "Recipient / subprocessor and country",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "transfer_mechanism",
+                "label": "Transfer mechanism and assessment",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "supplementary_measures",
+                "label": "Supplementary measures",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "residual_risk",
+                "label": "Residual transfer risk score",
+                "type": "risk",
+                "required": true
+              },
+              {
+                "id": "decision",
+                "label": "Transfer decision",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "approved",
+                  "conditional",
+                  "rejected"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "iso27001_risk",
+        "version": 1,
+        "frameworkId": "iso27001",
+        "title": "Information security risk assessment",
+        "type": "risk_assessment",
+        "scopeTypes": [
+          "service",
+          "asset",
+          "application",
+          "supplier",
+          "project",
+          "practice",
+          "custom"
+        ],
+        "description": "ISO/IEC 27001:2013-aligned asset/threat/vulnerability risk assessment with treatment option and residual scoring.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "scenario",
+            "title": "Risk scenario",
+            "questions": [
+              {
+                "id": "asset_process",
+                "label": "Asset, service or process in scope",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "threat",
+                "label": "Threat description",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "vulnerability",
+                "label": "Vulnerability or weakness",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "existing_controls",
+                "label": "Existing controls",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "likelihood",
+                "label": "Likelihood (1-5)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "impact",
+                "label": "Impact (1-5)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "residual_risk",
+                "label": "Residual risk score",
+                "type": "risk",
+                "required": true
+              },
+              {
+                "id": "treatment",
+                "label": "Treatment option",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "mitigate",
+                  "transfer",
+                  "avoid",
+                  "accept"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "iso27001_controls",
+        "version": 1,
+        "frameworkId": "iso27001",
+        "title": "ISO/IEC 27001:2013 Annex A control self-assessment",
+        "type": "control_self_assessment",
+        "scopeTypes": [
+          "service",
+          "asset",
+          "application",
+          "supplier",
+          "practice",
+          "tenant",
+          "custom"
+        ],
+        "description": "Domain-level control self-assessment across the 14 Annex A domains of ISO/IEC 27001:2013, with SoA reference and evidence notes. 2022 is a future framework version slot and is not silently blended.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "annexa",
+            "title": "Annex A domains (2013)",
+            "questions": [
+              {
+                "id": "control_a_5",
+                "label": "A.5 Information security policies",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.5",
+                "help": "Policy framework approved and reviewed"
+              },
+              {
+                "id": "control_a_6",
+                "label": "A.6 Organisation of information security",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.6",
+                "help": "Roles, responsibilities and segregation of duties"
+              },
+              {
+                "id": "control_a_7",
+                "label": "A.7 Human resource security",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.7",
+                "help": "Screening, terms of employment and training/exit"
+              },
+              {
+                "id": "control_a_8",
+                "label": "A.8 Asset management",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.8",
+                "help": "Asset inventory, ownership, classification and media handling"
+              },
+              {
+                "id": "control_a_9",
+                "label": "A.9 Access control",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.9",
+                "help": "Access policy, user access, privileged access and reviews"
+              },
+              {
+                "id": "control_a_10",
+                "label": "A.10 Cryptography",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.10",
+                "help": "Cryptographic policy and key management"
+              },
+              {
+                "id": "control_a_11",
+                "label": "A.11 Physical and environmental security",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.11",
+                "help": "Secure areas, equipment and clear desk"
+              },
+              {
+                "id": "control_a_12",
+                "label": "A.12 Operations security",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.12",
+                "help": "Change control, malware, backup, logging and vulnerability management"
+              },
+              {
+                "id": "control_a_13",
+                "label": "A.13 Communications security",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.13",
+                "help": "Network controls, segregation and information transfer"
+              },
+              {
+                "id": "control_a_14",
+                "label": "A.14 System acquisition, development and maintenance",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.14",
+                "help": "Secure development, testing and supplier development"
+              },
+              {
+                "id": "control_a_15",
+                "label": "A.15 Supplier relationships",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.15",
+                "help": "Supplier security policy, agreements and monitoring"
+              },
+              {
+                "id": "control_a_16",
+                "label": "A.16 Information security incident management",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.16",
+                "help": "Incident roles, reporting, response and evidence"
+              },
+              {
+                "id": "control_a_17",
+                "label": "A.17 Information security aspects of business continuity",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.17",
+                "help": "Continuity planning and redundancy"
+              },
+              {
+                "id": "control_a_18",
+                "label": "A.18 Compliance",
+                "type": "control_status",
+                "required": true,
+                "reference": "A.18",
+                "help": "Legal requirements, policy compliance and technical review"
+              },
+              {
+                "id": "soa_reviewed",
+                "label": "Statement of Applicability reviewed and approved",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "soa_notes",
+                "label": "SoA scope notes and exclusions",
+                "type": "textarea",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "nis2_readiness",
+        "version": 1,
+        "frameworkId": "nis2",
+        "title": "NIS2 applicability and readiness screening",
+        "type": "screening",
+        "scopeTypes": [
+          "service",
+          "supplier",
+          "practice",
+          "tenant",
+          "custom"
+        ],
+        "description": "Optional NIS2 screening covering sector/size/cloud-managed services plus management oversight, incident and supply-chain readiness.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "applicability",
+            "title": "Applicability",
+            "questions": [
+              {
+                "id": "sector",
+                "label": "Sector or service category",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "size",
+                "label": "Entity size / employee or turnover band",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "small",
+                  "medium",
+                  "large",
+                  "unknown"
+                ]
+              },
+              {
+                "id": "cloud_managed",
+                "label": "Cloud computing, managed service or trust-service provider?",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "applicability_notes",
+                "label": "Screening rationale and national transposition note",
+                "type": "textarea",
+                "required": true
+              }
+            ]
+          },
+          {
+            "id": "readiness",
+            "title": "Readiness",
+            "questions": [
+              {
+                "id": "management_approval",
+                "label": "Management-body approval and training evidence",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "incident_reporting_ready",
+                "label": "Staged incident-reporting workflow ready",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "supply_chain",
+                "label": "Supply-chain security measures and supplier reviews",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "registration_done",
+                "label": "Registration and authority contacts confirmed",
+                "type": "control_status",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "itil4_governance_review",
+        "version": 1,
+        "frameworkId": "itil4",
+        "title": "ITIL 4 service governance review",
+        "type": "maturity_review",
+        "scopeTypes": [
+          "service",
+          "practice",
+          "tenant",
+          "custom"
+        ],
+        "description": "Derivative ITIL 4 practice and service-owner governance review covering direction/GRC, value streams, four dimensions and continual improvement.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "governance",
+            "title": "Direction, GRC and service ownership",
+            "questions": [
+              {
+                "id": "governing_body",
+                "label": "Governing body direction and risk appetite recorded",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "service_owner",
+                "label": "Service owner accountability and review cadence confirmed",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "value_streams",
+                "label": "Value streams and practice handoffs mapped",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "four_dimensions",
+                "label": "Four dimensions considered (organisations/people, information/technology, partners/suppliers, value streams/processes)",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              },
+              {
+                "id": "kpis",
+                "label": "Measurement and reporting aligned to outcomes",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              }
+            ]
+          },
+          {
+            "id": "practices",
+            "title": "Practice checks",
+            "questions": [
+              {
+                "id": "incident_problem",
+                "label": "Incident/major-incident, PIR and problem/KEDB evidence current",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "change_release",
+                "label": "Change enablement, approval separation and release evidence current",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "configuration_knowledge",
+                "label": "CI/service configuration ownership and knowledge/runbook freshness verified",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "supplier_continuity",
+                "label": "Supplier/contract, continuity and DR reviews current",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "risk_security",
+                "label": "Vulnerability/risk treatment and information-security reviews current",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "retention_privacy",
+                "label": "Retention, legal holds and privacy assessments current",
+                "type": "control_status",
+                "required": true
+              },
+              {
+                "id": "continual_improvement",
+                "label": "Continual improvement actions tracked with owners and outcomes",
+                "type": "rating",
+                "required": true,
+                "min": 1,
+                "max": 5
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "vendor_due_diligence",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "Supplier / vendor due diligence (SIG Lite-style)",
+        "type": "third_party",
+        "scopeTypes": [
+          "supplier",
+          "service",
+          "application",
+          "custom"
+        ],
+        "description": "Internal derivative supplier due-diligence questionnaire covering security, privacy, DPA/subprocessors, transfers, continuity and exit.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "sections": [
+          {
+            "id": "vendor",
+            "title": "Supplier profile and controls",
+            "questions": [
+              {
+                "id": "vendor_profile",
+                "label": "Supplier profile, services and criticality",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "security_certification",
+                "label": "Security certifications / SoA reviewed",
+                "type": "text",
+                "required": true
+              },
+              {
+                "id": "dpa_subprocessors",
+                "label": "DPA, subprocessor list and flow-down obligations reviewed",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "transfer_checks",
+                "label": "TIA / transfer safeguards verified where relevant",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "continuity_exit",
+                "label": "Continuity, incident notification and exit/destruction plan verified",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "residual_risk",
+                "label": "Residual supplier risk score",
+                "type": "risk",
+                "required": true
+              },
+              {
+                "id": "decision",
+                "label": "Supplier decision",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "approved",
+                  "approved_with_actions",
+                  "rejected"
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gdpr_cia",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "CIA impact classification (confidentiality, integrity, availability)",
+        "type": "impact_assessment",
+        "scopeTypes": [
+          "service",
+          "asset",
+          "application",
+          "supplier",
+          "project",
+          "practice",
+          "custom"
+        ],
+        "description": "Confidentiality, integrity and availability impact classification for a service, asset or processing activity; complements the DPIA/TIA and risk treatment.",
+        "defaultIntervalMonths": 24,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "branchRules": [],
+        "sections": [
+          {
+            "id": "cia",
+            "title": "CIA impact",
+            "questions": [
+              {
+                "id": "confidentiality_impact",
+                "label": "Confidentiality impact (1 low - 4 severe)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 4
+              },
+              {
+                "id": "integrity_impact",
+                "label": "Integrity impact (1 low - 4 severe)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 4
+              },
+              {
+                "id": "availability_impact",
+                "label": "Availability impact (1 low - 4 severe)",
+                "type": "number",
+                "required": true,
+                "min": 1,
+                "max": 4
+              },
+              {
+                "id": "classification",
+                "label": "Overall information classification",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "public",
+                  "internal",
+                  "confidential",
+                  "restricted"
+                ]
+              },
+              {
+                "id": "impact_rationale",
+                "label": "Impact rationale and recovery expectations",
+                "type": "textarea",
+                "required": true
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gdpr_ropa_review",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "ROPA Article 30 review",
+        "type": "attestation",
+        "scopeTypes": [
+          "service",
+          "application",
+          "supplier",
+          "practice",
+          "tenant",
+          "custom"
+        ],
+        "description": "Periodic review of the Article 30 processing record: purpose/lawful basis, categories, recipients/transfers, retention, security and DPO sign-off.",
+        "defaultIntervalMonths": 12,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "branchRules": [],
+        "sections": [
+          {
+            "id": "ropa",
+            "title": "Processing record review",
+            "questions": [
+              {
+                "id": "register_current",
+                "label": "Processing register is current and complete",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "lawful_basis",
+                "label": "Lawful basis documented for each purpose",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "recipients_transfers",
+                "label": "Recipients, subprocessors and transfers reviewed",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "retention_reviewed",
+                "label": "Retention schedule and deletion evidence reviewed",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "security_measures",
+                "label": "Security measures and access restrictions documented",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "dpo_signoff",
+                "label": "DPO or privacy lead sign-off recorded",
+                "type": "boolean",
+                "required": true
+              },
+              {
+                "id": "notes",
+                "label": "Gaps, changes and follow-up references",
+                "type": "textarea",
+                "required": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "gdpr_lia",
+        "version": 1,
+        "frameworkId": "gdpr",
+        "title": "Legitimate interests assessment (LIA)",
+        "type": "impact_assessment",
+        "scopeTypes": [
+          "service",
+          "application",
+          "supplier",
+          "practice",
+          "custom"
+        ],
+        "description": "Three-part legitimate-interest assessment: interest, necessity and balancing test with safeguards and outcome.",
+        "defaultIntervalMonths": 36,
+        "riskScale": 5,
+        "riskBoardThreshold": 16,
+        "branchRules": [],
+        "sections": [
+          {
+            "id": "lia",
+            "title": "Legitimate interests test",
+            "questions": [
+              {
+                "id": "legitimate_interest",
+                "label": "Legitimate interest and benefit",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "necessity",
+                "label": "Necessity of processing and less intrusive alternatives",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "balancing",
+                "label": "Balancing against data-subject rights and reasonable expectations",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "safeguards",
+                "label": "Safeguards and opt-out measures",
+                "type": "textarea",
+                "required": true
+              },
+              {
+                "id": "outcome",
+                "label": "Assessment outcome",
+                "type": "single_select",
+                "required": true,
+                "options": [
+                  "proceed",
+                  "proceed_with_conditions",
+                  "do_not_proceed"
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "obligations": [
+      {
+        "id": "gdpr.accountability",
+        "title": "Controller accountability and records",
+        "reference": "GDPR Art. 5(2), 24, 30",
+        "recurrence": "ongoing",
+        "evidence": "ROPA review, policy approvals",
+        "frameworkId": "gdpr",
+        "frameworkVersion": "2016/679 + ePrivacy"
+      },
+      {
+        "id": "gdpr.dsr",
+        "title": "Data-subject rights workflow",
+        "reference": "GDPR Art. 12-22",
+        "recurrence": "event",
+        "evidence": "Privacy request queue and cross-stage archive records",
+        "frameworkId": "gdpr",
+        "frameworkVersion": "2016/679 + ePrivacy"
+      },
+      {
+        "id": "gdpr.dpia_tia",
+        "title": "DPIA and transfer impact assessment",
+        "reference": "GDPR Art. 35, Chapter V",
+        "recurrence": "per processing / change",
+        "evidence": "Approved DPIA/TIA snapshots",
+        "frameworkId": "gdpr",
+        "frameworkVersion": "2016/679 + ePrivacy"
+      },
+      {
+        "id": "gdpr.breach",
+        "title": "Personal-data breach readiness and notification evidence",
+        "reference": "GDPR Art. 33-34",
+        "recurrence": "event",
+        "evidence": "Incident timeline, breach decision log and notification evidence; configure clock in policy",
+        "frameworkId": "gdpr",
+        "frameworkVersion": "2016/679 + ePrivacy"
+      },
+      {
+        "id": "gdpr.retention",
+        "title": "Retention, erasure and legal hold control",
+        "reference": "GDPR Art. 5(1)(e), 17",
+        "recurrence": "quarterly",
+        "evidence": "Governance lifecycle ledger and holds",
+        "frameworkId": "gdpr",
+        "frameworkVersion": "2016/679 + ePrivacy"
+      },
+      {
+        "id": "iso.scope",
+        "title": "ISMS context, scope and leadership",
+        "reference": "ISO 27001:2013 Cl. 4-5",
+        "recurrence": "annual",
+        "evidence": "Scope statement, management-review record",
+        "frameworkId": "iso27001",
+        "frameworkVersion": "2013"
+      },
+      {
+        "id": "iso.risk",
+        "title": "Information security risk assessment and treatment",
+        "reference": "ISO 27001:2013 Cl. 6",
+        "recurrence": "annual / change",
+        "evidence": "Approved risk assessment and treatment plan",
+        "frameworkId": "iso27001",
+        "frameworkVersion": "2013"
+      },
+      {
+        "id": "iso.soa",
+        "title": "Statement of Applicability",
+        "reference": "ISO 27001:2013 Cl. 6.1.3",
+        "recurrence": "annual / change",
+        "evidence": "SoA approvals and control status",
+        "frameworkId": "iso27001",
+        "frameworkVersion": "2013"
+      },
+      {
+        "id": "iso.annexa",
+        "title": "Annex A control self-assessment",
+        "reference": "ISO 27001:2013 Annex A A.5-A.18",
+        "recurrence": "annual",
+        "evidence": "Control self-assessment snapshots and evidence hashes",
+        "frameworkId": "iso27001",
+        "frameworkVersion": "2013"
+      },
+      {
+        "id": "iso.review",
+        "title": "Internal audit and management review",
+        "reference": "ISO 27001:2013 Cl. 9-10",
+        "recurrence": "annual",
+        "evidence": "Audit findings, corrective actions and review minutes",
+        "frameworkId": "iso27001",
+        "frameworkVersion": "2013"
+      },
+      {
+        "id": "itil.governance",
+        "title": "Governing body direction, GRC and evaluation",
+        "reference": "ITIL 4 DPI / Service Value System",
+        "recurrence": "quarterly",
+        "evidence": "Governance board calendar, decisions and management reports",
+        "frameworkId": "itil4",
+        "frameworkVersion": "4 (2019-2020 practice guidance)"
+      },
+      {
+        "id": "itil.service-owner",
+        "title": "Service owner accountability and service governance review",
+        "reference": "ITIL 4 Service Catalogue / SLM / Supplier practices",
+        "recurrence": "quarterly",
+        "evidence": "Service compliance dossier and review pack",
+        "frameworkId": "itil4",
+        "frameworkVersion": "4 (2019-2020 practice guidance)"
+      },
+      {
+        "id": "itil.operations",
+        "title": "Incident, problem, change, release and request practices",
+        "reference": "ITIL 4 Incident/Problem/Change enablement/Release/Service request",
+        "recurrence": "monthly",
+        "evidence": "Ticket/PIR/change/release records and practice KPIs",
+        "frameworkId": "itil4",
+        "frameworkVersion": "4 (2019-2020 practice guidance)"
+      },
+      {
+        "id": "itil.continual",
+        "title": "Measurement, reporting and continual improvement",
+        "reference": "ITIL 4 Measurement and reporting / Continual improvement",
+        "recurrence": "quarterly",
+        "evidence": "CSAT, improvement actions, KPI review",
+        "frameworkId": "itil4",
+        "frameworkVersion": "4 (2019-2020 practice guidance)"
+      },
+      {
+        "id": "nis2.screening",
+        "title": "Entity applicability and registration screening",
+        "reference": "NIS2 Art. 2-6",
+        "recurrence": "event / annual",
+        "evidence": "Screening questionnaire and registration evidence",
+        "frameworkId": "nis2",
+        "frameworkVersion": "2022/2555"
+      },
+      {
+        "id": "nis2.risk",
+        "title": "Risk-management measures and management oversight",
+        "reference": "NIS2 Art. 21",
+        "recurrence": "annual",
+        "evidence": "Control mapping, management approval and training",
+        "frameworkId": "nis2",
+        "frameworkVersion": "2022/2555"
+      },
+      {
+        "id": "nis2.incident",
+        "title": "Incident notification readiness",
+        "reference": "NIS2 Art. 23",
+        "recurrence": "event",
+        "evidence": "Staged notification runbook, clocks configured per tenant, exercise record",
+        "frameworkId": "nis2",
+        "frameworkVersion": "2022/2555"
+      },
+      {
+        "id": "nis2.supply",
+        "title": "Supply-chain security and supplier reviews",
+        "reference": "NIS2 Art. 21(2)(d)",
+        "recurrence": "annual",
+        "evidence": "Supplier criticality register and due-diligence snapshots",
+        "frameworkId": "nis2",
+        "frameworkVersion": "2022/2555"
+      }
+    ],
+    "subjectTypes": [
+      {
+        "id": "tenant",
+        "label": "Tenant / organisation"
+      },
+      {
+        "id": "service",
+        "label": "Service CI"
+      },
+      {
+        "id": "asset",
+        "label": "Configuration item"
+      },
+      {
+        "id": "application",
+        "label": "Application"
+      },
+      {
+        "id": "customer",
+        "label": "Customer organisation"
+      },
+      {
+        "id": "contract",
+        "label": "Contract"
+      },
+      {
+        "id": "supplier",
+        "label": "Supplier"
+      },
+      {
+        "id": "project",
+        "label": "Project"
+      },
+      {
+        "id": "practice",
+        "label": "Practice / process"
+      },
+      {
+        "id": "custom",
+        "label": "Custom subject"
+      }
+    ],
+    "assessmentStatuses": [
+      {
+        "id": "draft",
+        "label": "Draft"
+      },
+      {
+        "id": "submitted",
+        "label": "Submitted"
+      },
+      {
+        "id": "in_review",
+        "label": "In review"
+      },
+      {
+        "id": "changes_requested",
+        "label": "Changes requested"
+      },
+      {
+        "id": "approved",
+        "label": "Approved"
+      },
+      {
+        "id": "rejected",
+        "label": "Rejected"
+      },
+      {
+        "id": "expired",
+        "label": "Expired"
+      },
+      {
+        "id": "withdrawn",
+        "label": "Withdrawn"
+      }
+    ],
+    "questionTypes": [
+      "boolean",
+      "single_select",
+      "multi_select",
+      "text",
+      "textarea",
+      "date",
+      "number",
+      "rating",
+      "risk",
+      "control_status",
+      "owner",
+      "service",
+      "evidence_link",
+      "follow_up"
+    ],
+    "controlStatusOptions": [
+      "implemented",
+      "partially_implemented",
+      "not_implemented",
+      "not_applicable"
+    ],
+    "screeningOutcomes": [
+      "not_required",
+      "screening_required",
+      "dpo_review"
+    ],
+    "intervals": [
+      {
+        "id": "monthly",
+        "label": "Monthly"
+      },
+      {
+        "id": "quarterly",
+        "label": "Quarterly"
+      },
+      {
+        "id": "yearly",
+        "label": "Yearly"
+      },
+      {
+        "id": "one_off",
+        "label": "One-off"
+      },
+      {
+        "id": "event_triggered",
+        "label": "Event triggered"
+      },
+      {
+        "id": "custom",
+        "label": "Custom interval (days)"
+      }
+    ],
+    "playbook": [
+      {
+        "key": "itil4-governance",
+        "title": "ITIL 4 governance, GRC and value system",
+        "markdown": "# ITIL 4 governance, GRC and the service value system\n\n> Derivative internal guidance based on ITIL 4 Practice Guides (2019-2020) and the Strategist: Direct, Plan and Improve courseware. No licensed source text is reproduced.\n\n## Governing body and management\nThe governing body directs, monitors and evaluates the organisation. It sets risk appetite, policy direction and accountability, and evaluates outcomes. Management plans, builds and runs services within that direction. Accountability cannot be delegated.\n\n## GRC function\nThe governance, risk and compliance (GRC) function works with the governing body to translate direction into policies, controls, assessment cycles and guidelines, then monitors and measures compliance. GRC facilitates and assures; service, practice, control and supplier owners own answers and remediation.\n\n## Guiding principles\nAdopt the ITIL 4 guiding principles in decision-making: focus on value, start where you are, progress iteratively with feedback, collaborate and promote visibility, think and work holistically, keep it simple and practical, and optimise and automate. Use them as a review checklist for change proposals and governance decisions.\n\n## Service value system and four dimensions\nConsider the service value chain activities (plan, improve, engage, design and transition, obtain/build, deliver and support) and the four dimensions: organisations and people, information and technology, partners and suppliers, and value streams and processes. Governance reviews should record evidence across all four dimensions.\n\n## Direction, planning and improvement\nUse assessment and planning to establish current state, target state and gaps. Maintain strategy/portfolio decisions and business cases; record risks and governance decisions. Measure outcomes with balanced KPIs, not activity volume alone. Drive continual improvement through a documented improvement register and verify realised value.\n\n## Manual and out-of-system steps\nLegal advice, external supplier audits, off-system backups/disaster-recovery tests and physical security checks remain manual unless integrated by an external provider. Record the manual evidence reference and date in the assessment or service dossier.\n"
+      },
+      {
+        "key": "service-owner-manual",
+        "title": "Service owner operating manual",
+        "markdown": "# Service owner operating manual\n\n> Derived from ITIL 4 service management practices. This is a practical manual mapped to Tiny Tickets screens and APIs; steps marked manual are outside the application.\n\n## Accountability\nThe service owner is accountable for end-to-end service outcomes and is derived from the service CI `ownerId` in Tiny Tickets. Unowned services appear as governance exceptions. When ownership changes, open assessment cycles keep their original owner snapshot for history while the dossier flags the current owner.\n\n## Service lifecycle checks\n1. Service intake and design: confirm service CI, criticality, environment, dependencies and customer/contract links. Manual: design authority sign-off.\n2. Service catalogue and SLM: verify offering descriptions, eligibility, SLA/OLA targets and review schedule.\n3. Incident and major incident: review open incidents, major-incident records, PIR actions and customer communications.\n4. Service requests: review catalogue fulfilment, approvals and fulfilment notes.\n5. Problem and knowledge: keep known errors, workarounds and runbooks fresh; link KEDB articles to services.\n6. Change, release and freeze: review approved changes, four-eyes approvals, change calendar freezes and release readiness.\n7. Configuration and ownership data quality: review CI ownership, dependencies, lifecycle status, vulnerability findings and review dates.\n8. Supplier and contract reviews: confirm supplier criticality, contract dates and due-diligence evidence; manual: contract and external audit checks.\n9. Risk, privacy and security: complete risk assessments, DPIA/TIA and control self-assessments; treat findings with owners and due dates.\n10. Retention and legal holds: confirm retention policy, holds and archive/restore evidence in Governance.\n\n## Review pack\nPrepare a quarterly service governance review with the service dossier: ownership and criticality, applicable obligations, assessment status and next due date, open risks/findings and remediation, evidence links, open incidents and vulnerabilities, and decisions/actions from the last review. Record manual decisions in the governance assessment or finding notes.\n"
+      },
+      {
+        "key": "european-compliance",
+        "title": "European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)",
+        "markdown": "# European compliance procedures for a classical IT provider\n\n> Derivative procedure notes. ISO/IEC 27001:2013 and 27002:2013 are the explicit baseline; 2022 is a future framework version slot and is not claimed here. BSI 200-3 and NIST CSF 2.0 are optional references. DORA and TISAX are not part of the baseline.\n\n## GDPR and ePrivacy\n- Maintain the Article 30 processing record review and lawful-basis evidence.\n- Run pre-PIA/PTA screening; a high-risk trigger branches to a PIA/DPIA.\n- Assess third-country transfers with a TIA and record safeguards/Supplementary measures.\n- Keep the data-subject request workflow (access, portability, erasure, rectification, restriction, objection) evidenced across active and archived stages.\n- Configure breach notification clocks per tenant/policy and record the decision, notifications and evidence; the 72-hour GDPR deadline is evidence guidance, not hard-coded legal advice.\n- Review retention, destruction and legal holds every quarter.\n\n## ISO/IEC 27001:2013 ISMS cycle\n1. Context, scope and leadership approval (manual management decision).\n2. Information-security risk assessment and treatment plan with owners and dates.\n3. Statement of Applicability review (14 Annex A domains; 114 controls in the 2013 baseline).\n4. Control self-assessment across A.5-A.18 with evidence notes and findings.\n5. Internal audit and management review (manual meeting record).\n6. Corrective actions and continual improvement verified in the next cycle.\n\n## Optional NIS2 readiness\nActivate the optional NIS2 pack when applicable. Screen sector, size and cloud/managed-service scope; confirm management-body oversight and training, risk-management measures, supply-chain security, incident-reporting readiness and registration/national-transposition notes. ISO/IEC 27001 or NIST CSF mappings support readiness but do not equal NIS2 compliance.\n\n## Assessment and evidence protocol\nSubmitted answers are snapshotted into the restricted Doc Drawer `GOV` evidence drawer with template version, subject/owner snapshot, score/findings and evidence file hashes. Approved final responses receive an immutable snapshot manifest with audit signatures. Use the offline verifier `php bin/verify-drawer-manifest` and the downloadable JSON bundle for external audit. No blockchain is used; corrections are new events/revisions.\n"
+      },
+      {
+        "key": "governance-calendar",
+        "title": "Governance board calendar and escalation path",
+        "markdown": "# Governance board calendar and escalation path\n\n## Calendar\n- Monthly: overdue assessment inbox, open high risks/findings, archive/restore and retention exceptions.\n- Quarterly: service governance review packs, legal-hold/retention review, supplier and continuity checks.\n- Annual: ISO/IEC 27001:2013 ISMS risk assessment/SoA/control review, GDPR policy/ROPA review, framework and template version review.\n\n## Escalation\n1. Assigned respondent submits an assessment with evidence snapshot.\n2. Governance reviewer verifies evidence and either requests changes with a reason or approves.\n3. High residual risk or exception requires governing-body (`core:governance_board`) approval; self-approval is blocked when strict four-eyes is enabled.\n4. Findings are assigned to owners with due dates; overdue findings and unowned services are governance exceptions.\n5. Manual steps (legal advice, DR tests, external audits) record reference and date in the assessment notes or finding.\n"
+      }
+    ]
+  }
+}
