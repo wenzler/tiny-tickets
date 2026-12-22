@@ -603,7 +603,7 @@ test('New service request renders the selected catalogue item dynamic form and s
 });
 
 
-test('403 page follows the current app context, hydrates its sidebar and links only to the default main app', () => {
+test('403 page follows the current app context, hides the plugin sidebar and links only to the default main app', () => {
   store.state.meta = baseMeta({
     platform: {
       canAccessSetup: true,
@@ -613,10 +613,9 @@ test('403 page follows the current app context, hydrates its sidebar and links o
   store.state.permissions = ['app:tiny_tickets:tickets.create'];
   renderForbiddenPage({ path: '/projects', pluginId: 'scope_crepe', message: 'Your role does not include permission to open this page.' });
   assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Scope Crepe');
-  const sidebar = document.querySelector('.tt-sidebar');
-  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null, 'sidebar is hydrated, not stuck loading');
-  assert.ok(sidebar.querySelector('a[href="#/projects"]'));
-  assert.doesNotMatch(sidebar.textContent, /Dashboard|Incidents/);
+  assert.equal(document.querySelector('.tt-sidebar'), null, '403 renders no plugin sidebar/tree');
+  assert.equal(document.querySelector('[data-plugin-sidebar-loading]'), null, 'no sidebar loading placeholder');
+  assert.ok(document.querySelector('.tt-app-rail'), 'app rail remains available');
   const card = document.querySelector('[data-error-page]');
   assert.ok(card);
   assert.equal(card.dataset.errorCode, '403');
@@ -625,6 +624,7 @@ test('403 page follows the current app context, hydrates its sidebar and links o
   assert.match(mainLink.textContent, /Go to main page/);
   assert.equal(card.querySelector('a[href="#/tickets"]'), null, 'no Tiny Tickets-specific links on a Scope Crepe error page');
   assert.equal(card.querySelector('a[href="#/dashboard"]'), null);
+  assert.doesNotMatch(card.textContent, /Dashboard|Incidents/);
 });
 
 test('403 page for a disabled app uses that app brand with a neutral sidebar and main-app link', () => {
@@ -636,11 +636,10 @@ test('403 page for a disabled app uses that app brand with a neutral sidebar and
   });
   renderForbiddenPage({ path: '/drawer', pluginId: 'doc_drawer', message: 'This app is disabled for the current tenant.' });
   assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Doc Drawer');
-  const sidebar = document.querySelector('.tt-sidebar');
-  assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
-  assert.ok(sidebar.querySelector('[data-plugin-sidebar-unavailable]'));
-  assert.doesNotMatch(sidebar.querySelector('.tt-sidebar-nav').textContent, /Tiny Tickets|Dashboard|Incidents/);
-  assert.ok(sidebar.querySelector('.tt-brand-name').textContent.includes('Doc Drawer'));
+  assert.equal(document.querySelector('.tt-sidebar'), null, 'disabled plugin 403 renders no sidebar tree or placeholder');
+  assert.equal(document.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.doesNotMatch(document.querySelector('[data-error-page]').textContent, /Dashboard|Incidents/);
+  assert.doesNotMatch(document.querySelector('.tt-content')?.textContent || '', /Dashboard|Incidents/);
   assert.equal(document.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
   assert.match(document.querySelector('[data-error-page]').textContent, /This app is disabled for the current tenant/);
 });

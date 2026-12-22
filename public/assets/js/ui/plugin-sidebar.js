@@ -441,6 +441,24 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
   shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId, leadLabel });
 }
 
+/** Governance app navigation tree (used by the app and non-403 error pages). */
+export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
+  const links = [
+    { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
+  ];
+  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.governance.navigation'))}" data-governance-sidebar>
+    <div class="tt-tree-group">
+      <div class="tt-tree-label"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.governance.title'))}</div>
+      <div class="tt-tree-links">${links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-governance-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}</div>
+    </div>
+  </nav>`;
+}
+
+export function renderGovernanceSidebar(shell, active = 'lifecycle') {
+  if (!shell?.sidebarBodyEl) return;
+  shell.sidebarBodyEl.innerHTML = governanceSidebarBodyHtml({ active });
+}
+
 export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   if (!shell?.sidebarBodyEl) return false;
   const meta = store.state.meta || {};
@@ -461,6 +479,10 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     const match = /^\/drawer\/drawers\/([^/]+)/.exec(path);
     const activeDrawerId = match ? decodeURIComponent(match[1]) : '';
     renderDrawerSidebar(shell, { drawers, activeDrawerId, view: 'home' });
+    return true;
+  }
+  if (id === 'governance') {
+    renderGovernanceSidebar(shell, 'lifecycle');
     return true;
   }
   if (id === 'work_plaza') {

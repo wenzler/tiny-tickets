@@ -127,7 +127,7 @@ function buildTenantSwitcher() {
  * Render the authenticated application shell into #app and return handles for
  * the page script. The page header can be updated later via setHeader().
  */
-export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '', pluginId: forcedPluginId = '' } = {}) {
+export function renderShell({ path, title = '', subtitle = '', actionsHtml = '', contentHtml = '', pluginId: forcedPluginId = '', hideSidebar = false } = {}) {
   const app = freshAppRoot();
   const user = store.state.user;
   const tenant = store.state.tenant;
@@ -259,18 +259,18 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       <li><hr class="dropdown-divider"></li>`
     : '';
   app.innerHTML = `
-    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
+    <div class="tt-shell${hasRail ? ' has-app-rail' : ''}${pluginMode ? ' is-plugin-app' : ''}${setupFallback ? ' is-setup-app' : ''}${hideSidebar ? ' is-sidebar-hidden' : ''}" data-workspace-app="${setupFallback ? 'platform' : (pluginMode ? escapeHtml(activePlugin.id) : 'tiny_tickets')}">
       ${renderAppRail(path, meta, forcedPluginId)}
-      <aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : escapeHtml(t('shell.mainNavigation')))}">
+      ${hideSidebar ? '' : `<aside class="tt-sidebar${pluginMode ? ' tt-sidebar-plugin' : ''}" id="tt-sidebar" aria-label="${setupFallback ? escapeHtml(t('shell.administrationNavigation')) : (pluginMode ? escapeHtml(activePlugin.brand) + ' navigation' : escapeHtml(t('shell.mainNavigation')))}">
         ${setupFallback ? setupSidebar : (pluginMode ? pluginSidebar : tinyTicketsSidebar)}
       </aside>
-      <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>
+      <div class="tt-sidebar-backdrop" id="tt-sidebar-backdrop" hidden></div>`}
       <div class="tt-main">
         <header class="tt-topbar">
           <div class="d-flex align-items-center gap-2 min-w-0">
-            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn d-lg-none" id="tt-sidebar-toggle" aria-label="${escapeHtml(t('shell.openNavigation'))}" aria-controls="tt-sidebar" aria-expanded="false">
+            ${hideSidebar ? '' : `<button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn d-lg-none" id="tt-sidebar-toggle" aria-label="${escapeHtml(t('shell.openNavigation'))}" aria-controls="tt-sidebar" aria-expanded="false">
               <i class="bi bi-list" aria-hidden="true"></i>
-            </button>
+            </button>`}
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
               <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
@@ -351,16 +351,19 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const backdrop = app.querySelector('#tt-sidebar-backdrop');
   const toggle = app.querySelector('#tt-sidebar-toggle');
   const setSidebar = (open) => {
+    if (!sidebar || !backdrop || !toggle) return;
     sidebar.classList.toggle('open', open);
     backdrop.hidden = !open;
     backdrop.classList.toggle('show', open);
     toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   };
-  toggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
-  backdrop.addEventListener('click', () => setSidebar(false));
-  sidebar.addEventListener('click', (event) => {
-    if (event.target.closest('a')) setSidebar(false);
-  });
+  if (sidebar && backdrop && toggle) {
+    toggle.addEventListener('click', () => setSidebar(!sidebar.classList.contains('open')));
+    backdrop.addEventListener('click', () => setSidebar(false));
+    sidebar.addEventListener('click', (event) => {
+      if (event.target.closest('a')) setSidebar(false);
+    });
+  }
 
   // Sign out
   app.querySelector('[data-action="logout"]').addEventListener('click', async () => {

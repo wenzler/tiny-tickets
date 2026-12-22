@@ -4,6 +4,7 @@ import { store } from '../core/store.js';
 import { mainAppHash, mainAppLabel } from '../core/main-app.js';
 import { renderShell } from './shell.js';
 import { hydratePluginSidebar } from './plugin-sidebar.js';
+import { activePluginForPath } from '../modules/index.js';
 
 /** Friendly inline error card used when a page cannot load its data. */
 export function pageErrorHtml(error, title = t('ui.pageError.defaultTitle')) {
@@ -53,8 +54,10 @@ function errorCardHtml({ code, heading, message, hint, mainHref, mainLabel, back
 
 /**
  * Render a full authenticated error page for 403/404/load failures. The shell
- * follows the current route's app context, hydrates the plugin sidebar with a
- * usable fallback tree, and points back to the user's configured main app.
+ * follows the current route's app context and points back to the user's
+ * configured main app. 403 pages for plugin apps intentionally omit the
+ * sidebar/tree entirely so denied users cannot see project, drawer or lead
+ * names; other error pages hydrate the plugin sidebar with a safe fallback.
  */
 export function renderErrorPage({
   path = '',
@@ -104,11 +107,14 @@ export function renderErrorPage({
     canReload = true;
   }
 
+  const routePluginId = pluginId || activePluginForPath(path, meta) || '';
+  const hideSidebar = status === 403 && routePluginId !== '';
   const shell = renderShell({
     path,
     title: headerTitle,
     subtitle: headerSubtitle,
     pluginId,
+    hideSidebar,
     contentHtml: errorCardHtml({
       code,
       heading,
@@ -121,7 +127,7 @@ export function renderErrorPage({
       canReload,
     }),
   });
-  hydratePluginSidebar(shell, path, pluginId);
+  if (!hideSidebar) hydratePluginSidebar(shell, path, routePluginId);
   return shell;
 }
 

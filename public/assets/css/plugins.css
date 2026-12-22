@@ -134,6 +134,7 @@
 .tt-app-rail-code { font-size: 0.6rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
 .tt-shell.has-app-rail .tt-sidebar { left: var(--tt-app-rail-w); }
 .tt-shell.has-app-rail .tt-main { margin-left: calc(var(--tt-sidebar-w) + var(--tt-app-rail-w)); }
+.tt-shell.has-app-rail.is-sidebar-hidden .tt-main { margin-left: var(--tt-app-rail-w); }
 .tt-shell.has-app-rail .tt-sidebar-backdrop { left: var(--tt-app-rail-w); }
 .tt-sidebar-plugin .tt-plugin-brand-mark { background: linear-gradient(140deg, #4f8cff, #6b4ff2); }
 .tt-plugin-sidebar-nav { padding-top: 2px; }
@@ -194,6 +195,7 @@
   .tt-shell.has-app-rail .tt-sidebar { left: var(--tt-app-rail-w); width: min(var(--tt-sidebar-w), calc(100vw - var(--tt-app-rail-w))); transform: translateX(-130%); }
   .tt-shell.has-app-rail .tt-sidebar.open { transform: translateX(0); }
   .tt-shell.has-app-rail .tt-main { margin-left: var(--tt-app-rail-w); }
+  .tt-shell.has-app-rail.is-sidebar-hidden .tt-main { margin-left: var(--tt-app-rail-w); }
   .tt-record-layout { grid-template-columns: 1fr; }
 }
 @media print {

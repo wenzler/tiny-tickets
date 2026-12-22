@@ -5,7 +5,8 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { openFormModal } from '../ui/modal.js';
-import { pageErrorHtml } from '../ui/page-error.js';
+import { renderPluginLoadError } from '../ui/page-error.js';
+import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
 import { t } from '../i18n/messages.js';
 
 const OBJECT_LABEL_KEYS = {
@@ -27,17 +28,6 @@ function objectDescription(objectType) {
   return value === key ? '' : value;
 }
 
-function governanceSidebarHtml(shell) {
-  shell.setSidebarBody(`<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.governance.navigation'))}" data-governance-sidebar>
-    <div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.governance.title'))}</div>
-      <div class="tt-tree-links">
-        <a class="tt-tree-link active" href="#/governance" aria-current="page"><i class="bi bi-archive" aria-hidden="true"></i><span>${escapeHtml(t('pages.governance.tabLifecycle'))}</span></a>
-      </div>
-    </div>
-  </nav>`);
-}
-
 export async function renderGovernancePage(navCtx) {
   const shell = renderShell({
     path: '/governance',
@@ -46,12 +36,12 @@ export async function renderGovernancePage(navCtx) {
     actionsHtml: '',
     contentHtml: `<div class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">${escapeHtml(t('pages.governance.loading'))}</div></div>`,
   });
-  governanceSidebarHtml(shell);
+  renderGovernanceSidebar(shell, 'lifecycle');
   let data;
   try {
     data = await dataSource.getGovernanceLifecycle();
   } catch (error) {
-    if (navCtx.isCurrent()) shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.governance.unableLoad'));
+    if (navCtx.isCurrent()) renderPluginLoadError(navCtx, error, { path: navCtx.path || '/governance', title: t('pages.governance.unableLoad') });
     return;
   }
   if (!navCtx.isCurrent()) return;

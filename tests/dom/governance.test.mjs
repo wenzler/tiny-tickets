@@ -10,6 +10,7 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const governanceModule = (await import('../../public/assets/js/modules/governance.js')).default;
 const { renderGovernancePage } = await import('../../public/assets/js/pages/governance.js');
+const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
@@ -165,4 +166,44 @@ test('Governance page edits retention policy, previews/runs archive and restores
   restoreConfirm.click();
   await waitFor(() => restores.length === 1);
   assert.deepEqual(restores, ['drw_old']);
+});
+
+test('403 pages omit plugin sidebars (no leaked names) while other plugin error pages hydrate safely', async () => {
+  const pluginDefs = {
+    governance: { id: 'governance', label: 'Governance', brand: 'Governance', enabled: true, alwaysEnabled: true, railIcon: 'bi-shield-check', railShortLabel: 'GV', entryRoute: '/governance', sidebarNote: 'Records and data lifecycle governance' },
+    scope_crepe: { id: 'scope_crepe', label: 'Scope Crepe', brand: 'Scope Crepe', enabled: true, railIcon: 'bi-kanban-fill', railShortLabel: 'SC', entryRoute: '/projects', sidebarNote: 'Project delivery workspace' },
+    doc_drawer: { id: 'doc_drawer', label: 'Doc Drawer', brand: 'Doc Drawer', enabled: true, railIcon: 'bi-journal-richtext', railShortLabel: 'DD', entryRoute: '/drawer', sidebarNote: 'Documentation workspace' },
+    work_plaza: { id: 'work_plaza', label: 'Work Plaza', brand: 'Work Plaza', enabled: true, railIcon: 'bi-shop-window', railShortLabel: 'WP', entryRoute: '/plaza', sidebarNote: 'Self-service workspace' },
+    sale_sail: { id: 'sale_sail', label: 'Sale Sail', brand: 'Sale Sail', enabled: true, railIcon: 'bi-briefcase-fill', railShortLabel: 'SS', entryRoute: '/sale-sail', sidebarNote: 'CRM pipeline' },
+  };
+  store.state.meta = {
+    ...baseMeta(),
+    workspacePlugins: { available: pluginDefs, enabled: Object.keys(pluginDefs), canManage: true },
+    platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
+    projects: [],
+    drawers: [],
+    saleSailLeads: [],
+  };
+  store.state.permissions = ['core:governance.view'];
+
+  // Plugin-app 403 pages must not render any sidebar/tree (no project, drawer or lead names leaked).
+  for (const [pluginId, path] of Object.entries({ governance: '/governance', scope_crepe: '/projects', doc_drawer: '/drawer', work_plaza: '/plaza', sale_sail: '/sale-sail' })) {
+    renderForbiddenPage({ path, pluginId, message: 'Forbidden' });
+    assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), pluginDefs[pluginId].brand, `${pluginId} brand`);
+    assert.equal(document.querySelector('.tt-sidebar'), null, `${pluginId} 403 renders no sidebar`);
+    assert.equal(document.querySelector('[data-plugin-sidebar-loading]'), null, `${pluginId} has no loading placeholder`);
+    assert.equal(document.querySelector('#tt-sidebar-toggle'), null, `${pluginId} has no sidebar toggle`);
+    assert.ok(document.querySelector('.tt-app-rail'), `${pluginId} keeps the app rail`);
+    assert.ok(document.querySelector('[data-error-page][data-error-code="403"]'), `${pluginId} 403 card`);
+    assert.doesNotMatch(document.querySelector('.tt-main').textContent, /Service Docs|Feature verification|Runbooks|Projects|Drawers/);
+  }
+  assert.equal(document.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
+
+  // A server 403 while loading Governance also renders the shared error page with no sidebar.
+  stubDataSource({ getGovernanceLifecycle: async () => { const error = new Error('Forbidden'); error.status = 403; throw error; } });
+  await renderGovernancePage({ path: '/governance', params: {}, query: {}, isCurrent: () => true });
+  assert.equal(document.querySelector('.tt-sidebar'), null);
+  assert.equal(document.querySelector('[data-plugin-sidebar-loading]'), null);
+  assert.equal(document.querySelector('[data-error-page]')?.dataset.errorCode, '403');
+  assert.match(document.querySelector('[data-error-page]').textContent, /Forbidden/);
 });
