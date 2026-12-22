@@ -144,6 +144,7 @@ Stop Tiny Tickets and back up the complete data directory before any offline mig
    - `php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]` when legacy Sale Sail offers/mail data exists.
    - `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - rewrites Governance policy documents for all provider object types with stage-1/stage-2 retention, next-action (including review/anonymize) and expiry-mode (including anonymize) settings plus revision, and normalises stage-2/tombstone/hold documents.
    - `php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - adds obligation evidence acknowledgement fields (`evidenceStatus`, `evidenceNotes`, `lastAcknowledged*`) and assessment/finding shared-approval linkage fields (`approvalId`, `approvalStatus`).
+   - `php bin/migrate-access-grants [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - normalizes tenant core access grant documents to the canonical v1 `{version, items}` shape (idempotent).
 3. **SQLite cutover (if used):** run `php bin/migrate-storage --source=DIR --target=FILE` (dry-run) then add `--apply`; all JSON data migrations above must run before cutover so the SQLite database receives the migrated records. For an existing SQLite database, run `php bin/migrate-ci-option-lists --sqlite=FILE --dry-run` then without `--dry-run` while stopped (the other tools above target the generation-2 JSON tree).
 4. **Restart** the web server/workers and verify the installation.
 

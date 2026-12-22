@@ -162,6 +162,7 @@ final class TenantTransferService
                 'snapshots' => array_map(static fn (DeliverySnapshotDTO $s): array => $s->toArray(), $this->app->projectHistoryRepo->snapshotsForTenant($tenantId)),
             ],
             'projectAccess' => $this->app->projectAccess->exportAccessForTenant($tenantId),
+            'accessGrants' => $this->app->accessGrants->exportForTenant($tenantId),
             'prince2Governance' => $this->app->prince2Service->exportForTenant($tenantId),
             'drawerTemplates' => $this->app->drawerService->exportTemplatesForTenant($tenantId),
             'tasks' => array_map(static fn (TaskDTO $t): array => $t->toArray(), $this->app->tasksRepo->forTenant($tenantId)),
@@ -2545,6 +2546,46 @@ final class TenantTransferService
                 $this->app->attachmentStorage->write($newAttachmentId, $bytes);
                 $this->app->attachmentsRepo->save(AttachmentDTO::fromArray($raw));
             }
+        }
+
+        $objectMaps = [
+            'scope_crepe:project' => $projectMap,
+            'projects:project' => $projectMap,
+            'project' => $projectMap,
+            'scope_crepe:work_item' => $workItemMap,
+            'work_item' => $workItemMap,
+            'scope_crepe:sprint' => $sprintMap,
+            'sprint' => $sprintMap,
+            'doc_drawer:drawer' => $drawerMap,
+            'drawer' => $drawerMap,
+            'doc_drawer:node' => $nodeMap,
+            'drawer_node' => $nodeMap,
+            'tiny_tickets:ticket' => $ticketMap,
+            'ticket' => $ticketMap,
+            'tiny_tickets:change' => $changeMap,
+            'change' => $changeMap,
+            'tiny_tickets:problem' => $problemMap,
+            'problem' => $problemMap,
+            'tiny_tickets:service_request' => $serviceRequestMap,
+            'service_request' => $serviceRequestMap,
+            'tiny_tickets:asset' => $assetMap,
+            'asset' => $assetMap,
+            'tiny_tickets:knowledge' => $knowledgeMap,
+            'knowledge' => $knowledgeMap,
+            'tiny_tickets:release' => $releaseMap,
+            'release' => $releaseMap,
+        ];
+        $counts['accessGrants'] = 0;
+        if (is_array($sections['accessGrants'] ?? null) && $sections['accessGrants'] !== []) {
+            $counts['accessGrants'] = $this->app->accessGrants->importForTenant(
+                array_values(array_filter($sections['accessGrants'], 'is_array')),
+                $realTarget,
+                $userMap,
+                $groupMap,
+                $objectMaps,
+                $dry,
+                $warnings
+            );
         }
 
         // --- Counters (merge max so future numbering never regresses) ----

@@ -38,6 +38,8 @@ use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
+use TinyTickets\Data\Json\JsonAccessGrantRepository;
+use TinyTickets\Services\AccessGrantService;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
 use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\DataAdminRegistry;
@@ -348,6 +350,7 @@ final class App
     public readonly MailAgentSetupService $mailAgentSetupService;
     public readonly CategoryService $categoryService;
     public readonly DataAdminRegistry $dataAdminRegistry;
+    public readonly AccessGrantService $accessGrants;
     public readonly AuthorizationPolicyRegistry $authorizationPolicies;
     public readonly AuthorizationService $authorization;
     public readonly DataListService $dataListService;
@@ -816,6 +819,12 @@ final class App
             }
         }
         $this->authorization = new AuthorizationService($this->authorizationPolicies);
+        $this->accessGrants = new AccessGrantService(
+            new JsonAccessGrantRepository($this->store),
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->readOnly
+        );
 
         $this->metaService = new MetaService(
             $this->itsm,

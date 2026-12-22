@@ -18970,6 +18970,409 @@ test('core authorization policy registry, decision service and JSON security cat
     $_SESSION = [];
 });
 
+test('access grant repository contract persists tenant-scoped grants on JSON and SQLite backends', function (): void {
+    foreach (['json', 'sqlite'] as $driver) {
+        if ($driver === 'sqlite' && !extension_loaded('pdo_sqlite')) {
+            ok(true, 'pdo_sqlite not loaded; SQLite grant contract skipped');
+            continue;
+        }
+        $dir = sys_get_temp_dir() . '/tiny-tickets-grant-contract-' . $driver . '-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        mkdir($dir, 0770, true);
+        try {
+            $store = $driver === 'json'
+                ? new \TinyTickets\Data\Json\JsonFileStore($dir)
+                : new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $dir . '/storage.sqlite');
+            $repo = new \TinyTickets\Data\Json\JsonAccessGrantRepository($store);
+            $grant = static fn (string $id, string $tenant, string $object, string $principal, string $role): \TinyTickets\Dto\AccessGrantDTO => new \TinyTickets\Dto\AccessGrantDTO(
+                $id, $tenant, 'fixture_app', 'widget', $object, 'user', $principal, $role,
+                '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', ['tier' => 1]
+            );
+            $repo->save($grant('agr_a1', 'ten_a', 'w1', 'usr_a', 'editor'));
+            $repo->save($grant('agr_a2', 'ten_a', 'w1', 'usr_b', 'viewer'));
+            $repo->save($grant('agr_a3', 'ten_a', 'w2', 'usr_a', 'viewer'));
+            $repo->save($grant('agr_b1', 'ten_b', 'w1', 'usr_x', 'editor'));
+            same(['agr_a1', 'agr_a2'], array_map(static fn ($g) => $g->id, $repo->forObject('ten_a', 'fixture_app', 'widget', 'w1')));
+            same(3, count($repo->forTenant('ten_a')));
+            same(1, count($repo->forTenant('ten_b')), 'grants are tenant isolated');
+            same(null, $repo->find('ten_b', 'agr_a1'), 'cross-tenant find returns null');
+            same('editor', $repo->find('ten_a', 'agr_a1')?->role);
+
+            $repo->replaceForObject('ten_a', 'fixture_app', 'widget', 'w1', [$grant('agr_a4', 'ten_a', 'w1', 'usr_c', 'owner')]);
+            same(['agr_a4'], array_map(static fn ($g) => $g->id, $repo->forObject('ten_a', 'fixture_app', 'widget', 'w1')));
+            same(2, count($repo->forTenant('ten_a')), 'replace only removes grants for the target object');
+            same(true, $repo->delete('ten_a', 'agr_a3'));
+            same(false, $repo->delete('ten_a', 'agr_missing'));
+            same(1, $repo->deleteForObject('ten_a', 'fixture_app', 'widget', 'w1'));
+            same([], $repo->forTenant('ten_a'));
+            same(1, count($repo->forTenant('ten_b')), 'other tenant grants remain');
+
+            $fresh = $driver === 'json'
+                ? new \TinyTickets\Data\Json\JsonFileStore($dir)
+                : new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $dir . '/storage.sqlite');
+            $freshRepo = new \TinyTickets\Data\Json\JsonAccessGrantRepository($fresh);
+            same(['agr_b1'], array_map(static fn ($g) => $g->id, $freshRepo->forTenant('ten_b')), 'grants persist across fresh repository instances');
+            if ($driver === 'sqlite') {
+                $pdo = $fresh->connection()->pdo;
+                $versions = array_map('intval', $pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
+                ok(in_array(6, $versions, true), 'SQLite schema migration 6 applied');
+                ok(in_array('access_grants', $pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN), true), 'access_grants table exists');
+            }
+        } finally {
+            if (is_dir($dir)) {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($it as $file) {
+                    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+                }
+                @rmdir($dir);
+            }
+        }
+    }
+});
+
+test('core access grant service validates grants, enforces gates, matches principals, previews effective access and serves CRUD APIs', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantCtx = $app->auth->contextForUser($tenantAdmin);
+    $tenantId = $tenantCtx->tenant->id;
+    $service = $app->accessGrants;
+    $group = $app->groupService->create($tenantCtx, ['name' => 'Grant Unit Group ' . $tag]);
+    $user = $app->userService->create($adminCtx, [
+        'name' => 'Grace Grant ' . $tag,
+        'email' => 'grace.grant.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester',
+        'password' => 'Str0ngPassword!123',
+        'groupIds' => [$group->id],
+    ]);
+    $storedUser = $app->usersRepo->findById($user->id);
+    $storedUser->directoryGroups = ['CN=FinanceBoard-' . $tag . ',OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($storedUser);
+    $userCtx = $app->auth->contextForUser($app->usersRepo->findById($user->id));
+
+    $service->registerValidator('fixture_app', 'widget', static function (array $candidate, \TinyTickets\Dto\AuthContextDTO $ctx, array $context): array {
+        if (!in_array($candidate['role'], ['app:fixture:reader', 'app:fixture:editor', 'app:fixture:coordinator'], true)) {
+            throw \TinyTickets\Core\HttpException::validation(['role' => 'Select a valid fixture role.']);
+        }
+        if (($candidate['metadata']['blocked'] ?? false) === true) {
+            throw \TinyTickets\Core\HttpException::validation(['metadata' => 'This metadata combination is not allowed.']);
+        }
+        return $candidate;
+    });
+
+    // Default generic APIs are gated by core:access_grants.manage.
+    expectHttp(fn () => $service->createGrant($userCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:editor',
+    ]), 403, 'forbidden');
+    $grant = $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:editor', 'metadata' => ['tier' => 1],
+    ]);
+    ok(str_starts_with($grant->id, 'agr_'));
+    same($tenantId, $grant->tenantId);
+    same('app:fixture:editor', $grant->role);
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:editor',
+    ]), 409, 'conflict');
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:unknown',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:reader',
+        'metadata' => ['blocked' => true],
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => 'usr_missing', 'role' => 'app:fixture:reader',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'tenantId' => 'ten_other', 'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:reader',
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:reader',
+        'metadata' => ['large' => str_repeat('x', 5000)],
+    ]), 422, 'validation_failed');
+
+    // Inactive support groups are rejected; directory groups preserve their string.
+    $group->active = false;
+    $app->groupsRepo->save($group);
+    expectHttp(fn () => $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:fixture:coordinator',
+    ]), 422, 'validation_failed');
+    $group->active = true;
+    $app->groupsRepo->save($group);
+    $groupGrant = $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:fixture:coordinator',
+    ]);
+    $dirGrant = $service->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'directory_group', 'principalId' => 'CN=FinanceBoard-' . $tag . ',OU=Other,DC=example',
+        'role' => 'app:fixture:reader',
+    ]);
+    same(3, count($service->listForObject($tenantCtx, 'fixture_app', 'widget', 'widget_1')));
+
+    // Shared matcher resolves user, group and directory-group CN/DN matches.
+    $matcher = $service->matcher();
+    ok($matcher->matchesUser($storedUser, $grant));
+    ok($matcher->matchesUser($storedUser, $groupGrant));
+    ok($matcher->matchesUser($storedUser, $dirGrant), 'directory group matches by CN against full DN');
+    ok($matcher->directoryGroupMatches(['CN=FinanceBoard-' . $tag . ',OU=Different,DC=example'], 'financeboard-' . strtolower($tag)), 'CN matching is case-insensitive');
+    same(['app:fixture:coordinator', 'app:fixture:editor', 'app:fixture:reader'], $service->rolesForUser($storedUser, $tenantId, 'fixture_app', 'widget', 'widget_1'));
+    ok($service->userHasRole($storedUser, 'fixture_app', 'widget', 'widget_1', ['app:fixture:editor']));
+    ok(!$service->userHasRole($storedUser, 'fixture_app', 'widget', 'widget_1', ['app:fixture:manager']));
+    ok(!$service->userHasRole($storedUser, 'fixture_app', 'other_widget', 'widget_2', []), 'deny-by-default when no grant applies');
+
+    // Authorization contributor ACL hook is backed by stored grants.
+    $aclType = 'grant_acl_widget_' . strtolower($tag);
+    $app->authorizationPolicies->registerDescriptor([
+        'appId' => 'fixture_app',
+        'objectTypes' => [
+            $aclType => [
+                'operations' => ['read'],
+                'acl' => [[
+                    'operations' => ['read'],
+                    'grants' => $service->aclHook('fixture_app', 'widget', ['app:fixture:editor']),
+                ]],
+            ],
+        ],
+    ], 'access_grant_test');
+    $object = ['id' => 'widget_1', 'tenantId' => $tenantId];
+    same(\TinyTickets\Dto\AuthorizationDecisionDTO::ALLOWED_ACL, $app->authorization->decide($userCtx, $aclType, 'read', $object)->reason);
+    same(false, $app->authorization->can($requesterCtx, $aclType, 'read', $object), 'non-granted actor remains denied');
+
+    // Update preserves identity/creation time and still validates.
+    $updated = $service->updateGrant($tenantCtx, $grant->id, ['metadata' => ['tier' => 2]]);
+    same($grant->id, $updated->id);
+    same($grant->createdAt, $updated->createdAt);
+    same(2, $updated->metadata['tier']);
+    expectHttp(fn () => $service->updateGrant($tenantCtx, $grant->id, ['objectId' => 'widget_2']), 422, 'validation_failed');
+    expectHttp(fn () => $service->updateGrant($tenantCtx, $grant->id, ['role' => 'invalid_role']), 422, 'validation_failed');
+
+    // Atomic replace preserves IDs for unchanged principal+role entries and enforces caps.
+    $replaced = $service->replaceObjectGrants($tenantCtx, 'fixture_app', 'widget', 'widget_1', [
+        ['principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:editor'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:fixture:coordinator'],
+        ['principalType' => 'directory_group', 'principalId' => 'CN=FinanceBoard-' . $tag . ',OU=Other,DC=example', 'role' => 'app:fixture:reader'],
+    ]);
+    same(3, count($replaced));
+    same($grant->id, $replaced[0]->id, 'unchanged grant id preserved on replace');
+    same($groupGrant->id, $replaced[1]->id, 'unchanged group grant id preserved on replace');
+    same($dirGrant->id, $replaced[2]->id, 'unchanged directory group grant id preserved on replace');
+    $tooMany = [];
+    for ($i = 0; $i < 201; $i++) {
+        $tooMany[] = ['principalType' => 'directory_group', 'principalId' => 'CN=Cap' . $i, 'role' => 'app:fixture:reader'];
+    }
+    expectHttp(fn () => $service->replaceObjectGrants($tenantCtx, 'fixture_app', 'widget', 'widget_1', $tooMany), 422, 'validation_failed');
+    same(3, count($service->listForObject($tenantCtx, 'fixture_app', 'widget', 'widget_1')), 'failed replace does not mutate existing grants');
+
+    // Effective previews apply app hooks for filtering, merge/inheritance and ownership extras.
+    $preview = $service->effectivePreview([$storedUser], $replaced, [
+        'filter' => static fn ($u, $g, $row): bool => $g->role !== 'app:fixture:coordinator',
+        'extra' => static fn ($u): array => [['role' => 'virtual_owner', 'objectType' => 'widget', 'objectId' => 'widget_1', 'source' => 'ownership']],
+        'merge' => static fn (array $rows, $u): array => array_merge($rows, [['role' => 'merged_inherited', 'objectType' => 'widget', 'objectId' => 'widget_1']]),
+    ]);
+    same(['app:fixture:editor', 'app:fixture:reader', 'merged_inherited', 'virtual_owner'], $preview[0]['roles']);
+    ok(count($preview[0]['grants']) === 4);
+    $service->registerPreviewHooks('fixture_app', 'widget', [
+        'extra' => static fn ($u): array => [['role' => 'registered_preview_extra', 'objectType' => 'widget', 'objectId' => 'widget_1']],
+    ]);
+    $objectPreview = $service->previewForObject($storedUser, $tenantId, 'fixture_app', 'widget', 'widget_1');
+    ok(in_array('registered_preview_extra', array_column($objectPreview, 'role'), true), 'registered preview hooks apply to object previews');
+
+    // Domain gate callback can replace the default permission gate per app/object.
+    $service->registerGate('fixture_gate', 'widget', static fn (\TinyTickets\Dto\AuthContextDTO $ctx, string $operation, ?string $objectId, ?\TinyTickets\Dto\AccessGrantDTO $grant): bool => $ctx->can('app:tiny_tickets:tickets.update'));
+    expectHttp(fn () => $service->createGrant($userCtx, [
+        'appId' => 'fixture_gate', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'domain_role',
+    ]), 403, 'forbidden');
+    $domainAgent = $app->userService->create($adminCtx, [
+        'name' => 'Drew Domain ' . $tag,
+        'email' => 'drew.domain.' . strtolower($tag) . '@northwind.example',
+        'role' => 'app:tiny_tickets:incident_manager',
+        'password' => 'Str0ngPassword!123',
+    ]);
+    $domainCtx = $app->auth->contextForUser($app->usersRepo->findById($domainAgent->id));
+    $domainGrant = $service->createGrant($domainCtx, [
+        'appId' => 'fixture_gate', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'domain_role',
+    ]);
+    same('domain_role', $domainGrant->role);
+    same(true, $service->deleteGrant($domainCtx, $domainGrant->id));
+
+    // Read-only services refuse mutations while reads remain available.
+    $roService = new \TinyTickets\Services\AccessGrantService(
+        new \TinyTickets\Data\Json\JsonAccessGrantRepository($app->store),
+        $app->usersRepo,
+        $app->groupsRepo,
+        true
+    );
+    expectHttp(fn () => $roService->createGrant($tenantCtx, [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_1',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:reader',
+    ]), 403, 'read_only');
+    ok(count($roService->listForObject($tenantCtx, 'fixture_app', 'widget', 'widget_1')) === 3, 'read-only service can read grants');
+
+    // Core CRUD/read API routes.
+    $adminToken = $app->userService->createApiToken($adminCtx, $tenantAdmin->id, ['name' => 'Grant API ' . $tag, 'type' => 'full'])['token'];
+    $headers = ['authorization' => 'Bearer ' . $adminToken, 'content-type' => 'application/json'];
+    $_SESSION = [];
+    $createResp = @$app->handle(new \TinyTickets\Core\Request('POST', '/api/access-grants', [], $headers, json_encode([
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_api',
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:fixture:editor',
+    ]), [], '127.0.0.1'));
+    same(201, $createResp->status);
+    $apiGrant = json_decode(json_encode($createResp->data), true)['data'];
+    ok(str_starts_with((string) $apiGrant['id'], 'agr_'));
+    $listResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/access-grants', ['appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'widget_api'], $headers, '', [], '127.0.0.1'));
+    same(200, $listResp->status);
+    same(1, json_decode(json_encode($listResp->data), true)['total'] ?? null);
+    $showResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/access-grants/' . $apiGrant['id'], [], $headers, '', [], '127.0.0.1'));
+    same(200, $showResp->status);
+    $patchResp = @$app->handle(new \TinyTickets\Core\Request('PATCH', '/api/access-grants/' . $apiGrant['id'], [], $headers, json_encode(['metadata' => ['via' => 'api']]), [], '127.0.0.1'));
+    same(200, $patchResp->status);
+    same('api', json_decode(json_encode($patchResp->data), true)['data']['metadata']['via'] ?? null);
+    $deleteResp = @$app->handle(new \TinyTickets\Core\Request('DELETE', '/api/access-grants/' . $apiGrant['id'], [], $headers, '', [], '127.0.0.1'));
+    same(200, $deleteResp->status);
+    same(true, json_decode(json_encode($deleteResp->data), true)['data']['deleted'] ?? null);
+    $requesterToken = $app->userService->createApiToken($adminCtx, $requesterCtx->user->id, ['name' => 'Grant API requester ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $deniedResp = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/access-grants', [], ['authorization' => 'Bearer ' . $requesterToken], '', [], '127.0.0.1'));
+    same(403, $deniedResp->status);
+    same('forbidden', $deniedResp->data['error']['code'] ?? null);
+    $app->auth->setRequest(null);
+    $_SESSION = [];
+});
+
+test('tenant lifecycle remaps access grants, preserves directory groups and purges grants on deletion', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $slug = 'grant-src-' . strtolower($tag);
+    $source = $app->tenantService->create($adminCtx, ['name' => 'Grant Source ' . $tag, 'slug' => $slug]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $source->id);
+    $group = $app->groupService->create($ctx, ['name' => 'Grant Lifecycle Group ' . $tag]);
+    $user = $app->userService->create($ctx, [
+        'name' => 'Gina Lifecycle ' . $tag,
+        'email' => 'gina.lifecycle.' . strtolower($tag) . '@grant-source.example',
+        'role' => 'app:tiny_tickets:service_requester',
+        'password' => 'Str0ngPassword!123',
+        'groupIds' => [$group->id],
+    ]);
+    $project = $app->projectService->create($ctx, [
+        'key' => 'GL' . $tag, 'name' => 'Grant Lifecycle Project ' . $tag,
+        'type' => 'scrum', 'status' => 'active', 'leadId' => $user->id,
+    ]);
+    $grants = $app->accessGrants;
+    $grants->createGrant($ctx, [
+        'appId' => 'scope_crepe', 'objectType' => 'project', 'objectId' => $project->id,
+        'principalType' => 'user', 'principalId' => $user->id, 'role' => 'app:scope_crepe:project_manager',
+        'metadata' => ['source' => 'user-grant'],
+    ]);
+    $grants->createGrant($ctx, [
+        'appId' => 'scope_crepe', 'objectType' => 'project', 'objectId' => $project->id,
+        'principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:scope_crepe:project_member',
+    ]);
+    $dirPrincipal = 'CN=LifecycleBoard-' . $tag . ',OU=Groups,DC=example';
+    $grants->createGrant($ctx, [
+        'appId' => 'scope_crepe', 'objectType' => 'project', 'objectId' => $project->id,
+        'principalType' => 'directory_group', 'principalId' => $dirPrincipal, 'role' => 'app:scope_crepe:project_coordinator',
+    ]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $source->id, ['mode' => 'full', 'includeAttachments' => false]);
+    same(3, count($bundle['sections']['accessGrants'] ?? []));
+    $portable = $bundle;
+    foreach ($portable['sections']['users'] as &$userRow) {
+        if (is_array($userRow) && isset($userRow['email'])) {
+            $userRow['email'] = 'portable+' . strtolower($tag) . '+' . $userRow['email'];
+        }
+    }
+    unset($userRow);
+    $portable['integrity']['sectionsSha256'] = hash('sha256', json_encode($portable['sections'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    $dry = $app->tenantTransferService->cloneTenant($adminCtx, $portable, ['name' => 'Grant Dry ' . $tag, 'slug' => 'grant-dry-' . strtolower($tag), 'dryRun' => true]);
+    same(3, $dry['counts']['accessGrants'] ?? null, 'clone dry-run counts imported grants');
+
+    $cloneSlug = 'grant-clone-' . strtolower($tag);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $portable, ['name' => 'Grant Clone ' . $tag, 'slug' => $cloneSlug]);
+    $cloneId = (string) $clone['tenant']['id'];
+    same(3, $clone['counts']['accessGrants'] ?? null);
+    $clonedProject = $app->projectsRepo->forTenant($cloneId)[0] ?? null;
+    $clonedUser = $app->usersRepo->findByEmail('portable+' . strtolower($tag) . '+gina.lifecycle.' . strtolower($tag) . '@grant-source.example');
+    $clonedGroup = $app->groupsRepo->forTenant($cloneId)[0] ?? null;
+    ok($clonedProject !== null && $clonedUser !== null && $clonedGroup !== null);
+    ok($clonedProject->id !== $project->id && $clonedUser->id !== $user->id && $clonedGroup->id !== $group->id);
+    $clonedGrants = $grants->exportForTenant($cloneId);
+    same(3, count($clonedGrants));
+    foreach ($clonedGrants as $clonedGrant) {
+        same($cloneId, $clonedGrant['tenantId']);
+        same($clonedProject->id, $clonedGrant['objectId'], 'grant object id remapped');
+    }
+    $byType = [];
+    foreach ($clonedGrants as $clonedGrant) {
+        $byType[$clonedGrant['principalType']] = $clonedGrant;
+    }
+    same($clonedUser->id, $byType['user']['principalId'] ?? null, 'user principal remapped');
+    same($clonedGroup->id, $byType['group']['principalId'] ?? null, 'support group principal remapped');
+    same($dirPrincipal, $byType['directory_group']['principalId'] ?? null, 'directory group principal preserved');
+    same(['source' => 'user-grant'], $byType['user']['metadata'] ?? null, 'grant metadata preserved');
+    $roles = $grants->rolesForUser($clonedUser, $cloneId, 'scope_crepe', 'project', $clonedProject->id);
+    ok(in_array('app:scope_crepe:project_manager', $roles, true) && in_array('app:scope_crepe:project_member', $roles, true), 'remapped user and group grants resolve for cloned user');
+
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+    same([], $grants->exportForTenant($cloneId), 'cloned grants purged with tenant');
+    ok(!$app->store->tenantFileExists($cloneId, 'access_grants.json'), 'grant file removed with tenant tree');
+    $app->tenantService->delete($adminCtx, $source->id, ['confirmSlug' => $slug]);
+    same([], $grants->exportForTenant($source->id), 'source grants purged with tenant');
+});
+
+test('offline access grant migration CLI is dry-run capable and idempotent', function () use ($root): void {
+    $dir = sys_get_temp_dir() . '/tiny-tickets-grant-migrate-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($dir . '/tenants/ten_legacy', 0770, true);
+    $legacy = [[
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'w1',
+        'principalType' => 'user', 'principalId' => 'usr_a', 'role' => 'editor',
+    ], [
+        'appId' => 'fixture_app', 'objectType' => 'widget', 'objectId' => 'w1',
+        'principalType' => 'user', 'principalId' => 'usr_a', 'role' => 'editor',
+    ]];
+    $path = $dir . '/tenants/ten_legacy/access_grants.json';
+    file_put_contents($path, json_encode($legacy, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    $run = static function (array $args) use ($root): array {
+        $proc = proc_open(array_merge([PHP_BINARY, $root . '/bin/migrate-access-grants'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return [proc_close($proc), (string) $out, (string) $err];
+    };
+    try {
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir, '--dry-run']);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'DRY RUN') && str_contains($out, 'Tenants changed: 1'), $out);
+        ok(array_is_list(json_decode((string) file_get_contents($path), true)), 'dry-run leaves legacy document untouched');
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        $doc = json_decode((string) file_get_contents($path), true);
+        same(1, $doc['version'] ?? null);
+        same(1, count($doc['items'] ?? []));
+        same('ten_legacy', $doc['items'][0]['tenantId'] ?? null);
+        ok(str_starts_with((string) ($doc['items'][0]['id'] ?? ''), 'agr_'));
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'Tenants changed: 0'), 'second migration run is idempotent: ' . $out);
+    } finally {
+        if (is_dir($dir)) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($it as $file) {
+                $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+            }
+            @rmdir($dir);
+        }
+    }
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

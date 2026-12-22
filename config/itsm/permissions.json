@@ -68,6 +68,7 @@
       "core:admin.notifications",
       "core:admin.tenant",
       "core:admin.users",
+      "core:access_grants.manage",
       "app:sale_sail:mail.agent",
       "app:sale_sail:mail.manage",
       "app:sale_sail:mail.use",

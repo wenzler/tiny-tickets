@@ -568,6 +568,7 @@ final class SqlDocumentStore implements StorageInterface
         }
         $this->specs = [
             'groups.json' => ['table' => 'groups', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']],
+            'access_grants.json' => ['table' => 'access_grants', 'columns' => ['app_id' => 'appId', 'object_type' => 'objectType', 'object_id' => 'objectId', 'principal_type' => 'principalType', 'principal_id' => 'principalId', 'role' => 'role']],
             'assets.json' => ['table' => 'assets', 'columns' => ['ci_number' => 'ciNumber', 'type' => 'type', 'name' => 'name', 'lifecycle_status' => 'lifecycleStatus', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
             'tickets.json' => ['table' => 'tickets', 'columns' => ['number' => 'number', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'group_id' => 'groupId', 'assignee_id' => 'assigneeId', 'reported_by_id' => 'reportedById', 'requester_email' => ['requester', 'email']]],
             'changes.json' => ['table' => 'changes', 'columns' => ['reference' => 'reference', 'title' => 'title', 'type' => 'type', 'risk' => 'risk', 'impact' => 'impact', 'category' => 'category', 'created_by_id' => 'createdById']],

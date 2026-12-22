@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Controllers\AccessGrantController;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\MetaController;
 use TinyTickets\Controllers\SetupController;
@@ -45,6 +46,12 @@ final class CoreModule implements ModuleInterface
         $router->post('/api/auth/logout', fn (Request $r, array $p = []) => $authController->logout($r));
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
         $router->get('/api/auth/access', fn (Request $r, array $p = []) => $authController->access($r));
+        $grantController = new AccessGrantController($app->accessGrants, $app->auth);
+        $router->get('/api/access-grants', fn (Request $r, array $p = []) => $grantController->index($r));
+        $router->post('/api/access-grants', fn (Request $r, array $p = []) => $grantController->create($r));
+        $router->get('/api/access-grants/{id}', fn (Request $r, array $p) => $grantController->show($r, $p));
+        $router->patch('/api/access-grants/{id}', fn (Request $r, array $p) => $grantController->update($r, $p));
+        $router->delete('/api/access-grants/{id}', fn (Request $r, array $p) => $grantController->delete($r, $p));
         $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
         $router->get('/api/workspace/plugins', fn (Request $r, array $p = []) => $pluginController->index($r));

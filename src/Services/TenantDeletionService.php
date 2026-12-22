@@ -16,6 +16,7 @@ final class TenantDeletionService
 {
     private const ITEM_FILES = [
         'groups.json',
+        'access_grants.json',
         'assets.json',
         'tickets.json',
         'changes.json',

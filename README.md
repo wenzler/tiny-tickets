@@ -174,6 +174,7 @@ bin/
   migrate-remove-api-label-fields offline migration removing stored approval display labels and composite CI snapshot labels from tenant data
   migrate-ci-option-lists offline migration creating tenant location/OS entries for legacy CI values still referenced by assets
   migrate-governance-compliance offline migration adding obligation evidence acknowledgement fields and assessment/finding approval-chain linkage fields
+  migrate-access-grants offline idempotent normalizer for tenant core access grant documents (dry-run, JSON and SQLite)
 plugins/
   nmap_discover.py      example discovery plugin using nmap OS/service fingerprinting
 public/                 web root
@@ -800,10 +801,11 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 180 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 184 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out, and scriptable `bin/install` coverage (local setup with password file and optional demo tenant, all LDAP/directory parameters and explicit group code with environment secrets, missing-password/unknown-option/tampered-dump preflight refusals, re-run refusal, and full tenant dump injection into a fresh installation restoring tenant settings, group/mailbox merging, users, tickets and break-glass master login).
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
+- Core authorization and access grants: normalized policy registry, deny-by-default decision service, stable reason codes, versioned JSON security catalog (`/api/auth/context` `access` and `/api/auth/access`), contributor policy descriptors, reusable tenant access grants with JSON/SQLite repository contract, principal/group/directory-group CN/DN matching, validation callbacks/domain gates, effective previews, generic CRUD APIs, tenant export/clone remapping/cascade deletion and offline `bin/migrate-access-grants` normalizer.
 - Support groups, routing rule validation/order, routing preview (no cursor mutation), round-robin, least-load (via `group_default`) and queue routing, and major-incident P1.
 - Ticket creation, derived priority and SLA targets, workflow enforcement, requester/agent/manager visibility scopes (including agents retaining access to incidents they reported), filtering, search and pagination.
 - Internal notes vs public replies, email content privacy (no internal or resolution notes), on-hold pause, priority changes while on hold (no double-counted pause), reopen extension, requester reply auto-reopen, SLA recalculation, version conflicts.

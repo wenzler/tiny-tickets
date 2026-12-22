@@ -7,7 +7,7 @@ use PDO;
 /** Versioned SQLite schema and migrations for Tiny Tickets. */
 final class SqlSchema
 {
-    public const VERSION = 5;
+    public const VERSION = 6;
 
     /** @return array<int, string> */
     private static function baseStatements(): array
@@ -54,6 +54,7 @@ final class SqlSchema
             3 => ['name' => 'release_management_table', 'statements' => $entityStatements],
             4 => ['name' => 'sla_calendars_and_policy_tables', 'statements' => $entityStatements],
             5 => ['name' => 'durable_jobs_table', 'statements' => self::jobStatements()],
+            6 => ['name' => 'access_grants_table', 'statements' => $entityStatements],
         ];
         foreach ($migrations as $version => $migration) {
             if (isset($applied[$version])) {

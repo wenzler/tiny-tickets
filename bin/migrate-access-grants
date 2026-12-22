@@ -1,0 +1,84 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration/normalizer for core object access grants.
+ *
+ * Rewrites each tenant access_grants.json document into the canonical v1
+ * `{version: 1, items: [...]}` shape. Useful as the shared pattern for app ACL
+ * cutovers: run offline, support --dry-run, preserve ids/timestamps and stay
+ * idempotent. It does not read or migrate app-specific ACL formats.
+ *
+ * Usage:
+ *   php bin/migrate-access-grants [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Services\AccessGrantMigrationService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-access-grants [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run]\n";
+        echo "Normalizes tenant access_grants.json documents to the canonical v1 format (idempotent, offline).\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } elseif (preg_match('/^--tenant=(.*)$/', $arg, $m) === 1) {
+        $options['tenant'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $store = new JsonFileStore($dataDir, $dryRun);
+    }
+    $tenantIds = isset($options['tenant']) ? [(string) $options['tenant']] : null;
+    $summary = (new AccessGrantMigrationService())->migrate($store, $dryRun, $tenantIds);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Access grant migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Access grant migration ({$mode}) in {$dataDir}\n";
+echo "Tenants scanned: {$summary['tenantsScanned']}\n";
+echo "Tenants changed: {$summary['tenantsChanged']}\n";
+echo "Grants scanned: {$summary['grants']}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);
