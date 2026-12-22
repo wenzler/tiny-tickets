@@ -7728,6 +7728,16 @@ export default {
   "pages.governanceCompliance.createTaskMessage": "Erstellt eine Aufgabe für Governance-Feststellung {reference} mit Titel, Verantwortlichem und Frist.",
   "pages.governanceCompliance.taskCreatedToast": "Abhilfeaufgabe {id} erstellt und verknüpft.",
   "pages.governanceCompliance.taskLinkedCount": "{count} Aufgabe(n)",
+  "pages.governanceCompliance.applyPresetAction": "Jährliche Service-Owner-Checkliste anwenden",
+  "pages.governanceCompliance.applyPresetTitle": "Service-Owner-Jahrescheckliste anwenden",
+  "pages.governanceCompliance.presetAppliedToast": "Preset angewendet: {created} Zeitplan/Zeitpläne erstellt, {skipped} bereits aktiv.",
+  "pages.governanceCompliance.presetBadge": "Preset",
+  "pages.governanceDossier.schedulesTitle": "Bewertungszeitpläne",
+  "pages.governanceDossier.schedulesSubtitle": "Für diesen Dienst konfigurierte wiederkehrende Bewertungszyklen, einschließlich Preset-Paketen.",
+  "pages.governanceDossier.scheduleActive": "Aktiv",
+  "pages.governanceDossier.schedulePaused": "Pausiert",
+  "pages.governanceDossier.colLastRun": "Letzter Lauf",
+  "pages.governanceDossier.noSchedules": "Keine Bewertungszeitpläne für diesen Dienst konfiguriert.",
   "pages.drawer.nearLineBadge": "Nearline archiviert",
   "pages.drawer.stage1Action": "Aus Nearline wiederherstellen",
   "pages.drawer.restoreArchivedAction": "Drawer wiederherstellen",
@@ -7783,5 +7793,6 @@ export default {
   "errors.code.governance_service_not_found": "Governance-Service-Dossier nicht gefunden.",
   "errors.code.governance_evidence_not_found": "Governance-Nachweis-Manifest nicht gefunden.",
   "errors.code.governance_improvement_unavailable": "Das Register für kontinuierliche Verbesserung ist nicht verfügbar.",
-  "errors.code.governance_task_unavailable": "Der Workflow-Aufgabendienst ist nicht verfügbar."
+  "errors.code.governance_task_unavailable": "Der Workflow-Aufgabendienst ist nicht verfügbar.",
+  "errors.code.governance_schedule_preset_not_found": "Governance-Zeitplan-Preset nicht gefunden."
 };

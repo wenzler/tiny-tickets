@@ -54,6 +54,8 @@ final class GovernanceModule implements ModuleInterface
         $router->get('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->schedules($r));
         $router->post('/api/governance/compliance/schedules', fn (Request $r, array $p = []) => $controller->createSchedule($r));
         $router->patch('/api/governance/compliance/schedules/{id}', fn (Request $r, array $p) => $controller->updateSchedule($r, $p));
+        $router->get('/api/governance/compliance/schedules/presets', fn (Request $r, array $p = []) => $controller->schedulePresets($r));
+        $router->post('/api/governance/compliance/schedules/presets/{id}/apply', fn (Request $r, array $p) => $controller->applySchedulePreset($r, $p));
         $router->post('/api/governance/compliance/schedules/run', fn (Request $r, array $p = []) => $controller->runSchedules($r));
         $router->get('/api/governance/compliance/services', fn (Request $r, array $p = []) => $controller->serviceDossiers($r));
         $router->get('/api/governance/compliance/services/{id}', fn (Request $r, array $p) => $controller->serviceDossier($r, $p));
@@ -92,7 +94,17 @@ final class GovernanceModule implements ModuleInterface
         $meta['governanceTemplates'] = array_values(array_map(static fn (array $t): array => [
             'id' => (string) $t['id'], 'label' => (string) $t['title'] . ' · ' . (string) $t['frameworkLabel'] . ' v' . (int) $t['version'],
             'frameworkId' => (string) $t['frameworkId'], 'frameworkActive' => (bool) ($t['frameworkActive'] ?? false),
+            'defaultIntervalMonths' => (int) ($t['defaultIntervalMonths'] ?? 12),
         ], array_filter($compliance->templates($ctx), static fn (array $t): bool => (bool) ($t['frameworkActive'] ?? false))));
+        $meta['governanceSchedulePresets'] = array_values(array_map(static fn (array $preset): array => [
+            'id' => (string) $preset['id'],
+            'label' => (string) $preset['label'],
+            'description' => (string) $preset['description'],
+            'templateIds' => $preset['templateIds'] ?? [],
+            'scopeTypes' => $preset['scopeTypes'] ?? [],
+            'interval' => (string) $preset['interval'],
+            'dueInDays' => (int) $preset['dueInDays'],
+        ], $compliance->schedulePresets($tenantId)));
         $meta['governanceSubjectTypes'] = array_values(array_filter(
             is_array($app->itsm->get('governance', [])['subjectTypes'] ?? null) ? $app->itsm->get('governance', [])['subjectTypes'] : [],
             static fn (array $r): bool => isset($r['id'])

@@ -37,6 +37,7 @@ function baseMeta() {
     },
     governance: { permissions: { canView: true, canManage: true }, compliancePermissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } },
     governanceFrameworks: [], governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [], governanceRespondentUsers: [],
+    governanceSchedulePresets: [{ id: 'service_owner_yearly', label: 'Service-owner yearly compliance checklist', description: 'Yearly pre-PIA, CIA and ITIL review schedules.', templateIds: ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], scopeTypes: ['service'], interval: 'yearly', dueInDays: 30 }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     governanceStage1NextActions: [
       { id: 'stage2', label: 'Move to long-term stage 2' },
@@ -98,8 +99,8 @@ function compliancePayload(overrides = {}) {
       { id: 'nis2', label: 'NIS2 readiness', version: '2022/2555', category: 'legal', optional: true, active: false, baselineNote: 'Optional pack.', obligations: [] },
     ],
     templates: [
-      { id: 'gdpr_pre_pia', version: 1, frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy', title: 'Pre-PIA / PTA screening', description: 'Screening', type: 'screening', questionCount: 5, builtIn: true, frameworkActive: true },
-      { id: 'itil4_governance_review', version: 1, frameworkId: 'itil4', frameworkLabel: 'ITIL 4', frameworkVersion: '4', title: 'ITIL 4 governance review', description: 'Review', type: 'maturity_review', questionCount: 12, builtIn: true, frameworkActive: true },
+      { id: 'gdpr_pre_pia', version: 1, frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy', title: 'Pre-PIA / PTA screening', description: 'Screening', type: 'screening', questionCount: 5, defaultIntervalMonths: 12, builtIn: true, frameworkActive: true },
+      { id: 'itil4_governance_review', version: 1, frameworkId: 'itil4', frameworkLabel: 'ITIL 4', frameworkVersion: '4', title: 'ITIL 4 governance review', description: 'Review', type: 'maturity_review', questionCount: 12, defaultIntervalMonths: 12, builtIn: true, frameworkActive: true },
     ],
     settings: { enabledOptionalFrameworks: [] },
     mappings: [{ id: 'm1', sourceFramework: 'gdpr', sourceRef: 'gdpr.dsr', sourceLabel: 'DSR workflow', targetFramework: 'iso27001', targetRef: 'A.9', targetLabel: 'Access control', relationship: 'supports', note: 'Shared identity/access evidence.' }],
@@ -110,7 +111,8 @@ function compliancePayload(overrides = {}) {
     myAssessments: [{ id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', overdue: true }],
     reviewQueue: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'submitted' }],
     findings: { total: 1, items: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', severity: 'high', ownerId: 'usr_1', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20, subject: { name: 'Payments & Payroll' }, capabilities: { canEdit: true, canAccept: true, canCreateImprovement: true, canCreateTask: true } }] },
-    schedules: [{ id: 'gsc_1', title: 'Annual ITIL review', templateTitle: 'ITIL 4 governance review', subject: { name: 'Payments & Payroll' }, interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true }],
+    schedules: [{ id: 'gsc_1', title: 'Annual ITIL review', templateTitle: 'ITIL 4 governance review', subject: { name: 'Payments & Payroll' }, interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly' }],
+    schedulePresets: [{ id: 'service_owner_yearly', label: 'Service-owner yearly compliance checklist', description: 'Yearly pre-PIA, CIA and ITIL review schedules.', templateIds: ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], scopeTypes: ['service', 'application'], interval: 'yearly', dueInDays: 30 }],
     counts: { total: 2, draft: 1, submitted: 0, in_review: 0, changes_requested: 0, approved: 1, rejected: 0, expired: 0, withdrawn: 0, overdue: 1 },
     findingCounts: { open: 1, overdue: 1, pending_board: 0 },
     serviceDossiers: { total: 1, services: [{ id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', criticality: 'critical', environment: 'production', ownerName: 'Demo Service Owner', unowned: false, assessmentCount: 2, openAssessmentCount: 1, overdueAssessmentCount: 1, openFindingCount: 1, nextDueAt: '2026-01-01T00:00:00Z' }], exceptions: [] },
@@ -339,6 +341,7 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   assert.ok(body.querySelector('[data-governance-service="ast_1"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-schedule"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="apply-schedule-preset"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="run-schedules"]'));
 
   // Promote a finding to a linked continual improvement action.
@@ -378,6 +381,11 @@ test('Governance service dossier page renders live ownership, obligations, asses
     frameworks: [{ id: 'gdpr', label: 'GDPR & ePrivacy', version: '2016/679 + ePrivacy', obligations: [{ id: 'o1', title: 'DSR workflow', reference: 'Art. 12-22', recurrence: 'event' }], baselineNote: 'Primary pack.' }],
     assessments: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual review', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, status: 'approved', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { manifestId: 'dman_1' } }],
     findings: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20 }],
+    schedules: [
+      { id: 'gsc_1', title: 'Service-owner yearly compliance checklist · Pre-PIA', templateTitle: 'Pre-PIA / PTA screening', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly', nextScheduleAt: '2027-01-01T00:00:00Z' },
+      { id: 'gsc_2', title: 'Service-owner yearly compliance checklist · CIA', templateTitle: 'CIA impact classification', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly' },
+    ],
+    nextScheduleAt: '2027-01-01T00:00:00Z',
     evidence: [{ assessmentId: 'gas_1', reference: 'GAS-1', status: 'approved', manifestId: 'dman_1', verified: true }],
     exceptions: [{ type: 'overdue_findings', message: '1 overdue finding(s).' }],
     history: [{ at: '2026-02-01T10:00:00Z', byName: 'Demo Governance Reviewer', type: 'approved', summary: 'Assessment approved', reference: 'GAS-1' }],
@@ -388,6 +396,8 @@ test('Governance service dossier page renders live ownership, obligations, asses
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-governance-dossier-assessment="gas_1"]'));
   assert.ok(body.querySelector('[data-governance-dossier-framework="gdpr"]').textContent.includes('DSR workflow'));
+  assert.ok(body.querySelector('[data-governance-dossier-schedule="gsc_1"]').textContent.includes('Pre-PIA'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-dossier-action="apply-preset"]'));
   assert.ok(body.querySelector('[data-governance-dossier-evidence="dman_1"]'));
   assert.match(body.textContent, /1 overdue finding/);
   assert.match(body.textContent, /Assessment approved/);

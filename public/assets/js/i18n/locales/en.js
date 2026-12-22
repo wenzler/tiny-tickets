@@ -7728,6 +7728,16 @@ export default {
   "pages.governanceCompliance.createTaskMessage": "Create a task attached to governance finding {reference} using its title, owner and due date.",
   "pages.governanceCompliance.taskCreatedToast": "Remediation task {id} created and linked.",
   "pages.governanceCompliance.taskLinkedCount": "{count} task(s)",
+  "pages.governanceCompliance.applyPresetAction": "Apply yearly service-owner checklist",
+  "pages.governanceCompliance.applyPresetTitle": "Apply service-owner yearly checklist",
+  "pages.governanceCompliance.presetAppliedToast": "Preset applied: {created} schedule(s) created, {skipped} already active.",
+  "pages.governanceCompliance.presetBadge": "Preset",
+  "pages.governanceDossier.schedulesTitle": "Assessment schedules",
+  "pages.governanceDossier.schedulesSubtitle": "Recurring assessment cycles configured for this service, including preset bundles.",
+  "pages.governanceDossier.scheduleActive": "Active",
+  "pages.governanceDossier.schedulePaused": "Paused",
+  "pages.governanceDossier.colLastRun": "Last run",
+  "pages.governanceDossier.noSchedules": "No assessment schedules configured for this service.",
   "pages.drawer.nearLineBadge": "Near-line archived",
   "pages.drawer.stage1Action": "Restore from near-line",
   "pages.drawer.restoreArchivedAction": "Restore drawer",
@@ -7783,5 +7793,6 @@ export default {
   "errors.code.governance_service_not_found": "Governance service dossier not found.",
   "errors.code.governance_evidence_not_found": "Governance evidence manifest not found.",
   "errors.code.governance_improvement_unavailable": "The continual improvement register is not available.",
-  "errors.code.governance_task_unavailable": "The workflow task service is not available."
+  "errors.code.governance_task_unavailable": "The workflow task service is not available.",
+  "errors.code.governance_schedule_preset_not_found": "Governance schedule preset not found."
 };

@@ -2931,7 +2931,13 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($demoGovManifest !== null && ($demoGovManifest['verification']['active'] ?? false) === true, 'demo governance evidence manifest verifies');
     ok(is_array($demoGovManifest['pdf'] ?? null), 'demo governance evidence manifest includes PDF snapshot');
     ok(count(array_filter($app->governanceComplianceService->allFindings($tenant->id), static fn (array $f): bool => ($f['title'] ?? '') === 'Refresh service continuity and DR test evidence')) === 1, 'demo seeds governance finding fixture');
-    ok(count(array_filter($app->governanceComplianceService->allSchedules($tenant->id), static fn (array $s): bool => str_contains((string) ($s['title'] ?? ''), 'Annual ITIL 4 service governance review'))) === 1, 'demo seeds governance assessment schedule');
+    $demoGovSchedules = $app->governanceComplianceService->allSchedules($tenant->id);
+    $demoPresetSchedules = array_values(array_filter($demoGovSchedules, static fn (array $s): bool => ($s['presetId'] ?? null) === 'service_owner_yearly'));
+    ok(count($demoPresetSchedules) === 3, 'demo seeds yearly service-owner checklist schedules');
+    $demoPresetTemplates = array_column($demoPresetSchedules, 'templateId');
+    sort($demoPresetTemplates);
+    same(['gdpr_cia', 'gdpr_pre_pia', 'itil4_governance_review'], $demoPresetTemplates, 'demo yearly checklist schedules cover pre-PIA, CIA and ITIL review');
+    ok(count(array_filter($demoGovAssessments, static fn (array $a): bool => ($a['templateId'] ?? '') === 'gdpr_cia' && ($a['status'] ?? '') === 'draft')) === 1, 'demo seeds upcoming CIA impact classification cycle');
     $verificationChanges = $app->dataChangeService->listFor($demoCtx);
     $verificationStatuses = array_column($verificationChanges, 'status');
     ok(in_array('pending', $verificationStatuses, true), 'demo verification fixtures include a pending data change');
@@ -15985,11 +15991,48 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     ok($reminderMessage !== null && str_contains($reminderMessage->textBody, '#/governance/compliance') && str_contains($reminderMessage->textBody, $reminderAssessment['reference']), 'governance reminder contains link and assessment reference');
     ok(!str_contains($reminderMessage->textBody, 'High-risk trigger test') && !str_contains($reminderMessage->textBody, 'evidence.txt'), 'governance reminder leaks no assessment answers or evidence files');
 
-    // Service dossier aggregates ownership, operations, obligations, evidence and exceptions.
+    // Yearly service-owner checklist preset: CIA is yearly, template intervals prefill schedules, dates use tenant timezone.
+    $ciaTemplate = $app->governanceComplianceService->templateDefinition($tenantId, 'gdpr_cia', 1);
+    same(12, $ciaTemplate['defaultIntervalMonths'] ?? null, 'CIA template defaults to a yearly cadence');
+    $presetDefinitions = $app->governanceComplianceService->schedulePresets($tenantId);
+    $yearlyPreset = null;
+    foreach ($presetDefinitions as $presetRow) {
+        if (($presetRow['id'] ?? '') === 'service_owner_yearly') { $yearlyPreset = $presetRow; break; }
+    }
+    ok($yearlyPreset !== null && $yearlyPreset['templateIds'] === ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], 'yearly service-owner checklist preset bundles pre-PIA, CIA and ITIL review');
+    $ciaSchedule = $app->governanceComplianceService->createSchedule($managerCtx, [
+        'templateId' => 'gdpr_cia', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'nextDueAt' => '2032-03-01',
+    ]);
+    same('yearly', $ciaSchedule['schedule']['interval'] ?? null, 'schedule interval defaults from template defaultIntervalMonths');
+    $tenantTz = new DateTimeZone($ctx->tenant->timezone ?: 'UTC');
+    $expectedPresetDue = (new DateTimeImmutable('2032-02-15', $tenantTz))->setTime(9, 0, 0)->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
+    $presetApplied = $app->governanceComplianceService->applySchedulePreset($managerCtx, 'service_owner_yearly', [
+        'subjectType' => 'service', 'subjectId' => $serviceId, 'assignedUserId' => $respondent->id, 'nextDueAt' => '2032-02-15',
+    ]);
+    same(3, count($presetApplied['created'] ?? []), 'preset creates pre-PIA, CIA and ITIL yearly schedules');
+    $presetTemplateIds = [];
+    foreach ($presetApplied['created'] as $createdSchedule) {
+        $presetTemplateIds[] = $createdSchedule['templateId'];
+        same('yearly', $createdSchedule['interval'] ?? null);
+        same('service_owner_yearly', $createdSchedule['presetId'] ?? null);
+        same($expectedPresetDue, $createdSchedule['nextDueAt'] ?? null, 'date-only schedule due is stored as 09:00 tenant-local in UTC');
+    }
+    sort($presetTemplateIds);
+    same(['gdpr_cia', 'gdpr_pre_pia', 'itil4_governance_review'], $presetTemplateIds);
+    expectHttp(fn () => $app->governanceComplianceService->applySchedulePreset($managerCtx, 'service_owner_yearly', ['subjectType' => 'supplier', 'subjectId' => $serviceId]), 422, 'validation_failed');
+    $presetAgain = $app->governanceComplianceService->applySchedulePreset($managerCtx, 'service_owner_yearly', [
+        'subjectType' => 'service', 'subjectId' => $serviceId, 'assignedUserId' => $respondent->id, 'nextDueAt' => '2032-02-15',
+    ]);
+    same(0, count($presetAgain['created'] ?? []), 'preset application is idempotent for active schedules');
+    same(3, count($presetAgain['skipped'] ?? []));
+    // Service dossier aggregates ownership, operations, obligations, evidence and exceptions.    // Service dossier aggregates ownership, operations, obligations, evidence and exceptions.
     $dossier = $app->governanceComplianceService->serviceDossier($managerCtx, $serviceId);
     same($respondent->id, $dossier['service']['ownerId']);
     ok(count(array_filter($dossier['evidence'], static fn (array $e): bool => ($e['manifestId'] ?? '') !== '' && !empty($e['verified']))) >= 1, 'dossier lists verified evidence');
     ok(count(array_filter($dossier['assessments'], static fn (array $a): bool => ($a['id'] ?? '') === $assessmentId)) === 1);
+    ok(count(array_filter($dossier['schedules'] ?? [], static fn (array $s): bool => ($s['presetId'] ?? '') === 'service_owner_yearly')) === 3, 'dossier lists upcoming yearly service-owner checklist schedules');
+    ok(($dossier['nextScheduleAt'] ?? null) !== null, 'dossier exposes next schedule due date');
     ok(in_array('nis2', array_column($dossier['frameworks'], 'id'), true), 'dossier includes tenant-activated NIS2 obligations');
     ok(count($dossier['history']) >= 1, 'dossier includes review/audit history');
     expectHttp(fn () => $app->governanceComplianceService->serviceDossier($outsiderCtx, $serviceId), 403, 'forbidden');

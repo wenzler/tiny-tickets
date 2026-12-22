@@ -428,6 +428,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const assessments = Array.isArray(data.assessments?.items) ? data.assessments.items : [];
     const findings = Array.isArray(data.findings?.items) ? data.findings.items : [];
     const schedules = Array.isArray(data.schedules) ? data.schedules : [];
+    const schedulePresets = Array.isArray(data.schedulePresets) ? data.schedulePresets : [];
     const templates = Array.isArray(data.templates) ? data.templates : [];
     const frameworks = Array.isArray(data.frameworks) ? data.frameworks : [];
     const mappings = Array.isArray(data.mappings) ? data.mappings : [];
@@ -438,7 +439,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const openCount = (counts.draft || 0) + (counts.submitted || 0) + (counts.in_review || 0) + (counts.changes_requested || 0);
 
     shell.setHeader({
-      actionsHtml: canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button> <button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : (canRespond ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : ''),
+      actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-compliance-action="apply-schedule-preset"${busy ? ' disabled' : ''}><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button> <button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : (canRespond ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : ''),
     });
 
     const chips = `<div class="d-flex flex-wrap gap-2 mb-3">
@@ -671,6 +672,32 @@ export async function renderGovernanceCompliancePage(navCtx) {
           await reload();
         }
       } catch (error) { toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' }); }
+    } else if (action === 'apply-schedule-preset') {
+      const defaultPreset = schedulePresets[0] || { id: 'service_owner_yearly', interval: 'yearly' };
+      try {
+        const created = await openFormModal({
+          title: t('pages.governanceCompliance.applyPresetTitle'),
+          formName: 'governance_schedule_preset',
+          values: { presetId: defaultPreset.id, subjectType: 'service', interval: defaultPreset.interval || 'yearly' },
+          submitLabel: t('pages.governanceCompliance.applyPresetAction'),
+          onSubmit: (values) => dataSource.applyGovernanceSchedulePreset(values.presetId || defaultPreset.id, {
+            subjectType: values.subjectType || 'service',
+            subjectId: values.subjectId || '',
+            subjectName: values.subjectName || '',
+            assignedUserId: values.assignedUserId || '',
+            nextDueAt: values.nextDueAt || '',
+            interval: values.interval || defaultPreset.interval || 'yearly',
+            intervalDays: values.interval === 'custom' && values.intervalDays ? Number(values.intervalDays) : undefined,
+          }),
+        });
+        if (created) {
+          toast(t('pages.governanceCompliance.presetAppliedToast', { created: String(created.created?.length || 0), skipped: String(created.skipped?.length || 0) }), { type: 'success' });
+          await reload();
+        }
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
     } else if (action === 'new-schedule') {
       try {
         const created = await openFormModal({
@@ -678,6 +705,25 @@ export async function renderGovernanceCompliancePage(navCtx) {
           formName: 'governance_schedule_create',
           values: { subjectType: 'service', interval: 'yearly' },
           submitLabel: t('pages.governanceCompliance.createScheduleAction'),
+          onRenderer: (renderer, controller) => {
+            const select = controller.el.querySelector('select[name="templateId"]');
+            if (!select) return;
+            const syncTemplateInterval = () => {
+              const templateId = String(select.value || renderer.values?.templateId || '');
+              const tpl = templates.find((row) => String(row.id || '') === templateId);
+              if (!tpl) return;
+              const months = Math.max(1, Number(tpl.defaultIntervalMonths || 12));
+              let interval = 'yearly';
+              let days = '';
+              if (months === 1) interval = 'monthly';
+              else if (months === 3) interval = 'quarterly';
+              else if (months === 12) interval = 'yearly';
+              else { interval = 'custom'; days = String(Math.min(3650, months * 30)); }
+              renderer.setValues({ interval, intervalDays: days });
+            };
+            select.addEventListener('change', syncTemplateInterval);
+            syncTemplateInterval();
+          },
           onSubmit: (values) => dataSource.createGovernanceSchedule({
             templateId: values.templateId || '',
             subjectType: values.subjectType || 'tenant',

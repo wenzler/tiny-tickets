@@ -214,6 +214,21 @@ final class GovernanceController
         return Response::json(['data' => $this->compliance->runSchedules($this->auth->requireContext(), $request->json())]);
     }
 
+    public function schedulePresets(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => ['presets' => $this->compliance->schedulePresets($ctx->tenant->id)]]);
+    }
+
+    public function applySchedulePreset(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->applySchedulePreset(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            $request->json()
+        )], 201);
+    }
+
     public function serviceDossiers(Request $request): Response
     {
         return Response::json(['data' => $this->compliance->serviceDossiers($this->auth->requireContext())]);

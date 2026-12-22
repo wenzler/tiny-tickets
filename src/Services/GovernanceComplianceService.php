@@ -800,6 +800,7 @@ final class GovernanceComplianceService
             'reviewQueue' => array_slice($reviewQueue, 0, 20),
             'findings' => $findings,
             'schedules' => $schedules,
+            'schedulePresets' => $this->schedulePresets($tenantId),
             'counts' => $counts,
             'findingCounts' => $findingCounts,
             'serviceDossiers' => $this->serviceDossiers($ctx),
@@ -2478,11 +2479,60 @@ final class GovernanceComplianceService
             $template = $this->templateDefinition($tenantId, (string) ($row['templateId'] ?? ''));
             $nextDue = (string) ($row['nextDueAt'] ?? '');
             $row['templateTitle'] = $template['title'] ?? (string) ($row['templateId'] ?? '');
-            $row['due'] = ($row['active'] ?? true) && $nextDue !== '' && !Dates::isPast($nextDue, $now);
+            $row['templateDefaultIntervalMonths'] = (int) ($template['defaultIntervalMonths'] ?? 12);
+            $row['upcoming'] = ($row['active'] ?? true) && $nextDue !== '' && !Dates::isPast($nextDue, $now);
             $row['overdue'] = ($row['active'] ?? true) && $nextDue !== '' && Dates::isPast($nextDue, $now);
+            $row['due'] = $row['upcoming'];
             $out[] = $row;
         }
         usort($out, static fn (array $a, array $b): int => strcmp((string) ($a['nextDueAt'] ?? '9999'), (string) ($b['nextDueAt'] ?? '9999')));
+        return $out;
+    }
+
+    /**
+     * Configured schedule presets (for example the yearly service-owner
+     * compliance checklist bundle: pre-PIA screening, CIA classification and
+     * ITIL 4 governance review).
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function schedulePresets(string $tenantId): array
+    {
+        $out = [];
+        $raw = $this->governanceConfig()['assessment']['schedulePresets'] ?? [];
+        foreach ((is_array($raw) ? $raw : []) as $preset) {
+            if (!is_array($preset) || !isset($preset['id'], $preset['templateIds'])) {
+                continue;
+            }
+            $templates = [];
+            foreach ((is_array($preset['templateIds']) ? $preset['templateIds'] : []) as $templateId) {
+                $template = $this->templateDefinition($tenantId, (string) $templateId);
+                if ($template === null) {
+                    continue;
+                }
+                $framework = $this->framework($tenantId, (string) $template['frameworkId']);
+                $templates[] = [
+                    'id' => (string) $template['id'],
+                    'title' => (string) $template['title'],
+                    'version' => (int) $template['version'],
+                    'frameworkId' => (string) $template['frameworkId'],
+                    'frameworkLabel' => (string) ($framework['label'] ?? $template['frameworkId']),
+                    'frameworkActive' => (bool) ($framework['active'] ?? false),
+                    'defaultIntervalMonths' => (int) ($template['defaultIntervalMonths'] ?? 12),
+                ];
+            }
+            $out[] = [
+                'id' => (string) $preset['id'],
+                'label' => (string) ($preset['label'] ?? $preset['id']),
+                'description' => (string) ($preset['description'] ?? ''),
+                'templateIds' => array_values(array_map('strval', is_array($preset['templateIds']) ? $preset['templateIds'] : [])),
+                'templates' => $templates,
+                'scopeTypes' => is_array($preset['scopeTypes'] ?? null) ? array_values(array_map('strval', $preset['scopeTypes'])) : ['service'],
+                'interval' => (string) ($preset['interval'] ?? 'yearly'),
+                'dueInDays' => max(0, (int) ($preset['dueInDays'] ?? 30)),
+                'dueTimeLocal' => (string) ($preset['dueTimeLocal'] ?? '09:00'),
+            ];
+        }
         return $out;
     }
 
@@ -2491,7 +2541,74 @@ final class GovernanceComplianceService
     {
         $this->requireView($ctx);
         $rows = $this->schedulesPayload($ctx, $this->allSchedules($ctx->tenant->id));
-        return ['items' => $rows, 'total' => count($rows), 'permissions' => $this->permissionPayload($ctx)];
+        return [
+            'items' => $rows,
+            'total' => count($rows),
+            'presets' => $this->schedulePresets($ctx->tenant->id),
+            'permissions' => $this->permissionPayload($ctx),
+        ];
+    }
+
+    /** @return array{interval:string,intervalDays:?int} */
+    private function intervalForMonths(int $months): array
+    {
+        $months = max(1, min(120, $months));
+        if ($months === 1) {
+            return ['interval' => 'monthly', 'intervalDays' => null];
+        }
+        if ($months === 3) {
+            return ['interval' => 'quarterly', 'intervalDays' => null];
+        }
+        if ($months === 12) {
+            return ['interval' => 'yearly', 'intervalDays' => null];
+        }
+        return ['interval' => 'custom', 'intervalDays' => max(1, min(3650, $months * 30))];
+    }
+
+    private function tenantTimezone(AuthContextDTO $ctx): \DateTimeZone
+    {
+        $name = trim((string) ($ctx->tenant->timezone ?? 'UTC'));
+        try {
+            return new \DateTimeZone($name !== '' ? $name : 'UTC');
+        } catch (Throwable) {
+            return new \DateTimeZone('UTC');
+        }
+    }
+
+    /**
+     * Normalize a schedule date. Date-only inputs are interpreted at 09:00 in
+     * the tenant timezone and stored as UTC ISO; explicit date-times respect
+     * their offset and are converted to UTC.
+     */
+    private function normalizeScheduleDue(AuthContextDTO $ctx, string $raw): ?string
+    {
+        $raw = trim($raw);
+        if ($raw === '') {
+            return null;
+        }
+        $tz = $this->tenantTimezone($ctx);
+        try {
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $raw) === 1) {
+                $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $tz);
+                if ($date === false || $date->format('Y-m-d') !== $raw) {
+                    return null;
+                }
+                return $date->setTime(9, 0, 0)->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
+            }
+            return (new \DateTimeImmutable($raw, $tz))->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
+        } catch (Throwable) {
+            return null;
+        }
+    }
+
+    private function presetDefaultDue(AuthContextDTO $ctx, int $dueInDays, string $dueTimeLocal): string
+    {
+        $tz = $this->tenantTimezone($ctx);
+        $parts = explode(':', $dueTimeLocal);
+        $hour = isset($parts[0]) && is_numeric($parts[0]) ? max(0, min(23, (int) $parts[0])) : 9;
+        $minute = isset($parts[1]) && is_numeric($parts[1]) ? max(0, min(59, (int) $parts[1])) : 0;
+        $local = (new \DateTimeImmutable('now', $tz))->modify('+' . max(0, $dueInDays) . ' days')->setTime($hour, $minute, 0);
+        return $local->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s.000\Z');
     }
 
     /** @param array<string,mixed> $input @return array<string,mixed> */
@@ -2515,27 +2632,36 @@ final class GovernanceComplianceService
         } catch (HttpException $e) {
             $errors = array_merge($errors, $e->details['fields'] ?? ['subjectId' => $e->getMessage()]);
         }
-        $interval = trim((string) ($input['interval'] ?? 'yearly'));
+        $defaults = $this->intervalForMonths((int) ($template['defaultIntervalMonths'] ?? 12));
+        $interval = trim((string) ($input['interval'] ?? ''));
+        $intervalDays = null;
+        if ($interval === '') {
+            $interval = $defaults['interval'];
+            $intervalDays = $defaults['intervalDays'];
+        }
         $intervals = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['intervals'] ?? []);
         if (!in_array($interval, $intervals, true)) {
             $errors['interval'] = 'Select a valid schedule interval.';
         }
-        $intervalDays = null;
         if ($interval === 'custom') {
-            $intervalDays = Input::int($input['intervalDays'] ?? null);
+            $intervalDays = array_key_exists('intervalDays', $input) && $input['intervalDays'] !== '' && $input['intervalDays'] !== null
+                ? Input::int($input['intervalDays'])
+                : $intervalDays;
             if ($intervalDays === null || $intervalDays < 1 || $intervalDays > 3650) {
                 $errors['intervalDays'] = 'Custom interval must be between 1 and 3650 days.';
             }
+        } else {
+            $intervalDays = null;
         }
         $nextDueAt = trim((string) ($input['nextDueAt'] ?? ''));
         if ($nextDueAt === '') {
             $nextDueAt = $this->addDays(Dates::now(), 1);
         } else {
-            $ts = strtotime($nextDueAt);
-            if ($ts === false) {
+            $normalized = $this->normalizeScheduleDue($ctx, $nextDueAt);
+            if ($normalized === null) {
                 $errors['nextDueAt'] = 'Enter a valid next due date.';
             } else {
-                $nextDueAt = gmdate('Y-m-d\TH:i:s.000\Z', $ts);
+                $nextDueAt = $normalized;
             }
         }
         $assignedId = trim((string) ($input['assignedUserId'] ?? ''));
@@ -2553,6 +2679,10 @@ final class GovernanceComplianceService
         if (mb_strlen($title) < 2 || mb_strlen($title) > 240) {
             $errors['title'] = 'Schedule title must be between 2 and 240 characters.';
         }
+        $presetId = trim((string) ($input['presetId'] ?? ''));
+        if (mb_strlen($presetId) > 80) {
+            $errors['presetId'] = 'Preset id must be 80 characters or fewer.';
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -2567,6 +2697,7 @@ final class GovernanceComplianceService
             'subject' => $subject,
             'interval' => $interval,
             'intervalDays' => $intervalDays,
+            'presetId' => $presetId !== '' ? $presetId : null,
             'assignedUserId' => $assigned?->id,
             'assignedUserName' => $assigned?->name,
             'active' => true,
@@ -2579,8 +2710,144 @@ final class GovernanceComplianceService
             'updatedAt' => $now,
         ];
         $this->upsertTenantItem($tenantId, self::SCHEDULE_FILE, $row, self::MAX_SCHEDULES);
-        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'schedule_created', 'schedule', $id, ['templateId' => $template['id'], 'interval' => $interval, 'nextDueAt' => $nextDueAt]);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'schedule_created', 'schedule', $id, [
+            'templateId' => $template['id'], 'interval' => $interval, 'nextDueAt' => $nextDueAt, 'presetId' => $row['presetId'],
+        ]);
         return ['schedule' => $row, 'schedules' => $this->schedulesPayload($ctx, $this->allSchedules($tenantId))];
+    }
+
+    /**
+     * Apply a configured schedule preset (for example the yearly service-owner
+     * checklist bundle). Idempotent for active schedules already created for
+     * the same preset + subject + template.
+     *
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function applySchedulePreset(AuthContextDTO $ctx, string $presetId, array $input): array
+    {
+        $this->requireManage($ctx);
+        $tenantId = $ctx->tenant->id;
+        $preset = null;
+        foreach ($this->schedulePresets($tenantId) as $candidate) {
+            if ($candidate['id'] === $presetId) {
+                $preset = $candidate;
+                break;
+            }
+        }
+        if ($preset === null) {
+            throw HttpException::notFound('Governance schedule preset not found.', 'governance_schedule_preset_not_found');
+        }
+        $errors = [];
+        $subjectType = trim((string) ($input['subjectType'] ?? ($preset['scopeTypes'][0] ?? 'service')));
+        if ($preset['scopeTypes'] !== [] && !in_array($subjectType, $preset['scopeTypes'], true)) {
+            $errors['subjectType'] = 'Select a subject type supported by this preset: ' . implode(', ', $preset['scopeTypes']) . '.';
+        }
+        $subject = null;
+        try {
+            $subject = $this->resolveSubject($ctx, $subjectType, trim((string) ($input['subjectId'] ?? '')), trim((string) ($input['subjectName'] ?? '')));
+        } catch (HttpException $e) {
+            $errors = array_merge($errors, $e->details['fields'] ?? ['subjectId' => $e->getMessage()]);
+        }
+        $interval = trim((string) ($input['interval'] ?? ''));
+        if ($interval === '') {
+            $interval = (string) ($preset['interval'] ?? 'yearly');
+        }
+        $intervals = array_map(static fn (array $r): string => (string) $r['id'], $this->governanceConfig()['intervals'] ?? []);
+        if (!in_array($interval, $intervals, true)) {
+            $errors['interval'] = 'Select a valid schedule interval.';
+        }
+        $intervalDays = null;
+        if ($interval === 'custom') {
+            $intervalDays = Input::int($input['intervalDays'] ?? null);
+            if ($intervalDays === null || $intervalDays < 1 || $intervalDays > 3650) {
+                $errors['intervalDays'] = 'Custom interval must be between 1 and 3650 days.';
+            }
+        }
+        $nextDueAt = trim((string) ($input['nextDueAt'] ?? ''));
+        if ($nextDueAt === '') {
+            $nextDueAt = $this->presetDefaultDue($ctx, (int) $preset['dueInDays'], (string) $preset['dueTimeLocal']);
+        } else {
+            $normalized = $this->normalizeScheduleDue($ctx, $nextDueAt);
+            if ($normalized === null) {
+                $errors['nextDueAt'] = 'Enter a valid next due date.';
+            } else {
+                $nextDueAt = $normalized;
+            }
+        }
+        $assignedId = trim((string) ($input['assignedUserId'] ?? ''));
+        if ($assignedId === '' && $subject !== null && ($subject['ownerId'] ?? null) !== null) {
+            $assignedId = (string) $subject['ownerId'];
+        }
+        $assigned = null;
+        if ($assignedId !== '') {
+            $assigned = $this->users->findById($assignedId);
+            if ($assigned === null || $assigned->tenantId !== $tenantId || !$assigned->active) {
+                $errors['assignedUserId'] = 'Select an active user from this tenant.';
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $activeTemplates = [];
+        foreach ($preset['templates'] as $templateInfo) {
+            if (!($templateInfo['frameworkActive'] ?? false)) {
+                $errors['templateId'] = 'Template framework is not active: ' . $templateInfo['id'];
+                continue;
+            }
+            $activeTemplates[] = $templateInfo;
+        }
+        if ($activeTemplates === []) {
+            throw HttpException::validation(['templateId' => 'No templates are available for this preset.']);
+        }
+        $existingSchedules = $this->allSchedules($tenantId);
+        $created = [];
+        $skipped = [];
+        foreach ($activeTemplates as $templateInfo) {
+            $templateId = (string) $templateInfo['id'];
+            $existing = null;
+            foreach ($existingSchedules as $schedule) {
+                if (($schedule['active'] ?? true)
+                    && (string) ($schedule['presetId'] ?? '') === $presetId
+                    && (string) ($schedule['templateId'] ?? '') === $templateId
+                    && (string) ($schedule['subject']['type'] ?? '') === (string) $subject['type']
+                    && (string) ($schedule['subject']['id'] ?? '') === (string) $subject['id']) {
+                    $existing = $schedule;
+                    break;
+                }
+            }
+            if ($existing !== null) {
+                $skipped[] = $existing;
+                continue;
+            }
+            $createdResult = $this->createSchedule($ctx, [
+                'templateId' => $templateId,
+                'subjectType' => (string) $subject['type'],
+                'subjectId' => (string) $subject['id'],
+                'subjectName' => (string) $subject['name'],
+                'interval' => $interval,
+                'intervalDays' => $intervalDays,
+                'nextDueAt' => $nextDueAt,
+                'assignedUserId' => $assigned?->id ?? '',
+                'presetId' => $presetId,
+                'title' => (string) $preset['label'] . ' · ' . (string) $templateInfo['title'] . ' · ' . (string) $subject['name'],
+            ]);
+            $created[] = $createdResult['schedule'];
+            $existingSchedules[] = $createdResult['schedule'];
+        }
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'schedule_preset_applied', 'schedule', $presetId, [
+            'subject' => $subject,
+            'created' => array_column($created, 'id'),
+            'skipped' => array_column($skipped, 'id'),
+            'nextDueAt' => $nextDueAt,
+        ]);
+        return [
+            'preset' => $preset,
+            'subject' => $subject,
+            'created' => $created,
+            'skipped' => $skipped,
+            'schedules' => $this->schedulesPayload($ctx, $this->allSchedules($tenantId)),
+        ];
     }
 
     /** @param array<string,mixed> $input @return array<string,mixed> */
@@ -2964,6 +3231,7 @@ final class GovernanceComplianceService
         }
         $assessments = $this->allAssessments($tenantId);
         $findings = $this->allFindings($tenantId);
+        $allSchedules = $this->allSchedules($tenantId);
         $services = [];
         $exceptions = [];
         foreach ($this->assets->forTenant($tenantId) as $asset) {
@@ -2980,13 +3248,23 @@ final class GovernanceComplianceService
             $openAssessments = array_values(array_filter($serviceAssessments, static fn (array $a): bool => in_array((string) ($a['status'] ?? ''), ['draft', 'submitted', 'in_review', 'changes_requested'], true)));
             $overdue = array_values(array_filter($openAssessments, fn (array $a): bool => $this->assessmentOverdue($a, $now)));
             $openFindings = array_values(array_filter($serviceFindings, static fn (array $f): bool => !in_array((string) ($f['status'] ?? ''), ['closed', 'accepted'], true)));
-            $nextDue = null;
+            $serviceSchedules = array_values(array_filter($allSchedules, static fn (array $s): bool => in_array((string) ($s['subject']['type'] ?? ''), ['service', 'asset'], true) && (string) ($s['subject']['id'] ?? '') === $asset->id));
+            $activeSchedules = array_values(array_filter($serviceSchedules, static fn (array $s): bool => ($s['active'] ?? true)));
+            $nextScheduleAt = null;
+            foreach ($activeSchedules as $s) {
+                $due = (string) ($s['nextDueAt'] ?? '');
+                if ($due !== '' && ($nextScheduleAt === null || $due < $nextScheduleAt)) {
+                    $nextScheduleAt = $due;
+                }
+            }
+            $nextDue = $nextScheduleAt;
             foreach ($openAssessments as $a) {
                 $due = (string) ($a['dueAt'] ?? '');
                 if ($due !== '' && ($nextDue === null || $due < $nextDue)) {
                     $nextDue = $due;
                 }
             }
+            $schedulePresetIds = array_values(array_unique(array_filter(array_map(static fn (array $s): string => (string) ($s['presetId'] ?? ''), $activeSchedules))));
             $unowned = $asset->ownerId === null;
             if ($unowned) {
                 $exceptions[] = ['type' => 'unowned_service', 'serviceId' => $asset->id, 'serviceName' => $asset->name, 'message' => 'Service has no accountable owner.'];
@@ -3020,6 +3298,10 @@ final class GovernanceComplianceService
                 'approvedAssessmentCount' => count(array_filter($serviceAssessments, static fn (array $a): bool => ($a['status'] ?? '') === 'approved')),
                 'openFindingCount' => count($openFindings),
                 'nextDueAt' => $nextDue,
+                'nextScheduleAt' => $nextScheduleAt,
+                'scheduleCount' => count($serviceSchedules),
+                'activeScheduleCount' => count($activeSchedules),
+                'schedulePresetIds' => $schedulePresetIds,
                 'maxRiskScore' => $this->maxRiskScore($serviceAssessments),
                 'ownerChanged' => $changed !== [],
             ];
@@ -3069,6 +3351,10 @@ final class GovernanceComplianceService
         foreach ($assessments as $assessment) {
             $assessmentIds[(string) ($assessment['id'] ?? '')] = true;
         }
+        $serviceSchedules = array_values(array_filter($this->allSchedules($tenantId), static fn (array $s): bool => in_array((string) ($s['subject']['type'] ?? ''), ['service', 'asset'], true) && (string) ($s['subject']['id'] ?? '') === $asset->id));
+        $scheduleRows = $this->schedulesPayload($ctx, $serviceSchedules);
+        $upcomingSchedules = array_values(array_filter($scheduleRows, static fn (array $s): bool => ($s['active'] ?? true)));
+        $nextScheduleAt = $upcomingSchedules[0]['nextDueAt'] ?? null;
         $findings = array_values(array_filter($this->allFindings($tenantId), static function (array $f) use ($asset, $assessmentIds): bool {
             if (in_array((string) ($f['subject']['type'] ?? ''), ['service', 'asset'], true) && (string) ($f['subject']['id'] ?? '') === $asset->id) {
                 return true;
@@ -3155,7 +3441,7 @@ final class GovernanceComplianceService
             }
         }
         usort($history, static fn (array $a, array $b): int => strcmp((string) ($b['at'] ?? ''), (string) ($a['at'] ?? '')));
-        $nextDue = null;
+        $nextDue = $nextScheduleAt;
         foreach ($openAssessments as $a) {
             $due = (string) ($a['dueAt'] ?? '');
             if ($due !== '' && ($nextDue === null || $due < $nextDue)) {
@@ -3219,6 +3505,10 @@ final class GovernanceComplianceService
             'evidence' => $evidence,
             'ownershipChanged' => $ownershipChanged,
             'nextDueAt' => $nextDue,
+            'nextScheduleAt' => $nextScheduleAt,
+            'schedules' => $scheduleRows,
+            'upcomingSchedules' => $upcomingSchedules,
+            'schedulePresets' => $this->schedulePresets($tenantId),
             'maxRiskScore' => $this->maxRiskScore($assessments),
             'exceptions' => $exceptions,
             'history' => array_slice($history, 0, 50),

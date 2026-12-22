@@ -96,6 +96,8 @@ export class HttpDataSource {
   async createGovernanceSchedule(payload) { return (await this.http.post('/governance/compliance/schedules', payload)).data; }
   async updateGovernanceSchedule(id, payload) { return (await this.http.patch(`/governance/compliance/schedules/${encodeURIComponent(id)}`, payload)).data; }
   async runGovernanceSchedules() { return (await this.http.post('/governance/compliance/schedules/run', {})).data; }
+  async getGovernanceSchedulePresets() { return (await this.http.get('/governance/compliance/schedules/presets')).data; }
+  async applyGovernanceSchedulePreset(id, payload) { return (await this.http.post(`/governance/compliance/schedules/presets/${encodeURIComponent(id)}/apply`, payload)).data; }
   async getGovernanceServiceDossiers() { return (await this.http.get('/governance/compliance/services')).data; }
   async getGovernanceServiceDossier(id) { return (await this.http.get(`/governance/compliance/services/${encodeURIComponent(id)}`)).data; }
   async getGovernanceEvidenceManifest(id) { return (await this.http.get(`/governance/compliance/evidence/${encodeURIComponent(id)}`)).data; }

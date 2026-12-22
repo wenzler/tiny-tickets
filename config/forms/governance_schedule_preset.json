@@ -1,0 +1,128 @@
+{
+  "id": "governance_schedule_preset",
+  "title": {
+    "en": "Apply yearly service-owner checklist",
+    "de": "Jährliche Service-Owner-Checkliste anwenden",
+    "ru": "Применить годовую проверку владельца сервиса"
+  },
+  "description": {
+    "en": "Create the yearly service-owner compliance checklist schedules for a service or application: pre-PIA screening, CIA classification and ITIL 4 governance review. Existing active preset schedules are skipped.",
+    "de": "Erstellt die jährlichen Compliance-Zeitpläne der Service-Owner-Checkliste für einen Dienst oder eine Anwendung: Pre-PIA-Prüfung, CIA-Klassifizierung und ITIL-4-Governance-Überprüfung. Bestehende aktive Preset-Zeitpläne werden übersprungen.",
+    "ru": "Создаёт годовые расписания проверки владельца сервиса для сервиса или приложения: предварительная PIA-проверка, классификация CIA и обзор управления ITIL 4. Существующие активные расписания пресета пропускаются."
+  },
+  "submitLabel": {
+    "en": "Apply preset",
+    "de": "Preset anwenden",
+    "ru": "Применить пресет"
+  },
+  "fields": [
+    {
+      "name": "presetId",
+      "label": {
+        "en": "Preset",
+        "de": "Preset",
+        "ru": "Пресет"
+      },
+      "type": "select",
+      "col": 12,
+      "required": true,
+      "optionsSource": "governanceSchedulePresets"
+    },
+    {
+      "name": "subjectType",
+      "label": {
+        "en": "Subject type",
+        "de": "Betrefftyp",
+        "ru": "Тип субъекта"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceSubjectTypes",
+      "default": "service"
+    },
+    {
+      "name": "subjectId",
+      "label": {
+        "en": "Service / application id",
+        "de": "Dienst-/Anwendungs-ID",
+        "ru": "ID сервиса/приложения"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "maxLength": 120,
+      "help": {
+        "en": "Service CI id from the CMDB.",
+        "de": "Service-CI-ID aus der CMDB.",
+        "ru": "ID сервиса CI из CMDB."
+      }
+    },
+    {
+      "name": "subjectName",
+      "label": {
+        "en": "Subject name (custom subjects)",
+        "de": "Betreffname (eigene Subjekte)",
+        "ru": "Имя субъекта (пользовательские)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200
+    },
+    {
+      "name": "assignedUserId",
+      "label": {
+        "en": "Assigned respondent",
+        "de": "Zugewiesener Antwortender",
+        "ru": "Назначенный респондент"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceRespondentUsers",
+      "help": {
+        "en": "Defaults to the service owner when available.",
+        "de": "Standardmäßig der Service-Owner, falls vorhanden.",
+        "ru": "По умолчанию владелец сервиса, если доступен."
+      }
+    },
+    {
+      "name": "nextDueAt",
+      "label": {
+        "en": "First due date",
+        "de": "Erste Fälligkeit",
+        "ru": "Первый срок"
+      },
+      "type": "date",
+      "col": 6,
+      "help": {
+        "en": "Leave blank for the configured offset (default 30 days at 09:00 tenant time).",
+        "de": "Leer lassen für den konfigurierten Versatz (Standard 30 Tage um 09:00 Mandantenzeit).",
+        "ru": "Оставьте пустым для настроенного смещения (по умолчанию 30 дней в 09:00 по времени арендатора)."
+      }
+    },
+    {
+      "name": "interval",
+      "label": {
+        "en": "Interval",
+        "de": "Intervall",
+        "ru": "Интервал"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceIntervals",
+      "default": "yearly"
+    },
+    {
+      "name": "intervalDays",
+      "label": {
+        "en": "Custom interval days",
+        "de": "Eigene Intervalltage",
+        "ru": "Дни своего интервала"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 1,
+      "max": 3650
+    }
+  ]
+}

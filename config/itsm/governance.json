@@ -7,7 +7,26 @@
       "maxAnswersBytes": 200000,
       "maxEvidenceBytes": 10485760,
       "reminderDaysBefore": 3,
-      "reminderMaxDailyEscalations": 1
+      "reminderMaxDailyEscalations": 1,
+      "schedulePresets": [
+        {
+          "id": "service_owner_yearly",
+          "label": "Service-owner yearly compliance checklist",
+          "description": "Yearly bundle for a service or application: GDPR pre-PIA screening, CIA confidentiality/integrity/availability classification and ITIL 4 service governance review.",
+          "templateIds": [
+            "gdpr_pre_pia",
+            "gdpr_cia",
+            "itil4_governance_review"
+          ],
+          "scopeTypes": [
+            "service",
+            "application"
+          ],
+          "interval": "yearly",
+          "dueInDays": 30,
+          "dueTimeLocal": "09:00"
+        }
+      ]
     },
     "frameworks": [
       {
@@ -1004,7 +1023,7 @@
           "custom"
         ],
         "description": "Confidentiality, integrity and availability impact classification for a service, asset or processing activity; complements the DPIA/TIA and risk treatment.",
-        "defaultIntervalMonths": 24,
+        "defaultIntervalMonths": 12,
         "riskScale": 5,
         "riskBoardThreshold": 16,
         "branchRules": [],

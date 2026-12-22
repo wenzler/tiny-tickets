@@ -31,7 +31,7 @@ Definitions live in `config/itsm/governance.json` (top-level `governance`) and a
 
 ### Shipped core packs (active by default)
 
-- **GDPR & ePrivacy** (`gdpr`, version `2016/679 + ePrivacy`): pre-PIA/PTA screening (yes on the high-risk trigger branches to a linked DPIA draft), PIA/DPIA, TIA, CIA confidentiality/integrity/availability classification, ROPA Article 30 review, legitimate-interests assessment (LIA), supplier due diligence, and ROPA/DSR/breach/retention obligations.
+- **GDPR & ePrivacy** (`gdpr`, version `2016/679 + ePrivacy`): pre-PIA/PTA screening (yearly default; yes on the high-risk trigger branches to a linked DPIA draft), PIA/DPIA, TIA, CIA confidentiality/integrity/availability classification (yearly default), ROPA Article 30 review (yearly), legitimate-interests assessment (LIA), supplier due diligence, and ROPA/DSR/breach/retention obligations.
 - **ISO/IEC 27001:2013** (`iso27001`, version `2013`, with 27002:2013): risk assessment with likelihood × impact/treatment, 14 Annex A domain-level control self-assessment (`A.5`–`A.18`) and SoA review. **2013 is the explicit baseline.** Framework descriptors expose codes such as `iso27001:2013` / `iso27002:2013` and `futureVersions` including `iso27001:2022`. ISO/IEC 27001:2022 (4 themes/93 controls) is a future framework version/migration slot and is not silently blended into 2013 results.
 - **ITIL 4** (`itil4`, version `4 (2019-2020 practice guidance)`): derivative service governance and practice maturity review covering direction/GRC, service ownership, value streams, four dimensions, measurement/continual improvement and operational practice checks.
 
@@ -44,6 +44,12 @@ Managers activate optional packs in **Governance → Compliance → Framework se
 - **BSI Standard 200-3** (`bsi200_3`, version `200-3`): optional complementary risk-analysis method reference.
 
 DORA and TISAX are explicitly excluded from the initial/default catalogue. Other frameworks (PCI DSS, SOC 2, ISO 27701/20000/22301, ISO 37301/31000/42001, CRA/AI Act) remain future tenant opt-in packs.
+
+### Yearly service-owner checklist preset
+
+`config/itsm/governance.json` `assessment.schedulePresets` ships the **Service-owner yearly compliance checklist** (`service_owner_yearly`) bundle for `service`/`application` subjects: yearly **pre-PIA screening** (`gdpr_pre_pia`), **CIA impact classification** (`gdpr_cia`) and **ITIL 4 service governance review** (`itil4_governance_review`). `GET /api/governance/compliance/schedules/presets` lists presets and `POST /api/governance/compliance/schedules/presets/{id}/apply` creates any missing active schedules in one call (idempotent: active schedules already created for the same preset + subject + template are reported as `skipped`). Input accepts subject/respondent, optional `nextDueAt` and interval override; when due date is omitted the preset's `dueInDays`/`dueTimeLocal` (default 30 days at 09:00 tenant timezone) is used. Date-only due dates are interpreted at 09:00 in the tenant timezone and stored as UTC ISO; explicit date-times keep their offset semantics.
+
+Schedule creation also uses each template's `defaultIntervalMonths` when `interval` is omitted (1 → monthly, 3 → quarterly, 12 → yearly, other values → custom days at 30 days/month). The UI schedule form prefills interval/custom days when the template selection changes, and both the Compliance overview and service dossiers expose the preset action. Service dossiers list all configured schedules with interval, next due, active state and last run.
 
 ### Cross-framework mappings
 
@@ -80,7 +86,7 @@ Assessment types include screening/threshold, impact assessment (PIA/DPIA/TIA/CI
 
 ## Schedules
 
-Schedules store template/version, subject snapshot, interval (`monthly`, `quarterly`, `yearly`, `one_off`, `event_triggered`, `custom` with days), next due date, optional assigned respondent and active state. `runSchedulesSystem()` creates at most one cycle per schedule + period key (idempotent), advances `nextDueAt`/`lastRunAt`/`lastPeriodKey`, pauses one-off schedules, skips event-triggered schedules for automatic runs and never auto-approves. The same run also queues idempotent outbox reminders for open assessments due within `reminderDaysBefore` (default 3) days and escalations for overdue or unowned cycles to active governance managers/board/tenant administrators. Message bodies contain only the generic reference, title, due date and link (`#/governance/compliance`) — never answers or evidence files; dedupe state is stored per assessment/day and the run summary reports `reminders`/`escalations`. The same logic runs from **Run due schedules** (`POST /api/governance/compliance/schedules/run`) and the leased worker (`governance_assessments`; payload may include a test `now` for deterministic automation).
+Schedules store template/version, subject snapshot, interval (`monthly`, `quarterly`, `yearly`, `one_off`, `event_triggered`, `custom` with days), preset id when created from a preset, next due date, optional assigned respondent and active state. Omitting `interval` derives monthly/quarterly/yearly/custom-days from the template's `defaultIntervalMonths`; date-only `nextDueAt` values use 09:00 tenant-local time converted to UTC. `runSchedulesSystem()` creates at most one cycle per schedule + period key (idempotent), advances `nextDueAt`/`lastRunAt`/`lastPeriodKey`, pauses one-off schedules, skips event-triggered schedules for automatic runs and never auto-approves. The same run also queues idempotent outbox reminders for open assessments due within `reminderDaysBefore` (default 3) days and escalations for overdue or unowned cycles to active governance managers/board/tenant administrators. Message bodies contain only the generic reference, title, due date and link (`#/governance/compliance`) — never answers or evidence files; dedupe state is stored per assessment/day and the run summary reports `reminders`/`escalations`. The same logic runs from **Run due schedules** (`POST /api/governance/compliance/schedules/run`) and the leased worker (`governance_assessments`; payload may include a test `now` for deterministic automation).
 
 ## Findings, risks and governing-body approval
 
@@ -100,7 +106,7 @@ For every service/application CI visible to the actor:
 
 - `#/governance/compliance` — framework settings, assessments/inbox/review queue, findings, schedules, templates and service dossier list.
 - `#/governance/services` and `#/governance/services/{id}` — service compliance dossiers.
-- Assessment detail modal renders template questions dynamically, supports draft save, evidence upload, submit, withdraw, deadline extension, review actions, evidence manifest verification/bundle download and linked findings.
+- Assessment detail modal renders template questions dynamically, supports draft save, evidence upload, submit, withdraw, deadline extension, reassignment, review actions, evidence manifest verification/bundle download and linked findings/tasks. The compliance page and service dossier page offer the yearly service-owner checklist preset action; the dossier shows upcoming schedules alongside assessments, findings and evidence.
 
 ### API endpoints (`/api/governance/compliance`)
 
@@ -124,7 +130,9 @@ For every service/application CI visible to the actor:
 | POST | `/assessments/{id}/evidence` | Multipart file upload to restricted GOV Drawer storage |
 | GET/POST | `/findings` | List scoped findings / create finding |
 | PATCH | `/findings/{id}` | Update status/treatment/owner/due/residual score |
-| GET/POST | `/schedules` | List / create schedule |
+| GET | `/schedules/presets` | List configured schedule presets (yearly service-owner bundle) |
+| POST | `/schedules/presets/{id}/apply` | Apply preset idempotently for a subject (creates missing pre-PIA/CIA/ITIL yearly schedules) |
+| GET/POST | `/schedules` | List / create schedule (interval defaults from template `defaultIntervalMonths`) |
 | PATCH | `/schedules/{id}` | Pause/resume, change next due/assignee/title |
 | POST | `/schedules/run` | Run due schedules now |
 | GET | `/services`, `/services/{id}` | Service dossier list / detail |
@@ -141,7 +149,7 @@ Demo seeding enables Doc Drawer and creates/uses the restricted `GOV` drawer (`G
 3. **European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)** — GDPR/ePrivacy procedures, ISO/IEC 27001:2013 ISMS cycle and 2022 migration note, optional NIS2 readiness, assessment/evidence protocol and offline verification.
 4. **Governance board calendar and escalation path** — monthly/quarterly/annual cadence, escalation and manual evidence notes.
 
-Demo fixtures also include a completed approved ITIL 4 service governance review with sealed snapshot, verified manifest and attached PDF snapshot; an overdue pre-PIA screening cycle; a linked remediation finding; a yearly schedule; and governance accounts `demo-governance-manager`, `demo-governance-board`, `demo-governance-reviewer` and `demo-governance-auditor` (password `demo`).
+Demo fixtures also include a completed approved ITIL 4 service governance review with sealed snapshot, verified manifest and attached PDF snapshot; an overdue pre-PIA screening cycle; an upcoming CIA classification draft cycle; a linked remediation finding with linked improvement action and tasks; the yearly service-owner checklist preset schedules (pre-PIA, CIA and ITIL 4) for the payments service; and governance accounts `demo-governance-manager`, `demo-governance-board`, `demo-governance-reviewer` and `demo-governance-auditor` (password `demo`).
 
 ## Files and tenant lifecycle
 

@@ -7728,6 +7728,16 @@ export default {
   "pages.governanceCompliance.createTaskMessage": "Создать задачу для находки управления {reference} с названием, ответственным и сроком.",
   "pages.governanceCompliance.taskCreatedToast": "Задача исправления {id} создана и связана.",
   "pages.governanceCompliance.taskLinkedCount": "Задач: {count}",
+  "pages.governanceCompliance.applyPresetAction": "Применить годовую проверку владельца сервиса",
+  "pages.governanceCompliance.applyPresetTitle": "Применить годовую проверку владельца сервиса",
+  "pages.governanceCompliance.presetAppliedToast": "Пресет применён: создано расписаний — {created}, уже активно — {skipped}.",
+  "pages.governanceCompliance.presetBadge": "Пресет",
+  "pages.governanceDossier.schedulesTitle": "Расписания оценок",
+  "pages.governanceDossier.schedulesSubtitle": "Настроенные периодические циклы оценки для этого сервиса, включая пакеты пресетов.",
+  "pages.governanceDossier.scheduleActive": "Активно",
+  "pages.governanceDossier.schedulePaused": "На паузе",
+  "pages.governanceDossier.colLastRun": "Последний запуск",
+  "pages.governanceDossier.noSchedules": "Расписания оценок для этого сервиса не настроены.",
   "pages.drawer.nearLineBadge": "В ближнем архиве",
   "pages.drawer.stage1Action": "Восстановить из ближнего архива",
   "pages.drawer.restoreArchivedAction": "Восстановить пространство",
@@ -7783,5 +7793,6 @@ export default {
   "errors.code.governance_service_not_found": "Досье соответствия сервиса не найдено.",
   "errors.code.governance_evidence_not_found": "Манифест доказательств не найден.",
   "errors.code.governance_improvement_unavailable": "Реестр непрерывного улучшения недоступен.",
-  "errors.code.governance_task_unavailable": "Сервис задач недоступен."
+  "errors.code.governance_task_unavailable": "Сервис задач недоступен.",
+  "errors.code.governance_schedule_preset_not_found": "Пресет расписания не найден."
 };

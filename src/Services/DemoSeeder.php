@@ -2234,6 +2234,12 @@ final class DemoSeeder
                     'assignedUserId' => $respondentCtx->user->id, 'title' => 'Quarterly GDPR pre-PIA screening · ' . $service->name,
                     'dueAt' => $this->date(-3),
                 ]);
+                // Upcoming CIA classification cycle for the yearly service-owner checklist.
+                $this->app->governanceComplianceService->createAssessment($managerCtx, [
+                    'templateId' => 'gdpr_cia', 'subjectType' => 'service', 'subjectId' => $service->id,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'CIA impact classification · ' . $service->name,
+                    'dueAt' => $this->date(20),
+                ]);
                 // Sample remediation finding linked to the approved review.
                 $this->app->governanceComplianceService->createFinding($managerCtx, [
                     'assessmentId' => $aid, 'title' => 'Refresh service continuity and DR test evidence',
@@ -2243,10 +2249,9 @@ final class DemoSeeder
                 ]);
             }
             if ($existingSchedules === []) {
-                $this->app->governanceComplianceService->createSchedule($managerCtx, [
-                    'templateId' => 'itil4_governance_review', 'subjectType' => 'service', 'subjectId' => $service->id,
-                    'interval' => 'yearly', 'nextDueAt' => $this->date(30), 'assignedUserId' => $respondentCtx->user->id,
-                    'title' => 'Annual ITIL 4 service governance review · ' . $service->name,
+                $this->app->governanceComplianceService->applySchedulePreset($managerCtx, 'service_owner_yearly', [
+                    'subjectType' => 'service', 'subjectId' => $service->id, 'subjectName' => $service->name,
+                    'assignedUserId' => $respondentCtx->user->id, 'nextDueAt' => $this->date(30),
                 ]);
             }
         } catch (\Throwable $e) {
