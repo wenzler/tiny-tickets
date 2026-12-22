@@ -492,7 +492,7 @@ final class ChangeService
             'change_created',
             $ctx,
             $template !== null
-                ? sprintf('Change created from template “%s” v%d.', $template->name, $template->version)
+                ? sprintf('Change created from template "%s" v%d.', $template->name, $template->version)
                 : 'Change created as draft.',
             $template !== null ? ['templateId' => $template->id, 'templateVersion' => $template->version] : [],
             $now

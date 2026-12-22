@@ -37,7 +37,7 @@ export async function renderDrawerEditorPage(navCtx) {
     const shell = renderShell({
       path: `/drawer/pages/${encodeURIComponent(id)}`,
       title: t('pages.drawerEditor.editPageTitle', { title: node.title }),
-      subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+      subtitle: `${data.drawer.key} - ${data.drawer.name}`,
       actionsHtml: `<a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.backToDocument'))}</a>`,
       contentHtml: renderAlert({ tone: "warning", icon: "bi-hourglass-split", role: "alert", contentHtml: escapeHtml(t('pages.drawerEditor.alertInReview')) }),
     });
@@ -47,7 +47,7 @@ export async function renderDrawerEditorPage(navCtx) {
   const shell = renderShell({
     path: `/drawer/pages/${encodeURIComponent(id)}/edit`,
     title: t('pages.drawerEditor.editPageTitle', { title: node.title }),
-    subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+    subtitle: `${data.drawer.key} - ${data.drawer.name}`,
     actionsHtml: `<button type="button" class="btn btn-outline-secondary" data-action="insert-drawio"><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.insertDrawio'))}</button> <button type="button" class="btn btn-outline-secondary" data-action="insert-connector"><i class="bi bi-plug me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.insertConnector'))}</button> <a class="btn btn-outline-secondary" href="#/drawer/pages/${encodeURIComponent(id)}">${escapeHtml(t('catalogue.fields.cancel'))}</a> <button type="button" class="btn btn-primary" data-action="save-page"><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.saveRevision'))}</button>`,
     contentHtml: '',
   });
@@ -56,7 +56,7 @@ export async function renderDrawerEditorPage(navCtx) {
   ensureEditorCss();
   const limits = data.limits || {};
   const maxMb = Math.max(1, Math.round((limits.effectiveMaxBytes || 0) / 1048576));
-  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(drawerId)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><a href="#/drawer/pages/${encodeURIComponent(id)}">${escapeHtml(node.title)}</a><span aria-hidden="true">/</span><span>${escapeHtml(t('catalogue.fields.edit'))}</span></div>
+  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerEditor.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(drawerId)}">${escapeHtml(data.drawer.key)} - ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><a href="#/drawer/pages/${encodeURIComponent(id)}">${escapeHtml(node.title)}</a><span aria-hidden="true">/</span><span>${escapeHtml(t('catalogue.fields.edit'))}</span></div>
     <section class="tt-card tt-drawer-editor-card">
       <div class="tt-card-body">
         <div class="row g-3 mb-3">

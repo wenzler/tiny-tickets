@@ -944,7 +944,7 @@ final class DrawerService
         $nodeId = trim((string) ($spec['nodeId'] ?? ''));
         $node = $nodeId !== '' ? $this->repo->findNode($tenantId, $nodeId) : null;
         if ($node === null || $node->drawerId !== $drawer->id || $node->type !== 'page') {
-            $title = trim((string) ($spec['nodeTitle'] ?? ($spec['reference'] ?? 'Assessment') . ' · ' . ($spec['title'] ?? 'Evidence snapshot')));
+            $title = trim((string) ($spec['nodeTitle'] ?? ($spec['reference'] ?? 'Assessment') . ' - ' . ($spec['title'] ?? 'Evidence snapshot')));
             if (mb_strlen($title) > 200) {
                 $title = mb_substr($title, 0, 200);
             }

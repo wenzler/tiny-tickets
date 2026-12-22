@@ -37,7 +37,7 @@
   ],
   "organizationModel": {
     "name": "Service-product operating model",
-    "recognizedAs": "A hybrid of ITIL 4 service management and governance roles (service manager, service operations manager, service level manager), a product/portfolio operating model (product owner, product area owner, portfolio manager, strategic product manager — similar to Lean Portfolio Management/SAFe product governance), and line management (people manager/team lead). It is an operating-model overlay for product design, not a single certification standard.",
+    "recognizedAs": "A hybrid of ITIL 4 service management and governance roles (service manager, service operations manager, service level manager), a product/portfolio operating model (product owner, product area owner, portfolio manager, strategic product manager - similar to Lean Portfolio Management/SAFe product governance), and line management (people manager/team lead). It is an operating-model overlay for product design, not a single certification standard.",
     "axes": [
       {
         "id": "service",
@@ -929,7 +929,7 @@
       "name": "Identity, directory and scoped roles",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Local/LDAP/AD tenant namespace, JIT directory provisioning, AD group→role mappings, service accounts and API token authentication.",
+      "responsibility": "Local/LDAP/AD tenant namespace, JIT directory provisioning, AD group->role mappings, service accounts and API token authentication.",
       "owns": [
         "users and service accounts",
         "scoped role assignments (tenant/queue/ci)",
@@ -2217,7 +2217,7 @@
     },
     {
       "id": "ldap_jit_and_role_mappings",
-      "label": "LDAP/AD tree-scope JIT provisioning and group→role mappings",
+      "label": "LDAP/AD tree-scope JIT provisioning and group->role mappings",
       "status": "implemented",
       "componentId": "directory_identity",
       "summary": "Directory tree scope defines userbase; users/contacts provisioned lazily on login/agent action; AD groups reconcile to non-privileged tenant roles.",
@@ -2288,7 +2288,7 @@
       "label": "Change workflow, four-eyes approval and collision/freeze checks",
       "status": "implemented",
       "componentId": "changes",
-      "summary": "Draft→submitted→approved/rejected→in_progress→completed/failed, shared self-approval policy (four-eyes when peers exist, audited sole-approver fallback, strict tenant toggle, own rejection allowed), CI overlap/in-progress collision and freeze blocking.",
+      "summary": "Draft->submitted->approved/rejected->in_progress->completed/failed, shared self-approval policy (four-eyes when peers exist, audited sole-approver fallback, strict tenant toggle, own rejection allowed), CI overlap/in-progress collision and freeze blocking.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2534,7 +2534,7 @@
       "label": "Tenant SLA level matrix",
       "status": "implemented",
       "componentId": "slm_reporting",
-      "summary": "Response/resolution/availability targets by CI criticality × environment, seeded defaults and admin maintenance.",
+      "summary": "Response/resolution/availability targets by CI criticality x environment, seeded defaults and admin maintenance.",
       "roles": [
         "service_manager",
         "service_operations_manager"
@@ -3883,7 +3883,7 @@
       ],
       "description": "Tenant SLA response/resolution/availability matrix by CI criticality and environment.",
       "contentSections": [
-        "criticality × environment targets",
+        "criticality x environment targets",
         "availability target",
         "admin edit"
       ],
@@ -4408,7 +4408,7 @@
         "weekly intervals and holiday exceptions",
         "tenant SLA policy maps and pause conditions",
         "near-breach/breach alert log",
-        "CI criticality × environment matrix link"
+        "CI criticality x environment matrix link"
       ],
       "roleFit": {
         "service_manager": 4,
@@ -5035,7 +5035,7 @@
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Users need cross-artifact watchlists (unassigned incidents across support groups, changes awaiting approval) without duplicating dashboards per team.",
-      "decision": "Tenant shared/private saved Views with per-section typed filters; default resolution personal preference → shared tenant default → first accessible; results respect existing permissions/tenant scoping.",
+      "decision": "Tenant shared/private saved Views with per-section typed filters; default resolution personal preference -> shared tenant default -> first accessible; results respect existing permissions/tenant scoping.",
       "rationale": "One configurable cross-entity mechanism is better than many bespoke team dashboards; defaults let teams standardize without locking personal workflow.",
       "alternatives": [
         "Fixed hard-coded team dashboards",
@@ -5146,11 +5146,11 @@
     },
     {
       "id": "DEC-012",
-      "title": "Role/view fit uses numeric 0–4 ratings rendered with labels",
+      "title": "Role/view fit uses numeric 0-4 ratings rendered with labels",
       "status": "accepted",
       "date": "2026-12-17",
       "context": "Role scope needs to distinguish primary ownership from oversight/context without hiding detail scope in prose.",
-      "decision": "Keep numeric 0–4 fit ratings plus labels/detail semantics in viewFitScale: not_applicable, context/headline, oversight/summary_trends, operational/scoped_detail, primary/owner_detail.",
+      "decision": "Keep numeric 0-4 fit ratings plus labels/detail semantics in viewFitScale: not_applicable, context/headline, oversight/summary_trends, operational/scoped_detail, primary/owner_detail.",
       "rationale": "Machine-sortable ratings support matrix generation and gap analysis; labels keep human/UI interpretation explicit.",
       "alternatives": [
         "Labels only",
@@ -5486,7 +5486,7 @@
       "status": "accepted",
       "date": "2026-12-18",
       "context": "Mail queues were named like support queues but only represented sender/mailbox identities and outbox lease partitions; support groups combined shared identity/membership with Tiny Tickets routing behaviour, and mail was not linked to groups at all.",
-      "decision": "Rename UI/API semantics to central Mail accounts (sender/mailbox identity, enabled/default/outbound/inbound capability) with delivery agents and outbox as shared kernel infrastructure. Keep shared Teams & groups identity/membership/ACL records in Setup. Move Tiny Tickets routing strategy/support queue behaviour and per-queue/app mail account bindings into Tiny Tickets app administration (Support queues, Notification settings); NotificationService resolves per-queue → app default → account default → first outbound account. Inbound support-queue mail remains future capability; built-in inbound stays limited to existing notification replies.",
+      "decision": "Rename UI/API semantics to central Mail accounts (sender/mailbox identity, enabled/default/outbound/inbound capability) with delivery agents and outbox as shared kernel infrastructure. Keep shared Teams & groups identity/membership/ACL records in Setup. Move Tiny Tickets routing strategy/support queue behaviour and per-queue/app mail account bindings into Tiny Tickets app administration (Support queues, Notification settings); NotificationService resolves per-queue -> app default -> account default -> first outbound account. Inbound support-queue mail remains future capability; built-in inbound stays limited to existing notification replies.",
       "rationale": "Separates identity, transport infrastructure and app workflow semantics so any disabled app does not strand users or mail delivery, and names match actual behavior.",
       "alternatives": [
         "Keep mail queues and support groups as same conceptual objects",
@@ -5897,7 +5897,7 @@
       "status": "accepted",
       "date": "2026-12-19",
       "context": "Scope Crepe cost forecasts used one global configured hourly rate for every project, making per-project blended rates impossible without editing installation config. The project form and data model had no rate override.",
-      "decision": "Add optional nullable hourlyRate to ProjectDTO/project forms and service validation (0–1,000,000), store it in projects.json and preserve it through tenant transfer/clone. Project create/edit accepts the rate; forecast and costForecast metadata resolve the project rate first and otherwise fall back to config/itsm/projects.json costForecast.hourlyRate.",
+      "decision": "Add optional nullable hourlyRate to ProjectDTO/project forms and service validation (0-1,000,000), store it in projects.json and preserve it through tenant transfer/clone. Project create/edit accepts the rate; forecast and costForecast metadata resolve the project rate first and otherwise fall back to config/itsm/projects.json costForecast.hourlyRate.",
       "rationale": "Lets project owners reflect different blended rates in delivery forecasts while keeping backward-compatible defaults for existing projects and tenants.",
       "alternatives": [
         "Keep one global installation hourly rate",

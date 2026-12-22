@@ -50,7 +50,7 @@ final class DataManagementAuditSource implements GovernanceAuditSourceInterface
             $targetLabel = (string) ($row['targetLabel'] ?? $path);
             $summary = (string) ($row['summary'] ?? '');
             if ($summary === '') {
-                $summary = ($labels[$event] ?? ucfirst(str_replace('_', ' ', $event))) . ' · ' . strtoupper((string) ($row['method'] ?? 'PATCH')) . ' ' . $path;
+                $summary = ($labels[$event] ?? ucfirst(str_replace('_', ' ', $event))) . ' - ' . strtoupper((string) ($row['method'] ?? 'PATCH')) . ' ' . $path;
             }
             $payload = is_array($row['payload'] ?? null) ? $row['payload'] : [];
             $out[] = [

@@ -8,7 +8,7 @@
   "description": {
     "en": "Configuration items (CIs) are the services, software and servers that incidents can be related to. Common fields follow ITIL-style CMDB attributes.",
     "de": "Konfigurationselemente (CIs) sind die Services, Software und Server, mit denen Vorfälle verknüpft werden können. Gängige Felder folgen ITIL-orientierten CMDB-Attributen.",
-    "ru": "Конфигурационные единицы (CI) — это услуги, программное обеспечение и серверы, с которыми можно связывать инциденты. Стандартные поля соответствуют атрибутам CMDB в стиле ITIL."
+    "ru": "Конфигурационные единицы (CI) - это услуги, программное обеспечение и серверы, с которыми можно связывать инциденты. Стандартные поля соответствуют атрибутам CMDB в стиле ITIL."
   },
   "submitLabel": {
     "en": "Save configuration item",
@@ -230,7 +230,7 @@
       "help": {
         "en": "Retiring a CI is done with the Decommission action on the asset register.",
         "de": "Das Außerbetriebnehmen eines CIs erfolgt über die Aktion Außer Betrieb nehmen im Asset-Register.",
-        "ru": "Вывод CI из эксплуатации выполняется действием «Вывести из эксплуатации» в реестре активов."
+        "ru": "Вывод CI из эксплуатации выполняется действием \"Вывести из эксплуатации\" в реестре активов."
       }
     },
     {
@@ -451,9 +451,9 @@
       "maxLength": 2000,
       "rows": 2,
       "placeholder": {
-        "en": "Maintenance windows, dependencies, contracts…",
-        "de": "Wartungsfenster, Abhängigkeiten, Verträge…",
-        "ru": "Окна обслуживания, зависимости, договоры…"
+        "en": "Maintenance windows, dependencies, contracts...",
+        "de": "Wartungsfenster, Abhängigkeiten, Verträge...",
+        "ru": "Окна обслуживания, зависимости, договоры..."
       }
     },
     {

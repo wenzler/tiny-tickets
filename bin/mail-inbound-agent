@@ -16,7 +16,7 @@ use TinyTickets\MailAgent\InboundAgentRunner;
 function usage(): void
 {
     fwrite(STDERR, <<<TXT
-Tiny Tickets inbound mail agent (SKELETON — NOT RECOMMENDED)
+Tiny Tickets inbound mail agent (SKELETON - NOT RECOMMENDED)
 
 Usage:
   bin/mail-inbound-agent --config /etc/tiny-tickets/mail-inbound-agent.json [run|once]

@@ -1,14 +1,14 @@
 # Change templates, standard changes and the change calendar
 
-Tiny Tickets keeps the change workflow (draft → submitted → approved/rejected → in_progress → completed/failed, with four-eyes approval) and adds two planning layers on top of it.
+Tiny Tickets keeps the change workflow (draft -> submitted -> approved/rejected -> in_progress -> completed/failed, with four-eyes approval) and adds two planning layers on top of it.
 
 ## Change templates / standard change models
 
-Tenant change coordinators and managers create reusable templates at **Changes → Templates** (`#/change-templates`, API `/api/change-templates`). Each template stores:
+Tenant change coordinators and managers create reusable templates at **Changes -> Templates** (`#/change-templates`, API `/api/change-templates`). Each template stores:
 
 - name/description and default classification (`changeType`, `risk`, `impact`, `category`);
 - prefilled title, description, reason, implementation plan, rollback plan and test plan;
-- optional weekly UTC schedule pattern (`scheduleDay` 0=Sunday…6=Saturday, `scheduleStartTime` `HH:mm`, `scheduleDurationMinutes`);
+- optional weekly UTC schedule pattern (`scheduleDay` 0=Sunday...6=Saturday, `scheduleStartTime` `HH:mm`, `scheduleDurationMinutes`);
 - the API returns these raw schedule fields only; the templates page formats the recurring window label client-side;
 - `preApproved` (allowed only when `changeType` is `standard`);
 - `active` flag and a monotonically increasing `version`.
@@ -28,7 +28,7 @@ Template management requires `changes.manage`. Templates are per-tenant and incl
 
 ## Change calendar, freezes and maintenance windows
 
-**Changes → Calendar** (`#/change-calendar`) shows a monthly UTC calendar containing:
+**Changes -> Calendar** (`#/change-calendar`) shows a monthly UTC calendar containing:
 
 - changes (colour by status, links to change detail, collision/freeze warning markers);
 - **releases** (rocket marker linking to `#/releases/{id}` with status, linked change count and collision/freeze warnings);

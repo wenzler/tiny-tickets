@@ -101,7 +101,7 @@ export async function renderUsersPage(navCtx) {
               const title = roleScopes.length ? t('pages.users.scopedTitle', { scopes: roleScopes.join(', ') }) : t('pages.users.tenantWide');
               return `<span title="${escapeHtml(title)}">${badge(roleLabel, metaColor('roles', roleId, index === 0 ? 'secondary' : 'secondary'), 'bi-person-badge')}</span>`;
             }).join('');
-            return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${metaLabel('roles', a.role, a.role)}: ${scopeLabel(a)}`).join(' · '))}</span>` : ''}`;
+            return `<span class="d-inline-flex flex-wrap gap-1">${badges}</span>${scoped.length ? `<span class="tt-cell-sub">${escapeHtml(scoped.map((a) => `${metaLabel('roles', a.role, a.role)}: ${scopeLabel(a)}`).join(' - '))}</span>` : ''}`;
           },
         },
         {
@@ -306,7 +306,7 @@ export async function renderUsersPage(navCtx) {
           return `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
             <div><div class="fw-semibold">${escapeHtml(token.name)} ${renderChip({ label: apiTokenTypeLabel(token.type), className: 'ms-1' })}</div>
-              <div class="small text-body-secondary">${escapeHtml(t('pages.users.tokenCreatedAt', { date: formatDateTime(token.createdAt, store.timezone()) }))} · ${escapeHtml(lastUsed)}</div></div>
+              <div class="small text-body-secondary">${escapeHtml(t('pages.users.tokenCreatedAt', { date: formatDateTime(token.createdAt, store.timezone()) }))} - ${escapeHtml(lastUsed)}</div></div>
             <button type="button" class="btn btn-sm btn-outline-danger" data-action="token-revoke" data-token-id="${escapeHtml(token.id)}"><i class="bi bi-trash me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.revoke'))}</button>
           </div>`;
         }).join('')}</div>` : `<div class="text-body-secondary small">${escapeHtml(t('pages.users.noTokens'))}</div>`;
@@ -393,7 +393,7 @@ export async function renderUsersPage(navCtx) {
         const rows = result.rows || [];
         resultsEl.innerHTML = rows.length ? `<div class="list-group">${rows.map((row, index) => `
           <div class="list-group-item d-flex justify-content-between align-items-center gap-2">
-            <div><div class="fw-semibold">${escapeHtml(row.name || row.email)}</div><div class="small text-body-secondary">${escapeHtml(row.email)} · <span class="tt-mono">${escapeHtml(row.dn)}</span></div></div>
+            <div><div class="fw-semibold">${escapeHtml(row.name || row.email)}</div><div class="small text-body-secondary">${escapeHtml(row.email)} - <span class="tt-mono">${escapeHtml(row.dn)}</span></div></div>
             <button type="button" class="btn btn-sm btn-primary" data-action="dir-add" data-index="${index}">${escapeHtml(t('pages.users.addUserButton'))}</button>
           </div>`).join('')}</div>` : `<div class="text-body-secondary small">${escapeHtml(t('pages.users.noDirectoryUsers'))}</div>`;
         modal._directoryRows = rows;

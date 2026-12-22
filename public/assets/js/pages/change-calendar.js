@@ -104,8 +104,8 @@ export async function renderChangeCalendarPage(navCtx) {
             start: r.plannedStart,
             end: r.plannedEnd,
             changes: t(r.changeCount === 1 ? 'pages.changeCalendar.linkedChangeOne' : 'pages.changeCalendar.linkedChangeMany', { count: r.changeCount }),
-          }))}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${renderDecoration(releaseStatusBadge(r))} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(t('pages.changeCalendar.shortChanges', { count: r.changeCount || 0 }))}</span>${r.hasFreezeConflict ? ' ⚠' : ''}${r.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
-          ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' · ' + c.title)}">${renderDecoration(changeStatusBadge(c))} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' ⚠' : ''}${c.hasCollisions ? ' ⚠' : ''}</a>`).join('')}
+          }))}"><i class="bi bi-rocket-takeoff" aria-hidden="true"></i>${renderDecoration(releaseStatusBadge(r))} ${escapeHtml(r.reference)} <span class="text-body-secondary">${escapeHtml(t('pages.changeCalendar.shortChanges', { count: r.changeCount || 0 }))}</span>${r.hasFreezeConflict ? ' !' : ''}${r.hasCollisions ? ' !' : ''}</a>`).join('')}
+          ${dayChanges.map((c) => `<a class="tt-cal-event tt-cal-change" href="#/changes/${encodeURIComponent(c.id)}" title="${escapeHtml(c.reference + ' - ' + c.title)}">${renderDecoration(changeStatusBadge(c))} ${escapeHtml(c.reference)}${c.hasFreezeConflict ? ' !' : ''}${c.hasCollisions ? ' !' : ''}</a>`).join('')}
         </div>
       </div>`);
   }
@@ -141,7 +141,7 @@ export async function renderChangeCalendarPage(navCtx) {
                 <span class="fw-semibold">${escapeHtml(w.name)}</span>
                 ${w.active === false ? badge(t('pages.groups.inactive'), 'secondary', 'bi-pause-circle') : ''}
               </div>
-              <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(w.start)} → ${escapeHtml(w.end)} UTC</div>
+              <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(w.start)} -> ${escapeHtml(w.end)} UTC</div>
               <div class="small text-body-secondary">${w.appliesToAll ? escapeHtml(t('pages.changeCalendar.appliesEveryCi')) : escapeHtml(t('pages.changeCalendar.appliesTo', { assets: (w.assets || []).map((a) => `${a.ciNumber} ${a.name}`).join(', ') }))}</div>
               ${w.description ? `<div class="small text-body-secondary mt-1">${escapeHtml(w.description)}</div>` : ''}
             </div>
@@ -160,7 +160,7 @@ export async function renderChangeCalendarPage(navCtx) {
             <div>
               <div class="d-flex flex-wrap align-items-center gap-2">
                 ${renderDecoration(releaseStatusBadge(r))}
-                <a class="fw-semibold" href="#/releases/${encodeURIComponent(r.id)}"><span class="tt-mono">${escapeHtml(r.reference)}</span> · ${escapeHtml(r.name)}</a>
+                <a class="fw-semibold" href="#/releases/${encodeURIComponent(r.id)}"><span class="tt-mono">${escapeHtml(r.reference)}</span> - ${escapeHtml(r.name)}</a>
                 ${r.version ? `${renderChip({ contentHtml: `v${escapeHtml(r.version)}` })}` : ''}
                 ${r.hasFreezeConflict ? badge(t(r.freezeCount === 1 ? 'pages.changes.freezeConflictOne' : 'pages.changes.freezeConflictMany', { count: r.freezeCount }), 'danger', 'bi-snow') : ''}
                 ${r.hasCollisions ? badge(t(r.collisionCount === 1 ? 'pages.changes.collisionOne' : 'pages.changes.collisionMany', { count: r.collisionCount }), 'danger', 'bi-exclamation-octagon-fill') : ''}

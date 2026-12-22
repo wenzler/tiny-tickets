@@ -38,7 +38,7 @@ export async function renderKnowledgePage(navCtx) {
         <div class="tt-change-card-top"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="tt-ticket-number">${escapeHtml(a.reference)}</span>${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><i class="bi bi-chevron-right text-body-secondary"></i></div>
         <div class="tt-change-card-title">${escapeHtml(a.title)}</div>
         <div class="tt-change-meta"><span>${escapeHtml(a.summary || '')}</span></div>
-        ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} · ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
+        ${(a.assets || []).length ? `<div class="tt-asset-chip-list mt-2">${a.assets.map((x) => `${renderChip({ contentHtml: `${escapeHtml(x.ciNumber)} - ${escapeHtml(x.name)}` })}`).join('')}</div>` : ''}
       </div>`).join('')}</div>` : renderEmptyState({ title: t('pages.knowledge.empty'), className: 'py-5' })}`;
   }
   render();
@@ -52,7 +52,7 @@ export async function renderKnowledgePage(navCtx) {
       if (store.can('app:tiny_tickets:knowledge.publish') && ['draft','in_review'].includes(a.status)) buttons.push(`<button class="btn btn-sm btn-success" data-kb-action="publish">${escapeHtml(t('pages.knowledge.actionPublish'))}</button>`);
       if (store.can('app:tiny_tickets:knowledge.archive') && a.status !== 'archived') buttons.push(`<button class="btn btn-sm btn-outline-danger" data-kb-action="archive">${escapeHtml(t('pages.knowledge.actionArchive'))}</button>`);
       if (store.can('app:tiny_tickets:knowledge.archive') && a.status === 'archived') buttons.push(`<button class="btn btn-sm btn-outline-secondary" data-kb-action="reopen">${escapeHtml(t('pages.knowledge.actionReopen'))}</button>`);
-      const modal = openModal({ title: `${a.reference} — ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}`, label: `${x.ciNumber} · ${x.name}` })).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
+      const modal = openModal({ title: `${a.reference} - ${a.title}`, size: 'modal-lg', scrollable: true, bodyHtml: `<div class="mb-2 d-flex flex-wrap gap-2">${renderDecoration(knowledgeStatusBadge(a.status))}${renderDecoration(knowledgeAudienceBadge(a))}</div><p class="text-body-secondary">${escapeHtml(a.summary || '')}</p><div class="tt-prose tt-pre-wrap" >${escapeHtml(a.body || '')}</div><div class="mt-3">${(a.assets||[]).map(x=>renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(x.id)}`, label: `${x.ciNumber} - ${x.name}` })).join('')}</div>${buttons.length ? `<div class="d-flex flex-wrap gap-2 mt-3">${buttons.join('')}</div>` : ''}` });
       modal.body.appendChild(createAttachmentsPanel({
         entityType: 'knowledge',
         entityId: a.id,

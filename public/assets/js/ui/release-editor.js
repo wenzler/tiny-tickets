@@ -9,7 +9,7 @@ import { openFormModal } from './modal.js';
 
 export function goNoGoToText(items = []) {
   return (Array.isArray(items) ? items : []).map((item) => {
-    const notes = item && item.notes ? ` — ${item.notes}` : '';
+    const notes = item && item.notes ? ` - ${item.notes}` : '';
     return `${item && item.done ? '[x]' : '[ ]'} ${item?.label || ''}${notes}`.trim();
   }).join('\n');
 }
@@ -25,10 +25,10 @@ export function parseGoNoGoText(text = '') {
       const done = marker === 'x' || marker === '*';
       let remainder = (match ? match[2] : line).trim();
       let notes = '';
-      const parts = remainder.split(/\s+—\s+/);
+      const parts = remainder.split(/\s+-\s+/);
       if (parts.length > 1) {
         remainder = parts.shift().trim();
-        notes = parts.join(' — ').trim();
+        notes = parts.join(' - ').trim();
       }
       return { label: remainder, done, notes };
     });

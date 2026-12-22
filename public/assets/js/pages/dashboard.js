@@ -21,7 +21,7 @@ function majorIncidentItem(vm) {
         <i class="bi bi-exclamation-octagon-fill" aria-hidden="true"></i>
       </span>
       <span class="tt-attention-main">
-        <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
+        <span class="tt-attention-title d-block">${escapeHtml(vm.number)} - ${escapeHtml(vm.title)}</span>
         <span class="tt-attention-meta">
           ${statusBadge(vm)} ${priorityBadge(vm)}
           ${renderChip({ contentHtml: `${escapeHtml(statusLabel)}` })}
@@ -35,14 +35,14 @@ function majorIncidentItem(vm) {
 
 function sideTicketItem(vm) {
   const slaTone = vm.sla ? vm.sla.tone : 'secondary';
-  const slaLabel = vm.sla ? vm.sla.resolutionLabel : '—';
+  const slaLabel = vm.sla ? vm.sla.resolutionLabel : '-';
   return `
     <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}">
       <span class="tt-timeline-marker tt-timeline-marker--${slaTone === 'danger' ? 'danger' : slaTone === 'warning' ? 'warning' : slaTone === 'success' ? 'success' : 'primary'}">
         <i class="bi ${escapeHtml(vm.sla ? vm.sla.badgeIcon : 'bi-ticket')}" aria-hidden="true"></i>
       </span>
       <span class="tt-attention-main">
-        <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
+        <span class="tt-attention-title d-block">${escapeHtml(vm.number)} - ${escapeHtml(vm.title)}</span>
         <span class="tt-attention-meta">
           ${statusBadge(vm)} ${priorityBadge(vm)}
           <span class="tt-sla-line"><i class="bi bi-hourglass-split" aria-hidden="true"></i>${escapeHtml(slaLabel)}</span>
@@ -144,7 +144,7 @@ export async function renderDashboardPage(navCtx) {
           const href = `#/tickets/${encodeURIComponent(row.id)}`;
           return `<a class="tt-ticket-number" href="${href}">${escapeHtml(row.number)}</a>
             <span class="d-block mt-1"><a class="tt-ticket-link" href="${href}">${row.isMajor ? '<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>' : ''}${escapeHtml(row.title)}</a></span>
-            <span class="tt-cell-sub">${escapeHtml(row.categoryFullLabel)} · ${escapeHtml(t('pages.dashboard.updated', { when: row.updatedLabel }))}</span>`;
+            <span class="tt-cell-sub">${escapeHtml(row.categoryFullLabel)} - ${escapeHtml(t('pages.dashboard.updated', { when: row.updatedLabel }))}</span>`;
         },
       },
       {

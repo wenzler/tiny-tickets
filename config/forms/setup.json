@@ -107,9 +107,9 @@
       "maxLength": 32,
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
       "patternMessage": {
-        "en": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
-        "de": "Verwenden Sie 2–32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
-        "ru": "Используйте 2–32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
+        "en": "Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+        "de": "Verwenden Sie 2-32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
+        "ru": "Используйте 2-32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
       },
       "placeholder": "northwind",
       "help": {
@@ -196,7 +196,7 @@
       "icon": "bi-person",
       "autocomplete": "name",
       "requiredMessage": {
-        "en": "Enter the administrator’s full name.",
+        "en": "Enter the administrator's full name.",
         "de": "Vollständigen Namen des Administrators eingeben.",
         "ru": "Введите полное имя администратора."
       }
@@ -511,7 +511,7 @@
       "help": {
         "en": "Adds a separate, isolated demo workspace with 100 servers, incidents, changes, problems, service requests, knowledge articles and a demo / demo login. You can switch to it in the tenant menu and delete it at any time from Tenants. Uncheck for a production-only workspace.",
         "de": "Fügt einen separaten, isolierten Demo-Arbeitsbereich mit 100 Servern, Vorfällen, Änderungen, Problemen, Serviceanfragen, Wissensartikeln und einem Demo-/Demo-Login hinzu. Sie können in der Mandantenauswahl zu ihm wechseln und ihn jederzeit unter Mandanten löschen. Für einen reinen Produktionsarbeitsbereich deaktivieren.",
-        "ru": "Добавляет отдельное изолированное демо-пространство со 100 серверами, инцидентами, изменениями, проблемами, служебными запросами, статьями базы знаний и входом demo / demo. Вы можете переключиться на него в меню тенантов и удалить в любой момент в разделе «Тенанты». Снимите флажок для рабочего пространства только для продакшена."
+        "ru": "Добавляет отдельное изолированное демо-пространство со 100 серверами, инцидентами, изменениями, проблемами, служебными запросами, статьями базы знаний и входом demo / demo. Вы можете переключиться на него в меню тенантов и удалить в любой момент в разделе \"Тенанты\". Снимите флажок для рабочего пространства только для продакшена."
       }
     }
   ]

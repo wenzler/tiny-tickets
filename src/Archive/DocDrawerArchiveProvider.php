@@ -102,7 +102,7 @@ final class DocDrawerArchiveProvider implements ArchiveObjectProviderInterface
                 'id' => $drawerId,
                 'objectType' => 'drawers',
                 'objectId' => $drawerId,
-                'label' => trim((string) ($drawer['key'] ?? '') . ' · ' . (string) ($drawer['name'] ?? ''), ' ·'),
+                'label' => trim((string) ($drawer['key'] ?? '') . ' - ' . (string) ($drawer['name'] ?? ''), ' -'),
                 'archivedAt' => (string) ($package['archivedAt'] ?? ''),
                 'stage1EnteredAt' => (string) ($package['archivedAt'] ?? ''),
                 'archiveYear' => (string) ($package['archiveYear'] ?? gmdate('Y')),

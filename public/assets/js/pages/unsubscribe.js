@@ -17,7 +17,7 @@ function cardHtml({ iconName, tone, title, message, actions = '' }) {
       <h1>${escapeHtml(title)}</h1>
       <p>${message}</p>
       ${actions ? `<div class="d-flex justify-content-center flex-wrap gap-2 mt-4">${actions}</div>` : ''}
-      <div class="tt-auth-switch"><a href="#/privacy">${escapeHtml(t('shell.privacyData'))}</a> · <a href="#/login">${escapeHtml(t('pages.unsubscribe.signInToServiceDesk'))}</a></div>
+      <div class="tt-auth-switch"><a href="#/privacy">${escapeHtml(t('shell.privacyData'))}</a> - <a href="#/login">${escapeHtml(t('pages.unsubscribe.signInToServiceDesk'))}</a></div>
     </div>`;
 }
 

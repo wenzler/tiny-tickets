@@ -17,7 +17,7 @@ function cardHtml({ iconName, tone, title, message, body = '' }) {
         <div class="tt-prose">${message}</div>
       </div>
       ${body}
-      <div class="tt-auth-switch"><a href="#/privacy">${escapeHtml(t('shell.privacyData'))}</a> · <a href="#/login">${escapeHtml(t('pages.feedback.signInToServiceDesk'))}</a></div>
+      <div class="tt-auth-switch"><a href="#/privacy">${escapeHtml(t('shell.privacyData'))}</a> - <a href="#/login">${escapeHtml(t('pages.feedback.signInToServiceDesk'))}</a></div>
     </div>`;
 }
 
@@ -76,7 +76,7 @@ export function renderFeedbackPage(navCtx) {
       </form>`;
     mount(cardHtml({
       iconName: 'bi-chat-heart', tone: '#4f8cff', title: t('pages.feedback.title'),
-      message: `${escapeHtml(t('pages.feedback.introBefore'))}<strong class="text-body">${escapeHtml(feedback.ticketNumber)}</strong> — ${escapeHtml(feedback.ticketTitle || '')}${escapeHtml(t('pages.feedback.introAfter'))}`,
+      message: `${escapeHtml(t('pages.feedback.introBefore'))}<strong class="text-body">${escapeHtml(feedback.ticketNumber)}</strong> - ${escapeHtml(feedback.ticketTitle || '')}${escapeHtml(t('pages.feedback.introAfter'))}`,
       body,
     }));
 

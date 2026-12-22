@@ -146,7 +146,7 @@
       "help": {
         "en": "Configure clocks in hours from the selected anchor. GDPR 72h and NIS2 24h/72h/1-month defaults are tenant-editable examples.",
         "de": "Konfigurieren Sie Fristen in Stunden ab dem gewählten Auslöser. GDPR 72h und NIS2 24h/72h/1 Monat sind mandantenseitig anpassbare Beispiele.",
-        "ru": "Настройте сроки в часах от выбранного триггера. GDPR 72ч и NIS2 24ч/72ч/1 месяц — примеры, редактируемые арендатором."
+        "ru": "Настройте сроки в часах от выбранного триггера. GDPR 72ч и NIS2 24ч/72ч/1 месяц - примеры, редактируемые арендатором."
       },
       "itemFields": [
         {

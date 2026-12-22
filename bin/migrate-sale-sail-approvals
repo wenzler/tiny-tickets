@@ -208,7 +208,7 @@ foreach (glob($tenantsDir . '/*', GLOB_ONLYDIR) ?: [] as $tenantDir) {
                             'id' => $newOppId,
                             'tenantId' => $tenantId,
                             'leadId' => $leadId,
-                            'name' => $company . ($contact !== '' ? ' — ' . $contact : ' — opportunity'),
+                            'name' => $company . ($contact !== '' ? ' - ' . $contact : ' - opportunity'),
                             'companyName' => $company,
                             'contactName' => $contact,
                             'email' => strtolower(trim((string) ($lead['email'] ?? ''))),

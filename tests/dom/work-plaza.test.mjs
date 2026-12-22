@@ -156,7 +156,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
   const requests = [{
     id: 'srv_1', reference: 'SR-000101', title: 'New starter laptop', description: 'Please prepare a laptop.', status: 'new', statusLabel: 'Awaiting approval', approvalPending: true,
     catalogueItemName: 'Standard laptop', estimatedCost: 900, currency: 'GBP', requesterName: 'Dana Demo', requesterEmail: 'demo@example.test',
-    formData: { title: 'New starter laptop', equipment: 'laptop', accessories: ['dock'] }, events: [{ id: 'evt_1', type: 'service_request_created', at: '2026-12-19T09:00:00Z', actorName: 'Dana Demo', message: 'Service request created from catalogue item “Standard laptop”.' }],
+    formData: { title: 'New starter laptop', equipment: 'laptop', accessories: ['dock'] }, events: [{ id: 'evt_1', type: 'service_request_created', at: '2026-12-19T09:00:00Z', actorName: 'Dana Demo', message: 'Service request created from catalogue item "Standard laptop".' }],
     createdAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', permissions: { canCancel: true, canReopen: false, canMessage: true },
   }];
   const incident = {
@@ -217,7 +217,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
 test('Work Plaza approval inbox rejects with a reason and calls decision API; feedback and help surfaces render', async () => {
   const decisions = [];
   let approvalRows = [{
-    approval: { id: 'apr_1', parentType: 'service_request', parentId: 'srv_1', title: 'SR-000101 — Standard laptop', chainName: 'Service request approval', status: 'pending', statusLabel: 'Pending', permissions: { canDecide: true } },
+    approval: { id: 'apr_1', parentType: 'service_request', parentId: 'srv_1', title: 'SR-000101 - Standard laptop', chainName: 'Service request approval', status: 'pending', statusLabel: 'Pending', permissions: { canDecide: true } },
     request: { id: 'srv_1', reference: 'SR-000101', title: 'New starter laptop', description: 'Please prepare a laptop.', catalogueItemName: 'Standard laptop', requesterName: 'Dana Demo', createdAt: '2026-12-19T09:00:00Z', estimatedCost: 900, currency: 'GBP', formData: { title: 'New starter laptop', equipment: 'laptop' } },
   }];
   stubDataSource({

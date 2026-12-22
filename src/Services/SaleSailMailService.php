@@ -1302,7 +1302,7 @@ final class SaleSailMailService
                     return $account;
                 }
             }
-            $errors['accountId'] = 'Add and enable an outbound mail account under Administration → Mail accounts.';
+            $errors['accountId'] = 'Add and enable an outbound mail account under Administration -> Mail accounts.';
         }
         throw HttpException::validation($errors !== [] ? $errors : ['accountId' => 'Choose an enabled outbound mail account.']);
     }

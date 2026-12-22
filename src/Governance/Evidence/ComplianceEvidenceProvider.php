@@ -68,7 +68,7 @@ final class ComplianceEvidenceProvider implements GovernanceEvidenceProviderInte
                 'verified' => $verified,
                 'targetType' => 'assessment',
                 'targetId' => (string) ($assessment['id'] ?? ''),
-                'targetLabel' => $reference . ' · ' . $title,
+                'targetLabel' => $reference . ' - ' . $title,
                 'app' => 'governance',
                 'manifestId' => $manifestId !== '' ? $manifestId : null,
                 'hash' => (string) ($evidence['manifestHash'] ?? $evidence['revisionHash'] ?? ''),

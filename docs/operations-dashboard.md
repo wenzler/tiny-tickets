@@ -18,7 +18,7 @@ The **Operations** dashboard (`#/operations`) is the cross-service reliability v
 - `risks`: top service risks (derived by `ServiceProfileService`: CMDB refresh/EOL/vendor/compliance issues, critical/high vulnerabilities, KCS gaps, open major incidents, open SLA breaches), linked to service profiles.
 - `serviceHealth`: per-visible-service row with owner/support group, open counts, major/breached counts, resolution/response compliance, CSAT, vulnerability count, KCS gap flag and risk counts.
 - `workload`: open visible-service incidents grouped by support group (open/unassigned/major/on-hold) and top assignees.
-- `priorityIncidents`: open visible-service incidents ranked by major → breached → unassigned → critical/high priority, with queue/assignee, resolution due and service links.
+- `priorityIncidents`: open visible-service incidents ranked by major -> breached -> unassigned -> critical/high priority, with queue/assignee, resolution due and service links.
 - `activeChanges`: upcoming/current active changes linked to visible services.
 
 Major incident command/comms workflow (#10) is available on incident detail and the main dashboard; monitoring ingestion (#8) and further SQL materialized read models remain tracked gaps.

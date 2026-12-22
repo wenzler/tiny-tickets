@@ -26,7 +26,7 @@ Hello <?= $requesterName ?>,
 
 ---
 <?php endif; ?>
-Service request: <?= $requestReference ?> — <?= $requestTitle ?>
+Service request: <?= $requestReference ?> - <?= $requestTitle ?>
 
 Current status: <?= $statusLabel ?>
 

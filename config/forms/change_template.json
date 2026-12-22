@@ -76,9 +76,9 @@
         "ru": "Введите название шаблона."
       },
       "placeholder": {
-        "en": "e.g. Monthly OS patching — standard window",
-        "de": "z.B. Monatliches OS-Patching — Standardfenster",
-        "ru": "напр. Ежемесячное обновление ОС — стандартное окно"
+        "en": "e.g. Monthly OS patching - standard window",
+        "de": "z.B. Monatliches OS-Patching - Standardfenster",
+        "ru": "напр. Ежемесячное обновление ОС - стандартное окно"
       }
     },
     {
@@ -195,9 +195,9 @@
         "ru": "Введите предзаполненный заголовок."
       },
       "placeholder": {
-        "en": "Monthly OS patching — ${service}",
-        "de": "Monatliches OS-Patching — ${service}",
-        "ru": "Ежемесячное обновление ОС — ${service}"
+        "en": "Monthly OS patching - ${service}",
+        "de": "Monatliches OS-Patching - ${service}",
+        "ru": "Ежемесячное обновление ОС - ${service}"
       }
     },
     {

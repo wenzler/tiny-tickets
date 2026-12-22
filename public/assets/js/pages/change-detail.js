@@ -35,7 +35,7 @@ function assetCardsHtml(vm, linkable) {
       <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
       <span class="tt-asset-linked-main">
         <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
-        <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}</span>
+        <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> - ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}</span>
         <span class="tt-asset-linked-meta">${renderDecoration(assetLifecycleBadge(asset))}</span>
       </span>
       ${linkable ? '<i class="bi bi-chevron-right text-body-secondary mt-2" aria-hidden="true"></i>' : ''}`;
@@ -74,7 +74,7 @@ function planCard(title, iconName, text) {
     <div class="col-lg-4">
       <div class="tt-rule-test-result h-100">
         <h3 class="h6 fw-bold mb-2"><i class="bi ${iconName} me-1 text-primary" aria-hidden="true"></i>${escapeHtml(title)}</h3>
-        <div class="tt-prose tt-prose-sm">${escapeHtml(text || '—')}</div>
+        <div class="tt-prose tt-prose-sm">${escapeHtml(text || '-')}</div>
       </div>
     </div>`;
 }
@@ -90,7 +90,7 @@ function changeSlaHtml(sla) {
   const sourceLabel = sourceLabels[sla.policySource]
     ? t(sourceLabels[sla.policySource])
     : (sla.policySource || t('pages.changeDetail.slaSourceChangePolicy'));
-  const due = String(sla.resolutionDueAt || '—').slice(0, 16).replace('T', ' ');
+  const due = String(sla.resolutionDueAt || '-').slice(0, 16).replace('T', ' ');
   const resumeSuffix = (entry) => (entry.resumedAt
     ? t('pages.changeDetail.pauseResumed', { resumedAt: String(entry.resumedAt).slice(0, 16).replace('T', ' ') })
     : ` ${t('pages.changeDetail.pauseOngoing')}`);
@@ -108,12 +108,12 @@ function changeSlaHtml(sla) {
           ${sla.nearBreach ? badge(t('pages.changeDetail.slaNearBreach'), 'warning', 'bi-hourglass-split') : ''}
           ${sla.resolutionBreached ? badge(t('pages.changeDetail.slaBreached'), 'danger', 'bi-exclamation-octagon') : ''}
         </div>
-        <div class="small text-body-secondary">${escapeHtml(t('pages.changeDetail.slaDue', { due }))}${sla.resolvedAt ? ` · ${escapeHtml(t('pages.changeDetail.slaOutcomeRecorded', { at: String(sla.resolvedAt).slice(0, 16).replace('T', ' ') }))}` : ''}</div>
+        <div class="small text-body-secondary">${escapeHtml(t('pages.changeDetail.slaDue', { due }))}${sla.resolvedAt ? ` - ${escapeHtml(t('pages.changeDetail.slaOutcomeRecorded', { at: String(sla.resolvedAt).slice(0, 16).replace('T', ' ') }))}` : ''}</div>
         ${Array.isArray(sla.pauseHistory) && sla.pauseHistory.length ? `<div class="small text-body-secondary mt-1"><strong>${escapeHtml(t('pages.changeDetail.pauseHistoryLabel'))}</strong> ${sla.pauseHistory.map((entry) => escapeHtml(t('pages.changeDetail.pauseEntry', {
           status: String(entry.status || '').replace(/_/g, ' '),
           pausedAt: String(entry.pausedAt || '').slice(0, 16).replace('T', ' '),
           resume: resumeSuffix(entry),
-        }))).join(' · ')}</div>` : ''}
+        }))).join(' - ')}</div>` : ''}
       </div>
     </section>`;
 }
@@ -244,7 +244,7 @@ function fullDetailHtml(vm) {
         <section class="tt-card mb-4" aria-labelledby="change-freezes-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-snow" aria-hidden="true"></i>${escapeHtml(t('pages.changeDetail.freezesTitle'))}`, subtitleHtml: escapeHtml(t('pages.changeDetail.freezesSubtitle')), headingId: "change-freezes-title" })}
           <div class="tt-card-body pt-1">
-            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} → ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? escapeHtml(t('pages.changeCalendar.appliesEveryCi')) : escapeHtml(t('pages.changeCalendar.appliesTo', { assets: (f.assets || []).map((a) => `${a.ciNumber} ${a.name}`).join(', ') }))}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.changeDetail.noFreezeOverlap')) })}
+            ${Array.isArray(vm.freezeConflicts) && vm.freezeConflicts.length ? vm.freezeConflicts.map((f) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(f.name)}</strong><div>${escapeHtml(f.start)} -> ${escapeHtml(f.end)} UTC</div><div>${f.appliesToAll ? escapeHtml(t('pages.changeCalendar.appliesEveryCi')) : escapeHtml(t('pages.changeCalendar.appliesTo', { assets: (f.assets || []).map((a) => `${a.ciNumber} ${a.name}`).join(', ') }))}</div>${f.description ? `<div class="mt-1">${escapeHtml(f.description)}</div>` : ''}` })}`).join('') : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.changeDetail.noFreezeOverlap')) })}
             <a class="small" href="#/change-calendar">${escapeHtml(t('pages.changeDetail.openCalendar'))}</a>
           </div>
         </section>
@@ -368,7 +368,7 @@ export async function renderChangeDetailPage(navCtx) {
       title: vm.title,
       subtitle: vm.scope === 'basic'
         ? t('pages.changeDetail.basicSubtitle', { reference: vm.reference })
-        : `${vm.reference} · ${vm.windowLabel} (UTC)`,
+        : `${vm.reference} - ${vm.windowLabel} (UTC)`,
       actionsHtml: headerActions(vm),
     });
     screen.setContent(vm.scope === 'basic' ? basicDetailHtml(vm) : fullDetailHtml(vm));

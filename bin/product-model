@@ -11,7 +11,7 @@ declare(strict_types=1);
  *   php bin/product-model --role=service_manager
  *   php bin/product-model --role=service_manager --features
  *   php bin/product-model --gaps
- *   php bin/product-model --matrix             Role × view fit matrix
+ *   php bin/product-model --matrix             Role x view fit matrix
  *   php bin/product-model --decisions
  */
 
@@ -111,12 +111,12 @@ if (isset($options['role'])) {
 }
 if (isset($options['features'])) {
     foreach ($model['capabilities'] as $cap) {
-        echo sprintf("[%s] %s (%s) — roles: %s\n", $cap['status'], $cap['label'], $cap['id'], implode(', ', $cap['roles']));
+        echo sprintf("[%s] %s (%s) - roles: %s\n", $cap['status'], $cap['label'], $cap['id'], implode(', ', $cap['roles']));
     }
     exit(0);
 }
 
-echo "{$model['name']} — {$model['modelVersion']} (schema {$model['schemaVersion']})\n";
+echo "{$model['name']} - {$model['modelVersion']} (schema {$model['schemaVersion']})\n";
 echo "{$model['summary']}\n\n";
 echo "Roles:\n";
 foreach ($roles as $role) {

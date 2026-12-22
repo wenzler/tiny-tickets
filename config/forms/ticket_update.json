@@ -68,7 +68,7 @@
       "help": {
         "en": "Moving a Resolved or Closed incident back to In progress reopens it. On hold pauses the resolution SLA clock.",
         "de": "Das Verschieben eines gelösten oder geschlossenen Vorfalls zurück auf In Bearbeitung öffnet ihn wieder. Wartend pausiert die SLA-Uhr für die Auflösung.",
-        "ru": "Возврат решённого или закрытого инцидента в статус «В работе» открывает его повторно. «В ожидании» приостанавливает часы SLA решения."
+        "ru": "Возврат решённого или закрытого инцидента в статус \"В работе\" открывает его повторно. \"В ожидании\" приостанавливает часы SLA решения."
       },
       "requiredMessage": {
         "en": "Select a status.",
@@ -194,7 +194,7 @@
       "help": {
         "en": "Major incidents are always prioritised as P1 Critical.",
         "de": "Schwerwiegende Vorfälle werden immer als P1 Kritisch priorisiert.",
-        "ru": "Серьёзные инциденты всегда имеют приоритет P1 «Критический»."
+        "ru": "Серьёзные инциденты всегда имеют приоритет P1 \"Критический\"."
       }
     },
     {

@@ -55,7 +55,7 @@ function changeColumns(scope) {
             </div>
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(vm.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(vm.description || '')}</div>
-            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} &middot; ${escapeHtml(asset.name)}` })}`).join('')}</div>` : ''}
+            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((asset) => `${renderChip({ contentHtml: `<i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i>${escapeHtml(asset.ciNumber)} - ${escapeHtml(asset.name)}` })}`).join('')}</div>` : ''}
             ${!full ? `<div class="tt-change-reason"><strong>${escapeHtml(t('pages.changes.reason'))}</strong> ${escapeHtml(vm.reason || '-')}</div>` : ''}
           </div>`;
       },

@@ -17,7 +17,7 @@ function metricValue(value) {
   if (typeof value === 'object') {
     const entries = Object.entries(value);
     if (!entries.length) return '-';
-    return entries.map(([key, item]) => `${escapeHtml(humanizeKey(key))}: ${escapeHtml(displayScalar(item))}`).join(' &middot; ');
+    return entries.map(([key, item]) => `${escapeHtml(humanizeKey(key))}: ${escapeHtml(displayScalar(item))}`).join(' - ');
   }
   return escapeHtml(displayScalar(value));
 }

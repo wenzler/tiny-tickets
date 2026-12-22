@@ -370,7 +370,7 @@
       "default": "memberOf",
       "placeholder": "memberOf",
       "help": {
-        "en": "LDAP attribute holding the user’s group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
+        "en": "LDAP attribute holding the user's group memberships (AD usually memberOf). Mappings match full DN or CN/group name.",
         "de": "LDAP-Attribut mit den Gruppenmitgliedschaften des Benutzers (AD in der Regel memberOf). Zuordnungen entsprechen vollem DN oder CN/Gruppenname.",
         "ru": "Атрибут LDAP, содержащий членство пользователя в группах (в AD обычно memberOf). Соответствие по полному DN или CN/имени группы."
       }

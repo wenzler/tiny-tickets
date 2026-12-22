@@ -48,16 +48,16 @@ final class CustomerModule implements ModuleInterface, DataAdminContributorInter
             $app->customerService->organisations($tenantId, true)
         );
         $meta['customerContacts'] = array_map(
-            static fn ($c): array => ['id' => $c->id, 'label' => $c->name . ' · ' . $c->email],
+            static fn ($c): array => ['id' => $c->id, 'label' => $c->name . ' - ' . $c->email],
             $app->customerService->contacts($tenantId, true)
         );
         $meta['customerSites'] = array_map(
-            static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' · ' . $s->location : '')],
+            static fn ($s): array => ['id' => $s->id, 'label' => $s->name . (($s->location ?? '') !== '' ? ' - ' . $s->location : '')],
             $app->customerService->sites($tenantId, true)
         );
         $meta['contracts'] = $ctx->can('app:tiny_tickets:contracts.view') || $ctx->can('app:tiny_tickets:customers.view')
             ? array_map(
-                static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' · ' . $c->name . ' (' . $c->status . ')'],
+                static fn ($c): array => ['id' => $c->id, 'label' => $c->reference . ' - ' . $c->name . ' (' . $c->status . ')'],
                 $app->customerService->contracts($tenantId, false)
             )
             : [];

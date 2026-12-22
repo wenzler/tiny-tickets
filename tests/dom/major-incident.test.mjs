@@ -96,7 +96,7 @@ function declaredPanel(updates = []) {
       children: [{ id: 'tkt_child', number: 'INC-000778', reference: 'INC-000778', title: 'Duplicate portal report', status: 'new', statusLabel: 'New' }],
     },
     availableChildIncidents: [{ id: 'tkt_child2', reference: 'INC-000779', title: 'Another duplicate report', status: 'new' }],
-    pir: { id: 'pir_1', status: 'draft', title: 'Post-incident review — Customer portal outage' },
+    pir: { id: 'pir_1', status: 'draft', title: 'Post-incident review - Customer portal outage' },
   };
 }
 

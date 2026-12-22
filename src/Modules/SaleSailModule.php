@@ -126,15 +126,15 @@ final class SaleSailModule implements ModuleInterface
             $app->saleSailRepo->companiesForTenant($tenantId)
         );
         $meta['saleSailContacts'] = array_map(
-            static fn (SaleSailContactDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->email !== '' ? ' · ' . $c->email : '')],
+            static fn (SaleSailContactDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->email !== '' ? ' - ' . $c->email : '')],
             $app->saleSailRepo->contactsForTenant($tenantId)
         );
         $meta['saleSailCampaigns'] = array_map(
-            static fn (\TinyTickets\Dto\SaleSailCampaignDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->product !== '' ? ' · ' . $c->product : '')],
+            static fn (\TinyTickets\Dto\SaleSailCampaignDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->product !== '' ? ' - ' . $c->product : '')],
             $app->saleSailRepo->campaignsForTenant($tenantId)
         );
         $meta['saleSailLeads'] = array_map(
-            static fn (SaleSailLeadDTO $l): array => ['id' => $l->id, 'name' => $l->contactName, 'label' => $l->companyName . ' · ' . $l->contactName],
+            static fn (SaleSailLeadDTO $l): array => ['id' => $l->id, 'name' => $l->contactName, 'label' => $l->companyName . ' - ' . $l->contactName],
             $app->saleSailRepo->leadsForTenant($tenantId)
         );
         $meta['saleSailOpportunities'] = array_map(

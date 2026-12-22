@@ -83,7 +83,7 @@ export function assetOptionLabel(asset) {
   if (!asset) return '';
   const type = metaLabel('assetTypes', asset.type, '');
   const suffix = asset.isDecommissioned || asset.active === false ? t('ui.meta.decommissionedSuffix') : '';
-  return `${asset.ciNumber || ''} · ${asset.name || ''}${type ? ` (${type})` : ''}${suffix}`;
+  return `${asset.ciNumber || ''} - ${asset.name || ''}${type ? ` (${type})` : ''}${suffix}`;
 }
 
 export const API_TOKEN_TYPE_LABELS = {

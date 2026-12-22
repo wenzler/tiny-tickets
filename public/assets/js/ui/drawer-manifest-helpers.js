@@ -7,7 +7,7 @@ import { t } from '../i18n/messages.js';
 
 export function crumbsHtml(data) {
   const { node, drawer } = data;
-  const parts = [`<a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerManifestHelpers.drawersBreadcrumb'))}</a>`, `<a href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.key)} · ${escapeHtml(drawer.name)}</a>`];
+  const parts = [`<a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('ui.drawerManifestHelpers.drawersBreadcrumb'))}</a>`, `<a href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.key)} - ${escapeHtml(drawer.name)}</a>`];
   for (const crumb of node.breadcrumbs || []) {
     parts.push(crumb.type === 'page'
       ? `<a href="#/drawer/pages/${encodeURIComponent(crumb.id)}">${escapeHtml(crumb.title)}</a>`

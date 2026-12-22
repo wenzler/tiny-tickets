@@ -161,7 +161,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     <div class="tt-sidebar-foot">
       <div class="tt-sidebar-note">
         <i class="bi bi-shield-lock" aria-hidden="true"></i>
-        <span>${escapeHtml(pluginSidebarNoteLabel({ id: 'tiny_tickets', sidebarNote: ttApp.sidebarNote }) || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} · v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
+        <span>${escapeHtml(pluginSidebarNoteLabel({ id: 'tiny_tickets', sidebarNote: ttApp.sidebarNote }) || t('shell.defaultSidebarNote'))}<br><span class="text-body-secondary">${escapeHtml(t('locale.' + getLocale()))} - v${escapeHtml(meta.app?.version || '1.0.0')}</span></span>
       </div>
     </div>`;
   // When Tiny Tickets is disabled and no workspace plugin owns the route,
@@ -275,7 +275,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
             </button>`}
             <div class="tt-topbar-context text-truncate">
               <i class="bi bi-buildings me-1" aria-hidden="true"></i><span class="d-none d-sm-inline">${escapeHtml(tenant?.name || '')}</span>
-              <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">·</span>
+              <span class="tt-topbar-dot d-none d-sm-inline" aria-hidden="true">-</span>
               <span class="text-body-secondary" data-context-brand>${escapeHtml(setupFallback ? t('shell.administration') : (activePlugin?.brand || brandForPath(path, store.state.meta) || store.state.meta?.app?.name || 'Tiny Tickets'))}</span>
             </div>
           </div>

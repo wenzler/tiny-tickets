@@ -151,12 +151,12 @@ export async function renderProjectStandupPage(navCtx) {
         </section>
         <section class="tt-card mb-4" aria-labelledby="standup-checklist">
           ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(t('pages.projectStandup.standupChecklistTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectStandup.standupChecklistSubtitle')), headingId: "standup-checklist" })}
-          <div class="tt-card-body"><ol class="tt-standup-checklist small ps-3 mb-0">${checklist.map((item) => `<li><strong>${escapeHtml(item.label || item.id)}</strong>${item.placeholder ? `<span class="d-block text-body-secondary">${escapeHtml(item.placeholder)}</span>` : ''}</li>`).join('') || `<li>${escapeHtml(t('pages.projectStandup.yesterday'))} · ${escapeHtml(t('pages.projectStandup.today'))} · ${escapeHtml(t('pages.projectStandup.blockers'))}</li>`}</ol></div>
+          <div class="tt-card-body"><ol class="tt-standup-checklist small ps-3 mb-0">${checklist.map((item) => `<li><strong>${escapeHtml(item.label || item.id)}</strong>${item.placeholder ? `<span class="d-block text-body-secondary">${escapeHtml(item.placeholder)}</span>` : ''}</li>`).join('') || `<li>${escapeHtml(t('pages.projectStandup.yesterday'))} - ${escapeHtml(t('pages.projectStandup.today'))} - ${escapeHtml(t('pages.projectStandup.blockers'))}</li>`}</ol></div>
         </section>
         <section class="tt-card" aria-labelledby="standup-recent">
           ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.projectStandup.myRecentPrep'))}`, headingId: "standup-recent" })}
           <div class="tt-card-body">
-            ${(data.recent || []).length ? (data.recent || []).map((r) => `<div class="d-flex justify-content-between gap-2 py-2 border-bottom small"><span><strong>${escapeHtml(r.userName)}</strong> · ${escapeHtml(formatDate(r.date))}</span>${r.hasBlockers ? badge(t('pages.projectStandup.blocker'), 'danger', 'bi-exclamation-triangle') : badge(t('pages.projectStandup.clear'), 'success', 'bi-check')}</div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.projectStandup.noRecentPrep'))}</span>`}
+            ${(data.recent || []).length ? (data.recent || []).map((r) => `<div class="d-flex justify-content-between gap-2 py-2 border-bottom small"><span><strong>${escapeHtml(r.userName)}</strong> - ${escapeHtml(formatDate(r.date))}</span>${r.hasBlockers ? badge(t('pages.projectStandup.blocker'), 'danger', 'bi-exclamation-triangle') : badge(t('pages.projectStandup.clear'), 'success', 'bi-check')}</div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.projectStandup.noRecentPrep'))}</span>`}
           </div>
         </section>
       </div>

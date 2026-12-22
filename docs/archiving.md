@@ -6,15 +6,15 @@ Tiny Tickets keeps production data lean through the built-in **Governance** app 
 
 ```text
 production records / Doc Drawer / Scope Crepe / Sale Sail / Work Plaza / customers & contracts
-        │  eligibility age (default 90 days, ~3 months)
-        ▼
-stage 1 — near-line archive (provider-owned entries under the tenant tree)
-        │  stage1Next: stage2 | expire | retain | review | anonymize
-        ▼
-stage 2 — long-term cold archive (ArchiveStorageProviderInterface)
-        │  stage2Next: retain | expire | review | anonymize
-        │  restore to stage 1 first; production restore remains separate
-        ▼
+        |  eligibility age (default 90 days, ~3 months)
+        v
+stage 1 - near-line archive (provider-owned entries under the tenant tree)
+        |  stage1Next: stage2 | expire | retain | review | anonymize
+        v
+stage 2 - long-term cold archive (ArchiveStorageProviderInterface)
+        |  stage2Next: retain | expire | review | anonymize
+        |  restore to stage 1 first; production restore remains separate
+        v
 retention, expiry (purge / tombstone / anonymize) or review
 ```
 
@@ -49,12 +49,12 @@ Stage 1 packages stay inside the platform-managed tenant boundary. Stage 2 uses 
 
 ## Policies
 
-Governance managers (`core:governance.manage`) configure policies in **Governance → Data lifecycle** (`#/governance`) or `PATCH /api/governance/lifecycle/policies/{objectType}`; board members (`core:governance.view`) and tenant/master administrators can view overviews, holds, tombstones and ledger entries.
+Governance managers (`core:governance.manage`) configure policies in **Governance -> Data lifecycle** (`#/governance`) or `PATCH /api/governance/lifecycle/policies/{objectType}`; board members (`core:governance.view`) and tenant/master administrators can view overviews, holds, tombstones and ledger entries.
 
 | Object type | Provider | Default eligibility age | What moves |
 | --- | --- | --- | --- |
-| `tickets` | `tiny_tickets` | 90 days | Closed/cancelled incidents (clock: `closedAt` → `resolvedAt` → `updatedAt`) into yearly `tickets.json` |
-| `changes` | `tiny_tickets` | 90 days | Completed/failed/cancelled changes (clock: `actualEndAt` → `cancelledAt` → `updatedAt`) |
+| `tickets` | `tiny_tickets` | 90 days | Closed/cancelled incidents (clock: `closedAt` -> `resolvedAt` -> `updatedAt`) into yearly `tickets.json` |
+| `changes` | `tiny_tickets` | 90 days | Completed/failed/cancelled changes (clock: `actualEndAt` -> `cancelledAt` -> `updatedAt`) |
 | `problems` | `tiny_tickets` | 90 days | Closed/cancelled problems |
 | `service_requests` | `tiny_tickets` | 90 days | Fulfilled/rejected/cancelled service requests (also Work Plaza requests) |
 | `drawers` | `doc_drawer` | 90 days | **Archived** Doc Drawer spaces: whole drawer aggregate (drawer metadata, nodes/folders/pages/files, revisions, comments, manifests and referenced content-addressed blobs) sealed into an integrity-checked near-line package |
@@ -71,10 +71,10 @@ Each policy stores:
 | Field | Default | Validation |
 | --- | --- | --- |
 | `enabled` | `true` | boolean |
-| `ageDays` | 90 | whole days 1–3650 |
-| `stage1RetainDays` | 365 | whole days 1–36500 |
+| `ageDays` | 90 | whole days 1-3650 |
+| `stage1RetainDays` | 365 | whole days 1-36500 |
 | `stage1Next` | `stage2` | `stage2`, `expire`, `retain`, `review`, `anonymize` |
-| `stage2RetainDays` | 1825 (~5 years) | whole days 1–36500 |
+| `stage2RetainDays` | 1825 (~5 years) | whole days 1-36500 |
 | `stage2Next` | `retain` | `retain`, `expire`, `review`, `anonymize` |
 | `expireMode` | `purge` | `purge`, `tombstone`, `anonymize` |
 
@@ -117,7 +117,7 @@ Holds block stage-1-to-stage-2 moves, stage-1/stage-2 expiry/anonymisation and p
 
 ## Doc Drawer archival workflow
 
-1. A drawer manager archives a drawer (`POST /api/drawer/drawers/{id}/archive` or the **Archive drawer** action) — it becomes read-only. Folders, pages and files can be archived/restored individually (`POST /api/drawer/nodes/{id}/archive|restore`); archived nodes are hidden from the active tree and listed under **Archived items** for restore.
+1. A drawer manager archives a drawer (`POST /api/drawer/drawers/{id}/archive` or the **Archive drawer** action) - it becomes read-only. Folders, pages and files can be archived/restored individually (`POST /api/drawer/nodes/{id}/archive|restore`); archived nodes are hidden from the active tree and listed under **Archived items** for restore.
 2. After the drawer has been archived for the `drawers` policy age, the lifecycle sweep seals the complete drawer aggregate into `archive/<year>/drawer_drawers.json` with a SHA-256 checksum and blob hashes. Active drawer/node/revision/file/comment/manifest documents and unreferenced blobs are removed only after the archive package is written and checksum-verified.
 3. Doc Drawer home lists near-line packages for drawer managers/governance roles (`storageStage: stage1`). **Restore from near-line** verifies checksum and blob hashes, restores the drawer aggregate and blobs into production in its archived read-only state, and records a ledger entry. Corrupt/tampered packages return `409 drawer_archive_integrity_failed` without partial restoration; an active id/key collision returns `409 drawer_archive_conflict`.
 4. The drawer can then be restored from Doc Drawer (`POST /api/drawer/drawers/{id}/restore`) to become editable again. Restored siblings do not overwrite active data.
@@ -126,7 +126,7 @@ Holds block stage-1-to-stage-2 moves, stage-1/stage-2 expiry/anonymisation and p
 
 - **Active lists/searches exclude archived records by default**, keeping current views fast and uncluttered.
 - **Incidents page** has an **Archived** selector: `Hide archived` (default), `Include archived`, `Archived only`. Archived rows carry an `Archived` badge.
-- **Detail pages still resolve archived records by id** (old links, bookmarks, linked items from reports/attachments continue to open). Ticket detail shows an `Archived · read-only` badge; stage-2 records are indexed until restored to stage 1.
+- **Detail pages still resolve archived records by id** (old links, bookmarks, linked items from reports/attachments continue to open). Ticket detail shows an `Archived - read-only` badge; stage-2 records are indexed until restored to stage 1.
 - **Archived records are read-only:** update/comment/transition attempts return `409 record_archived`. Viewing, downloading attachments and following links still work.
 - **Reporting** includes archived incidents when computing prior-year SLO trends; active backlog queries remain current-only.
 - **Changes, problems and service requests** overviews show active records; archived details remain accessible by direct URL.

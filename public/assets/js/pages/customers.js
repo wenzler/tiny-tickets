@@ -100,7 +100,7 @@ export async function renderCustomersPage(navCtx) {
         field: 'name', title: t('pages.customers.colOrganisation'), sortable: true, class: 'tt-col-org',
         formatter: (value, o) => `<div data-customer-org-card="${escapeHtml(o.id)}">
           <div class="fw-semibold">${escapeHtml(o.name)} ${o.source === 'ldap' ? badge(t('pages.customers.ldapScope'), 'info', 'bi-diagram-2') : ''}</div>
-          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '-')}</span>${o.directoryScope ? ` &middot; ${escapeHtml(t('pages.customers.directoryScope', { scope: o.directoryScope }))}` : ''}</div>
+          <div class="tt-cell-sub"><span class="tt-mono">${escapeHtml(o.code || '-')}</span>${o.directoryScope ? ` - ${escapeHtml(t('pages.customers.directoryScope', { scope: o.directoryScope }))}` : ''}</div>
           ${o.description ? `<div class="small text-body-secondary mt-1">${escapeHtml(o.description)}</div>` : ''}
         </div>`,
       },

@@ -95,7 +95,7 @@ final class SaleSailArchiveProvider implements ArchiveObjectProviderInterface
                 $years[$year] = true;
                 if ($dryRun) { continue; }
                 $this->library($tenantId)->save($tenantId, $objectType, $lead->id, $lead->toArray(), [
-                    'label' => trim($lead->companyName, ' ·'),
+                    'label' => trim($lead->companyName, ' -'),
                     'archivedAt' => Dates::now(), 'archiveYear' => $year,
                 ]);
                 $this->repo->deleteLead($tenantId, $lead->id);

@@ -126,9 +126,9 @@ function detailHtml(vm) {
             </div>`, headingId: "release-followup-title" })}
           <div class="tt-card-body pt-1">
             <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.releaseDetail.pirsHeading', { count: pirs.length }))}</div>
-            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' · ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">${escapeHtml(t('pages.releaseDetail.openImprovementWorkspace'))}</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.pirsEmpty')) })}
+            ${pirs.length ? `<div class="tt-list-tight mb-3">${pirs.map((pir) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-pir="${escapeHtml(pir.id)}"><div><span class="fw-semibold small">${escapeHtml(pir.title)}</span><div class="small text-body-secondary">${pir.ticketNumber ? escapeHtml(pir.ticketNumber) + ' - ' : ''}${renderDecoration(improvementPirStatusBadge(pir.status))}</div></div><a class="btn btn-sm btn-outline-secondary" href="#/reports/improvement">${escapeHtml(t('pages.releaseDetail.openImprovementWorkspace'))}</a></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.pirsEmpty')) })}
             <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.releaseDetail.actionsHeading', { count: actions.length }))}</div>
-            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' · ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ` · ${escapeHtml(t('pages.releaseDetail.actionDue', { date: action.dueDate }))}` : ''}</div></div></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.actionsEmpty')) })}
+            ${actions.length ? `<div class="tt-list-tight">${actions.map((action) => `<div class="d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2" data-release-action="${escapeHtml(action.id)}"><div><span class="fw-semibold small">${escapeHtml(action.title)}</span><div class="small text-body-secondary">${escapeHtml(action.status || 'open')}${action.ownerName ? ' - ' + escapeHtml(action.ownerName) : ''}${action.dueDate ? ` - ${escapeHtml(t('pages.releaseDetail.actionDue', { date: action.dueDate }))}` : ''}</div></div></div>`).join('')}</div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.actionsEmpty')) })}
           </div>
         </section>
 
@@ -147,7 +147,7 @@ function detailHtml(vm) {
               ${infoRow(t('pages.releaseDetail.rowPlannedEnd'), escapeHtml(vm.plannedEndLabel))}
               ${infoRow(t('pages.releaseDetail.rowOwner'), escapeHtml(vm.ownerName || t('pages.releaseDetail.unassigned')))}
               ${infoRow(t('pages.releaseDetail.rowSupportGroup'), escapeHtml(vm.supportGroupName || t('pages.releaseDetail.none')))}
-              ${infoRow(t('pages.releaseDetail.rowMaintenanceWindow'), vm.maintenanceWindow ? `${escapeHtml(vm.maintenanceWindow.name)}<div class="small text-body-secondary">${escapeHtml(vm.maintenanceWindow.start)} → ${escapeHtml(vm.maintenanceWindow.end)} UTC</div>` : escapeHtml(t('pages.releaseDetail.none')))}
+              ${infoRow(t('pages.releaseDetail.rowMaintenanceWindow'), vm.maintenanceWindow ? `${escapeHtml(vm.maintenanceWindow.name)}<div class="small text-body-secondary">${escapeHtml(vm.maintenanceWindow.start)} -> ${escapeHtml(vm.maintenanceWindow.end)} UTC</div>` : escapeHtml(t('pages.releaseDetail.none')))}
               ${infoRow(t('pages.releaseDetail.rowActualStart'), escapeHtml(vm.actualStartLabel))}
               ${infoRow(t('pages.releaseDetail.rowActualEnd'), escapeHtml(vm.actualEndLabel))}
               ${infoRow(t('pages.releaseDetail.rowCreated'), escapeHtml(vm.createdLabel))}
@@ -160,7 +160,7 @@ function detailHtml(vm) {
           ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-octagon" aria-hidden="true"></i>${escapeHtml(t('pages.releaseDetail.checksTitle'))}`, subtitleHtml: escapeHtml(t('pages.releaseDetail.checksSubtitle')), headingId: "release-warnings-title" })}
           <div class="tt-card-body pt-1">
             ${collisions.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", contentHtml: `<strong>${escapeHtml(t(collisions.length === 1 ? 'pages.releases.collisionOne' : 'pages.releases.collisionMany', { count: collisions.length }))}.</strong> ${escapeHtml(t('pages.releaseDetail.collisionBlockedMessage'))}` })}<div class="tt-list-tight mb-3">${collisions.map((collision) => `<div class="small border-bottom py-1"><a href="#/changes/${encodeURIComponent(collision.changeId)}"><span class="tt-mono">${escapeHtml(collision.reference)}</span> ${escapeHtml(collision.title)}</a><div class="text-body-secondary">${escapeHtml(collision.reason === 'in_progress' ? t('pages.releaseDetail.collisionReasonInProgress') : (collision.reason === 'overlap' ? t('pages.releaseDetail.collisionReasonOverlap') : (collision.reason || '')))}</div></div>`).join('')}</div>` : renderAlert({ tone: "success", icon: "bi-shield-check", className: "mb-3", contentHtml: escapeHtml(t('pages.releaseDetail.noCollisionBlockers')) })}
-            ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(t(freezes.length === 1 ? 'pages.releases.freezeConflictOne' : 'pages.releases.freezeConflictMany', { count: freezes.length }))}.</strong> ${escapeHtml(t('pages.releaseDetail.freezeBlockedMessage'))}` })}${freezes.map((freeze) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} → ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}` })}`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.noFreezeOverlap')) })}
+            ${freezes.length ? `${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(t(freezes.length === 1 ? 'pages.releases.freezeConflictOne' : 'pages.releases.freezeConflictMany', { count: freezes.length }))}.</strong> ${escapeHtml(t('pages.releaseDetail.freezeBlockedMessage'))}` })}${freezes.map((freeze) => `${renderAlert({ tone: "danger", icon: "bi-snow", role: "alert", className: "mb-2", contentHtml: `<strong>${escapeHtml(freeze.name)}</strong><div>${escapeHtml(freeze.start)} -> ${escapeHtml(freeze.end)} UTC</div>${freeze.description ? `<div class="mt-1">${escapeHtml(freeze.description)}</div>` : ''}` })}`).join('')}` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.releaseDetail.noFreezeOverlap')) })}
             <a class="small" href="#/change-calendar">${escapeHtml(t('pages.releaseDetail.openChangeCalendar'))}</a>
           </div>
         </section>
@@ -203,7 +203,7 @@ export async function renderReleaseDetailPage(navCtx) {
     const vm = toReleaseView(release);
     shell.setHeader({
       title: vm.name,
-      subtitle: `${vm.reference}${vm.version ? ' · v' + vm.version : ''} · ${vm.windowLabel} (UTC)`,
+      subtitle: `${vm.reference}${vm.version ? ' - v' + vm.version : ''} - ${vm.windowLabel} (UTC)`,
       actionsHtml: headerActions(vm),
     });
     screen.setContent(detailHtml(vm));
@@ -381,7 +381,7 @@ export async function renderReleaseDetailPage(navCtx) {
             description: t('pages.releaseDetail.actionDefaultDescription', { name: current.name }),
             sourceType: 'release_failure',
             sourceId: current.id,
-            sourceLabel: `${current.reference}${current.name ? ' — ' + current.name : ''}`.slice(0, 160),
+            sourceLabel: `${current.reference}${current.name ? ' - ' + current.name : ''}`.slice(0, 160),
             priority: current.status === 'rolled_back' ? 'high' : 'medium',
             status: 'open',
             ownerId: current.ownerId || '',

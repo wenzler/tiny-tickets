@@ -5,7 +5,7 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 ## Slice 1 delivered (foundation)
 
 ### Drawers, folders, pages and files
-- **Drawer spaces** (`DrawerDTO`) have an immutable uppercase key (2–10 chars), name, description, read visibility (`tenant` or `restricted`) and archive flag.
+- **Drawer spaces** (`DrawerDTO`) have an immutable uppercase key (2-10 chars), name, description, read visibility (`tenant` or `restricted`) and archive flag.
 - **Tree nodes** (`DrawerNodeDTO`) are `folder`, `page` or `file`. Pages and folders can nest; files cannot have children.
 - The drawer sidebar shows all accessible drawers and the active drawer's nested tree; each drawer page shows a section index of its pages/files.
 - **Public within tenant** means every authenticated user in the tenant can read a `tenant` drawer/page/file. Restricted drawers/pages require drawer-scoped reader/author/reviewer/publisher/admin roles (or tenant-wide drawer permissions). No anonymous/public share links exist.
@@ -21,10 +21,10 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - Every page save creates a new immutable `DrawerRevisionDTO` in `drawer_revisions.json` with revision number, parent revision, SHA-256 manifest hash (title + Markdown + sorted attachment hashes), author, message, timestamp and attachment metadata snapshot. Old revisions are never modified.
 - The page history route `#/drawer/pages/:id/history` lists all revisions and computes a line-by-line client-side diff between any two revisions.
 - Page view `#/drawer/pages/:id` renders the current revision with:
-  - section index from `h2`–`h4` headings;
+  - section index from `h2`-`h4` headings;
   - child **Contents** section index;
   - referenced file list;
-  - **Print / PDF** action using CVeditor-style print CSS (`@page A4`, hidden app chrome, repeating table headers, page-break rules). PDF export is browser Print → Save as PDF; **there is no server-side Chrome/Node/PDF renderer**.
+  - **Print / PDF** action using CVeditor-style print CSS (`@page A4`, hidden app chrome, repeating table headers, page-break rules). PDF export is browser Print -> Save as PDF; **there is no server-side Chrome/Node/PDF renderer**.
 
 ### Files and upload limits
 - Binary files and inline images are stored content-addressed by SHA-256 under the tenant data tree (`drawer_blobs/<sha256>.bin`, denied web access with `.htaccess`) and served only through permission-checked API endpoints with integrity verification.
@@ -36,12 +36,12 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 
 #### Publishing approval (always required)
 - Saving a page creates an immutable **draft** revision; it is not visible to readers until it is submitted, approved and published.
-- State machine: `draft` → `in_review` → `approved` → `published` with `changes_requested`/`withdrawn` loops; old published revisions become `superseded` and remain in history.
+- State machine: `draft` -> `in_review` -> `approved` -> `published` with `changes_requested`/`withdrawn` loops; old published revisions become `superseded` and remain in history.
 - Readers (no draft visibility) only see `publishedRevisionId`; history/revision APIs for them hide draft/in-review/approved revisions. Authors, reviewers, publishers and admins see the current draft and workflow controls.
 - Approval rules:
   - **Normal content:** a `drawer_publisher` or `drawer_admin` may approve; editing a revision in review is blocked (`409 revision_in_review`) until withdrawn.
   - **Restricted content:** only a `drawer_admin` (drawer ACL/scoped role) or higher tenant-wide admin (`drawer.manage`, including tenant administrators) may approve; non-admin authors cannot approve restricted content.
-  - **Self-approval:** follows the shared tenant approval policy (`ApprovalPolicyService`). An author may self-approve only when they are the sole active human user eligible to approve that node (same publisher/admin rights and node ACLs); the decision is recorded explicitly as `selfApproved: true` in the revision workflow log. When another eligible publisher/admin exists, self-approval is blocked (`403 forbidden`). Enabling **Strict four-eyes approvals** in Administration → Workspace settings (`strictFourEyes`) always blocks self-approval, even for a sole drawer admin/publisher.
+  - **Self-approval:** follows the shared tenant approval policy (`ApprovalPolicyService`). An author may self-approve only when they are the sole active human user eligible to approve that node (same publisher/admin rights and node ACLs); the decision is recorded explicitly as `selfApproved: true` in the revision workflow log. When another eligible publisher/admin exists, self-approval is blocked (`403 forbidden`). Enabling **Strict four-eyes approvals** in Administration -> Workspace settings (`strictFourEyes`) always blocks self-approval, even for a sole drawer admin/publisher.
 - `POST /api/drawer/nodes/{id}/workflow` supports `submit`, `withdraw`, `approve`, `reject` (requires a reason), and `publish`. Each transition writes a workflow event (actor, time, note, `selfApproved` on approval) to the immutable revision metadata.
 - The page UI shows workflow status/notice, approval info, unpublished-draft warning and action buttons (Edit draft, Submit for review, Withdraw, Approve, Request changes, Publish, Print/PDF). The history page shows statuses, approval records and workflow logs alongside the line diff.
 
@@ -55,11 +55,11 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 
 ### Roles and scoping foundation
 - New roles in `config/itsm/roles.json` / `permissions.json`:
-  - `drawer_reader` — `drawer.view`
-  - `drawer_author` — `drawer.view`, `drawer.edit`
-  - `drawer_reviewer` — `drawer.view`, `drawer.review`
-  - `drawer_publisher` — `drawer.view`, `drawer.edit`, `drawer.review`, `drawer.publish`
-  - `drawer_admin` — all `drawer.*`
+  - `drawer_reader` - `drawer.view`
+  - `drawer_author` - `drawer.view`, `drawer.edit`
+  - `drawer_reviewer` - `drawer.view`, `drawer.review`
+  - `drawer_publisher` - `drawer.view`, `drawer.edit`, `drawer.review`, `drawer.publish`
+  - `drawer_admin` - all `drawer.*`
 - Tenant administrators hold all `drawer.*` permissions.
 - `RoleAssignmentDTO` supports `scopeType=drawer`; user create/update validates the drawer exists in the tenant, and the user form renders a drawer scope selector from `meta.drawers`.
 - Drawer access checks live in `DrawerAccessService`: tenant-wide roles or drawer-scoped assignments; tenant-public drawers remain readable by all tenant users.
@@ -162,7 +162,7 @@ All endpoints require an authenticated session, the tenant's `doc_drawer` plugin
 | PATCH | `/api/drawer/drawers/{id}` | Update drawer name/description/visibility/archive |
 | POST | `/api/drawer/drawers/{id}/archive` | Archive drawer (requires drawer manage; becomes read-only) |
 | POST | `/api/drawer/drawers/{id}/restore` | Restore an archived drawer (or restore a near-line package to archived read-only state) |
-| PATCH | `/api/drawer/drawers/{id}/access` | Replace drawer ACL entries (users, support groups, AD/LDAP groups → drawer roles) |
+| PATCH | `/api/drawer/drawers/{id}/access` | Replace drawer ACL entries (users, support groups, AD/LDAP groups -> drawer roles) |
 | POST | `/api/drawer/drawers/{id}/nodes` | Create page or folder |
 | POST | `/api/drawer/drawers/{id}/files` | Upload first-class file node |
 | POST | `/api/drawer/drawers/{id}/images` | Upload inline image for the editor |
@@ -203,14 +203,14 @@ Per tenant under `data/tenants/<tenantId>/`:
 
 ## Files, upload limits and file-type feedback
 
-- **Allowed uploads** (`config/itsm/drawer.json` → `drawer.allowed`): PNG, JPEG, GIF, WebP images; PDF; TXT/LOG/TRACE/MD text; CSV; JSON; DOCX/XLSX/PPTX; **OpenDocument ODT/ODS/ODP**; ZIP; `.drawio` XML. Images pasted/dropped into the editor are limited to PNG/JPEG/GIF/WebP. Extension + MIME/magic validation is enforced server-side (image probing, `%PDF-`, `PK` ZIP-based Office/OpenDocument header, UTF-8 checks).
+- **Allowed uploads** (`config/itsm/drawer.json` -> `drawer.allowed`): PNG, JPEG, GIF, WebP images; PDF; TXT/LOG/TRACE/MD text; CSV; JSON; DOCX/XLSX/PPTX; **OpenDocument ODT/ODS/ODP**; ZIP; `.drawio` XML. Images pasted/dropped into the editor are limited to PNG/JPEG/GIF/WebP. Extension + MIME/magic validation is enforced server-side (image probing, `%PDF-`, `PK` ZIP-based Office/OpenDocument header, UTF-8 checks).
 - **Effective size limit** is `min(config 10 MiB, PHP upload_max_filesize, PHP post_max_size - 128 KiB)` and is returned in `limits.effectiveMaxBytes` plus PHP values in `limits.php`. The Upload file modal now displays the maximum size, the complete allowed-type list, and sets the file input's `accept` list from the backend `drawerLimits.allowed` metadata instead of showing only a generic rejection.
 - **Previews**: images and PDF display inline in the file view; other types (including Office/OpenDocument/archives/text) provide Download and immutable version metadata.
 
 ## Configuration, forms and demo
 
 - `config/itsm/drawer.json` - allowed upload types, max bytes, max page bytes, `maxDiagramBytes` (default 1 MiB for `.drawio` uploads/rendering) and built-in page `templates` (service overview/runbook, maintenance summary/change record, project status report).
-- `config/forms/drawer.json` — create/edit drawer modal.
+- `config/forms/drawer.json` - create/edit drawer modal.
 - `DrawerModule::contributeMeta` contributes `drawers`, `drawerVisibilities`, `drawerPermissions`, `drawerLimits` and active `drawerTemplates` (built-in plus tenant custom) only when the plugin is enabled.
 - Demo seeding enables Doc Drawer and creates an `OPS` drawer with a Core services folder and handover/maintenance pages, plus a standing restricted **Feature verification drawer** (`VER`) covering workflow states (draft, in review, approved awaiting publish, changes requested, pending draft after publication, superseded history, published/restricted pages), user/support-group/AD-directory-group ACL entries, inherited restrict-only and break-inheritance node ACL fixtures, a versioned file node and an inline image attachment. The verification drawer includes a versioned text checklist, an OpenDocument `.odt` upload, an inline image page attachment, a tenant custom page template with a draft page created from its scaffold, and a page review-comment fixture with a thread reply, resolved thread, inline comment and orphaned inline anchor, plus a published **Signed snapshot manifest verification** page with an attached `verification-signed-snapshot.pdf`, approval audit signatures and a verified ES256 cryptographic signature, plus an uploaded `verification-architecture.drawio` diagram and published **Draw.io diagram embed verification** page. A published **Scope Crepe connector embed verification** page embeds a frozen `scope_crepe.project_items` snapshot of the `VER` project. An **Archived verification page** fixture exercises the archived-items restore panel. The tenant also seeds an inactive **Example Jira (inactive sample)** external connector with no credentials for the Connectors manager fixture. New Doc Drawer features should add their manual-test fixtures to the verification drawer.
 - Vendored assets are documented in `public/assets/vendor/doc-drawer/README.md`.

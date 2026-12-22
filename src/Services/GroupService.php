@@ -98,7 +98,7 @@ final class GroupService
         $code = strtoupper(trim($rawCode));
         if ($providedCode && $rawCode !== '') {
             if (preg_match('/^[A-Z0-9][A-Z0-9-]{0,19}$/', $code) !== 1) {
-                $errors['code'] = 'Use 1–20 letters, numbers or hyphens; start with a letter or number.';
+                $errors['code'] = 'Use 1-20 letters, numbers or hyphens; start with a letter or number.';
             }
         }
         if ($code === '') {

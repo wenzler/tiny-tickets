@@ -26,16 +26,16 @@ Legacy role keys (`master_admin`, `tenant_admin`, `manager`, `agent`, `change_ag
 
 A role assignment is `{role, scopeType, scopeId}` with `scopeType`:
 
-- `tenant` — whole active tenant (`scopeId` null)
-- `queue` — a support group / support queue (`scopeId` = group id)
-- `ci` — a specific configuration item (`scopeId` = asset id)
+- `tenant` - whole active tenant (`scopeId` null)
+- `queue` - a support group / support queue (`scopeId` = group id)
+- `ci` - a specific configuration item (`scopeId` = asset id)
 
 Examples:
 
-- `incident_coordinator` at `queue:Network Team` — can view/update/comment on incidents routed to Network Team only; cannot see another queue's incidents.
-- `asset_manager` at `ci:CI-000001` — can update/decommission that CI only; other CIs are 404/hidden.
-- `change_manager` at `ci:CI-000001` — approves changes affecting that CI in scope; self-approval follows the tenant approval policy (blocked while another eligible approver exists or strict four-eyes is enabled).
-- `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` — combines self-service creation with queue management.
+- `incident_coordinator` at `queue:Network Team` - can view/update/comment on incidents routed to Network Team only; cannot see another queue's incidents.
+- `asset_manager` at `ci:CI-000001` - can update/decommission that CI only; other CIs are 404/hidden.
+- `change_manager` at `ci:CI-000001` - approves changes affecting that CI in scope; self-approval follows the tenant approval policy (blocked while another eligible approver exists or strict four-eyes is enabled).
+- `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` - combines self-service creation with queue management.
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
 
@@ -45,12 +45,12 @@ Examples:
 
 - **Automatic sole-approver rule:** self-approval is blocked when another active human user is eligible to perform the same approval on the record and scope (effective permission/role assignment plus CI/queue/project/drawer/node scope, or matching the same approval-chain step principal such as role/group membership). If the actor is the only eligible approver, self-approval is allowed and audited (`selfApproved: true`, sole-approver metadata on events/activities/steps).
 - **Not counted as peers:** inactive users, service/API-only accounts and global master administrators. Effective capability is used rather than a hard-coded role name, so custom role combinations and scoped assignments are respected. Tenant administrators count as approvers when their role grants the relevant permission (for example `app:sale_sail:offers.approve`).
-- **Per-tenant strict toggle:** `strictFourEyes` on the tenant (Administration → Workspace settings, `PATCH /api/tenants/{id}`) always blocks self-approval, even when the actor is the sole eligible approver. It is exported/cloned with tenant bundles and defaults to off for new/existing tenants.
+- **Per-tenant strict toggle:** `strictFourEyes` on the tenant (Administration -> Workspace settings, `PATCH /api/tenants/{id}`) always blocks self-approval, even when the actor is the sole eligible approver. It is exported/cloned with tenant bundles and defaults to off for new/existing tenants.
 - **Decisions:** approval is the guarded action; rejecting/withdrawing your own request remains allowed. The requester-controlled self-approval opt-out on generic approval chains is removed/ignored.
 
 ## Cross-app grants are not roles
 
-App manifests declare `exposedScopes` and cross-app `requestedGrants`; tenant administrators consent to those capabilities in **Administration → Apps & plugins**. `AppGrantService` stores the decision in `app_grants.json` and audits grant changes/app calls in `app_grant_audit.json`.
+App manifests declare `exposedScopes` and cross-app `requestedGrants`; tenant administrators consent to those capabilities in **Administration -> Apps & plugins**. `AppGrantService` stores the decision in `app_grants.json` and audits grant changes/app calls in `app_grant_audit.json`.
 
 - A grant describes what a calling app may ask a provider app for at the tenant boundary. It is **not** a user role and never replaces the acting user's role permissions, ownership or scoped assignment checks.
 - Work Plaza consumes Tiny Tickets through `WorkPlazaApiClientInterface` / `TinyTicketsPortalApi` using its granted scopes plus the signed-in user's Tiny Tickets permissions (for example `service_requester`, approval and ticket permissions). Catalogue, service-request, approval, fulfilment, data-governance and CMDB roles stay owned by Tiny Tickets.
@@ -61,16 +61,16 @@ App manifests declare `exposedScopes` and cross-app `requestedGrants`; tenant ad
 
 Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterface`:
 
-- `LocalUserDirectoryProvider` — local password hashes in `secrets.json`.
-- `LdapUserDirectoryProvider` — tenant LDAP/AD connection (simple bind + subtree search over LDAPS/StartTLS).
-- `UserDirectoryManager` — selects the provider for a user/tenant, authenticates, looks up directory entries and enforces the namespace rules below.
+- `LocalUserDirectoryProvider` - local password hashes in `secrets.json`.
+- `LdapUserDirectoryProvider` - tenant LDAP/AD connection (simple bind + subtree search over LDAPS/StartTLS).
+- `UserDirectoryManager` - selects the provider for a user/tenant, authenticates, looks up directory entries and enforces the namespace rules below.
 
 `CredentialVerifier` (used by form login and HTTP/Apache Basic) delegates to `UserDirectoryManager`; controllers and domain services only see `AuthContextDTO`.
 
 **One namespace per tenant:**
 
 - **Local tenant** (no enabled directory connection): all accounts are local (`authSource: local`).
-- **LDAP tenant** (a directory connection is enabled): every new tenant account — people, tenant administrators and service accounts alike — must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
+- **LDAP tenant** (a directory connection is enabled): every new tenant account - people, tenant administrators and service accounts alike - must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
 - **Master administrators** are **not tenant users**: they live globally above tenants (`tenantId: null`), are always local installation-level break-glass accounts, are excluded from tenant user lists/groups/CI ownership, and switch between tenant contexts after login. Their `master_administrator` assignment has scope `global`; they cannot hold tenant roles. The tenant namespace rule applies only to tenant accounts.
 - Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Tenant administrators with `admin.auth` can configure and test the directory connection and switch their own tenant's backend; master administrators can do so for any tenant and alone appoint tenant/master administrators. Tenant administrators can provision non-admin directory accounts in their tenant.
 - Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
@@ -89,16 +89,16 @@ Every account has:
 Rules:
 
 - Choosing `accountType: service` forces `apiOnly: true` and clears any password hash; it cannot be switched off while the account is a service account.
-- An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_…` API tokens.
+- An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_...` API tokens.
 - In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless tenant record. Master administrators are global above tenants and are never service accounts.
 - Service accounts are ordinary tenant users defined by `accountType`/`apiOnly` flags only. If their roles and support-group membership qualify, they can be assigned incidents, act as routing candidates, own CIs and count as active group members; only interactive authentication is disabled.
 - Tokens remain hashed in the user record; the plaintext token is shown once. Token types restrict capabilities: `full`, `mail_gateway` (`mail.agent`), `sale_sail_inbound` (`app:sale_sail:inbound.receive`), `ci_register` (`ci.register`), `ci_register_update` (`ci.register` + `ci.updateAny`).
 - Service accounts can hold the same role assignments/scopes as people (for example `message_gateway @ tenant`, `ci_discovery @ tenant`).
-- Active API-only service accounts can be selected as the actor for tenant-scoped **app service credentials** (`app_credentials.json`, Administration → Apps & plugins). The credential adds an app identity + granted-scope subset and one-time client secret on top of the service account’s roles; rotation/revocation invalidates outstanding delegated app tokens immediately. See [`platform-shell.md`](platform-shell.md).
+- Active API-only service accounts can be selected as the actor for tenant-scoped **app service credentials** (`app_credentials.json`, Administration -> Apps & plugins). The credential adds an app identity + granted-scope subset and one-time client secret on top of the service account's roles; rotation/revocation invalidates outstanding delegated app tokens immediately. See [`platform-shell.md`](platform-shell.md).
 
 ## API tokens
 
-Any account can have hashed API tokens (managed from **Users & roles → API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_…`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type. Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.
+Any account can have hashed API tokens (managed from **Users & roles -> API tokens** by the user or an administrator). Tokens authenticate with `Authorization: Bearer tt_...`, are bound to the owning user's tenant and inherit the user's roles, optionally restricted by token type. Bearer-token requests do not need a session or CSRF token (tokens are not ambient browser cookies). Only the SHA-256 token hash, metadata and last-used timestamp are stored; the plaintext token is shown once at creation and never returned by user list/detail endpoints.
 
 
 ## LDAP group-to-role mapping and just-in-time provisioning
@@ -114,8 +114,8 @@ Per-tenant LDAP / Active Directory configuration can map directory attributes to
 
 | Field | Default LDAP attribute |
 | --- | --- |
-| Job title | `titleAttribute` → `title` |
-| Phone | `phoneAttribute` → `telephoneNumber` |
-| Location / office | `locationAttribute` → `physicalDeliveryOfficeName` |
+| Job title | `titleAttribute` -> `title` |
+| Phone | `phoneAttribute` -> `telephoneNumber` |
+| Location / office | `locationAttribute` -> `physicalDeliveryOfficeName` |
 
 These are configured alongside name/email/unique-id attributes in the tenant directory form. Authenticated LDAP logins refresh these fields when present, and newly provisioned directory users copy them into their local contact record. Local accounts can edit phone and location directly in **Users & roles**.

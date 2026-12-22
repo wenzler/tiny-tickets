@@ -123,7 +123,7 @@ function slaCardHtml(vm) {
   const sourceLabel = sourceLabels[sla.policySource]
     ? t(sourceLabels[sla.policySource])
     : (sla.policySource || t('ui.ticketDetailWidgets.sourcePrioritySla'));
-  const basisLabel = `${sourceLabel} · ${t('ui.ticketDetailWidgets.calendarBasis', {
+  const basisLabel = `${sourceLabel} - ${t('ui.ticketDetailWidgets.calendarBasis', {
     calendar: sla.calendarName || t('ui.ticketDetailWidgets.calendarFallback'),
     timezone: sla.calendarTimezone || 'UTC',
   })}`;
@@ -136,7 +136,7 @@ function slaCardHtml(vm) {
         ? t('ui.ticketDetailWidgets.pauseEntryResumed', { status, at, resumedAt: formatDateTime(entry.resumedAt, store.timezone()), duration: formatDuration(entry.durationMs || 0) })
         : t('ui.ticketDetailWidgets.pauseEntryOngoing', { status, at });
       return escapeHtml(label);
-    }).join(' · ')}</div>`
+    }).join(' - ')}</div>`
     : '';
 
   return `
@@ -192,7 +192,7 @@ function assetLinksHtml(vm) {
             <span class="tt-asset-linked-icon"><i class="bi ${escapeHtml(metaIcon('assetTypes', asset.type, 'bi-hdd-stack') || 'bi-hdd-stack')}" aria-hidden="true"></i></span>
             <span class="tt-asset-linked-main">
               <span class="tt-asset-linked-name d-block">${escapeHtml(asset.name)}</span>
-              <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> · ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}${asset.isDecommissioned ? ` · ${escapeHtml(t('ui.ticketDetailWidgets.decommissioned'))}` : ''}</span>
+              <span class="tt-cell-sub mt-1"><span class="tt-mono">${escapeHtml(asset.ciNumber)}</span> - ${escapeHtml(metaLabel('assetTypes', asset.type, asset.type))}${asset.isDecommissioned ? ` - ${escapeHtml(t('ui.ticketDetailWidgets.decommissioned'))}` : ''}</span>
               <span class="tt-asset-linked-meta">
                 ${renderDecoration(assetLifecycleBadge(asset))}
                 ${renderDecoration(assetCriticalityBadge(asset))}
@@ -219,7 +219,7 @@ function majorUpdateHtml(update) {
         ${update.channel ? `${renderChip({ contentHtml: `<i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(majorChannelLabel(update.channel))}` })}` : ''}
         <strong class="small">${escapeHtml(update.title || t('ui.ticketDetailWidgets.majorUpdateDefaultTitle'))}</strong>
       </div>
-      <span class="small text-body-secondary">${escapeHtml(update.authorName || t('pages.problemDetail.unknown'))} · ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
+      <span class="small text-body-secondary">${escapeHtml(update.authorName || t('pages.problemDetail.unknown'))} - ${escapeHtml(formatDateTime(update.createdAt, store.timezone()))}</span>
     </div>
     <div class="small tt-pre-wrap" >${escapeHtml(update.body || '')}</div>
     ${update.nextUpdateDueAt ? `<div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.nextUpdateDueAt', { date: formatDateTime(update.nextUpdateDueAt, store.timezone()) }))}</div>` : ''}
@@ -268,12 +268,12 @@ export function majorIncidentPanelHtml(panel) {
         ${renderDecoration(changeStatusBadge(c))}
         ${(c.freezeConflicts || []).length ? badge(t('ui.ticketDetailWidgets.freezeConflict', { name: (c.freezeConflicts || [])[0].name || t('ui.ticketDetailWidgets.freezeWindowFallback') }), 'danger', 'bi-snow') : ''}
       </div>
-      <div class="small text-body-secondary">${escapeHtml(metaLabel('changeTypes', c.type, c.type || ''))} · ${escapeHtml(metaLabel('changeRisks', c.risk, c.risk || ''))}${c.plannedStart ? ` · ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} – ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
+      <div class="small text-body-secondary">${escapeHtml(metaLabel('changeTypes', c.type, c.type || ''))} - ${escapeHtml(metaLabel('changeRisks', c.risk, c.risk || ''))}${c.plannedStart ? ` - ${escapeHtml(formatDateTime(c.plannedStart, store.timezone()))} - ${escapeHtml(formatDateTime(c.plannedEnd, store.timezone()))}` : ''}</div>
     </div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noRelatedChanges'))}</span>`;
 
-  const freezeHtml = freezes.length ? `<div class="d-flex flex-wrap gap-2">${freezes.map((w) => badge(`${w.name || t('ui.ticketDetailWidgets.freezeFallback')} · ${formatDateTime(w.start, store.timezone())} – ${formatDateTime(w.end, store.timezone())}`, 'danger', 'bi-snow')).join('')}</div>` : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noActiveFreezes'))}</span>`;
+  const freezeHtml = freezes.length ? `<div class="d-flex flex-wrap gap-2">${freezes.map((w) => badge(`${w.name || t('ui.ticketDetailWidgets.freezeFallback')} - ${formatDateTime(w.start, store.timezone())} - ${formatDateTime(w.end, store.timezone())}`, 'danger', 'bi-snow')).join('')}</div>` : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noActiveFreezes'))}</span>`;
 
-  const ciRows = cis.length ? `<div class="d-flex flex-wrap gap-2">${cis.map((a) => renderLinkChip({ href: `#/configuration?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} · ${a.name}` })).join('')}</div>` : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noLinkedCis'))}</span>`;
+  const ciRows = cis.length ? `<div class="d-flex flex-wrap gap-2">${cis.map((a) => renderLinkChip({ href: `#/configuration?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} - ${a.name}` })).join('')}</div>` : `<span class="small text-body-secondary">${escapeHtml(t('ui.ticketDetailWidgets.noLinkedCis'))}</span>`;
 
   const childRows = children.length ? children.map((child) => `<div class="d-flex flex-wrap align-items-center gap-2 py-1 border-bottom" data-major-child="${escapeHtml(child.id)}">
       <a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(child.id)}">${escapeHtml(child.number || child.reference)}</a>
@@ -284,7 +284,7 @@ export function majorIncidentPanelHtml(panel) {
 
   const linkComposer = perms.canManage ? `<div class="d-flex flex-wrap gap-2 align-items-end mt-2" data-major-child-link>
       <div class="flex-grow-1 tt-min-w-220" ><label class="form-label small mb-1" for="major-child-select">${escapeHtml(t('ui.ticketDetailWidgets.linkChildLabel'))}</label>
-        <select class="form-select form-select-sm" id="major-child-select"${availableChildren.length ? '' : ' disabled'}><option value="">${escapeHtml(t('ui.ticketDetailWidgets.selectIncidentPlaceholder'))}</option>${availableChildren.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.reference || c.id)} · ${escapeHtml(c.title)}</option>`).join('')}</select></div>
+        <select class="form-select form-select-sm" id="major-child-select"${availableChildren.length ? '' : ' disabled'}><option value="">${escapeHtml(t('ui.ticketDetailWidgets.selectIncidentPlaceholder'))}</option>${availableChildren.map((c) => `<option value="${escapeHtml(c.id)}">${escapeHtml(c.reference || c.id)} - ${escapeHtml(c.title)}</option>`).join('')}</select></div>
       <button type="button" class="btn btn-outline-secondary btn-sm" data-action="link-major-child"${availableChildren.length ? '' : ' disabled'}><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.ticketDetailWidgets.linkIncident'))}</button>
     </div>` : '';
 
@@ -311,7 +311,7 @@ export function majorIncidentPanelHtml(panel) {
       <div class="row g-3 mb-3">
         <div class="col-lg-5"><dl class="tt-info-list mb-0">
           ${roleRows}
-          <div class="tt-info-row"><dt>${escapeHtml(t('ui.ticketDetailWidgets.declared'))}</dt><dd>${panel.majorIncidentDeclaredAt ? `${escapeHtml(formatDateTime(panel.majorIncidentDeclaredAt, store.timezone()))}${panel.majorIncidentDeclaredByName ? ` · ${escapeHtml(panel.majorIncidentDeclaredByName)}` : ''}` : '—'}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('ui.ticketDetailWidgets.declared'))}</dt><dd>${panel.majorIncidentDeclaredAt ? `${escapeHtml(formatDateTime(panel.majorIncidentDeclaredAt, store.timezone()))}${panel.majorIncidentDeclaredByName ? ` - ${escapeHtml(panel.majorIncidentDeclaredByName)}` : ''}` : '-'}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('ui.ticketDetailWidgets.nextUpdateDue'))}</dt><dd>${panel.nextUpdateDueAt ? `${escapeHtml(formatDateTime(panel.nextUpdateDueAt, store.timezone()))} ${nextDueOverdue ? badge(t('ui.ticketDetailWidgets.overdue'), 'danger', 'bi-alarm') : ''}` : `<span class="text-body-secondary fw-normal">${escapeHtml(t('ui.ticketDetailWidgets.notScheduled'))}</span>`}</dd></div>
         </dl></div>
         <div class="col-lg-7">
@@ -342,7 +342,7 @@ export function detailHtml(vm) {
   const resolution = resolutionHtml(vm);
   const clarificationRows = [
     [t('pages.problemDetail.category'), escapeHtml(metaLabel('categories', vm.category, vm.category || ''))],
-    [t('ui.ticketDetailWidgets.subcategory'), escapeHtml(vm.subcategory ? metaSubcategoryLabel(vm.category, vm.subcategory, vm.subcategory) : '—')],
+    [t('ui.ticketDetailWidgets.subcategory'), escapeHtml(vm.subcategory ? metaSubcategoryLabel(vm.category, vm.subcategory, vm.subcategory) : '-')],
     [t('ui.ticketDetailWidgets.channel'), escapeHtml(metaLabel('channels', vm.channel, vm.channel || ''))],
     [t('pages.changes.impact'), escapeHtml(metaLabel('impacts', vm.impact, vm.impact || ''))],
     [t('ui.ticketDetailWidgets.urgency'), escapeHtml(metaLabel('urgencies', vm.urgency, vm.urgency || ''))],
@@ -355,7 +355,7 @@ export function detailHtml(vm) {
     [t('ui.ticketDetailWidgets.lastUpdated'), escapeHtml(vm.updatedFull)],
     [t('domain.incident.status.resolved'), escapeHtml(vm.resolvedLabel)],
     [t('domain.incident.status.closed'), escapeHtml(vm.closedLabel)],
-    [t('ui.ticketDetailWidgets.resolutionCode'), escapeHtml(vm.resolutionCode ? metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode) : '—')],
+    [t('ui.ticketDetailWidgets.resolutionCode'), escapeHtml(vm.resolutionCode ? metaLabel('resolutionCodes', vm.resolutionCode, vm.resolutionCode) : '-')],
     [t('ui.ticketDetailWidgets.version'), `v${escapeHtml(String(vm.version))}`],
     [t('ui.ticketDetailWidgets.incidentId'), `<span class="tt-mono small">${escapeHtml(vm.id)}</span>`],
   ];
@@ -426,7 +426,7 @@ export function detailHtml(vm) {
               </div>
               <div class="tt-info-row">
                 <dt>${escapeHtml(t('ui.ticketDetailWidgets.emailPreference'))}</dt>
-                <dd class="fw-normal small text-body-secondary">${escapeHtml(vm.requester.emailPreferenceUpdatedAt ? formatDateTime(vm.requester.emailPreferenceUpdatedAt, tz, { dateOnly: true }) : '—')}${vm.requester.emailPreferenceSource ? ` · ${escapeHtml(vm.requester.emailPreferenceSource.replace(/_/g, ' '))}` : ''}</dd>
+                <dd class="fw-normal small text-body-secondary">${escapeHtml(vm.requester.emailPreferenceUpdatedAt ? formatDateTime(vm.requester.emailPreferenceUpdatedAt, tz, { dateOnly: true }) : '-')}${vm.requester.emailPreferenceSource ? ` - ${escapeHtml(vm.requester.emailPreferenceSource.replace(/_/g, ' '))}` : ''}</dd>
               </div>
             </div>
           </div>
@@ -488,7 +488,7 @@ function improvementHtml(vm) {
   const feedbackHtml = feedback
     ? `<div class="tt-info-row"><dt>${escapeHtml(t('ui.ticketDetailWidgets.feedback'))}</dt><dd>${feedback.status === 'submitted'
         ? `${badge(score, feedback.score >= 4 ? 'success' : feedback.score === 3 ? 'warning' : 'danger', 'bi-star-fill')}${feedback.resolved === true ? ` <span class="small text-success">${escapeHtml(t('ui.ticketDetailWidgets.resolvedFirstTime'))}</span>` : feedback.resolved === false ? ` <span class="small text-warning">${escapeHtml(t('ui.ticketDetailWidgets.notFullyResolved'))}</span>` : ''}<div class="small text-body-secondary mt-1">${escapeHtml(feedback.submittedAt ? formatDateTime(feedback.submittedAt, store.timezone()) : '')}</div>${feedback.comment ? `<div class="small mt-1">${escapeHtml(feedback.comment)}</div>` : ''}${feedback.consentContact ? `<div class="small text-success mt-1">${escapeHtml(t('ui.ticketDetailWidgets.consentFollowUp'))}</div>` : ''}`
-        : `${badge(feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? t('ui.ticketDetailWidgets.invitationExpired') : t('ui.ticketDetailWidgets.awaitingResponse'), feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'secondary' : 'info', 'bi-chat-heart')}<div class="small text-body-secondary mt-1">${escapeHtml(t('ui.ticketDetailWidgets.linkExpires', { date: feedback.expiresAt ? formatDateTime(feedback.expiresAt, store.timezone()) : '—' }))}</div>`}</dd></div>`
+        : `${badge(feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? t('ui.ticketDetailWidgets.invitationExpired') : t('ui.ticketDetailWidgets.awaitingResponse'), feedback.expiresAt && new Date(feedback.expiresAt).getTime() < Date.now() ? 'secondary' : 'info', 'bi-chat-heart')}<div class="small text-body-secondary mt-1">${escapeHtml(t('ui.ticketDetailWidgets.linkExpires', { date: feedback.expiresAt ? formatDateTime(feedback.expiresAt, store.timezone()) : '-' }))}</div>`}</dd></div>`
     : '';
   const pirHtml = vm.pir
     ? `<div class="tt-info-row"><dt>PIR</dt><dd><a href="#/improvement" class="text-decoration-none">${renderDecoration(improvementPirStatusBadge(vm.pir.status || 'draft'))} <span class="small">${escapeHtml(vm.pir.title || t('ui.ticketDetailWidgets.pirFallbackTitle'))}</span></a></dd></div>`

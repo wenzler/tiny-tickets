@@ -47,7 +47,7 @@ final class SaleSailPrivacyProvider implements PrivacySubjectProviderInterface
             $items[] = ['type' => 'sale_sail_contact', 'id' => $row->id, 'label' => $row->name, 'email' => $row->email];
         }
         foreach ($matches['leads'] as $row) {
-            $items[] = ['type' => 'sale_sail_lead', 'id' => $row->id, 'label' => $row->companyName . ' · ' . $row->contactName];
+            $items[] = ['type' => 'sale_sail_lead', 'id' => $row->id, 'label' => $row->companyName . ' - ' . $row->contactName];
         }
         foreach ($matches['opportunities'] as $row) {
             $items[] = ['type' => 'sale_sail_opportunity', 'id' => $row->id, 'label' => $row->name];

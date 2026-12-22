@@ -29,9 +29,9 @@
       "default": "other",
       "optionsSource": "serviceCatalog",
       "emptyOption": {
-        "en": "Select a catalogue item…",
-        "de": "Katalogeintrag auswählen…",
-        "ru": "Выберите позицию каталога…"
+        "en": "Select a catalogue item...",
+        "de": "Katalogeintrag auswählen...",
+        "ru": "Выберите позицию каталога..."
       }
     },
     {

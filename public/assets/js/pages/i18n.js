@@ -76,7 +76,7 @@ export async function renderI18nPage(navCtx) {
         icon: 'bi-translate',
         label: t(`pages.i18n.${locale}`),
         value: `${(stats.total || total) - (stats.missing || 0) - (stats.stub || 0) - (stats.mismatch || 0)} / ${stats.total || total}`,
-        hint: `${t('pages.i18n.missingCount')}: ${stats.missing || 0} · ${t('pages.i18n.stubCount')}: ${stats.stub || 0} · ${t('pages.i18n.mismatchCount')}: ${stats.mismatch || 0}`,
+        hint: `${t('pages.i18n.missingCount')}: ${stats.missing || 0} - ${t('pages.i18n.stubCount')}: ${stats.stub || 0} - ${t('pages.i18n.mismatchCount')}: ${stats.mismatch || 0}`,
         columnClass: 'col-6 col-xl-3',
       }));
     }

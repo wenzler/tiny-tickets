@@ -196,7 +196,7 @@ final class ServiceRequestService
             productAction: $productAction,
         );
         $eventMessage=$catalogueItem!==null
-            ? sprintf('Service request created from catalogue item “%s” (v%d).', $catalogueItem->name, $catalogueItem->version)
+            ? sprintf('Service request created from catalogue item "%s" (v%d).', $catalogueItem->name, $catalogueItem->version)
             : 'Service request created.';
         $this->event($r,'service_request_created',$ctx,$eventMessage,$catalogueItem!==null?['catalogueItemName'=>$catalogueItem->name,'version'=>$catalogueItem->version]:[]);
         if($catalogueItem!==null && $catalogueItem->approvalRequired){
@@ -213,7 +213,7 @@ final class ServiceRequestService
             if($owner!==null && $owner->tenantId===$ctx->tenant->id && $owner->active){ $stepType='user'; $stepId=$owner->id; }
         }
         $now=Dates::now();
-        $title=mb_substr($request->reference.' — '.($itemName!==''?$itemName:$request->title),0,200);
+        $title=mb_substr($request->reference.' - '.($itemName!==''?$itemName:$request->title),0,200);
         $steps=[[
             'id'=>Ids::new('ast'), 'name'=>'Service request approval', 'order'=>1,
             'approverType'=>$stepType, 'approverId'=>$stepId, 'status'=>'pending', 'decidedById'=>null, 'decidedByName'=>null, 'decidedAt'=>null,

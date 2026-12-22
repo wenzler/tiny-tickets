@@ -94,7 +94,7 @@ function bindTemplateTitlePrefix(form) {
 
 export function parentOptionsHtml(nodes = [], selectedId = '') {
   const selectable = nodes.filter((node) => ['folder', 'page'].includes(node.type));
-  return `<option value="">${escapeHtml(t('ui.drawerModals.rootLevel'))}</option>${selectable.map((node) => `<option value="${escapeHtml(node.id)}"${node.id === selectedId ? ' selected' : ''}>${escapeHtml(node.type === 'folder' ? '📁 ' : '📄 ')}${escapeHtml(node.title || '')}</option>`).join('')}`;
+  return `<option value="">${escapeHtml(t('ui.drawerModals.rootLevel'))}</option>${selectable.map((node) => `<option value="${escapeHtml(node.id)}"${node.id === selectedId ? ' selected' : ''}>${escapeHtml(node.type === 'folder' ? '(folder)  ' : '(page)  ')}${escapeHtml(node.title || '')}</option>`).join('')}`;
 }
 
 export async function openNewDrawerModal() {
@@ -128,7 +128,7 @@ export async function openNewDocumentModal(drawers = [], { defaultDrawerId = '' 
     submitLabel: t('pages.knowledge.createDraft'),
     bodyHtml: `
       <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-space">${escapeHtml(t('ui.drawerModals.drawerLabel'))}</label>
-        <select class="form-select" id="drawer-new-space" name="drawerId">${choices.map((d) => `<option value="${escapeHtml(d.id)}"${d.id === defaultDrawerId ? ' selected' : ''}>${escapeHtml(d.key)} · ${escapeHtml(d.name)}</option>`).join('')}</select></div>
+        <select class="form-select" id="drawer-new-space" name="drawerId">${choices.map((d) => `<option value="${escapeHtml(d.id)}"${d.id === defaultDrawerId ? ' selected' : ''}>${escapeHtml(d.key)} - ${escapeHtml(d.name)}</option>`).join('')}</select></div>
       <div class="mb-3"><label class="form-label fw-semibold" for="drawer-new-template">${escapeHtml(t('ui.drawerModals.templateLabel'))}</label>
         <select class="form-select" id="drawer-new-template" name="templateId">${templateOptionsHtml()}</select>
         <div class="form-text">${escapeHtml(t('ui.drawerModals.templateHelp'))}</div></div>
@@ -174,7 +174,7 @@ export async function openUploadFileModal(drawerId, nodes = [], parentId = '') {
   const typeList = allowed.map((spec) => {
     const exts = Array.isArray(spec.extensions) ? spec.extensions.map((ext) => `.${String(ext).replace(/^\./, '')}`).join('/') : '';
     return `${escapeHtml(spec.label || spec.id || t('ui.drawerModals.fileLabel'))}${exts ? ` (${escapeHtml(exts)})` : ''}`;
-  }).join(' · ');
+  }).join(' - ');
   const maxBytes = Number(limits.effectiveMaxBytes || 0);
   const limitNote = maxBytes > 0
     ? t('ui.drawerModals.maxUploadSizeNote', { size: `<strong>${escapeHtml(formatBytes(maxBytes))}</strong>` })

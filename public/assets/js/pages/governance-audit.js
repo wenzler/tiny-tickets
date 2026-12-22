@@ -57,7 +57,7 @@ function exceptionItemText(item) {
     item.dueAt || item.dueDate || item.nextDueAt || item.at || '',
     item.ownerName || item.evidenceOwnerName || item.actorName || '',
   ].filter(Boolean);
-  return parts.join(' · ');
+  return parts.join(' - ');
 }
 
 function renderExceptionItem(item) {
@@ -194,10 +194,10 @@ export async function renderGovernanceAuditPage(navCtx) {
       const statusLabel = translatedOr(`pages.governanceAudit.evidenceStatus.${item.status}`, humanize(item.status || 'unknown'));
       const verifiedBadge = item.verified ? badge(t('pages.governanceAudit.verified'), 'success', 'bi-patch-check') : badge(t('pages.governanceAudit.unverified'), 'warning', 'bi-question-circle');
       const link = item.link ? `<a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(item.link)}">${escapeHtml(t('pages.governanceAudit.openLink'))}</a>` : '';
-      const hash = item.hash ? `<div class="small tt-mono text-body-secondary" title="${escapeHtml(item.hash)}">${escapeHtml(String(item.hash).slice(0, 16))}…</div>` : '';
+      const hash = item.hash ? `<div class="small tt-mono text-body-secondary" title="${escapeHtml(item.hash)}">${escapeHtml(String(item.hash).slice(0, 16))}...</div>` : '';
       return `<tr data-governance-evidence-item="${escapeHtml(item.id || '')}" data-governance-evidence-source="${escapeHtml(item.source || '')}">
         <td class="small text-nowrap">${escapeHtml(item.at ? formatDateTime(item.at, store.timezone()) : '-')}</td>
-        <td class="small"><strong>${escapeHtml(sourceLabel)}</strong><div class="text-body-secondary">${escapeHtml(evidenceLabel)} · ${escapeHtml(item.app || '')}</div></td>
+        <td class="small"><strong>${escapeHtml(sourceLabel)}</strong><div class="text-body-secondary">${escapeHtml(evidenceLabel)} - ${escapeHtml(item.app || '')}</div></td>
         <td class="small"><strong>${escapeHtml(item.reference || '')}</strong><div>${escapeHtml(item.title || '')}</div>${item.expiresAt ? `<div class="text-body-secondary">${escapeHtml(t('pages.governanceAudit.expiresAt', { at: formatDateTime(item.expiresAt, store.timezone()) }))}</div>` : ''}</td>
         <td class="small">${escapeHtml(item.targetLabel || item.targetId || '')}</td>
         <td class="small">${badge(statusLabel, statusTone(item.status))} ${verifiedBadge}</td>

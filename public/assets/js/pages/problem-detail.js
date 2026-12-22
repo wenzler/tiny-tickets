@@ -30,7 +30,7 @@ export async function renderProblemDetailPage(navCtx) {
   const shell = screen.shell;
   screen.setHeader({
     title: p.title,
-    subtitle: `${p.reference} · ${p.status.replace(/_/g, ' ')} · ${metaLabel('priorities', p.priority, p.priority || '')}`,
+    subtitle: `${p.reference} - ${p.status.replace(/_/g, ' ')} - ${metaLabel('priorities', p.priority, p.priority || '')}`,
     actionsHtml: actions.join(' '),
   });
   screen.setContent(`
@@ -40,14 +40,14 @@ export async function renderProblemDetailPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.category'))}</dt><dd>${escapeHtml(metaLabel('problemCategories', p.category, p.category || ''))}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.owner'))}</dt><dd>${p.ownerId ? contactButton(p.ownerId, p.ownerName || t('pages.problemDetail.unknown')) : escapeHtml(p.ownerName || t('pages.problemDetail.unassigned'))}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.affectedCis'))}</dt><dd>${(p.assets || []).map((a) => renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} · ${a.name}` })).join('') || '—'}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedIncidents'))}</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> · ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '—')}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedChanges'))}</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> · ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '—')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.affectedCis'))}</dt><dd>${(p.assets || []).map((a) => renderLinkChip({ className: 'me-1', href: `#/${store.can('app:tiny_tickets:assets.view') ? 'admin/assets' : 'my-cis'}?view=${encodeURIComponent(a.id)}`, label: `${a.ciNumber} - ${a.name}` })).join('') || '-'}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedIncidents'))}</dt><dd>${(p.linkedIncidents || []).length ? p.linkedIncidents.map((t) => `<a class="d-block small" href="#/tickets/${encodeURIComponent(t.id)}"><strong>${escapeHtml(t.reference)}</strong> - ${escapeHtml(t.title)} <span class="text-body-secondary">(${escapeHtml((t.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.incidentIds.length || '-')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.problemDetail.linkedChanges'))}</dt><dd>${(p.linkedChanges || []).length ? p.linkedChanges.map((c) => `<a class="d-block small" href="#/changes/${encodeURIComponent(c.id)}"><strong>${escapeHtml(c.reference)}</strong> - ${escapeHtml(c.title)} <span class="text-body-secondary">(${escapeHtml((c.status || '').replace(/_/g, ' '))})</span></a>`).join('') : (p.changeIds.length || '-')}</dd></div>
         </dl>
       </div></div>
       ${['symptoms','workaround','rootCause','resolutionNotes'].map((k) => p[k] ? `<div class="tt-card mb-3">${renderCardHead({ titleHtml: `${escapeHtml(t({symptoms:'pages.problemDetail.symptoms',workaround:'pages.problemDetail.workaround',rootCause:'pages.problemDetail.rootCause',resolutionNotes:'pages.problemDetail.resolutionNotes'}[k]))}` })}<div class="tt-card-body"><div class="tt-prose">${escapeHtml(p[k])}</div></div></div>` : '').join('')}
       <div class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-clock-history"></i>${escapeHtml(t('pages.problemDetail.timeline'))}` })}<div class="tt-card-body">
-        ${(p.events || []).map((e) => `<div class="small mb-2"><span class="text-body-secondary">${escapeHtml(e.at)}</span> · <strong>${escapeHtml(e.actorName || t('pages.problemDetail.system'))}</strong> — ${escapeHtml(e.message)}</div>`).join('') || `<span class="text-body-secondary">${escapeHtml(t('pages.problemDetail.noEvents'))}</span>`}
+        ${(p.events || []).map((e) => `<div class="small mb-2"><span class="text-body-secondary">${escapeHtml(e.at)}</span> - <strong>${escapeHtml(e.actorName || t('pages.problemDetail.system'))}</strong> - ${escapeHtml(e.message)}</div>`).join('') || `<span class="text-body-secondary">${escapeHtml(t('pages.problemDetail.noEvents'))}</span>`}
       </div></div>`);
   shell.contentEl.appendChild(createAttachmentsPanel({
     entityType: 'problem',

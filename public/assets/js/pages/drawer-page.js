@@ -38,7 +38,7 @@ export async function renderDrawerPagePage(navCtx) {
   const shell = renderShell({
     path: `/drawer/pages/${encodeURIComponent(id)}`,
     title: data.node.title,
-    subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+    subtitle: `${data.drawer.key} - ${data.drawer.name}`,
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -92,7 +92,7 @@ export async function renderDrawerPagePage(navCtx) {
               ${revision ? `${renderChip({ contentHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.drawerPage.revisionChip', { number: String(revision.revisionNumber) }))}` })}${renderChip({ className: 'tt-mono', title: t('pages.drawerPage.contentHash'), label: String(revision.hash || '').slice(0, 10) })}` : ''}
             </div>
             <h1 class="tt-drawer-doc-title">${escapeHtml(revision?.title || data.node.title)}</h1>
-            <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || t('pages.problemDetail.unknown'))} · ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` · ${escapeHtml(revision.message)}` : ''}` : escapeHtml(t('pages.drawerPage.noRevisionRecorded'))}</div>
+            <div class="tt-drawer-doc-meta">${revision ? `${escapeHtml(revision.authorName || t('pages.problemDetail.unknown'))} - ${escapeHtml(String(revision.createdAt || '').slice(0, 16).replace('T', ' '))} UTC${revision.message ? ` - ${escapeHtml(revision.message)}` : ''}` : escapeHtml(t('pages.drawerPage.noRevisionRecorded'))}</div>
             ${approvalHtml}
           </div>
           <div class="tt-drawer-doc-content">${revision ? (rendered.html || `<p class="text-body-secondary">${escapeHtml(t('pages.drawerPage.emptyPageContent'))}</p>`) : emptyBlock('bi-journal-text', t('pages.drawerPage.noRevisionTitle'), t('pages.drawerPage.noRevisionMessage'))}</div>

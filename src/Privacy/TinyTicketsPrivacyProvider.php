@@ -54,10 +54,10 @@ final class TinyTicketsPrivacyProvider implements PrivacySubjectProviderInterfac
         $matched = $this->matched($subject);
         $items = [];
         foreach ($matched['tickets'] as $ticket) {
-            $items[] = ['type' => 'ticket', 'id' => $ticket->id, 'label' => $ticket->number . ' · ' . $ticket->title, 'hold' => $ticket->legalHold];
+            $items[] = ['type' => 'ticket', 'id' => $ticket->id, 'label' => $ticket->number . ' - ' . $ticket->title, 'hold' => $ticket->legalHold];
         }
         foreach ($matched['serviceRequests'] as $request) {
-            $items[] = ['type' => 'service_request', 'id' => $request->id, 'label' => $request->reference . ' · ' . $request->title];
+            $items[] = ['type' => 'service_request', 'id' => $request->id, 'label' => $request->reference . ' - ' . $request->title];
         }
         foreach ($matched['contacts'] as $contact) {
             $items[] = ['type' => 'contact', 'id' => $contact->id, 'label' => $contact->name, 'email' => $contact->email];

@@ -441,7 +441,7 @@ final class DemoSeeder
                 'nextUpdateDueAt' => $this->iso(0, 1),
             ]);
             $this->app->majorIncidentService->addUpdate($this->ctx, $major->id, [
-                'title' => 'Stakeholder brief — mitigation in progress',
+                'title' => 'Stakeholder brief - mitigation in progress',
                 'body' => 'Mitigation is in progress and affected services are being restored in a controlled sequence.',
                 'visibility' => 'stakeholder',
                 'channel' => 'email',
@@ -474,7 +474,7 @@ final class DemoSeeder
 
             $audit = $this->app->dataAuditService;
 
-            // Pending fixture: Data Manager can approve it from Data → Data management → Approvals.
+            // Pending fixture: Data Manager can approve it from Data -> Data management -> Approvals.
             $pendingBody = [
                 'objectType' => 'problem', 'id' => 'ver-pending-category', 'label' => 'VER pending custom category',
                 'description' => 'Verification fixture: pending data-management approval.',
@@ -570,7 +570,7 @@ final class DemoSeeder
             ]);
 
             $epicActive = $this->app->workItemService->create($ctx, $project->id, [
-                'title' => 'Verification epic — active delivery flow',
+                'title' => 'Verification epic - active delivery flow',
                 'type' => 'epic',
                 'status' => 'in_progress',
                 'priority' => 'high',
@@ -581,7 +581,7 @@ final class DemoSeeder
                 'labels' => ['verification', 'epic'],
             ]);
             $epicDone = $this->app->workItemService->create($ctx, $project->id, [
-                'title' => 'Verification epic — completed baseline',
+                'title' => 'Verification epic - completed baseline',
                 'type' => 'epic',
                 'status' => 'done',
                 'priority' => 'low',
@@ -608,7 +608,7 @@ final class DemoSeeder
 
             // Completed sprint with review checklist and retrospective text.
             $completedSprint = $this->app->sprintService->create($ctx, $project->id, [
-                'name' => 'VER Sprint 1 · Completed baseline',
+                'name' => 'VER Sprint 1 - Completed baseline',
                 'goal' => 'Deliver the baseline verification story and task.',
                 'startDate' => $this->date(-28),
                 'endDate' => $this->date(-15),
@@ -654,14 +654,14 @@ final class DemoSeeder
 
             // Planned and active sprints for planning/board/review checks.
             $plannedSprint = $this->app->sprintService->create($ctx, $project->id, [
-                'name' => 'VER Sprint 2 · Planned verification',
+                'name' => 'VER Sprint 2 - Planned verification',
                 'goal' => 'Exercise planned sprint, backlog refinement and carry-over.',
                 'startDate' => $this->date(15),
                 'endDate' => $this->date(29),
                 'capacityPoints' => 20,
             ]);
             $activeSprint = $this->app->sprintService->create($ctx, $project->id, [
-                'name' => 'VER Sprint 3 · Active verification',
+                'name' => 'VER Sprint 3 - Active verification',
                 'goal' => 'Exercise active board columns, WIP and standup.',
                 'startDate' => $this->date(-7),
                 'endDate' => $this->date(7),
@@ -728,7 +728,7 @@ final class DemoSeeder
                 'description' => 'Sub-task fixture exercising parent/child relationships.',
             ]);
             $plannedBug = $this->app->workItemService->create($ctx, $project->id, [
-                'title' => 'Bug in planned sprint — ready for verification',
+                'title' => 'Bug in planned sprint - ready for verification',
                 'type' => 'bug',
                 'status' => 'ready',
                 'priority' => 'high',
@@ -1197,21 +1197,21 @@ final class DemoSeeder
                 $this->app->taskService->update($ctx, $taskId, ['status' => 'in_progress']);
                 $this->app->taskService->create($ctx, [
                     'parentType' => 'change', 'parentId' => $change->id,
-                    'title' => 'Verification task — blocked follow-up',
+                    'title' => 'Verification task - blocked follow-up',
                     'description' => 'Blocked task fixture awaiting an external dependency.',
                     'status' => 'blocked', 'assigneeId' => $oliverId, 'groupId' => $sophiaGroup,
                     'dueAt' => $this->date(10), 'checklist' => [['label' => 'Unblock dependency', 'done' => false]],
                 ]);
                 $this->app->taskService->create($ctx, [
                     'parentType' => 'change', 'parentId' => $change->id,
-                    'title' => 'Verification task — completed prep',
+                    'title' => 'Verification task - completed prep',
                     'description' => 'Completed task fixture with audit trail.',
                     'status' => 'in_progress', 'assigneeId' => $mayaId,
                     'checklist' => [['label' => 'Draft verification plan', 'done' => true]],
                 ]);
                 $tasks = $this->app->taskService->list($ctx, ['parentType' => 'change', 'parentId' => $change->id])['tasks'];
                 foreach ($tasks as $row) {
-                    if (($row['title'] ?? '') === 'Verification task — completed prep') {
+                    if (($row['title'] ?? '') === 'Verification task - completed prep') {
                         $this->app->taskService->complete($ctx, (string) $row['id']);
                     }
                 }
@@ -1237,7 +1237,7 @@ final class DemoSeeder
                 ]);
                 $cancelled = $this->app->taskService->create($ctx, [
                     'parentType' => 'problem', 'parentId' => $problem->id,
-                    'title' => 'Verification task — cancelled duplicate',
+                    'title' => 'Verification task - cancelled duplicate',
                     'description' => 'Cancelled task fixture.',
                     'status' => 'todo', 'checklist' => [],
                 ]);
@@ -1854,7 +1854,7 @@ final class DemoSeeder
                 'description' => 'Add a proactive portal notification when an incident is assigned or resolved.',
             ]);
             $sprint = $this->app->sprintService->create($ctx, $project->id, [
-                'name' => 'Sprint 1 · Portal status',
+                'name' => 'Sprint 1 - Portal status',
                 'goal' => 'Let customers see reliable request status on the portal.',
                 'startDate' => $start,
                 'endDate' => $end,
@@ -1926,7 +1926,7 @@ final class DemoSeeder
             $ownerId = $this->userId('demo-sales-rep') ?? $this->userId('demo');
             $managerId = $this->userId('demo-sales-manager') ?? $ownerId;
             $campaign = new SaleSailCampaignDTO(
-                id: Ids::new('ssm'), tenantId: $tenantId, name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+                id: Ids::new('ssm'), tenantId: $tenantId, name: 'Managed Service Desk - Q3 outbound', product: 'Managed Service Desk',
                 context: 'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
                 keyMessages: 'One service desk for every site; faster response; predictable pricing; UK-based support.',
                 objectionHandling: 'Already have a provider: ask what would trigger a review before renewal. No budget: ask what range makes it a clear yes and who signs it off.',
@@ -1956,10 +1956,10 @@ final class DemoSeeder
             $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $managerId, 36000.0, 'EUR', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now, 'Wants a six-month managed service desk pilot with quarterly review.', null, 'Wants a six-month managed service desk pilot with quarterly review.', 'Q3 pilot start after budget approval', '35-40k EUR annual', $this->date(3) . 'T14:00:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Retail group expanding service desk to stores.', 'Tom is technical evaluator and budget holder.');
             $this->app->saleSailRepo->saveLead($leadQualified);
 
-            $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail — service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
+            $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail - service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
             $this->app->saleSailRepo->saveOpportunity($opportunity);
             $harbourOpportunity = new SaleSailOpportunityDTO(
-                Ids::new('sso'), $tenantId, $leadNew->id, 'Harbour Logistics — discovery opportunity',
+                Ids::new('sso'), $tenantId, $leadNew->id, 'Harbour Logistics - discovery opportunity',
                 $companyA->name, $contactA->name, $contactA->email, 'qualification', 24000.0, 'EUR', 25,
                 $this->date(14), $ownerId, 'Book a 20-minute discovery call for Tuesday morning.',
                 'Early opportunity prepared alongside the discovery offer.', '', $checklistNew, null, $now, $now
@@ -1967,7 +1967,7 @@ final class DemoSeeder
             $this->app->saleSailRepo->saveOpportunity($harbourOpportunity);
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
-                title: 'Meadow Retail — pilot offer', amount: 36000.0, currency: 'EUR', status: 'prepared',
+                title: 'Meadow Retail - pilot offer', amount: 36000.0, currency: 'EUR', status: 'prepared',
                 offerType: 'formal',
                 notes: 'Six-month managed service desk pilot; quarterly service review included.',
                 bodyText: "Hi Tom,\n\nThank you for reviewing our proposal. This offer covers a six-month managed service desk pilot across your stores, including quarterly service reviews and predictable per-user pricing.\n\nPlease confirm the start date and we will schedule kick-off.\n\nBest regards",
@@ -1975,7 +1975,7 @@ final class DemoSeeder
             ));
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
-                title: 'Meadow Retail — initial indication', amount: 33000.0, currency: 'EUR', status: 'superseded',
+                title: 'Meadow Retail - initial indication', amount: 33000.0, currency: 'EUR', status: 'superseded',
                 offerType: 'preliminary',
                 notes: 'Earlier indication before adding out-of-hours cover and quarterly reviews.',
                 bodyText: "Hi Tom,\n\nHere is the initial indication for the managed service desk pilot before out-of-hours cover and quarterly reviews were added.\n\nBest regards",
@@ -1983,7 +1983,7 @@ final class DemoSeeder
             ));
             $pendingOffer = new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadNew->id, opportunityId: $harbourOpportunity->id,
-                title: 'Harbour Logistics — discovery offer', amount: 24000.0, currency: 'EUR', status: 'pending_approval',
+                title: 'Harbour Logistics - discovery offer', amount: 24000.0, currency: 'EUR', status: 'pending_approval',
                 offerType: 'formal',
                 notes: 'Prepared by the demo sales rep for manager approval.',
                 bodyText: "Hi Priya,\n\nThanks for the discovery call. Based on your priorities around slow triage and shared-inbox pain, this offer covers a managed service desk for both depots with predictable per-user pricing.\n\nThe attached PDF summarises scope, assumptions and validity.\n\nBest regards",
@@ -2019,7 +2019,7 @@ final class DemoSeeder
             }
             $fixtureTag = substr(hash('sha256', $tenantId), 0, 8);
             $mailThread = new SaleSailMailThreadDTO(
-                id: Ids::new('sst'), tenantId: $tenantId, subject: 'Discovery follow-up — Harbour Logistics',
+                id: Ids::new('sst'), tenantId: $tenantId, subject: 'Discovery follow-up - Harbour Logistics',
                 leadId: $leadNew->id, opportunityId: null, companyId: $companyA->id, contactId: $contactA->id,
                 ownerId: $ownerId, lastMessageAt: $now, messageCount: 2, createdAt: $now, updatedAt: $now
             );
@@ -2029,7 +2029,7 @@ final class DemoSeeder
                 accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
                 direction: 'inbound', status: 'received', fromEmail: $contactA->email, fromName: $contactA->name,
                 toEmails: [$mailAccount?->email ?? 'sales@northwind.example'], ccEmails: [],
-                subject: 'Discovery follow-up — Harbour Logistics',
+                subject: 'Discovery follow-up - Harbour Logistics',
                 bodyText: "Thanks for the call. Could you send the managed service desk information pack?\n\nPriya",
                 messageId: '<demo-sale-sail-inbound-' . $fixtureTag . '@harbour-logistics.example>',
                 inReplyTo: '', references: '', ownerId: $ownerId, source: 'inbound_email',
@@ -2043,7 +2043,7 @@ final class DemoSeeder
                 direction: 'outbound', status: 'sent', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
                 fromName: $mailAccount?->name ?? 'Sale Sail',
                 toEmails: [$contactA->email], ccEmails: [],
-                subject: 'Re: Discovery follow-up — Harbour Logistics',
+                subject: 'Re: Discovery follow-up - Harbour Logistics',
                 bodyText: "Hi Priya,\n\nThanks for your time today. I have attached the managed service desk one-pager and we can walk through the security overview on our next call.\n\nBest regards",
                 messageId: '<demo-sale-sail-outbound-' . $fixtureTag . '@northwind.example>',
                 inReplyTo: $inboundMessage->messageId, references: $inboundMessage->messageId,
@@ -2056,7 +2056,7 @@ final class DemoSeeder
                 accountId: $mailAccount?->id, accountEmail: $mailAccount?->email ?? 'sales@northwind.example',
                 direction: 'outbound', status: 'draft', fromEmail: $mailAccount?->email ?? 'sales@northwind.example',
                 fromName: $mailAccount?->name ?? 'Sale Sail', toEmails: [$contactA->email], ccEmails: [],
-                subject: 'Re: Discovery follow-up — Harbour Logistics',
+                subject: 'Re: Discovery follow-up - Harbour Logistics',
                 bodyText: "Hi Priya,\n\nThe information pack is attached. Would Thursday morning work for a short follow-up call?\n\nBest regards",
                 messageId: '', inReplyTo: $inboundMessage->messageId, references: $inboundMessage->messageId,
                 ownerId: $ownerId, source: 'manual', error: null, transport: null, attempts: 0,
@@ -2228,7 +2228,7 @@ final class DemoSeeder
                 // Completed ITIL 4 service governance review with sealed snapshot + verified manifest/PDF.
                 $approved = $this->app->governanceComplianceService->createAssessment($managerCtx, [
                     'templateId' => 'itil4_governance_review', 'subjectType' => 'service', 'subjectId' => $service->id,
-                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Annual ITIL 4 service governance review · ' . $service->name,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Annual ITIL 4 service governance review - ' . $service->name,
                     'dueAt' => $this->date(-5),
                 ]);
                 $aid = $approved['id'];
@@ -2283,13 +2283,13 @@ final class DemoSeeder
                 // Overdue draft screening cycle for service-owner inbox demonstration.
                 $this->app->governanceComplianceService->createAssessment($managerCtx, [
                     'templateId' => 'gdpr_pre_pia', 'subjectType' => 'service', 'subjectId' => $service->id,
-                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Quarterly GDPR pre-PIA screening · ' . $service->name,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'Quarterly GDPR pre-PIA screening - ' . $service->name,
                     'dueAt' => $this->date(-3),
                 ]);
                 // Upcoming CIA classification cycle for the yearly service-owner checklist.
                 $this->app->governanceComplianceService->createAssessment($managerCtx, [
                     'templateId' => 'gdpr_cia', 'subjectType' => 'service', 'subjectId' => $service->id,
-                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'CIA impact classification · ' . $service->name,
+                    'assignedUserId' => $respondentCtx->user->id, 'title' => 'CIA impact classification - ' . $service->name,
                     'dueAt' => $this->date(20),
                 ]);
                 // Sample remediation finding linked to the approved review.
@@ -2569,7 +2569,7 @@ final class DemoSeeder
                         ['day' => 4, 'start' => '08:00', 'end' => '18:00'],
                         ['day' => 5, 'start' => '08:00', 'end' => '18:00'],
                     ],
-                    'holidays' => [['date' => '2026-12-25', 'label' => 'Christmas Day'], ['date' => '2027-01-01', 'label' => 'New Year’s Day']],
+                    'holidays' => [['date' => '2026-12-25', 'label' => 'Christmas Day'], ['date' => '2027-01-01', 'label' => 'New Year\'s Day']],
                     'supportGroupIds' => array_values(array_filter([$this->groupId('servicedesk')])),
                     'assetIds' => [],
                     'contractIds' => [],
@@ -2614,16 +2614,16 @@ final class DemoSeeder
         }
 
         $networkDefs = [
-            ['PROD-APP', 'Production application network', '10.20.0.0/24 · VLAN 120', 'production', 'critical'],
-            ['PROD-DB', 'Production database network', '10.21.0.0/24 · VLAN 121', 'production', 'critical'],
-            ['PROD-MGMT', 'Production management network', '10.22.0.0/24 · VLAN 122', 'production', 'high'],
-            ['PROD-DMZ', 'Production DMZ / edge network', '10.23.0.0/24 · VLAN 123', 'production', 'critical'],
-            ['PROD-STORAGE', 'Production storage / backup network', '10.24.0.0/24 · VLAN 124', 'production', 'high'],
-            ['DR-APP', 'Disaster recovery application network', '10.30.0.0/24 · VLAN 220', 'disaster_recovery', 'high'],
-            ['STAGING', 'Staging / pre-production network', '10.40.0.0/24 · VLAN 320', 'staging', 'medium'],
-            ['TEST-DEV', 'Test and development network', '10.50.0.0/24 · VLAN 420', 'test', 'medium'],
-            ['CORP-MGMT', 'Corporate management network', '10.60.0.0/24 · VLAN 520', 'production', 'high'],
-            ['CLOUD-VPC', 'Cloud VPC transit network', '10.70.0.0/16 · VPC shared services', 'production', 'high'],
+            ['PROD-APP', 'Production application network', '10.20.0.0/24 - VLAN 120', 'production', 'critical'],
+            ['PROD-DB', 'Production database network', '10.21.0.0/24 - VLAN 121', 'production', 'critical'],
+            ['PROD-MGMT', 'Production management network', '10.22.0.0/24 - VLAN 122', 'production', 'high'],
+            ['PROD-DMZ', 'Production DMZ / edge network', '10.23.0.0/24 - VLAN 123', 'production', 'critical'],
+            ['PROD-STORAGE', 'Production storage / backup network', '10.24.0.0/24 - VLAN 124', 'production', 'high'],
+            ['DR-APP', 'Disaster recovery application network', '10.30.0.0/24 - VLAN 220', 'disaster_recovery', 'high'],
+            ['STAGING', 'Staging / pre-production network', '10.40.0.0/24 - VLAN 320', 'staging', 'medium'],
+            ['TEST-DEV', 'Test and development network', '10.50.0.0/24 - VLAN 420', 'test', 'medium'],
+            ['CORP-MGMT', 'Corporate management network', '10.60.0.0/24 - VLAN 520', 'production', 'high'],
+            ['CLOUD-VPC', 'Cloud VPC transit network', '10.70.0.0/16 - VPC shared services', 'production', 'high'],
         ];
         foreach ($networkDefs as $i => [$name, $description, $notes, $env, $crit]) {
             $this->networks[] = $this->createAsset([
@@ -2871,7 +2871,7 @@ final class DemoSeeder
             'internal' => [
                 'name' => $this->tenantName,
                 'code' => 'NORTHWIND',
-                'description' => 'Internal IT and shared services — the tenant organisation is also its own customer.',
+                'description' => 'Internal IT and shared services - the tenant organisation is also its own customer.',
                 'manager' => 'demo',
                 'sites' => [
                     ['London HQ', 'United Kingdom', 'London', '1 Northwind Way, London', 'Europe/London', 'Mon-Fri 08:00-18:00'],
@@ -2981,7 +2981,7 @@ final class DemoSeeder
                 'incidentResolutionMinutes' => $cRes,
                 'coveredAssetIds' => [],
                 'ownerId' => $this->userId('demo'),
-                'notes' => 'Demo ' . $cTier . ' entitlement — incident SLA targets override the priority defaults for linked incidents.',
+                'notes' => 'Demo ' . $cTier . ' entitlement - incident SLA targets override the priority defaults for linked incidents.',
             ]);
             foreach ($spec['extraContracts'] as [$eName, $eRef, $eStatus, $eHours, $eAvail, $eResp, $eRes]) {
                 $this->app->customerService->createContract($this->ctx, [
@@ -3195,9 +3195,9 @@ final class DemoSeeder
                             ['value' => 'production', 'label' => 'Production'],
                         ]],
                         ['name' => 'size', 'label' => 'Size', 'type' => 'select', 'required' => true, 'col' => 4, 'default' => 'small', 'options' => [
-                            ['value' => 'small', 'label' => 'Small — 2 vCPU / 4 GB'],
-                            ['value' => 'medium', 'label' => 'Medium — 4 vCPU / 16 GB'],
-                            ['value' => 'large', 'label' => 'Large — 8 vCPU / 32 GB'],
+                            ['value' => 'small', 'label' => 'Small - 2 vCPU / 4 GB'],
+                            ['value' => 'medium', 'label' => 'Medium - 4 vCPU / 16 GB'],
+                            ['value' => 'large', 'label' => 'Large - 8 vCPU / 32 GB'],
                         ]],
                         ['name' => 'os', 'label' => 'Operating system', 'type' => 'select', 'required' => true, 'col' => 4, 'default' => 'ubuntu', 'options' => [
                             ['value' => 'ubuntu', 'label' => 'Ubuntu Server'],
@@ -3445,15 +3445,15 @@ final class DemoSeeder
         // priority/channel/category/keyword conditions, all vs any matching,
         // group_default, round_robin, least_load and queue strategies.
         $rules = [
-            [5, 'Critical incidents — Service Desk triage queue', 'All critical incidents (including major incidents) go to the Service Desk queue unassigned so the duty manager can triage and appoint a commander.', 'all', '', 'critical', '', '', 'servicedesk', 'queue'],
-            [10, 'Security incidents — Security Operations triage', 'Security category incidents go to Security Operations as a group queue for analyst triage (no automatic assignment).', 'all', 'security', '', '', '', 'security', 'queue'],
-            [20, 'VPN, Wi-Fi and connectivity — Network least-busy', 'Any network category incident OR any title/description mentioning VPN/Wi-Fi/router/switch/firewall/connectivity goes to Network Operations using its default least-load strategy.', 'any', 'network', '', '', 'vpn, wifi, wi-fi, router, switch, firewall, connectivity', 'network', 'group_default'],
-            [30, 'Phishing and malware alerts — Security queue', 'Any incident mentioning phishing, malware, ransomware or suspicious content is queued for Security Operations regardless of category.', 'all', '', '', '', 'phishing, malware, ransomware, suspicious', 'security', 'queue'],
-            [40, 'Email, mailbox and collaboration — Workplace round robin', 'Email category incidents or mailbox/Outlook/Teams/SharePoint keywords route to Workplace Technology and rotate across its analysts.', 'any', 'email', '', '', 'mailbox, outlook, teams, sharepoint, calendar', 'workplace', 'round_robin'],
-            [50, 'Software and business applications — least busy', 'Software category incidents go to Applications & Data and are assigned to the least-loaded active analyst.', 'all', 'software', '', '', '', 'applications', 'least_load'],
-            [60, 'Walk-in, chat and hardware triage — Service Desk queue', 'Any walk-in or chat contact, hardware category, or laptop/dock/printer/monitor keyword goes to the Service Desk group queue for triage.', 'any', 'hardware', '', 'walk_in', 'laptop, dock, printer, monitor, keyboard, chat', 'servicedesk', 'queue'],
-            [70, 'Facilities and other requests — Service Desk round robin', 'Facilities and other/uncategorised incidents rotate across the Service Desk team.', 'any', 'facilities', '', '', '', 'servicedesk', 'round_robin'],
-            [999, 'Everything else — Service Desk round robin', 'Wildcard catch-all rule: any incident not matched above is rotated across active Service Desk analysts.', 'all', '', '', '', '', 'servicedesk', 'round_robin'],
+            [5, 'Critical incidents - Service Desk triage queue', 'All critical incidents (including major incidents) go to the Service Desk queue unassigned so the duty manager can triage and appoint a commander.', 'all', '', 'critical', '', '', 'servicedesk', 'queue'],
+            [10, 'Security incidents - Security Operations triage', 'Security category incidents go to Security Operations as a group queue for analyst triage (no automatic assignment).', 'all', 'security', '', '', '', 'security', 'queue'],
+            [20, 'VPN, Wi-Fi and connectivity - Network least-busy', 'Any network category incident OR any title/description mentioning VPN/Wi-Fi/router/switch/firewall/connectivity goes to Network Operations using its default least-load strategy.', 'any', 'network', '', '', 'vpn, wifi, wi-fi, router, switch, firewall, connectivity', 'network', 'group_default'],
+            [30, 'Phishing and malware alerts - Security queue', 'Any incident mentioning phishing, malware, ransomware or suspicious content is queued for Security Operations regardless of category.', 'all', '', '', '', 'phishing, malware, ransomware, suspicious', 'security', 'queue'],
+            [40, 'Email, mailbox and collaboration - Workplace round robin', 'Email category incidents or mailbox/Outlook/Teams/SharePoint keywords route to Workplace Technology and rotate across its analysts.', 'any', 'email', '', '', 'mailbox, outlook, teams, sharepoint, calendar', 'workplace', 'round_robin'],
+            [50, 'Software and business applications - least busy', 'Software category incidents go to Applications & Data and are assigned to the least-loaded active analyst.', 'all', 'software', '', '', '', 'applications', 'least_load'],
+            [60, 'Walk-in, chat and hardware triage - Service Desk queue', 'Any walk-in or chat contact, hardware category, or laptop/dock/printer/monitor keyword goes to the Service Desk group queue for triage.', 'any', 'hardware', '', 'walk_in', 'laptop, dock, printer, monitor, keyboard, chat', 'servicedesk', 'queue'],
+            [70, 'Facilities and other requests - Service Desk round robin', 'Facilities and other/uncategorised incidents rotate across the Service Desk team.', 'any', 'facilities', '', '', '', 'servicedesk', 'round_robin'],
+            [999, 'Everything else - Service Desk round robin', 'Wildcard catch-all rule: any incident not matched above is rotated across active Service Desk analysts.', 'all', '', '', '', '', 'servicedesk', 'round_robin'],
         ];
         foreach ($rules as [$order, $name, $description, $match, $category, $priority, $channel, $keywords, $groupKey, $strategy]) {
             try {
@@ -3601,7 +3601,7 @@ final class DemoSeeder
             ['Recurring VPN disconnects after firmware update', 'Repeated VPN session drops reported across remote users after the latest firewall firmware upgrade.', 'network', 'high', 'maya', 'network', 0, 'known_error', 'Reconnect using the backup VPN gateway or restart the VPN client; permanent firmware fix scheduled.'],
             ['Payroll batch job intermittent failure', 'The overnight payroll batch intermittently fails when a file lock is left behind by the reporting extract.', 'application', 'critical', 'oliver', 'applications', 0, 'investigating', ''],
             ['Intermittent authentication timeouts', 'Identity provider latency spikes every morning between 08:30 and 09:15 affecting SSO logins.', 'application', 'critical', 'lucas', 'applications', 2, 'investigating', ''],
-            ['Email delivery delays to external recipients', 'Outbound email queues show delays of 15–30 minutes for external domains during peak hours.', 'infrastructure', 'high', 'alex', 'servicedesk', 3, 'known_error', 'Use the secondary mail flow or resend from the alternate gateway; capacity upgrade planned.'],
+            ['Email delivery delays to external recipients', 'Outbound email queues show delays of 15-30 minutes for external domains during peak hours.', 'infrastructure', 'high', 'alex', 'servicedesk', 3, 'known_error', 'Use the secondary mail flow or resend from the alternate gateway; capacity upgrade planned.'],
             ['Backup job failures on storage nodes', 'Three backup jobs fail nightly on the secondary storage node with a temporary mount error.', 'infrastructure', 'high', 'priya', 'infrastructure', 6, 'known_error', 'Retry the backup job from the backup console and monitor the next window.'],
             ['Customer portal slow response at month end', 'Portal response times exceed the SLO target during month-end invoicing peaks.', 'application', 'high', 'lucas', 'applications', 1, 'identified', ''],
             ['Repeated printer spooler crashes', 'Managed print servers restart the spooler service when large jobs are submitted.', 'infrastructure', 'medium', 'emma', 'workplace', 7, 'identified', ''],
@@ -3881,7 +3881,7 @@ final class DemoSeeder
                         'ticketId' => $incident->id,
                         'releaseId' => $rolled->id,
                         'changeId' => $rollbackChange->id,
-                        'title' => 'Post-incident review — ' . $rolled->name,
+                        'title' => 'Post-incident review - ' . $rolled->name,
                         'status' => 'draft',
                         'summary' => 'Release rollback caused a short connectivity outage; review go/no-go checks and rollback timing.',
                         'rootCause' => 'Validation step did not cover remote-user connectivity after firewall rollback.',
@@ -4093,7 +4093,7 @@ final class DemoSeeder
         }
         $scores = [5, 5, 4, 5, 4, 3, 5, 4, 5, 2, 5, 4, 5, 4, 5, 5, 3, 4, 5, 4, 5, 5, 4, 3, 5, 4, 5, 5, 2, 4];
         $positiveComments = [
-            'Quick response and a clear explanation of the fix — back to work in no time.',
+            'Quick response and a clear explanation of the fix - back to work in no time.',
             'The engineer kept me updated throughout and confirmed everything was working before closing.',
             'Sorted on the first call. The workaround was easy to follow.',
             'Good communication and the service was restored much faster than expected.',

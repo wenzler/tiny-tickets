@@ -49,8 +49,8 @@ final class AppGrantAuditSource implements GovernanceAuditSourceInterface
             $app = (string) ($entry['app'] ?? '');
             $provider = (string) ($entry['provider'] ?? '');
             $summary = match ($type) {
-                'grant_updated' => sprintf('Cross-app grants updated: %s → %s.', $app, $provider),
-                'app_call' => sprintf('Cross-app call %s: %s → %s%s.', $outcomeRaw, $app, $provider, isset($entry['action']) && $entry['action'] !== '' ? ' (' . $entry['action'] . ')' : ''),
+                'grant_updated' => sprintf('Cross-app grants updated: %s -> %s.', $app, $provider),
+                'app_call' => sprintf('Cross-app call %s: %s -> %s%s.', $outcomeRaw, $app, $provider, isset($entry['action']) && $entry['action'] !== '' ? ' (' . $entry['action'] . ')' : ''),
                 default => sprintf('App grant audit event %s for %s.', str_replace('_', ' ', $type), $app),
             };
             $out[] = [
@@ -62,7 +62,7 @@ final class AppGrantAuditSource implements GovernanceAuditSourceInterface
                 'actorName' => (string) ($entry['actorName'] ?? ''),
                 'targetType' => $type === 'app_call' ? 'app_call' : 'app_grant',
                 'targetId' => $app !== '' ? $app : null,
-                'targetLabel' => trim($app . ($provider !== '' ? ' → ' . $provider : '')),
+                'targetLabel' => trim($app . ($provider !== '' ? ' -> ' . $provider : '')),
                 'summary' => $summary,
                 'details' => [
                     'type' => $type,

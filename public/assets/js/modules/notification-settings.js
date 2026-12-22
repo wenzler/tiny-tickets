@@ -1,4 +1,4 @@
-/** Tiny Tickets notification bindings to central mail accounts (Administration → Messaging). */
+/** Tiny Tickets notification bindings to central mail accounts (Administration -> Messaging). */
 export default {
   id: 'notification_settings',
   app: 'tiny_tickets',

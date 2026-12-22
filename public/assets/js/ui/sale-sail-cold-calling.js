@@ -213,7 +213,7 @@ export async function renderColdCalling(shell) {
         <label class="visually-hidden" for="sale-sail-cold-campaign">${escapeHtml(t('ui.saleSailColdCalling.campaignLabel'))}</label>
         <select class="form-select form-select-sm" id="sale-sail-cold-campaign" class="tt-max-w-240" data-sale-sail-cold-campaign>
           <option value="">${escapeHtml(t('ui.saleSailColdCalling.allCampaigns'))}</option>
-          ${campaigns.map((c) => `<option value="${escapeHtml(c.id)}" ${campaignFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}${c.product ? ` · ${escapeHtml(c.product)}` : ''}</option>`).join('')}
+          ${campaigns.map((c) => `<option value="${escapeHtml(c.id)}" ${campaignFilter === c.id ? 'selected' : ''}>${escapeHtml(c.name)}${c.product ? ` - ${escapeHtml(c.product)}` : ''}</option>`).join('')}
         </select>
         <span class="small text-body-secondary d-none d-xl-inline">${t('ui.saleSailColdCalling.pressSlash')}</span>
       </form>
@@ -259,8 +259,8 @@ export async function renderColdCalling(shell) {
       if (!contact.callbackAt && !contact.lastContactAt) stateBits.push(t('ui.saleSailColdCalling.searchStateFirstCall'));
       return `<button type="button" class="list-group-item list-group-item-action py-2${contact.id === currentId ? ' active' : ''}" data-sale-sail-cold-search-select="${escapeHtml(contact.id)}">
         <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
-          <span class="min-w-0"><strong>${escapeHtml(contact.contactName || t('ui.saleSailColdCalling.contactFallback'))}</strong>${contact.companyName ? ` · ${escapeHtml(contact.companyName)}` : ''}${contact.jobTitle ? ` <span class="text-body-secondary small">${escapeHtml(contact.jobTitle)}</span>` : ''}</span>
-          <span class="small${contact.id === currentId ? ' text-white-50' : ' text-body-secondary'}">${escapeHtml(contact.phone || contact.email || '')}${stateBits.length ? ` · ${escapeHtml(stateBits.join(' · '))}` : ''}</span>
+          <span class="min-w-0"><strong>${escapeHtml(contact.contactName || t('ui.saleSailColdCalling.contactFallback'))}</strong>${contact.companyName ? ` - ${escapeHtml(contact.companyName)}` : ''}${contact.jobTitle ? ` <span class="text-body-secondary small">${escapeHtml(contact.jobTitle)}</span>` : ''}</span>
+          <span class="small${contact.id === currentId ? ' text-white-50' : ' text-body-secondary'}">${escapeHtml(contact.phone || contact.email || '')}${stateBits.length ? ` - ${escapeHtml(stateBits.join(' - '))}` : ''}</span>
         </div>
       </button>`;
     }).join('')}</div>`;
@@ -328,8 +328,8 @@ export async function renderColdCalling(shell) {
             const kindLabel = item.kind === 'callback' ? t('ui.saleSailColdCalling.callbackKind') : actionTypeLabel(item.contact.nextActionType || 'call');
             return `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2" data-sale-sail-cold-upcoming-item="${escapeHtml(item.contact.id)}">
               <div class="min-w-0">
-                <strong>${escapeHtml(item.contact.companyName || t('ui.saleSailColdCalling.companyFallback'))}</strong> · ${escapeHtml(item.contact.contactName || t('ui.saleSailColdCalling.contactFallback'))}
-                <div class="small text-body-secondary">${escapeHtml(kindLabel)} · ${safeDate(item.at, true)}${item.contact.doNotCall ? ` · ${escapeHtml(t('ui.saleSailColdCalling.doNotCallInline'))}` : ''}</div>
+                <strong>${escapeHtml(item.contact.companyName || t('ui.saleSailColdCalling.companyFallback'))}</strong> - ${escapeHtml(item.contact.contactName || t('ui.saleSailColdCalling.contactFallback'))}
+                <div class="small text-body-secondary">${escapeHtml(kindLabel)} - ${safeDate(item.at, true)}${item.contact.doNotCall ? ` - ${escapeHtml(t('ui.saleSailColdCalling.doNotCallInline'))}` : ''}</div>
               </div>
               <button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-cold-open-contact="${escapeHtml(item.contact.id)}" data-sale-sail-cold-reschedule="${escapeHtml(item.contact.id)}"><i class="bi bi-calendar-event me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailColdCalling.openReschedule'))}</button>
             </div>`;
@@ -476,9 +476,9 @@ export async function renderColdCalling(shell) {
     const email = lead.contact?.email || lead.email || '';
     const company = lead.company || null;
     const contact = lead.contact || null;
-    const latestActivities = (Array.isArray(lead.activities) ? lead.activities : []).slice(0, 5).map((a) => `<div class="small py-1 border-bottom"><strong>${escapeHtml(titleCase(a.type))}</strong> · ${escapeHtml(a.subject || '')} <span class="text-body-secondary">${safeDate(a.createdAt, true)}</span></div>`).join('');
+    const latestActivities = (Array.isArray(lead.activities) ? lead.activities : []).slice(0, 5).map((a) => `<div class="small py-1 border-bottom"><strong>${escapeHtml(titleCase(a.type))}</strong> - ${escapeHtml(a.subject || '')} <span class="text-body-secondary">${safeDate(a.createdAt, true)}</span></div>`).join('');
     const nextActionSummary = lead.nextActionAt
-      ? `${actionTypeLabel(lead.nextActionType || 'call')} · ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
+      ? `${actionTypeLabel(lead.nextActionType || 'call')} - ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
       : (lead.nextActionType ? actionTypeLabel(lead.nextActionType) : t('ui.saleSailColdCalling.notScheduled'));
     const blocked = Boolean(lead.doNotCall);
     const scriptCampaign = lead.campaign || (campaignFilter ? campaigns.find((c) => c.id === campaignFilter) : null) || null;
@@ -506,7 +506,7 @@ export async function renderColdCalling(shell) {
               <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
                 <div>
                   <h2 class="h4 mb-1">${escapeHtml(lead.contactName || contact?.name || t('ui.saleSailColdCalling.contactFallback'))}</h2>
-                  <div class="text-body-secondary">${escapeHtml(lead.jobTitle || contact?.jobTitle || t('ui.saleSailColdCalling.roleNotSet'))} · <strong>${escapeHtml(lead.companyName || company?.name || t('ui.saleSailColdCalling.companyFallback'))}</strong></div>
+                  <div class="text-body-secondary">${escapeHtml(lead.jobTitle || contact?.jobTitle || t('ui.saleSailColdCalling.roleNotSet'))} - <strong>${escapeHtml(lead.companyName || company?.name || t('ui.saleSailColdCalling.companyFallback'))}</strong></div>
                 </div>
                 <div class="d-flex flex-wrap gap-1">${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaign ? badge(lead.campaign.name, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge(t('ui.saleSailColdCalling.nextActionOverdueBadge'), 'warning', 'bi-alarm') : ''}${lead.stale ? badge(t('ui.saleSailColdCalling.staleDaysBadge', { days: String(lead.staleDays) }), 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(t(Number(lead.callAttempts) === 1 ? 'ui.saleSailColdCalling.attemptOne' : 'ui.saleSailColdCalling.attemptMany', { count: String(lead.callAttempts) }), 'light', 'bi-telephone') : ''}</div>
               </div>
@@ -517,22 +517,22 @@ export async function renderColdCalling(shell) {
                     <div class="col-12"><div class="small text-body-secondary">${escapeHtml(t('catalogue.fields.type.tel'))} <span class="text-body-tertiary">${escapeHtml(t('ui.saleSailColdCalling.clickToDialHint'))}</span></div>${phone ? telLink(phone, 'fs-5 fw-semibold text-decoration-none') : `<span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.noPhone'))}</span>`}</div>
                     <div class="col-12"><div class="small text-body-secondary">${escapeHtml(t('domain.saleSail.action.email'))}</div>${email ? `<a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(email)}">${escapeHtml(email)}</a>` : `<span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.noEmail'))}</span>`}</div>
                   </div>
-                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.industryLabel'))}</span> ${escapeHtml(company?.industry || lead.companyIndustry || '—')}</div>
-                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.locationLabel'))}</span> ${escapeHtml([company?.city || lead.companyCity, company?.country || lead.companyCountry].filter(Boolean).join(', ') || '—')}</div>
-                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.websiteLabel'))}</span> ${(company?.website || lead.companyWebsite) ? `<a href="${escapeHtml(company?.website || lead.companyWebsite)}" target="_blank" rel="noopener noreferrer">${escapeHtml(company?.website || lead.companyWebsite)}</a>` : '—'}</div>
-                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.companyPhoneLabel'))}</span> ${company?.phone ? telLink(company.phone) : '—'}</div>
-                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.sourceLabel'))}</span> ${escapeHtml(sourceLabel(lead.source))} · <span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.valueLabel'))}</span> ${money(lead.estimatedValue, lead.currency)}</div>
-                  <div class="mt-2"><label class="form-label small mb-1" for="sale-sail-cold-lead-campaign">${escapeHtml(t('ui.saleSailColdCalling.campaignScriptLabel'))}</label><select class="form-select form-select-sm" id="sale-sail-cold-lead-campaign" data-sale-sail-cold-lead-campaign ${canManage ? '' : 'disabled'}><option value="">${escapeHtml(t('ui.saleSailColdCalling.noCampaign'))}</option>${campaigns.map((c) => `<option value="${escapeHtml(c.id)}" ${(lead.campaignId || lead.campaign?.id || '') === c.id ? 'selected' : ''}>${escapeHtml(c.name)}${c.product ? ` · ${escapeHtml(c.product)}` : ''}</option>`).join('')}</select></div>
+                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.industryLabel'))}</span> ${escapeHtml(company?.industry || lead.companyIndustry || '-')}</div>
+                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.locationLabel'))}</span> ${escapeHtml([company?.city || lead.companyCity, company?.country || lead.companyCountry].filter(Boolean).join(', ') || '-')}</div>
+                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.websiteLabel'))}</span> ${(company?.website || lead.companyWebsite) ? `<a href="${escapeHtml(company?.website || lead.companyWebsite)}" target="_blank" rel="noopener noreferrer">${escapeHtml(company?.website || lead.companyWebsite)}</a>` : '-'}</div>
+                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.companyPhoneLabel'))}</span> ${company?.phone ? telLink(company.phone) : '-'}</div>
+                  <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.sourceLabel'))}</span> ${escapeHtml(sourceLabel(lead.source))} - <span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.valueLabel'))}</span> ${money(lead.estimatedValue, lead.currency)}</div>
+                  <div class="mt-2"><label class="form-label small mb-1" for="sale-sail-cold-lead-campaign">${escapeHtml(t('ui.saleSailColdCalling.campaignScriptLabel'))}</label><select class="form-select form-select-sm" id="sale-sail-cold-lead-campaign" data-sale-sail-cold-lead-campaign ${canManage ? '' : 'disabled'}><option value="">${escapeHtml(t('ui.saleSailColdCalling.noCampaign'))}</option>${campaigns.map((c) => `<option value="${escapeHtml(c.id)}" ${(lead.campaignId || lead.campaign?.id || '') === c.id ? 'selected' : ''}>${escapeHtml(c.name)}${c.product ? ` - ${escapeHtml(c.product)}` : ''}</option>`).join('')}</select></div>
                   ${(company?.description || lead.companyDescription || lead.companyNotes) ? `<div class="mt-2"><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.companyNotesLabel'))}</span> ${escapeHtml(lead.companyNotes || company?.description || lead.companyDescription)}</div>` : ''}
                 </div>
                 <div class="col-md-6">
                   <div class="d-grid gap-2">
                     <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.bestTimeToCallLabel'))}</span> ${escapeHtml(lead.bestCallTime || t('ui.saleSailColdCalling.notSet'))} <span class="text-body-tertiary">${escapeHtml(t('ui.saleSailColdCalling.nowHint', { time: clockHint }))}</span></div>
-                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.currentSolutionLabel'))}</span> ${escapeHtml(lead.currentSolution || lead.companyDescription || '—')}</div>
-                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.stakeholdersLabel'))}</span> ${escapeHtml(lead.stakeholders || '—')}</div>
-                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.interestLabel'))}</span> ${lead.interest ? `<strong>${escapeHtml(lead.interest)}</strong>` : '<span class="text-body-secondary">—</span>'}</div>
-                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.contactNotesLabel'))}</span> ${escapeHtml(lead.contactNotes || lead.contactRecordNotes || '—')}</div>
-                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.notesLabel'))}</span> ${escapeHtml(lead.notes || '—')}</div>
+                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.currentSolutionLabel'))}</span> ${escapeHtml(lead.currentSolution || lead.companyDescription || '-')}</div>
+                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.stakeholdersLabel'))}</span> ${escapeHtml(lead.stakeholders || '-')}</div>
+                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.interestLabel'))}</span> ${lead.interest ? `<strong>${escapeHtml(lead.interest)}</strong>` : '<span class="text-body-secondary">-</span>'}</div>
+                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.contactNotesLabel'))}</span> ${escapeHtml(lead.contactNotes || lead.contactRecordNotes || '-')}</div>
+                    <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.notesLabel'))}</span> ${escapeHtml(lead.notes || '-')}</div>
                     <div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.nextActionLabel'))}</span> ${escapeHtml(nextActionSummary)}</div>
                     ${lead.nextStep ? `<div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.nextStepLabel'))}</span> ${escapeHtml(lead.nextStep)}</div>` : ''}
                     ${lead.lastContactAt ? `<div><span class="text-body-secondary">${escapeHtml(t('ui.saleSailColdCalling.lastContactLabel'))}</span> ${escapeHtml(formatDateTime(lead.lastContactAt, browserTimeZone()))}</div>` : ''}

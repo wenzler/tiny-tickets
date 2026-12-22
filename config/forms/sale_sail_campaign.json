@@ -29,9 +29,9 @@
         "ru": "Введите название кампании."
       },
       "placeholder": {
-        "en": "e.g. Managed Service Desk — Q3 outbound",
-        "de": "z.B. Managed Service Desk — Q3-Außendienst",
-        "ru": "напр. Управляемая служба поддержки — исходящая Q3"
+        "en": "e.g. Managed Service Desk - Q3 outbound",
+        "de": "z.B. Managed Service Desk - Q3-Außendienst",
+        "ru": "напр. Управляемая служба поддержки - исходящая Q3"
       }
     },
     {
@@ -80,8 +80,8 @@
       "maxLength": 5000,
       "placeholder": {
         "en": "The 2-3 messages the rep should land",
-        "de": "Die 2–3 Kernbotschaften des Vertriebsmitarbeiters",
-        "ru": "2–3 ключевых сообщения менеджера"
+        "de": "Die 2-3 Kernbotschaften des Vertriebsmitarbeiters",
+        "ru": "2-3 ключевых сообщения менеджера"
       }
     },
     {

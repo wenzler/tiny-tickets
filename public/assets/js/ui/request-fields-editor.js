@@ -237,11 +237,11 @@ export function requestFieldsSummaryHtml(fields) {
 
 function fieldSummaryHtml(field) {
   const required = field.required ? renderDecoration({ kind: 'badge', label: t('catalogue.fields.requiredBadge'), tone: 'warning', icon: 'bi-asterisk' }) : '';
-  const optionCount = OPTION_TYPES.has(field.type) ? ` · ${normaliseOptions(field.options).length} ${t('catalogue.fields.optionsCount')}` : '';
-  const ci = CI_TYPES.has(field.type) && Array.isArray(field.ciTypes) && field.ciTypes.length ? ` · ${field.ciTypes.join(', ')}` : '';
+  const optionCount = OPTION_TYPES.has(field.type) ? ` - ${normaliseOptions(field.options).length} ${t('catalogue.fields.optionsCount')}` : '';
+  const ci = CI_TYPES.has(field.type) && Array.isArray(field.ciTypes) && field.ciTypes.length ? ` - ${field.ciTypes.join(', ')}` : '';
   return `${renderDecoration({ kind: 'chip', label: typeLabel(field.type), icon: 'bi-input-cursor-text' })}
     ${required}
-    <span class="tt-cell-sub">${escapeHtml(field.name || t('catalogue.fields.unnamed'))} · ${escapeHtml(t('catalogue.fields.widthValue', { width: field.col || 12 }))}${escapeHtml(optionCount + ci)}</span>`;
+    <span class="tt-cell-sub">${escapeHtml(field.name || t('catalogue.fields.unnamed'))} - ${escapeHtml(t('catalogue.fields.widthValue', { width: field.col || 12 }))}${escapeHtml(optionCount + ci)}</span>`;
 }
 
 export function openRequestFieldsEditor({

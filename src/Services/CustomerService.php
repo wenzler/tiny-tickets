@@ -830,7 +830,7 @@ final class CustomerService
             $code = strtoupper(Input::slugify($name, '_'));
         }
         if ($code !== '' && preg_match('/^[A-Z0-9][A-Z0-9_\-]{1,31}$/', $code) !== 1) {
-            $errors['code'] = 'Use 2–32 letters, numbers, underscores or hyphens.';
+            $errors['code'] = 'Use 2-32 letters, numbers, underscores or hyphens.';
         } elseif ($code !== '' && $this->organisationCodeExists($ctx->tenant->id, $code, $existing?->id)) {
             $errors['code'] = 'Another customer organisation already uses this code.';
         }

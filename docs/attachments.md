@@ -26,7 +26,7 @@ Attachments are treated as untrusted user-supplied binary data:
 - **Size and count limits.** Configured in `config/itsm/attachments.json` (10 MB/20 files per entity by default; 20 MB/30 files for CIs). Empty files are rejected.
 - **Integrity on every download.** The SHA-256 digest and byte length are stored at upload and re-verified before bytes are served; a changed/tampered/missing blob fails closed with `attachment_integrity_failed`.
 - **Safe download headers.** Downloads always use `Content-Disposition: attachment` (with RFC 5987 UTF-8 filename encoding and a sanitised ASCII fallback), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`. Content is never rendered inline.
-- **Filename/path handling.** Display filenames are stripped of paths/control characters and bounded in length; storage identifiers are generated server-side (`att_…`) and validated against a strict pattern before any filesystem operation. There is no path traversal surface.
+- **Filename/path handling.** Display filenames are stripped of paths/control characters and bounded in length; storage identifiers are generated server-side (`att_...`) and validated against a strict pattern before any filesystem operation. There is no path traversal surface.
 - **Deletion rules.** The uploader may delete their own attachment; otherwise only an actor with the parent record's manage capability can delete it. Deletion removes both metadata and the blob. Metadata never exposes storage paths.
 
 ## Configuration
@@ -50,7 +50,7 @@ Adding an allowed type or changing limits is a configuration edit; no handler ch
 
 | Method | Endpoint | Purpose |
 | --- | --- | --- |
-| GET | `/api/attachments?entityType=…&entityId=…` | List attachments for an accessible record plus limits and upload capability. |
+| GET | `/api/attachments?entityType=...&entityId=...` | List attachments for an accessible record plus limits and upload capability. |
 | POST | `/api/attachments` | Multipart upload: fields `entityType`, `entityId`, `file`, optional `description`. |
 | GET | `/api/attachments/{id}/download` | Authenticated, integrity-checked download as an attachment. |
 | DELETE | `/api/attachments/{id}` | Remove an attachment (uploader or parent-record manager). |

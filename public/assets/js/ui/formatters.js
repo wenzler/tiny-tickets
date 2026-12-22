@@ -11,7 +11,7 @@ const UNIT_SUFFIX = {
 };
 
 export function formatNumber(value, { precision = 2, locale = DEFAULT_LOCALE } = {}) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   const number = Number(value);
   if (!Number.isFinite(number)) return String(value);
   const maximumFractionDigits = Number.isInteger(precision) ? Math.max(0, precision) : 2;
@@ -22,7 +22,7 @@ export function formatNumber(value, { precision = 2, locale = DEFAULT_LOCALE } =
 }
 
 export function formatMoney(amount, currency = 'EUR', { locale = DEFAULT_LOCALE, precision = null } = {}) {
-  if (amount === null || amount === undefined || amount === '') return '—';
+  if (amount === null || amount === undefined || amount === '') return '-';
   const value = Number(amount);
   if (!Number.isFinite(value)) return `${currency || ''} ${String(amount)}`.trim();
   const digits = Number.isInteger(precision) ? precision : (Math.abs(value) >= 100 ? 0 : 2);
@@ -40,7 +40,7 @@ export function formatMoney(amount, currency = 'EUR', { locale = DEFAULT_LOCALE,
 }
 
 export function formatUnitValue(value, unit = 'count', { precision = null, locale = DEFAULT_LOCALE } = {}) {
-  if (value === null || value === undefined || value === '') return '—';
+  if (value === null || value === undefined || value === '') return '-';
   if (typeof value !== 'number') return String(value);
   const digits = Number.isInteger(precision) ? precision : (unit === 'percent' ? 1 : 2);
   if (unit === 'percent') {
@@ -54,7 +54,7 @@ export function formatUnitValue(value, unit = 'count', { precision = null, local
 
 /** Day-month-year short date used in project/sales tables (plain text; callers escape). */
 export function formatShortDate(value) {
-  if (!value) return '—';
+  if (!value) return '-';
   const text = String(value);
   const match = text.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!match) return text;
@@ -70,7 +70,7 @@ export function formatHours(hours) {
 
 /** Currency-code-prefixed fixed-decimal amount, e.g. "GBP 24,000.00". */
 export function formatMoneyCode(amount, currency = '', { precision = 2, locale = DEFAULT_LOCALE } = {}) {
-  if (amount === null || amount === undefined || amount === '') return '—';
+  if (amount === null || amount === undefined || amount === '') return '-';
   const number = Number(amount);
   if (!Number.isFinite(number)) return `${currency || ''} ${String(amount)}`.trim();
   const digits = Number.isInteger(precision) ? Math.max(0, precision) : 2;
@@ -109,7 +109,7 @@ export function humanizeKey(key) {
 
 /** Short UTC date + HH:mm for audit/record headers. */
 export function formatShortDateTimeUtc(value) {
-  if (!value) return '—';
+  if (!value) return '-';
   const date = formatShortDate(value);
   const time = String(value).slice(11, 16);
   return time ? `${date} ${time} UTC` : date;

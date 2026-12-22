@@ -33,7 +33,7 @@ final class SlaLevelService
                 $res=max(30,(int)round((int)$b['resolution']*$f));
                 $avail=$crit==='critical'&&$env==='production'?'99.95% monthly':($crit==='critical'||($crit==='high'&&$env==='production')?'99.9% monthly':null);
                 $label=$envLabels[$env]??$this->config->environmentLabel($env);
-                $level=new SlaLevelDTO(Ids::new('sla'),$tenantId,ucfirst($crit).' · '.$label,$crit,$env,$resp,$res,$avail,$now,$now);
+                $level=new SlaLevelDTO(Ids::new('sla'),$tenantId,ucfirst($crit).' - '.$label,$crit,$env,$resp,$res,$avail,$now,$now);
                 $this->repo->save($level); $known[$crit.'|'.$env]=true; $created=true;
             }
         }

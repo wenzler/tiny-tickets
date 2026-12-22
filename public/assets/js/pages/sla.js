@@ -83,12 +83,12 @@ function calendarIntervalsLabel(calendar) {
   for (const row of intervals) {
     const key = Number(row.day);
     if (!byDay.has(key)) byDay.set(key, []);
-    byDay.get(key).push(`${row.start}–${row.end}`);
+    byDay.get(key).push(`${row.start}-${row.end}`);
   }
   return Array.from(byDay.entries()).sort((a, b) => a[0] - b[0]).map(([day, rows]) => {
     const dayLabel = DAY_LABEL_KEYS[day] ? t(DAY_LABEL_KEYS[day]) : String(day);
     return `${dayLabel} ${rows.join(', ')}`;
-  }).join(' · ');
+  }).join(' - ');
 }
 
 function windowSummary(calendar) {
@@ -98,11 +98,11 @@ function windowSummary(calendar) {
     ...(calendar.assets || []).map((a) => t('pages.sla.assignmentCi', { label: a.label })),
     ...(calendar.contracts || []).map((c) => t('pages.sla.assignmentContract', { label: c.label })),
   ];
-  const holidayDates = `${holidays.slice(0, 4).map((h) => h.date).join(', ')}${holidays.length > 4 ? '…' : ''}`;
+  const holidayDates = `${holidays.slice(0, 4).map((h) => h.date).join(', ')}${holidays.length > 4 ? '...' : ''}`;
   return `
     <div class="small text-body-secondary mt-1"><i class="bi bi-clock me-1" aria-hidden="true"></i>${escapeHtml(calendarIntervalsLabel(calendar))} ${renderChip({ className: "ms-1", contentHtml: `${escapeHtml(calendar.timezone)}` })}</div>
     <div class="small text-body-secondary mt-1"><i class="bi bi-calendar-x me-1" aria-hidden="true"></i>${holidays.length ? escapeHtml(t(holidays.length === 1 ? 'pages.sla.holidayOne' : 'pages.sla.holidayMany', { count: holidays.length, dates: holidayDates })) : escapeHtml(t('pages.sla.noHolidays'))}</div>
-    <div class="small text-body-secondary mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${assignmentBits.length ? assignmentBits.map(escapeHtml).join(' · ') : escapeHtml(t('pages.sla.noAssignments'))}</div>`;
+    <div class="small text-body-secondary mt-1"><i class="bi bi-link-45deg me-1" aria-hidden="true"></i>${assignmentBits.length ? assignmentBits.map(escapeHtml).join(' - ') : escapeHtml(t('pages.sla.noAssignments'))}</div>`;
 }
 
 export async function renderSlaPage(navCtx) {
@@ -135,7 +135,7 @@ export async function renderSlaPage(navCtx) {
     const changeStatusLabels = statusLabelMap(changeStatuses, 'domain.change.status');
     const requestStatusLabels = statusLabelMap(requestStatuses, 'domain.serviceRequest.status');
     const pauseLabels = (list, labels) => (Array.isArray(list) ? list.map((s) => labels.get(String(s)) || String(s)).join(', ') || t('pages.sla.none') : t('pages.sla.none'));
-    const mapRows = (map, keys, labels = {}) => keys.map((key) => `<tr><td>${escapeHtml(labels[key] || key)}</td><td class="text-end fw-semibold">${escapeHtml(String(map?.[key] ?? '—'))} ${escapeHtml(t('pages.sla.minutesUnit'))}</td></tr>`).join('');
+    const mapRows = (map, keys, labels = {}) => keys.map((key) => `<tr><td>${escapeHtml(labels[key] || key)}</td><td class="text-end fw-semibold">${escapeHtml(String(map?.[key] ?? '-'))} ${escapeHtml(t('pages.sla.minutesUnit'))}</td></tr>`).join('');
     const defaultCalendarName = defaultCalendar?.name || t('pages.sla.fallback24x7');
 
     shell.contentEl.innerHTML = `
@@ -184,13 +184,13 @@ export async function renderSlaPage(navCtx) {
             <div class="col-lg-3">
               <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.serviceRequestsMinutes'))}</div>
               <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.tickets.priority'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
-                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(t(PRIORITY_LABEL_KEYS[p]))}</td><td class="text-end small">${escapeHtml(t('pages.sla.requestTargets', { response: String(policy.requestResponseMinutes?.[p] ?? '—'), fulfilment: String(policy.requestFulfilmentMinutes?.[p] ?? '—') }))}</td></tr>`).join('')}
+                ${PRIORITIES.map((p) => `<tr><td>${escapeHtml(t(PRIORITY_LABEL_KEYS[p]))}</td><td class="text-end small">${escapeHtml(t('pages.sla.requestTargets', { response: String(policy.requestResponseMinutes?.[p] ?? '-'), fulfilment: String(policy.requestFulfilmentMinutes?.[p] ?? '-') }))}</td></tr>`).join('')}
               </tbody></table>
             </div>
             <div class="col-lg-3">
               <div class="small fw-semibold text-body-secondary mb-2">${escapeHtml(t('pages.sla.changeImplementationMinutes'))}</div>
               <table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.sla.colChangeType'))}</th><th class="text-end">${escapeHtml(t('pages.sla.colTarget'))}</th></tr></thead><tbody>
-                ${CHANGE_TYPES.map((type) => `<tr><td>${escapeHtml(t(CHANGE_TYPE_LABEL_KEYS[type]))}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[type] ?? '—'))}</td></tr>`).join('')}
+                ${CHANGE_TYPES.map((type) => `<tr><td>${escapeHtml(t(CHANGE_TYPE_LABEL_KEYS[type]))}</td><td class="text-end fw-semibold">${escapeHtml(String(policy.changeImplementationMinutes?.[type] ?? '-'))}</td></tr>`).join('')}
               </tbody></table>
             </div>
           </div>
@@ -207,8 +207,8 @@ export async function renderSlaPage(navCtx) {
               <td>${escapeHtml(alert.entityTypeLabel || alert.entityType)}</td>
               <td>${escapeHtml(alert.clockLabel || alert.clock)}</td>
               <td>${badge(alert.thresholdLabel || alert.threshold, alert.threshold === 'breach' ? 'danger' : 'warning', alert.threshold === 'breach' ? 'bi-exclamation-octagon' : 'bi-hourglass-split')}</td>
-              <td class="small">${escapeHtml(String(alert.details?.dueAt || '—').slice(0, 16).replace('T', ' '))}</td>
-              <td class="small">${escapeHtml(alert.details?.policySource || '—')}${alert.details?.calendarName ? ' · ' + escapeHtml(alert.details.calendarName) : ''}</td>
+              <td class="small">${escapeHtml(String(alert.details?.dueAt || '-').slice(0, 16).replace('T', ' '))}</td>
+              <td class="small">${escapeHtml(alert.details?.policySource || '-')}${alert.details?.calendarName ? ' - ' + escapeHtml(alert.details.calendarName) : ''}</td>
               <td class="small">${escapeHtml(String(alert.triggeredAt || '').slice(0, 16).replace('T', ' '))}</td>
             </tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: `${escapeHtml(t('pages.sla.alertsEmptyBefore'))}<code>php bin/sla-check</code>${escapeHtml(t('pages.sla.alertsEmptyAfter'))}` })}
         </div>

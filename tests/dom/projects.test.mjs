@@ -103,9 +103,9 @@ function baseMeta() {
       { id: 'usr_demo', name: 'Dana Demo', label: 'Dana Demo', active: true },
       { id: 'usr_milo', name: 'Milo Member', label: 'Milo Member', active: true },
     ],
-    projectEpics: [{ id: 'wi_epic', label: 'ATL-1 · Portal epic', projectId: 'prj_1', active: true }],
-    parentItems: [{ id: 'wi_1', label: 'ATL-2 · Story', projectId: 'prj_1', active: true }],
-    projectSprints: [{ id: 'spr_1', label: 'ATL · Sprint 1 (active)', projectId: 'prj_1', active: true }],
+    projectEpics: [{ id: 'wi_epic', label: 'ATL-1 - Portal epic', projectId: 'prj_1', active: true }],
+    parentItems: [{ id: 'wi_1', label: 'ATL-2 - Story', projectId: 'prj_1', active: true }],
+    projectSprints: [{ id: 'spr_1', label: 'ATL - Sprint 1 (active)', projectId: 'prj_1', active: true }],
     projectWorkItems: [
       { id: 'wi_epic', label: 'ATL-1 - Portal epic', projectId: 'prj_1', projectName: 'Atlas Replatform', active: true },
       { id: 'wi_1', label: 'ATL-2 - Customer sees request status', projectId: 'prj_1', projectName: 'Atlas Replatform', active: true },
@@ -206,8 +206,8 @@ test('projects portfolio renders cards, filters through the hash router and crea
   assert.ok(document.querySelector('a[href="#/portfolio/roadmap"]'), 'projects page links to the portfolio roadmap');
   assert.ok(document.querySelector('a[href="#/portfolio/report"]'), 'projects page links to the delivery report');
   assert.match(document.querySelector('.tt-project-list').textContent, /Atlas Replatform/);
-  assert.match(document.querySelector('.tt-project-list').textContent, /Forecast £2,550/);
-  assert.match(document.querySelector('.tt-project-list').textContent, /Sprint 1 · 1\/3 done/);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Forecast \u00A32,550/);
+  assert.match(document.querySelector('.tt-project-list').textContent, /Sprint 1 - 1\/3 done/);
   assert.match(document.querySelector('.tt-project-list').textContent, /Operations Flow/);
   const archivedCard = document.querySelector('[data-project-id="prj_3"]');
   assert.match(archivedCard.textContent, /Archived/);
@@ -314,8 +314,8 @@ test('project overview renders stats, forecast, ceremonies and creates a work it
   const body = await waitFor(() => document.querySelector('[data-page-body]').textContent.length > 100 && document.querySelector('[data-page-body]'));
   assert.match(body.textContent, /Atlas Replatform/);
   assert.match(body.textContent, /Forecast cost/);
-  assert.match(body.textContent, /£2,550/);
-  assert.match(body.textContent, /Forecast = \(explicit estimate hours or story points × hours per point\) × blended hourly rate\./);
+  assert.match(body.textContent, /\u00A32,550/);
+  assert.match(body.textContent, /Forecast = \(explicit estimate hours or story points x hours per point\) x blended hourly rate\./);
   assert.doesNotMatch(body.textContent, /Planning estimate only/, 'forecast note comes from local i18n copy, not API prose');
   assert.match(body.textContent, /Hands of Five/);
   assert.match(body.textContent, /Tested and reviewed/);
@@ -452,7 +452,7 @@ test('sprint planning renders sprints, backlog, techniques and facilitated cerem
       return {
         project: projectHeader(), activeSprint, plannedSprints: [plannedSprint], completedSprints: [completedSprint], backlog: [backlogRow],
         planningTechniques: [
-          { id: 'hands_of_five', label: 'Hands of Five', bestFor: 'Quick confidence checks', description: 'Vote with fingers.', steps: ['Ask the question', 'Vote 0–5'] },
+          { id: 'hands_of_five', label: 'Hands of Five', bestFor: 'Quick confidence checks', description: 'Vote with fingers.', steps: ['Ask the question', 'Vote 0-5'] },
           { id: 'planning_poker', label: 'Planning Poker', bestFor: 'Relative sizing', description: 'Compare estimates.', steps: ['Reveal cards'] },
         ],
         definitionOfDone: ['Acceptance criteria met', { label: 'Reviewed by a peer' }], sprintLengthDays: 10, totalBacklog: 1,
@@ -462,7 +462,7 @@ test('sprint planning renders sprints, backlog, techniques and facilitated cerem
   });
   await renderProjectPlanningPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
-  await waitFor(() => body.textContent.includes('Sprint 2 —') || body.textContent.includes('Sprint 2'));
+  await waitFor(() => body.textContent.includes('Sprint 2 -') || body.textContent.includes('Sprint 2'));
   assert.match(body.textContent, /Sprint 1/);
   assert.match(body.textContent, /Ship portal status/);
   assert.match(body.textContent, /Sprint 2/);
@@ -1328,7 +1328,7 @@ test('work item detail renders planning fields, child links, comments and timeli
   assert.match(body.textContent, /Blocks \/ required by/);
   assert.ok(body.querySelector('a[href="#/portfolio/roadmap?projectId=prj_1"]'));
   const breadcrumb = body.querySelector('.tt-breadcrumb').textContent.replace(/\s+/g, ' ');
-  assert.match(breadcrumb, /Projects\s*\/\s*ATL · Atlas Replatform\s*\/\s*Sprint 1\s*\/\s*ATL-1 · Portal epic\s*\/\s*ATL-2/);
+  assert.match(breadcrumb, /Projects\s*\/\s*ATL - Atlas Replatform\s*\/\s*Sprint 1\s*\/\s*ATL-1 - Portal epic\s*\/\s*ATL-2/);
   assert.ok(body.querySelector('a[href="#/work-items/wi_epic"]'));
   assert.ok(body.querySelector('a[href="#/work-items/wi_sub"]'));
   assert.ok(body.querySelector('a[href="#/sprints/spr_1/review"]'));

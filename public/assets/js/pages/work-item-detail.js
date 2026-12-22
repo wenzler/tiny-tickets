@@ -48,7 +48,7 @@ export async function renderWorkItemDetailPage(navCtx) {
   const shell = renderShell({
     path: '/projects',
     title: item.title,
-    subtitle: `${item.reference} · ${item.projectName || item.projectKey || ''}`,
+    subtitle: `${item.reference} - ${item.projectName || item.projectKey || ''}`,
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -72,10 +72,10 @@ export async function renderWorkItemDetailPage(navCtx) {
   </div>`).join('') : `<div class="small text-body-secondary">${escapeHtml(t('pages.workItemDetail.noComments'))}</div>`;
 
   const crumbs = [`<a href="#/projects"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workItemDetail.projectsCrumb'))}</a>`];
-  if (project) crumbs.push(`<a href="#/projects/${encodeURIComponent(project.id)}">${escapeHtml(project.key)} · ${escapeHtml(project.name || '')}</a>`);
+  if (project) crumbs.push(`<a href="#/projects/${encodeURIComponent(project.id)}">${escapeHtml(project.key)} - ${escapeHtml(project.name || '')}</a>`);
   if (item.sprint) crumbs.push(`<a href="#/sprints/${encodeURIComponent(item.sprint.id)}/review">${escapeHtml(item.sprint.name)}</a>`);
   else if (project) crumbs.push(`<a href="#/projects/${encodeURIComponent(project.id)}/backlog">${escapeHtml(t('pages.workItemDetail.backlog'))}</a>`);
-  if (item.epic) crumbs.push(`<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} · ${escapeHtml(item.epic.title)}</a>`);
+  if (item.epic) crumbs.push(`<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} - ${escapeHtml(item.epic.title)}</a>`);
   crumbs.push(`<span class="tt-mono">${escapeHtml(item.reference)}</span>`);
   if (project) {
     renderProjectSidebar(shell, project, item.sprint ? 'sprint-items' : 'backlog', { sprint: item.sprint ? { id: item.sprint.id, name: item.sprint.name } : null });
@@ -95,7 +95,7 @@ export async function renderWorkItemDetailPage(navCtx) {
               ${item.phase ? badge(metaLabel('waterfallPhases', item.phase, item.phase), 'warning', 'bi-water') : ''}
             </div>
             <h2 class="h4 fw-bold mb-2">${escapeHtml(item.title)}</h2>
-            <p class="small text-body-secondary mb-3"><span class="tt-mono">${escapeHtml(item.reference)}</span>${item.projectName ? ` · ${escapeHtml(item.projectName)}` : ''} · ${escapeHtml(t('pages.workItemDetail.createdBy', { name: item.reporterName || t('pages.workItemDetail.unknown') }))}</p>
+            <p class="small text-body-secondary mb-3"><span class="tt-mono">${escapeHtml(item.reference)}</span>${item.projectName ? ` - ${escapeHtml(item.projectName)}` : ''} - ${escapeHtml(t('pages.workItemDetail.createdBy', { name: item.reporterName || t('pages.workItemDetail.unknown') }))}</p>
             ${labels ? `<div class="d-flex flex-wrap gap-2 mb-3">${labels}</div>` : ''}
             <div class="mb-1 small text-body-secondary">${escapeHtml(t('pages.workItemDetail.descriptionLabel'))}</div>
             <div class="tt-prose mb-4">${item.description ? escapeHtml(item.description) : `<span class="text-body-secondary">${escapeHtml(t('pages.workItemDetail.noDescription'))}</span>`}</div>
@@ -117,7 +117,7 @@ export async function renderWorkItemDetailPage(navCtx) {
         </section>
         <section class="tt-card" aria-labelledby="wi-timeline">
           ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.workItemDetail.timelineTitle'))}`, headingId: "wi-timeline" })}
-          <div class="tt-card-body">${events.length ? events.map((e) => `<div class="small mb-2 d-flex gap-2"><span class="text-body-secondary text-nowrap">${escapeHtml(formatDateTime(e.at, store.timezone()))}</span><span><strong>${escapeHtml(e.actorName || t('pages.workItemDetail.system'))}</strong> — ${escapeHtml(e.message || '')}</span></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.workItemDetail.noTimelineEvents'))}</span>`}</div>
+          <div class="tt-card-body">${events.length ? events.map((e) => `<div class="small mb-2 d-flex gap-2"><span class="text-body-secondary text-nowrap">${escapeHtml(formatDateTime(e.at, store.timezone()))}</span><span><strong>${escapeHtml(e.actorName || t('pages.workItemDetail.system'))}</strong> - ${escapeHtml(e.message || '')}</span></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.workItemDetail.noTimelineEvents'))}</span>`}</div>
         </section>
       </div>
       <div class="col-xl-4">
@@ -125,21 +125,21 @@ export async function renderWorkItemDetailPage(navCtx) {
           ${renderCardHead({ titleHtml: `<i class="bi bi-info-circle" aria-hidden="true"></i>${escapeHtml(t('pages.workItemDetail.planningDetailsTitle'))}`, headingId: "wi-details" })}
           <div class="tt-card-body">
             <dl class="tt-info-list">
-              ${infoRow(t('pages.workItemDetail.rowProject'), project ? `<a href="#/projects/${encodeURIComponent(project.id)}">${escapeHtml(project.key)} · ${escapeHtml(project.name)}</a>` : escapeHtml(item.projectName || '—'))}
+              ${infoRow(t('pages.workItemDetail.rowProject'), project ? `<a href="#/projects/${encodeURIComponent(project.id)}">${escapeHtml(project.key)} - ${escapeHtml(project.name)}</a>` : escapeHtml(item.projectName || '-'))}
               ${infoRow(t('pages.workItemDetail.rowStatus'), canEdit && !item.archived ? moveControl : workItemStatusBadge(item))}
               ${infoRow(t('pages.workItemDetail.rowAssignee'), item.assigneeName ? escapeHtml(item.assigneeName) : escapeHtml(t('pages.workItemDetail.unassigned')))}
               ${infoRow(t('pages.workItemDetail.rowReporter'), escapeHtml(item.reporterName || t('pages.workItemDetail.unknown')))}
-              ${infoRow(t('pages.workItemDetail.rowEpic'), item.epic ? `<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} · ${escapeHtml(item.epic.title)}</a>` : '—')}
+              ${infoRow(t('pages.workItemDetail.rowEpic'), item.epic ? `<a href="#/work-items/${encodeURIComponent(item.epic.id)}">${escapeHtml(item.epic.reference)} - ${escapeHtml(item.epic.title)}</a>` : '-')}
               ${infoRow(t('pages.workItemDetail.rowDependsOn'), dependencyLinks(dependencies))}
               ${infoRow(t('pages.workItemDetail.rowBlocksRequiredBy'), dependencyLinks(dependents))}
-              ${infoRow(t('pages.workItemDetail.rowParentItem'), item.parent ? `<a href="#/work-items/${encodeURIComponent(item.parent.id)}">${escapeHtml(item.parent.reference)} · ${escapeHtml(item.parent.title)}</a>` : '—')}
+              ${infoRow(t('pages.workItemDetail.rowParentItem'), item.parent ? `<a href="#/work-items/${encodeURIComponent(item.parent.id)}">${escapeHtml(item.parent.reference)} - ${escapeHtml(item.parent.title)}</a>` : '-')}
               ${infoRow(t('pages.workItemDetail.rowSprint'), item.sprint ? `${escapeHtml(item.sprint.name)} <span class="small text-body-secondary">(${escapeHtml(item.sprint.status)})</span>` : escapeHtml(t('pages.workItemDetail.backlogNoSprint')))}
-              ${infoRow(t('pages.workItemDetail.rowStoryPoints'), item.storyPoints !== null && item.storyPoints !== undefined ? escapeHtml(String(item.storyPoints)) : '—')}
-              ${infoRow(t('pages.workItemDetail.rowEstimate'), item.estimateHours !== null && item.estimateHours !== undefined ? escapeHtml(formatHours(item.estimateHours)) : '—')}
-              ${infoRow(t('pages.workItemDetail.rowRemaining'), item.remainingHours !== null && item.remainingHours !== undefined ? escapeHtml(formatHours(item.remainingHours)) : '—')}
+              ${infoRow(t('pages.workItemDetail.rowStoryPoints'), item.storyPoints !== null && item.storyPoints !== undefined ? escapeHtml(String(item.storyPoints)) : '-')}
+              ${infoRow(t('pages.workItemDetail.rowEstimate'), item.estimateHours !== null && item.estimateHours !== undefined ? escapeHtml(formatHours(item.estimateHours)) : '-')}
+              ${infoRow(t('pages.workItemDetail.rowRemaining'), item.remainingHours !== null && item.remainingHours !== undefined ? escapeHtml(formatHours(item.remainingHours)) : '-')}
               ${infoRow(t('pages.workItemDetail.rowStartDate'), escapeHtml(formatDate(item.startDate)))}
               ${infoRow(t('pages.workItemDetail.rowDueDate'), escapeHtml(formatDate(item.dueDate)))}
-              ${infoRow(t('pages.workItemDetail.rowPhase'), escapeHtml(item.phase ? metaLabel('waterfallPhases', item.phase, item.phase) : '—'))}
+              ${infoRow(t('pages.workItemDetail.rowPhase'), escapeHtml(item.phase ? metaLabel('waterfallPhases', item.phase, item.phase) : '-'))}
               ${infoRow(t('pages.workItemDetail.rowCompleted'), escapeHtml(formatDate(item.completedAt)))}
               ${infoRow(t('pages.workItemDetail.rowUpdated'), escapeHtml(formatDateTime(item.updatedAt, store.timezone())))}
             </dl>

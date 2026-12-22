@@ -29,7 +29,7 @@ Hello <?= $requesterName ?>,
 
 ---
 <?php endif; ?>
-Incident: <?= $ticketNumber ?> — <?= $ticketTitle ?>
+Incident: <?= $ticketNumber ?> - <?= $ticketTitle ?>
 
 Current status: <?= $statusLabel ?>
 

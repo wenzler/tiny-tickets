@@ -337,7 +337,7 @@ test('Support queues page configures routing strategy and linked inbound mail ac
     }),
     updateSupportQueue: async (id, payload) => {
       updates.push({ id, payload });
-      queue = { ...queue, routingStrategy: payload.routingStrategy, routingStrategyLabel: payload.routingStrategy, mailAccountId: payload.mailAccountId || null, mailAccountLabel: payload.mailAccountId ? 'Network Team mailbox · network@northwind.example' : null, inboundEnabled: payload.inboundEnabled };
+      queue = { ...queue, routingStrategy: payload.routingStrategy, routingStrategyLabel: payload.routingStrategy, mailAccountId: payload.mailAccountId || null, mailAccountLabel: payload.mailAccountId ? 'Network Team mailbox - network@northwind.example' : null, inboundEnabled: payload.inboundEnabled };
       return { queue };
     },
   });
@@ -348,7 +348,7 @@ test('Support queues page configures routing strategy and linked inbound mail ac
   assert.match(body.textContent, /Support queues/);
   body.querySelector('[data-action="edit-queue"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.textContent, /Support queue — Service Desk/);
+  assert.match(modal.textContent, /Support queue - Service Desk/);
   const strategy = modal.querySelector('#sq-strategy');
   strategy.value = 'least_load';
   const account = modal.querySelector('#sq-account');

@@ -22,27 +22,27 @@
       "base": [
         {
           "id": "24x7",
-          "label": "24×7",
+          "label": "24x7",
           "description": "Continuous 24 hours a day, 7 days a week"
         },
         {
           "id": "Mon-Fri 08:00-18:00",
-          "label": "Mon–Fri 08:00–18:00",
+          "label": "Mon-Fri 08:00-18:00",
           "description": "Standard weekday business hours"
         },
         {
           "id": "Mon-Fri 07:00-19:00",
-          "label": "Mon–Fri 07:00–19:00",
+          "label": "Mon-Fri 07:00-19:00",
           "description": "Extended weekday hours"
         },
         {
           "id": "Mon-Fri 09:00-17:30",
-          "label": "Mon–Fri 09:00–17:30",
+          "label": "Mon-Fri 09:00-17:30",
           "description": "Office hours"
         },
         {
           "id": "Mon-Sat 08:00-20:00",
-          "label": "Mon–Sat 08:00–20:00",
+          "label": "Mon-Sat 08:00-20:00",
           "description": "Six-day extended service"
         },
         {

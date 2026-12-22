@@ -55,7 +55,7 @@ final class PrivacyAuditSource implements GovernanceAuditSourceInterface
                 'actorName' => (string) ($event['byName'] ?? ''),
                 'targetType' => 'privacy_request',
                 'targetId' => $event['requestId'] ?? null,
-                'targetLabel' => trim($reference . ' · ' . str_replace('_', ' ', (string) ($event['requestType'] ?? ''))),
+                'targetLabel' => trim($reference . ' - ' . str_replace('_', ' ', (string) ($event['requestType'] ?? ''))),
                 'summary' => (string) ($event['summary'] ?? ('Privacy request ' . str_replace('_', ' ', $type))),
                 'details' => [
                     'reference' => $reference,

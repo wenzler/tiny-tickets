@@ -86,7 +86,7 @@ export function money(amount, currency = '') {
 }
 
 export function safeDate(value, withTime = false) {
-  if (!value) return '—';
+  if (!value) return '-';
   const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(String(value));
   const timezone = dateOnly ? 'UTC' : browserTimeZone();
   return escapeHtml(withTime && !dateOnly ? formatDateTime(value, timezone) : formatDate(value, timezone));
@@ -100,7 +100,7 @@ export function telHref(phone) {
 
 export function telLink(phone, extraClass = '') {
   const raw = String(phone || '').trim();
-  if (!raw) return '<span class="text-body-secondary">—</span>';
+  if (!raw) return '<span class="text-body-secondary">-</span>';
   const href = telHref(raw);
   if (!href) return escapeHtml(raw);
   return `<a class="${escapeHtml(extraClass)}" href="${escapeHtml(href)}" data-cti-tel-link>${escapeHtml(raw)}</a>`;
@@ -563,7 +563,7 @@ export function checklistFieldHtml(item, field, readonly, prefix) {
   } else if (type === 'select') {
     const options = Array.isArray(field.options) ? field.options : [];
     const hasCurrent = options.some((option) => String(typeof option === 'object' ? option.value : option) === String(value));
-    const optionHtml = `${!field.required && !hasCurrent ? '<option value="">—</option>' : (!hasCurrent ? `<option value="">${escapeHtml(t('ui.saleSailWidgets.selectPlaceholder'))}</option>` : '')}${options.map((option) => {
+    const optionHtml = `${!field.required && !hasCurrent ? '<option value="">-</option>' : (!hasCurrent ? `<option value="">${escapeHtml(t('ui.saleSailWidgets.selectPlaceholder'))}</option>` : '')}${options.map((option) => {
       const optValue = typeof option === 'object' ? option.value : option;
       const optLabel = typeof option === 'object' ? (option.label || option.value) : option;
       const display = field.key === 'lead.nextActionType' ? actionTypeLabel(String(optValue)) : titleCase(String(optLabel));
@@ -655,7 +655,7 @@ export function activitiesHtml(activities, { showLinks = true } = {}) {
     const icon = ACTIVITY_ICONS[activity.type] || 'bi-journal-text';
     const linked = showLinks
       ? [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(saleSailLeadLabel(activity.leadId))}</a>` : '',
-        activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(saleSailOpportunityLabel(activity.opportunityId))}</a>` : ''].filter(Boolean).join(' · ')
+        activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(saleSailOpportunityLabel(activity.opportunityId))}</a>` : ''].filter(Boolean).join(' - ')
       : '';
     return `<article class="list-group-item tt-sale-activity px-0" data-sale-sail-activity="${escapeHtml(activity.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2">
@@ -668,7 +668,7 @@ export function activitiesHtml(activities, { showLinks = true } = {}) {
           </div>
           <div class="fw-semibold">${escapeHtml(activity.subject)}</div>
           ${activity.body ? `<div class="small text-body-secondary tt-sale-activity-body tt-pre-wrap" >${escapeHtml(normaliseMultiline(activity.body))}</div>` : ''}
-          <div class="small text-body-secondary mt-1">${safeDate(activity.createdAt, true)}${linked ? ` · ${linked}` : ''}${activity.dueAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.activityDueInline', { date: safeDate(activity.dueAt) }))}` : ''}${activity.completedAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.activityCompletedInline', { date: safeDate(activity.completedAt, true) }))}` : ''}</div>
+          <div class="small text-body-secondary mt-1">${safeDate(activity.createdAt, true)}${linked ? ` - ${linked}` : ''}${activity.dueAt ? ` - ${escapeHtml(t('ui.saleSailWidgets.activityDueInline', { date: safeDate(activity.dueAt) }))}` : ''}${activity.completedAt ? ` - ${escapeHtml(t('ui.saleSailWidgets.activityCompletedInline', { date: safeDate(activity.completedAt, true) }))}` : ''}</div>
         </div>
         <div class="d-flex flex-wrap gap-1 align-items-start">
           ${!activity.done ? `<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-complete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('ui.saleSailWidgets.markCompleteTitle'))}"><i class="bi bi-check2" aria-hidden="true"></i></button>` : ''}
@@ -713,9 +713,9 @@ export function offersCardHtml(offers, { canManage = false, canApprove = false, 
     if (perms.canEdit) actions.push(`<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.editOfferTitle'))}" aria-label="${escapeHtml(t('ui.saleSailWidgets.editOfferAria', { title: offer.title || '' }))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>`);
     if (perms.canDelete) actions.push(`<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-offer="${escapeHtml(offer.id)}" title="${escapeHtml(t('ui.saleSailWidgets.deleteOfferTitle'))}" aria-label="${escapeHtml(t('ui.saleSailWidgets.deleteOfferAria', { title: offer.title || '' }))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>`);
     const approvalBits = [];
-    if (offer.submittedByName) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.submittedBy', { name: offer.submittedByName }))}${offer.submittedAt ? ` · ${safeDate(offer.submittedAt, true)}` : ''}`);
-    if (offer.decidedByName) approvalBits.push(`${escapeHtml(t(status === 'changes_requested' ? 'ui.saleSailWidgets.changesRequestedBy' : 'ui.saleSailWidgets.decidedBy', { name: offer.decidedByName }))}${offer.decidedAt ? ` · ${safeDate(offer.decidedAt, true)}` : ''}`);
-    if (offer.sentAt) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.emailedSummary'))}${offer.recipientEmail ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedTo', { email: offer.recipientEmail }))}` : ''}${offer.sentByName ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedBy', { name: offer.sentByName }))}` : ''} · ${safeDate(offer.sentAt, true)}`);
+    if (offer.submittedByName) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.submittedBy', { name: offer.submittedByName }))}${offer.submittedAt ? ` - ${safeDate(offer.submittedAt, true)}` : ''}`);
+    if (offer.decidedByName) approvalBits.push(`${escapeHtml(t(status === 'changes_requested' ? 'ui.saleSailWidgets.changesRequestedBy' : 'ui.saleSailWidgets.decidedBy', { name: offer.decidedByName }))}${offer.decidedAt ? ` - ${safeDate(offer.decidedAt, true)}` : ''}`);
+    if (offer.sentAt) approvalBits.push(`${escapeHtml(t('ui.saleSailWidgets.emailedSummary'))}${offer.recipientEmail ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedTo', { email: offer.recipientEmail }))}` : ''}${offer.sentByName ? ` ${escapeHtml(t('ui.saleSailWidgets.emailedBy', { name: offer.sentByName }))}` : ''} - ${safeDate(offer.sentAt, true)}`);
     if (offer.selfApproved) approvalBits.push(t('ui.saleSailWidgets.selfApprovedNote'));
     if (status === 'pending_approval' && offer.permissions?.selfApprovalSole) approvalBits.push(t('ui.saleSailWidgets.soleApproverNote'));
     if (status === 'pending_approval' && offer.permissions?.selfApprovalBlocked) approvalBits.push(t('ui.saleSailWidgets.otherApproverNote'));
@@ -734,9 +734,9 @@ export function offersCardHtml(offers, { canManage = false, canApprove = false, 
         ${Array.isArray(offer.attachments) && offer.attachments.length ? `<div class="d-flex flex-wrap gap-2 mt-1" data-sale-sail-offer-attachments>${offer.attachments.map((attachment) => `<button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-offer-attachment="${escapeHtml(attachment.id || '')}" title="${escapeHtml(t('ui.saleSailWidgets.downloadAttachmentTitle', { filename: attachment.filename || t('ui.saleSailWidgets.attachmentFallback') }))}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(attachment.filename || t('ui.saleSailWidgets.attachmentFallback'))}</button>`).join('')}</div>` : ''}
         ${offer.notes ? `<div class="small text-body-secondary mt-1 tt-pre-wrap" >${escapeHtml(normaliseMultiline(offer.notes))}</div>` : ''}
         ${offer.mailError ? renderAlert({ tone: "danger", icon: null, role: "alert", className: "py-1 px-2 mt-1 mb-0", dataAttrs: { "data-sale-sail-offer-mail-error": "" }, contentHtml: escapeHtml(t('ui.saleSailWidgets.emailDeliveryFailed', { error: offer.mailError })) }) : ''}
-        ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' · ')}</div>` : ''}
+        ${approvalBits.length ? `<div class="small text-body-secondary mt-1" data-sale-sail-offer-delivery>${approvalBits.join(' - ')}</div>` : ''}
         ${offer.decisionNote ? `<div class="small mt-1 p-2 rounded ${status === 'changes_requested' ? 'bg-warning-subtle text-warning-emphasis' : 'bg-body-tertiary'}" data-sale-sail-offer-decision-note><strong>${escapeHtml(t('ui.saleSailWidgets.reviewNoteLabel'))}</strong> ${escapeHtml(normaliseMultiline(offer.decisionNote))}</div>` : ''}
-        <div class="small text-body-secondary mt-1">${escapeHtml(t('ui.saleSailWidgets.recordedAt', { date: safeDate(offer.createdAt, true) }))}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.updatedAt', { date: safeDate(offer.updatedAt, true) }))}` : ''}${offer.ownerId === null ? ` · ${escapeHtml(t('pages.problemDetail.unassigned'))}` : (offer.ownerName ? ` · ${escapeHtml(t('ui.saleSailWidgets.ownerInline', { name: offer.ownerName }))}` : '')}${offer.leadId && !leadId ? ` · ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
+        <div class="small text-body-secondary mt-1">${escapeHtml(t('ui.saleSailWidgets.recordedAt', { date: safeDate(offer.createdAt, true) }))}${offer.updatedAt && offer.updatedAt !== offer.createdAt ? ` - ${escapeHtml(t('ui.saleSailWidgets.updatedAt', { date: safeDate(offer.updatedAt, true) }))}` : ''}${offer.ownerId === null ? ` - ${escapeHtml(t('pages.problemDetail.unassigned'))}` : (offer.ownerName ? ` - ${escapeHtml(t('ui.saleSailWidgets.ownerInline', { name: offer.ownerName }))}` : '')}${offer.leadId && !leadId ? ` - ${escapeHtml(saleSailLeadLabel(offer.leadId, ''))}` : ''}</div>
       </div>
       ${actions.length ? `<div class="d-flex flex-wrap gap-1 align-items-start justify-content-end">${actions.join('')}</div>` : ''}
     </div>
@@ -901,7 +901,7 @@ export function mailMessageHtml(message, { canSend = false } = {}) {
     : t(`domain.saleSail.mailStatus.${status === 'draft' ? 'draft' : (status === 'queued' || status === 'leased' ? 'queued' : (status === 'failed' ? 'failed' : 'sent'))}`);
   return `<article class="border rounded p-2 mb-2${direction === 'inbound' ? ' bg-body-tertiary' : ''}" data-sale-sail-mail-message="${escapeHtml(message.id || '')}" data-mail-direction="${escapeHtml(direction)}" data-mail-status="${escapeHtml(status)}">
     <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-1">
-      <div class="small"><span class="fw-semibold">${escapeHtml(statusText)}</span> · ${escapeHtml(sender)}${recipients ? ` → ${escapeHtml(recipients)}` : ''}</div>
+      <div class="small"><span class="fw-semibold">${escapeHtml(statusText)}</span> - ${escapeHtml(sender)}${recipients ? ` -> ${escapeHtml(recipients)}` : ''}</div>
       <div class="d-flex flex-wrap align-items-center gap-1">${renderDecoration(saleSailMailStatusBadge(status))}<span class="small text-body-secondary">${safeDate(message.createdAt || message.receivedAt || message.sentAt, true)}</span></div>
     </div>
     ${message.subject ? `<div class="small fw-semibold mb-1">${escapeHtml(message.subject)}</div>` : ''}
@@ -922,7 +922,7 @@ export function mailThreadsHtml(threads, { canSend = false, showLinks = false } 
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>
           <div class="fw-semibold">${escapeHtml(thread.subject || t('ui.saleSailWidgets.noSubjectFallback'))}</div>
-          <div class="small text-body-secondary">${escapeHtml(t(messages.length === 1 ? 'ui.saleSailWidgets.threadMessageCountOne' : 'ui.saleSailWidgets.threadMessageCountMany', { count: String(messages.length) }))}${thread.lastMessageAt ? ` · ${escapeHtml(t('ui.saleSailWidgets.threadLastMessageInline', { date: safeDate(thread.lastMessageAt, true) }))}` : ''}${thread.ownerName ? ` · ${escapeHtml(thread.ownerName)}` : (thread.ownerId === null ? ` · ${escapeHtml(t('pages.problemDetail.unassigned'))}` : '')}</div>
+          <div class="small text-body-secondary">${escapeHtml(t(messages.length === 1 ? 'ui.saleSailWidgets.threadMessageCountOne' : 'ui.saleSailWidgets.threadMessageCountMany', { count: String(messages.length) }))}${thread.lastMessageAt ? ` - ${escapeHtml(t('ui.saleSailWidgets.threadLastMessageInline', { date: safeDate(thread.lastMessageAt, true) }))}` : ''}${thread.ownerName ? ` - ${escapeHtml(thread.ownerName)}` : (thread.ownerId === null ? ` - ${escapeHtml(t('pages.problemDetail.unassigned'))}` : '')}</div>
         </div>
         ${canCompose ? `<div class="d-flex flex-wrap gap-1"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-reply="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.replyButton'))}</button><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-forward="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-forward me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.forwardButton'))}</button></div>` : ''}
       </div>
@@ -947,7 +947,7 @@ export function mailComposeHtml({ lead = null, thread = null, replyMessage = nul
     ${accounts.length ? '' : renderAlert({ tone: "warning", icon: null, role: "alert", contentHtml: t('ui.saleSailWidgets.noOutboundAccountAlert') })}
     <form data-sale-sail-mail-compose-form novalidate>
       <div class="row g-2">
-        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">${escapeHtml(t('ui.saleSailWidgets.fromAccountLabel'))}</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">${escapeHtml(t('ui.saleSailWidgets.firstOutboundAccountOption'))}</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} · ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
+        <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-account">${escapeHtml(t('ui.saleSailWidgets.fromAccountLabel'))}</label><select class="form-select" id="sale-sail-mail-account" data-sale-sail-mail-account><option value="">${escapeHtml(t('ui.saleSailWidgets.firstOutboundAccountOption'))}</option>${accounts.map((account) => `<option value="${escapeHtml(account.id || '')}"${account.id === defaultAccount ? ' selected' : ''}>${escapeHtml(account.name || account.email || '')} - ${escapeHtml(account.email || '')}</option>`).join('')}</select></div>
         <div class="col-12 col-md-7"><label class="form-label small" for="sale-sail-mail-to">${escapeHtml(t('ui.saleSailWidgets.toLabel'))}</label><input class="form-control" id="sale-sail-mail-to" data-sale-sail-mail-to value="${escapeHtml(toDefault)}" placeholder="name@example.com" required></div>
         <div class="col-12 col-md-5"><label class="form-label small" for="sale-sail-mail-cc">${escapeHtml(t('ui.saleSailWidgets.ccLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('ui.saleSailWidgets.optional'))}</span></label>
           <div class="input-group"><input class="form-control" id="sale-sail-mail-cc" data-sale-sail-mail-cc value="${escapeHtml(ccDefault)}" placeholder="colleague@example.com">${meEmail ? `<button type="button" class="btn btn-outline-secondary" data-sale-sail-mail-cc-me data-cc-me-email="${escapeHtml(meEmail)}" title="${escapeHtml(t('ui.saleSailWidgets.addToCcTitle', { email: meEmail }))}" aria-pressed="false"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.ccMeButton'))}</button>` : ''}</div></div>

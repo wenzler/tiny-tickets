@@ -29,9 +29,9 @@
       "minLength": 2,
       "maxLength": 160,
       "placeholder": {
-        "en": "Managed Service Desk — initial offer",
-        "de": "Managed Service Desk — Erstangebot",
-        "ru": "Управляемая служба поддержки — первоначальное предложение"
+        "en": "Managed Service Desk - initial offer",
+        "de": "Managed Service Desk - Erstangebot",
+        "ru": "Управляемая служба поддержки - первоначальное предложение"
       }
     },
     {
@@ -99,9 +99,9 @@
       "maxLength": 10000,
       "rows": 5,
       "placeholder": {
-        "en": "Wording the customer will see in the offer…",
-        "de": "Formulierung, die der Kunde im Angebot sieht…",
-        "ru": "Формулировка, которую клиент увидит в предложении…"
+        "en": "Wording the customer will see in the offer...",
+        "de": "Formulierung, die der Kunde im Angebot sieht...",
+        "ru": "Формулировка, которую клиент увидит в предложении..."
       }
     },
     {
@@ -116,9 +116,9 @@
       "rows": 3,
       "maxLength": 5000,
       "placeholder": {
-        "en": "Scope, assumptions, validity, discount rationale…",
-        "de": "Umfang, Annahmen, Gültigkeit, Rabattbegründung…",
-        "ru": "Объём, допущения, срок действия, обоснование скидки…"
+        "en": "Scope, assumptions, validity, discount rationale...",
+        "de": "Umfang, Annahmen, Gültigkeit, Rabattbegründung...",
+        "ru": "Объём, допущения, срок действия, обоснование скидки..."
       }
     }
   ]

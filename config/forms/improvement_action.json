@@ -80,7 +80,7 @@
       "type": "text",
       "col": 6,
       "maxLength": 160,
-      "placeholder": "e.g. PIR-… or INC-000123"
+      "placeholder": "e.g. PIR-... or INC-000123"
     },
     {
       "name": "sourceId",

@@ -46,10 +46,10 @@ final class AppCredentialAuditSource implements GovernanceAuditSourceInterface
             $provider = (string) ($entry['provider'] ?? '');
             $credentialId = (string) ($entry['credentialId'] ?? $entry['clientId'] ?? '');
             $summary = match ($outcomeRaw) {
-                'created' => sprintf('App credential %s created for %s → %s.', $credentialId, $app, $provider),
-                'rotated' => sprintf('App credential %s rotated for %s → %s.', $credentialId, $app, $provider),
-                'revoked' => sprintf('App credential %s revoked for %s → %s.', $credentialId, $app, $provider),
-                default => sprintf('App credential %s updated for %s → %s.', $credentialId, $app, $provider),
+                'created' => sprintf('App credential %s created for %s -> %s.', $credentialId, $app, $provider),
+                'rotated' => sprintf('App credential %s rotated for %s -> %s.', $credentialId, $app, $provider),
+                'revoked' => sprintf('App credential %s revoked for %s -> %s.', $credentialId, $app, $provider),
+                default => sprintf('App credential %s updated for %s -> %s.', $credentialId, $app, $provider),
             };
             $out[] = [
                 'id' => isset($entry['id']) && is_string($entry['id']) ? $entry['id'] : 'credential_' . substr(hash('sha256', (string) json_encode($entry)), 0, 20),
@@ -60,7 +60,7 @@ final class AppCredentialAuditSource implements GovernanceAuditSourceInterface
                 'actorName' => (string) ($entry['actorName'] ?? ''),
                 'targetType' => 'app_credential',
                 'targetId' => $credentialId !== '' ? $credentialId : null,
-                'targetLabel' => trim($app . ($provider !== '' ? ' → ' . $provider : '') . ($credentialId !== '' ? ' · ' . $credentialId : '')),
+                'targetLabel' => trim($app . ($provider !== '' ? ' -> ' . $provider : '') . ($credentialId !== '' ? ' - ' . $credentialId : '')),
                 'summary' => $summary,
                 'details' => [
                     'app' => $app,

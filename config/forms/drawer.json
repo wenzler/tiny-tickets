@@ -30,9 +30,9 @@
       "maxLength": 10,
       "placeholder": "OPS",
       "help": {
-        "en": "2–10 uppercase letters or digits, starting with a letter. Immutable after creation.",
-        "de": "2–10 Großbuchstaben oder Ziffern, beginnend mit einem Buchstaben. Nach der Erstellung unveränderlich.",
-        "ru": "2–10 заглавных латинских букв или цифр, начиная с буквы. Неизменяемо после создания."
+        "en": "2-10 uppercase letters or digits, starting with a letter. Immutable after creation.",
+        "de": "2-10 Großbuchstaben oder Ziffern, beginnend mit einem Buchstaben. Nach der Erstellung unveränderlich.",
+        "ru": "2-10 заглавных латинских букв или цифр, начиная с буквы. Неизменяемо после создания."
       },
       "uppercase": true
     },

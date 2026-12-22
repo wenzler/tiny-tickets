@@ -205,7 +205,7 @@ final class ProjectModule implements ModuleInterface
             }
             $workItemOptions[] = [
                 'id' => $item->id,
-                'label' => $item->reference . ' · ' . $item->title,
+                'label' => $item->reference . ' - ' . $item->title,
                 'projectId' => $item->projectId,
                 'projectName' => $projects[$item->projectId]->name,
                 'active' => true,
@@ -213,14 +213,14 @@ final class ProjectModule implements ModuleInterface
             if ($item->type === 'epic') {
                 $epics[] = [
                     'id' => $item->id,
-                    'label' => $item->reference . ' · ' . $item->title,
+                    'label' => $item->reference . ' - ' . $item->title,
                     'projectId' => $item->projectId,
                     'active' => true,
                 ];
             } elseif (in_array($item->type, ['story', 'task', 'bug'], true)) {
                 $parents[] = [
                     'id' => $item->id,
-                    'label' => $item->reference . ' · ' . $item->title,
+                    'label' => $item->reference . ' - ' . $item->title,
                     'projectId' => $item->projectId,
                     'active' => true,
                 ];
@@ -232,7 +232,7 @@ final class ProjectModule implements ModuleInterface
             }
             $sprints[] = [
                 'id' => $sprint->id,
-                'label' => sprintf('%s · %s (%s)', $projects[$sprint->projectId]->key, $sprint->name, $sprint->status),
+                'label' => sprintf('%s - %s (%s)', $projects[$sprint->projectId]->key, $sprint->name, $sprint->status),
                 'projectId' => $sprint->projectId,
                 'active' => true,
             ];
@@ -242,7 +242,7 @@ final class ProjectModule implements ModuleInterface
         $meta['projectSprints'] = $sprints;
         $meta['projects'] = array_values(array_map(static fn ($p): array => [
             'id' => $p->id,
-            'label' => $p->key . ' · ' . $p->name,
+            'label' => $p->key . ' - ' . $p->name,
             'key' => $p->key,
             'name' => $p->name,
         ], $projects));

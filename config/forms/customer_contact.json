@@ -23,9 +23,9 @@
       "required": true,
       "optionsSource": "customerOrganisations",
       "emptyOption": {
-        "en": "Select an organisation…",
-        "de": "Organisation auswählen…",
-        "ru": "Выберите организацию…"
+        "en": "Select an organisation...",
+        "de": "Organisation auswählen...",
+        "ru": "Выберите организацию..."
       },
       "requiredMessage": {
         "en": "Select an organisation.",

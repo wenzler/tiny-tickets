@@ -154,7 +154,7 @@ export async function renderSprintReviewPage(navCtx) {
           <label class="form-label fw-semibold" for="carryover-sprint">${escapeHtml(t('pages.sprintReview.carryoverLabel'))}</label>
           <select class="form-select" id="carryover-sprint" data-review-carryover>
             <option value="">${escapeHtml(t('pages.sprintReview.carryoverBacklogOption'))}</option>
-            ${carryoverSprints.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(formatDate(s.startDate))} – ${escapeHtml(formatDate(s.endDate))})</option>`).join('')}
+            ${carryoverSprints.map((s) => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${escapeHtml(formatDate(s.startDate))} - ${escapeHtml(formatDate(s.endDate))})</option>`).join('')}
           </select>
           <div class="form-text">${escapeHtml(t('pages.sprintReview.carryoverHelp'))}</div>
         </div>
@@ -169,15 +169,15 @@ export async function renderSprintReviewPage(navCtx) {
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <h2 class="h4 fw-bold mb-0">${escapeHtml(review.name)}</h2>
         ${renderDecoration(sprintStatusBadge(review))}
-        ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(review.startDate))} – ${escapeHtml(formatDate(review.endDate))}` })}
-        ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.sprintReview.statCompletionHint', { points: review.capacityPoints ?? '—' }))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-calendar-event" aria-hidden="true"></i>${escapeHtml(formatDate(review.startDate))} - ${escapeHtml(formatDate(review.endDate))}` })}
+        ${renderChip({ contentHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.sprintReview.statCompletionHint', { points: review.capacityPoints ?? '-' }))}` })}
       </div>
       <p class="text-body-secondary mb-0">${review.goal ? escapeHtml(review.goal) : escapeHtml(t('pages.sprintReview.noSprintGoal'))}</p>
     </div>
     <div class="tt-pm-stat-grid mb-4">
       ${renderStatCard({ label: t('pages.sprintReview.statItems'), value: `${metrics.doneCount ?? 0} / ${metrics.itemCount ?? 0}`, hint: t('pages.sprintReview.statItemsHint'), tone: 'primary', icon: 'bi-list-check' })}
       ${renderStatCard({ label: t('pages.sprintReview.statStoryPoints'), value: `${metrics.completedPoints ?? 0} / ${metrics.committedPoints ?? 0}`, hint: t('pages.sprintReview.statStoryPointsHint'), tone: 'success', icon: 'bi-diamond' })}
-      ${renderStatCard({ label: t('pages.sprintReview.statCompletion'), value: `${metrics.completionPercent ?? 0}%`, hint: t('pages.sprintReview.statCompletionHint', { points: metrics.capacityPoints ?? '—' }), tone: (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'warning', icon: 'bi-graph-up-arrow' })}
+      ${renderStatCard({ label: t('pages.sprintReview.statCompletion'), value: `${metrics.completionPercent ?? 0}%`, hint: t('pages.sprintReview.statCompletionHint', { points: metrics.capacityPoints ?? '-' }), tone: (metrics.completionPercent ?? 0) >= 100 ? 'success' : 'warning', icon: 'bi-graph-up-arrow' })}
       ${renderStatCard({ label: t('pages.sprintReview.statChecklist'), value: `${review.checkedCount ?? 0} / ${review.checklistTotal ?? checklist.length}`, hint: t('pages.sprintReview.statChecklistHint'), tone: 'primary', icon: 'bi-clipboard-check' })}
     </div>
     <section class="tt-card mb-4" aria-labelledby="sprint-burndown-title" data-sprint-burndown>
@@ -216,8 +216,8 @@ export async function renderSprintReviewPage(navCtx) {
           <div class="tt-card-body"><dl class="tt-info-list">
             <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailProject'))}</dt><dd><a href="#/projects/${encodeURIComponent(review.project.id)}">${escapeHtml(review.project.name)}</a></dd></div>
             <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailSprint'))}</dt><dd>${escapeHtml(review.name)}</dd></div>
-            <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailDates'))}</dt><dd>${escapeHtml(formatDate(review.startDate))} – ${escapeHtml(formatDate(review.endDate))}</dd></div>
-            <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailCapacity'))}</dt><dd>${escapeHtml(t('pages.sprintReview.detailCapacityValue', { hours: formatHours((Number(review.capacityPoints) || 0) * 4), points: review.capacityPoints ?? '—' }))}</dd></div>
+            <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailDates'))}</dt><dd>${escapeHtml(formatDate(review.startDate))} - ${escapeHtml(formatDate(review.endDate))}</dd></div>
+            <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailCapacity'))}</dt><dd>${escapeHtml(t('pages.sprintReview.detailCapacityValue', { hours: formatHours((Number(review.capacityPoints) || 0) * 4), points: review.capacityPoints ?? '-' }))}</dd></div>
             <div class="tt-info-row"><dt>${escapeHtml(t('pages.sprintReview.detailStarted'))}</dt><dd>${escapeHtml(formatDate(review.startedAt))}</dd></div>
             <div class="tt-info-row"><dt>${escapeHtml(t('domain.sprint.status.completed'))}</dt><dd>${escapeHtml(formatDate(review.completedAt))}</dd></div>
           </dl></div>

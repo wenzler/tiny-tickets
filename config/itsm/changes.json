@@ -51,17 +51,17 @@
   "changeImpacts": [
     {
       "id": "low",
-      "label": "Low — minimal disruption, single team",
+      "label": "Low - minimal disruption, single team",
       "shortLabel": "Low"
     },
     {
       "id": "medium",
-      "label": "Medium — noticeable disruption to a team or service",
+      "label": "Medium - noticeable disruption to a team or service",
       "shortLabel": "Medium"
     },
     {
       "id": "high",
-      "label": "High — major service disruption or organisation-wide impact",
+      "label": "High - major service disruption or organisation-wide impact",
       "shortLabel": "High"
     }
   ],

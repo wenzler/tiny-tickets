@@ -74,11 +74,11 @@
       "options": [
         {
           "value": "internal",
-          "label": "Internal — agents only"
+          "label": "Internal - agents only"
         },
         {
           "value": "end_user",
-          "label": "End users — Work Plaza Help"
+          "label": "End users - Work Plaza Help"
         }
       ]
     },

@@ -244,11 +244,11 @@ export class FormRenderer {
               : null);
             const translated = labelKey ? tOptional(labelKey) : null;
             if (translated !== null) label = translated;
-            if (item.reference && item.title) label = `${item.reference} · ${item.title}`;
-            else if (item.number && item.title) label = `${item.number} · ${item.title}`;
-            else if (item.ciNumber && item.name) label = `${item.ciNumber} · ${item.name}`;
+            if (item.reference && item.title) label = `${item.reference} - ${item.title}`;
+            else if (item.number && item.title) label = `${item.number} - ${item.title}`;
+            else if (item.ciNumber && item.name) label = `${item.ciNumber} - ${item.name}`;
             else if (item.name && item.start && item.end && item.label === undefined) {
-              label = `${item.name} · ${String(item.start).slice(0, 16).replace('T', ' ')} → ${String(item.end).slice(11, 16)} UTC`;
+              label = `${item.name} - ${String(item.start).slice(0, 16).replace('T', ' ')} -> ${String(item.end).slice(11, 16)} UTC`;
             }
             if (!label) label = item.name ?? String(item.id ?? item.value);
             if (item.active === false) label += t('ui.formRenderer.inactiveSuffix');
@@ -648,13 +648,13 @@ export class FormRenderer {
     }
     if (scopeType === 'ci') {
       const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
-      return assets.map((asset) => ({ value: String(asset.id), label: `${asset.ciNumber || asset.id} · ${asset.name || ''}`.trim() }));
+      return assets.map((asset) => ({ value: String(asset.id), label: `${asset.ciNumber || asset.id} - ${asset.name || ''}`.trim() }));
     }
     if (scopeType === 'project') {
-      return (this.meta.projects || []).map((project) => ({ value: String(project.id), label: project.label || `${project.key || project.id} · ${project.name || ''}` }));
+      return (this.meta.projects || []).map((project) => ({ value: String(project.id), label: project.label || `${project.key || project.id} - ${project.name || ''}` }));
     }
     if (scopeType === 'drawer') {
-      return (this.meta.drawers || []).map((drawer) => ({ value: String(drawer.id), label: drawer.label || `${drawer.key || drawer.id} · ${drawer.name || ''}` }));
+      return (this.meta.drawers || []).map((drawer) => ({ value: String(drawer.id), label: drawer.label || `${drawer.key || drawer.id} - ${drawer.name || ''}` }));
     }
     return [];
   }

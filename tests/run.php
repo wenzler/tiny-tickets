@@ -50,11 +50,11 @@ function test(string $name, callable $fn): void
     try {
         $fn();
         $passed++;
-        echo "  ✓ {$name}\n";
+        echo "  PASS {$name}\n";
     } catch (Throwable $e) {
         $failed++;
         $failures[] = $name . ': ' . $e->getMessage() . (($e instanceof HttpException && $e->details !== []) ? ' ' . json_encode($e->details) : '') . ' @ ' . basename($e->getFile()) . ':' . $e->getLine();
-        echo "  ✗ {$name}\n      " . $e->getMessage() . "\n";
+        echo "  FAIL {$name}\n      " . $e->getMessage() . "\n";
     }
 }
 
@@ -68,7 +68,7 @@ function ok(bool $condition, string $message = 'Assertion failed'): void
 function same(mixed $expected, mixed $actual, string $message = ''): void
 {
     if ($expected !== $actual) {
-        throw new RuntimeException(($message !== '' ? $message . ' — ' : '') . 'expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
+        throw new RuntimeException(($message !== '' ? $message . ' - ' : '') . 'expected ' . var_export($expected, true) . ', got ' . var_export($actual, true));
     }
 }
 
@@ -3512,19 +3512,19 @@ test('demo tenant can be added to an existing installation, switched to and perm
     sort($modes);
     same(['all', 'any'], $modes);
     $ruleNames = array_map(static fn ($r) => $r->name, $demoRules);
-    ok(in_array('Critical incidents — Service Desk triage queue', $ruleNames, true));
-    ok(in_array('VPN, Wi-Fi and connectivity — Network least-busy', $ruleNames, true));
-    ok(in_array('Walk-in, chat and hardware triage — Service Desk queue', $ruleNames, true));
+    ok(in_array('Critical incidents - Service Desk triage queue', $ruleNames, true));
+    ok(in_array('VPN, Wi-Fi and connectivity - Network least-busy', $ruleNames, true));
+    ok(in_array('Walk-in, chat and hardware triage - Service Desk queue', $ruleNames, true));
     $byName = [];
     foreach ($demoRules as $r) { $byName[$r->name] = $r; }
-    $criticalRule = $byName['Critical incidents — Service Desk triage queue'];
+    $criticalRule = $byName['Critical incidents - Service Desk triage queue'];
     same('critical', $criticalRule->priority);
     same('queue', $criticalRule->strategy);
-    $vpnRule = $byName['VPN, Wi-Fi and connectivity — Network least-busy'];
+    $vpnRule = $byName['VPN, Wi-Fi and connectivity - Network least-busy'];
     same('any', $vpnRule->match);
     same('group_default', $vpnRule->strategy);
     ok(in_array('vpn', $vpnRule->keywords, true));
-    $walkinRule = $byName['Walk-in, chat and hardware triage — Service Desk queue'];
+    $walkinRule = $byName['Walk-in, chat and hardware triage - Service Desk queue'];
     same('walk_in', $walkinRule->channel);
     $demoNetworkGroup = $app->groupsRepo->forTenant($tenant->id);
     $groupByCode = [];
@@ -3532,7 +3532,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same('least_load', $groupByCode['NETOPS']->routingStrategy, 'group_default network rule resolves to least_load');
     same('queue', $groupByCode['SECURITY']->routingStrategy);
     $preview = $app->routingRuleService->test($demoCtx, ['title' => 'VPN client disconnects', 'description' => 'Remote user VPN drops', 'category' => 'network', 'priority' => 'medium', 'channel' => 'phone']);
-    same('VPN, Wi-Fi and connectivity — Network least-busy', $preview['ruleName']);
+    same('VPN, Wi-Fi and connectivity - Network least-busy', $preview['ruleName']);
     same('least_load', $preview['strategy']);
     // Demo vulnerabilities imported through the NIST provider and matched to CI properties / service report.
     $demoVulns = $app->vulnerabilityService->forTenant($demoCtx);
@@ -4828,7 +4828,7 @@ test('standard change templates prefill fields, schedule next window, snapshot v
         'risk' => 'low',
         'impact' => 'low',
         'category' => 'infrastructure',
-        'titleTemplate' => 'Monthly OS patching — production servers',
+        'titleTemplate' => 'Monthly OS patching - production servers',
         'descriptionTemplate' => 'Apply the approved monthly OS patch baseline on ${date}.',
         'reasonTemplate' => 'Keep servers within vendor security patch compliance.',
         'implementationPlan' => 'Drain from load balancer, install approved updates, reboot if required, restore to service.',
@@ -4868,7 +4868,7 @@ test('standard change templates prefill fields, schedule next window, snapshot v
     same($template->id, $created->templateId);
     same('Monthly OS patching window', $created->templateName);
     same(1, $created->templateVersion);
-    same('Monthly OS patching — production servers', $created->title);
+    same('Monthly OS patching - production servers', $created->title);
     ok(str_contains($created->description, 'Apply the approved monthly OS patch baseline on ' . gmdate('Y-m-d')), 'date placeholder replaced');
     ok($created->plannedStart !== '' && $created->plannedEnd !== '', 'next scheduled window applied');
     same(240, (int) round((strtotime($created->plannedEnd) - strtotime($created->plannedStart)) / 60));
@@ -5081,7 +5081,7 @@ test('post-incident reviews auto-create for major incidents and improvement acti
     $tessa = $app->usersRepo->findByEmail('tessa@northwind.example');
     ok($tessa !== null);
     $updatedPir = $app->pirService->update($adminCtx, $pir->id, [
-        'status' => 'published', 'title' => 'PIR — core link failure ' . $tag,
+        'status' => 'published', 'title' => 'PIR - core link failure ' . $tag,
         'summary' => 'Core link failed after an unplanned configuration change.',
         'timelineNotes' => 'Alert at 09:10, declared major at 09:20, link restored at 10:05.',
         'rootCause' => 'A stale interface configuration was pushed without validation.',
@@ -5188,7 +5188,7 @@ test('major incident command roles, updates, links, notifications, visibility an
     $scribeTicket = $app->ticketService->show($scribeCtx, $ticket['id']);
     same(true, $scribeTicket['majorIncident']);
     $updated = $app->majorIncidentService->addUpdate($scribeCtx, $ticket['id'], [
-        'title' => 'Stakeholder brief — mitigation in progress',
+        'title' => 'Stakeholder brief - mitigation in progress',
         'body' => 'Mitigation is in progress and service restoration is being verified.',
         'visibility' => 'stakeholder', 'channel' => 'email',
     ]);
@@ -10674,11 +10674,11 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     $approved = $app->workPlazaService->decideApproval($managerCtx, (string) $secondRow['approval']['id'], ['action' => 'approve', 'note' => 'Approved for fulfilment.']);
     same('approved', $approved['request']['status']);
     ok(in_array('service_request_approved', array_column($app->workPlazaService->requestShow($requesterCtx, $second['id'])['events'], 'type'), true));
-    $messageDetail = $app->workPlazaService->requestMessage($requesterCtx, $second['id'], ['body' => 'Thanks — please confirm delivery day.']);
+    $messageDetail = $app->workPlazaService->requestMessage($requesterCtx, $second['id'], ['body' => 'Thanks - please confirm delivery day.']);
     ok(in_array('service_request_message', array_column($messageDetail['events'], 'type'), true), 'requester follow-up message recorded');
     $messageEvent = null;
     foreach ($messageDetail['events'] as $eventRow) { if (($eventRow['type'] ?? '') === 'service_request_message') { $messageEvent = $eventRow; break; } }
-    same('Thanks — please confirm delivery day.', $messageEvent['meta']['body'] ?? null, 'follow-up event exposes message body for browser localization');
+    same('Thanks - please confirm delivery day.', $messageEvent['meta']['body'] ?? null, 'follow-up event exposes message body for browser localization');
 
     // Security regression: approval-required requests cannot skip approval through actions or reopen; view-only approvers cannot save decisions.
     $third = $app->workPlazaService->submitRequest($requesterCtx, [
@@ -12855,7 +12855,7 @@ test('core data administration registry exposes contributed resources, option li
         $match = $app->dataAdminRegistry->matchAction($tenantId, $resourcePath . '/rec-42', 'PATCH');
         ok($match !== null && ($match['resource']['id'] ?? '') === $resourceId && ($match['action'] ?? '') === 'update' && ($match['params']['id'] ?? '') === 'rec-42', 'contributed resource endpoint match captures action and id');
         $summary = $app->dataChangeService->describe('POST', $resourcePath, ['label' => 'New plugin record']);
-        same('Plugin records ' . $tag . ': Create — New plugin record', $summary);
+        same('Plugin records ' . $tag . ': Create - New plugin record', $summary);
         expectHttp(fn () => $app->dataListService->create($app->auth->contextForUser($requesterCtx->user), ['listKey' => $listKey, 'label' => 'Nope']), 403, 'forbidden');
         $dataToken = $app->userService->createApiToken($adminCtx, $dataAdmin->id, ['name' => 'Core data admin ' . $tag, 'type' => 'full'])['token'];
         $_SESSION = [];

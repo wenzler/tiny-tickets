@@ -190,7 +190,7 @@ export function watchlistCardHtml(lead) {
   const items = [
     [t('ui.saleSailLeadWidgets.watchlistBudget'), lead.budget || notCaptured],
     [t('ui.saleSailLeadWidgets.watchlistUrgency'), lead.timeline || notCaptured],
-    [t('ui.saleSailLeadWidgets.watchlistDecisionMakers'), [lead.keyPeople, lead.stakeholders].filter(Boolean).join(' · ') || notCaptured],
+    [t('ui.saleSailLeadWidgets.watchlistDecisionMakers'), [lead.keyPeople, lead.stakeholders].filter(Boolean).join(' - ') || notCaptured],
     [t('ui.saleSailLeadWidgets.watchlistCurrentSolution'), lead.currentSolution || notCaptured],
   ];
   return `<div class="tt-card mb-3" data-sale-sail-watchlist>
@@ -292,7 +292,7 @@ export function nextActionCardHtml(lead, { canManage = false, converted = false 
   const type = lead.nextActionType || 'call';
   const at = toInputDateTime(lead.nextActionAt);
   const summary = lead.nextActionAt
-    ? `${actionTypeLabel(type)} · ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
+    ? `${actionTypeLabel(type)} - ${formatDateTime(lead.nextActionAt, browserTimeZone())}`
     : t('ui.saleSailLeadWidgets.nextActionNotScheduled');
   const typeOptions = ACTION_TYPES.map(([value]) => `<option value="${value}" ${type === value ? 'selected' : ''}>${escapeHtml(actionTypeLabel(value))}</option>`).join('');
   const editable = canManage && !converted;
@@ -302,7 +302,7 @@ export function nextActionCardHtml(lead, { canManage = false, converted = false 
         <h2 class="tt-card-title mb-0"><i class="bi bi-alarm me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailLeadWidgets.nextActionTitle'))}</h2>
         ${lead.nextActionAt ? badge(actionTypeLabel(type), 'primary', 'bi-clock') : badge(t('ui.saleSailLeadWidgets.notScheduled'), 'secondary')}
       </div>
-      <div class="small ${lead.nextActionOverdue ? 'text-danger fw-semibold' : 'text-body-secondary'} mt-1 mb-2" data-sale-sail-next-action-summary>${escapeHtml(summary)}${lead.nextActionOverdue ? ` · ${escapeHtml(t('ui.saleSailLeadWidgets.overdueInline'))}` : ''}</div>
+      <div class="small ${lead.nextActionOverdue ? 'text-danger fw-semibold' : 'text-body-secondary'} mt-1 mb-2" data-sale-sail-next-action-summary>${escapeHtml(summary)}${lead.nextActionOverdue ? ` - ${escapeHtml(t('ui.saleSailLeadWidgets.overdueInline'))}` : ''}</div>
       ${editable ? `<form class="row g-2 align-items-end" data-sale-sail-next-action-form>
         <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-type">${escapeHtml(t('catalogue.fields.fieldType'))}</label><select class="form-select form-select-sm" id="sale-sail-next-action-type" data-sale-sail-next-action-type>${typeOptions}</select></div>
         <div class="col-6 col-md-4"><label class="form-label small" for="sale-sail-next-action-at">${escapeHtml(t('ui.saleSailLeadWidgets.timeLabel'))}</label><input class="form-control form-control-sm" id="sale-sail-next-action-at" type="datetime-local" data-sale-sail-next-action-at value="${escapeHtml(at)}"></div>

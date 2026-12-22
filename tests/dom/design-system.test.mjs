@@ -135,8 +135,8 @@ test('unit and currency formatters keep raw numeric values and format locale-awa
   assert.equal(formatUnitValue(12.5, 'minutes', { precision: 1 }), '12.5 min');
   assert.equal(formatUnitValue(3.2, 'hours', { precision: 2 }), '3.2 h');
   assert.equal(formatUnitValue(90, 'percent', { precision: 1 }), '90%');
-  assert.equal(formatUnitValue(null, 'percent'), '—');
-  assert.equal(formatMoney(1200, 'GBP'), '£1,200');
+  assert.equal(formatUnitValue(null, 'percent'), '-');
+  assert.equal(formatMoney(1200, 'GBP'), '\u00A31,200');
   assert.equal(formatClock(95), '01:35');
   assert.equal(formatTargetMinutes(90), '1 h 30 min');
   assert.equal(formatTargetMinutes(45), '45 min');
@@ -347,7 +347,7 @@ test('API error codes localize in the browser and timeline events compose from s
   assert.match(assigned.message, /Milo/);
   const fallback = toTimelineItem({ kind: 'event', type: 'notification_queued', at: '2026-12-19T10:00:00Z', actorName: 'Dana', message: 'Server archive prose', meta: {} });
   assert.equal(fallback.message, 'Server archive prose');
-  assert.equal(timelineEventMessage({ type: 'service_request_created', meta: { catalogueItemName: 'Standard laptop', version: 3 }, message: 'Server prose' }), 'Serviceanfrage aus Katalogeintrag „Standard laptop“ (v3) erstellt.');
+  assert.equal(timelineEventMessage({ type: 'service_request_created', meta: { catalogueItemName: 'Standard laptop', version: 3 }, message: 'Server prose' }), 'Serviceanfrage aus Katalogeintrag "Standard laptop" (v3) erstellt.');
   assert.equal(timelineEventMessage({ type: 'service_request_approved', meta: { selfApproved: true }, message: 'Server prose' }), 'Serviceanfrage genehmigt (Eigengenehmigung als einzige berechtigte Person).');
   assert.equal(timelineEventMessage({ type: 'service_request_message', meta: { body: 'Bitte liefern.' }, message: 'Server prose' }), 'Nachfrage des Anforderers: Bitte liefern.');
   assert.equal(timelineEventMessage({ type: 'sla_paused', meta: { domain: 'service_request' }, message: 'Server prose' }), 'SLA-Uhr der Serviceanfrage pausiert.');
@@ -420,7 +420,7 @@ test('configuration catalogue copy and request status labels translate by stable
   assert.equal(checklist.fields[0].label, 'Отрасль');
   assert.match(checklist.fields[0].placeholder, /логистика/);
   const techniques = catalogProjectPlanningTechniques([{ id: 'hands_of_five', label: 'Hands of Five', bestFor: 'Consensus and confidence checks', description: 'Description', steps: ['Step'] }]);
-  assert.equal(techniques[0].label, '«Пять пальцев»');
+  assert.equal(techniques[0].label, '"Пять пальцев"');
   assert.equal(techniques[0].bestFor, 'Проверка консенсуса и уверенности');
   const standup = catalogProjectStandupChecklist([{ id: 'yesterday', label: 'What did I complete yesterday?', placeholder: 'Placeholder' }]);
   assert.equal(standup[0].label, 'Что я завершил вчера?');

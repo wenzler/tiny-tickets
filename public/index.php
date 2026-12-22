@@ -60,7 +60,7 @@ header('Cache-Control: no-cache');
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark light">
-    <meta name="description" content="Tiny Tickets — a small, data-driven IT service management incident desk.">
+    <meta name="description" content="Tiny Tickets - a small, data-driven IT service management incident desk.">
     <meta name="tiny-tickets-base-path" content="<?= $esc($basePath) ?>">
     <title>Tiny Tickets</title>
     <script src="<?= $esc($assetBase) ?>/js/theme-init.js?v=<?= $version ?>"></script>
@@ -77,7 +77,7 @@ header('Cache-Control: no-cache');
     <div id="app" class="app-root">
         <div class="app-boot" role="status" aria-live="polite">
             <div class="spinner-border text-primary" aria-hidden="true"></div>
-            <p class="mt-3 mb-0 text-body-secondary">Starting Tiny Tickets…</p>
+            <p class="mt-3 mb-0 text-body-secondary">Starting Tiny Tickets...</p>
         </div>
     </div>
     <noscript>

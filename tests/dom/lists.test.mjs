@@ -173,7 +173,7 @@ test('Service reports render owned services, vulnerabilities, CMDB health and ba
   });
   await renderReportsPage({ query: {}, params: {}, isCurrent: () => true });
   const serviceCard = await waitFor(() => document.querySelector('[data-service-card="ast_svc"]'));
-  assert.match(serviceCard.textContent, /CI-000100 \u00b7 Payroll Service/);
+  assert.match(serviceCard.textContent, /CI-000100 - Payroll Service/);
   assert.match(serviceCard.textContent, /Open incidents 1/);
   const serviceRow = document.querySelector('[data-service-row="ast_svc"]');
   const serviceRowText = serviceRow.textContent;

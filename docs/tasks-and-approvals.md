@@ -43,17 +43,17 @@ Granted to tenant administrators and the relevant coordinators/managers plus `ap
 - **all**: every step must approve; any rejection immediately rejects and skips remaining pending steps.
 - **any**: any one approval completes the chain (remaining pending steps are skipped).
 - **ordered**: only the lowest-order pending step is actionable; approving advances to the next pending step, rejecting rejects the chain.
-- **Self-approval**: governed by the shared `ApprovalPolicyService` for approvals (`reject`/`cancel` stay available to the requester). Self-approval is blocked when another active human user matches the same step principal (role member, group member, or the same explicit user); when the actor is the sole eligible approver it is allowed and recorded with `selfApproved: true` on the step and approval events. The requester cannot opt out via `allowSelfApproval`; setting it is ignored and stored as `false`. If the tenant has **Strict four-eyes approvals** enabled (Administration → Workspace settings, `strictFourEyes` on the tenant), self-approval is always blocked. Service/API-only accounts, inactive users and global master administrators are not counted as peers.
+- **Self-approval**: governed by the shared `ApprovalPolicyService` for approvals (`reject`/`cancel` stay available to the requester). Self-approval is blocked when another active human user matches the same step principal (role member, group member, or the same explicit user); when the actor is the sole eligible approver it is allowed and recorded with `selfApproved: true` on the step and approval events. The requester cannot opt out via `allowSelfApproval`; setting it is ignored and stored as `false`. If the tenant has **Strict four-eyes approvals** enabled (Administration -> Workspace settings, `strictFourEyes` on the tenant), self-approval is always blocked. Service/API-only accounts, inactive users and global master administrators are not counted as peers.
 - **Delegation**: an eligible approver can delegate their pending step to another active tenant user; the delegation is audited and the new approver must still satisfy self-approval rules.
 - **Expiry**: a pending request past `dueAt` is marked `expired` with pending steps expired; later decisions return `409 approval_expired`.
-- Rejections require a reason (`3–1000` chars). Decisions and step changes are appended to the approval's event log; invalid state transitions return `409` conflict codes (`approval_not_pending`, `approval_expired`).
+- Rejections require a reason (`3-1000` chars). Decisions and step changes are appended to the approval's event log; invalid state transitions return `409` conflict codes (`approval_not_pending`, `approval_expired`).
 
 ## UI integration
 
 `public/assets/js/ui/workflow-panel.js` renders a shared **Tasks & approvals** card on incident, change, problem, service-request and PIR views:
 
 - tasks list with status badges, assignee/group/due date, checklist checkboxes, complete/delete actions and an **Add task** modal using the data-driven `task` form template;
-- approval cards with chain mode/status, four-eyes policy label, ordered steps, step decisions (including a `self-approved — sole approver` marker) and Approve / Reject / Delegate / Cancel-action modals;
+- approval cards with chain mode/status, four-eyes policy label, ordered steps, step decisions (including a `self-approved - sole approver` marker) and Approve / Reject / Delegate / Cancel-action modals;
 - a **Request approval** modal for chain name, mode, due date and one or more step rows (user/role/group principal selectors populated from metadata); the requester cannot opt out of self-approval policy.
 - A read-only workflow panel is unavailable to users without workflow view permissions or parent access.
 

@@ -45,7 +45,7 @@
 .tt-pm-technique:last-of-type { border-bottom: 0; }
 .tt-pm-technique summary { cursor: pointer; list-style: none; }
 .tt-pm-technique summary::-webkit-details-marker { display: none; }
-.tt-pm-technique summary::after { content: "▾"; float: right; color: var(--tt-muted); }
+.tt-pm-technique summary::after { content: "v"; float: right; color: var(--tt-muted); }
 .tt-hands-widget { border: 1px dashed var(--tt-border-strong); border-radius: var(--tt-radius-sm); padding: .75rem; background: var(--tt-surface-2); }
 .tt-standup-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: .85rem; }
 .tt-standup-card.is-own { border-color: var(--bs-primary); }
@@ -166,7 +166,7 @@
 .tt-sidebar .tt-tree-link.active { background: color-mix(in srgb, var(--tt-accent) 18%, transparent); border-color: color-mix(in srgb, var(--tt-accent) 28%, transparent); color: var(--tt-sidebar-text); }
 .tt-tree-details > summary { list-style: none; cursor: pointer; display: flex; align-items: center; gap: .35rem; padding: 0 8px; margin-bottom: .22rem; font-size: .68rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--tt-sidebar-muted); }
 .tt-tree-details > summary::-webkit-details-marker { display: none; }
-.tt-tree-details > summary::before { content: "▸"; font-size: .65rem; transition: transform .12s ease; }
+.tt-tree-details > summary::before { content: ">"; font-size: .65rem; transition: transform .12s ease; }
 .tt-tree-details[open] > summary::before { transform: rotate(90deg); }
 .tt-tree-details > summary:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; border-radius: .35rem; }
 .tt-tree-links-nested { padding-left: .55rem; margin-left: .65rem; border-left: 1px solid color-mix(in srgb, var(--tt-border) 85%, transparent); }

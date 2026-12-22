@@ -157,7 +157,7 @@ export async function renderProjectCeremoniesPage(navCtx) {
   const decisionLog = session.decisionLog || [];
   const actionItems = session.actionItems || [];
   const actionItemsHtml = actionItems.length ? actionItems.map((item) => `<div class="tt-action-row" data-ceremony-action-item="${escapeHtml(item.id || '')}">
-      <div class="min-w-0 flex-grow-1"><div class="fw-semibold">${escapeHtml(item.text || '')}</div><div class="small text-body-secondary">${item.ownerName ? escapeHtml(t('pages.problems.owner', { name: item.ownerName })) : escapeHtml(t('pages.projectCeremonies.noOwner'))}${item.dueDate ? ` · ${escapeHtml(t('pages.projectCeremonies.dueLabel', { date: formatDate(item.dueDate) }))}` : ''}${item.reference ? ` · <a href="#/work-items/${encodeURIComponent(item.workItemId || '')}">${escapeHtml(item.reference)}</a>` : ''}</div></div>
+      <div class="min-w-0 flex-grow-1"><div class="fw-semibold">${escapeHtml(item.text || '')}</div><div class="small text-body-secondary">${item.ownerName ? escapeHtml(t('pages.problems.owner', { name: item.ownerName })) : escapeHtml(t('pages.projectCeremonies.noOwner'))}${item.dueDate ? ` - ${escapeHtml(t('pages.projectCeremonies.dueLabel', { date: formatDate(item.dueDate) }))}` : ''}${item.reference ? ` - <a href="#/work-items/${encodeURIComponent(item.workItemId || '')}">${escapeHtml(item.reference)}</a>` : ''}</div></div>
       <div class="d-flex flex-wrap gap-1 align-items-center">${item.workItemId ? badge(t('pages.projectCeremonies.workItemCreated'), 'success', 'bi-check2-circle') : badge(String(item.status || 'open'), 'secondary', 'bi-hourglass')}${canEdit && !item.workItemId ? `<button type="button" class="btn btn-sm btn-outline-primary" data-ceremony-promote-action="${escapeHtml(item.id || '')}"><i class="bi bi-plus-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.createWorkItem'))}</button>` : ''}</div>
     </div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.projectCeremonies.noActionItems'))}</span>`;
   const actionFormHtml = canEdit ? `<div class="mt-3 tt-action-form">
@@ -171,8 +171,8 @@ export async function renderProjectCeremoniesPage(navCtx) {
     </div>` : '';
 
   const itemsSummary = items.length ? items.map((item) => `<div class="tt-ceremony-item-row">
-      <div class="min-w-0 flex-grow-1"><a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(item.reference)}</a> <span class="fw-semibold">${escapeHtml(item.title)}</span><div class="small text-body-secondary">${escapeHtml(metaLabel('workItemStatuses', item.status, item.status || ''))}${item.sprintName ? ` · ${escapeHtml(item.sprintName)}` : ''}</div></div>
-      ${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.pointsShort', { points: item.storyPoints !== null && item.storyPoints !== undefined ? item.storyPoints : '—' }))}` })}
+      <div class="min-w-0 flex-grow-1"><a class="tt-ticket-number" href="#/work-items/${encodeURIComponent(item.id)}">${escapeHtml(item.reference)}</a> <span class="fw-semibold">${escapeHtml(item.title)}</span><div class="small text-body-secondary">${escapeHtml(metaLabel('workItemStatuses', item.status, item.status || ''))}${item.sprintName ? ` - ${escapeHtml(item.sprintName)}` : ''}</div></div>
+      ${renderChip({ contentHtml: `<i class="bi bi-diamond" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.pointsShort', { points: item.storyPoints !== null && item.storyPoints !== undefined ? item.storyPoints : '-' }))}` })}
     </div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.projectCeremonies.noItemsInScope'))}</span>`;
 
   shell.contentEl.innerHTML = `${projectHeaderHtml(project, 'ceremonies')}
@@ -182,14 +182,14 @@ export async function renderProjectCeremoniesPage(navCtx) {
         <label for="ceremony-sprint">${escapeHtml(t('pages.projectCeremonies.sprintContextFilter'))}</label>
         <select class="form-select" id="ceremony-sprint" data-ceremony-sprint>
           <option value="">${escapeHtml(t('pages.projectCeremonies.noSprintOption'))}</option>
-          ${sprints.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === (data.sprintId || '') ? ' selected' : ''}>${escapeHtml(s.name)} · ${escapeHtml(s.status)}</option>`).join('')}
+          ${sprints.map((s) => `<option value="${escapeHtml(s.id)}"${s.id === (data.sprintId || '') ? ' selected' : ''}>${escapeHtml(s.name)} - ${escapeHtml(s.status)}</option>`).join('')}
         </select>
       </div>
       <div class="tt-filter tt-filter-grow"><label>${escapeHtml(t('pages.projectCeremonies.sessionLabel'))}</label><div class="d-flex flex-wrap gap-2 pt-1">
         ${badge(isRecord ? t('pages.projectCeremonies.recordedBadge') : String(status).replace(/_/g, ' '), isRecord ? 'success' : status === 'active' ? 'primary' : 'secondary', isRecord ? 'bi-archive' : 'bi-stars')}
         ${renderChip({ contentHtml: `<i class="bi bi-clock" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonies.minPlanned', { minutes: definition.defaultMinutes || 30 }))}` })}
         ${renderChip({ contentHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(metaLabel('projectTypes', project.type, project.type || ''))}` })}
-        ${selectedSprint ? `${renderChip({ contentHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(selectedSprint.name)} · ${escapeHtml(formatDate(selectedSprint.startDate))} – ${escapeHtml(formatDate(selectedSprint.endDate))}` })}` : ''}
+        ${selectedSprint ? `${renderChip({ contentHtml: `<i class="bi bi-calendar2-range" aria-hidden="true"></i>${escapeHtml(selectedSprint.name)} - ${escapeHtml(formatDate(selectedSprint.startDate))} - ${escapeHtml(formatDate(selectedSprint.endDate))}` })}` : ''}
       </div></div>
     ` })}
     <div class="row g-4">

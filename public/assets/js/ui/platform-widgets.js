@@ -31,9 +31,9 @@ export function authSummaryHtml(overview) {
   const details = directory && auth.canViewDirectoryDetails
     ? `<dl class="tt-info-list mt-3">
         <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.directoryConfigured'))}</dt><dd>${directory.enabled ? badge(t('ui.platformWidgets.enabled'), 'success', 'bi-check2-circle') : badge(t('ui.platformWidgets.disabled'), 'secondary', 'bi-slash-circle')}</dd></div>
-        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.host'))}</dt><dd>${escapeHtml(directory.host || '—')}${directory.port ? `:${escapeHtml(String(directory.port))}` : ''}</dd></div>
-        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.encryption'))}</dt><dd>${escapeHtml(String(directory.encryption || '—'))}</dd></div>
-        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.baseDn'))}</dt><dd class="tt-mono small">${escapeHtml(directory.baseDn || '—')}</dd></div>
+        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.host'))}</dt><dd>${escapeHtml(directory.host || '-')}${directory.port ? `:${escapeHtml(String(directory.port))}` : ''}</dd></div>
+        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.encryption'))}</dt><dd>${escapeHtml(String(directory.encryption || '-'))}</dd></div>
+        <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.baseDn'))}</dt><dd class="tt-mono small">${escapeHtml(directory.baseDn || '-')}</dd></div>
         <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.groupRoleMappings'))}</dt><dd>${escapeHtml(String(directory.roleMappingsCount ?? 0))}</dd></div>
         <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.lastGroupRefresh'))}</dt><dd>${directory.lastGroupSyncAt ? `${escapeHtml(String(directory.lastGroupSyncAt).slice(0, 16).replace('T', ' '))} UTC` : escapeHtml(t('ui.platformWidgets.notSyncedYet'))}</dd></div>
         <div class="tt-info-row"><dt>${escapeHtml(t('ui.platformWidgets.groupRefreshErrors'))}</dt><dd>${escapeHtml(String(directory.groupSyncErrors ?? 0))}</dd></div>
@@ -89,7 +89,7 @@ function manifestHtml(app) {
       ${manifest.runtime ? `${renderChip({ contentHtml: `<i class="bi bi-box" aria-hidden="true"></i>${escapeHtml(String(manifest.runtime))}` })}` : ''}
     </div>
     ${scopes.length ? `<div class="small text-body-secondary mt-2"><strong>${escapeHtml(t('ui.platformWidgets.exposedScopes'))}</strong> <div class="d-flex flex-wrap gap-1 mt-1">${scopes.map((s) => `${renderChip({ className: "tt-chip-wrap", contentHtml: `${escapeHtml(s)}` })}`).join('')}</div></div>` : ''}
-    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>${escapeHtml(t('ui.platformWidgets.requestedGrants'))}</strong> <div class="d-flex flex-wrap gap-1 mt-1" data-requested-grants>${grants.map((g) => `${renderChip({ className: "tt-chip-wrap", contentHtml: `${escapeHtml(String(g.app || ''))} · ${escapeHtml((g.scopes || []).join(', '))}` })}`).join('')}</div></div>` : ''}`;
+    ${grants.length ? `<div class="small text-body-secondary mt-2"><strong>${escapeHtml(t('ui.platformWidgets.requestedGrants'))}</strong> <div class="d-flex flex-wrap gap-1 mt-1" data-requested-grants>${grants.map((g) => `${renderChip({ className: "tt-chip-wrap", contentHtml: `${escapeHtml(String(g.app || ''))} - ${escapeHtml((g.scopes || []).join(', '))}` })}`).join('')}</div></div>` : ''}`;
 }
 
 function appGrantsHtml(app) {
@@ -123,7 +123,7 @@ function appGrantsHtml(app) {
           return `<div class="form-check small"><input class="form-check-input" type="checkbox" id="${escapeHtml(inputId)}" data-grant-scope value="${escapeHtml(id)}"${scope.granted ? ' checked' : ''}${disabled ? ' disabled' : ''}><label class="form-check-label" for="${escapeHtml(inputId)}" title="${escapeHtml(scope.description || '')}">${escapeHtml(id)}</label></div>`;
         }).join('')}
       </div>
-      ${scopes.some((scope) => scope.description) ? `<div class="small text-body-secondary mt-1">${scopes.map((scope) => scope.description ? `<div><span class="tt-mono">${escapeHtml(scope.id || '')}</span> — ${escapeHtml(scope.description)}</div>` : '').join('')}</div>` : ''}
+      ${scopes.some((scope) => scope.description) ? `<div class="small text-body-secondary mt-1">${scopes.map((scope) => scope.description ? `<div><span class="tt-mono">${escapeHtml(scope.id || '')}</span> - ${escapeHtml(scope.description)}</div>` : '').join('')}</div>` : ''}
       ${canManage ? `<button type="button" class="btn btn-sm btn-outline-primary mt-2" data-platform-action="save-grants" data-app-id="${escapeHtml(app.id)}" data-provider="${escapeHtml(provider)}"><i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('ui.platformWidgets.saveGrants'))}</button>` : ''}
     </div>`;
   }).join('');
@@ -138,14 +138,14 @@ function appCredentialsHtml(app, overview) {
     const status = cred.active ? badge(t('domain.drawer.manifest.active'), 'success', 'bi-check-circle') : badge(t('domain.drawer.manifest.revoked'), 'secondary', 'bi-slash-circle');
     const scopes = Array.isArray(cred.scopes) ? cred.scopes.join(', ') : '';
     const createdLabel = t('ui.platformWidgets.createdAt', { date: String(cred.createdAt || '').slice(0, 16).replace('T', ' ') });
-    const lastUsedLabel = cred.lastUsedAt ? ` · ${t('ui.platformWidgets.lastUsedAt', { date: String(cred.lastUsedAt).slice(0, 16).replace('T', ' ') })}` : '';
-    const revokedLabel = cred.revokedAt ? ` · ${t('ui.platformWidgets.revokedAt', { date: String(cred.revokedAt).slice(0, 16).replace('T', ' ') })}` : '';
+    const lastUsedLabel = cred.lastUsedAt ? ` - ${t('ui.platformWidgets.lastUsedAt', { date: String(cred.lastUsedAt).slice(0, 16).replace('T', ' ') })}` : '';
+    const revokedLabel = cred.revokedAt ? ` - ${t('ui.platformWidgets.revokedAt', { date: String(cred.revokedAt).slice(0, 16).replace('T', ' ') })}` : '';
     return `<div class="border rounded p-2 mt-2 small" data-app-credential="${escapeHtml(cred.id)}" data-credential-app="${escapeHtml(app.id)}">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
         <div class="min-w-0">
           <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || t('ui.platformWidgets.serviceCredential'))}</strong>${status}${renderChip({ contentHtml: `${escapeHtml(providerLabel(cred.provider || app.id))}` })}</div>
-          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.clientId'))} <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> · ${escapeHtml(t('ui.platformWidgets.actor'))} <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '—')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
-          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.scopes'))} <span class="tt-mono">${escapeHtml(scopes || '—')}</span></div>
+          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.clientId'))} <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> - ${escapeHtml(t('ui.platformWidgets.actor'))} <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '-')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
+          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.scopes'))} <span class="tt-mono">${escapeHtml(scopes || '-')}</span></div>
           <div class="text-body-secondary">${escapeHtml(`${createdLabel}${lastUsedLabel}${revokedLabel}`)}</div>
         </div>
         ${canManage && cred.active ? `<div class="d-flex flex-wrap gap-1">
@@ -176,7 +176,7 @@ export function grantAuditHtml(overview) {
     return `<tr data-grant-audit-entry>
       <td class="small text-body-secondary">${escapeHtml(String(entry.at || '').slice(0, 16).replace('T', ' '))} UTC</td>
       <td>${badge(typeLabel, tone, entry.type === 'grant_updated' ? 'bi-sliders' : (isCredential ? 'bi-key' : 'bi-plug'))}</td>
-      <td class="small"><span class="tt-mono">${escapeHtml(String(entry.app || ''))}</span> → <span class="tt-mono">${escapeHtml(String(entry.provider || ''))}</span></td>
+      <td class="small"><span class="tt-mono">${escapeHtml(String(entry.app || ''))}</span> -> <span class="tt-mono">${escapeHtml(String(entry.provider || ''))}</span></td>
       <td class="small">${escapeHtml(String(entry.actorName || entry.actorId || t('pages.problemDetail.system')))}</td>
       <td class="small">${escapeHtml(String(entry.action || entry.outcome || ''))}</td>
       <td class="small">${escapeHtml(Array.isArray(entry.scopes) ? entry.scopes.join(', ') : '')}</td>
@@ -200,7 +200,7 @@ export function appsCardsHtml(overview) {
         <div class="min-w-0">
           <div class="d-flex flex-wrap align-items-center gap-2 mb-1"><strong><i class="bi ${escapeHtml(app.railIcon || 'bi-puzzle')} me-1" aria-hidden="true"></i>${escapeHtml(app.brand || app.label)}</strong>${statusBadge}${builtInBadge}${renderChip({ contentHtml: `v${escapeHtml(app.version || '1.0.0')}` })}</div>
           <p class="small text-body-secondary mb-1">${escapeHtml(app.description || '')}</p>
-          <div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(app.id)}</span> · ${escapeHtml(app.kind)} · ${escapeHtml(t('ui.platformWidgets.entryLabel'))} <span class="tt-mono">${escapeHtml(app.entryRoute)}</span></div>
+          <div class="small text-body-secondary"><span class="tt-mono">${escapeHtml(app.id)}</span> - ${escapeHtml(app.kind)} - ${escapeHtml(t('ui.platformWidgets.entryLabel'))} <span class="tt-mono">${escapeHtml(app.entryRoute)}</span></div>
         </div>
         <div class="d-flex flex-wrap gap-1">${open}${toggle}</div>
       </div>

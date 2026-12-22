@@ -1,7 +1,7 @@
 /**
  * Helpers shared by domain decoration modules. Decorators return plain
  * presentation descriptors (kind/label/tone/icon) built from stable IDs and
- * raw row data — never HTML.
+ * raw row data - never HTML.
  */
 import { store } from '../../core/store.js';
 

@@ -8,7 +8,7 @@
   "description": {
     "en": "Support groups are routing targets and define which unassigned incidents an agent can see.",
     "de": "Support-Gruppen sind Routingziele und bestimmen, welche nicht zugewiesenen Vorfälle ein Agent sehen kann.",
-    "ru": "Группы поддержки — цели маршрутизации; они определяют, какие неназначенные инциденты может видеть агент."
+    "ru": "Группы поддержки - цели маршрутизации; они определяют, какие неназначенные инциденты может видеть агент."
   },
   "submitLabel": {
     "en": "Save group",

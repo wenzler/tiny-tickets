@@ -1,5 +1,5 @@
 /**
- * Sale Sail — CRM workspace app.
+ * Sale Sail - CRM workspace app.
  * Pipeline overview, leads with the checklist-driven cold-call-to-sale
  * assistant, opportunities, isolated prospect companies/contacts, activities,
  * read-only Tiny Tickets customer views (via cross-app grants) and reports.
@@ -76,7 +76,7 @@ async function renderOverview(shell, ctx) {
     : escapeHtml(t('pages.saleSail.noPipelineValue'));
   const valueList = (rows, key = 'value') => {
     const list = Array.isArray(rows) ? rows : [];
-    return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' · ') : '—';
+    return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' - ') : '-';
   };
   const stageRows = (pipeline.stages || []).map((row) => `<tr>
     <td>${renderDecoration(saleSailStageBadge(row))}</td>
@@ -100,18 +100,18 @@ async function renderOverview(shell, ctx) {
           </div>
           ${attentionLeads.length ? `<div class="list-group list-group-flush">${attentionLeads.map((lead) => `<a class="list-group-item list-group-item-action px-0 py-2" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}" data-sale-sail-attention-lead="${escapeHtml(lead.id)}">
             <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center">
-              <span><strong>${escapeHtml(lead.companyName)}</strong> · ${escapeHtml(lead.contactName)}</span>
+              <span><strong>${escapeHtml(lead.companyName)}</strong> - ${escapeHtml(lead.contactName)}</span>
               <span class="d-flex flex-wrap gap-1">${lead.nextActionOverdue ? badge(t('pages.saleSail.badgeOverdueNextAction'), 'warning', 'bi-alarm') : ''}${lead.stale ? badge(t('pages.saleSail.badgeStaleDays', { days: lead.staleDays }), 'secondary', 'bi-hourglass-split') : ''}</span>
             </div>
-            <div class="small text-body-secondary">${lead.nextActionAt ? escapeHtml(t('pages.saleSail.nextActionSummary', { type: actionTypeLabel(lead.nextActionType || 'call'), date: safeDate(lead.nextActionAt, true) })) : escapeHtml(t('pages.saleSail.noNextActionScheduled'))}${lead.lastContactAt ? ` · ${escapeHtml(t('pages.saleSail.lastContactSummary', { date: safeDate(lead.lastContactAt, true) }))}` : ` · ${escapeHtml(t('pages.saleSail.neverContacted'))}`}</div>
+            <div class="small text-body-secondary">${lead.nextActionAt ? escapeHtml(t('pages.saleSail.nextActionSummary', { type: actionTypeLabel(lead.nextActionType || 'call'), date: safeDate(lead.nextActionAt, true) })) : escapeHtml(t('pages.saleSail.noNextActionScheduled'))}${lead.lastContactAt ? ` - ${escapeHtml(t('pages.saleSail.lastContactSummary', { date: safeDate(lead.lastContactAt, true) }))}` : ` - ${escapeHtml(t('pages.saleSail.neverContacted'))}`}</div>
           </a>`).join('')}</div>` : ''}
         </div>
       </div>`
     : '';
   const recentLeads = (overview.recentLeads || []).map((lead) => `<a class="list-group-item list-group-item-action px-0" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}" data-sale-sail-recent-lead="${escapeHtml(lead.id)}">
     <div class="d-flex flex-wrap justify-content-between gap-2">
-      <div><div class="fw-semibold">${escapeHtml(lead.companyName)} · ${escapeHtml(lead.contactName)}</div>
-      <div class="small text-body-secondary">${escapeHtml(lead.email)} · ${escapeHtml(sourceLabel(lead.source))}</div></div>
+      <div><div class="fw-semibold">${escapeHtml(lead.companyName)} - ${escapeHtml(lead.contactName)}</div>
+      <div class="small text-body-secondary">${escapeHtml(lead.email)} - ${escapeHtml(sourceLabel(lead.source))}</div></div>
       <div class="text-end">${renderDecoration(saleSailLeadStatusBadge(lead))}
       <div class="small text-body-secondary mt-1">${escapeHtml(t('pages.saleSail.checklistProgress', { done: String(lead.checklistDone ?? 0), total: String(lead.checklistTotal ?? 0) }))}</div></div>
     </div>
@@ -245,15 +245,15 @@ async function renderLeads(shell, ctx = {}) {
         columns: [
           {
             field: 'companyName', title: t('pages.saleSail.colLead'), sortable: true,
-            formatter: (value, lead) => `<div data-sale-sail-lead="${escapeHtml(lead.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><a class="fw-semibold" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}">${escapeHtml(lead.companyName)} · ${escapeHtml(lead.contactName)}</a>${renderDecoration(saleSailLeadStatusBadge(lead))}${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaignName ? badge(lead.campaignName, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge(t('pages.saleSail.badgeNextActionOverdue'), 'warning', 'bi-alarm') : ''}</div><div class="small text-body-secondary">${escapeHtml(lead.email)}${lead.phone ? ` · ${escapeHtml(lead.phone)}` : ''}${lead.jobTitle ? ` · ${escapeHtml(lead.jobTitle)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.sourcePrefix'))} ${escapeHtml(sourceLabel(lead.source))} · ${escapeHtml(t('pages.saleSail.valuePrefix'))} <strong>${money(lead.estimatedValue, lead.currency)}</strong>${lead.ownerId === null ? ` · <span class="text-warning">${escapeHtml(t('pages.saleSail.unassigned'))}</span>` : (lead.ownerName ? ` · ${escapeHtml(t('pages.saleSail.ownerValue', { name: lead.ownerName }))}` : '')}</div></div>`,
+            formatter: (value, lead) => `<div data-sale-sail-lead="${escapeHtml(lead.id)}"><div class="d-flex flex-wrap align-items-center gap-2 mb-1"><a class="fw-semibold" href="#/sale-sail/leads/${encodeURIComponent(lead.id)}">${escapeHtml(lead.companyName)} - ${escapeHtml(lead.contactName)}</a>${renderDecoration(saleSailLeadStatusBadge(lead))}${renderDecoration(saleSailLeadRatingBadge(lead))}${lead.campaignName ? badge(lead.campaignName, 'primary', 'bi-megaphone') : ''}${lead.nextActionOverdue ? badge(t('pages.saleSail.badgeNextActionOverdue'), 'warning', 'bi-alarm') : ''}</div><div class="small text-body-secondary">${escapeHtml(lead.email)}${lead.phone ? ` - ${escapeHtml(lead.phone)}` : ''}${lead.jobTitle ? ` - ${escapeHtml(lead.jobTitle)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.sourcePrefix'))} ${escapeHtml(sourceLabel(lead.source))} - ${escapeHtml(t('pages.saleSail.valuePrefix'))} <strong>${money(lead.estimatedValue, lead.currency)}</strong>${lead.ownerId === null ? ` - <span class="text-warning">${escapeHtml(t('pages.saleSail.unassigned'))}</span>` : (lead.ownerName ? ` - ${escapeHtml(t('pages.saleSail.ownerValue', { name: lead.ownerName }))}` : '')}</div></div>`,
           },
           {
             field: 'nextActionAt', title: t('pages.saleSail.nextActionTitle'), sortable: false,
-            formatter: (value, lead) => `<div class="small">${lead.nextActionAt ? `<div class="${lead.nextActionOverdue ? 'text-danger fw-semibold' : ''}"><i class="bi bi-alarm me-1" aria-hidden="true"></i>${escapeHtml(actionTypeLabel(lead.nextActionType || 'call'))} · ${safeDate(lead.nextActionAt, true)}${lead.nextActionOverdue ? ` · ${escapeHtml(t('pages.saleSail.overdue'))}` : ''}</div>` : `<div class="text-body-secondary">${escapeHtml(t('pages.saleSail.notScheduled'))}</div>`}${lead.nextStep ? `<div class="text-body-secondary">${escapeHtml(t('pages.saleSail.nextStepInline', { step: lead.nextStep }))}</div>` : ''}<div class="mt-1 d-flex flex-wrap gap-1">${lead.doNotCall ? badge(t('pages.saleSail.doNotCall'), 'danger', 'bi-slash-circle') : ''}${lead.stale ? badge(t('pages.saleSail.badgeStaleDays', { days: lead.staleDays }), 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(t(Number(lead.callAttempts) === 1 ? 'pages.saleSail.attemptOne' : 'pages.saleSail.attemptMany', { count: String(lead.callAttempts) }), 'light', 'bi-telephone') : ''}</div></div>`,
+            formatter: (value, lead) => `<div class="small">${lead.nextActionAt ? `<div class="${lead.nextActionOverdue ? 'text-danger fw-semibold' : ''}"><i class="bi bi-alarm me-1" aria-hidden="true"></i>${escapeHtml(actionTypeLabel(lead.nextActionType || 'call'))} - ${safeDate(lead.nextActionAt, true)}${lead.nextActionOverdue ? ` - ${escapeHtml(t('pages.saleSail.overdue'))}` : ''}</div>` : `<div class="text-body-secondary">${escapeHtml(t('pages.saleSail.notScheduled'))}</div>`}${lead.nextStep ? `<div class="text-body-secondary">${escapeHtml(t('pages.saleSail.nextStepInline', { step: lead.nextStep }))}</div>` : ''}<div class="mt-1 d-flex flex-wrap gap-1">${lead.doNotCall ? badge(t('pages.saleSail.doNotCall'), 'danger', 'bi-slash-circle') : ''}${lead.stale ? badge(t('pages.saleSail.badgeStaleDays', { days: lead.staleDays }), 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(t(Number(lead.callAttempts) === 1 ? 'pages.saleSail.attemptOne' : 'pages.saleSail.attemptMany', { count: String(lead.callAttempts) }), 'light', 'bi-telephone') : ''}</div></div>`,
           },
           {
             field: 'checklistPercent', title: t('pages.saleSail.colChecklist'), sortable: false, width: 190,
-            formatter: (value, lead) => `<div>${progressBar(lead.checklistPercent ?? 0, Boolean(lead.checklistComplete))}<div class="small text-body-secondary mt-1">${escapeHtml(t('pages.saleSail.checklistProgress', { done: String(lead.checklistDone ?? 0), total: String(lead.checklistTotal ?? 0) }))}${lead.status === 'converted' ? ` · ${escapeHtml(t('pages.saleSail.transferred'))}` : ''}</div></div>`,
+            formatter: (value, lead) => `<div>${progressBar(lead.checklistPercent ?? 0, Boolean(lead.checklistComplete))}<div class="small text-body-secondary mt-1">${escapeHtml(t('pages.saleSail.checklistProgress', { done: String(lead.checklistDone ?? 0), total: String(lead.checklistTotal ?? 0) }))}${lead.status === 'converted' ? ` - ${escapeHtml(t('pages.saleSail.transferred'))}` : ''}</div></div>`,
           },
           ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 150, formatter: (value, lead) => `<span class="tt-row-actions">${lead.permissions?.canClaim || (lead.ownerId === null && canManage) ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-claim-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.claimUnassignedTitle'))}"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.claim'))}</button>` : ''}${(lead.permissions ? lead.permissions.canManage : canManage) && lead.status !== 'converted' ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.deleteLeadTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}</span>` }] : []),
         ],
@@ -299,10 +299,10 @@ async function renderLeadDetail(shell, id) {
     const canManage = Boolean(lead.permissions?.canManage ?? canManageGlobal);
     const canClaim = Boolean(lead.permissions?.canClaim ?? (canManageGlobal && lead.ownerId === null));
     const canAssignLead = Boolean(lead.permissions?.canAssign ?? store.can('app:sale_sail:assign'));
-    renderSaleSailSidebar(shell, 'leads', lead.id || id, `${lead.companyName || ''} · ${lead.contactName || ''}`.replace(/^ · | · $/g, ''));
+    renderSaleSailSidebar(shell, 'leads', lead.id || id, `${lead.companyName || ''} - ${lead.contactName || ''}`.replace(/^ - | - $/g, ''));
     const converted = lead.status === 'converted';
     shell.setHeader({
-      title: `${lead.companyName} · ${lead.contactName}`,
+      title: `${lead.companyName} - ${lead.contactName}`,
       subtitle: t('pages.saleSail.leadDetailSubtitle'),
       actionsHtml: `<a class="btn btn-outline-secondary btn-sm" href="#/sale-sail/leads"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.allLeads'))}</a>
         ${canClaim ? `<button type="button" class="btn btn-warning btn-sm" data-sale-sail-claim-lead-detail><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.claimLead'))}</button>` : ''}
@@ -311,11 +311,11 @@ async function renderLeadDetail(shell, id) {
     });
     const statusBadges = `${renderDecoration(saleSailLeadStatusBadge(lead))} ${renderDecoration(saleSailLeadRatingBadge(lead))} ${lead.source ? badge(sourceLabel(lead.source), 'secondary', 'bi-signpost') : ''}${lead.doNotCall ? badge(t('pages.saleSail.doNotCall'), 'danger', 'bi-slash-circle') : ''}${lead.nextActionOverdue ? badge(t('pages.saleSail.badgeNextActionOverdue'), 'warning', 'bi-alarm') : ''}${lead.stale ? badge(t('pages.saleSail.badgeStaleDays', { days: lead.staleDays }), 'secondary', 'bi-hourglass-split') : ''}${Number(lead.callAttempts || 0) > 0 ? badge(t(Number(lead.callAttempts) === 1 ? 'pages.saleSail.attemptOne' : 'pages.saleSail.attemptMany', { count: String(lead.callAttempts) }), 'light', 'bi-telephone') : ''}`;
     const convertedLinks = converted ? `${renderAlert({ tone: "success", icon: null, role: "status", dataAttrs: {"data-sale-sail-converted": ""}, contentHtml: `<div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>${escapeHtml(t(lead.convertedAt ? 'pages.saleSail.transferredIntoTTOn' : 'pages.saleSail.transferredIntoTT', { date: safeDate(lead.convertedAt, true) }))}</div>
-      <div class="small">${escapeHtml(t('pages.saleSail.ttOrganisationLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedOrganisationId || '—')}</span> · ${escapeHtml(t('pages.saleSail.ttContactLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedContactId || '—')}</span>${lead.convertedContractId ? ` · ${escapeHtml(t('pages.saleSail.ttDraftContractLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedContractId)}</span>` : ''}.
+      <div class="small">${escapeHtml(t('pages.saleSail.ttOrganisationLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedOrganisationId || '-')}</span> - ${escapeHtml(t('pages.saleSail.ttContactLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedContactId || '-')}</span>${lead.convertedContractId ? ` - ${escapeHtml(t('pages.saleSail.ttDraftContractLabel'))} <span class="tt-mono">${escapeHtml(lead.convertedContractId)}</span>` : ''}.
       <a class="ms-1" href="#/sale-sail/customers">${escapeHtml(t('pages.saleSail.viewTTCustomers'))}</a></div>` })}` : '';
     const opportunities = (lead.opportunities || []).map((opp) => `<a class="list-group-item list-group-item-action px-0" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}" data-sale-sail-lead-opportunity="${escapeHtml(opp.id)}">
       <div class="d-flex justify-content-between gap-2"><span class="fw-semibold">${escapeHtml(opp.name)}</span>${renderDecoration(saleSailStageBadge(opp))}</div>
-      <div class="small text-body-secondary">${money(opp.amount, opp.currency)} · ${escapeHtml(String(opp.probability))}% · ${escapeHtml(t('pages.saleSail.weightedValueInline', { amount: money(opp.weightedAmount ?? 0, opp.currency) }))}${opp.converted ? ` · ${escapeHtml(t('pages.saleSail.customerCreated'))}` : ''}</div>
+      <div class="small text-body-secondary">${money(opp.amount, opp.currency)} - ${escapeHtml(String(opp.probability))}% - ${escapeHtml(t('pages.saleSail.weightedValueInline', { amount: money(opp.weightedAmount ?? 0, opp.currency) }))}${opp.converted ? ` - ${escapeHtml(t('pages.saleSail.customerCreated'))}` : ''}</div>
     </a>`).join('');
     const opportunitiesCard = `<div class="tt-card mb-3" data-sale-sail-lead-opportunities>
       <div class="tt-card-body">
@@ -340,17 +340,17 @@ async function renderLeadDetail(shell, id) {
             <div class="row g-2 small">
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.contactLabel'))}</span> <strong>${escapeHtml(lead.contactName)}</strong>${lead.jobTitle ? `, ${escapeHtml(lead.jobTitle)}` : ''}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.emailLabel'))}</span> <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.email)}">${escapeHtml(lead.email)}</a></div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.phoneLabel'))}</span> ${lead.phone ? telLink(lead.phone) : '—'}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.phoneLabel'))}</span> ${lead.phone ? telLink(lead.phone) : '-'}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.estimatedValueLabel'))}</span> <strong>${money(lead.estimatedValue, lead.currency)}</strong></div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.ownerLabel'))}</span> ${lead.ownerId === null ? badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation') : escapeHtml(ownerLabel(lead.ownerId, lead.ownerName || ''))}${canAssignLead ? `<div class="d-flex flex-wrap gap-1 align-items-center mt-1" data-sale-sail-assign-lead-wrap><select class="form-select form-select-sm tt-max-w-220"  data-sale-sail-assign-lead aria-label="${escapeHtml(t('pages.saleSail.assignLeadOwnerAria'))}"><option value=""${!lead.ownerId ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.unassigned'))}</option>${(store.state.meta?.saleSailOwners || []).map((o) => `<option value="${escapeHtml(o.id)}"${lead.ownerId === o.id ? ' selected' : ''}>${escapeHtml(o.label || o.name || o.id)}</option>`).join('')}</select><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-assign-lead-save>${escapeHtml(t('pages.saleSail.assignAction'))}</button></div>` : ''}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.lastContactLabel'))}</span> ${safeDate(lead.lastContactAt, true)}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.bestTimeToCallLabel'))}</span> ${escapeHtml(lead.bestCallTime || t('pages.saleSail.notSet'))} <span class="text-body-tertiary">${escapeHtml(t('pages.saleSail.nowClockHint', { time: clockHint }))}</span></div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.callAttemptsLabel'))}</span> ${escapeHtml(String(lead.callAttempts ?? 0))}</div>
               <div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.nextStepLabel'))}</span> ${escapeHtml(lead.nextStep || t('pages.saleSail.notSet'))}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.industryLabel'))}</span> ${escapeHtml(lead.company?.industry || lead.industry || '—')}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.websiteLabel'))}</span> ${(lead.company?.website || lead.website) ? `<a href="${escapeHtml(lead.company?.website || lead.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lead.company?.website || lead.website)}</a>` : '—'}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.locationLabel'))}</span> ${escapeHtml([lead.company?.city || lead.city, lead.company?.country || lead.country].filter(Boolean).join(', ') || '—')}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.companyDescriptionLabel'))}</span> ${escapeHtml(lead.company?.description || lead.companyDescription || '—')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.industryLabel'))}</span> ${escapeHtml(lead.company?.industry || lead.industry || '-')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.websiteLabel'))}</span> ${(lead.company?.website || lead.website) ? `<a href="${escapeHtml(lead.company?.website || lead.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lead.company?.website || lead.website)}</a>` : '-'}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.locationLabel'))}</span> ${escapeHtml([lead.company?.city || lead.city, lead.company?.country || lead.country].filter(Boolean).join(', ') || '-')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.companyDescriptionLabel'))}</span> ${escapeHtml(lead.company?.description || lead.companyDescription || '-')}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.currentSolutionLabel'))}</span> ${escapeHtml(lead.currentSolution || t('pages.saleSail.notCaptured'))}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.stakeholdersLabel'))}</span> ${escapeHtml(lead.stakeholders || t('pages.saleSail.notCaptured'))}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.employeesLabel'))}</span> ${escapeHtml(lead.employees || t('pages.saleSail.notCaptured'))}</div>
@@ -358,10 +358,10 @@ async function renderLeadDetail(shell, id) {
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.profitTrendLabel'))}</span> ${escapeHtml(lead.profitTrend || t('pages.saleSail.notCaptured'))}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.keyPeopleLabel'))}</span> ${escapeHtml(lead.keyPeople || t('pages.saleSail.notCaptured'))}</div>
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.campaignLabel'))}</span> ${escapeHtml(campaignName)}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.callNotesLabel'))}</span> ${escapeHtml(lead.notes || '—')}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.companyNotesLabel'))}</span> ${escapeHtml(lead.companyNotes || '—')}</div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.contactNotesLabel'))}</span> ${escapeHtml(lead.contactNotes || '—')}</div>
-              ${lead.referrerName ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.referredByLabel'))}</span> ${escapeHtml(lead.referrerName)}${lead.referrerEmail ? ` · <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.referrerEmail)}">${escapeHtml(lead.referrerEmail)}</a>` : ''}${lead.referrerPhone ? ` · ${telLink(lead.referrerPhone)}` : ''}</div>` : ''}
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.callNotesLabel'))}</span> ${escapeHtml(lead.notes || '-')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.companyNotesLabel'))}</span> ${escapeHtml(lead.companyNotes || '-')}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.contactNotesLabel'))}</span> ${escapeHtml(lead.contactNotes || '-')}</div>
+              ${lead.referrerName ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.referredByLabel'))}</span> ${escapeHtml(lead.referrerName)}${lead.referrerEmail ? ` - <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(lead.referrerEmail)}">${escapeHtml(lead.referrerEmail)}</a>` : ''}${lead.referrerPhone ? ` - ${telLink(lead.referrerPhone)}` : ''}</div>` : ''}
             </div>
           </div></div>
           ${lead.doNotCall ? renderAlert({ tone: "danger", icon: null, role: "alert", dataAttrs: { "data-sale-sail-lead-dnc": "" }, contentHtml: `<strong>${escapeHtml(t('pages.saleSail.doNotCallHeading'))}</strong> ${escapeHtml(t('pages.saleSail.dncAlertMessage'))}` }) : ''}
@@ -573,7 +573,7 @@ async function renderPipelineList(shell, ctx = {}) {
         columns: [
           {
             field: 'name', title: t('pages.saleSail.colOpportunity'), sortable: true,
-            formatter: (value, opp) => `<div data-sale-sail-opportunity="${escapeHtml(opp.id)}"><div class="d-flex flex-wrap gap-2 align-items-center mb-1"><a class="fw-semibold" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}">${escapeHtml(opp.name)}</a>${renderDecoration(saleSailStageBadge(opp))}${opp.converted ? badge(t('pages.saleSail.customerCreated'), 'dark', 'bi-check-circle') : (opp.conversionReady ? badge(t('pages.saleSail.readyToConvert'), 'success', 'bi-trophy') : '')}</div><div class="small text-body-secondary">${escapeHtml(opp.companyName)}${opp.contactName ? ` · ${escapeHtml(opp.contactName)}` : ''}${opp.email ? ` · ${escapeHtml(opp.email)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(opp.userName || '')}</div></div>`,
+            formatter: (value, opp) => `<div data-sale-sail-opportunity="${escapeHtml(opp.id)}"><div class="d-flex flex-wrap gap-2 align-items-center mb-1"><a class="fw-semibold" href="#/sale-sail/opportunities/${encodeURIComponent(opp.id)}">${escapeHtml(opp.name)}</a>${renderDecoration(saleSailStageBadge(opp))}${opp.converted ? badge(t('pages.saleSail.customerCreated'), 'dark', 'bi-check-circle') : (opp.conversionReady ? badge(t('pages.saleSail.readyToConvert'), 'success', 'bi-trophy') : '')}</div><div class="small text-body-secondary">${escapeHtml(opp.companyName)}${opp.contactName ? ` - ${escapeHtml(opp.contactName)}` : ''}${opp.email ? ` - ${escapeHtml(opp.email)}` : ''}</div><div class="small text-body-secondary">${escapeHtml(opp.userName || '')}</div></div>`,
           },
           {
             field: 'amount', title: t('pages.saleSail.colCommercial'), sortable: true,
@@ -640,7 +640,7 @@ async function renderOpportunityDetail(shell, id) {
         ${canManage && !converted ? `<button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-opportunity><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.editAction'))}</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-opportunity><i class="bi bi-trash3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.deleteAction'))}</button>` : ''}`,
     });
     const convertedPanel = converted ? `${renderAlert({ tone: "success", icon: null, role: "status", dataAttrs: {"data-sale-sail-opportunity-converted": ""}, contentHtml: `<div class="fw-semibold mb-1"><i class="bi bi-check-circle me-1" aria-hidden="true"></i>${escapeHtml(t(opp.convertedAt ? 'pages.saleSail.customerCreatedInTTOn' : 'pages.saleSail.customerCreatedInTT', { date: safeDate(opp.convertedAt, true) }))}</div>
-      <div class="small">${escapeHtml(t('pages.saleSail.ttOrganisationLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedOrganisationId || '—')}</span> · ${escapeHtml(t('pages.saleSail.ttContactLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedContactId || '—')}</span>${opp.convertedContractId ? ` · ${escapeHtml(t('pages.saleSail.ttDraftContractLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedContractId)}</span>` : ''}.
+      <div class="small">${escapeHtml(t('pages.saleSail.ttOrganisationLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedOrganisationId || '-')}</span> - ${escapeHtml(t('pages.saleSail.ttContactLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedContactId || '-')}</span>${opp.convertedContractId ? ` - ${escapeHtml(t('pages.saleSail.ttDraftContractLabel'))} <span class="tt-mono">${escapeHtml(opp.convertedContractId)}</span>` : ''}.
       <a class="ms-1" href="#/sale-sail/customers">${escapeHtml(t('pages.saleSail.viewTTCustomers'))}</a></div>` })}` : '';
     const conversionPanel = !converted ? (won
       ? `<div class="alert ${canConvert ? 'alert-success' : 'alert-warning'} d-flex flex-wrap justify-content-between align-items-center gap-2" role="status" data-sale-sail-convert-opportunity-panel>
@@ -665,7 +665,7 @@ async function renderOpportunityDetail(shell, id) {
             </div>
             <div class="row g-2 small">
               <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.companyLabel'))}</span> <strong>${escapeHtml(opp.companyName)}</strong></div>
-              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.contactLabel'))}</span> ${escapeHtml(opp.contactName || '—')}${opp.email ? ` · <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(opp.email)}">${escapeHtml(opp.email)}</a>` : ''}</div>
+              <div class="col-md-6"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.contactLabel'))}</span> ${escapeHtml(opp.contactName || '-')}${opp.email ? ` - <a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(opp.email)}">${escapeHtml(opp.email)}</a>` : ''}</div>
               <div class="col-md-4"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.amountLabel'))}</span> <strong>${money(opp.amount, opp.currency)}</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.probabilityLabel'))}</span> <strong>${escapeHtml(String(opp.probability))}%</strong></div>
               <div class="col-md-4"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.weightedLabel'))}</span> <strong>${money(opp.weightedAmount ?? 0, opp.currency)}</strong></div>
@@ -675,7 +675,7 @@ async function renderOpportunityDetail(shell, id) {
               ${opp.winReason ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.winReasonLabel'))}</span> ${escapeHtml(opp.winReason)}</div>` : ''}
               ${opp.lostReason ? `<div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.lostReasonLabel'))}</span> ${escapeHtml(opp.lostReason)}</div>` : ''}
               <div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.nextStepLabel'))}</span> ${escapeHtml(opp.nextStep || t('pages.saleSail.notSet'))}</div>
-              <div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.notesLabel'))}</span> ${escapeHtml(opp.notes || '—')}</div>
+              <div class="col-12"><span class="text-body-secondary">${escapeHtml(t('pages.saleSail.notesLabel'))}</span> ${escapeHtml(opp.notes || '-')}</div>
             </div>
           </div></div>
           ${convertedPanel}
@@ -833,7 +833,7 @@ async function renderCompanies(shell) {
         columns: [
           {
             field: 'name', title: t('pages.saleSail.colCompany'), sortable: true,
-            formatter: (value, c) => `<div data-sale-sail-company="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${renderDecoration(saleSailCompanyStatusBadge(c))}${c.converted ? badge(t('pages.saleSail.inTinyTickets'), 'dark', 'bi-check-circle') : badge(t('pages.saleSail.isolatedInSaleSail'), 'light', 'bi-shield-lock')}</div><div class="small text-body-secondary">${escapeHtml(c.industry || t('pages.saleSail.industryNotSet'))}${c.city ? ` · ${escapeHtml(c.city)}` : ''}${c.country ? `, ${escapeHtml(c.country)}` : ''}${c.website ? ` · <a href="${escapeHtml(c.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('pages.saleSail.websiteWord'))}</a>` : ''}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}</div>${c.description ? `<div class="small text-body-secondary">${escapeHtml(c.description)}</div>` : ''}</div>`,
+            formatter: (value, c) => `<div data-sale-sail-company="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${renderDecoration(saleSailCompanyStatusBadge(c))}${c.converted ? badge(t('pages.saleSail.inTinyTickets'), 'dark', 'bi-check-circle') : badge(t('pages.saleSail.isolatedInSaleSail'), 'light', 'bi-shield-lock')}</div><div class="small text-body-secondary">${escapeHtml(c.industry || t('pages.saleSail.industryNotSet'))}${c.city ? ` - ${escapeHtml(c.city)}` : ''}${c.country ? `, ${escapeHtml(c.country)}` : ''}${c.website ? ` - <a href="${escapeHtml(c.website)}" target="_blank" rel="noopener noreferrer">${escapeHtml(t('pages.saleSail.websiteWord'))}</a>` : ''}${c.phone ? ` - ${escapeHtml(c.phone)}` : ''}</div>${c.description ? `<div class="small text-body-secondary">${escapeHtml(c.description)}</div>` : ''}</div>`,
           },
           { field: 'contactCount', title: t('pages.saleSail.contactsHeading'), sortable: true, width: 110, cell: 'text' },
           { field: 'source', title: t('pages.saleSail.sourceWord'), sortable: true, formatter: (value, c) => escapeHtml(sourceLabel(c.source)) },
@@ -851,7 +851,7 @@ async function renderCompanies(shell) {
         columns: [
           {
             field: 'name', title: t('pages.saleSail.colContact'), sortable: true,
-            formatter: (value, c) => `<div data-sale-sail-contact="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${c.converted ? badge(t('pages.saleSail.inTinyTickets'), 'dark', 'bi-check-circle') : ''}</div><div class="small text-body-secondary">${escapeHtml(c.jobTitle || t('pages.saleSail.roleNotSet'))}${c.companyName ? ` · ${escapeHtml(c.companyName)}` : ` · ${escapeHtml(t('pages.saleSail.independentContact'))}`}</div><div class="small text-body-secondary">${c.email ? `<a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : escapeHtml(t('pages.saleSail.noEmail'))}${c.phone ? ` · ${escapeHtml(c.phone)}` : ''}${c.notes ? ` · ${escapeHtml(c.notes)}` : ''}</div></div>`,
+            formatter: (value, c) => `<div data-sale-sail-contact="${escapeHtml(c.id)}"><div class="d-flex flex-wrap gap-2 align-items-center"><span class="fw-semibold">${escapeHtml(c.name)}</span>${c.converted ? badge(t('pages.saleSail.inTinyTickets'), 'dark', 'bi-check-circle') : ''}</div><div class="small text-body-secondary">${escapeHtml(c.jobTitle || t('pages.saleSail.roleNotSet'))}${c.companyName ? ` - ${escapeHtml(c.companyName)}` : ` - ${escapeHtml(t('pages.saleSail.independentContact'))}`}</div><div class="small text-body-secondary">${c.email ? `<a target="_blank" rel="noopener noreferrer" href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : escapeHtml(t('pages.saleSail.noEmail'))}${c.phone ? ` - ${escapeHtml(c.phone)}` : ''}${c.notes ? ` - ${escapeHtml(c.notes)}` : ''}</div></div>`,
           },
           ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 230, class: 'text-nowrap', formatter: (value, c) => (!c.converted ? `<div class="d-inline-flex flex-nowrap align-items-center justify-content-end gap-1"><button type="button" class="btn btn-primary btn-sm text-nowrap" data-sale-sail-contact-lead="${escapeHtml(c.id)}"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.newLead'))}</button><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-edit-contact="${escapeHtml(c.id)}" title="${escapeHtml(t('pages.saleSail.editContactTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-contact="${escapeHtml(c.id)}" title="${escapeHtml(t('pages.saleSail.deleteContactTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button></div>` : '') }] : []),
         ],
@@ -972,7 +972,7 @@ async function renderActivities(shell) {
             field: 'leadId', title: t('pages.saleSail.colLinkedTo'), sortable: false,
             formatter: (value, activity) => {
               const linked = [activity.leadId ? `<a href="#/sale-sail/leads/${encodeURIComponent(activity.leadId)}">${escapeHtml(saleSailLeadLabel(activity.leadId))}</a>` : '', activity.opportunityId ? `<a href="#/sale-sail/opportunities/${encodeURIComponent(activity.opportunityId)}">${escapeHtml(saleSailOpportunityLabel(activity.opportunityId))}</a>` : ''].filter(Boolean).join('<br>');
-              return linked || '<span class="text-body-secondary">—</span>';
+              return linked || '<span class="text-body-secondary">-</span>';
             },
           },
           {
@@ -1078,7 +1078,7 @@ async function renderCustomers(shell) {
       pagination: contracts.length > 10,
       columns: [
         { field: 'name', title: t('pages.saleSail.colContract'), sortable: true, formatter: (value, c) => `<div data-sale-sail-tt-contract="${escapeHtml(c.id)}"><span class="fw-semibold">${escapeHtml(c.name || '')}</span> <span class="tt-mono small text-body-secondary">${escapeHtml(c.reference || '')}</span></div>` },
-        { field: 'organisationName', title: t('pages.saleSail.organisationCol'), sortable: true, formatter: (value, c) => escapeHtml(c.organisationName || '—') },
+        { field: 'organisationName', title: t('pages.saleSail.organisationCol'), sortable: true, formatter: (value, c) => escapeHtml(c.organisationName || '-') },
         { field: 'status', title: t('pages.saleSail.statusCol'), sortable: true, cell: { renderer: 'saleSail.contractStatus' } },
         { field: 'endDate', title: t('pages.saleSail.colEnds'), sortable: true, formatter: (value, c) => safeDate(c.endDate) },
       ],
@@ -1146,8 +1146,8 @@ async function renderFollowUps(shell) {
     const href = isOpp ? `#/sale-sail/opportunities/${encodeURIComponent(item.opportunityId)}` : `#/sale-sail/leads/${encodeURIComponent(item.leadId)}`;
     return `<div class="list-group-item px-0 py-2 d-flex flex-wrap justify-content-between align-items-center gap-2" data-sale-sail-follow-up="${escapeHtml(item.leadId || item.opportunityId || '')}">
       <div class="min-w-0">
-        <a class="fw-semibold" href="${href}">${escapeHtml(item.companyName || t('pages.saleSail.companyFallback'))}${item.contactName ? ` · ${escapeHtml(item.contactName)}` : ''}</a>
-        <div class="small text-body-secondary">${escapeHtml(item.name || kindLabel)}${item.kind === 'opportunity_close' ? ` · ${escapeHtml(titleCase(item.stage || ''))}` : ''}${item.overdue ? ` · ${escapeHtml(t('pages.saleSail.overdue'))}` : ''}</div>
+        <a class="fw-semibold" href="${href}">${escapeHtml(item.companyName || t('pages.saleSail.companyFallback'))}${item.contactName ? ` - ${escapeHtml(item.contactName)}` : ''}</a>
+        <div class="small text-body-secondary">${escapeHtml(item.name || kindLabel)}${item.kind === 'opportunity_close' ? ` - ${escapeHtml(titleCase(item.stage || ''))}` : ''}${item.overdue ? ` - ${escapeHtml(t('pages.saleSail.overdue'))}` : ''}</div>
       </div>
       <div class="d-flex flex-wrap align-items-center gap-2">
         ${renderDecoration(saleSailFollowUpBadge(item, kindLabel))}
@@ -1199,7 +1199,7 @@ async function renderReports(shell, ctx = {}) {
     </tr>`).join('') || `<tr><td colspan="4" class="text-body-secondary">${escapeHtml(t('pages.saleSail.noLeadsRecorded'))}</td></tr>`;
     const reportValueList = (rows, key) => {
       const list = Array.isArray(rows) ? rows : [];
-      return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' · ') : '—';
+      return list.length ? list.map((row) => money(row[key] ?? 0, row.currency || '')).join(' - ') : '-';
     };
     const stages = (reports.pipeline || []).map((row) => `<tr>
       <td>${renderDecoration(saleSailStageBadge(row))}</td><td class="text-end">${escapeHtml(String(row.count))}</td><td class="text-end">${reportValueList(row.byCurrency, 'value')}</td><td class="text-end">${reportValueList(row.byCurrency, 'weighted')}</td>

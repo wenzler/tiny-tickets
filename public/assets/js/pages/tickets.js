@@ -138,7 +138,7 @@ export async function renderTicketsPage(navCtx) {
         const href = `#/tickets/${encodeURIComponent(row.id)}`;
         return `<a class="tt-ticket-number" href="${href}">${escapeHtml(vm.number)}</a>${row.archived ? ` ${renderChip({ className: "ms-1", contentHtml: t('pages.tickets.archivedBadge') })}` : ''}
           <span class="d-block mt-1"><a class="tt-ticket-link" href="${href}">${vm.isMajor ? '<i class="bi bi-exclamation-octagon-fill text-danger me-1" aria-hidden="true"></i>' : ''}${escapeHtml(vm.title)}</a></span>
-          <span class="tt-cell-sub">${escapeHtml(vm.requesterName)} · ${escapeHtml(vm.categoryFullLabel)}</span>`;
+          <span class="tt-cell-sub">${escapeHtml(vm.requesterName)} - ${escapeHtml(vm.categoryFullLabel)}</span>`;
       },
     },
     {

@@ -109,7 +109,7 @@ Set `TINY_TICKETS_STORAGE=sqlite` (or `'storage_driver' => 'sqlite'` in `config/
 - **Composition**: `App.php` selects `SqlDocumentStore` when configured and injects the same repository/service wiring; controllers and services contain no backend conditionals. `$app->storageCapabilities->driver` reports `sqlite` with `transactions = true`, `multiWriter = true`.
 - **Service integration**: JSON repositories implement the shared `StorageInterface`; the SQLite store speaks the same storage contract while materialising dedicated relational tables. This keeps the complete application (incidents, changes, problems, service requests, knowledge, assets/DCIM, customers, projects, Doc Drawer, tasks/approvals, transfer/clone/delete, archiving) operational on the SQLite backend.
 
-### Offline JSON → SQLite migration
+### Offline JSON -> SQLite migration
 
 Stop the app, back up the JSON `data/` tree, then use the offline tool. It reads the current generation-2 tree (`tenants.json`, `secrets.json`, `rate_limits.json` and `tenants/<tenantId>/**.json` including archives), refuses legacy generation-1 flat files (run `bin/migrate-json-layout` first) and does not dual-read at runtime:
 
@@ -140,10 +140,10 @@ Stop Tiny Tickets and back up the complete data directory before any offline mig
 2. **Tenant/data generation migrations** (all idempotent; dry-run first, then apply without flags as needed for the data present):
    - `php bin/migrate-tenant-approval-policy [--data-dir=DIR] [--dry-run]`
    - `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]`
-   - `php bin/migrate-ci-option-lists [--data-dir=DIR] [--dry-run]` — scans asset records and creates tenant-managed `asset_locations`/`asset_operating_systems` entries for legacy values still referenced after the base lists were reduced to `HQ Office` / `Remote / home` and `Linux (other)`.
+   - `php bin/migrate-ci-option-lists [--data-dir=DIR] [--dry-run]` - scans asset records and creates tenant-managed `asset_locations`/`asset_operating_systems` entries for legacy values still referenced after the base lists were reduced to `HQ Office` / `Remote / home` and `Linux (other)`.
    - `php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]` when legacy Sale Sail offers/mail data exists.
-   - `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` — rewrites Governance policy documents for all provider object types with stage-1/stage-2 retention, next-action (including review/anonymize) and expiry-mode (including anonymize) settings plus revision, and normalises stage-2/tombstone/hold documents.
-   - `php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` — adds obligation evidence acknowledgement fields (`evidenceStatus`, `evidenceNotes`, `lastAcknowledged*`) and assessment/finding shared-approval linkage fields (`approvalId`, `approvalStatus`).
+   - `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - rewrites Governance policy documents for all provider object types with stage-1/stage-2 retention, next-action (including review/anonymize) and expiry-mode (including anonymize) settings plus revision, and normalises stage-2/tombstone/hold documents.
+   - `php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - adds obligation evidence acknowledgement fields (`evidenceStatus`, `evidenceNotes`, `lastAcknowledged*`) and assessment/finding shared-approval linkage fields (`approvalId`, `approvalStatus`).
 3. **SQLite cutover (if used):** run `php bin/migrate-storage --source=DIR --target=FILE` (dry-run) then add `--apply`; all JSON data migrations above must run before cutover so the SQLite database receives the migrated records. For an existing SQLite database, run `php bin/migrate-ci-option-lists --sqlite=FILE --dry-run` then without `--dry-run` while stopped (the other tools above target the generation-2 JSON tree).
 4. **Restart** the web server/workers and verify the installation.
 
@@ -153,13 +153,13 @@ The CI list migration preserves exact stored asset values/labels, skips values a
 
 - **Upgrading an existing generation-1 installation:** tenant records live at the old flat root files until `php bin/migrate-json-layout` runs. The app intentionally has no runtime compatibility reader. Stop the app, back up `data/`, run the migration (or `php bin/seed-demo --reset` for throwaway demo data), then restart.
 - **Reads do not need write locks:** `JsonFileStore::read()` reads the atomically replaced document directly, so readable files work even on read-only directories and no `.lock` file is created for missing documents. A read failure now raises an error instead of silently returning an empty collection.
-- **Check `/api/health` → `data.storage.legacyLayoutDetected`:** true means flat generation-1 files are still present at the data root and need offline migration.
+- **Check `/api/health` -> `data.storage.legacyLayoutDetected`:** true means flat generation-1 files are still present at the data root and need offline migration.
 - **Seed target and web server must share the same data directory:** `TINY_TICKETS_DATA_DIR` is resolved against the installation root when relative. `bin/seed-demo` prints the exact `Data dir` it filled; make sure the web server/PHP-FPM uses the same path. `TINY_TICKETS_READ_ONLY=1` makes `bin/seed-demo` refuse before wiping anything.
 - **Empty leftover tenant folders:** `bin/seed-demo --reset` removes old tenant subdirectories completely, and `bin/migrate-json-layout` no longer reports an empty `tenants/` folder as already migrated.
 
 ## Storage capabilities
 
-`StorageCapabilitiesDTO` (`GET /api/health` → `data.storage`, also returned in `/api/auth/context` `storage`) advertises backend limits explicitly:
+`StorageCapabilitiesDTO` (`GET /api/health` -> `data.storage`, also returned in `/api/auth/context` `storage`) advertises backend limits explicitly:
 
 | Field | JSON backend | SQLite backend | Meaning |
 | --- | --- | --- | --- |
@@ -181,7 +181,7 @@ Capabilities describe scale/feature limits, not domain permissions. Services/pag
 
 Tiny Tickets' domain is relational (tickets, changes, problems, service requests, knowledge, assets, users, groups, contracts, feedback, views, events and links) and SQL/PDO is the agreed primary scale path. JSON remains a deliberately limited small/demo/test backend.
 
-Design constraints (tracked as sub-issues of #14 / #15–#21):
+Design constraints (tracked as sub-issues of #14 / #15-#21):
 
 - **Contracts, not SQL emulation**: typed query DTOs and purpose-built repository/read-model methods; do not build a SQL parser/mini-query engine in JSON or a generic ORM.
 - **SQLite/PDO** as dependency-free single-node upgrade; **PostgreSQL** for larger/multi-user deployments. Tenant boundary and time partitions (year/month) for high-volume tables; support group/queue is indexed metadata, not a shard key.

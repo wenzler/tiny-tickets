@@ -35,7 +35,7 @@ function baseMeta() {
     platform: { canAccessSetup: true, mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] } },
     roles: [], groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', active: true }],
     assignableUsers: [],
-    assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll', label: 'CI-000001 · Payroll', active: true }],
+    assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll', label: 'CI-000001 - Payroll', active: true }],
     ownedAssets: [], timezones: ['UTC', 'Europe/London'],
     assetTypes: [], categories: [], complianceStatuses: [],
     activeStatuses: ['new', 'assigned', 'in_progress', 'on_hold'],
@@ -44,8 +44,8 @@ function baseMeta() {
     changeStatuses: [{ id: 'draft', label: 'Draft' }, { id: 'submitted', label: 'Submitted for approval' }, { id: 'approved', label: 'Approved' }, { id: 'in_progress', label: 'In progress' }, { id: 'completed', label: 'Completed' }, { id: 'failed', label: 'Failed / rolled back' }, { id: 'cancelled', label: 'Cancelled' }, { id: 'rejected', label: 'Rejected' }],
     slaRequestStatuses: ['new', 'approved', 'in_progress', 'fulfilled', 'rejected', 'cancelled'].map((id) => ({ id, label: id })),
     slaSupportGroups: [{ id: 'grp_1', label: 'Service Desk', name: 'Service Desk', active: true }],
-    slaAssets: [{ id: 'ast_1', label: 'CI-000001 · Payroll', name: 'Payroll', active: true }],
-    slaContracts: [{ id: 'ctr_1', label: 'CTR-001 · Gold contract', name: 'Gold contract' }],
+    slaAssets: [{ id: 'ast_1', label: 'CI-000001 - Payroll', name: 'Payroll', active: true }],
+    slaContracts: [{ id: 'ctr_1', label: 'CTR-001 - Gold contract', name: 'Gold contract' }],
   };
 }
 
@@ -115,7 +115,7 @@ test('SLA & calendars page renders calendars, policy and alerts and manages cale
   const calCard = await waitFor(() => document.querySelector('[data-sla-calendar-id="cal_1"]'));
   assert.match(calCard.textContent, /UK business hours/);
   assert.match(calCard.textContent, /Default/);
-  assert.match(calCard.textContent, /09:00–17:00/);
+  assert.match(calCard.textContent, /09:00-17:00/);
   assert.match(calCard.textContent, /Europe\/London/);
   assert.match(calCard.textContent, /2026-12-25/);
   assert.match(calCard.textContent, /Group: Service Desk/);
@@ -216,7 +216,7 @@ test('ticket, service request and change detail surfaces show effective SLA basi
   };
   const sr = {
     id: 'srv_sla', reference: 'SR-000900', title: 'SLA request', description: 'Service request SLA display fixture.', status: 'in_progress',
-    priority: 'medium', priorityLabel: 'P3 · Medium', catalogItem: 'other', catalogItemLabel: 'Other request', category: 'other',
+    priority: 'medium', priorityLabel: 'P3 - Medium', catalogItem: 'other', catalogItemLabel: 'Other request', category: 'other',
     requesterName: 'Rita Requester', requesterEmail: 'rita@example.test', requestedById: 'usr_rita', assetIds: [], assets: [],
     sla: {
       responseTargetMinutes: 45, resolutionTargetMinutes: 180, responseDueAt: '2026-12-19T09:45:00.000Z', resolutionDueAt: '2026-12-19T12:00:00.000Z',

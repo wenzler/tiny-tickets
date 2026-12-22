@@ -16,12 +16,12 @@ export function contactButton(userId, name, extraClass = '') {
 
 function contactBody(c) {
   const rows = [
-    [t('ui.contacts.jobTitle'), c.title || '—'],
-    [t('catalogue.fields.type.email'), c.email ? `<a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : '—'],
-    [t('catalogue.fields.type.tel'), c.phone ? `<a href="tel:${escapeHtml(String(c.phone).replace(/[^+0-9]/g, ''))}">${escapeHtml(c.phone)}</a>` : '—'],
-    [t('ui.contacts.location'), c.location || '—'],
-    [t('ui.contacts.roles'), (c.roles || []).length ? c.roles.map((r) => `<span class="tt-chip me-1 mb-1">${escapeHtml(metaLabel('roles', r, r))}</span>`).join('') : '—'],
-    [t('ui.contacts.supportGroups'), (c.groups || []).length ? c.groups.map((g) => `<span class="tt-chip me-1 mb-1">${escapeHtml(g.name)}</span>`).join('') : '—'],
+    [t('ui.contacts.jobTitle'), c.title || '-'],
+    [t('catalogue.fields.type.email'), c.email ? `<a href="mailto:${escapeHtml(c.email)}">${escapeHtml(c.email)}</a>` : '-'],
+    [t('catalogue.fields.type.tel'), c.phone ? `<a href="tel:${escapeHtml(String(c.phone).replace(/[^+0-9]/g, ''))}">${escapeHtml(c.phone)}</a>` : '-'],
+    [t('ui.contacts.location'), c.location || '-'],
+    [t('ui.contacts.roles'), (c.roles || []).length ? c.roles.map((r) => `<span class="tt-chip me-1 mb-1">${escapeHtml(metaLabel('roles', r, r))}</span>`).join('') : '-'],
+    [t('ui.contacts.supportGroups'), (c.groups || []).length ? c.groups.map((g) => `<span class="tt-chip me-1 mb-1">${escapeHtml(g.name)}</span>`).join('') : '-'],
     [t('ui.contacts.identitySource'), escapeHtml(c.authSource === 'ldap' ? t('ui.contacts.authLdap') : t('ui.contacts.authLocal'))],
   ];
   const status = c.active === false ? badge(t('pages.groups.inactive'), 'secondary', 'bi-slash-circle') : badge(t('pages.groups.active'), 'success', 'bi-check-circle');

@@ -8,7 +8,7 @@
   "description": {
     "en": "Record whether the release deployed successfully or was rolled back/failed. Switching to deployed auto-completes linked in-progress changes; rolled-back/failed outcomes mark them failed.",
     "de": "Erfassen, ob das Release erfolgreich bereitgestellt oder zurückgerollt/fehlgeschlagen ist. Der Wechsel zu bereitgestellt schließt verknüpfte laufende Änderungen automatisch ab; zurückgerollte/fehlgeschlagene Ergebnisse markieren sie als fehlgeschlagen.",
-    "ru": "Укажите, было ли развёртывание релиза успешным или откачено/не удалось. Переключение на «Развёрнуто» автоматически завершает связанные изменения в работе; результаты «Откачено/Ошибка» помечают их как неудачные."
+    "ru": "Укажите, было ли развёртывание релиза успешным или откачено/не удалось. Переключение на \"Развёрнуто\" автоматически завершает связанные изменения в работе; результаты \"Откачено/Ошибка\" помечают их как неудачные."
   },
   "submitLabel": {
     "en": "Record outcome",
@@ -102,7 +102,7 @@
       "help": {
         "en": "Required when the outcome is rolled back or failed.",
         "de": "Erforderlich, wenn das Ergebnis zurückgerollt oder fehlgeschlagen ist.",
-        "ru": "Требуется, если результат — откат или ошибка."
+        "ru": "Требуется, если результат - откат или ошибка."
       },
       "placeholder": {
         "en": "Why was the release rolled back or marked failed?",

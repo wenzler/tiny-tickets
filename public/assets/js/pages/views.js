@@ -38,12 +38,12 @@ function presetOptions(entity, selected = '') {
 }
 
 function rowMetaText(row) {
-  if (row.entity === 'tickets') return [row.category ? metaLabel('categories', row.category, row.category) : '', row.requesterName].filter(Boolean).join(' · ');
+  if (row.entity === 'tickets') return [row.category ? metaLabel('categories', row.category, row.category) : '', row.requesterName].filter(Boolean).join(' - ');
   if (row.entity === 'changes') return metaLabel('changeTypes', row.type, row.type || '');
   if (row.entity === 'problems') return row.category ? metaLabel('problemCategories', row.category, row.category) : '';
-  if (row.entity === 'service_requests') return [row.catalogueItemName || (row.catalogItem ? metaLabel('serviceCatalog', row.catalogItem, row.catalogItem) : ''), row.requesterName].filter(Boolean).join(' · ');
+  if (row.entity === 'service_requests') return [row.catalogueItemName || (row.catalogItem ? metaLabel('serviceCatalog', row.catalogItem, row.catalogItem) : ''), row.requesterName].filter(Boolean).join(' - ');
   if (row.entity === 'knowledge') return row.summary || '';
-  if (row.entity === 'assets') return [row.type ? metaLabel('assetTypes', row.type, row.type) : '', row.environment ? metaLabel('environments', row.environment, row.environment) : ''].filter(Boolean).join(' · ');
+  if (row.entity === 'assets') return [row.type ? metaLabel('assetTypes', row.type, row.type) : '', row.environment ? metaLabel('environments', row.environment, row.environment) : ''].filter(Boolean).join(' - ');
   return '';
 }
 
@@ -82,7 +82,7 @@ export async function renderViewsPage(navCtx) {
       const presetEntry = (PRESETS[section.entity] || []).find(([v]) => v === f.preset);
       parts.push(presetEntry ? t(presetEntry[1]) : f.preset);
     }
-    if (f.search) parts.push(`“${f.search}”`);
+    if (f.search) parts.push(`"${f.search}"`);
     if (f.unassigned) parts.push(t('pages.views.filterUnassigned'));
     if (f.assignedToMe) parts.push(t('pages.views.filterAssignedToMe'));
     if (f.openedByMe) parts.push(section.entity === 'knowledge' ? t('pages.views.filterAuthoredByMe') : t('pages.views.filterOpenedByMe'));
@@ -90,7 +90,7 @@ export async function renderViewsPage(navCtx) {
       const names = f.groupIds.map((id) => (store.state.meta?.groups || []).find((g) => g.id === id)?.name || id);
       parts.push(t('pages.views.filterGroups', { names: names.join(', ') }));
     }
-    return parts.join(' · ') || t('pages.views.noExtraFilters');
+    return parts.join(' - ') || t('pages.views.noExtraFilters');
   }
 
   function render() {
@@ -111,7 +111,7 @@ export async function renderViewsPage(navCtx) {
         <section class="tt-card mb-3" data-view-section="${escapeHtml(s.entity)}">
           ${renderCardHead({ titleHtml: `${escapeHtml(s.label || (ENTITY_OPTIONS.find(([value]) => value === s.entity) || [s.entity, s.entity])[1])} ${badge(String(s.total), 'secondary')}`, subtitleHtml: `${escapeHtml(filterSummary(s))}` })}
           <div class="tt-card-body pt-1">
-            ${s.error ? renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(s.error)}` }) : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> · ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">${escapeHtml(t('pages.views.showingFirst', { shown: s.rows.length, total: s.total }))}</div>` : ''}` : `<div class="small text-body-secondary">${escapeHtml(t('pages.views.sectionEmpty'))}</div>`}
+            ${s.error ? renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(s.error)}` }) : s.rows.length ? `<div class="tt-report-list">${s.rows.map((r) => `<a class="tt-report-item" href="${escapeHtml(r.url)}"><span class="tt-report-item-main"><strong>${escapeHtml(r.reference || '')}</strong> - ${escapeHtml(r.title || '')} <span class="text-body-secondary">${escapeHtml(rowMetaText(r))}</span></span><span class="d-flex gap-1">${rowBadgesHtml(r)}</span></a>`).join('')}</div>${s.total > s.rows.length ? `<div class="small text-body-secondary mt-2">${escapeHtml(t('pages.views.showingFirst', { shown: s.rows.length, total: s.total }))}</div>` : ''}` : `<div class="small text-body-secondary">${escapeHtml(t('pages.views.sectionEmpty'))}</div>`}
           </div>
         </section>`).join('') : `<div class="tt-card"><div class="tt-card-body py-4 text-center text-body-secondary">${escapeHtml(t('pages.views.loadingView'))}</div></div>`;
       main = `

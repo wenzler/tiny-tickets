@@ -1,10 +1,10 @@
-# AGENTS.md — working agreement for AI agents
+# AGENTS.md - working agreement for AI agents
 
 This file captures the project owner's expectations for AI-assisted work on **Tiny Tickets**. Read it before changing code, configuration, docs or the GitHub backlog. When in doubt, follow the conventions already visible in the surrounding code and `docs/`.
 
 ## AI behaviour preferences
 
-- **Answer-only vs implementation intent.** Questions, analysis, checks, investigations and explanations are **answer-only** — inspect and report, do not edit files, config, docs or data. Requests to **do / make / create / fix / change / remove** authorize implementation. When the owner points out a flaw while asking a question, give the analysis and recommendation; only implement once asked.
+- **Answer-only vs implementation intent.** Questions, analysis, checks, investigations and explanations are **answer-only** - inspect and report, do not edit files, config, docs or data. Requests to **do / make / create / fix / change / remove** authorize implementation. When the owner points out a flaw while asking a question, give the analysis and recommendation; only implement once asked.
 - **Inspect first, answer from the repository.** Answer direct questions against the actual code/config/docs, not assumptions. If something is missing or inconsistent, say so plainly.
 - **Bias to action on implementation requests.** When asked to fix a design flaw, missing guardrail or gap, fix it end-to-end rather than only explaining it: code, validation, permissions, UI, demo data, transfer/deletion, tests and docs.
 - **Fix root causes, not symptoms.** Repair flawed designs properly in depth. Do not add compatibility/migration shims to app code to keep an outdated layout working, and do not pile more layers on top to avoid touching the real cause. Extra layers are acceptable only for genuine abstraction or unification, never as a workaround for laziness.
@@ -27,14 +27,14 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 
 - PHP 8+ with `declare(strict_types=1);`, typed parameters/properties/returns, `final` service/controller/DTO classes where the codebase does so.
 - Layers are explicit:
-  - `src/Contracts/*Interface.php` — repository/provider boundaries.
-  - `src/Dto/*DTO.php` — domain records with `fromArray()` / `toArray()`; keep serialised shapes stable.
-  - `src/Data/Json/Json*Repository.php` — persistence over `JsonFileStore` (atomic locked JSON documents).
-  - `src/Services/*Service.php` — validation, permissions, domain rules, cross-entity orchestration.
-  - `src/Controllers/*Controller.php` — thin HTTP translation (`$this->auth->requireContext()`, `Response::json`, `HttpException`).
-  - `src/Modules/*Module.php` — route registration and metadata contribution; no central route switchboard.
+  - `src/Contracts/*Interface.php` - repository/provider boundaries.
+  - `src/Dto/*DTO.php` - domain records with `fromArray()` / `toArray()`; keep serialised shapes stable.
+  - `src/Data/Json/Json*Repository.php` - persistence over `JsonFileStore` (atomic locked JSON documents).
+  - `src/Services/*Service.php` - validation, permissions, domain rules, cross-entity orchestration.
+  - `src/Controllers/*Controller.php` - thin HTTP translation (`$this->auth->requireContext()`, `Response::json`, `HttpException`).
+  - `src/Modules/*Module.php` - route registration and metadata contribution; no central route switchboard.
 - Use shared helpers: `Input`, `Dates` (UTC ISO timestamps), `Ids::new(prefix)`, `HttpException` helpers.
-- Error conventions: validation → `422 validation_failed` with `details.fields`; permission → `403 forbidden`; missing/out-of-scope tenant records → `404`; conflicts/state errors → `409` with specific codes; read-only writes → `403 read_only`.
+- Error conventions: validation -> `422 validation_failed` with `details.fields`; permission -> `403 forbidden`; missing/out-of-scope tenant records -> `404`; conflicts/state errors -> `409` with specific codes; read-only writes -> `403 read_only`.
 - Every repository query and mutation is tenant-scoped. Permissions are additive capability checks (`$ctx->can(...)`, `$ctx->canAny(...)`) plus scoped checks (`tenantCan`, `allowsScoped`, scoped queue/CI ids) where assignment scopes apply. Create dedicated permissions/roles when a capability deserves one rather than piggybacking on unrelated `assets.*`/`admin.*` permissions.
 - Never return secrets/password hashes/API tokens/bind passwords in API responses or tenant bundles. Tokens are hashed at rest and shown once.
 - Config is data-driven: domain vocabularies in `config/itsm/*.json`, forms in `config/forms/*.json`, option lists in `config/itsm/lists.json` (+ tenant entries). Add fields/options through those files and expose metadata; avoid hard-coded allow-lists.
@@ -59,7 +59,7 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 ## Design paradigm
 
 - **Modular monolith, dependency-free core.** No Composer framework, no container library; `src/App.php` is the manual composition root. Shared registries connect modules, forms, metadata and navigation.
-- **JSON file store by default.** Tenant data lives in separate JSON documents via `JsonFileStore`; yearly archiving keeps active files small. Interfaces exist so storage/search/job abstractions can evolve (scale path is backlog #14) — do not drop in a database or job runner ad hoc.
+- **JSON file store by default.** Tenant data lives in separate JSON documents via `JsonFileStore`; yearly archiving keeps active files small. Interfaces exist so storage/search/job abstractions can evolve (scale path is backlog #14) - do not drop in a database or job runner ad hoc.
 - **Current-generation data only.** When a persisted format changes, add a `bin/` migration script that rewrites existing files to the new generation and document/run it offline. Do not teach runtime repositories/services to read or heal old formats; keep migration tooling explicit and idempotent where practical.
 - **Data-driven administration.** Tenant `data_administrator` manages categories and option lists; base list entries are immutable, tenant entries are additive/relabelable/deactivatable. Forms and services read the same definitions.
 - **Generic domain objects + adapters for integrations.** Core owns canonical records and live matching/reporting; external systems translate payloads through provider interfaces and call APIs. Examples: `VulnerabilityProviderInterface`/`NistNvdProvider`, `AuthProviderInterface`, CI discovery plugins, mail-agent transport.
@@ -71,15 +71,15 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 
 ## Repository map
 
-- `src/` — PHP application (`Core`, `Dto`, `Contracts`, `Data/Json`, `Services`, `Controllers`, `Modules`, `Security`, `Routing`, `Mail`, etc.)
-- `config/itsm/` — domain vocabularies, roles, permissions, routing, SLM, lists.
-- `config/forms/` — auto-discovered JSON form definitions.
-- `public/assets/js/` — ES modules: pages, modules registry, UI helpers, data layer, core DOM/store.
-- `public/assets/css/app.css` — custom `tt-*` styling.
-- `docs/` — per-feature design/administration docs; `README.md` is the main catalogue.
-- `bin/` — CLI utilities (`seed-demo`, `archive-records`, `mail-agent`, etc.).
-- `tests/run.php` — PHP integration/domain suite; `tests/dom/` — jsdom UI suite.
-- `data/` — runtime data only; keep tracked contents clean. Tests use temp dirs.
+- `src/` - PHP application (`Core`, `Dto`, `Contracts`, `Data/Json`, `Services`, `Controllers`, `Modules`, `Security`, `Routing`, `Mail`, etc.)
+- `config/itsm/` - domain vocabularies, roles, permissions, routing, SLM, lists.
+- `config/forms/` - auto-discovered JSON form definitions.
+- `public/assets/js/` - ES modules: pages, modules registry, UI helpers, data layer, core DOM/store.
+- `public/assets/css/app.css` - custom `tt-*` styling.
+- `docs/` - per-feature design/administration docs; `README.md` is the main catalogue.
+- `bin/` - CLI utilities (`seed-demo`, `archive-records`, `mail-agent`, etc.).
+- `tests/run.php` - PHP integration/domain suite; `tests/dom/` - jsdom UI suite.
+- `data/` - runtime data only; keep tracked contents clean. Tests use temp dirs.
 
 ## Feature workflow checklist
 

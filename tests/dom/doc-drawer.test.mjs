@@ -63,7 +63,7 @@ function baseMeta() {
       { id: 'usr_milo', name: 'Milo Member', email: 'milo@example.test' },
     ],
     drawerGroups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK' }],
-    drawers: [{ id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', label: 'OPS · Service Docs' }],
+    drawers: [{ id: 'drw_1', key: 'OPS', name: 'Service Docs', visibility: 'tenant', label: 'OPS - Service Docs' }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
   };
 }
@@ -286,7 +286,7 @@ test('Doc Drawer space page renders tree, recent pages and creates a folder thro
   await renderDrawerSpacePage({ params: { id: 'drw_1' }, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('.tt-drawer-tree'));
-  assert.match(document.querySelector('[data-page-title]').textContent, /OPS · Service Docs/);
+  assert.match(document.querySelector('[data-page-title]').textContent, /OPS - Service Docs/);
   assert.match(body.textContent, /Runbooks/);
   assert.match(body.textContent, /VPN maintenance summary/);
   assert.ok(body.querySelector('a[href="#/drawer/pages/drn_page"]'));

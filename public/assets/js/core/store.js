@@ -33,7 +33,7 @@ function emit() {
 function applyTenantTheme() {
   const accent = state.tenant && /^#[0-9a-fA-F]{6}$/.test(state.tenant.brandColor || '') ? state.tenant.brandColor : DEFAULT_ACCENT;
   document.documentElement.style.setProperty('--tt-accent', accent);
-  document.title = state.tenant ? `${state.tenant.name} · Tiny Tickets` : 'Tiny Tickets';
+  document.title = state.tenant ? `${state.tenant.name} - Tiny Tickets` : 'Tiny Tickets';
 }
 
 export const store = {

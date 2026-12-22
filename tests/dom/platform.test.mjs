@@ -391,7 +391,7 @@ test('Setup auth page shows LDAP handler details only when permitted', async () 
   await waitFor(() => body.textContent.includes('ldap.northwind.example'));
   assert.match(body.textContent, /LDAP \/ Active Directory/);
   assert.match(body.textContent, /Directory configured/);
-  assert.match(body.textContent, /Group → role mappings/);
+  assert.match(body.textContent, /Group -> role mappings/);
   assert.ok(body.querySelector('[data-platform-action="configure-directory"]'), 'directory config action available');
   assert.ok(body.querySelector('[data-platform-action="test-directory"]'), 'directory connection test available');
   assert.ok(body.querySelector('[data-platform-action="switch-backend-local"]'), 'switch to local backend available');
@@ -540,7 +540,7 @@ test('Setup auth page configures LDAP directory connection from the auth view', 
   body.querySelector('[data-platform-action="configure-directory"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="host"]'));
-  assert.match(modal.querySelector('.modal-title').textContent, /LDAP \/ Active Directory — Northwind Test/);
+  assert.match(modal.querySelector('.modal-title').textContent, /LDAP \/ Active Directory - Northwind Test/);
   modal.querySelector('input[name="host"]').value = 'ldap.northwind.example';
   modal.querySelector('input[name="baseDn"]').value = 'DC=northwind,DC=example';
   modal.querySelector('input[name="bindPassword"]').value = 'BindSecret123!';
@@ -699,7 +699,7 @@ test('Authentication page edits AD group to role mappings for the current tenant
   await waitFor(() => body.querySelector('[data-platform-action="role-mappings"]'));
   body.querySelector('[data-platform-action="role-mappings"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /AD group → role mappings — Northwind Test/);
+  assert.match(modal.querySelector('.modal-title').textContent, /AD group -> role mappings - Northwind Test/);
   const firstGroup = modal.querySelector('[data-mapping-row] [data-map-group]');
   const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
   assert.equal(firstGroup.value, 'TinyTickets-Agents');

@@ -3,12 +3,12 @@
 Tiny Tickets core no longer speaks SMTP or IMAP. It renders notifications, queues them in the outbox against a tenant **mail account** (one sender/mailbox email address per account) and exposes a token-authenticated message-gateway API. A separate CLI process, `bin/mail-agent`, leases queued messages, delivers them through locally configured SMTP accounts, retries transient failures and reports sent/failed status. Its IMAP polling is used **only** to inspect mail-daemon delivery-status notifications (DSNs/bounces) for undelivered mail.
 
 ```text
-ticket/event ──► core NotificationService ──► outbox.json (queued, queueId/messageId)
-                                                   ▲
-                                                   │ lease / ack / fail / bounce (Bearer API token)
-                                                   │
-                                      bin/mail-agent ──► SMTP (account config)
-                                                   └──► IMAP (DSN/bounce checks + filter plugins)
+ticket/event --> core NotificationService --> outbox.json (queued, queueId/messageId)
+                                                   ^
+                                                   | lease / ack / fail / bounce (Bearer API token)
+                                                   |
+                                      bin/mail-agent --> SMTP (account config)
+                                                   +--> IMAP (DSN/bounce checks + filter plugins)
 ```
 
 This keeps mail network access/credentials in a DMZ-friendly process, lets operators replace SMTP/IMAP with their own agent against the API, and keeps core focused on queues and message state.
@@ -17,19 +17,19 @@ This keeps mail network access/credentials in a DMZ-friendly process, lets opera
 
 - **Mail accounts** (legacy class/API naming `MailQueue` / `/api/mail-queues`; preferred alias `/api/mail-accounts`) are central kernel sender/mailbox identities. Fields: account name, From/mailbox address, enabled, default notification account, outbound capability and inbound capability. They do not store SMTP/IMAP credentials and are not support queues.
 - **Bulk import/export:** `#/admin/mail` provides **Import**, **Export CSV** and **Export JSON** buttons (admin `core:admin.mail`). `GET /api/mail-accounts/export?format=csv|json` downloads portable account rows (`name`, `email`, `enabled`, `isDefault`, `outboundEnabled`, `inboundEnabled`; no internal ids, tenant ids, timestamps or credentials). `POST /api/mail-accounts/import` accepts a multipart `file` (CSV or JSON, max 2 MB / 1000 rows; optional `dryRun=1`), matches existing accounts by mailbox email and updates them, creates new accounts, enforces a single default and returns `{format,total,created,updated,skipped,errors,errorCount,dryRun}`. Legacy `/api/mail-queues/export|import` aliases exist.
-- **Agent config generator:** `#/admin/mail` → **Agent config** opens a guided modal that builds a ready-to-fill `mail-agent.json` in the browser from the selected profile (Tiny Tickets notifications `core` with `mail_gateway` token / `core:message_gateway` role, or Sale Sail CRM `sale_sail` with `sale_sail_mail_gateway` token / `app:sale_sail:mail_agent` role and `mailProfile: "sale_sail"`), compatible active API-only service accounts, enabled outbound mail accounts and non-secret SMTP/IMAP defaults. The admin can create a gateway token for the selected service account inside the modal (plaintext shown once, inserted into the preview, copy-token button; never persisted by core) or paste an existing token/leave `<FILL_API_TOKEN>` for env use. Generated configs contain `<FILL_SMTP_PASSWORD>` / `<FILL_IMAP_PASSWORD>` placeholders — SMTP/IMAP passwords never reach core. Includes preview, Copy JSON and Download JSON plus `chmod 600` / `bin/mail-agent test` instructions. `GET /api/mail-agent/setup?profile=core|sale_sail` returns the non-secret blueprint (profiles, API URL, eligible accounts, compatible service accounts, token type/role and default agent/transport settings) guarded by `core:admin.mail` (service accounts only when the actor can manage users).
+- **Agent config generator:** `#/admin/mail` -> **Agent config** opens a guided modal that builds a ready-to-fill `mail-agent.json` in the browser from the selected profile (Tiny Tickets notifications `core` with `mail_gateway` token / `core:message_gateway` role, or Sale Sail CRM `sale_sail` with `sale_sail_mail_gateway` token / `app:sale_sail:mail_agent` role and `mailProfile: "sale_sail"`), compatible active API-only service accounts, enabled outbound mail accounts and non-secret SMTP/IMAP defaults. The admin can create a gateway token for the selected service account inside the modal (plaintext shown once, inserted into the preview, copy-token button; never persisted by core) or paste an existing token/leave `<FILL_API_TOKEN>` for env use. Generated configs contain `<FILL_SMTP_PASSWORD>` / `<FILL_IMAP_PASSWORD>` placeholders - SMTP/IMAP passwords never reach core. Includes preview, Copy JSON and Download JSON plus `chmod 600` / `bin/mail-agent test` instructions. `GET /api/mail-agent/setup?profile=core|sale_sail` returns the non-secret blueprint (profiles, API URL, eligible accounts, compatible service accounts, token type/role and default agent/transport settings) guarded by `core:admin.mail` (service accounts only when the actor can manage users).
 - **Outbox** is the actual delivery queue: messages with queueId/mail-account id, lease token, attempts, sent/failed status, bounce state and retry.
-- **Applications bind accounts to their own use cases.** In Tiny Tickets, Setup → Mail accounts owns the transport identities, while Tiny Tickets → Notification settings chooses the app default mail account plus optional per-support-queue account and inbound eligibility. Support queues themselves are configured in Tiny Tickets → Support queues over shared Teams & groups; routing strategy is TT-owned. Sale Sail binds a default shared account under **Administration → Messaging → Sale Sail mail** (`#/admin/sale-sail/mail`) for plain-text CRM mail.
-- Resolution order for Tiny Tickets notifications: per-support-queue linked account → Tiny Tickets app default account → mail account marked default → first enabled outbound account. Legacy fallback to first enabled account remains for migrated data.
+- **Applications bind accounts to their own use cases.** In Tiny Tickets, Setup -> Mail accounts owns the transport identities, while Tiny Tickets -> Notification settings chooses the app default mail account plus optional per-support-queue account and inbound eligibility. Support queues themselves are configured in Tiny Tickets -> Support queues over shared Teams & groups; routing strategy is TT-owned. Sale Sail binds a default shared account under **Administration -> Messaging -> Sale Sail mail** (`#/admin/sale-sail/mail`) for plain-text CRM mail.
+- Resolution order for Tiny Tickets notifications: per-support-queue linked account -> Tiny Tickets app default account -> mail account marked default -> first enabled outbound account. Legacy fallback to first enabled account remains for migrated data.
 - **Support queues cannot currently receive mail from distinct agents.** A support queue is a workflow routing/ownership queue. The existing inbound agent skeleton only appends a requester reply to an existing incident when In-Reply-To/References matches a prior notification Message-ID and sender matches the requester; it never creates tickets or routes to a support queue.
 
 
 ## Setup checklist
 
-1. **Mail account**: in **Setup → Mail accounts & delivery** (`#/admin/mail`), create/edit the tenant mail account (or use **Import**/**Export CSV** for bulk setup/backups). An account is associated 1:1 with one mailbox/From address (default `no-reply@<slug>.example` is created automatically, marked default and outbound). Mark additional accounts inbound-capable only when an agent/app binding needs that capability.
+1. **Mail account**: in **Setup -> Mail accounts & delivery** (`#/admin/mail`), create/edit the tenant mail account (or use **Import**/**Export CSV** for bulk setup/backups). An account is associated 1:1 with one mailbox/From address (default `no-reply@<slug>.example` is created automatically, marked default and outbound). Mark additional accounts inbound-capable only when an agent/app binding needs that capability.
 2. **Gateway user and token**:
    - Create a tenant-bound service account with the `message_gateway` role (for example `mail-agent@example.org`). In an LDAP tenant provision it from a directory entry and set account type **Service account** (forced API-key-only); in a local tenant create a local service account without a password.
-   - Create a token of type **Mail gateway** when prompted (or under **Users & roles → API tokens**). The plaintext token `tt_…` is shown once; only its SHA-256 hash is stored.
+   - Create a token of type **Mail gateway** when prompted (or under **Users & roles -> API tokens**). The plaintext token `tt_...` is shown once; only its SHA-256 hash is stored.
 3. **Agent config** with the API URL/token and account SMTP/IMAP credentials (chmod `600`). Use **Agent config** on `#/admin/mail` to generate the config from current accounts and a selected gateway service account, then fill the password placeholders.
 4. Run `bin/mail-agent` as a service or via cron/systemd. One agent per mailbox is recommended; distributed agents are safe at the queue level via leases, but duplicate agents serving the same mailbox can race leases.
 
@@ -138,7 +138,7 @@ Per-account `filters` run in order before outbound delivery (and are used by the
   "direction": "outbound",
   "agent": "mail-agent-1",
   "account": { "email": "no-reply@example.org" },
-  "message": { "id": "msg_…", "toEmail": "…", "subject": "…", "textBody": "…", "htmlBody": "…", "messageId": "<…@…>" }
+  "message": { "id": "msg_...", "toEmail": "...", "subject": "...", "textBody": "...", "htmlBody": "...", "messageId": "<...@...>" }
 }
 ```
 
@@ -148,7 +148,7 @@ It writes a JSON decision on stdout:
 {"action": "accept"}
 ```
 
-or `{"action": "drop", "reason": "…"}`, `{"action": "reject", "reason": "…"}`, optionally with `"message": { ... }` to replace the message object for subsequent filters/delivery. On timeout/crash the configured `onError` action (`accept` fail-open by default, or `reject`) is used and the error is logged. Outbound `drop` acknowledges the message with transport `filter-drop`; `reject` reports failure with transport `filter`.
+or `{"action": "drop", "reason": "..."}`, `{"action": "reject", "reason": "..."}`, optionally with `"message": { ... }` to replace the message object for subsequent filters/delivery. On timeout/crash the configured `onError` action (`accept` fail-open by default, or `reject`) is used and the error is logged. Outbound `drop` acknowledges the message with transport `filter-drop`; `reject` reports failure with transport `filter`.
 
 ## Sale Sail plain-text CRM mail profile
 
@@ -156,7 +156,7 @@ or `{"action": "drop", "reason": "…"}`, `{"action": "reject", "reason": "…"}
 
 - The same SMTP account credentials and filter plugin config are used; API calls target `/api/sale-sail/agent/mail/*` (`queues`, `lease`, `ack`, `fail`, `bounce`, `heartbeat`) instead of `/api/agent/mail/*`.
 - Lease payloads carry `textOnly: true`, plain `textBody`, optional protected attachments (`filename`, `mime`, `contentBase64`) and `toEmails`/`ccEmails`; `MimeBuilder` emits a `text/plain` message wrapped only in `multipart/mixed` when attachments exist, never a `text/html` part. `SmtpClient` sends to all To/Cc recipients.
-- Sale Sail settings live at **Administration → Messaging → Sale Sail mail** (`#/admin/sale-sail/mail`): default shared sender account, explicit allowed inbound domains, unknown-sender policy (`create_lead` or `ignore`) and read-only known prospect domains derived from company websites and contact/lead emails (free-mail/own domains excluded).
+- Sale Sail settings live at **Administration -> Messaging -> Sale Sail mail** (`#/admin/sale-sail/mail`): default shared sender account, explicit allowed inbound domains, unknown-sender policy (`create_lead` or `ignore`) and read-only known prospect domains derived from company websites and contact/lead emails (free-mail/own domains excluded).
 - For CRM inbound filtering, the inbound agent with `"saleSailInbound": true` calls `GET /api/sale-sail/inbound-policy` (or uses the static `domainWhitelist` only for Tiny Tickets core replies) and forwards accepted messages with To/Cc, `inReplyTo`/`references`, Date, converted text body and attachments to `POST /api/sale-sail/inbound`. Sale Sail re-runs policy server-side, converts HTML to plain text, stores attachments on `sale_sail_mail_message` and routes matching threads/leads/contacts/known prospect domains.
 
 ## Skeleton inbound agent (not recommended)
@@ -164,10 +164,10 @@ or `{"action": "drop", "reason": "…"}`, `{"action": "reject", "reason": "…"}
 `bin/mail-inbound-agent` is a separate isolated script for optional inbound mail experiments. Email is **not** the primary incident channel and inbound parsing is deliberately a minimal, not-recommended skeleton:
 
 - It polls an IMAP folder per account (use a different folder/account from `bin/mail-agent` bounce checking).
-- A non-empty `domainWhitelist` is required for core Tiny Tickets reply forwarding; when `"saleSailInbound": true` is set for CRM forwarding, the agent fetches Sale Sail’s known/allowed prospect-domain policy and can run with an empty static whitelist (core replies are skipped unless a static whitelist matches).
+- A non-empty `domainWhitelist` is required for core Tiny Tickets reply forwarding; when `"saleSailInbound": true` is set for CRM forwarding, the agent fetches Sale Sail's known/allowed prospect-domain policy and can run with an empty static whitelist (core replies are skipped unless a static whitelist matches).
 - It parses full MIME bodies via `MessageParser::parseMessage()` (preferring `text/plain`, converting HTML with `HtmlToText`, preserving reply references and decoded attachments), runs account filter plugins and forwards permitted messages to `POST /api/agent/mail/inbound` (core) and/or `POST /api/sale-sail/inbound` (Sale Sail).
 - Core **never creates tickets** from inbound mail. It only appends a public reply when `In-Reply-To`/`References` matches the `Message-ID` of a previously queued notification for an incident **and** the sender email matches the incident requester email. Everything else is ignored; core inbound still does not attach files to incidents.
-- **Sale Sail CRM forwarding:** set `"saleSailInbound": true` on an account (or at the top level of the agent config) to post accepted messages to `POST /api/sale-sail/inbound` with To/Cc, reply references, converted text and attachments. Sale Sail de-duplicates by `messageId`, matches stored thread refs → lead email → contact email → known prospect domain (colleagues at a known company domain join the existing company/thread without duplicating it) → explicit allowed domain, and applies the configured unknown-sender policy (`create_lead`/`ignore`). The token/service account needs `app:sale_sail:inbound.receive` (`app:sale_sail:inbound_agent` role + `sale_sail_inbound` token) or `core:mail.agent`/`mail_gateway` token; forwarding is logged separately (`saleSailForwarded` run stat) and cannot change the core incident reply result. See [`sale-sail.md`](sale-sail.md).
+- **Sale Sail CRM forwarding:** set `"saleSailInbound": true` on an account (or at the top level of the agent config) to post accepted messages to `POST /api/sale-sail/inbound` with To/Cc, reply references, converted text and attachments. Sale Sail de-duplicates by `messageId`, matches stored thread refs -> lead email -> contact email -> known prospect domain (colleagues at a known company domain join the existing company/thread without duplicating it) -> explicit allowed domain, and applies the configured unknown-sender policy (`create_lead`/`ignore`). The token/service account needs `app:sale_sail:inbound.receive` (`app:sale_sail:inbound_agent` role + `sale_sail_inbound` token) or `core:mail.agent`/`mail_gateway` token; forwarding is logged separately (`saleSailForwarded` run stat) and cannot change the core incident reply result. See [`sale-sail.md`](sale-sail.md).
 
 Example config skeleton:
 
@@ -182,7 +182,7 @@ Example config skeleton:
     {
       "email": "servicedesk@example.org",
       "inboundFolder": "INBOX",
-      "imap": { "host": "imap.example.org", "port": 993, "encryption": "ssl", "username": "servicedesk@example.org", "password": "…", "tlsVerify": true },
+      "imap": { "host": "imap.example.org", "port": 993, "encryption": "ssl", "username": "servicedesk@example.org", "password": "...", "tlsVerify": true },
       "saleSailInbound": false,
       "filters": []
     }

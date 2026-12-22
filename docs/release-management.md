@@ -1,6 +1,6 @@
 # Release and deployment management
 
-Tiny Tickets adds lightweight ITIL release and deployment management on top of the existing change workflow: approved changes can be grouped into a planned release, scheduled in a UTC deployment window linked to a maintenance window, checked with a go/no-go checklist, started together and recorded as deployed, rolled back or failed — with linked post-release incidents, PIRs and improvement actions.
+Tiny Tickets adds lightweight ITIL release and deployment management on top of the existing change workflow: approved changes can be grouped into a planned release, scheduled in a UTC deployment window linked to a maintenance window, checked with a go/no-go checklist, started together and recorded as deployed, rolled back or failed - with linked post-release incidents, PIRs and improvement actions.
 
 ## Entity model
 
@@ -8,7 +8,7 @@ Releases are stored per tenant in `releases.json` and receive per-tenant `REL-00
 
 `ReleaseDTO` fields:
 
-- `id`, `tenantId`, `reference` (`REL-…`), `name`, `description`, `version`;
+- `id`, `tenantId`, `reference` (`REL-...`), `name`, `description`, `version`;
 - `ownerId` (tenant user; defaults to the creator when omitted), `supportGroupId` (optional tenant support group);
 - `status`: `planned`, `ready`, `deploying`, `deployed`, `rolled_back`, `cancelled`;
 - `plannedStart`, `plannedEnd` (UTC timestamps), optional `maintenanceWindowId` (must reference an active maintenance window, not a freeze);
@@ -31,11 +31,11 @@ Releases are stored per tenant in `releases.json` and receive per-tenant `REL-00
    - active freeze windows overlapping the release window across linked CIs **or** any linked change window (`409 release_freeze` with `details.freezes`);
    - collisions from every linked approved change against other approved/in-progress changes on shared CIs (`409 release_collision` with `details.collisions`).
    On success linked `approved` changes are started through `ChangeService` (status `in_progress`, events), the release moves to `deploying` and `actualStart` is recorded.
-5. **Record outcome** (`POST /api/releases/{id}/outcome`, from `deploying`) accepts `outcome` (`deployed` | `rolled_back` | `failed`), `outcomeNotes`, `verificationResult`, optional `rollbackReason` (required 3–2000 chars for rolled-back/failed outcomes) and `incidentIds` (tenant tickets). The authoritative rule for linked changes is explicit and automatic:
-   - `deployed` → release becomes `deployed`; any linked changes still `in_progress` are completed (`ChangeService::complete` outcome `completed`) with a release note.
-   - `rolled_back` / `failed` → release status becomes `rolled_back` with `outcome` preserving `rolled_back` vs `failed`; linked changes still `in_progress` are marked `failed` with the rollback reason.
+5. **Record outcome** (`POST /api/releases/{id}/outcome`, from `deploying`) accepts `outcome` (`deployed` | `rolled_back` | `failed`), `outcomeNotes`, `verificationResult`, optional `rollbackReason` (required 3-2000 chars for rolled-back/failed outcomes) and `incidentIds` (tenant tickets). The authoritative rule for linked changes is explicit and automatic:
+   - `deployed` -> release becomes `deployed`; any linked changes still `in_progress` are completed (`ChangeService::complete` outcome `completed`) with a release note.
+   - `rolled_back` / `failed` -> release status becomes `rolled_back` with `outcome` preserving `rolled_back` vs `failed`; linked changes still `in_progress` are marked `failed` with the rollback reason.
    Changes that already reached a terminal outcome are left as recorded. The release event includes outcome, verification result, rollback reason, linked incidents and change ids.
-6. **Cancel** (`POST /api/releases/{id}/cancel`) is allowed from `planned`/`ready` with a 3–500 char reason; linked changes are not modified.
+6. **Cancel** (`POST /api/releases/{id}/cancel`) is allowed from `planned`/`ready` with a 3-500 char reason; linked changes are not modified.
 
 ## Permissions and scope
 
@@ -54,8 +54,8 @@ Scoped CI/queue assignments follow the same rules as changes: releases are match
 | POST | `/api/releases` | Create a planned release (`name`, `version`, `description`, `ownerId`, `supportGroupId`, `plannedStart`, `plannedEnd`, `maintenanceWindowId`, `changeIds`, `goNoGo`). |
 | GET | `/api/releases/{id}` | Release detail: linked changes, assets, maintenance window, go/no-go items, collisions/freezes, readiness blockers, incidents, linked PIRs/improvement actions, events and permissions. |
 | PATCH | `/api/releases/{id}` | Edit a planned/ready release. |
-| POST | `/api/releases/{id}/ready` | Complete readiness checks and move `planned → ready`. |
-| POST | `/api/releases/{id}/start` | Re-check readiness/freeze/collision gates, start linked changes and move `ready → deploying`. |
+| POST | `/api/releases/{id}/ready` | Complete readiness checks and move `planned -> ready`. |
+| POST | `/api/releases/{id}/start` | Re-check readiness/freeze/collision gates, start linked changes and move `ready -> deploying`. |
 | POST | `/api/releases/{id}/outcome` | Record `deployed` / `rolled_back` / `failed` with notes, rollback reason, verification result and linked incidents; synchronize linked changes. |
 | POST | `/api/releases/{id}/cancel` | Cancel a planned/ready release with a reason. |
 
@@ -85,9 +85,9 @@ Releases (including outcome metadata, go/no-go checklist, linked changes/inciden
 
 The demo seeder adds three standing releases:
 
-- **December payroll & portal service pack** — planned release grouping two approved demo changes with one incomplete go/no-go check;
-- **January infrastructure readiness release** — ready release with all go/no-go checks complete and deployable linked change;
-- **Emergency firewall recovery release** — rolled-back/failed release with a linked resolved incident, a draft PIR linked via `releaseId`/`changeId`, an improvement action sourced from `release_failure`, rollback reason and failed verification result.
+- **December payroll & portal service pack** - planned release grouping two approved demo changes with one incomplete go/no-go check;
+- **January infrastructure readiness release** - ready release with all go/no-go checks complete and deployable linked change;
+- **Emergency firewall recovery release** - rolled-back/failed release with a linked resolved incident, a draft PIR linked via `releaseId`/`changeId`, an improvement action sourced from `release_failure`, rollback reason and failed verification result.
 
 ## Tests
 

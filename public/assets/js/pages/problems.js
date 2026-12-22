@@ -58,7 +58,7 @@ export async function renderProblemsPage(navCtx) {
             <div class="tt-change-card-title mt-2"><a class="tt-ticket-link" href="${href}">${escapeHtml(row.title)}</a></div>
             <div class="tt-change-card-desc">${escapeHtml(row.description || '')}</div>
             ${row.workaround ? `<div class="tt-change-reason"><strong>${escapeHtml(t('pages.problems.workaround'))}</strong> ${escapeHtml(row.workaround)}</div>` : ''}
-            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((a) => `${renderChip({ contentHtml: `${escapeHtml(a.ciNumber)} &middot; ${escapeHtml(a.name)}` })}`).join('')}</div>` : ''}
+            ${assets.length ? `<div class="tt-asset-chip-list mt-2">${assets.map((a) => `${renderChip({ contentHtml: `${escapeHtml(a.ciNumber)} - ${escapeHtml(a.name)}` })}`).join('')}</div>` : ''}
           </div>`;
       },
     },
@@ -69,7 +69,7 @@ export async function renderProblemsPage(navCtx) {
       class: 'tt-col-status',
       width: 170,
       formatter: (value, row) => `${renderDecoration(problemStatusBadge(row))}
-        <span class="d-block mt-1">${badge(metaLabel('priorities', row.priority, row.priority || '—'), metaColor('priorities', row.priority, 'secondary'), 'bi-flag')}</span>
+        <span class="d-block mt-1">${badge(metaLabel('priorities', row.priority, row.priority || '-'), metaColor('priorities', row.priority, 'secondary'), 'bi-flag')}</span>
         ${row.ownerName ? `<span class="tt-cell-sub">${escapeHtml(t('pages.problems.owner', { name: row.ownerName }))}</span>` : ''}`,
     },
     {

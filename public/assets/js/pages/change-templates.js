@@ -56,7 +56,7 @@ function formatSchedule(template = {}) {
   const hours = Math.floor(total / 60);
   const mins = total % 60;
   const durationText = [hours > 0 ? `${hours}h` : '', mins > 0 ? `${mins}m` : ''].filter(Boolean).join(' ');
-  return `${Number(day) >= 0 && Number(day) <= 6 ? t(SCHEDULE_DAY_KEYS[Number(day)]) : '?'} ${start} UTC${durationText ? ` · ${durationText}` : ''}`;
+  return `${Number(day) >= 0 && Number(day) <= 6 ? t(SCHEDULE_DAY_KEYS[Number(day)]) : '?'} ${start} UTC${durationText ? ` - ${durationText}` : ''}`;
 }
 
 function templateCard(template) {

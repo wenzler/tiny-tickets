@@ -560,7 +560,7 @@ final class ServiceCatalogService
             $code = Input::slugify($name);
         }
         if (preg_match('/^[a-z0-9][a-z0-9-]{1,60}$/', $code) !== 1) {
-            $errors['code'] = 'Code must be 2–61 lowercase letters, numbers or hyphens.';
+            $errors['code'] = 'Code must be 2-61 lowercase letters, numbers or hyphens.';
         } else {
             $dup = $this->repo->findByCode($tenantId, $code);
             if ($dup !== null && ($existing === null || $dup->id !== $existing->id)) {

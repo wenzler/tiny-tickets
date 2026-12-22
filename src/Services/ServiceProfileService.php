@@ -536,7 +536,7 @@ final class ServiceProfileService
                         'vendorSupport' => 'Vendor support ending',
                         default => 'Compliance issue/expiry',
                     },
-                    'detail' => ($row['name'] ?? '') . ' (' . ($row['ciNumber'] ?? '') . ')' . (!empty($row['date']) ? ' · ' . $row['date'] : ''),
+                    'detail' => ($row['name'] ?? '') . ' (' . ($row['ciNumber'] ?? '') . ')' . (!empty($row['date']) ? ' - ' . $row['date'] : ''),
                     'assetId' => $row['id'] ?? null,
                     'date' => $row['date'] ?? null,
                     'daysUntil' => $row['daysUntil'] ?? null,

@@ -379,7 +379,7 @@ final class TenantTransferService
                 $errors['name'] = 'Tenant name must be between 2 and 100 characters.';
             }
             if (!Input::isSlug(strtolower($slug))) {
-                $errors['slug'] = 'Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
+                $errors['slug'] = 'Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
             } elseif ($this->app->tenantsRepo->findBySlug(strtolower($slug)) !== null) {
                 $errors['slug'] = 'This slug is already used by another tenant.';
             }
@@ -1382,7 +1382,7 @@ final class TenantTransferService
             }
             $groupId = $this->mapId($raw['groupId'] ?? null, $groupMap);
             if ($groupId === null) {
-                $warnings[] = sprintf('Skipped routing rule “%s”: target support group was not imported.', (string) ($raw['name'] ?? ''));
+                $warnings[] = sprintf('Skipped routing rule "%s": target support group was not imported.', (string) ($raw['name'] ?? ''));
                 continue;
             }
             $existing = $existingRules[(string) ($raw['name'] ?? '')] ?? null;

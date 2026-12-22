@@ -66,7 +66,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
               <label class="form-label" for="sale-sail-mail-default-account">${escapeHtml(t('pages.saleSailMailSettings.defaultAccountLabel'))}</label>
               <select class="form-select" id="sale-sail-mail-default-account" name="defaultAccountId" data-sale-sail-mail-default-account ${canManage ? '' : 'disabled'}>
                 <option value="">${escapeHtml(t('pages.saleSailMailSettings.firstEnabledOutbound'))}</option>
-                ${outbound.map((account) => `<option value="${escapeHtml(account.id)}"${account.id === (settings.defaultAccountId || '') ? ' selected' : ''}>${escapeHtml(account.name || account.email)} · ${escapeHtml(account.email)}${account.isDefault ? ` (${escapeHtml(t('pages.saleSailMailSettings.frameworkDefault'))})` : ''}</option>`).join('')}
+                ${outbound.map((account) => `<option value="${escapeHtml(account.id)}"${account.id === (settings.defaultAccountId || '') ? ' selected' : ''}>${escapeHtml(account.name || account.email)} - ${escapeHtml(account.email)}${account.isDefault ? ` (${escapeHtml(t('pages.saleSailMailSettings.frameworkDefault'))})` : ''}</option>`).join('')}
               </select>
               <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.accountsManagedPrefix'))} <a href="#/admin/mail">${escapeHtml(t('pages.saleSailMailSettings.mailAccountsLink'))}</a>.</div>
             </div>
@@ -110,7 +110,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
         <section class="tt-card" data-sale-sail-mail-agents>
           ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.mailAgentsTitle', { count: agents.length }))}`, subtitleHtml: t('pages.saleSailMailSettings.agentsSubtitle', { profile: mailProfileCode }) })}
           <div class="tt-card-body">
-            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || t('pages.saleSailMailSettings.agentFallback'))}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || t('pages.saleSailMailSettings.noAccountsReported'))} · ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : `<div class="small text-body-secondary">${t('pages.saleSailMailSettings.noAgents', { command: mailAgentCode, profile: mailProfileCode })}</div>`}
+            ${agents.length ? `<div class="list-group list-group-flush">${agents.map((agent) => `<div class="list-group-item px-0 py-2 small"><strong>${escapeHtml(agent.agentName || t('pages.saleSailMailSettings.agentFallback'))}</strong>${agent.version ? ` ${renderChip({ label: agent.version })}` : ''}<div class="text-body-secondary">${escapeHtml((Array.isArray(agent.accounts) ? agent.accounts : []).join(', ') || t('pages.saleSailMailSettings.noAccountsReported'))} - ${escapeHtml(formatDateTime(agent.lastSeenAt || '', 'UTC'))}</div></div>`).join('')}</div>` : `<div class="small text-body-secondary">${t('pages.saleSailMailSettings.noAgents', { command: mailAgentCode, profile: mailProfileCode })}</div>`}
           </div>
         </section>
       </div>

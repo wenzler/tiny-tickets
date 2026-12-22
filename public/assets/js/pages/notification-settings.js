@@ -28,7 +28,7 @@ export async function renderNotificationSettingsPage(navCtx) {
 
   function accountSelect(selected = '', allowNone = true, attrs = '') {
     const usable = accounts.filter((a) => a.enabled && a.outboundEnabled);
-    return `<select class="form-select form-select-sm" ${attrs}>${allowNone ? `<option value="">${escapeHtml(t('pages.notificationSettings.useFallbackNone'))}</option>` : ''}${usable.map((a) => `<option value="${escapeHtml(a.id)}" data-inbound="${a.inboundEnabled ? '1' : '0'}"${a.id === selected ? ' selected' : ''}>${escapeHtml(a.name)} · ${escapeHtml(a.email)}${a.isDefault ? ` (${escapeHtml(t('pages.notificationSettings.defaultOption'))})` : ''}${a.inboundEnabled ? ` · ${escapeHtml(t('pages.notificationSettings.inboundOption'))}` : ''}</option>`).join('')}</select>`;
+    return `<select class="form-select form-select-sm" ${attrs}>${allowNone ? `<option value="">${escapeHtml(t('pages.notificationSettings.useFallbackNone'))}</option>` : ''}${usable.map((a) => `<option value="${escapeHtml(a.id)}" data-inbound="${a.inboundEnabled ? '1' : '0'}"${a.id === selected ? ' selected' : ''}>${escapeHtml(a.name)} - ${escapeHtml(a.email)}${a.isDefault ? ` (${escapeHtml(t('pages.notificationSettings.defaultOption'))})` : ''}${a.inboundEnabled ? ` - ${escapeHtml(t('pages.notificationSettings.inboundOption'))}` : ''}</option>`).join('')}</select>`;
   }
 
   function renderForm() {
@@ -37,7 +37,7 @@ export async function renderNotificationSettingsPage(navCtx) {
     const rows = groups.map((g) => {
       const binding = groupAccounts[g.id] || { mailAccountId: null, inboundEnabled: false };
       return `<tr data-ns-group="${escapeHtml(g.id)}">
-        <td><div class="fw-semibold">${escapeHtml(g.name)}</div><div class="small text-body-secondary"><span class="tt-code-pill">${escapeHtml(g.code || '')}</span>${g.active === false ? ` · ${escapeHtml(t('pages.notificationSettings.inactiveLabel'))}` : ''}</div></td>
+        <td><div class="fw-semibold">${escapeHtml(g.name)}</div><div class="small text-body-secondary"><span class="tt-code-pill">${escapeHtml(g.code || '')}</span>${g.active === false ? ` - ${escapeHtml(t('pages.notificationSettings.inactiveLabel'))}` : ''}</div></td>
         <td>${accountSelect(binding.mailAccountId || '', true, `data-ns-account aria-label="${escapeHtml(t('pages.notificationSettings.accountAria', { group: g.name }))}"`)}</td>
         <td class="text-center"><input class="form-check-input" type="checkbox" data-ns-inbound${binding.inboundEnabled ? ' checked' : ''} aria-label="${escapeHtml(t('pages.notificationSettings.inboundAria', { group: g.name }))}"></td>
       </tr>`;

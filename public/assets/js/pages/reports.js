@@ -39,7 +39,7 @@ export async function renderReportsPage(navCtx) {
     if (!sat || !sat.responses) return `<span class="text-body-secondary">${escapeHtml(t('pages.reports.noFeedback'))}${sat?.pending ? ` ${escapeHtml(t('pages.reports.awaitingParens', { count: sat.pending }))}` : ''}</span>`;
     const tone = sat.satisfactionPercent >= 80 ? 'success' : sat.satisfactionPercent >= 60 ? 'warning' : 'danger';
     const responseKey = sat.responses === 1 ? 'pages.reports.responseOne' : 'pages.reports.responseMany';
-    return `${badge(t('pages.reports.satisfied', { percent: sat.satisfactionPercent }), tone, 'bi-emoji-smile')} <span class="small text-body-secondary">${escapeHtml(t('pages.reports.csatAverage', { average: sat.averageScore }))} &middot; ${escapeHtml(t(responseKey, { count: sat.responses }))}${sat.pending ? ` &middot; ${escapeHtml(t('pages.reports.awaitingCount', { count: sat.pending }))}` : ''}</span>`;
+    return `${badge(t('pages.reports.satisfied', { percent: sat.satisfactionPercent }), tone, 'bi-emoji-smile')} <span class="small text-body-secondary">${escapeHtml(t('pages.reports.csatAverage', { average: sat.averageScore }))} - ${escapeHtml(t(responseKey, { count: sat.responses }))}${sat.pending ? ` - ${escapeHtml(t('pages.reports.awaitingCount', { count: sat.pending }))}` : ''}</span>`;
   };
   const reportHref = (key, id) => {
     if (key === 'incidents') return `#/tickets/${encodeURIComponent(id)}`;
@@ -48,7 +48,7 @@ export async function renderReportsPage(navCtx) {
     if (key === 'serviceRequests') return `#/service-requests?open=${encodeURIComponent(id)}`;
     return '#/dashboard';
   };
-  const serviceOptions = (profileData.items || []).map((item) => `<option value="${escapeHtml(item.id)}"${item.id === serviceId ? ' selected' : ''}>${item.ciNumber ? `${escapeHtml(item.ciNumber)} &middot; ` : ''}${escapeHtml(item.name || '')}</option>`).join('');
+  const serviceOptions = (profileData.items || []).map((item) => `<option value="${escapeHtml(item.id)}"${item.id === serviceId ? ' selected' : ''}>${item.ciNumber ? `${escapeHtml(item.ciNumber)} - ` : ''}${escapeHtml(item.name || '')}</option>`).join('');
   const reportsHeader = `${reportsTreeHtml('service')}
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-4">
       <div><h2 class="h5 fw-bold mb-1">${escapeHtml(t('pages.reports.serviceReportsHeading'))}</h2><p class="small text-body-secondary mb-0">${escapeHtml(t('pages.reports.serviceReportsSubtitle'))}</p></div>
@@ -105,7 +105,7 @@ export async function renderReportsPage(navCtx) {
     <div class="tt-card mb-4" data-satisfaction-report>
       <div class="tt-card-body">
         <div class="d-flex flex-wrap align-items-center gap-2 mb-2">${csatLine(r.satisfaction)}</div>
-        ${services.length ? `<div class="small text-body-secondary">${services.map((s) => `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}: ${s.satisfaction?.responses ? `${escapeHtml(String(s.satisfaction.satisfactionPercent))}% (${escapeHtml(t(s.satisfaction.responses === 1 ? 'pages.reports.responseOne' : 'pages.reports.responseMany', { count: s.satisfaction.responses }))})` : escapeHtml(t('pages.reports.noFeedbackYet'))}`).join(' &middot; ')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.reports.feedbackNote'))}</div>`}
+        ${services.length ? `<div class="small text-body-secondary">${services.map((s) => `${escapeHtml(s.ciNumber)} - ${escapeHtml(s.name)}: ${s.satisfaction?.responses ? `${escapeHtml(String(s.satisfaction.satisfactionPercent))}% (${escapeHtml(t(s.satisfaction.responses === 1 ? 'pages.reports.responseOne' : 'pages.reports.responseMany', { count: s.satisfaction.responses }))})` : escapeHtml(t('pages.reports.noFeedbackYet'))}`).join(' - ')}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.reports.feedbackNote'))}</div>`}
       </div>
     </div>
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.ownedServicesSloTitle'))}</h2>
@@ -113,11 +113,11 @@ export async function renderReportsPage(navCtx) {
       ? `<section class="tt-card tt-table-card mb-4" aria-label="${escapeHtml(t('pages.reports.ownedServices'))}"><div class="tt-card-body tt-card-body-flush"><table id="report-services-table" aria-label="${escapeHtml(t('pages.reports.servicesTableAria'))}"></table></div></section>`
       : `<div class="tt-card mb-4"><div class="tt-card-body">${renderEmptyState({ title: t('pages.reports.noOwnedServices') })}</div></div>`}
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.kcsCoverageTitle'))}</h2>
-    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} &middot; ${escapeHtml(s.name)}` })).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.reports.kcsCovered'))}</span>`}</div></div>
+    <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} - ${escapeHtml(s.name)}` })).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.reports.kcsCovered'))}</span>`}</div></div>
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.vulnerabilityHeading'))}</h2>
     <div class="tt-card mb-4" data-vulnerability-report>
       <div class="tt-card-body pb-2">
-        <div class="d-flex flex-wrap align-items-center gap-2">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">&middot; ${escapeHtml(t(importedCount === 1 ? 'pages.reports.cveDefinitionOne' : 'pages.reports.cveDefinitionMany', { count: importedCount }))} &middot; ${escapeHtml(t(affectedCiCount === 1 ? 'pages.reports.affectedCiOne' : 'pages.reports.affectedCiMany', { count: affectedCiCount }))}</span></div>
+        <div class="d-flex flex-wrap align-items-center gap-2">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">- ${escapeHtml(t(importedCount === 1 ? 'pages.reports.cveDefinitionOne' : 'pages.reports.cveDefinitionMany', { count: importedCount }))} - ${escapeHtml(t(affectedCiCount === 1 ? 'pages.reports.affectedCiOne' : 'pages.reports.affectedCiMany', { count: affectedCiCount }))}</span></div>
       </div>
       ${findings.length
         ? `<div class="tt-card-body tt-card-body-flush"><table id="report-vulnerabilities-table" aria-label="${escapeHtml(t('pages.reports.vulnerabilitiesTableAria'))}"></table></div>`
@@ -156,8 +156,8 @@ export async function renderReportsPage(navCtx) {
             const last = row.years?.[row.trend?.lastYear] || {};
             const sla = row.slaLevel;
             return `<div data-service-card="${escapeHtml(row.id)}">
-              <a class="tt-ticket-link" href="${assetHref(row.id)}">${escapeHtml(row.ciNumber)} &middot; ${escapeHtml(row.name)}</a>
-              <span class="tt-cell-sub">${escapeHtml(row.criticality)} &middot; ${escapeHtml(row.environment)} &middot; ${escapeHtml(t('pages.tickets.colSla'))} ${escapeHtml(sla?.name || t('pages.reports.slaNotSet'))} (${sla?.responseMinutes ?? '-'}m / ${sla?.resolutionMinutes ?? '-'}m)</span>
+              <a class="tt-ticket-link" href="${assetHref(row.id)}">${escapeHtml(row.ciNumber)} - ${escapeHtml(row.name)}</a>
+              <span class="tt-cell-sub">${escapeHtml(row.criticality)} - ${escapeHtml(row.environment)} - ${escapeHtml(t('pages.tickets.colSla'))} ${escapeHtml(sla?.name || t('pages.reports.slaNotSet'))} (${sla?.responseMinutes ?? '-'}m / ${sla?.resolutionMinutes ?? '-'}m)</span>
               <span class="tt-cell-sub">${escapeHtml(t('pages.reports.serviceCounts', { incidents: row.counts?.openIncidents ?? 0, changes: row.counts?.activeChanges ?? 0, problems: row.counts?.openProblems ?? 0, requests: row.counts?.openServiceRequests ?? 0 }))}</span>
               <span class="tt-cell-sub">${escapeHtml(t('pages.reports.incidentTrend', { currentYear: row.trend?.currentYear, lastYear: row.trend?.lastYear, current: cur.total ?? 0, last: last.total ?? 0 }))}</span>
             </div>`;
@@ -226,8 +226,8 @@ export async function renderReportsPage(navCtx) {
           title: t('pages.reports.colCi'),
           sortable: false,
           class: 'tt-col-ci',
-          formatter: (value, row) => `<a href="${assetHref(row.asset.id)}"><span class="tt-mono">${escapeHtml(row.asset.ciNumber)}</span> &middot; ${escapeHtml(row.asset.name)}</a>
-            <div class="small text-body-secondary">${escapeHtml(row.asset.type)} &middot; ${escapeHtml(row.asset.environment)} &middot; ${escapeHtml(row.asset.criticality)}</div>`,
+          formatter: (value, row) => `<a href="${assetHref(row.asset.id)}"><span class="tt-mono">${escapeHtml(row.asset.ciNumber)}</span> - ${escapeHtml(row.asset.name)}</a>
+            <div class="small text-body-secondary">${escapeHtml(row.asset.type)} - ${escapeHtml(row.asset.environment)} - ${escapeHtml(row.asset.criticality)}</div>`,
         },
         {
           field: 'matchedProduct',
@@ -278,7 +278,7 @@ export async function renderReportsPage(navCtx) {
           field: 'reference', title: t('pages.reports.colItem'), sortable: true, class: 'tt-col-item',
           formatter: (value, row) => `<a class="tt-ticket-number" href="${row.href}">${escapeHtml(row.reference)}</a>
             <div class="mt-1"><a class="tt-ticket-link" href="${row.href}">${escapeHtml(row.title)}</a></div>
-            <span class="tt-cell-sub">${escapeHtml(row.status)}${row.service ? ` &middot; ${escapeHtml(row.service)}` : ''}</span>`,
+            <span class="tt-cell-sub">${escapeHtml(row.status)}${row.service ? ` - ${escapeHtml(row.service)}` : ''}</span>`,
         },
       ],
     });

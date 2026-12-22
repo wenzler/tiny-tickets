@@ -8,7 +8,7 @@
   "description": {
     "en": "A tenant is an isolated workspace with its own incidents, users, support groups, routing rules and email preferences.",
     "de": "Ein Mandant ist ein isolierter Arbeitsbereich mit eigenen Vorfällen, Benutzern, Support-Gruppen, Routingregeln und E-Mail-Einstellungen.",
-    "ru": "Тенант — это изолированное рабочее пространство с собственными инцидентами, пользователями, группами поддержки, правилами маршрутизации и настройками почты."
+    "ru": "Тенант - это изолированное рабочее пространство с собственными инцидентами, пользователями, группами поддержки, правилами маршрутизации и настройками почты."
   },
   "submitLabel": {
     "en": "Save tenant",
@@ -44,9 +44,9 @@
       "maxLength": 32,
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
       "patternMessage": {
-        "en": "Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
-        "de": "Verwenden Sie 2–32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
-        "ru": "Используйте 2–32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
+        "en": "Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
+        "de": "Verwenden Sie 2-32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
+        "ru": "Используйте 2-32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
       },
       "help": {
         "en": "Unique workspace identifier.",

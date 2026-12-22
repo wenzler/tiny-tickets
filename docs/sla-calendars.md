@@ -25,14 +25,14 @@ Precedence for an incident, service request or change is:
 
 Working-minute additions are exact to the millisecond (no extra rounding beyond the whole-minute targets). Intervals are converted from the calendar's IANA timezone to UTC day by day, so clocks correctly wait for the next working interval, skip weekends/holidays and handle DST transitions (PHP's IANA timezone normalisation defines ambiguous/non-existent local times). The clock stops once the due instant is reached even mid-interval. A 24/7 calendar or legacy tenant with no calendars adds target minutes directly in UTC.
 
-Example: a `Europe/London` Mon–Fri 09:00–17:00 calendar with a holiday on Monday 2026-03-30 started Friday 2026-03-27 16:30 UTC (16:30 GMT) for 60 working minutes finishes Tuesday 2026-03-31 08:30 UTC (09:30 BST).
+Example: a `Europe/London` Mon-Fri 09:00-17:00 calendar with a holiday on Monday 2026-03-30 started Friday 2026-03-27 16:30 UTC (16:30 GMT) for 60 working minutes finishes Tuesday 2026-03-31 08:30 UTC (09:30 BST).
 
 ## Unified incident policy precedence
 
 Incident response/resolution targets are snapshotted at creation (and recalculated on priority/link changes) with this precedence:
 
 1. **contract/customer entitlement** (`incidentResponseMinutes` / `incidentResolutionMinutes` on the active linked contract);
-2. **service/CI SLA matrix** (`sla_levels.json` row matching the first linked CI's criticality × environment);
+2. **service/CI SLA matrix** (`sla_levels.json` row matching the first linked CI's criticality x environment);
 3. **default priority SLA** (`config/itsm/incidents.json` priority targets).
 
 The ticket SLA projection includes `policySource` (`contract`, `service_ci_matrix`, `priority_sla`), `calendarId`, `calendarName`, `calendarTimezone`, `pauseHistory`, `nearBreach`/`responseAtRisk`/`resolutionAtRisk` alongside the existing fields. Existing incident tests and 24/7 calculations remain compatible.
@@ -45,7 +45,7 @@ The ticket SLA projection includes `policySource` (`contract`, `service_ci_matri
 - `requestResponseMinutes` and `requestFulfilmentMinutes`: service-request clocks by priority (defaults: critical 30/240, high 60/480, medium 240/1440, low 480/2880);
 - `changeImplementationMinutes`: change implementation clocks by change type (defaults: emergency 240, normal 4320, standard 1440);
 - `requestPauseStatuses` and `changePauseStatuses`: optional statuses whose clocks should pause;
-- `nearBreachPercent`: threshold (1–100, default 20) of target remaining for near-breach/at-risk classification.
+- `nearBreachPercent`: threshold (1-100, default 20) of target remaining for near-breach/at-risk classification.
 
 Missing policy records use these defaults so existing tenants need no migration. Pause start/resume appends pause history entries and audit events (`sla_paused`, `sla_resumed`), adds paused duration back to the resolution/fulfilment/implementation due date, and is preserved across priority/link recalculation and reopen.
 
@@ -71,7 +71,7 @@ php bin/sla-check --tenant=northwind-tech
 
 ## UI
 
-- **SLA & calendars** (`#/sla`, module `slm`, `public/assets/js/pages/sla.js`) lists business calendars with intervals/timezone/holiday/assignment details, the tenant policy summary, escalation alert log and a link to the CI criticality × environment matrix in Data management.
+- **SLA & calendars** (`#/sla`, module `slm`, `public/assets/js/pages/sla.js`) lists business calendars with intervals/timezone/holiday/assignment details, the tenant policy summary, escalation alert log and a link to the CI criticality x environment matrix in Data management.
 - Data-driven forms `config/forms/sla_calendar.json` and `config/forms/sla_policy.json` handle create/edit modals; dataSource methods are `listSlaCalendars`, `createSlaCalendar`, `updateSlaCalendar`, `deleteSlaCalendar`, `getSlaPolicy`, `updateSlaPolicy`, `listSlaAlerts`.
 - Ticket detail displays effective policy source, calendar/timezone, pause history alongside response/resolution clocks; service request detail modal and change detail show their SLA clocks, targets, state, near-breach/paused flags and pause history.
 
@@ -91,9 +91,9 @@ php bin/sla-check --tenant=northwind-tech
 
 ## Demo verification fixture
 
-The demo seeder creates a default **Northwind UK business hours** calendar (`Europe/London`, Mon–Fri 08:00–18:00, Christmas Day/New Year's Day holidays, Service Desk assignment) and persists the tenant SLA policy with default maps and 20% near-breach threshold. Demo tickets, requests, changes and alerts can therefore be exercised against a real working-time calendar.
+The demo seeder creates a default **Northwind UK business hours** calendar (`Europe/London`, Mon-Fri 08:00-18:00, Christmas Day/New Year's Day holidays, Service Desk assignment) and persists the tenant SLA policy with default maps and 20% near-breach threshold. Demo tickets, requests, changes and alerts can therefore be exercised against a real working-time calendar.
 
 ## Tests and security hardening
 
-- PHP (`tests/run.php`): data-management change-log audit for direct SLA calendar/policy configuration writes, calendar validation/permissions/assignment precedence, DST/weekend/holiday working-time math, 24/7 compatibility, policy validation/update, incident contract→CI matrix→priority precedence and metadata, configurable pause statuses/history/events, service-request/change clocks, idempotent alerts and outbox pointer checks, KPI/profile metrics, transfer/clone remapping and cascade deletion, plus demo fixtures and platform plugin-gating/security regression coverage.
+- PHP (`tests/run.php`): data-management change-log audit for direct SLA calendar/policy configuration writes, calendar validation/permissions/assignment precedence, DST/weekend/holiday working-time math, 24/7 compatibility, policy validation/update, incident contract->CI matrix->priority precedence and metadata, configurable pause statuses/history/events, service-request/change clocks, idempotent alerts and outbox pointer checks, KPI/profile metrics, transfer/clone remapping and cascade deletion, plus demo fixtures and platform plugin-gating/security regression coverage.
 - DOM (`tests/dom/sla.test.mjs`): SLA & calendars page rendering, calendar create/edit modal payload conversion (intervals/holidays/assignments), policy edit modal nested-map conversion, and ticket/service-request/change detail SLA basis/calendar/pause-history displays.

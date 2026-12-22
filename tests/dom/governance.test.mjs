@@ -72,13 +72,13 @@ function baseMeta() {
     ], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [{ id: 'open', label: 'Open' }, { id: 'in_treatment', label: 'In treatment' }, { id: 'pending_board_approval', label: 'Pending board approval' }, { id: 'accepted', label: 'Accepted' }, { id: 'closed', label: 'Closed' }], governanceReviewActions: [], governanceControlStatuses: [],
     governanceRespondentUsers: [{ id: 'usr_1', name: 'Demo Service Owner', email: 'owner@example.test' }, { id: 'usr_gov', name: 'Greta Governance', email: 'gov@example.test' }, { id: 'usr_2', name: 'Other Service Owner', email: 'other@example.test' }],
     governanceSubjectOptions: [
-      { id: 'ast_1', label: 'CI-001 · Payments & Payroll', subjectType: 'service', ownerId: 'usr_1' },
-      { id: 'ast_1', label: 'CI-001 · Payments & Payroll', subjectType: 'asset', ownerId: 'usr_1' },
-      { id: 'ast_2', label: 'CI-002 · Service Portal', subjectType: 'service', ownerId: 'usr_2' },
-      { id: 'ast_3', label: 'APP-003 · Billing App', subjectType: 'application', ownerId: 'usr_1' },
-      { id: 'cust_1', label: 'Acme Ltd · ACME', subjectType: 'customer', ownerId: 'usr_1' },
-      { id: 'con_1', label: 'CON-1 · Support contract', subjectType: 'contract', ownerId: 'usr_1' },
-      { id: 'prj_1', label: 'PRJ · Portal project', subjectType: 'project', ownerId: 'usr_2' },
+      { id: 'ast_1', label: 'CI-001 - Payments & Payroll', subjectType: 'service', ownerId: 'usr_1' },
+      { id: 'ast_1', label: 'CI-001 - Payments & Payroll', subjectType: 'asset', ownerId: 'usr_1' },
+      { id: 'ast_2', label: 'CI-002 - Service Portal', subjectType: 'service', ownerId: 'usr_2' },
+      { id: 'ast_3', label: 'APP-003 - Billing App', subjectType: 'application', ownerId: 'usr_1' },
+      { id: 'cust_1', label: 'Acme Ltd - ACME', subjectType: 'customer', ownerId: 'usr_1' },
+      { id: 'con_1', label: 'CON-1 - Support contract', subjectType: 'contract', ownerId: 'usr_1' },
+      { id: 'prj_1', label: 'PRJ - Portal project', subjectType: 'project', ownerId: 'usr_2' },
       { id: 'Microsoft', label: 'Microsoft', subjectType: 'supplier' },
     ],
     governanceAssessmentOptions: [
@@ -86,8 +86,8 @@ function baseMeta() {
       { id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft' },
     ],
     governanceHoldRecordOptions: [
-      { id: 'tkt_archived_1', label: 'Incidents · INC-100 Archived ticket', objectType: 'tickets' },
-      { id: 'prj_1', label: 'Scope Crepe projects · AG · Archived project', objectType: 'projects' },
+      { id: 'tkt_archived_1', label: 'Incidents - INC-100 Archived ticket', objectType: 'tickets' },
+      { id: 'prj_1', label: 'Scope Crepe projects - AG - Archived project', objectType: 'projects' },
     ],
     governanceObligationRecurrences: [
       { id: 'ongoing', label: 'Ongoing' }, { id: 'event', label: 'Event-driven' }, { id: 'monthly', label: 'Monthly' },
@@ -97,7 +97,7 @@ function baseMeta() {
     ],
     governanceClockAnchors: [{ id: 'awareness', label: 'Awareness / detection' }, { id: 'confirmation', label: 'Internal confirmation' }],
     governanceClockStages: [{ id: 'early_warning', label: 'Early warning' }, { id: 'incident_notification', label: 'Incident notification' }, { id: 'final_report', label: 'Final report' }, { id: 'supervisory_authority', label: 'Supervisory authority notification' }, { id: 'custom', label: 'Custom' }],
-    governanceServiceOptions: [{ id: 'ast_1', label: 'CI-001 · Payments & Payroll' }, { id: 'ast_2', label: 'CI-002 · Service Portal' }],
+    governanceServiceOptions: [{ id: 'ast_1', label: 'CI-001 - Payments & Payroll' }, { id: 'ast_2', label: 'CI-002 - Service Portal' }],
     governanceEvidenceLinks: [{ id: 'node_ev', label: 'Governance evidence page', link: '#/drawer/drawers/drw_gov/pages/node_ev' }],
     governanceQuestionTypes: ['boolean', 'single_select', 'multi_select', 'text', 'textarea', 'rich_text', 'date', 'number', 'rating', 'risk', 'control_status', 'owner', 'service', 'evidence_link', 'follow_up'].map((id) => ({ id, label: id.replace(/_/g, ' ') })),
     governanceTemplateTypes: [{ id: 'screening', label: 'Screening / threshold' }, { id: 'impact_assessment', label: 'Impact assessment' }, { id: 'risk_assessment', label: 'Risk assessment' }, { id: 'control_self_assessment', label: 'Control self-assessment' }],
@@ -392,7 +392,7 @@ test('Governance page restores stage-2 packages, creates and releases legal hold
   const holdRecordField = modal.querySelector('.tt-field[data-field="objectId"]');
   assert.ok(holdRecordField.querySelector('[data-autocomplete]'), 'hold record uses searchable autocomplete');
   await chooseAutocomplete(holdRecordField, 'tkt_archived_1');
-  assert.equal(holdRecordField.querySelector('[data-autocomplete-input]').value, 'Incidents · INC-100 Archived ticket');
+  assert.equal(holdRecordField.querySelector('[data-autocomplete-input]').value, 'Incidents - INC-100 Archived ticket');
   emailInput.value = 'new.hold@example.test';
   modal.querySelector('textarea[name="reason"]').value = 'Pending investigation';
   modal.querySelector('input[name="reference"]').value = 'CASE-8';
@@ -414,22 +414,22 @@ test('Governance page restores stage-2 packages, creates and releases legal hold
 test('Governance page renders cross-app stage-1 entries, pending destruction workflow, reviews and four-eyes approvals', async () => {
   const payload = lifecyclePayload({
     stage1Entries: [
-      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG · Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
-      { id: 'drw_old', objectType: 'drawers', objectId: 'drw_old', label: 'OLD · Old service docs', provider: 'doc_drawer', archivedAt: '2026-01-15T09:00:00Z', stage1EnteredAt: '2026-01-15T09:00:00Z', archiveYear: '2026', checksum: 'd'.repeat(64) },
+      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG - Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
+      { id: 'drw_old', objectType: 'drawers', objectId: 'drw_old', label: 'OLD - Old service docs', provider: 'doc_drawer', archivedAt: '2026-01-15T09:00:00Z', stage1EnteredAt: '2026-01-15T09:00:00Z', archiveYear: '2026', checksum: 'd'.repeat(64) },
     ],
     stage2Entries: [
       { id: 'gle_1', objectType: 'tickets', objectId: 'tkt_1', label: 'INC-1', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_1.json', checksum: 'b'.repeat(64), stage2EnteredAt: '2026-01-20T10:00:00Z', destructionStatus: 'retained' },
-      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'] },
+      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG - Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'] },
     ],
     pendingDestruction: [
-      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true },
+      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG - Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true },
     ],
     reviews: [
-      { id: 'glr_1', objectType: 'projects', objectId: 'prj_1', entryId: 'prj_1', stage: 'stage1', label: 'AG · Archived project', status: 'pending', requestedAt: '2026-02-01T10:00:00Z', requestedByName: 'Greta Governance' },
+      { id: 'glr_1', objectType: 'projects', objectId: 'prj_1', entryId: 'prj_1', stage: 'stage1', label: 'AG - Archived project', status: 'pending', requestedAt: '2026-02-01T10:00:00Z', requestedByName: 'Greta Governance' },
       { id: 'glr_0', objectType: 'tickets', objectId: 'tkt_9', entryId: 'tkt_9', stage: 'stage1', label: 'INC-9', status: 'resolved', resolution: 'restored_to_production', requestedAt: '2026-01-01T10:00:00Z', resolvedByName: 'Greta Governance' },
     ],
     approvals: [
-      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG - Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
       { id: 'gla_self', action: 'early_anonymise', objectType: 'tickets', objectId: 'tkt_1', entryId: 'gle_1', stage: 'stage2', mode: 'anonymize', label: 'INC-1', reason: 'Self request', status: 'pending', requestedBy: 'usr_gov', requestedByName: 'Greta Governance', requestedAt: '2026-02-02T11:00:00Z' },
       { id: 'gla_done', action: 'hold_release', objectType: 'all', objectId: 'ahl_1', stage: 'hold', label: 'CASE-7', reason: 'Matter closed', status: 'approved', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-01T09:00:00Z', approvedAt: '2026-02-01T12:00:00Z', approvedByName: 'Boris Board' },
     ],
@@ -477,15 +477,15 @@ test('Governance page restores provider stage-1 entries and submits four-eyes li
   const stage1Restores = [];
   const approvalRequests = [];
   const approvalDecisions = [];
-  const blockedStage2 = { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true };
+  const blockedStage2 = { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG - Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true };
   let current = lifecyclePayload({
     stage1Entries: [
-      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG · Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
+      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG - Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
     ],
     stage2Entries: [blockedStage2],
     pendingDestruction: [blockedStage2],
     approvals: [
-      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG - Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
     ],
     permissions: { canView: true, canManage: true, canApprove: true },
   });
@@ -499,7 +499,7 @@ test('Governance page restores provider stage-1 entries and submits four-eyes li
     restoreGovernanceStage1: async (objectType, id) => {
       stage1Restores.push({ objectType, id });
       current = lifecyclePayload({ stage1Entries: [], stage2Entries: [blockedStage2], pendingDestruction: [blockedStage2], approvals: current.approvals, permissions: { canView: true, canManage: true, canApprove: true } });
-      return { objectType, objectId: id, label: 'AG · Archived project', dryRun: false };
+      return { objectType, objectId: id, label: 'AG - Archived project', dryRun: false };
     },
     requestGovernanceLifecycleApproval: async (payload) => {
       approvalRequests.push(payload);
@@ -545,7 +545,7 @@ test('Governance page restores provider stage-1 entries and submits four-eyes li
     stage2Entries: [blockedStage2],
     pendingDestruction: [blockedStage2],
     approvals: [
-      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG - Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
     ],
     permissions: { canView: true, canManage: true, canApprove: true },
   });
@@ -639,8 +639,8 @@ test('Governance service dossier page renders live ownership, obligations, asses
     assessments: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual review', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, status: 'approved', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { manifestId: 'dman_1' } }],
     findings: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20 }],
     schedules: [
-      { id: 'gsc_1', title: 'Service-owner yearly compliance checklist · Pre-PIA', templateTitle: 'Pre-PIA / PTA screening', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly', nextScheduleAt: '2027-01-01T00:00:00Z' },
-      { id: 'gsc_2', title: 'Service-owner yearly compliance checklist · CIA', templateTitle: 'CIA impact classification', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly' },
+      { id: 'gsc_1', title: 'Service-owner yearly compliance checklist - Pre-PIA', templateTitle: 'Pre-PIA / PTA screening', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly', nextScheduleAt: '2027-01-01T00:00:00Z' },
+      { id: 'gsc_2', title: 'Service-owner yearly compliance checklist - CIA', templateTitle: 'CIA impact classification', interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, presetId: 'service_owner_yearly' },
     ],
     nextScheduleAt: '2027-01-01T00:00:00Z',
     evidence: [{ assessmentId: 'gas_1', reference: 'GAS-1', status: 'approved', manifestId: 'dman_1', verified: true }],
@@ -662,7 +662,7 @@ test('Governance service dossier page renders live ownership, obligations, asses
   assert.ok(body.querySelector('[data-governance-dossier-framework="gdpr"]').textContent.includes('DSR workflow'));
   assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /EU supervisory authority/);
   assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /Demo Service Owner/);
-  assert.match(body.querySelector('[data-governance-dossier-obligation="o1"] [data-governance-dossier-clock="clk_72"]').textContent, /Notify authority · 72h/);
+  assert.match(body.querySelector('[data-governance-dossier-obligation="o1"] [data-governance-dossier-clock="clk_72"]').textContent, /Notify authority - 72h/);
   assert.ok(body.querySelector('[data-governance-dossier-schedule="gsc_1"]').textContent.includes('Pre-PIA'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-dossier-action="apply-preset"]'));
   assert.ok(body.querySelector('[data-governance-dossier-evidence="dman_1"]'));
@@ -679,7 +679,7 @@ test('Governance service dossier page renders live ownership, obligations, asses
   const presetModal = await waitFor(() => document.querySelector('.modal.show'));
   const presetSubjectField = presetModal.querySelector('.tt-field[data-field="subjectId"]');
   assert.equal(presetSubjectField.querySelector('[data-autocomplete-value]').value, 'ast_1');
-  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'CI-001 · Payments & Payroll');
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'CI-001 - Payments & Payroll');
   const presetAssigneeField = presetModal.querySelector('.tt-field[data-field="assignedUserId"]');
   assert.equal(presetAssigneeField.querySelector('[data-autocomplete-input]').value, 'Demo Service Owner');
   const presetType = presetModal.querySelector('.tt-field[data-field="subjectType"] select');
@@ -687,7 +687,7 @@ test('Governance service dossier page renders live ownership, obligations, asses
   presetType.dispatchEvent(new Event('change', { bubbles: true }));
   assert.equal(presetSubjectField.querySelector('[data-autocomplete-value]').value, '', 'switching subject type clears the service selection');
   await chooseAutocomplete(presetSubjectField, 'ast_3');
-  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'APP-003 · Billing App');
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'APP-003 - Billing App');
   presetModal.querySelector('.tt-field[data-field="nextDueAt"] input').value = '2027-02-01';
   presetModal.querySelector('[data-modal-submit]').click();
   await waitFor(() => presetApplies.length === 1);
@@ -742,7 +742,7 @@ test('Governance forms use searchable autocomplete lookups for subjects, assessm
   assert.equal(assessmentCreates.length, 0, 'unlisted free text blocks form submission');
   subjectField.querySelector('[data-autocomplete-option-value="cust_1"]').click();
   assert.equal(subjectField.querySelector('[data-autocomplete-value]').value, 'cust_1');
-  assert.equal(subjectInput.value, 'Acme Ltd · ACME');
+  assert.equal(subjectInput.value, 'Acme Ltd - ACME');
 
   subjectTypeSelect.value = 'custom';
   subjectTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
@@ -779,7 +779,7 @@ test('Governance forms use searchable autocomplete lookups for subjects, assessm
   const findingField = (name) => modal.querySelector(`.tt-field[data-field="${name}"]`);
   assert.equal(findingField('subjectType').classList.contains('d-none'), false, 'standalone finding shows subject type');
   await chooseAutocomplete(findingField('assessmentId'), 'gas_1');
-  assert.equal(findingField('assessmentId').querySelector('[data-autocomplete-input]').value, 'GAS-1 · Annual ITIL 4 review');
+  assert.equal(findingField('assessmentId').querySelector('[data-autocomplete-input]').value, 'GAS-1 - Annual ITIL 4 review');
   assert.equal(findingField('subjectType').classList.contains('d-none'), true, 'assessment-linked finding hides subject type');
   assert.equal(findingField('subjectId').classList.contains('d-none'), true, 'assessment-linked finding hides subject lookup');
   assert.equal(findingField('subjectName').classList.contains('d-none'), true, 'assessment-linked finding hides custom subject name');
@@ -800,7 +800,7 @@ test('Governance forms use searchable autocomplete lookups for subjects, assessm
   findingType.value = 'project';
   findingType.dispatchEvent(new Event('change', { bubbles: true }));
   await chooseAutocomplete(standaloneField('subjectId'), 'prj_1');
-  assert.equal(standaloneField('subjectId').querySelector('[data-autocomplete-input]').value, 'PRJ · Portal project');
+  assert.equal(standaloneField('subjectId').querySelector('[data-autocomplete-input]').value, 'PRJ - Portal project');
   standaloneField('title').querySelector('input').value = 'Standalone project finding';
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => findingCreates.length === 2);
@@ -870,7 +870,7 @@ test('Governance compliance page renders and edits the tenant obligation registe
   assert.match(breachRow.textContent, /EU\/EEA supervisory authority/);
   assert.match(breachRow.textContent, /Demo Service Owner/);
   assert.match(breachRow.textContent, /Payments & Payroll/);
-  assert.match(breachRow.textContent, /Notify authority · 72h · Supervisory authority/);
+  assert.match(breachRow.textContent, /Notify authority - 72h - Supervisory authority/);
   assert.ok(breachRow.querySelector('[data-governance-action="x"]') === null);
   assert.ok(breachRow.querySelector('[data-governance-compliance-action="edit-obligation"][data-id="gdpr.breach"]'));
   assert.ok(breachRow.querySelector('[data-governance-compliance-action="delete-obligation"][data-id="gdpr.breach"]'));
@@ -1190,11 +1190,11 @@ test('Governance audit page renders unified events, KPIs, exceptions, evidence i
     },
     events: [
       { id: 'lifecycle:glg_1', at: '2026-02-01T00:00:00Z', source: 'lifecycle', sourceLabel: 'Data lifecycle ledger', category: 'retention', app: 'governance', action: 'lifecycle.hold_created', outcome: 'warning', actorName: 'Greta Governance', targetType: 'archive_hold', targetId: 'ahl_1', targetLabel: 'CASE-7', summary: 'Legal/retention hold created: CASE-7', details: { reference: 'CASE-7' } },
-      { id: 'privacy:prve_1', at: '2026-02-02T00:00:00Z', source: 'privacy', sourceLabel: 'Privacy request events', category: 'privacy', app: 'governance', action: 'privacy.identity_verified', outcome: 'success', actorName: 'Demo Privacy Officer', targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1 · access', summary: 'Identity verified manually (manual).', details: { method: 'manual' } },
+      { id: 'privacy:prve_1', at: '2026-02-02T00:00:00Z', source: 'privacy', sourceLabel: 'Privacy request events', category: 'privacy', app: 'governance', action: 'privacy.identity_verified', outcome: 'success', actorName: 'Demo Privacy Officer', targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1 - access', summary: 'Identity verified manually (manual).', details: { method: 'manual' } },
     ],
     evidence: [
-      { id: 'drawer_manifests:dman_1', at: '2026-02-01T00:00:00Z', source: 'drawer_manifests', sourceLabel: 'Doc Drawer signed manifests', category: 'evidence', app: 'doc_drawer', evidenceType: 'manifest', reference: 'rev_1', title: 'Signed snapshot', status: 'verified', verified: true, targetType: 'drawer_manifest', targetId: 'dman_1', targetLabel: 'GOV · Page · Signed snapshot', manifestId: 'dman_1', hash: 'a'.repeat(64), expiresAt: null, link: '#/drawer/pages/node_1', details: {} },
-      { id: 'privacy_exports:prvx_1', at: '2026-02-02T00:00:00Z', source: 'privacy_exports', sourceLabel: 'Privacy subject exports', category: 'privacy', app: 'governance', evidenceType: 'export_bundle', reference: 'PRV-1', title: 'Privacy subject export · access', status: 'released', verified: true, targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1', manifestId: null, hash: null, expiresAt: '2026-03-01T00:00:00Z', link: '#/governance/privacy', details: {} },
+      { id: 'drawer_manifests:dman_1', at: '2026-02-01T00:00:00Z', source: 'drawer_manifests', sourceLabel: 'Doc Drawer signed manifests', category: 'evidence', app: 'doc_drawer', evidenceType: 'manifest', reference: 'rev_1', title: 'Signed snapshot', status: 'verified', verified: true, targetType: 'drawer_manifest', targetId: 'dman_1', targetLabel: 'GOV - Page - Signed snapshot', manifestId: 'dman_1', hash: 'a'.repeat(64), expiresAt: null, link: '#/drawer/pages/node_1', details: {} },
+      { id: 'privacy_exports:prvx_1', at: '2026-02-02T00:00:00Z', source: 'privacy_exports', sourceLabel: 'Privacy subject exports', category: 'privacy', app: 'governance', evidenceType: 'export_bundle', reference: 'PRV-1', title: 'Privacy subject export - access', status: 'released', verified: true, targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1', manifestId: null, hash: null, expiresAt: '2026-03-01T00:00:00Z', link: '#/governance/privacy', details: {} },
     ],
     permissions: { canView: true, canExport: true },
   };

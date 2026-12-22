@@ -8,7 +8,7 @@
   "description": {
     "en": "Working intervals are interpreted in the selected IANA timezone. Holidays are local dates (YYYY-MM-DD, optionally followed by comma/dash and a label). Add one interval row per working period.",
     "de": "Arbeitsintervalle werden in der gewählten IANA-Zeitzone interpretiert. Feiertage sind lokale Daten (YYYY-MM-DD, optional gefolgt von Komma/Bindestrich und einem Label). Eine Intervallzeile pro Arbeitsperiode hinzufügen.",
-    "ru": "Рабочие интервалы интерпретируются в выбранном часовом поясе IANA. Праздники — локальные даты (YYYY-MM-DD, необязательно с запятой/тире и меткой). Добавьте по одной строке интервала на рабочий период."
+    "ru": "Рабочие интервалы интерпретируются в выбранном часовом поясе IANA. Праздники - локальные даты (YYYY-MM-DD, необязательно с запятой/тире и меткой). Добавьте по одной строке интервала на рабочий период."
   },
   "submitLabel": {
     "en": "Save calendar",

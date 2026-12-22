@@ -10,6 +10,6 @@ const STATE = {
 
 export function slaStateBadge(state, { label = null, icon = null } = {}) {
   const key = String(state || 'pending');
-  const [defaultLabel, tone, defaultIcon, labelKey] = STATE[key] || [String(state || '—'), 'info', 'bi-hourglass-split', null];
+  const [defaultLabel, tone, defaultIcon, labelKey] = STATE[key] || [String(state || '-'), 'info', 'bi-hourglass-split', null];
   return badgeDescriptor({ label: label === null ? defaultLabel : label, labelKey: label === null ? labelKey : null, tone, icon: icon || defaultIcon });
 }

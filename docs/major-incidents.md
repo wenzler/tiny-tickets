@@ -12,7 +12,7 @@ Major incidents keep the existing `majorIncident` boolean contract (forced P1 `c
 
 - `app:tiny_tickets:major_incidents.manage` grants declaration, undeclaration, command role assignment, child linking and command-panel management. It is granted to tenant administrators, `incident_manager` and `incident_coordinator`.
 - Assigned command roles (commander, communications lead, scribe) can view the incident and post updates when they have `tickets.update`; they cannot change command roles without `major_incidents.manage`.
-- Panel data uses the normal incident visibility rules. Requesters (and non-staff viewers) only see customer-safe fields and public/stakeholder updates — never internal updates, command roles, child links or internal linked records.
+- Panel data uses the normal incident visibility rules. Requesters (and non-staff viewers) only see customer-safe fields and public/stakeholder updates - never internal updates, command roles, child links or internal linked records.
 - Internal updates require `tickets.commentInternal`; internal-only text is stored separately and never included in requester email/outbox messages.
 
 ## Workflow and APIs

@@ -28,7 +28,7 @@ use TinyTickets\Support\Html;
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #1e293b;">
         <tr>
           <td style="background-color:#111827;padding:20px 28px;border-bottom:3px solid #4f8cff;">
-            <div style="font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;font-weight:700;"><?= Html::e($tenantName) ?> · Staff notification</div>
+            <div style="font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;font-weight:700;"><?= Html::e($tenantName) ?> - Staff notification</div>
             <div style="font-size:22px;font-weight:700;color:#f8fafc;margin-top:6px;"><?= Html::e($headline) ?></div>
           </td>
         </tr>
@@ -39,7 +39,7 @@ use TinyTickets\Support\Html;
               <tr>
                 <td style="padding:14px 16px;">
                   <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#6b7280;font-weight:700;">Incident</div>
-                  <div style="font-size:16px;font-weight:700;color:#111827;margin-top:4px;"><?= Html::e($ticketNumber) ?> — <?= Html::e($ticketTitle) ?></div>
+                  <div style="font-size:16px;font-weight:700;color:#111827;margin-top:4px;"><?= Html::e($ticketNumber) ?> - <?= Html::e($ticketTitle) ?></div>
                   <div style="font-size:14px;color:#374151;margin-top:8px;">Current status: <strong><?= Html::e($statusLabel) ?></strong></div>
                 </td>
               </tr>
@@ -54,7 +54,7 @@ use TinyTickets\Support\Html;
             <div style="border-top:1px solid #e5e7eb;padding-top:16px;font-size:12px;line-height:1.65;color:#6b7280;">
               <p style="margin:0 0 8px;">Automated staff notification from <?= Html::e($tenantName) ?>. Sensitive details stay in Tiny Tickets; sign in to view the full record.</p>
               <p style="margin:0;"><a href="<?= Html::e($privacyUrl) ?>" style="color:#2563eb;">Privacy information</a></p>
-              <p style="margin:8px 0 0;color:#9ca3af;">Tiny Tickets · automated service message</p>
+              <p style="margin:8px 0 0;color:#9ca3af;">Tiny Tickets - automated service message</p>
             </div>
           </td>
         </tr>

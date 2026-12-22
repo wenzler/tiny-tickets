@@ -26,7 +26,7 @@ import { t } from '../i18n/messages.js';
 
 
 function valueOrDash(value) {
-  return value === null || value === undefined || value === '' ? '<span class="text-body-secondary fw-normal">—</span>' : escapeHtml(value);
+  return value === null || value === undefined || value === '' ? '<span class="text-body-secondary fw-normal">-</span>' : escapeHtml(value);
 }
 
 function customFieldLabel(key) {
@@ -121,7 +121,7 @@ function assetDetailHtml(asset) {
     typeFields.push(infoRow(t('pages.assets.model'), valueOrDash(asset.model)));
     typeFields.push(infoRow(t('pages.assets.operatingSystem'), valueOrDash(asset.operatingSystem ? metaLabel('operatingSystems', asset.operatingSystem, asset.operatingSystem) : null)));
     typeFields.push(infoRow(t('pages.assets.switchPorts'), valueOrDash(asset.portCount)));
-    typeFields.push(infoRow(t('pages.assets.rackPosition'), valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} · ${asset.heightU || 1}U · ${asset.powerDrawWatts || 0}W` : null)));
+    typeFields.push(infoRow(t('pages.assets.rackPosition'), valueOrDash(asset.rackPositionU ? `U${asset.rackPositionU} - ${asset.heightU || 1}U - ${asset.powerDrawWatts || 0}W` : null)));
   } else {
     typeFields.push(infoRow(t('pages.assets.hostnameFqdn'), valueOrDash(asset.hostname)));
     typeFields.push(infoRow(t('pages.assets.ipAddress'), valueOrDash(asset.ipAddress)));
@@ -156,7 +156,7 @@ function assetDetailHtml(asset) {
   const decommissionBlock = asset.isDecommissioned
     ? renderAlert({ tone: "secondary", icon: "bi-archive-fill", className: "mb-3", contentHtml: `<div>
            <div class="fw-semibold">${escapeHtml(asset.decommissionedByName ? t('pages.assets.decommissionedBy', { date: asset.decommissionedLabel, name: asset.decommissionedByName }) : t('pages.assets.decommissioned', { date: asset.decommissionedLabel }))}</div>
-           <div class="small mt-1"><strong>${escapeHtml(t('pages.assets.reasonLabel'))}</strong> ${escapeHtml(asset.decommissionReason || '—')}</div>
+           <div class="small mt-1"><strong>${escapeHtml(t('pages.assets.reasonLabel'))}</strong> ${escapeHtml(asset.decommissionReason || '-')}</div>
            <div class="small text-body-secondary mt-1">${escapeHtml(t('pages.assets.decommissionedNote'))}</div>
          </div>` })
     : '';
@@ -220,7 +220,7 @@ function assetDetailHtml(asset) {
               ${linked.map((vm) => `
                 <a class="tt-attention-item" href="#/tickets/${encodeURIComponent(vm.id)}">
                   <span class="tt-attention-main">
-                    <span class="tt-attention-title d-block">${escapeHtml(vm.number)} · ${escapeHtml(vm.title)}</span>
+                    <span class="tt-attention-title d-block">${escapeHtml(vm.number)} - ${escapeHtml(vm.title)}</span>
                     <span class="tt-attention-meta">${statusBadge(vm)} ${priorityBadge(vm)}</span>
                   </span>
                   <i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i>
@@ -244,7 +244,7 @@ function assetDetailHtml(asset) {
       <div class="col-lg-6">
         <div class="tt-rule-test-result h-100">
           <h3 class="h6 fw-bold mb-3"><i class="bi bi-ethernet me-1 text-primary" aria-hidden="true"></i>${escapeHtml(t('pages.assets.networkInterfaces'))}</h3>
-          ${interfaces.length ? `<div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.assets.colInterface'))}</th><th>${escapeHtml(t('pages.assets.colIpMac'))}</th><th>${escapeHtml(t('pages.assets.colSwitchPort'))}</th></tr></thead><tbody>${interfaces.map((iface) => `<tr><td class="fw-semibold">${escapeHtml(iface.name || '—')}</td><td><span class="tt-mono">${escapeHtml(iface.ipAddress || '—')}</span><span class="tt-cell-sub">${escapeHtml(iface.mac || '')}${iface.speedMbps ? ` · ${escapeHtml(String(iface.speedMbps))} Mbps` : ''}</span></td><td>${escapeHtml(iface.connectedSwitchId ? assetLabel(iface.connectedSwitchId) : '—')}<span class="tt-cell-sub">${escapeHtml(iface.switchPort || '')}</span></td></tr>`).join('')}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noNetworkInterfaces'))}</div>`}
+          ${interfaces.length ? `<div class="table-responsive"><table class="table table-sm tt-table mb-0"><thead><tr><th>${escapeHtml(t('pages.assets.colInterface'))}</th><th>${escapeHtml(t('pages.assets.colIpMac'))}</th><th>${escapeHtml(t('pages.assets.colSwitchPort'))}</th></tr></thead><tbody>${interfaces.map((iface) => `<tr><td class="fw-semibold">${escapeHtml(iface.name || '-')}</td><td><span class="tt-mono">${escapeHtml(iface.ipAddress || '-')}</span><span class="tt-cell-sub">${escapeHtml(iface.mac || '')}${iface.speedMbps ? ` - ${escapeHtml(String(iface.speedMbps))} Mbps` : ''}</span></td><td>${escapeHtml(iface.connectedSwitchId ? assetLabel(iface.connectedSwitchId) : '-')}<span class="tt-cell-sub">${escapeHtml(iface.switchPort || '')}</span></td></tr>`).join('')}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.assets.noNetworkInterfaces'))}</div>`}
         </div>
       </div>
     </div>
@@ -496,7 +496,7 @@ export async function renderAssetsPage(navCtx) {
       const asset = toAssetView(await dataSource.getAsset(id));
       if (!navCtx.isCurrent()) return;
       const modal = openModal({
-        title: `${asset.ciNumber} · ${asset.name}`,
+        title: `${asset.ciNumber} - ${asset.name}`,
         bodyHtml: assetDetailHtml(asset),
         footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.assets.close'))}</button>`,
         size: 'modal-xl',
@@ -531,7 +531,7 @@ export async function renderAssetsPage(navCtx) {
         formName: 'decommission_asset',
         size: 'modal-lg',
         values: { reason: '' },
-        intro: renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>${escapeHtml(t('pages.assets.decommissionIntroLead'))} <strong>${escapeHtml(asset.ciNumber)} · ${escapeHtml(asset.name)}</strong>. ${escapeHtml(t('pages.assets.decommissionIntroNote'))}</div>` }),
+        intro: renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", role: "alert", contentHtml: `<div>${escapeHtml(t('pages.assets.decommissionIntroLead'))} <strong>${escapeHtml(asset.ciNumber)} - ${escapeHtml(asset.name)}</strong>. ${escapeHtml(t('pages.assets.decommissionIntroNote'))}</div>` }),
         submitLabel: t('pages.assets.decommissionCi'),
         busyLabel: t('pages.assets.decommissionBusy'),
         onSubmit: async (values) => dataSource.decommissionAsset(asset.id, values),

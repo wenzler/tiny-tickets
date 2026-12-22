@@ -41,14 +41,14 @@ function baseMeta() {
     ],
     groups: [{ id: 'grp_1', name: 'Service Desk', active: true }],
     assignableUsers: [{ id: 'usr_tessa', name: 'Tessa Admin', active: true }],
-    assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll Service', label: 'CI-000001 · Payroll Service', active: true }],
+    assets: [{ id: 'ast_1', ciNumber: 'CI-000001', name: 'Payroll Service', label: 'CI-000001 - Payroll Service', active: true }],
     ownedAssets: [],
     timezones: ['UTC'],
     assetTypes: [
       { id: 'service', label: 'Service' }, { id: 'server', label: 'Server' },
       { id: 'switch', label: 'Switch' }, { id: 'rack', label: 'Rack' }, { id: 'room', label: 'Room' },
     ],
-    assetRacks: [{ id: 'rack_1', label: 'CI-000002 · LDN-A01' }],
+    assetRacks: [{ id: 'rack_1', label: 'CI-000002 - LDN-A01' }],
     categories: [],
     complianceStatuses: [],
     changeTypes: [
@@ -57,7 +57,7 @@ function baseMeta() {
       { id: 'emergency', label: 'Emergency change', color: 'danger', icon: 'bi-lightning-charge-fill' },
     ],
     changeRisks: [{ id: 'low', label: 'Low', color: 'success' }, { id: 'medium', label: 'Medium', color: 'info' }, { id: 'high', label: 'High', color: 'warning' }],
-    changeImpacts: [{ id: 'low', label: 'Low — minimal', shortLabel: 'Low' }, { id: 'medium', label: 'Medium — noticeable', shortLabel: 'Medium' }],
+    changeImpacts: [{ id: 'low', label: 'Low - minimal', shortLabel: 'Low' }, { id: 'medium', label: 'Medium - noticeable', shortLabel: 'Medium' }],
     changeCategories: [{ id: 'service', label: 'Service / process' }, { id: 'other', label: 'Other' }],
     improvementSources: [],
   };
@@ -147,7 +147,7 @@ test('change creation applies a template: prefilled fields, placeholder replacem
   const template = {
     id: 'ctpl_1', name: 'Monthly OS patching', version: 2, active: true, preApproved: true,
     description: 'Standard patching template', changeType: 'standard', risk: 'low', impact: 'low', category: 'service',
-    titleTemplate: 'Monthly OS patching — ${service}',
+    titleTemplate: 'Monthly OS patching - ${service}',
     descriptionTemplate: 'Apply the approved patch baseline on ${date}.',
     reasonTemplate: 'Maintain vendor support compliance.',
     implementationPlan: 'Run the documented patch procedure and verify health.',
@@ -175,7 +175,7 @@ test('change creation applies a template: prefilled fields, placeholder replacem
   const field = (name) => document.querySelector(`[data-field="${name}"]`);
   assert.equal(field('type').querySelector('select').value, 'standard');
   assert.equal(field('risk').querySelector('select').value, 'low');
-  assert.match(field('title').querySelector('input').value, /^Monthly OS patching — /);
+  assert.match(field('title').querySelector('input').value, /^Monthly OS patching - /);
   assert.match(field('description').querySelector('textarea').value, /Apply the approved patch baseline on \d{4}-\d{2}-\d{2}\./);
   assert.equal(field('reason').querySelector('textarea').value, 'Maintain vendor support compliance.');
   assert.equal(field('implementationPlan').querySelector('textarea').value, 'Run the documented patch procedure and verify health.');
@@ -212,7 +212,7 @@ test('change templates page lists templates and edits one through the data-drive
     id: 'ctpl_1', name: 'Monthly OS patching', description: 'Standard patching', changeType: 'standard', changeTypeLabel: 'Standard change',
     risk: 'low', riskLabel: 'Low', impact: 'low', impactLabel: 'Low', category: 'service', categoryLabel: 'Service / process',
     preApproved: true, active: true, version: 3, scheduleDay: 6, scheduleStartTime: '22:00', scheduleDurationMinutes: 240,
-    scheduleLabel: 'Sat 22:00 UTC · 4h', titleTemplate: 'Monthly OS patching — ${service}',
+    scheduleLabel: 'Sat 22:00 UTC - 4h', titleTemplate: 'Monthly OS patching - ${service}',
     descriptionTemplate: 'Apply patch baseline.', reasonTemplate: 'Compliance.', implementationPlan: 'Patch and verify.',
     rollbackPlan: 'Restore snapshot.', testPlan: 'Check monitoring.',
   }];
@@ -246,7 +246,7 @@ test('change templates page lists templates and edits one through the data-drive
   const card = await waitFor(() => document.querySelector('[data-template-id="ctpl_1"]'));
   assert.match(card.textContent, /Monthly OS patching/);
   assert.match(card.textContent, /Pre-approved/);
-  assert.match(card.textContent, /Sat 22:00 UTC · 4h/);
+  assert.match(card.textContent, /Sat 22:00 UTC - 4h/);
   card.querySelector('[data-action="edit-template"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   const nameInput = modal.querySelector('input[name="name"]');
@@ -314,7 +314,7 @@ test('continual improvement page shows CSAT/PIR/actions and edits actions and cr
     ],
     summary: { total: 2, responses: 1, pending: 1, averageScore: 5, satisfactionPercent: 100, resolvedOnFirstContactPercent: 100, byScore: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 1 } },
   };
-  let pirs = [{ id: 'pir_1', ticketId: 'tkt_1', ticketNumber: 'INC-000001', title: 'PIR — core link failure', status: 'draft', statusLabel: 'Draft', rootCause: 'Stale config', facilitatorName: 'Tessa Admin', updatedAt: '2028-03-02T10:00:00.000Z' }];
+  let pirs = [{ id: 'pir_1', ticketId: 'tkt_1', ticketNumber: 'INC-000001', title: 'PIR - core link failure', status: 'draft', statusLabel: 'Draft', rootCause: 'Stale config', facilitatorName: 'Tessa Admin', updatedAt: '2028-03-02T10:00:00.000Z' }];
   let actionsData = {
     items: [{ id: 'imp_1', title: 'Add config validation gate', description: 'Validate config before push', sourceType: 'pir', sourceLabel: 'INC-000001', priority: 'high', status: 'open', ownerName: 'Tessa Admin', dueDate: '2020-01-31', overdue: true, benefit: 'Prevent outages' }],
     summary: { total: 1, open: 1, inProgress: 0, done: 0, overdue: 1, bySource: { pir: 1 } },
@@ -339,7 +339,7 @@ test('continual improvement page shows CSAT/PIR/actions and edits actions and cr
   assert.match(document.body.textContent, /INC-000001/);
   assert.match(document.body.textContent, /Fast fix/);
   assert.match(document.body.textContent, /Requester consented to follow-up contact/);
-  assert.match(document.body.textContent, /PIR — core link failure/);
+  assert.match(document.body.textContent, /PIR - core link failure/);
   assert.match(document.body.textContent, /Add config validation gate/);
   assert.ok(document.querySelector('#improvement-actions-table').closest('.bootstrap-table'), 'improvement register uses bootstrap-table');
   const actionRow = document.querySelector('tr[data-improvement-action-id="imp_1"]');
@@ -368,14 +368,14 @@ test('continual improvement page shows CSAT/PIR/actions and edits actions and cr
   assert.ok(Array.from(ticketSelect.options).some((o) => o.value === 'tkt_1' && /INC-000001/.test(o.textContent)));
   assert.ok(Array.from(ticketSelect.options).some((o) => o.value === 'tkt_2' && /INC-000002/.test(o.textContent)));
   ticketSelect.value = 'tkt_2';
-  pirModal.querySelector('input[name="title"]').value = 'PIR — slow laptop';
+  pirModal.querySelector('input[name="title"]').value = 'PIR - slow laptop';
   pirModal.querySelector('textarea[name="rootCause"]').value = 'Disk encryption overhead';
   pirModal.querySelector('[data-modal-submit]').click();
   await waitFor(() => createdPirs.length === 1);
   assert.equal(createdPirs[0].ticketId, 'tkt_2');
-  assert.equal(createdPirs[0].title, 'PIR — slow laptop');
+  assert.equal(createdPirs[0].title, 'PIR - slow laptop');
   assert.equal(createdPirs[0].rootCause, 'Disk encryption overhead');
-  await waitFor(() => document.body.textContent.includes('PIR — slow laptop'));
+  await waitFor(() => document.body.textContent.includes('PIR - slow laptop'));
 });
 
 test('public feedback page validates scores, submits one response and shows already-submitted state', async () => {
@@ -501,10 +501,10 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   store.state.meta = {
     ...baseMeta(),
     customerOrganisations: [{ id: 'org_1', label: 'Contoso Ltd (CONTOSO)' }],
-    customerContacts: [{ id: 'ctc_1', label: 'Cora Customer · cora@contoso.example' }],
-    customerSites: [{ id: 'site_1', label: 'London HQ · London' }],
-    contracts: [{ id: 'ctr_1', label: 'CTR-001 · Premium (active)' }],
-    serviceHours: [{ id: '24x7', label: '24×7' }, { id: 'Mon-Fri 08:00-18:00', label: 'Mon–Fri 08:00–18:00' }],
+    customerContacts: [{ id: 'ctc_1', label: 'Cora Customer - cora@contoso.example' }],
+    customerSites: [{ id: 'site_1', label: 'London HQ - London' }],
+    contracts: [{ id: 'ctr_1', label: 'CTR-001 - Premium (active)' }],
+    serviceHours: [{ id: '24x7', label: '24x7' }, { id: 'Mon-Fri 08:00-18:00', label: 'Mon-Fri 08:00-18:00' }],
     availabilityTargets: [{ id: '99.9% monthly', label: '99.9% monthly' }, { id: '99.5% monthly', label: '99.5% monthly' }],
   };
   let organisations = [{
@@ -533,14 +533,14 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
     { name: 'description', label: 'Description', type: 'textarea', col: 12 },
   ] };
   const contractForm = { id: 'customer_contract', fields: [
-    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select…' },
+    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select...' },
     { name: 'name', label: 'Contract name', type: 'text', col: 6, required: true },
     { name: 'reference', label: 'Reference', type: 'text', col: 6 },
     { name: 'serviceHours', label: 'Support hours', type: 'select', col: 6, optionsSource: 'serviceHours', emptyOption: 'Not set' },
     { name: 'availabilityTarget', label: 'Availability target', type: 'select', col: 6, optionsSource: 'availabilityTargets', emptyOption: 'Not set' },
   ] };
   const contactForm = { id: 'customer_contact', fields: [
-    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select…' },
+    { name: 'organisationId', label: 'Organisation', type: 'select', col: 6, required: true, optionsSource: 'customerOrganisations', emptyOption: 'Select...' },
     { name: 'userId', label: 'Linked tenant user', type: 'select', col: 6, optionsSource: 'assignableUsers', emptyOption: 'Not linked' },
     { name: 'name', label: 'Full name', type: 'text', col: 6, required: true },
     { name: 'email', label: 'Email', type: 'email', col: 6, required: true },
@@ -613,7 +613,7 @@ test('customers page lists organisations/contacts/sites/contracts and creates/ed
   await waitFor(() => document.querySelector('[data-customer-contract-id="ctr_1"]'));
   assert.ok(document.querySelector('#customers-contracts-table').closest('.bootstrap-table'));
   assert.match(document.body.textContent, /Premium Support/);
-  assert.match(document.body.textContent, /Response: 15 min · Resolution: 120 min/);
+  assert.match(document.body.textContent, /Response: 15 min - Resolution: 120 min/);
   assert.match(document.body.textContent, /Covers all CIs/);
   // Support hours and availability targets are data-management selects, not free text.
   document.querySelector('[data-action="edit-contract"][data-id="ctr_1"]').click();
@@ -732,7 +732,7 @@ test('DCIM empty slots create a new CI or place an existing/unracked CI from out
   assert.equal(slotU5.querySelector('.tt-rack-slot-add') !== null, true);
   slotU5.click();
   const slotModal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(slotModal.querySelector('.modal-title').textContent, /LDN-A01 — U5/);
+  assert.match(slotModal.querySelector('.modal-title').textContent, /LDN-A01 - U5/);
   assert.match(slotModal.textContent, /Create new CI in this slot/);
   assert.match(slotModal.textContent, /Unracked/);
   const placeOptions = Array.from(slotModal.querySelectorAll('#dcim-place-asset option')).map((o) => o.value);
@@ -824,7 +824,7 @@ test('views page loads the default cross-entity view, renders grouped results an
   assert.match(document.body.textContent, /INC-000123/);
   assert.match(document.body.textContent, /CHG-000007/);
   assert.match(document.body.textContent, /Groups: Service Desk/);
-  assert.match(document.body.textContent, /Network · Watch User/);
+  assert.match(document.body.textContent, /Network - Watch User/);
   assert.match(document.body.textContent, /New/);
   assert.match(document.body.textContent, /Submitted/);
   assert.ok(document.querySelector('a[href="#/tickets/tkt_1"]'));
@@ -867,7 +867,7 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
     const el = document.querySelector('[data-vulnerability-report]');
     return el && el.textContent.includes('CVE-2026-1001') ? el : null;
   });
-  assert.match(document.body.textContent, /Vulnerability management — NIST NVD findings/);
+  assert.match(document.body.textContent, /Vulnerability management - NIST NVD findings/);
   assert.match(section.textContent, /2 findings/);
   assert.match(section.textContent, /7 CVE definitions imported/);
   assert.match(section.textContent, /CVE-2026-1001/);
@@ -881,7 +881,7 @@ test('service report displays NIST NVD vulnerability findings matched to owned C
   assert.ok(csatSection);
   assert.match(csatSection.textContent, /100% satisfied/);
   assert.match(csatSection.textContent, /4.5 \/ 5 avg/);
-  assert.match(csatSection.textContent, /CI-000001 · Payroll Service: 100% \(2 responses\)/);
+  assert.match(csatSection.textContent, /CI-000001 - Payroll Service: 100% \(2 responses\)/);
   assert.match(document.body.textContent, /Service satisfaction \(linked incidents\)/);
 });
 
@@ -895,14 +895,14 @@ test('services list and service profile workspace render commitments, risks, dep
       criticality: 'critical', environment: 'production', lifecycleStatus: 'active', location: 'London DC1', country: 'United Kingdom', category: 'business-service',
       owner: { id: 'usr_tessa', name: 'Tessa Admin', email: 'tessa@northwind.example' },
       supportGroup: { id: 'grp_1', name: 'Service Desk', code: 'SERVICEDESK' },
-      serviceHours: '24x7', serviceHoursLabel: '24×7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly',
+      serviceHours: '24x7', serviceHoursLabel: '24x7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly',
     },
     commitments: {
-      slaLevel: { name: 'Critical · Production', criticality: 'critical', environment: 'production', responseMinutes: 15, resolutionMinutes: 240, availabilityTarget: '99.95% monthly' },
-      serviceHoursLabel: '24×7', availabilityTargetLabel: '99.9% monthly',
+      slaLevel: { name: 'Critical - Production', criticality: 'critical', environment: 'production', responseMinutes: 15, resolutionMinutes: 240, availabilityTarget: '99.95% monthly' },
+      serviceHoursLabel: '24x7', availabilityTargetLabel: '99.9% monthly',
       customerOrganisation: { id: 'org_1', name: 'Northwind Technology Group', code: 'NORTHWIND' },
       site: { id: 'site_1', name: 'London DC1', location: 'London', country: 'United Kingdom', serviceHours: '24x7' },
-      contract: { id: 'ctr_1', name: 'Internal IT Service Agreement', reference: 'NW-IT-2026', status: 'active', serviceHours: '24x7', serviceHoursLabel: '24×7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly', incidentResponseMinutes: 60, incidentResolutionMinutes: 480 },
+      contract: { id: 'ctr_1', name: 'Internal IT Service Agreement', reference: 'NW-IT-2026', status: 'active', serviceHours: '24x7', serviceHoursLabel: '24x7', availabilityTarget: '99.9% monthly', availabilityTargetLabel: '99.9% monthly', incidentResponseMinutes: 60, incidentResolutionMinutes: 480 },
     },
     satisfaction: { total: 2, responses: 2, pending: 0, averageScore: 4.5, satisfactionPercent: 100, byScore: {} },
     years: { 2025: { total: 10, resolutionCompliance: 80 }, 2026: { total: 24, resolutionCompliance: 92 } },
@@ -918,7 +918,7 @@ test('services list and service profile workspace render commitments, risks, dep
       dependents: [{ id: 'ast_portal', ciNumber: 'CI-000200', name: 'Customer Portal', type: 'service', criticality: 'critical', lifecycleStatus: 'active' }],
     },
     risks: [
-      { type: 'eol', severity: 'high', title: 'End of support approaching', detail: 'srv-app-01 (CI-000010) · 2020-01-01' },
+      { type: 'eol', severity: 'high', title: 'End of support approaching', detail: 'srv-app-01 (CI-000010) - 2020-01-01' },
       { type: 'vulnerability', severity: 'high', title: 'Vulnerability exposure', detail: '1 critical and 2 high findings across the service and its dependencies.' },
     ],
     backlog: {
@@ -1050,7 +1050,7 @@ test('operations dashboard renders cross-service metrics, risks, workload, prior
   await renderOperationsPage({ query: {}, params: {}, isCurrent: () => true });
   const root = await waitFor(() => document.querySelector('[data-operations-dashboard]'));
   assert.match(root.textContent, /Open incidents/);
-  assert.match(root.textContent, /1 major · 1 SLA breached · 2 unassigned/);
+  assert.match(root.textContent, /1 major - 1 SLA breached - 2 unassigned/);
   assert.match(root.textContent, /88%/);
   assert.match(root.textContent, /Vulnerability exposure/);
   assert.match(root.textContent, /Knowledge coverage gap/);

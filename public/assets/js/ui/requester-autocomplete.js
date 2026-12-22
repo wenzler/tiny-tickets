@@ -71,7 +71,7 @@ export function attachRequesterAutocomplete(renderer, options = {}) {
     menu.innerHTML = items.map((contact, index) => `
       <button type="button" class="tt-suggest-item${index === activeIndex ? ' active' : ''}" role="option" data-suggest-index="${index}">
         <span class="tt-suggest-name">${escapeHtml(contact.name || contact.email || t('pages.problemDetail.unknown'))}</span>
-        <span class="tt-suggest-meta">${escapeHtml([contact.email, contact.title, contact.phone, contact.location].filter(Boolean).join(' · '))}</span>
+        <span class="tt-suggest-meta">${escapeHtml([contact.email, contact.title, contact.phone, contact.location].filter(Boolean).join(' - '))}</span>
       </button>`).join('');
     menu.classList.remove('d-none');
   };

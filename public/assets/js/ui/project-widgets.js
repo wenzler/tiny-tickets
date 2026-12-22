@@ -139,7 +139,7 @@ export function projectTreeHtml(project, active = 'overview', options = {}) {
       <div class="tt-tree-links">${projectLinks.map((l) => linkHtml({ ...l, active: active === l.key })).join('')}</div>
     </div>
     ${sprint ? `<div class="tt-tree-group">
-      <div class="tt-tree-label"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(t('ui.projectWidgets.sprint'))}${sprint.name ? ` · ${escapeHtml(sprint.name)}` : ''}</div>
+      <div class="tt-tree-label"><i class="bi bi-lightning-charge" aria-hidden="true"></i>${escapeHtml(t('ui.projectWidgets.sprint'))}${sprint.name ? ` - ${escapeHtml(sprint.name)}` : ''}</div>
       <div class="tt-tree-links">${sprintLinks.map((l) => linkHtml({ ...l, active: active === l.key })).join('')}</div>
     </div>` : ''}
     <div class="tt-tree-group">

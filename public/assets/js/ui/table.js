@@ -28,7 +28,7 @@ function baseOptions(selector) {
     iconsPrefix: 'bi',
     classes: 'table table-hover align-middle mb-0 tt-table',
     theadClasses: 'tt-table-head',
-    undefinedText: '—',
+    undefinedText: '-',
     formatLoadingMessage: () => `<div class="py-4 text-center text-body-secondary"><span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>${escapeHtml(t('ui.table.loading'))}</div>`,
   };
 }
@@ -169,7 +169,7 @@ export function initServerTable(selector, {
 }
 
 /**
- * Client-side table for small data sets (users, groups, routing rules, tenants…).
+ * Client-side table for small data sets (users, groups, routing rules, tenants...).
  * Re-initialising after data changes is intentional: these lists are tiny.
  */
 export function initDataTable(selector, {

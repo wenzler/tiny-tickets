@@ -2,8 +2,8 @@
 
 `bin/ci-discovery` is a CLI helper that turns inventory context plus a plugin/JSON source into full configuration-item JSON definitions and submits them to the Tiny Tickets assets API. It is designed for two workflows:
 
-1. **Admin discovery scan** — an administrator provides IP ranges, location, owner, tenant hints and segment defaults (for example "this segment is all Linux servers from Dell") and a plugin discovers hosts and emits full CI definitions. An example plugin using `nmap` is provided at `plugins/nmap_discover.py`.
-2. **Host autoregistration** — a host (for example from Puppet or a post-install script) calls the tool with its own full CI JSON on stdin/file, or with single-host flags, using a tightly scoped registration token. Administrators can also write their own "assemble all CI data as JSON" command/plugin.
+1. **Admin discovery scan** - an administrator provides IP ranges, location, owner, tenant hints and segment defaults (for example "this segment is all Linux servers from Dell") and a plugin discovers hosts and emits full CI definitions. An example plugin using `nmap` is provided at `plugins/nmap_discover.py`.
+2. **Host autoregistration** - a host (for example from Puppet or a post-install script) calls the tool with its own full CI JSON on stdin/file, or with single-host flags, using a tightly scoped registration token. Administrators can also write their own "assemble all CI data as JSON" command/plugin.
 
 Core does not do the network scanning itself; plugins/scripts do, keeping discovery isolated from the web application.
 
@@ -24,14 +24,14 @@ Use `ci_register` for host self-registration and `ci_register_update` only for a
 # Admin scan using the example nmap plugin (dry-run shows the CI JSON)
 bin/ci-discovery --dry-run \
   --ip-range 10.20.0.0/24 --location "London DC1" \
-  --tenant northwind --owner "Payroll team" --owner-id usr_… \
-  --support-group-id grp_… --type server --criticality high --environment production \
+  --tenant northwind --owner "Payroll team" --owner-id usr_... \
+  --support-group-id grp_... --type server --criticality high --environment production \
   --default-vendor Dell --default-os "Linux" \
   --plugin "python3 plugins/nmap_discover.py"
 
 # Submit/update using a register-update token
 TINY_TICKETS_API_URL=https://tickets.example.org/tickets \
-TINY_TICKETS_TOKEN=tt_… \
+TINY_TICKETS_TOKEN=tt_... \
 bin/ci-discovery --update \
   --ip-range 10.20.0.0/24 --location "London DC1" --tenant northwind \
   --default-vendor Dell --default-os "Linux" \
@@ -49,8 +49,8 @@ bin/ci-discovery --api-url https://tickets.example.org/tickets --token "$TOKEN" 
   "vendor": "Dell",
   "environment": "production",
   "criticality": "high",
-  "ownerId": "usr_…",
-  "supportGroupId": "grp_…"
+  "ownerId": "usr_...",
+  "supportGroupId": "grp_..."
 }
 JSON
 ```
@@ -81,14 +81,14 @@ A plugin is an executable/command that receives the context JSON on **stdin**:
     "environment": "production",
     "vendor": "Dell",
     "operatingSystem": "Linux",
-    "ownerId": "usr_…"
+    "ownerId": "usr_..."
   },
   "params": {"segment": "linux-dell"},
   "generatedAt": "2026-01-01T00:00:00Z"
 }
 ```
 
-and writes **stdout** JSON containing full CI definitions — one object, an array, or `{ "ci": [...] }`/`{ "items": [...] }`. Fields are the same as `config/forms/asset.json` (and the assets API): name, type, description, lifecycleStatus, criticality, environment, ownerId, supportGroupId, location, vendor, operatingSystem, model, serialNumber, assetTag, hostname, ipAddress, notes, etc. Exit non-zero and write diagnostics to stderr on failure. Defaults from `context.defaults` are merged only for missing/empty fields, so a plugin-provided value wins.
+and writes **stdout** JSON containing full CI definitions - one object, an array, or `{ "ci": [...] }`/`{ "items": [...] }`. Fields are the same as `config/forms/asset.json` (and the assets API): name, type, description, lifecycleStatus, criticality, environment, ownerId, supportGroupId, location, vendor, operatingSystem, model, serialNumber, assetTag, hostname, ipAddress, notes, etc. Exit non-zero and write diagnostics to stderr on failure. Defaults from `context.defaults` are merged only for missing/empty fields, so a plugin-provided value wins.
 
 ### Example nmap plugin
 

@@ -71,7 +71,7 @@ export async function renderNotificationsPage(navCtx) {
         width: 104,
         formatter: (value, row) => value
           ? `${renderChip({ title: "escapeHtml(row.transport)}", contentHtml: `<i class="bi ${row.transport === 'smtp' ? 'bi-hdd-network' : row.transport === 'filter-drop' || row.transport === 'filter' ? 'bi-funnel' : 'bi-send'}" aria-hidden="true"></i>${escapeHtml(value)}` })}`
-          : '<span class="text-body-secondary">—</span>',
+          : '<span class="text-body-secondary">-</span>',
       },
       {
         field: 'attempts',

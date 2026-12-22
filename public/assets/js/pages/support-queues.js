@@ -31,7 +31,7 @@ export async function renderSupportQueuesPage(navCtx) {
   };
   const mailAccountLabel = (id) => {
     const hit = accounts.find((a) => a.id === id);
-    return hit ? `${hit.name} · ${hit.email}` : '';
+    return hit ? `${hit.name} - ${hit.email}` : '';
   };
 
   const introHtml = `${escapeHtml(t('pages.supportQueues.intro'))} <a class="fw-semibold" href="#/admin/mail">${escapeHtml(t('shell.mailAccounts'))}</a>`;
@@ -53,7 +53,7 @@ export async function renderSupportQueuesPage(navCtx) {
 
   function accountOptionsHtml(selected = '') {
     const usable = accounts.filter((a) => a.enabled);
-    return `<option value="">${escapeHtml(t('pages.supportQueues.accountDefaultOption'))}</option>${usable.map((a) => `<option value="${escapeHtml(a.id)}" data-inbound="${a.inboundEnabled ? '1' : '0'}"${a.id === selected ? ' selected' : ''}>${escapeHtml(a.name)} · ${escapeHtml(a.email)}${a.inboundEnabled ? ` · ${escapeHtml(t('pages.supportQueues.inboundCapableSuffix'))}` : ''}</option>`).join('')}`;
+    return `<option value="">${escapeHtml(t('pages.supportQueues.accountDefaultOption'))}</option>${usable.map((a) => `<option value="${escapeHtml(a.id)}" data-inbound="${a.inboundEnabled ? '1' : '0'}"${a.id === selected ? ' selected' : ''}>${escapeHtml(a.name)} - ${escapeHtml(a.email)}${a.inboundEnabled ? ` - ${escapeHtml(t('pages.supportQueues.inboundCapableSuffix'))}` : ''}</option>`).join('')}`;
   }
 
   function openQueueModal(queue) {

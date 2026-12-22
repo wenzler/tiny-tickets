@@ -98,7 +98,7 @@ final class DrawerModule implements ModuleInterface
             }
             $drawers[] = [
                 'id' => $drawer->id,
-                'label' => $drawer->key . ' · ' . $drawer->name,
+                'label' => $drawer->key . ' - ' . $drawer->name,
                 'key' => $drawer->key,
                 'name' => $drawer->name,
                 'visibility' => $drawer->visibility,

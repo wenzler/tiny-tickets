@@ -24,16 +24,16 @@ function baseMeta() {
   return {
     app: { name: 'Tiny Tickets', version: '1.9.0' },
     roles: [], groups: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
-    releaseOwners: [{ id: 'usr_tom', label: 'Tom Becker · tom@example.test', name: 'Tom Becker', active: true }],
+    releaseOwners: [{ id: 'usr_tom', label: 'Tom Becker - tom@example.test', name: 'Tom Becker', active: true }],
     releaseSupportGroups: [{ id: 'grp_infra', label: 'Infrastructure', name: 'Infrastructure', active: true }],
     releaseChanges: [
-      { id: 'chg_1', label: 'CHG-000001 · Payroll upgrade (Approved)', reference: 'CHG-000001', title: 'Payroll upgrade', status: 'approved' },
-      { id: 'chg_2', label: 'CHG-000002 · Portal certificate (Approved)', reference: 'CHG-000002', title: 'Portal certificate', status: 'approved' },
+      { id: 'chg_1', label: 'CHG-000001 - Payroll upgrade (Approved)', reference: 'CHG-000001', title: 'Payroll upgrade', status: 'approved' },
+      { id: 'chg_2', label: 'CHG-000002 - Portal certificate (Approved)', reference: 'CHG-000002', title: 'Portal certificate', status: 'approved' },
     ],
-    releaseMaintenanceWindows: [{ id: 'cw_mw', label: 'Sunday maintenance · 2030-06-10 09:00 → 18:00 UTC', name: 'Sunday maintenance' }],
+    releaseMaintenanceWindows: [{ id: 'cw_mw', label: 'Sunday maintenance - 2030-06-10 09:00 -> 18:00 UTC', name: 'Sunday maintenance' }],
     releaseIncidents: [
-      { id: 'tkt_1', label: 'INC-000001 · Post-release outage (Resolved)', number: 'INC-000001', title: 'Post-release outage', status: 'resolved' },
-      { id: 'tkt_2', label: 'INC-000002 · Portal slow (Closed)', number: 'INC-000002', title: 'Portal slow', status: 'closed' },
+      { id: 'tkt_1', label: 'INC-000001 - Post-release outage (Resolved)', number: 'INC-000001', title: 'Post-release outage', status: 'resolved' },
+      { id: 'tkt_2', label: 'INC-000002 - Portal slow (Closed)', number: 'INC-000002', title: 'Portal slow', status: 'closed' },
     ],
   };
 }
@@ -355,14 +355,14 @@ test('release detail creates linked draft PIR and improvement action for failed 
   assert.equal(pirs[0].changeId, 'chg_1');
   assert.equal(pirs[0].ticketId, 'tkt_1');
   assert.equal(pirs[0].status, 'draft');
-  assert.match(pirs[0].title, /Post-incident review — December service pack/);
+  assert.match(pirs[0].title, /Post-incident review - December service pack/);
   await waitFor(() => document.querySelector('[data-release-pir="pir_1"]'));
 
   document.querySelector('[data-action="release-create-action"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.equal(modal.querySelector('select[name="sourceType"]').value, 'release_failure');
   assert.equal(modal.querySelector('input[name="sourceId"]').value, 'rel_1');
-  assert.equal(modal.querySelector('input[name="sourceLabel"]').value, 'REL-000001 — December service pack');
+  assert.equal(modal.querySelector('input[name="sourceLabel"]').value, 'REL-000001 - December service pack');
   modal.querySelector('input[name="title"]').value = 'Add connectivity verification to go/no-go';
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => actions.length === 1);

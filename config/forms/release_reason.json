@@ -30,9 +30,9 @@
       "maxLength": 500,
       "rows": 3,
       "requiredMessage": {
-        "en": "Enter a cancellation reason (3–500 characters).",
-        "de": "Abbruchgrund eingeben (3–500 Zeichen).",
-        "ru": "Введите причину отмены (3–500 символов)."
+        "en": "Enter a cancellation reason (3-500 characters).",
+        "de": "Abbruchgrund eingeben (3-500 Zeichen).",
+        "ru": "Введите причину отмены (3-500 символов)."
       }
     }
   ]

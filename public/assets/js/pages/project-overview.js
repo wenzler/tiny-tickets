@@ -259,7 +259,7 @@ export async function renderProjectOverviewPage(navCtx) {
   const done = catalogProjectDefinitionOfDone(methods.definitionOfDone || []);
   const wip = project.type === 'kanban' && project.wipLimits && Object.keys(project.wipLimits).length
     ? Object.entries(project.wipLimits).map(([k, v]) => `${renderChip({ contentHtml: `${escapeHtml(k.replace(/_/g, ' '))}: ${escapeHtml(String(v))}` })}`).join('')
-    : '—';
+    : '-';
 
   const overviewLinks = [
     [t('pages.projectOverview.linkBacklogLabel'), `#/projects/${encodeURIComponent(project.id)}/backlog`, t('pages.projectOverview.linkBacklogDesc'), 'bi-list-task', t('pages.projectOverview.linkBacklogCta')],
@@ -287,8 +287,8 @@ export async function renderProjectOverviewPage(navCtx) {
           ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.sectionMethodologyTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectOverview.sectionMethodologySubtitle', { methodology: metaLabel('projectTypes', project.type, project.type || '') })), headingId: "overview-method" })}
           <div class="tt-card-body">
             <div class="mb-3"><div class="small text-body-secondary mb-1">${escapeHtml(t('pages.projectOverview.labelCeremonies'))}</div><div class="d-flex flex-wrap gap-2">${ceremonies || `<span class="text-body-secondary">${escapeHtml(t('pages.projectOverview.noneConfigured'))}</span>`}</div></div>
-            <div class="mb-3"><div class="small text-body-secondary mb-1">${escapeHtml(t('pages.projectOverview.labelPlanningTechniques'))}</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">—</span>'}</div></div>
-            <div class="mb-3"><div class="small text-body-secondary mb-1">${escapeHtml(t('pages.projectOverview.labelDefinitionOfDone'))}</div><ul class="small mb-0">${done.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>—</li>'}</ul></div>
+            <div class="mb-3"><div class="small text-body-secondary mb-1">${escapeHtml(t('pages.projectOverview.labelPlanningTechniques'))}</div><div class="d-flex flex-wrap gap-2">${techniques || '<span class="text-body-secondary">-</span>'}</div></div>
+            <div class="mb-3"><div class="small text-body-secondary mb-1">${escapeHtml(t('pages.projectOverview.labelDefinitionOfDone'))}</div><ul class="small mb-0">${done.map((d) => `<li>${escapeHtml(typeof d === 'string' ? d : d.label || '')}</li>`).join('') || '<li>-</li>'}</ul></div>
             ${active ? `${renderAlert({ tone: "primary", icon: null, className: "mb-0", contentHtml: `<strong>${escapeHtml(active.name)}</strong>${active.goal ? ` - ${escapeHtml(active.goal)}` : ''}<div class="small mt-1">${escapeHtml(t('pages.projectOverview.activeSprintMeta', { startDate: formatDate(active.startDate), endDate: formatDate(active.endDate), capacity: active.capacityPoints ?? '-', committed: active.committedPoints ?? 0 }))}</div>` })}` : ''}
           </div>
         </section>
@@ -301,7 +301,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${detailRow(t('pages.projectOverview.rowRemainingEffort'), escapeHtml(t('pages.projectOverview.effortCost', { hours: formatHours(forecast.remainingHours), cost: formatMoney(forecast.remainingCost, forecast.currency) })))}
               ${detailRow(t('pages.projectOverview.rowBlendedRate'), escapeHtml(t('pages.projectOverview.blendedRateValue', { rate: formatMoney(forecast.hourlyRate, forecast.currency), hours: forecast.pointsToHours ?? 4 })))}
               ${detailRow(t('pages.projectOverview.rowCostCurrency'), escapeHtml(project.effectiveCurrency || project.currency || forecast.currency || 'EUR'))}
-              ${detailRow(t('pages.projectOverview.rowTotalForecast'), `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">· ${escapeHtml(t('pages.projectOverview.unestimatedItems', { count: forecast.unestimatedItems }))}</span>` : ''}`)}
+              ${detailRow(t('pages.projectOverview.rowTotalForecast'), `<strong>${escapeHtml(formatMoney(forecast.forecastCost, forecast.currency))}</strong>${forecast.unestimatedItems ? ` <span class="text-warning-emphasis small">- ${escapeHtml(t('pages.projectOverview.unestimatedItems', { count: forecast.unestimatedItems }))}</span>` : ''}`)}
             </dl>
             <p class="small text-body-secondary mb-0 mt-2">${escapeHtml(t('projects.forecast.method'))}</p>
           </div>
@@ -345,7 +345,7 @@ export async function renderProjectOverviewPage(navCtx) {
               ${project.type === 'scrum' ? detailRow(t('pages.projectOverview.rowSprintLength'), escapeHtml(t('pages.projectOverview.daysCount', { days: project.sprintLengthDays ?? 10 }))) : ''}
               ${project.type === 'waterfall' ? detailRow(t('pages.projectOverview.rowCurrentPhase'), escapeHtml(project.currentPhase ? metaLabel('waterfallPhases', project.currentPhase, project.currentPhase) : t('pages.projectOverview.notSet'))) : ''}
               ${project.type === 'kanban' ? detailRow(t('pages.projectOverview.rowWipLimits'), wip) : ''}
-              ${detailRow(t('pages.projectOverview.rowTeam'), members || '—')}
+              ${detailRow(t('pages.projectOverview.rowTeam'), members || '-')}
             </dl>
             ${progressBarHtml(stats.progress ?? 0, 'success', t('pages.projectOverview.statDeliveryProgress'))}
           </div>

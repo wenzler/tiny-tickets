@@ -8,7 +8,7 @@
   "description": {
     "en": "Public replies are visible to the requester; tick the via-email option to send a generic no-reply notification with the reply text. Internal notes stay in the service desk and are never emailed.",
     "de": "Öffentliche Antworten sind für Anfragende sichtbar; aktivieren Sie die Option per E-Mail, um eine allgemeine No-Reply-Benachrichtigung mit dem Antworttext zu senden. Interne Notizen bleiben im Service Desk und werden nie per E-Mail versendet.",
-    "ru": "Публичные ответы видны заявителю; отметьте параметр «по email», чтобы отправить общее уведомление no-reply с текстом ответа. Внутренние заметки остаются в службе поддержки и никогда не отправляются по email."
+    "ru": "Публичные ответы видны заявителю; отметьте параметр \"по email\", чтобы отправить общее уведомление no-reply с текстом ответа. Внутренние заметки остаются в службе поддержки и никогда не отправляются по email."
   },
   "submitLabel": {
     "en": "Add update",
@@ -48,9 +48,9 @@
       "maxLength": 5000,
       "rows": 5,
       "placeholder": {
-        "en": "Write an update or reply…",
-        "de": "Update oder Antwort schreiben…",
-        "ru": "Напишите обновление или ответ…"
+        "en": "Write an update or reply...",
+        "de": "Update oder Antwort schreiben...",
+        "ru": "Напишите обновление или ответ..."
       },
       "requiredMessage": {
         "en": "Enter a message.",

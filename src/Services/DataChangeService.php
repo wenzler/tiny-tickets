@@ -208,7 +208,7 @@ final class DataChangeService
         $name = '';
         foreach (['name', 'label', 'title', 'id'] as $key) {
             if (isset($body[$key]) && is_scalar($body[$key]) && trim((string) $body[$key]) !== '') {
-                $name = ' — ' . trim((string) $body[$key]);
+                $name = ' - ' . trim((string) $body[$key]);
                 break;
             }
         }

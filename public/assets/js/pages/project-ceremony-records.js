@@ -36,9 +36,9 @@ function artifactMarkdown(record) {
   lines.push(`# ${ceremonyLabel(record.ceremonyId, record.ceremonyId)}`);
   lines.push('');
   lines.push(t('pages.projectCeremonyRecords.mdProject', { value: record.projectId }));
-  lines.push(t('pages.projectCeremonyRecords.mdCompleted', { value: record.completedAt || '—' }));
-  lines.push(t('pages.projectCeremonyRecords.mdContext', { value: record.sprintName || record.contextId || '—' }));
-  lines.push(t('pages.projectCeremonyRecords.mdFacilitator', { value: record.facilitatorName || '—' }));
+  lines.push(t('pages.projectCeremonyRecords.mdCompleted', { value: record.completedAt || '-' }));
+  lines.push(t('pages.projectCeremonyRecords.mdContext', { value: record.sprintName || record.contextId || '-' }));
+  lines.push(t('pages.projectCeremonyRecords.mdFacilitator', { value: record.facilitatorName || '-' }));
   lines.push('');
   if (record.summary) {
     lines.push(t('pages.projectCeremonyRecords.mdSummary'));
@@ -55,7 +55,7 @@ function artifactMarkdown(record) {
     if (step.vote !== null && step.vote !== undefined && step.vote !== '') lines.push('', t('pages.projectCeremonyRecords.mdVote', { vote: step.vote }));
     if (step.decision) lines.push('', t('pages.projectCeremonyRecords.mdDecision', { decision: step.decision }));
     for (const item of step.checklist || []) {
-      lines.push(`- [${item.checked ? 'x' : ' '}] ${item.label}${item.notes ? ` — ${item.notes}` : ''}`);
+      lines.push(`- [${item.checked ? 'x' : ' '}] ${item.label}${item.notes ? ` - ${item.notes}` : ''}`);
     }
     if (!step.notes && !step.decision && !(step.checklist || []).length && (step.vote === null || step.vote === undefined || step.vote === '')) {
       lines.push(t('pages.projectCeremonyRecords.mdNoAnswers'));
@@ -69,7 +69,7 @@ function artifactMarkdown(record) {
   if ((record.actionItems || []).length) {
     lines.push('', t('pages.projectCeremonyRecords.mdActionItems'));
     for (const item of record.actionItems) {
-      lines.push(`- [${item.status || 'open'}] ${item.text}${item.ownerName ? t('pages.projectCeremonyRecords.mdOwner', { name: item.ownerName }) : ''}${item.dueDate ? t('pages.projectCeremonyRecords.mdDue', { date: item.dueDate }) : ''}${item.reference ? ` — ${item.reference}` : ''}`);
+      lines.push(`- [${item.status || 'open'}] ${item.text}${item.ownerName ? t('pages.projectCeremonyRecords.mdOwner', { name: item.ownerName }) : ''}${item.dueDate ? t('pages.projectCeremonyRecords.mdDue', { date: item.dueDate }) : ''}${item.reference ? ` - ${item.reference}` : ''}`);
     }
   }
   return `${lines.join('\n')}\n`;
@@ -115,7 +115,7 @@ function artifactHtml(record) {
 
   const actionItems = (record.actionItems || []).map((item) => `<div class="tt-action-row" data-artifact-action="${escapeHtml(item.id || '')}">
     <div class="min-w-0 flex-grow-1"><div class="fw-semibold">${escapeHtml(item.text || '')}</div>
-      <div class="small text-body-secondary">${item.ownerName ? escapeHtml(t('pages.problems.owner', { name: item.ownerName })) : escapeHtml(t('pages.projectCeremonyRecords.noOwner'))}${item.dueDate ? ` · ${escapeHtml(t('pages.projectCeremonyRecords.dueLabel', { date: formatDate(item.dueDate) }))}` : ''}${item.reference ? ` · <a href="#/work-items/${encodeURIComponent(item.workItemId || '')}">${escapeHtml(item.reference)}</a>` : ''}</div>
+      <div class="small text-body-secondary">${item.ownerName ? escapeHtml(t('pages.problems.owner', { name: item.ownerName })) : escapeHtml(t('pages.projectCeremonyRecords.noOwner'))}${item.dueDate ? ` - ${escapeHtml(t('pages.projectCeremonyRecords.dueLabel', { date: formatDate(item.dueDate) }))}` : ''}${item.reference ? ` - <a href="#/work-items/${encodeURIComponent(item.workItemId || '')}">${escapeHtml(item.reference)}</a>` : ''}</div>
     </div>
     ${item.workItemId ? badge(t('pages.projectCeremonyRecords.workItemCreated'), 'success', 'bi-check2-circle') : badge(String(item.status || 'open'), 'secondary', 'bi-hourglass')}
   </div>`).join('');
@@ -202,7 +202,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
     if (filterSprintId) linkParams.set('sprintId', filterSprintId);
     return `<a class="tt-record-item${active ? ' active' : ''}" href="#/projects/${encodeURIComponent(project.id)}/ceremonies/records?${linkParams.toString()}" data-record-id="${escapeHtml(record.id || '')}">
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1"><strong>${escapeHtml(ceremonyLabel(record.ceremonyId, record.ceremonyId || t('pages.projectCeremonyRecords.ceremonyFallback')))}</strong>${badge(t('pages.projectCeremonyRecords.recorded'), 'success', 'bi-archive')}</div>
-      <div class="small text-body-secondary mb-1">${escapeHtml(formatShortDateTimeUtc(record.completedAt))}${record.sprintName ? ` · ${escapeHtml(record.sprintName)}` : ''}</div>
+      <div class="small text-body-secondary mb-1">${escapeHtml(formatShortDateTimeUtc(record.completedAt))}${record.sprintName ? ` - ${escapeHtml(record.sprintName)}` : ''}</div>
       <div class="tt-record-meta"><span><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.actionCount', { count: (record.actionItems || []).length }))}</span><span><i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.logItemCount', { count: (record.decisionLog || []).length }))}</span></div>
       ${record.summary ? `<div class="small mt-1 text-truncate">${escapeHtml(record.summary)}</div>` : ''}
     </a>`;
@@ -213,7 +213,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
         <label for="records-sprint">${escapeHtml(t('pages.projectCeremonyRecords.sprintLabel'))}</label>
         <select class="form-select" id="records-sprint" data-records-sprint>
           <option value="">${escapeHtml(t('pages.projectCeremonyRecords.allSprintsOption'))}</option>
-          ${(data.sprints || []).map((s) => `<option value="${escapeHtml(s.id)}"${s.id === filterSprintId ? ' selected' : ''}>${escapeHtml(s.name)} · ${escapeHtml(s.status)}</option>`).join('')}
+          ${(data.sprints || []).map((s) => `<option value="${escapeHtml(s.id)}"${s.id === filterSprintId ? ' selected' : ''}>${escapeHtml(s.name)} - ${escapeHtml(s.status)}</option>`).join('')}
         </select>
       </div>
       <div class="tt-filter tt-filter-grow"><label>${escapeHtml(t('pages.projectCeremonyRecords.artifactsLabel'))}</label><div class="d-flex flex-wrap gap-2 pt-1">

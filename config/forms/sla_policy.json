@@ -6,9 +6,9 @@
     "ru": "Политика SLA"
   },
   "description": {
-    "en": "Tenant SLA policy for service-request response/fulfilment targets by priority, change implementation targets by change type, pause statuses and the near-breach threshold. Minutes are whole numbers (1–525600).",
-    "de": "SLA-Richtlinie des Mandanten für Reaktions-/Erfüllungsziele von Serviceanfragen je Priorität, Umsetzungsziele von Änderungen je Änderungstyp, Pausierstatus und die Beinahe-Verletzungsschwelle. Minuten sind ganze Zahlen (1–525600).",
-    "ru": "Политика SLA тенанта для целей реакции/выполнения служебных запросов по приоритету, целей реализации изменений по типу изменения, статусов паузы и порога близости к нарушению. Минуты — целые числа (1–525600)."
+    "en": "Tenant SLA policy for service-request response/fulfilment targets by priority, change implementation targets by change type, pause statuses and the near-breach threshold. Minutes are whole numbers (1-525600).",
+    "de": "SLA-Richtlinie des Mandanten für Reaktions-/Erfüllungsziele von Serviceanfragen je Priorität, Umsetzungsziele von Änderungen je Änderungstyp, Pausierstatus und die Beinahe-Verletzungsschwelle. Minuten sind ganze Zahlen (1-525600).",
+    "ru": "Политика SLA тенанта для целей реакции/выполнения служебных запросов по приоритету, целей реализации изменений по типу изменения, статусов паузы и порога близости к нарушению. Минуты - целые числа (1-525600)."
   },
   "submitLabel": {
     "en": "Save policy",
@@ -26,7 +26,7 @@
       "description": {
         "en": "On hold always pauses incident resolution. Add other incident statuses, or statuses for service requests and changes, that should pause clocks.",
         "de": "Wartend pausiert immer die Vorfallsauflösung. Weitere Vorfallsstatus oder Status für Serviceanfragen und Änderungen hinzufügen, die Uhren pausieren sollen.",
-        "ru": "Статус «В ожидании» всегда приостанавливает решение инцидента. Добавьте другие статусы инцидентов или статусы служебных запросов и изменений, которые должны останавливать часы."
+        "ru": "Статус \"В ожидании\" всегда приостанавливает решение инцидента. Добавьте другие статусы инцидентов или статусы служебных запросов и изменений, которые должны останавливать часы."
       }
     },
     {
@@ -75,7 +75,7 @@
       "label": {
         "en": "Incident pause statuses (On hold is always included)",
         "de": "Pausierstatus für Vorfälle (Wartend ist immer enthalten)",
-        "ru": "Статусы паузы инцидентов («В ожидании» всегда включён)"
+        "ru": "Статусы паузы инцидентов (\"В ожидании\" всегда включён)"
       },
       "type": "checkbox-group",
       "section": "pause",

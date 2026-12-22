@@ -69,14 +69,14 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface
 
         $assets = [];
         foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
-            $assets[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' · ' . $asset->name, 'name' => $asset->name, 'active' => !$asset->isDecommissioned()];
+            $assets[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' - ' . $asset->name, 'name' => $asset->name, 'active' => !$asset->isDecommissioned()];
         }
         usort($assets, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
         $meta['slaAssets'] = $assets;
 
         $contracts = [];
         foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
-            $contracts[] = ['id' => $contract->id, 'label' => $contract->reference . ' · ' . $contract->name, 'name' => $contract->name];
+            $contracts[] = ['id' => $contract->id, 'label' => $contract->reference . ' - ' . $contract->name, 'name' => $contract->name];
         }
         usort($contracts, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
         $meta['slaContracts'] = $contracts;

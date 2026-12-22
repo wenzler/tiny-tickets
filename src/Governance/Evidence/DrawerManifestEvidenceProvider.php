@@ -87,7 +87,7 @@ final class DrawerManifestEvidenceProvider implements GovernanceEvidenceProvider
                 'verified' => (bool) ($verification['valid'] ?? false),
                 'targetType' => 'drawer_manifest',
                 'targetId' => (string) $manifest['id'],
-                'targetLabel' => $drawer->key . ' · ' . $nodeTitle . ' · ' . $title,
+                'targetLabel' => $drawer->key . ' - ' . $nodeTitle . ' - ' . $title,
                 'app' => 'doc_drawer',
                 'manifestId' => (string) $manifest['id'],
                 'hash' => (string) ($manifest['hash'] ?? ''),

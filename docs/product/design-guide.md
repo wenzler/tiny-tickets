@@ -1,7 +1,7 @@
 # Product design guide: role-serving application model
 
 > **"after all all things should serve role responsibilities to give people the right tools and views at hand"**
-> — product owner
+> - product owner
 
 This guide explains the machine-readable product model in [`application-model.json`](application-model.json) (validated structurally by [`application-model.schema.json`](application-model.schema.json)). The JSON is the source of truth for **what the application is for, which roles it serves, what components/contracts exist, which views fit which role and what is missing**. Code paths and `README.md` are implementation/reference detail; this model is the product/AI map.
 
@@ -18,13 +18,13 @@ This guide explains the machine-readable product model in [`application-model.js
 
 Every component entry in `application-model.json` defines:
 
-- `responsibility` — the single job it owns;
-- `owns` / `doesNotOwn` — explicit boundary (prevents logic leaking into the wrong component);
-- `entities` — DTO/object contracts with `contractVersion`, source and storage shape;
-- `interfaces` — HTTP base, repository contract methods, providers/plugins, CLI commands;
-- `dependsOn` — dependency direction;
-- `capabilities`, `docs`, `sourcePaths` — traceability to features and code;
-- `specVersion` — version of the component definition itself.
+- `responsibility` - the single job it owns;
+- `owns` / `doesNotOwn` - explicit boundary (prevents logic leaking into the wrong component);
+- `entities` - DTO/object contracts with `contractVersion`, source and storage shape;
+- `interfaces` - HTTP base, repository contract methods, providers/plugins, CLI commands;
+- `dependsOn` - dependency direction;
+- `capabilities`, `docs`, `sourcePaths` - traceability to features and code;
+- `specVersion` - version of the component definition itself.
 
 Use the spec as the first context when working on a subcomponent; open code only for implementation details and tests. Keep the spec updated when boundaries/contracts change. This is the practical "API-like / microservice-ish" abstraction without pretending everything must be deployed separately.
 
@@ -32,14 +32,14 @@ Use the spec as the first context when working on a subcomponent; open code only
 
 Tiny Tickets has strong module boundaries but no explicit **contract evolution policy** yet. Version these things:
 
-1. **Persisted data generations** — e.g. JSON generation-2 tenant tree. Format changes are offline migrations (`bin/`), never runtime shims (see `docs/storage.md`).
-2. **DTO/schema contracts** — `entities[].contractVersion`; increment when the object shape changes incompatibly and document migration/export impact. `TicketDTO` etc. are the public contract across services/frontend/export bundles.
-3. **Repository/provider interfaces** — a changed method contract (`interfaceVersion`) needs contract tests across JSON and future SQL backends; avoid silently changing semantics (ordering, text search, nulls).
-4. **Component spec** — `specVersion` increments when responsibility/boundary/public interface changes.
-5. **HTTP API** — currently unversioned `/api/...`. It can stay unversioned while DTO contracts and clients deploy together; introduce `/api/v1` only when external clients need an independent compatibility window (open decision, below).
-6. **Decisions** — `decisions[]` records context, chosen option, alternatives, consequences and affected components/roles, giving traceability ("who had that idea and why") without blame.
+1. **Persisted data generations** - e.g. JSON generation-2 tenant tree. Format changes are offline migrations (`bin/`), never runtime shims (see `docs/storage.md`).
+2. **DTO/schema contracts** - `entities[].contractVersion`; increment when the object shape changes incompatibly and document migration/export impact. `TicketDTO` etc. are the public contract across services/frontend/export bundles.
+3. **Repository/provider interfaces** - a changed method contract (`interfaceVersion`) needs contract tests across JSON and future SQL backends; avoid silently changing semantics (ordering, text search, nulls).
+4. **Component spec** - `specVersion` increments when responsibility/boundary/public interface changes.
+5. **HTTP API** - currently unversioned `/api/...`. It can stay unversioned while DTO contracts and clients deploy together; introduce `/api/v1` only when external clients need an independent compatibility window (open decision, below).
+6. **Decisions** - `decisions[]` records context, chosen option, alternatives, consequences and affected components/roles, giving traceability ("who had that idea and why") without blame.
 
-Versioning + clear contracts gives **microservice-ready seams**: a component could later be split or a backend swapped (JSON → SQL/search/worker) with contract tests instead of rewriting the app. Actual microservices are a deployment/ownership decision, not a prerequisite.
+Versioning + clear contracts gives **microservice-ready seams**: a component could later be split or a backend swapped (JSON -> SQL/search/worker) with contract tests instead of rewriting the app. Actual microservices are a deployment/ownership decision, not a prerequisite.
 
 ### Scrum/product-management definition and tracing
 
@@ -52,21 +52,21 @@ The model supports a Scrum-like product definition without ceremony for its own 
 - **Decisions** = ADR-lite record so future contributors/AI can see why constraints exist.
 - **Acceptance workflow**: a new capability must declare its component, served roles/views, fit changes, gaps closed/created and docs/tests; when shipped, update status/evidence/decisions.
 
-What this achieves: earlier visibility of missing role outcomes, better prioritisation by role impact, less accidental duplicate capabilities, and a reliable onboarding/context artifact for humans and AI. It does not replace user stories, acceptance tests or sprint planning — it keeps them anchored to the product model.
+What this achieves: earlier visibility of missing role outcomes, better prioritisation by role impact, less accidental duplicate capabilities, and a reliable onboarding/context artifact for humans and AI. It does not replace user stories, acceptance tests or sprint planning - it keeps them anchored to the product model.
 
 ## Organization model: service-product operating model
 
 The seven roles in the request are not one single formal standard; they are a recognizable **hybrid operating model**:
 
-- **ITIL 4 service management** → *Service manager*, *Service operations manager* (service commitments, operations, incidents/escalations, improvement).
-- **Product/portfolio operating model** (Lean Portfolio Management / SAFe-like product governance) → *Product owner*, *Product area owner*, *Portfolio manager*, *Strategic product manager* (goals, backlog, roadmap, area dependencies, investment/capacity, strategy-to-outcome traceability).
-- **Line/people management** → *People manager / team lead* (capacity, ownership, skills, handoffs, escalations and operational queues).
+- **ITIL 4 service management** -> *Service manager*, *Service operations manager* (service commitments, operations, incidents/escalations, improvement).
+- **Product/portfolio operating model** (Lean Portfolio Management / SAFe-like product governance) -> *Product owner*, *Product area owner*, *Portfolio manager*, *Strategic product manager* (goals, backlog, roadmap, area dependencies, investment/capacity, strategy-to-outcome traceability).
+- **Line/people management** -> *People manager / team lead* (capacity, ownership, skills, handoffs, escalations and operational queues).
 
-We model this as three axes — **service**, **product/portfolio**, **people** — with a shared governance lens. Existing RBAC roles are process/tool capabilities mapped underneath (`systemRoles`); organization roles are product personas for now, not automatically new permissions.
+We model this as three axes - **service**, **product/portfolio**, **people** - with a shared governance lens. Existing RBAC roles are process/tool capabilities mapped underneath (`systemRoles`); organization roles are product personas for now, not automatically new permissions.
 
 ### View fit scale
 
-`viewFitScale` defines a common 0–4 rating used for every view × role:
+`viewFitScale` defines a common 0-4 rating used for every view x role:
 
 | Rating | Label | Detail scope | Meaning |
 | --- | --- | --- | --- |
@@ -100,7 +100,7 @@ php bin/product-model
 php bin/product-model --role=service_manager
 php bin/product-model --role=service_manager --features
 
-# Full role × view fit matrix (markdown)
+# Full role x view fit matrix (markdown)
 php bin/product-model --matrix
 
 # Gap register and decision log
@@ -113,7 +113,7 @@ jq '.views[] | select(.roleFit.portfolio_manager >= 3) | {id, status}' docs/prod
 jq '.gaps[] | select(.affectedRoles | index("product_owner")) | {id, title, issues}' docs/product/application-model.json
 ```
 
-The PHP suite validates internal references: every role capability/gap, capability component/role/view, view component/roleFit, decision/component/role and gap/role/component reference must resolve; system role ids must match `config/itsm/roles.json`; view fit values are 0–4.
+The PHP suite validates internal references: every role capability/gap, capability component/role/view, view component/roleFit, decision/component/role and gap/role/component reference must resolve; system role ids must match `config/itsm/roles.json`; view fit values are 0-4.
 
 ## Maintenance rules
 
@@ -129,7 +129,7 @@ The PHP suite validates internal references: every role capability/gap, capabili
 1. **Organization roles are product personas** mapped to existing RBAC roles for now. Scoped governance read views come first; real dedicated roles/permissions are introduced only when a persona needs actions that differ from current operational roles (`DEC-009`).
 2. **Keep `/api/...` unversioned for now.** Contract versioning lives in component `specVersion`, DTO/interface `contractVersion` and offline data generations; the Work Plaza self-service portal plugin/app (`DEC-031`) owns `/api/plaza` with manifest `apiVersion: v1`; introduce global `/api/v1` path versioning only when an external/remote client or public API contract requires it (`DEC-010`).
 3. **First governance slice: Service profile workspace** (`DEC-011`). It is implemented at `#/services` / `#/services/:id` via `GET /api/services` and `GET /api/services/{id}/profile`; see [`service-profiles.md`](../service-profiles.md). It composes existing components through a shared `ServiceProfileService` read model reused by the service-owner report.
-4. **Fit scale: numeric 0–4 plus labels** (`DEC-012`) — `not_applicable`, `context`, `oversight`, `operational`, `primary`, with matching detail semantics as documented above.
+4. **Fit scale: numeric 0-4 plus labels** (`DEC-012`) - `not_applicable`, `context`, `oversight`, `operational`, `primary`, with matching detail semantics as documented above.
 
 5. **Project delivery is a tenant-configurable Scope Crepe workspace plugin** (`DEC-014`) at `#/projects` with a project-local tree, scoped project roles (`project_product_owner` etc.), private live standup prep/order/timer, configurable methodology ceremony panels, project-aware incident/problem pointers, and hidden routes/nav/meta when disabled; see [`project-management.md`](../project-management.md).
 

@@ -391,7 +391,7 @@ final class UserService
             foreach ($abilities as $ability) {
                 if (!in_array('*', $rolePermissions, true) && !in_array($ability, $rolePermissions, true)) {
                     $errors['type'] = sprintf(
-                        'This user’s roles do not grant the %s capability required by the selected token type.',
+                        'This user\'s roles do not grant the %s capability required by the selected token type.',
                         $ability
                     );
                     break;

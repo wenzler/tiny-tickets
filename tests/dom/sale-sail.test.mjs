@@ -48,7 +48,7 @@ function baseMeta() {
     saleSailDefaultOfferType: 'formal',
     saleSailCompanies: [{ id: 'ssc_1', label: 'Harbour Logistics' }],
     saleSailContacts: [{ id: 'ssp_1', label: 'Priya Nair' }],
-    saleSailLeads: [{ id: 'ssl_1', label: 'Harbour Logistics · Priya Nair' }],
+    saleSailLeads: [{ id: 'ssl_1', label: 'Harbour Logistics - Priya Nair' }],
     saleSailOpportunities: [{ id: 'sso_1', label: 'Harbour managed service' }],
     saleSailActivities: [],
   };
@@ -94,7 +94,7 @@ function makeLead(complete = false) {
         { id: 'agree_next_step', phase: 'Advance', label: 'Agree the next step', hint: 'Book the next conversation.', done: complete },
       ],
     },
-    assistantPrompt: complete ? 'Checklist complete — ready to convert.' : '1 of 2 steps done. Next: Agree the next step.',
+    assistantPrompt: complete ? 'Checklist complete - ready to convert.' : '1 of 2 steps done. Next: Agree the next step.',
     activities: [{
       id: 'ssa_1', leadId: 'ssl_1', type: 'call', direction: 'outbound', subject: 'Discovery call',
       body: 'Discussed triage pain.', done: false, createdAt: '2026-12-19T09:00:00Z',
@@ -152,7 +152,7 @@ test('Sale Sail is a manifest plugin app with its own module, sidebar tree and o
   assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="overview"].active'));
   assert.ok(hydratePluginSidebar(shell, '/sale-sail/leads/ssl_1', 'sale_sail'));
   assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-nav="leads"].active'));
-  assert.match(shell.sidebarBodyEl.textContent, /Current lead[\s\S]*Harbour Logistics · Priya Nair/);
+  assert.match(shell.sidebarBodyEl.textContent, /Current lead[\s\S]*Harbour Logistics - Priya Nair/);
   assert.ok(shell.sidebarBodyEl.querySelector('[data-sale-sail-current-lead] a[href="#/sale-sail/leads/ssl_1"]'));
   assert.ok(!shell.sidebarBodyEl.textContent.includes('ssl_1'), 'sidebar shows a label, not the raw lead id');
 
@@ -212,7 +212,7 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   });
   await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
   const card = await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_1"]'));
-  assert.match(card.textContent, /Harbour Logistics · Priya Nair/);
+  assert.match(card.textContent, /Harbour Logistics - Priya Nair/);
   assert.match(card.closest('tr').textContent, /Checklist 1\/2/);
   assert.ok(document.querySelector('#sale-sail-leads-table'));
   assert.ok(document.querySelector('[data-sale-sail-new-lead]'));
@@ -337,8 +337,8 @@ test('Sale Sail companies, contacts and activities support isolated CRUD and com
     phone: '+44 7700 900110', jobTitle: 'Operations Director', notes: 'Decision maker', converted: false,
   }];
   const activities = [{
-    id: 'ssa_1', leadId: 'ssl_1', leadLabel: 'Harbour Logistics · Priya Nair', type: 'call', direction: 'outbound',
-    subject: 'Cold call — first contact', body: 'Spoke to operations director.', done: false, createdAt: '2026-12-19T09:00:00Z',
+    id: 'ssa_1', leadId: 'ssl_1', leadLabel: 'Harbour Logistics - Priya Nair', type: 'call', direction: 'outbound',
+    subject: 'Cold call - first contact', body: 'Spoke to operations director.', done: false, createdAt: '2026-12-19T09:00:00Z',
   }, {
     id: 'ssa_2', leadId: 'ssl_2', leadLabel: 'Acme', type: 'email', direction: 'inbound',
     subject: 'Re: Pricing request', body: 'They asked about managed service pricing.', done: true, source: 'inbound_email', createdAt: '2026-12-19T10:00:00Z',
@@ -449,7 +449,7 @@ test('Sale Sail companies, contacts and activities support isolated CRUD and com
 
   await renderSaleSailPage({ path: '/sale-sail/activities', query: {}, params: {} });
   const activityCard = await waitFor(() => document.querySelector('[data-sale-sail-activity="ssa_1"]'));
-  assert.match(activityCard.textContent, /Cold call — first contact/);
+  assert.match(activityCard.textContent, /Cold call - first contact/);
   assert.match(document.querySelector('[data-sale-sail-activity="ssa_2"]').textContent, /Inbound email/);
   document.querySelector('[data-sale-sail-complete-activity="ssa_1"]').click();
   await waitFor(() => completedActivities.length === 1);
@@ -583,7 +583,7 @@ test('Sale Sail pipeline lists/filters opportunities, creates them and manages c
 });
 
 test('Sale Sail price offers show monetary history and approval workflow on lead and opportunity workspaces', async () => {
-  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', bodyText: 'Offer wording for Harbour Logistics.', offerType: 'formal', offerTypeLabel: 'Formal offer', offerTypeRequiresPdf: true, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics · Priya Nair' };
+  const offerBase = { leadId: 'ssl_1', opportunityId: 'sso_1', currency: 'GBP', notes: 'Scope', bodyText: 'Offer wording for Harbour Logistics.', offerType: 'formal', offerTypeLabel: 'Formal offer', offerTypeRequiresPdf: true, createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', opportunityName: 'Harbour managed service', leadLabel: 'Harbour Logistics - Priya Nair' };
   let lead = {
     ...makeLead(false),
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
@@ -657,7 +657,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(modal.querySelector('.modal-title').textContent, /New offer/);
   await waitFor(() => modal.querySelector('input[name="title"]'));
-  assert.equal(modal.querySelector('input[name="title"]').value, 'Harbour Logistics — offer');
+  assert.equal(modal.querySelector('input[name="title"]').value, 'Harbour Logistics - offer');
   assert.equal(modal.querySelector('select[name="currency"]').value, 'GBP');
   assert.equal(modal.querySelector('select[name="offerType"]').value, 'formal');
   assert.equal(modal.querySelector('select[name="status"]'), null, 'offer form relies on the approval workflow instead of a free status field');
@@ -702,7 +702,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.equal(approvedOffers[0].id, 'ssf_2');
   assert.equal(approvedOffers[0].payload.decisionNote, 'Good negotiated price');
   await waitFor(() => document.querySelector('[data-sale-sail-offer="ssf_2"]').textContent.includes('Prepared'));
-  assert.match(document.querySelector('[data-sale-sail-offer="ssf_2"]').textContent, /Self-approved — sole eligible approver/);
+  assert.match(document.querySelector('[data-sale-sail-offer="ssf_2"]').textContent, /Self-approved - sole eligible approver/);
 
   document.querySelector('[data-sale-sail-request-changes-offer="ssf_1"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
@@ -761,7 +761,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
   assert.equal(document.querySelector('[data-sale-sail-opportunity-detail="sso_1"] [data-sale-sail-quick-activity="offering"]'), null, 'opportunity page has no duplicate Offering quick action');
   oppOffers.querySelector('[data-sale-sail-edit-offer="ssf_draft"]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /Edit offer — Draft managed desk offer/);
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit offer - Draft managed desk offer/);
   await waitFor(() => modal.querySelector('input[name="amount"]'));
   assert.equal(modal.querySelector('input[name="amount"]').value, '22000');
   assert.equal(modal.querySelector('textarea[name="bodyText"]').value, 'Offer wording for Harbour Logistics.');
@@ -930,7 +930,7 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
   await renderSaleSailPage({ path: '/sale-sail/reports', query: {}, params: {} });
   const reports = await waitFor(() => document.querySelector('[data-sale-sail-reports]'));
   assert.match(reports.querySelector('[data-sale-sail-report-forecast]').textContent, /2030-06[\s\S]*GBP 24,000\.00[\s\S]*GBP 12,000\.00/);
-  assert.match(reports.querySelector('[data-sale-sail-report-owners]').textContent, /Dana Rep[\s\S]*67%[\s\S]*3 calls · 2 emails · 1 offers/);
+  assert.match(reports.querySelector('[data-sale-sail-report-owners]').textContent, /Dana Rep[\s\S]*67%[\s\S]*3 calls - 2 emails - 1 offers/);
   const reportOwner = reports.querySelector('[data-sale-sail-report-owner-filter]');
   assert.ok(reportOwner);
   reportOwner.value = 'usr_rep';
@@ -1091,7 +1091,7 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="subject"]'));
   assert.equal(modal.querySelector('select[name="type"]').value, 'info_package');
-  assert.match(modal.querySelector('input[name="subject"]').value, /Information package — Harbour Logistics/);
+  assert.match(modal.querySelector('input[name="subject"]').value, /Information package - Harbour Logistics/);
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
   await waitFor(() => createdActivities.length === 1);
   assert.equal(createdActivities[0].leadId, 'ssl_1');
@@ -1109,7 +1109,7 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   const opportunityModal = await waitFor(() => document.querySelector('.modal.show'));
   assert.match(opportunityModal.querySelector('.modal-title').textContent, /New opportunity/);
   await waitFor(() => opportunityModal.querySelector('input[name="name"]'));
-  assert.equal(opportunityModal.querySelector('input[name="name"]').value, 'Harbour Logistics — Priya Nair');
+  assert.equal(opportunityModal.querySelector('input[name="name"]').value, 'Harbour Logistics - Priya Nair');
   assert.equal(opportunityModal.querySelector('select[name="leadId"]').value, 'ssl_1');
   assert.equal(opportunityModal.querySelector('input[name="companyName"]').value, 'Harbour Logistics');
   assert.equal(opportunityModal.querySelector('input[name="contactName"]').value, 'Priya Nair');
@@ -1157,7 +1157,7 @@ test('Sale Sail lead preparation checklist fields, next action and quick activit
   });
   assert.match(recapModal.querySelector('.modal-title').textContent, /Compose email/);
   assert.equal(recapModal.querySelector('[data-sale-sail-mail-to]').value, 'priya@harbour.example');
-  assert.equal(recapModal.querySelector('[data-sale-sail-mail-subject]').value, 'Recap — Harbour Logistics call');
+  assert.equal(recapModal.querySelector('[data-sale-sail-mail-subject]').value, 'Recap - Harbour Logistics call');
   assert.match(recapModal.querySelector('[data-sale-sail-mail-body]').value, /Priority: Shared inbox pain\./);
   assert.match(recapModal.querySelector('[data-sale-sail-mail-body]').value, /Agreed next step: Book discovery call/);
   recapModal.querySelector('[data-bs-dismiss="modal"]').click();
@@ -1173,7 +1173,7 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
     doNotCall: false, nextActionAt: null, nextActionType: 'call', opportunities: [],
     companyNotes: 'Two depots with a shared mailbox', contactNotes: 'Priya owns service operations',
     campaign: {
-      id: 'ssm_1', name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+      id: 'ssm_1', name: 'Managed Service Desk - Q3 outbound', product: 'Managed Service Desk',
       context: 'Lead with slow triage and predictable per-user support.',
       keyMessages: 'One service desk for every site; UK-based support.',
       objectionHandling: 'We already have a provider: ask what would trigger a review before renewal.',
@@ -1207,7 +1207,7 @@ test('Sale Sail lead workspace shows campaign call script, templates and next-ac
   await waitFor(() => document.querySelector('[data-sale-sail-call-script]'));
   const script = document.querySelector('[data-sale-sail-call-script]');
   assert.equal(script.open, false, 'call script is collapsed when the lead already has activity');
-  assert.match(script.textContent, /Call script — Managed Service Desk — Q3 outbound/);
+  assert.match(script.textContent, /Call script - Managed Service Desk - Q3 outbound/);
   assert.match(script.textContent, /campaign-owned script for Harbour Logistics about Managed Service Desk/);
   assert.match(script.textContent, /Shared inbox pain and slow triage/);
   assert.match(script.textContent, /Shared mailbox and spreadsheets/);
@@ -1399,7 +1399,7 @@ test('Sale Sail won opportunities convert into Tiny Tickets customers with onboa
   assert.ok(convertButton && !convertButton.disabled);
   convertButton.click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /Convert opportunity Harbour managed service — offer accepted/);
+  assert.match(modal.querySelector('.modal-title').textContent, /Convert opportunity Harbour managed service - offer accepted/);
   assert.match(modal.textContent, /creates a Tiny Tickets customer organisation and contact/i);
   await waitFor(() => modal.querySelector('input[name="contractName"]'));
   modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -1484,7 +1484,7 @@ test('Sale Sail Tiny Tickets customer contacts can start prefilled leads and cre
 
 test('Sale Sail campaigns page creates and edits campaign briefs', async () => {
   const campaigns = [{
-    id: 'ssm_1', name: 'Managed Service Desk — Q3 outbound', product: 'Managed Service Desk',
+    id: 'ssm_1', name: 'Managed Service Desk - Q3 outbound', product: 'Managed Service Desk',
     context: 'Call operations leaders about slow shared-inbox triage.',
     keyMessages: 'One service desk; predictable per-user support.',
     objectionHandling: 'We already have a provider: ask what would trigger a review.',
@@ -1619,7 +1619,7 @@ test('Sale Sail cold calling can edit contact details, edit a non-campaign scrip
 
   document.querySelector('[data-sale-sail-cold-edit-contact]').click();
   modal = await waitFor(() => document.querySelector('.modal.show'));
-  assert.match(modal.querySelector('.modal-title').textContent, /Edit lead — Northstar Office Supply/);
+  assert.match(modal.querySelector('.modal-title').textContent, /Edit lead - Northstar Office Supply/);
   await waitFor(() => modal.querySelector('input[name="jobTitle"]'));
   modal.querySelector('input[name="jobTitle"]').value = 'COO';
   modal.querySelector('input[name="phone"]').value = '+1-202-555-0199';

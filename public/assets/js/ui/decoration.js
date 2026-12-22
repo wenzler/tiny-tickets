@@ -21,7 +21,7 @@ function rowField(row, field, fallback = undefined) {
 const BUILT_IN_RENDERERS = {
   text(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
-    const empty = options.empty ?? '—';
+    const empty = options.empty ?? '-';
     return { kind: 'text', text: raw === null || raw === undefined || raw === '' ? empty : raw };
   },
   badge(value, row, options = {}) {
@@ -50,13 +50,13 @@ const BUILT_IN_RENDERERS = {
   },
   date(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
-    if (!raw) return { kind: 'text', text: options.empty ?? '—' };
+    if (!raw) return { kind: 'text', text: options.empty ?? '-' };
     const tz = options.timezone || store.timezone();
     return { kind: 'text', text: options.dateOnly ? formatDate(raw, tz) : formatDateTime(raw, tz) };
   },
   relativeTime(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
-    if (!raw) return { kind: 'text', text: options.empty ?? '—' };
+    if (!raw) return { kind: 'text', text: options.empty ?? '-' };
     const tz = options.timezone || store.timezone();
     return { kind: 'text', text: relativeTime(raw, store.nowMs(), tz) };
   },
@@ -80,7 +80,7 @@ const BUILT_IN_RENDERERS = {
   },
   muted(value, row, options = {}) {
     const raw = options.field ? rowField(row, options.field, value) : value;
-    if (raw === null || raw === undefined || raw === '') return { kind: 'html', html: `<span class="text-body-secondary">${escapeHtml(options.empty ?? '—')}</span>` };
+    if (raw === null || raw === undefined || raw === '') return { kind: 'html', html: `<span class="text-body-secondary">${escapeHtml(options.empty ?? '-')}</span>` };
     return { kind: 'html', html: `<span class="text-body-secondary">${escapeHtml(raw)}</span>` };
   },
   textMain(value, row, options = {}) {

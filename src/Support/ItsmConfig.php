@@ -632,7 +632,7 @@ final class ItsmConfig
     }
 
     // -----------------------------------------------------------------
-    // Configuration items (assets) — ITIL CMDB basics
+    // Configuration items (assets) - ITIL CMDB basics
     // -----------------------------------------------------------------
 
     /** @return array<int, array<string, mixed>> */

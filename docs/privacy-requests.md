@@ -1,6 +1,6 @@
 # Governance privacy centre and data-subject requests
 
-The privacy request centre is part of the built-in **Governance** app. `#/privacy` is a dedicated, sidebar-free privacy page for all workspace apps: signed-in users reach it from the universal user dropdown (**Privacy & data**) and get a tenant-branded page with **Back to app**, language and theme controls; public users get the neutral privacy request page with sign-in/request status links. Authorised privacy handlers work the cross-app request queue in **Governance → Privacy & data rights** (`#/governance/privacy`). There is no Trust sidebar section; the user dropdown is the cross-app entry point. This is a workflow and record-keeping aid, not a legal compliance certification; the operating organisation remains responsible for its privacy notices, identity-verification standards, retention schedule, legal holds and response quality.
+The privacy request centre is part of the built-in **Governance** app. `#/privacy` is a dedicated, sidebar-free privacy page for all workspace apps: signed-in users reach it from the universal user dropdown (**Privacy & data**) and get a tenant-branded page with **Back to app**, language and theme controls; public users get the neutral privacy request page with sign-in/request status links. Authorised privacy handlers work the cross-app request queue in **Governance -> Privacy & data rights** (`#/governance/privacy`). There is no Trust sidebar section; the user dropdown is the cross-app entry point. This is a workflow and record-keeping aid, not a legal compliance certification; the operating organisation remains responsible for its privacy notices, identity-verification standards, retention schedule, legal holds and response quality.
 
 ## Policy configuration
 
@@ -25,7 +25,7 @@ php bin/migrate-governance-privacy-roles --dry-run   # preview
 php bin/migrate-governance-privacy-roles             # apply while stopped/after backup
 ```
 
-The script supports `--data-dir`, `--sqlite`, and rewrites `app:tiny_tickets:privacy_officer` → `core:governance_privacy_officer` and `app:tiny_tickets:privacy.manage` → `core:governance.privacy.manage`. There is no runtime legacy-role shim.
+The script supports `--data-dir`, `--sqlite`, and rewrites `app:tiny_tickets:privacy_officer` -> `core:governance_privacy_officer` and `app:tiny_tickets:privacy.manage` -> `core:governance.privacy.manage`. There is no runtime legacy-role shim.
 
 ## Cross-app provider architecture
 

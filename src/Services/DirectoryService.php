@@ -362,7 +362,7 @@ final class DirectoryService
             return;
         }
         if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.auth') && !$ctx->can('core:admin.tenant'))) {
-            throw HttpException::forbidden('You do not have permission to view this tenant’s directory connection.');
+            throw HttpException::forbidden('You do not have permission to view this tenant\'s directory connection.');
         }
     }
 
@@ -382,7 +382,7 @@ final class DirectoryService
             return;
         }
         if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.tenant') && !$ctx->can('core:admin.auth'))) {
-            throw HttpException::forbidden('Only master administrators or the tenant’s own administrators can manage directory role mappings.');
+            throw HttpException::forbidden('Only master administrators or the tenant\'s own administrators can manage directory role mappings.');
         }
     }
 

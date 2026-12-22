@@ -129,7 +129,7 @@ final class TenantService
             }
             $slug = strtolower($rawSlug);
             if (!Input::isSlug($slug)) {
-                $errors['slug'] = 'Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
+                $errors['slug'] = 'Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
             }
         }
         if (!isset($errors['slug']) && $slug !== '') {

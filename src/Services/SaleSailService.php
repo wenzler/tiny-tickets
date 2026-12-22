@@ -864,7 +864,7 @@ final class SaleSailService
         }
         foreach ($this->repo->opportunitiesForTenant($ctx->tenant->id) as $opportunity) {
             if ($opportunity->leadId === $lead->id) {
-                throw HttpException::conflict('Delete or unlink this lead’s opportunities before deleting the lead.', 'sale_sail_lead_in_use');
+                throw HttpException::conflict('Delete or unlink this lead\'s opportunities before deleting the lead.', 'sale_sail_lead_in_use');
             }
         }
         foreach ($this->repo->activitiesForTenant($ctx->tenant->id) as $activity) {
@@ -2191,7 +2191,7 @@ final class SaleSailService
         $this->repo->saveLead($old);
         $this->repo->saveActivity(new SaleSailActivityDTO(
             Ids::new('ssa'), $ctx->tenant->id, $old->id, null, 'call', 'Referred to ' . $contactName,
-            trim('Referred to ' . $contactName . ($jobTitle !== '' ? ' (' . $jobTitle . ')' : '') . ($phone !== '' ? ' · ' . $phone : '') . ($notes !== '' ? "\n" . $notes : '')),
+            trim('Referred to ' . $contactName . ($jobTitle !== '' ? ' (' . $jobTitle . ')' : '') . ($phone !== '' ? ' - ' . $phone : '') . ($notes !== '' ? "\n" . $notes : '')),
             'outbound', null, $now, $ctx->user->id, 'manual', null, $now, $now
         ));
         return [
@@ -2283,10 +2283,10 @@ final class SaleSailService
         $this->repo->saveLead($lead);
 
         $subjects = [
-            'called' => 'Cold call — connected',
-            'no_answer' => 'Cold call — no answer',
-            'callback' => 'Cold call — callback scheduled',
-            'not_interested' => 'Cold call — not interested',
+            'called' => 'Cold call - connected',
+            'no_answer' => 'Cold call - no answer',
+            'callback' => 'Cold call - callback scheduled',
+            'not_interested' => 'Cold call - not interested',
         ];
         $bodyParts = [];
         if ($lead->interest !== '') {
@@ -2682,7 +2682,7 @@ final class SaleSailService
             id: Ids::new('sso'),
             tenantId: $tenantId,
             leadId: $lead->id,
-            name: $transfer['opportunityName'] !== '' ? $transfer['opportunityName'] : mb_substr($lead->companyName . ' — ' . $lead->contactName, 0, 160),
+            name: $transfer['opportunityName'] !== '' ? $transfer['opportunityName'] : mb_substr($lead->companyName . ' - ' . $lead->contactName, 0, 160),
             companyName: $lead->companyName,
             contactName: $lead->contactName,
             email: $lead->email,
@@ -4677,7 +4677,7 @@ final class SaleSailService
         if ($offer->leadId === null && $offer->opportunityId === null) {
             return;
         }
-        $body = sprintf('Price offer: %s %s · %s', number_format($offer->amount, 2, '.', ''), $offer->currency, ucfirst($offer->status));
+        $body = sprintf('Price offer: %s %s - %s', number_format($offer->amount, 2, '.', ''), $offer->currency, ucfirst($offer->status));
         if ($offer->notes !== '') {
             $body .= "\n" . $offer->notes;
         }
@@ -4687,7 +4687,7 @@ final class SaleSailService
             leadId: $offer->leadId,
             opportunityId: $offer->opportunityId,
             type: 'offering',
-            subject: mb_substr('Price offer — ' . $offer->title, 0, 200),
+            subject: mb_substr('Price offer - ' . $offer->title, 0, 200),
             body: mb_substr($body, 0, 5000),
             direction: 'outbound',
             dueAt: null,
@@ -5087,8 +5087,8 @@ final class SaleSailService
         return match ($state['code']) {
             'lead_transferred' => 'Lead transferred to Tiny Tickets. Keep the opportunity moving through the pipeline.',
             'lead_disqualified' => 'This lead is disqualified; record the reason in the notes and move on to the next call.',
-            'checklist_complete' => 'Checklist complete — the lead is ready to convert and transfer into Tiny Tickets.',
-            'next_checklist_step' => 'Next step: ' . ($state['params']['label'] ?? '') . ' — ' . ($state['params']['hint'] ?? ''),
+            'checklist_complete' => 'Checklist complete - the lead is ready to convert and transfer into Tiny Tickets.',
+            'next_checklist_step' => 'Next step: ' . ($state['params']['label'] ?? '') . ' - ' . ($state['params']['hint'] ?? ''),
             default => 'Work through the checklist before converting the lead.',
         };
     }
@@ -5826,8 +5826,8 @@ final class SaleSailService
             return;
         }
         $labels = ['submitted' => 'Offer submitted for approval', 'approved' => 'Offer approved', 'changes_requested' => 'Offer changes requested'];
-        $subject = ($labels[$action] ?? 'Offer approval') . ' — ' . $offer->title;
-        $body = sprintf('%s %s %s for “%s” by %s.', ucfirst($action), number_format($offer->amount, 2, '.', ''), $offer->currency, $offer->title, $ctx->user->name);
+        $subject = ($labels[$action] ?? 'Offer approval') . ' - ' . $offer->title;
+        $body = sprintf('%s %s %s for "%s" by %s.', ucfirst($action), number_format($offer->amount, 2, '.', ''), $offer->currency, $offer->title, $ctx->user->name);
         if ($selfApproved) {
             $body .= ' Self-approved as the sole eligible approver.';
         }

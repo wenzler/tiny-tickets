@@ -150,7 +150,7 @@ export async function renderGovernancePage(navCtx) {
     const extraMoved = runResult ? Object.entries(runResult.moved || {})
       .filter(([type, count]) => !knownMoved.has(type) && Number(count || 0) > 0)
       .map(([type, count]) => `${objectLabel(type)}: ${Number(count)}`) : [];
-    const extraMovedHtml = extraMoved.length ? `<div class="small mt-1">${escapeHtml(extraMoved.join(' · '))}</div>` : '';
+    const extraMovedHtml = extraMoved.length ? `<div class="small mt-1">${escapeHtml(extraMoved.join(' - '))}</div>` : '';
     const resultHtml = runResult ? renderAlert({
       tone: runResult.errors?.length ? 'warning' : 'success',
       icon: runResult.errors?.length ? 'bi-exclamation-triangle' : 'bi-check2-circle',
@@ -225,7 +225,7 @@ export async function renderGovernancePage(navCtx) {
 
     const pendingRows = pendingDestruction.length ? pendingDestruction.map((entry) => `<tr data-governance-pending-destruction="${escapeHtml(entry.id || '')}">
         <td><strong>${escapeHtml(objectLabel(entry.objectType || ''))}</strong><div class="small text-body-secondary">${escapeHtml(entry.label || entry.objectId || '')}</div></td>
-        <td>${destructionStatusBadge(entry)}${Array.isArray(entry.blockedByHolds) && entry.blockedByHolds.length ? `<div class="small text-body-secondary mt-1">${escapeHtml(entry.blockedByHolds.join(' · '))}</div>` : ''}</td>
+        <td>${destructionStatusBadge(entry)}${Array.isArray(entry.blockedByHolds) && entry.blockedByHolds.length ? `<div class="small text-body-secondary mt-1">${escapeHtml(entry.blockedByHolds.join(' - '))}</div>` : ''}</td>
         <td class="small">${escapeHtml(formatDateTime(entry.stage2EnteredAt, store.timezone()))}</td>
         <td class="text-end">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="request-early-action" data-stage="stage2" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="4" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noPendingDestruction'))}</td></tr>`;
@@ -245,7 +245,7 @@ export async function renderGovernancePage(navCtx) {
     const approvalRows = approvals.length ? approvals.map((approval) => {
       const status = approval.status || 'pending';
       const meta = approvalStatusMeta(status);
-      const target = `${objectLabel(approval.objectType || 'all')} · ${approval.label || approval.objectId || approval.entryId || ''}`;
+      const target = `${objectLabel(approval.objectType || 'all')} - ${approval.label || approval.objectId || approval.entryId || ''}`;
       const selfPending = status === 'pending' && String(approval.requestedBy || '') === currentUserId;
       let actions = '';
       if (status === 'pending') {
@@ -259,7 +259,7 @@ export async function renderGovernancePage(navCtx) {
       }
       return `<tr data-governance-approval="${escapeHtml(approval.id || '')}">
         <td><strong>${escapeHtml(objectLabel(approval.objectType || 'all'))}</strong><div class="small text-body-secondary">${escapeHtml(approval.label || approval.objectId || '')}</div></td>
-        <td class="small">${escapeHtml(String(approval.action || ''))}<div class="text-body-secondary">${escapeHtml(String(approval.stage || ''))}${approval.mode ? ` · ${escapeHtml(String(approval.mode))}` : ''}${approval.overrideHold ? ` · ${escapeHtml(t('pages.governance.overrideHoldBadge'))}` : ''}</div></td>
+        <td class="small">${escapeHtml(String(approval.action || ''))}<div class="text-body-secondary">${escapeHtml(String(approval.stage || ''))}${approval.mode ? ` - ${escapeHtml(String(approval.mode))}` : ''}${approval.overrideHold ? ` - ${escapeHtml(t('pages.governance.overrideHoldBadge'))}` : ''}</div></td>
         <td>${badge(t(`pages.governance.approvalStatus.${status}`), meta.tone, meta.icon)}</td>
         <td class="small">${escapeHtml(approval.reason || '')}</td>
         <td class="small">${escapeHtml(formatDateTime(approval.requestedAt, store.timezone()))}<div class="text-body-secondary">${escapeHtml(approval.requestedByName || '')}</div></td>
@@ -269,7 +269,7 @@ export async function renderGovernancePage(navCtx) {
 
     const holdRows = holds.length ? holds.map((hold) => `<tr data-governance-hold="${escapeHtml(hold.id || '')}">
         <td><strong>${escapeHtml(objectLabel(hold.objectType || 'all'))}</strong>${hold.objectId ? `<div class="small text-body-secondary tt-mono">${escapeHtml(hold.objectId)}</div>` : ''}</td>
-        <td class="small">${escapeHtml([hold.subjectName, hold.subjectEmail].filter(Boolean).join(' · '))}</td>
+        <td class="small">${escapeHtml([hold.subjectName, hold.subjectEmail].filter(Boolean).join(' - '))}</td>
         <td class="small">${escapeHtml(hold.reason || '')}${hold.reference ? `<div class="text-body-secondary">${escapeHtml(hold.reference)}</div>` : ''}</td>
         <td class="small">${escapeHtml(formatDateTime(hold.createdAt, store.timezone()))}<div class="text-body-secondary">${escapeHtml(hold.createdByName || '')}</div></td>
         <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-hold-release" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="release-hold" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-unlock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.releaseHoldAction'))}</button>` : ''}</td>
@@ -288,7 +288,7 @@ export async function renderGovernancePage(navCtx) {
       if (details.stage) detailParts.push(String(details.stage));
       if (details.mode) detailParts.push(String(details.mode));
       if (details.checksum) detailParts.push(String(details.checksum).slice(0, 12));
-      if (details.key) detailParts.push(`${details.key}${details.name ? ` · ${details.name}` : ''}`);
+      if (details.key) detailParts.push(`${details.key}${details.name ? ` - ${details.name}` : ''}`);
       if (details.label) detailParts.push(String(details.label));
       if (details.drawerId && !details.key) detailParts.push(String(details.drawerId));
       if (details.reference) detailParts.push(String(details.reference));
@@ -313,7 +313,7 @@ export async function renderGovernancePage(navCtx) {
         <td class="small">${escapeHtml(entry.actorName || '')}</td>
         <td>${actionBadge}</td>
         <td class="small">${escapeHtml(objectLabel(entry.objectType))}</td>
-        <td class="small">${escapeHtml(detailParts.join(' · '))}</td>
+        <td class="small">${escapeHtml(detailParts.join(' - '))}</td>
       </tr>`;
     }).join('') : `<tr><td colspan="5" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noLedger'))}</td></tr>`;
 
@@ -489,7 +489,7 @@ export async function renderGovernancePage(navCtx) {
       const entry = (data.stage1Entries || []).find((row) => (row.objectType || '') === objectType && (row.id || '') === entryId);
       const confirmed = await confirmDialog({
         title: t('pages.governance.restoreStage1ConfirmTitle'),
-        message: t('pages.governance.restoreStage1ConfirmMessage', { item: entry ? `${objectLabel(objectType)} · ${entry.label || entry.objectId || entryId}` : entryId }),
+        message: t('pages.governance.restoreStage1ConfirmMessage', { item: entry ? `${objectLabel(objectType)} - ${entry.label || entry.objectId || entryId}` : entryId }),
         confirmLabel: t('pages.governance.restoreStage1Action'),
         variant: 'primary',
       });
@@ -507,7 +507,7 @@ export async function renderGovernancePage(navCtx) {
       const objectId = button.dataset.objectId || '';
       const stage = button.dataset.stage || 'stage2';
       const policy = (data.policies || []).find((row) => row.objectType === objectType);
-      const target = `${objectLabel(objectType)} · ${entryId}`;
+      const target = `${objectLabel(objectType)} - ${entryId}`;
       try {
         const requested = await openFormModal({
           title: t('pages.governance.requestEarlyActionTitle', { item: target }),
@@ -576,14 +576,14 @@ export async function renderGovernancePage(navCtx) {
       const entry = (data.drawerArchives || []).find((row) => (row.drawerId || row.id) === drawerId);
       const confirmed = await confirmDialog({
         title: t('pages.governance.restoreConfirmTitle'),
-        message: t('pages.governance.restoreConfirmMessage', { drawer: entry ? `${entry.key} · ${entry.name}` : drawerId }),
+        message: t('pages.governance.restoreConfirmMessage', { drawer: entry ? `${entry.key} - ${entry.name}` : drawerId }),
         confirmLabel: t('pages.governance.restoreDrawerAction'),
         variant: 'primary',
       });
       if (!confirmed) return;
       try {
         const result = await dataSource.restoreGovernanceDrawer(drawerId);
-        toast(t('pages.governance.restoreToast', { drawer: result?.key ? `${result.key} · ${result.name || ''}` : drawerId }), { type: 'success' });
+        toast(t('pages.governance.restoreToast', { drawer: result?.key ? `${result.key} - ${result.name || ''}` : drawerId }), { type: 'success' });
         await reload();
       } catch (error) {
         toast(error?.message || t('pages.governance.restoreFailed'), { type: 'danger' });
@@ -593,7 +593,7 @@ export async function renderGovernancePage(navCtx) {
       const entry = (data.stage2Entries || []).find((row) => row.id === entryId);
       const confirmed = await confirmDialog({
         title: t('pages.governance.restoreStage2ConfirmTitle'),
-        message: t('pages.governance.restoreStage2ConfirmMessage', { item: entry ? `${objectLabel(entry.objectType)} · ${entry.label || entry.objectId}` : entryId }),
+        message: t('pages.governance.restoreStage2ConfirmMessage', { item: entry ? `${objectLabel(entry.objectType)} - ${entry.label || entry.objectId}` : entryId }),
         confirmLabel: t('pages.governance.restoreStage2Action'),
         variant: 'primary',
       });

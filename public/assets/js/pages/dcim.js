@@ -1,5 +1,5 @@
 /**
- * DCIM / rack view: cascading country → location → room filters, plain object
+ * DCIM / rack view: cascading country -> location -> room filters, plain object
  * search, accurate grid-row rack unit placement and drag/drop moves with an
  * explicit confirmation popup. Moves call the normal CI update API so capacity,
  * slot-overlap and dependency validation stay server-side.
@@ -32,7 +32,7 @@ function roomLocation(room) {
 function assetRackLabel(asset) {
   const start = Math.max(1, Number(asset.rackPositionU) || 1);
   const height = Math.max(1, Number(asset.heightU) || 1);
-  return height > 1 ? `U${start}–U${start + height - 1}` : `U${start}`;
+  return height > 1 ? `U${start}-U${start + height - 1}` : `U${start}`;
 }
 
 function matchesSearch(asset, query) {
@@ -150,7 +150,7 @@ export async function renderDcimPage(navCtx) {
     if (state.room && !rooms.some((r) => r.id === state.room)) state.room = '';
     roomEl.disabled = !state.location;
     roomEl.innerHTML = state.location
-      ? `<option value="">${escapeHtml(t('pages.dcim.selectRoom'))}</option>` + rooms.map((r) => `<option value="${escapeHtml(r.id)}"${r.id === state.room ? ' selected' : ''}>${escapeHtml(r.ciNumber)} · ${escapeHtml(r.name)}</option>`).join('')
+      ? `<option value="">${escapeHtml(t('pages.dcim.selectRoom'))}</option>` + rooms.map((r) => `<option value="${escapeHtml(r.id)}"${r.id === state.room ? ' selected' : ''}>${escapeHtml(r.ciNumber)} - ${escapeHtml(r.name)}</option>`).join('')
       : `<option value="">${escapeHtml(t('pages.dcim.chooseLocationFirst'))}</option>`;
     roomEl.value = state.room;
   }
@@ -175,7 +175,7 @@ export async function renderDcimPage(navCtx) {
           const span = top - Math.max(1, start) + 1;
           const isMatch = Boolean(query && matchesSearch(occ, query));
           const moved = occ.id === lastMovedId;
-          const title = `${occ.ciNumber} · ${occ.name} (${occ.type}) ${assetRackLabel(occ)}${occ.hostname ? ' · ' + occ.hostname : ''}`;
+          const title = `${occ.ciNumber} - ${occ.name} (${occ.type}) ${assetRackLabel(occ)}${occ.hostname ? ' - ' + occ.hostname : ''}`;
           rows.push(`<div class="tt-rack-node ${escapeHtml(occ.type)}${isMatch ? ' tt-rack-node-match' : ''}${moved ? ' tt-rack-node-moved' : ''}"${canManage ? ' draggable="true"' : ''} data-asset-id="${escapeHtml(occ.id)}" style="grid-row: ${row} / span ${span};" title="${escapeHtml(title)}">
             <span class="tt-rack-node-u">${escapeHtml(assetRackLabel(occ))}</span>
             <span class="tt-rack-node-main"><strong>${escapeHtml(occ.ciNumber)}</strong> ${escapeHtml(occ.name)}</span>
@@ -190,11 +190,11 @@ export async function renderDcimPage(navCtx) {
     }
     const occupiedU = occupants.reduce((sum, n) => sum + Math.max(1, Number(n.heightU) || 1), 0);
     const roomLabel = room
-      ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · ${escapeHtml(t('pages.dcim.roomPrefix', { room: room.name }))}`
+      ? `${escapeHtml(roomCountry(room))} - ${escapeHtml(roomLocation(room))} - ${escapeHtml(t('pages.dcim.roomPrefix', { room: room.name }))}`
       : escapeHtml(t('pages.dcim.noRoomAssigned'));
-    const subtitleHtml = `${roomLabel} · ${escapeHtml(t('pages.dcim.capacity', { capacity: cap }))} · ${escapeHtml(t(occupants.length === 1 ? 'pages.dcim.deviceOne' : 'pages.dcim.deviceMany', { count: occupants.length }))} (${escapeHtml(t('pages.dcim.usedU', { used: occupiedU }))})`;
+    const subtitleHtml = `${roomLabel} - ${escapeHtml(t('pages.dcim.capacity', { capacity: cap }))} - ${escapeHtml(t(occupants.length === 1 ? 'pages.dcim.deviceOne' : 'pages.dcim.deviceMany', { count: occupants.length }))} (${escapeHtml(t('pages.dcim.usedU', { used: occupiedU }))})`;
     return `<section class="tt-card mb-4 tt-rack-card" data-dcim-rack="${escapeHtml(rack.id)}" data-rack-id="${escapeHtml(rack.id)}">
-      ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-rack" aria-hidden="true"></i>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}`, subtitleHtml })}
+      ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-rack" aria-hidden="true"></i>${escapeHtml(rack.ciNumber)} - ${escapeHtml(rack.name)}`, subtitleHtml })}
       <div class="tt-card-body">
         <div class="tt-rack-wrap">
           <div class="tt-rack-scale" aria-hidden="true"><span>U${cap}</span><span>U${Math.round(cap / 2)}</span><span>U1</span></div>
@@ -215,7 +215,7 @@ export async function renderDcimPage(navCtx) {
           <div class="tt-unracked-list">
             ${sorted.map((n) => `<div class="tt-unracked-item" draggable="true" data-dcim-draggable data-asset-id="${escapeHtml(n.id)}" title="${escapeHtml(t('pages.dcim.dragTitle', { ci: n.ciNumber, name: n.name }))}">
               <span class="tt-unracked-main"><strong>${escapeHtml(n.ciNumber)}</strong> ${escapeHtml(n.name)}</span>
-              <span class="tt-unracked-meta">${escapeHtml(n.type)} · ${Math.max(1, Number(n.heightU) || 1)}U</span>
+              <span class="tt-unracked-meta">${escapeHtml(n.type)} - ${Math.max(1, Number(n.heightU) || 1)}U</span>
             </div>`).join('')}
           </div>
         </details>
@@ -294,9 +294,9 @@ export async function renderDcimPage(navCtx) {
       return false;
     }
     const oldRack = asset.rackId ? d.byId.get(asset.rackId) : null;
-    const fromLabel = oldRack ? `${oldRack.ciNumber} · ${oldRack.name} ${assetRackLabel(asset)}` : t('pages.dcim.notRackMounted');
+    const fromLabel = oldRack ? `${oldRack.ciNumber} - ${oldRack.name} ${assetRackLabel(asset)}` : t('pages.dcim.notRackMounted');
     const height = Math.max(1, Number(asset.heightU) || 1);
-    const targetLabel = `${targetRack.ciNumber} · ${targetRack.name}`;
+    const targetLabel = `${targetRack.ciNumber} - ${targetRack.name}`;
     const span = height > 1 ? t('pages.dcim.spanSuffix', { range: assetRackLabel({ rackPositionU: targetU, heightU: height }) }) : '';
     const confirmed = await confirmDialog({
       title: oldRack ? t('pages.dcim.moveTitle', { ci: asset.ciNumber }) : t('pages.dcim.placeTitle', { ci: asset.ciNumber }),
@@ -339,15 +339,15 @@ export async function renderDcimPage(navCtx) {
     const optionHtml = nodes.map((n) => {
       const currRack = n.rackId ? d.byId.get(n.rackId) : null;
       const where = currRack ? `${currRack.ciNumber} ${assetRackLabel(n)}` : t('pages.dcim.unrackedOption');
-      return `<option value="${escapeHtml(n.id)}">${escapeHtml(`${n.ciNumber} · ${n.name} (${n.type}, ${Math.max(1, Number(n.heightU) || 1)}U) — ${where}`)}</option>`;
+      return `<option value="${escapeHtml(n.id)}">${escapeHtml(`${n.ciNumber} - ${n.name} (${n.type}, ${Math.max(1, Number(n.heightU) || 1)}U) - ${where}`)}</option>`;
     }).join('');
-    const roomPart = room ? `${escapeHtml(roomCountry(room))} · ${escapeHtml(roomLocation(room))} · ${escapeHtml(t('pages.dcim.roomPrefix', { room: room.name }))} · ` : '';
+    const roomPart = room ? `${escapeHtml(roomCountry(room))} - ${escapeHtml(roomLocation(room))} - ${escapeHtml(t('pages.dcim.roomPrefix', { room: room.name }))} - ` : '';
     const slotInfo = t('pages.dcim.slotInfo', {
       rack: `<strong>${escapeHtml(rack.ciNumber)}</strong>`,
       position: `<strong>U${targetU}</strong>`,
     });
     const modal = openModal({
-      title: `${rack.ciNumber} · ${rack.name} — U${targetU}`,
+      title: `${rack.ciNumber} - ${rack.name} - U${targetU}`,
       size: 'modal-lg',
       bodyHtml: `
         ${renderAlert({ tone: "info", icon: "bi-hdd-rack", contentHtml: `<div>${roomPart}${slotInfo}</div>` })}
@@ -400,7 +400,7 @@ export async function renderDcimPage(navCtx) {
               tone: "info",
               icon: "bi-hdd-rack",
               contentHtml: t('pages.dcim.newCiIntro', {
-                rack: `<strong>${escapeHtml(rack.ciNumber)} · ${escapeHtml(rack.name)}</strong>`,
+                rack: `<strong>${escapeHtml(rack.ciNumber)} - ${escapeHtml(rack.name)}</strong>`,
                 position: `<strong>U${targetU}</strong>`,
               }),
             }),
@@ -413,7 +413,7 @@ export async function renderDcimPage(navCtx) {
             toast(t('pages.dcim.createdToast', {
               ci: created.ciNumber || 'CI',
               name: created.name,
-              rack: `${rack.ciNumber} · ${rack.name}`,
+              rack: `${rack.ciNumber} - ${rack.name}`,
               u: targetU,
             }), { type: 'success', title: t('pages.dcim.ciCreatedTitle') });
             await reloadAssets();

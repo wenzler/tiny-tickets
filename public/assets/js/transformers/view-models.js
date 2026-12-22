@@ -73,11 +73,11 @@ export function toTicketView(ticket) {
     createdLabel: formatDateTime(ticket.createdAt, tz),
     updatedLabel: relativeTime(ticket.updatedAt, now, tz),
     updatedFull: formatDateTime(ticket.updatedAt, tz),
-    resolvedLabel: ticket.resolvedAt ? formatDateTime(ticket.resolvedAt, tz) : '—',
-    closedLabel: ticket.closedAt ? formatDateTime(ticket.closedAt, tz) : '—',
+    resolvedLabel: ticket.resolvedAt ? formatDateTime(ticket.resolvedAt, tz) : '-',
+    closedLabel: ticket.closedAt ? formatDateTime(ticket.closedAt, tz) : '-',
     groupLabel: ticket.groupName || t('ui.viewModels.unrouted'),
     assigneeLabel: ticket.assigneeName || t('ui.viewModels.unassigned'),
-    categoryFullLabel: ticket.category ? (ticket.subcategory ? `${metaLabel('categories', ticket.category, ticket.category)} › ${metaSubcategoryLabel(ticket.category, ticket.subcategory, ticket.subcategory)}` : metaLabel('categories', ticket.category, ticket.category)) : '',
+    categoryFullLabel: ticket.category ? (ticket.subcategory ? `${metaLabel('categories', ticket.category, ticket.category)} > ${metaSubcategoryLabel(ticket.category, ticket.subcategory, ticket.subcategory)}` : metaLabel('categories', ticket.category, ticket.category)) : '',
     isOpen: openStatuses.includes(ticket.status),
     isMajor: Boolean(ticket.majorIncident),
   };
@@ -400,12 +400,12 @@ export function toAssetView(asset) {
     ownerLabel: asset.ownerName || t('ui.viewModels.unassigned'),
     supportGroupLabel: asset.supportGroupName || t('ui.viewModels.noSupportGroup'),
     descriptionLabel: asset.description || t('ui.viewModels.noDescription'),
-    goLiveLabel: asset.goLiveDate ? formatDateTime(`${asset.goLiveDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
-    endOfSupportLabel: asset.endOfSupportDate ? formatDateTime(`${asset.endOfSupportDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
-    reviewLabel: asset.reviewDate ? formatDateTime(`${asset.reviewDate}T00:00:00Z`, tz, { dateOnly: true }) : '—',
-    licenseExpiryLabel: asset.licenseExpiry ? formatDateTime(`${asset.licenseExpiry}T00:00:00Z`, tz, { dateOnly: true }) : '—',
-    decommissionedLabel: asset.decommissionedAt ? formatDateTime(asset.decommissionedAt, tz) : '—',
-    decommissionedRelative: asset.decommissionedAt ? relativeTime(asset.decommissionedAt, now, tz) : '—',
+    goLiveLabel: asset.goLiveDate ? formatDateTime(`${asset.goLiveDate}T00:00:00Z`, tz, { dateOnly: true }) : '-',
+    endOfSupportLabel: asset.endOfSupportDate ? formatDateTime(`${asset.endOfSupportDate}T00:00:00Z`, tz, { dateOnly: true }) : '-',
+    reviewLabel: asset.reviewDate ? formatDateTime(`${asset.reviewDate}T00:00:00Z`, tz, { dateOnly: true }) : '-',
+    licenseExpiryLabel: asset.licenseExpiry ? formatDateTime(`${asset.licenseExpiry}T00:00:00Z`, tz, { dateOnly: true }) : '-',
+    decommissionedLabel: asset.decommissionedAt ? formatDateTime(asset.decommissionedAt, tz) : '-',
+    decommissionedRelative: asset.decommissionedAt ? relativeTime(asset.decommissionedAt, now, tz) : '-',
     createdLabel: formatDateTime(asset.createdAt, tz, { dateOnly: true }),
     updatedLabel: relativeTime(asset.updatedAt, now, tz),
     updatedFull: formatDateTime(asset.updatedAt, tz),
@@ -413,7 +413,7 @@ export function toAssetView(asset) {
       ? t('ui.viewModels.incidentSummaryOpen', { open: asset.openIncidentCount, total: asset.incidentCount })
       : t('ui.viewModels.incidentSummaryTotal', { total: asset.incidentCount }),
     typeClass: `tt-type-${asset.type}`,
-    ciLabel: `${asset.ciNumber} · ${asset.name}`,
+    ciLabel: `${asset.ciNumber} - ${asset.name}`,
   };
 }
 
@@ -428,7 +428,7 @@ export function toChangeView(change) {
   const tz = store.timezone();
   const now = store.nowMs();
   const dateLabel = (iso) => formatDateTime(iso, tz);
-  const shortDateLabel = (iso) => (iso ? formatDateTime(iso, tz) : '—');
+  const shortDateLabel = (iso) => (iso ? formatDateTime(iso, tz) : '-');
   // Planned change windows are entered and shown in UTC everywhere (forms,
   // overview, detail, collision checks and approvals).
   const utcLabel = (iso) => formatDateTime(iso, 'UTC');
@@ -437,7 +437,7 @@ export function toChangeView(change) {
     scope: change.scope || 'full',
     plannedStartLabel: utcLabel(change.plannedStart),
     plannedEndLabel: utcLabel(change.plannedEnd),
-    windowLabel: `${utcLabel(change.plannedStart)} → ${utcLabel(change.plannedEnd)}`,
+    windowLabel: `${utcLabel(change.plannedStart)} -> ${utcLabel(change.plannedEnd)}`,
     createdLabel: dateLabel(change.createdAt),
     updatedLabel: relativeTime(change.updatedAt, now, tz),
     submittedLabel: shortDateLabel(change.submittedAt),
@@ -445,7 +445,7 @@ export function toChangeView(change) {
     startedLabel: shortDateLabel(change.startedAt),
     actualEndLabel: shortDateLabel(change.actualEndAt),
     cancelledLabel: shortDateLabel(change.cancelledAt),
-    assetNames: (change.assets || []).map((asset) => `${asset.ciNumber} · ${asset.name}`),
+    assetNames: (change.assets || []).map((asset) => `${asset.ciNumber} - ${asset.name}`),
     timeline: Array.isArray(change.events) ? change.events.map(toTimelineItem) : [],
     isCurrent: change.statusGroup === 'current',
     isUpcoming: change.statusGroup === 'upcoming',
@@ -457,20 +457,20 @@ export function toChangeView(change) {
 export function toReleaseView(release) {
   const tz = store.timezone();
   const now = store.nowMs();
-  const utcLabel = (iso) => (iso ? formatDateTime(iso, 'UTC') : '—');
+  const utcLabel = (iso) => (iso ? formatDateTime(iso, 'UTC') : '-');
   const linkedChanges = Array.isArray(release.linkedChanges) ? release.linkedChanges : [];
   return {
     ...release,
     plannedStartLabel: utcLabel(release.plannedStart),
     plannedEndLabel: utcLabel(release.plannedEnd),
-    windowLabel: `${utcLabel(release.plannedStart)} → ${utcLabel(release.plannedEnd)}`,
+    windowLabel: `${utcLabel(release.plannedStart)} -> ${utcLabel(release.plannedEnd)}`,
     actualStartLabel: utcLabel(release.actualStart),
     actualEndLabel: utcLabel(release.actualEnd),
     createdLabel: formatDateTime(release.createdAt, tz),
     updatedLabel: relativeTime(release.updatedAt, now, tz),
     linkedChanges: linkedChanges.map((change) => ({
       ...change,
-      windowLabel: `${utcLabel(change.plannedStart)} → ${utcLabel(change.plannedEnd)}`,
+      windowLabel: `${utcLabel(change.plannedStart)} -> ${utcLabel(change.plannedEnd)}`,
     })),
     timeline: Array.isArray(release.events) ? release.events.map(toTimelineItem) : [],
     hasDescription: Boolean(release.description),
@@ -483,7 +483,7 @@ export function toNotificationRow(message) {
   return {
     ...message,
     createdLabel: formatDateTime(message.createdAt, tz),
-    sentLabel: message.sentAt ? formatDateTime(message.sentAt, tz) : '—',
+    sentLabel: message.sentAt ? formatDateTime(message.sentAt, tz) : '-',
     canRetry: message.status !== 'sent',
   };
 }

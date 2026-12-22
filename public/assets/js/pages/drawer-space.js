@@ -228,7 +228,7 @@ export async function renderDrawerSpacePage(navCtx) {
 
   const shell = renderShell({
     path: `/drawer/drawers/${encodeURIComponent(id)}`,
-    title: `${data.key} · ${data.name}`,
+    title: `${data.key} - ${data.name}`,
     subtitle: data.description || t('pages.drawerSpace.subtitleFallback'),
     actionsHtml: actions.join(' '),
     contentHtml: '',

@@ -84,7 +84,7 @@ export function requestCardHtml(r) {
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(r.title)}</h2>
           <p class="small text-body-secondary mb-1">${escapeHtml(r.description || '')}</p>
-          <div class="small text-body-secondary">${escapeHtml(r.catalogueItemName || t('ui.workPlazaWidgets.serviceRequestFallback'))}${r.estimatedCost !== null && r.estimatedCost !== undefined ? ` · ${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}` : ''} · ${escapeHtml(t('ui.workPlazaWidgets.updatedAt', { date: formatDateTime(r.updatedAt, store.timezone()) }))}</div>
+          <div class="small text-body-secondary">${escapeHtml(r.catalogueItemName || t('ui.workPlazaWidgets.serviceRequestFallback'))}${r.estimatedCost !== null && r.estimatedCost !== undefined ? ` - ${escapeHtml(String(r.estimatedCost))} ${escapeHtml(r.currency || '')}` : ''} - ${escapeHtml(t('ui.workPlazaWidgets.updatedAt', { date: formatDateTime(r.updatedAt, store.timezone()) }))}</div>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-plaza-open-request="${escapeHtml(r.id)}"><i class="bi bi-eye me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workPlazaWidgets.details'))}</button>
       </div>
@@ -103,7 +103,7 @@ export function incidentCardHtml(i) {
             ${renderDecoration(incidentPriorityBadge(i))}
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(i.title)}</h2>
-          <div class="small text-body-secondary">${escapeHtml(metaLabel('categories', i.category, i.category || ''))} · ${escapeHtml(t('ui.workPlazaWidgets.updatedAt', { date: formatDateTime(i.updatedAt, store.timezone()) }))}${i.expectedResolutionAt ? ` · ${escapeHtml(t('ui.workPlazaWidgets.expectedResolutionAt', { date: formatDateTime(i.expectedResolutionAt, store.timezone()) }))}` : ''}</div>
+          <div class="small text-body-secondary">${escapeHtml(metaLabel('categories', i.category, i.category || ''))} - ${escapeHtml(t('ui.workPlazaWidgets.updatedAt', { date: formatDateTime(i.updatedAt, store.timezone()) }))}${i.expectedResolutionAt ? ` - ${escapeHtml(t('ui.workPlazaWidgets.expectedResolutionAt', { date: formatDateTime(i.expectedResolutionAt, store.timezone()) }))}` : ''}</div>
         </div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-plaza-open-incident="${escapeHtml(i.id)}"><i class="bi bi-eye me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workPlazaWidgets.open'))}</button>
       </div>
@@ -122,7 +122,7 @@ export function feedbackCardHtml(f) {
             ${submitted ? badge(`${f.score} / 5`, f.score >= 4 ? 'success' : f.score === 3 ? 'warning' : 'danger', 'bi-star-fill') : (f.expired ? badge(t('domain.saleSail.contractStatus.expired'), 'secondary', 'bi-clock-history') : badge(t('ui.workPlazaWidgets.awaitingFeedback'), 'info', 'bi-chat-heart'))}
           </div>
           <h2 class="h6 fw-bold mb-1">${escapeHtml(f.ticketTitle)}</h2>
-          ${submitted ? `<div class="small text-body-secondary">${escapeHtml(t('ui.workPlazaWidgets.submittedAt', { date: f.submittedAt ? formatDateTime(f.submittedAt, store.timezone()) : '' }))}${f.comment ? ` · ${escapeHtml(f.comment)}` : ''}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('ui.workPlazaWidgets.feedbackLinkExpires', { date: f.expiresAt ? formatDateTime(f.expiresAt, store.timezone()) : '—' }))}</div>`}
+          ${submitted ? `<div class="small text-body-secondary">${escapeHtml(t('ui.workPlazaWidgets.submittedAt', { date: f.submittedAt ? formatDateTime(f.submittedAt, store.timezone()) : '' }))}${f.comment ? ` - ${escapeHtml(f.comment)}` : ''}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('ui.workPlazaWidgets.feedbackLinkExpires', { date: f.expiresAt ? formatDateTime(f.expiresAt, store.timezone()) : '-' }))}</div>`}
         </div>
         ${!submitted && f.url ? `<a class="btn btn-sm btn-primary" href="${escapeHtml(f.url)}"><i class="bi bi-chat-heart me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workPlazaWidgets.giveFeedback'))}</a>` : ''}
       </div>

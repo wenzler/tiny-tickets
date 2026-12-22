@@ -23,9 +23,9 @@
       "required": true,
       "optionsSource": "customerOrganisations",
       "emptyOption": {
-        "en": "Select an organisation…",
-        "de": "Organisation auswählen…",
-        "ru": "Выберите организацию…"
+        "en": "Select an organisation...",
+        "de": "Organisation auswählen...",
+        "ru": "Выберите организацию..."
       },
       "requiredMessage": {
         "en": "Select an organisation.",
@@ -146,9 +146,9 @@
       "col": 6,
       "maxLength": 200,
       "placeholder": {
-        "en": "e.g. 24x7 or Mon–Fri 08:00–18:00",
-        "de": "z.B. 24x7 oder Mo–Fr 08:00–18:00",
-        "ru": "напр. 24x7 или Пн–Пт 08:00–18:00"
+        "en": "e.g. 24x7 or Mon-Fri 08:00-18:00",
+        "de": "z.B. 24x7 oder Mo-Fr 08:00-18:00",
+        "ru": "напр. 24x7 или Пн-Пт 08:00-18:00"
       },
       "optionsSource": "serviceHours",
       "emptyOption": {
@@ -157,9 +157,9 @@
         "ru": "Не задано"
       },
       "help": {
-        "en": "Managed in Data management → Service hours (tenant entries can be added there).",
-        "de": "Verwaltet in Datenverwaltung → Servicezeiten (Mandanteneinträge können dort ergänzt werden).",
-        "ru": "Управляется в разделе «Управление данными → Часы обслуживания» (записи тенанта можно добавить там)."
+        "en": "Managed in Data management -> Service hours (tenant entries can be added there).",
+        "de": "Verwaltet in Datenverwaltung -> Servicezeiten (Mandanteneinträge können dort ergänzt werden).",
+        "ru": "Управляется в разделе \"Управление данными -> Часы обслуживания\" (записи тенанта можно добавить там)."
       }
     },
     {
@@ -180,9 +180,9 @@
         "ru": "Не задано"
       },
       "help": {
-        "en": "Managed in Data management → Availability targets.",
-        "de": "Verwaltet in Datenverwaltung → Verfügbarkeitsziele.",
-        "ru": "Управляется в разделе «Управление данными → Цели доступности»."
+        "en": "Managed in Data management -> Availability targets.",
+        "de": "Verwaltet in Datenverwaltung -> Verfügbarkeitsziele.",
+        "ru": "Управляется в разделе \"Управление данными -> Цели доступности\"."
       }
     },
     {

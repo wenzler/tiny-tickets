@@ -81,8 +81,8 @@ export async function renderImprovementPage(navCtx) {
     shell.contentEl.innerHTML = `${reportsTreeHtml('improvement')}
 
       <div class="row g-3 mb-4">
-        ${renderStatCard({ tone: fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', icon: 'bi-star-fill', label: t('pages.improvement.statCsatAvg'), value: fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '—', hint: csatHint, columnClass: 'col-6 col-xl-3' })}
-        ${renderStatCard({ tone: 'primary', icon: 'bi-emoji-smile', label: t('pages.improvement.statSatisfaction'), value: fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '—', hint: t('pages.improvement.statSatisfactionHint'), columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: fs.averageScore !== null && fs.averageScore !== undefined ? 'success' : 'primary', icon: 'bi-star-fill', label: t('pages.improvement.statCsatAvg'), value: fs.averageScore !== null && fs.averageScore !== undefined ? `${fs.averageScore} / 5` : '-', hint: csatHint, columnClass: 'col-6 col-xl-3' })}
+        ${renderStatCard({ tone: 'primary', icon: 'bi-emoji-smile', label: t('pages.improvement.statSatisfaction'), value: fs.satisfactionPercent !== null && fs.satisfactionPercent !== undefined ? `${fs.satisfactionPercent}%` : '-', hint: t('pages.improvement.statSatisfactionHint'), columnClass: 'col-6 col-xl-3' })}
         ${renderStatCard({ tone: 'warning', icon: 'bi-journal-text', label: t('pages.improvement.statPirs'), value: pirs.length, hint: pirsHint, columnClass: 'col-6 col-xl-3' })}
         ${renderStatCard({ tone: as.overdue > 0 ? 'danger' : 'success', icon: 'bi-clipboard2-check', label: t('pages.improvement.statActions'), value: as.total || 0, hint: actionsHint, columnClass: 'col-6 col-xl-3' })}
       </div>
@@ -123,8 +123,8 @@ export async function renderImprovementPage(navCtx) {
                       ${p.ticketNumber ? `<a class="tt-mono small" href="#/tickets/${encodeURIComponent(p.ticketId || '')}">${escapeHtml(p.ticketNumber)}</a>` : ''}
                       <span class="fw-semibold small">${escapeHtml(p.title)}</span>
                     </div>
-                    <div class="small text-body-secondary mt-1">${p.facilitatorName ? `${escapeHtml(t('pages.improvement.facilitatedBy', { name: p.facilitatorName }))} · ` : ''}${escapeHtml(t('pages.improvement.updatedAt', { date: formatDateTime(p.updatedAt, tz()) }))}</div>
-                    ${p.rootCause ? `<div class="small mt-1"><strong>${escapeHtml(t('pages.improvement.rootCause'))}</strong> ${escapeHtml(p.rootCause.slice(0, 180))}${p.rootCause.length > 180 ? '…' : ''}</div>` : ''}
+                    <div class="small text-body-secondary mt-1">${p.facilitatorName ? `${escapeHtml(t('pages.improvement.facilitatedBy', { name: p.facilitatorName }))} - ` : ''}${escapeHtml(t('pages.improvement.updatedAt', { date: formatDateTime(p.updatedAt, tz()) }))}</div>
+                    ${p.rootCause ? `<div class="small mt-1"><strong>${escapeHtml(t('pages.improvement.rootCause'))}</strong> ${escapeHtml(p.rootCause.slice(0, 180))}${p.rootCause.length > 180 ? '...' : ''}</div>` : ''}
                   </div>
                   <div class="d-flex flex-wrap gap-1">
                     <button type="button" class="btn btn-sm btn-outline-secondary" data-action="workflow-pir" data-pir-id="${escapeHtml(p.id)}"><i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.pirsTasks'))}</button>
@@ -233,9 +233,9 @@ export async function renderImprovementPage(navCtx) {
   function populatePirTicketOptions(renderer, tickets, current) {
     const field = renderer.fields.find((f) => f.name === 'ticketId');
     if (!field) return;
-    const options = tickets.map((ticket) => ({ value: ticket.id, label: `${ticket.number} · ${ticket.title}` }));
+    const options = tickets.map((ticket) => ({ value: ticket.id, label: `${ticket.number} - ${ticket.title}` }));
     if (current && current.ticketId && !options.some((o) => o.value === current.ticketId)) {
-      options.unshift({ value: current.ticketId, label: `${current.ticketNumber || t('pages.tickets.colIncident')} · ${current.title}` });
+      options.unshift({ value: current.ticketId, label: `${current.ticketNumber || t('pages.tickets.colIncident')} - ${current.title}` });
     }
     field.options = options;
     field.emptyOption = current ? t('pages.improvement.pirTicketEmptyCurrent') : t('pages.improvement.pirTicketEmptyNew');

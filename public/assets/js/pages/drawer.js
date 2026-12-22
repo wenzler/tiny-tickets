@@ -107,7 +107,7 @@ export async function renderDrawerHomePage(navCtx) {
       const confirmed = await confirmDialog({
         title: t(isStage1 ? 'pages.governance.restoreConfirmTitle' : 'pages.drawerSpace.restoreDrawerConfirmTitle'),
         message: isStage1
-          ? t('pages.governance.restoreConfirmMessage', { drawer: target ? `${target.key} · ${target.name}` : drawerId })
+          ? t('pages.governance.restoreConfirmMessage', { drawer: target ? `${target.key} - ${target.name}` : drawerId })
           : t('pages.drawerSpace.restoreDrawerConfirmMessage', { name: target?.name || drawerId }),
         confirmLabel: t(isStage1 ? 'pages.drawer.stage1Action' : 'pages.drawer.restoreArchivedAction'),
         variant: 'primary',

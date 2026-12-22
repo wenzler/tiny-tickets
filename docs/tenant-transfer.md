@@ -10,16 +10,16 @@ Master administrators (and tenant administrators for their own tenant's export) 
   "schemaVersion": 1,
   "exportedAt": "2026-12-17T10:00:00.000Z",
   "mode": "blueprint",
-  "source": {"tenantId": "ten_…", "name": "Contoso", "slug": "contoso"},
+  "source": {"tenantId": "ten_...", "name": "Contoso", "slug": "contoso"},
   "warnings": [],
-  "counts": {"users": 2, "groups": 1, "…": 0},
+  "counts": {"users": 2, "groups": 1, "...": 0},
   "sections": {
-    "tenant": {"name": "…", "slug": "…", "supportEmail": "…", "timezone": "UTC", "brandColor": "#4f8cff"},
+    "tenant": {"name": "...", "slug": "...", "supportEmail": "...", "timezone": "UTC", "brandColor": "#4f8cff"},
     "users": [], "groups": [], "routingRules": [], "assets": [], "categories": [],
     "valueLists": [], "slaLevels": [], "knowledge": [], "changeTemplates": [],
     "calendarWindows": [], "mailQueues": []
   },
-  "integrity": {"algorithm": "sha256", "sectionsSha256": "…"}
+  "integrity": {"algorithm": "sha256", "sectionsSha256": "..."}
 }
 ```
 
@@ -52,7 +52,7 @@ On import:
 
 - support groups match by `code`; CIs by `ciNumber`; users by email; SLA levels by `criticality + environment`; routing rules by name; change templates by name; calendar windows by `name + start`; categories by `objectType + id`; value lists by `listKey + id`; mail queues by email;
 - knowledge articles, calendar windows/transactions always get new ids/references; transaction records are imported as fresh copies (re-importing a full bundle duplicates transactions, while configuration stays idempotent);
-- ticket/change/problem/service-request references use fresh per-tenant counters (`INC-…`, `CHG-…`, `PRB-…`, `SR-…`, `KB-…`); counters are merged with `max()` so future numbering never regresses;
+- ticket/change/problem/service-request references use fresh per-tenant counters (`INC-...`, `CHG-...`, `PRB-...`, `SR-...`, `KB-...`); counters are merged with `max()` so future numbering never regresses;
 - cross-references are remapped: group memberships, routing rule groups, CI owners/support groups/dependencies/DCIM parents, ticket/change/problem/request/feedback/PIR links, role-assignment queue/CI scopes, comment/event actor ids, attachment parent ids (`sale_sail_mail_message`, `sale_sail_offer`) and Sale Sail prospect/lead/opportunity/offer/activity ids, owner ids and offer approval actor ids (`submittedById`/`decidedById`) and links to Tiny Tickets customers/users (fresh `ssc`/`ssp`/`ssl`/`sso`/`ssf`/`ssa` ids);
 - attachments have their content SHA-256 checked before storage and receive new ids;
 - `dryRun: true` returns counts and warnings without writing anything;

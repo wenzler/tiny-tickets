@@ -53,10 +53,10 @@ final class ScopeCrepePrivacyProvider implements PrivacySubjectProviderInterface
         $matches = $this->matched($subject);
         $items = [];
         foreach ($matches['projects'] as $row) {
-            $items[] = ['type' => 'project', 'id' => $row->id, 'label' => $row->key . ' · ' . $row->name];
+            $items[] = ['type' => 'project', 'id' => $row->id, 'label' => $row->key . ' - ' . $row->name];
         }
         foreach ($matches['workItems'] as $row) {
-            $items[] = ['type' => 'work_item', 'id' => $row->id, 'label' => $row->reference . ' · ' . $row->title];
+            $items[] = ['type' => 'work_item', 'id' => $row->id, 'label' => $row->reference . ' - ' . $row->title];
         }
         foreach ($matches['sprints'] as $row) {
             $items[] = ['type' => 'sprint', 'id' => $row->id, 'label' => $row->name];
@@ -65,7 +65,7 @@ final class ScopeCrepePrivacyProvider implements PrivacySubjectProviderInterface
             $items[] = ['type' => 'standup', 'id' => $row->id, 'label' => $row->date];
         }
         foreach ($matches['ceremonySessions'] as $row) {
-            $items[] = ['type' => 'ceremony_session', 'id' => $row->id, 'label' => $row->ceremonyId . ' · ' . $row->contextId];
+            $items[] = ['type' => 'ceremony_session', 'id' => $row->id, 'label' => $row->ceremonyId . ' - ' . $row->contextId];
         }
         foreach ($matches['projectHistoryEvents'] as $row) {
             $items[] = ['type' => 'project_history_event', 'id' => $row->id, 'label' => $row->type];

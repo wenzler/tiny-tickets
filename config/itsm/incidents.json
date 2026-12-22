@@ -89,7 +89,7 @@
   "priorities": [
     {
       "id": "critical",
-      "label": "P1 · Critical",
+      "label": "P1 - Critical",
       "shortLabel": "Critical",
       "description": "Widespread outage, security emergency or major incident.",
       "color": "danger",
@@ -100,7 +100,7 @@
     },
     {
       "id": "high",
-      "label": "P2 · High",
+      "label": "P2 - High",
       "shortLabel": "High",
       "description": "Significant disruption for an individual, team or business service.",
       "color": "warning",
@@ -111,7 +111,7 @@
     },
     {
       "id": "medium",
-      "label": "P3 · Medium",
+      "label": "P3 - Medium",
       "shortLabel": "Medium",
       "description": "Limited disruption with a reasonable workaround.",
       "color": "info",
@@ -122,7 +122,7 @@
     },
     {
       "id": "low",
-      "label": "P4 · Low",
+      "label": "P4 - Low",
       "shortLabel": "Low",
       "description": "Minor inconvenience or question with low business impact.",
       "color": "secondary",
@@ -135,34 +135,34 @@
   "impacts": [
     {
       "id": "high",
-      "label": "High — one or more business services are down or at severe risk",
+      "label": "High - one or more business services are down or at severe risk",
       "shortLabel": "High"
     },
     {
       "id": "medium",
-      "label": "Medium — a team or individual is significantly impeded",
+      "label": "Medium - a team or individual is significantly impeded",
       "shortLabel": "Medium"
     },
     {
       "id": "low",
-      "label": "Low — minor inconvenience, workaround available",
+      "label": "Low - minor inconvenience, workaround available",
       "shortLabel": "Low"
     }
   ],
   "urgencies": [
     {
       "id": "high",
-      "label": "High — needs attention now",
+      "label": "High - needs attention now",
       "shortLabel": "High"
     },
     {
       "id": "medium",
-      "label": "Medium — should be handled soon",
+      "label": "Medium - should be handled soon",
       "shortLabel": "Medium"
     },
     {
       "id": "low",
-      "label": "Low — can wait for normal working hours",
+      "label": "Low - can wait for normal working hours",
       "shortLabel": "Low"
     }
   ],

@@ -25,7 +25,7 @@ export async function renderDrawerFilePage(navCtx) {
   const shell = renderShell({
     path: `/drawer/files/${encodeURIComponent(id)}`,
     title: data.node.title,
-    subtitle: `${data.drawer.key} · ${data.drawer.name}`,
+    subtitle: `${data.drawer.key} - ${data.drawer.name}`,
     actionsHtml: actions.join(' '),
     contentHtml: '',
   });
@@ -41,10 +41,10 @@ export async function renderDrawerFilePage(navCtx) {
       : file.mime === 'application/pdf'
         ? `<iframe class="tt-drawer-file-frame" src="${escapeHtml(fileContentUrl(file.id))}" title="${escapeHtml(file.filename)}"></iframe>`
         : renderEmptyState({ icon: "bi-file-earmark-arrow-down", contentHtml: escapeHtml(t('pages.drawerFile.noInlinePreview')) })) : '';
-  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} · ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
+  shell.contentEl.innerHTML = `<div class="tt-breadcrumb"><a href="#/drawer"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.drawersBreadcrumb'))}</a><span aria-hidden="true">/</span><a href="#/drawer/drawers/${encodeURIComponent(data.drawer.id)}">${escapeHtml(data.drawer.key)} - ${escapeHtml(data.drawer.name)}</a><span aria-hidden="true">/</span><span>${escapeHtml(data.node.title)}</span></div>
     ${file ? `<div class="row g-4">
       <div class="col-xl-8">
-        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}`, subtitleHtml: `${escapeHtml(file.mime)} · ${escapeHtml(formatBytes(file.sizeBytes))} · ${escapeHtml(t('pages.drawerFile.uploadedBy', { name: file.uploadedByName || t('pages.problemDetail.unknown') }))} · ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC`, actionsHtml: `<button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.download'))}</button>` })}
+        <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark me-1" aria-hidden="true"></i>${escapeHtml(file.filename)}`, subtitleHtml: `${escapeHtml(file.mime)} - ${escapeHtml(formatBytes(file.sizeBytes))} - ${escapeHtml(t('pages.drawerFile.uploadedBy', { name: file.uploadedByName || t('pages.problemDetail.unknown') }))} - ${escapeHtml(String(file.createdAt || '').slice(0, 16).replace('T', ' '))} UTC`, actionsHtml: `<button type="button" class="btn btn-sm btn-primary" data-action="download-current"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.download'))}</button>` })}
           <div class="tt-card-body">${preview}</div>
         </section>
       </div>
@@ -57,7 +57,7 @@ export async function renderDrawerFilePage(navCtx) {
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.drawerFile.restricted'))}</dt><dd>${data.node.restricted ? badge(t('pages.drawerFile.restricted'), 'warning', 'bi-lock') : escapeHtml(t('pages.drawerFile.no'))}</dd></div>
         </dl></div></section>
         <section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.drawerFile.versions'))} ${renderChip({ label: String(files.length) })}`, subtitleHtml: escapeHtml(t('pages.drawerFile.versionsSubtitle')) })}<div class="tt-card-body">
-          ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge(t('pages.drawerFile.current'), 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} · ${escapeHtml(v.uploadedByName || t('pages.problemDetail.unknown'))} · ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.drawerFile.noFileVersions'))}</span>`}
+          ${files.length ? files.map((v) => `<div class="py-2 border-bottom small"><div class="d-flex flex-wrap justify-content-between gap-2"><strong>${escapeHtml(v.filename)}</strong>${v.id === file.id ? badge(t('pages.drawerFile.current'), 'success', 'bi-check2') : ''}</div><div class="text-body-secondary">${escapeHtml(formatBytes(v.sizeBytes))} - ${escapeHtml(v.uploadedByName || t('pages.problemDetail.unknown'))} - ${escapeHtml(String(v.createdAt || '').slice(0, 16).replace('T', ' '))}</div><div class="tt-mono text-body-secondary">${escapeHtml(String(v.sha256 || '').slice(0, 16))}</div></div>`).join('') : `<span class="small text-body-secondary">${escapeHtml(t('pages.drawerFile.noFileVersions'))}</span>`}
         </div></section>
       </div>
     </div>` : `<div class="tt-card"><div class="tt-card-body">${emptyBlock('bi-file-earmark-x', t('pages.drawerFile.noVersionTitle'), t('pages.drawerFile.noVersionMessage'))}</div></div>`}

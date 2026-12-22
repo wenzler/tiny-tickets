@@ -82,7 +82,7 @@ export async function renderPlatformPage(navCtx) {
       scrollable: true,
       bodyHtml: `
         ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>${escapeHtml(t('pages.platform.roleMappingsInfoBefore'))}<code>${escapeHtml(current.groupAttribute || 'memberOf')}</code>${escapeHtml(t('pages.platform.roleMappingsInfoAfter'))}</div>` })}
-        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.platform.directoryScopeLabel'))}<span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span>${escapeHtml(t('pages.platform.directoryDefaultRoleLabel'))}<strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
+        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.platform.directoryScopeLabel'))}<span class="tt-mono">${escapeHtml(current.baseDn || '-')}</span>${escapeHtml(t('pages.platform.directoryDefaultRoleLabel'))}<strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.addMapping'))}</button>`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.saveMappings'))}</button>`,
@@ -132,7 +132,7 @@ export async function renderPlatformPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldName'))}</dt><dd>${escapeHtml(credential.name || '')}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldProvider'))}</dt><dd>${escapeHtml(providerLabel(credential.provider || ''))}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldServiceActor'))}</dt><dd>${escapeHtml(credential.serviceUserName || credential.serviceUserId || '—')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldServiceActor'))}</dt><dd>${escapeHtml(credential.serviceUserName || credential.serviceUserId || '-')}</dd></div>
         </dl>
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-id">${escapeHtml(t('pages.platform.clientId'))}</label><input class="form-control form-control-sm tt-mono" id="credential-client-id" readonly value="${escapeHtml(result.clientId || credential.clientId || credential.id || '')}"></div>
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="credential-client-secret" readonly value="${escapeHtml(result.clientSecret || '')}"></div>
@@ -153,7 +153,7 @@ export async function renderPlatformPage(navCtx) {
       return;
     }
     const accounts = Array.isArray(overview.serviceAccounts) ? overview.serviceAccounts : [];
-    const accountOptions = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name || account.email || account.id)} · ${escapeHtml(account.email || '')}</option>`).join('');
+    const accountOptions = accounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name || account.email || account.id)} - ${escapeHtml(account.email || '')}</option>`).join('');
     const providerOptions = providers.map((provider) => `<option value="${escapeHtml(provider.id)}">${escapeHtml(provider.label)}</option>`).join('');
     const modal = openModal({
       title: t('pages.platform.newCredentialTitle', { app: app.brand || app.label || app.id }),
@@ -287,7 +287,7 @@ export async function renderPlatformPage(navCtx) {
     }
     const candidates = users.filter((user) => user.active && !user.apiOnly && user.accountType !== 'service'
       && Array.isArray(user.roles) && user.roles.includes('core:tenant_administrator'));
-    const options = candidates.map((user) => `<option value="${escapeHtml(user.email)}">${escapeHtml(user.name)} · ${escapeHtml(user.email)}</option>`).join('');
+    const options = candidates.map((user) => `<option value="${escapeHtml(user.email)}">${escapeHtml(user.name)} - ${escapeHtml(user.email)}</option>`).join('');
     const modal = openModal({
       title: t('pages.platform.switchLocalTitle', { tenant: overview.tenant.name }),
       size: 'modal-lg',

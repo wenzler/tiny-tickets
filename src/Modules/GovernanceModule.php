@@ -138,7 +138,7 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
             'id' => (string) $f['id'], 'label' => (string) $f['label'] . ' (' . (string) $f['version'] . ')',
         ], array_filter($compliance->frameworks($tenantId), static fn (array $f): bool => (bool) ($f['optional'] ?? false))));
         $meta['governanceTemplates'] = array_values(array_map(static fn (array $t): array => [
-            'id' => (string) $t['id'], 'label' => (string) $t['title'] . ' · ' . (string) $t['frameworkLabel'] . ' v' . (int) $t['version'],
+            'id' => (string) $t['id'], 'label' => (string) $t['title'] . ' - ' . (string) $t['frameworkLabel'] . ' v' . (int) $t['version'],
             'frameworkId' => (string) $t['frameworkId'], 'frameworkActive' => (bool) ($t['frameworkActive'] ?? false),
             'defaultIntervalMonths' => (int) ($t['defaultIntervalMonths'] ?? 12),
         ], array_filter($compliance->templates($ctx), static fn (array $t): bool => (bool) ($t['frameworkActive'] ?? false))));
@@ -203,7 +203,7 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
                 $rows[] = ['id' => $id, 'label' => $label, 'subjectType' => $subjectType, 'ownerId' => $ownerId];
             };
             foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
-                $label = $asset->ciNumber . ' · ' . $asset->name . ($asset->isDecommissioned() ? ' (decommissioned)' : '');
+                $label = $asset->ciNumber . ' - ' . $asset->name . ($asset->isDecommissioned() ? ' (decommissioned)' : '');
                 $pushSubject($subjectOptions, $asset->id, $label, 'asset', $asset->ownerId);
                 if ($asset->type === 'service') {
                     $pushSubject($subjectOptions, $asset->id, $label, 'service', $asset->ownerId);
@@ -212,15 +212,15 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
                 }
             }
             foreach ($app->customerOrganisationsRepo->forTenant($tenantId) as $organisation) {
-                $label = $organisation->name . ($organisation->code !== '' ? ' · ' . $organisation->code : '');
+                $label = $organisation->name . ($organisation->code !== '' ? ' - ' . $organisation->code : '');
                 $pushSubject($subjectOptions, $organisation->id, $label, 'customer', $organisation->accountManagerId);
             }
             foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
-                $label = $contract->reference !== '' ? $contract->reference . ' · ' . $contract->name : $contract->name;
+                $label = $contract->reference !== '' ? $contract->reference . ' - ' . $contract->name : $contract->name;
                 $pushSubject($subjectOptions, $contract->id, $label, 'contract', $contract->ownerId);
             }
             foreach ($app->projectsRepo->forTenant($tenantId) as $project) {
-                $label = $project->key . ' · ' . $project->name;
+                $label = $project->key . ' - ' . $project->name;
                 $pushSubject($subjectOptions, $project->id, $label, 'project', $project->leadId);
             }
             foreach ($app->dataListService->optionsFor($tenantId, 'asset_vendors') as $vendor) {
@@ -244,7 +244,7 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
                     'subjectName' => (string) ($assessmentRow['subject']['name'] ?? ''),
                 ];
             }
-            usort($assessmentOptions, static fn (array $a, array $b): int => strnatcasecmp($a['reference'] . ' · ' . $a['title'], $b['reference'] . ' · ' . $b['title']));
+            usort($assessmentOptions, static fn (array $a, array $b): int => strnatcasecmp($a['reference'] . ' - ' . $a['title'], $b['reference'] . ' - ' . $b['title']));
             $meta['governanceAssessmentOptions'] = $assessmentOptions;
 
             $holdRecordOptions = [];
@@ -266,7 +266,7 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
                     }
                     $seenHoldRecords[$dedupe] = true;
                     $typeLabel = (string) ($objectDescriptors[$objectType]['label'] ?? $objectType);
-                    $label = $typeLabel . ' · ' . (string) ($entry['label'] ?? $entry['objectId'] ?? $entry['id'] ?? '');
+                    $label = $typeLabel . ' - ' . (string) ($entry['label'] ?? $entry['objectId'] ?? $entry['id'] ?? '');
                     $holdRecordOptions[] = ['id' => $objectId, 'label' => $label, 'objectType' => $objectType];
                 }
             }
@@ -278,7 +278,7 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
             $serviceOptions = [];
             foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
                 if (in_array($asset->type, ['service', 'application'], true)) {
-                    $serviceOptions[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' · ' . $asset->name];
+                    $serviceOptions[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' - ' . $asset->name];
                 }
             }
             usort($serviceOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));

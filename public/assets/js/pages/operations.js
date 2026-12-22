@@ -14,7 +14,7 @@ import { priorityBadge, severityBadge, workflowStatusBadge } from '../ui/decorat
 import { renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
 function label(v) { return String(v || '').replace(/_/g, ' '); }
-function text(v, fallback = '—') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
+function text(v, fallback = '-') { return v === null || v === undefined || v === '' ? `<span class="text-body-secondary">${escapeHtml(fallback)}</span>` : escapeHtml(String(v)); }
 function hrefFor(type, id) {
   if (type === 'incidents') return `#/tickets/${encodeURIComponent(id)}`;
   if (type === 'changes') return `#/changes/${encodeURIComponent(id)}`;
@@ -23,7 +23,7 @@ function hrefFor(type, id) {
   return '#/dashboard';
 }
 function serviceHref(id) { return `#/services/${encodeURIComponent(id)}`; }
-function pct(v) { return v === null || v === undefined ? '—' : `${v}%`; }
+function pct(v) { return v === null || v === undefined ? '-' : `${v}%`; }
 
 export async function renderOperationsPage(navCtx) {
   const shell = renderShell({
@@ -69,7 +69,7 @@ export async function renderOperationsPage(navCtx) {
           <section class="tt-card mb-4" data-ops-risks>
             ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.risksTitle', { count: risks.length }))}`, subtitleHtml: escapeHtml(t('pages.operations.risksSubtitle')) })}
             <div class="tt-card-body">
-              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> · <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.risksEmpty'))}</span>`}
+              ${risks.length ? `<div class="tt-report-list">${risks.map((r) => `<div class="tt-report-item" data-risk-type="${escapeHtml(r.type)}">${renderDecoration(severityBadge(r.severity))} <span class="tt-report-item-main"><a href="${serviceHref(r.serviceId)}" class="fw-semibold">${escapeHtml(r.serviceName || '')}</a> - <strong>${escapeHtml(r.title || '')}</strong> <span class="text-body-secondary">${escapeHtml(r.detail || '')}</span></span></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.risksEmpty'))}</span>`}
             </div>
           </section>
 
@@ -93,8 +93,8 @@ export async function renderOperationsPage(navCtx) {
           <section class="tt-card mb-4" data-ops-workload>
             ${renderCardHead({ titleHtml: `<i class="bi bi-people me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.workloadTitle'))}` })}
             <div class="tt-card-body">
-              ${groups.length ? `<div class="mb-3">${groups.map((g) => `<div class="mb-2" data-workload-group="${escapeHtml(g.groupId || 'unrouted')}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small"><span class="fw-semibold">${escapeHtml(g.groupName || t('pages.tickets.unrouted'))}</span><span>${escapeHtml(t('pages.operations.groupOpen', { count: g.open }))}${g.unassigned ? ` · ${escapeHtml(t('pages.operations.groupUnassigned', { count: g.unassigned }))}` : ''}${g.major ? ` · ${escapeHtml(t('pages.operations.groupMajor', { count: g.major }))}` : ''}${g.onHold ? ` · ${escapeHtml(t('pages.operations.groupOnHold', { count: g.onHold }))}` : ''}</span></div><div class="tt-progress mt-1"><span style="width:${Math.round((g.open / maxGroup) * 100)}%"></span></div></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.workloadEmpty'))}</span>`}
-              ${assignees.length ? `<div class="small text-body-secondary">${escapeHtml(t('pages.operations.topAssignees'))} ${assignees.slice(0, 6).map((a) => `${escapeHtml(a.name)} (${escapeHtml(String(a.open))})`).join(' · ')}</div>` : ''}
+              ${groups.length ? `<div class="mb-3">${groups.map((g) => `<div class="mb-2" data-workload-group="${escapeHtml(g.groupId || 'unrouted')}"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 small"><span class="fw-semibold">${escapeHtml(g.groupName || t('pages.tickets.unrouted'))}</span><span>${escapeHtml(t('pages.operations.groupOpen', { count: g.open }))}${g.unassigned ? ` - ${escapeHtml(t('pages.operations.groupUnassigned', { count: g.unassigned }))}` : ''}${g.major ? ` - ${escapeHtml(t('pages.operations.groupMajor', { count: g.major }))}` : ''}${g.onHold ? ` - ${escapeHtml(t('pages.operations.groupOnHold', { count: g.onHold }))}` : ''}</span></div><div class="tt-progress mt-1"><span style="width:${Math.round((g.open / maxGroup) * 100)}%"></span></div></div>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.workloadEmpty'))}</span>`}
+              ${assignees.length ? `<div class="small text-body-secondary">${escapeHtml(t('pages.operations.topAssignees'))} ${assignees.slice(0, 6).map((a) => `${escapeHtml(a.name)} (${escapeHtml(String(a.open))})`).join(' - ')}</div>` : ''}
             </div>
           </section>
         </div>
@@ -113,7 +113,7 @@ export async function renderOperationsPage(navCtx) {
           <section class="tt-card mb-4" data-ops-changes>
             ${renderCardHead({ titleHtml: `<i class="bi bi-arrow-left-right me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.activeChangesTitle', { count: changes.length }))}` })}
             <div class="tt-card-body">
-              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> · ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.activeChangesEmpty'))}</span>`}
+              ${changes.length ? `<div class="tt-report-list">${changes.map((c) => `<a class="tt-report-item" href="${hrefFor('changes', c.id)}"><span class="tt-report-item-main"><strong>${escapeHtml(c.reference || '')}</strong> - ${escapeHtml(c.title || '')} ${renderDecoration(workflowStatusBadge(c.status))} <span class="text-body-secondary small">${c.plannedStart ? escapeHtml(formatDateTime(c.plannedStart, store.timezone())) : ''}</span></span><i class="bi bi-chevron-right text-body-secondary" aria-hidden="true"></i></a>`).join('')}</div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.operations.activeChangesEmpty'))}</span>`}
             </div>
           </section>
         </div>

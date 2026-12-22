@@ -1,4 +1,4 @@
-# Problem management — architecture plan for the next release
+# Problem management - architecture plan for the next release
 
 > Status: **design only**. Problem management is not implemented in 1.2.0. This document describes how it will plug into the existing Tiny Tickets architecture with minimal disruption.
 
@@ -11,7 +11,7 @@ Problem management finds and removes the **root causes** of incidents and preven
 - records symptoms, root-cause investigation notes, a **workaround**, and the final root cause;
 - can be linked to changes (`changeIds`) that implement the permanent fix;
 - can be declared a **known error** with a published workaround while a permanent fix is pending (visible to service desk agents and, optionally, CI owners in basic form);
-- follows an auditable lifecycle: `identified → investigating → known_error → resolved → closed` (plus `cancelled`);
+- follows an auditable lifecycle: `identified -> investigating -> known_error -> resolved -> closed` (plus `cancelled`);
 - supports ownership (`ownerId`, `supportGroupId`), priority/criticality and review dates in the same style as assets and changes.
 
 Out of scope for the first iteration: full ITIL problem analytics, business-hours calculations, external ITSM tool sync, and automatic root-cause suggestions.
@@ -37,7 +37,7 @@ Reuse existing capabilities for the integration points:
 
 | Field group | Fields |
 | --- | --- |
-| Identity | `id` (`prb_…`), `tenantId`, `reference` (`PRB-000001`, new `nextProblemNumber()`), `title`, `description` |
+| Identity | `id` (`prb_...`), `tenantId`, `reference` (`PRB-000001`, new `nextProblemNumber()`), `title`, `description` |
 | Classification | `category`, `criticality` (reuse asset criticalities), `impact` (reuse change impacts), `priority` (optional derived or manual) |
 | Lifecycle | `status` (`identified`, `investigating`, `known_error`, `resolved`, `closed`, `cancelled`), `isKnownError` (derived from status or explicit flag) |
 | Ownership | `ownerId`, `supportGroupId` |
@@ -65,7 +65,7 @@ Follow the existing abstractions exactly:
 
 | From | Action | To | Guard |
 | --- | --- | --- | --- |
-| — | Create | `identified` | `problems.manage`; at least title, description, one affected CI or linked incident |
+| - | Create | `identified` | `problems.manage`; at least title, description, one affected CI or linked incident |
 | `identified` | Start investigation | `investigating` | `problems.manage` |
 | `investigating` | Publish known error | `known_error` | `problems.manage`; workaround required |
 | `investigating` / `known_error` | Resolve | `resolved` | `problems.manage`; root cause + resolution notes required |
@@ -77,8 +77,8 @@ Every transition appends a typed event (`problem_created`, `problem_investigatio
 
 ## 5. Integration hooks already present
 
-- **Incidents → problems:** tickets already hold `assetIds`, comments, events and internal-note visibility. Add an optional `problemId` to `TicketDTO` and a `problemId` filter to `TicketFilterDTO`/`JsonTicketRepository`. Ticket detail adds a "Problem" card; agents can link/unlink an existing problem (same permission style as CI linking). Promotion "Create problem from incident" pre-fills title/symptoms/assetIds and links the incident. Internal notes remain staff-only; email notifications are unchanged.
-- **Changes → problems:** changes already link affected CIs and have approval/implementation workflow. Add an optional `problemId` to `ChangeDTO` and a validation rule for linking an active problem; problem detail shows linked changes (full or basic depending on `changes.viewAll`). Resolving a problem can suggest/require a completed linked change before closing (configurable).
+- **Incidents -> problems:** tickets already hold `assetIds`, comments, events and internal-note visibility. Add an optional `problemId` to `TicketDTO` and a `problemId` filter to `TicketFilterDTO`/`JsonTicketRepository`. Ticket detail adds a "Problem" card; agents can link/unlink an existing problem (same permission style as CI linking). Promotion "Create problem from incident" pre-fills title/symptoms/assetIds and links the incident. Internal notes remain staff-only; email notifications are unchanged.
+- **Changes -> problems:** changes already link affected CIs and have approval/implementation workflow. Add an optional `problemId` to `ChangeDTO` and a validation rule for linking an active problem; problem detail shows linked changes (full or basic depending on `changes.viewAll`). Resolving a problem can suggest/require a completed linked change before closing (configurable).
 - **CI ownership:** My CIs already gives owners detailed CI information and basic change summaries. The same owner-scoped pattern (`asset.ownerId`, `ownedAssets` in metadata) will drive a basic "Known errors affecting my CIs" section, potentially on the same My CIs page or a new "Known errors" tab.
 - **Events/timeline:** `TimelineEventDTO` and `ticket-widgets.js` timeline rendering are generic; adding `problem_*` entries only requires mapping icons/titles in `transformers/view-models.js`.
 - **Metadata/forms:** problem create/edit forms can be added as `config/forms/problem.json` and are auto-discovered by `FormRegistry`; field types needed are already supported (`text`, `textarea`, `select`, `checkbox-group`, `date`, `datetime-local`, `computed`).

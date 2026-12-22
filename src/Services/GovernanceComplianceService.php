@@ -1752,7 +1752,7 @@ final class GovernanceComplianceService
         }
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '' && $template !== null) {
-            $title = (string) $template['title'] . ' · ' . (string) ($subject['name'] ?? 'Assessment');
+            $title = (string) $template['title'] . ' - ' . (string) ($subject['name'] ?? 'Assessment');
         }
         if (mb_strlen($title) < 2 || mb_strlen($title) > 240) {
             $errors['title'] = 'Title must be between 2 and 240 characters.';
@@ -1937,7 +1937,7 @@ final class GovernanceComplianceService
         $sourceSubject = is_array($source['subject'] ?? null) ? $source['subject'] : [];
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
-            $title = 'ISO/IEC 27001:2022 transition · ' . (string) ($source['reference'] ?? $id) . ' · ' . (string) ($sourceSubject['name'] ?? 'Tenant');
+            $title = 'ISO/IEC 27001:2022 transition - ' . (string) ($source['reference'] ?? $id) . ' - ' . (string) ($sourceSubject['name'] ?? 'Tenant');
         }
         $created = $this->createAssessment($ctx, [
             'templateId' => 'iso27001_2022_controls',
@@ -2500,11 +2500,11 @@ final class GovernanceComplianceService
         if (isset($clean['risk_likelihood'], $clean['risk_impact']) && is_numeric($clean['risk_likelihood']) && is_numeric($clean['risk_impact'])) {
             $l = max(1, min($scaleMax, (int) $clean['risk_likelihood']));
             $i = max(1, min($scaleMax, (int) $clean['risk_impact']));
-            $risks[] = ['questionId' => 'likelihood_impact', 'label' => 'Inherent risk (likelihood × impact)', 'likelihood' => $l, 'impact' => $i, 'score' => $l * $i];
+            $risks[] = ['questionId' => 'likelihood_impact', 'label' => 'Inherent risk (likelihood x impact)', 'likelihood' => $l, 'impact' => $i, 'score' => $l * $i];
         } elseif (isset($clean['likelihood'], $clean['impact']) && is_numeric($clean['likelihood']) && is_numeric($clean['impact'])) {
             $l = max(1, min($scaleMax, (int) $clean['likelihood']));
             $i = max(1, min($scaleMax, (int) $clean['impact']));
-            $risks[] = ['questionId' => 'likelihood_impact', 'label' => 'Inherent risk (likelihood × impact)', 'likelihood' => $l, 'impact' => $i, 'score' => $l * $i];
+            $risks[] = ['questionId' => 'likelihood_impact', 'label' => 'Inherent risk (likelihood x impact)', 'likelihood' => $l, 'impact' => $i, 'score' => $l * $i];
         }
         if ($errors !== []) {
             throw HttpException::validation($errors);
@@ -2581,10 +2581,10 @@ final class GovernanceComplianceService
                     $rendered = $answer ? 'Yes' : 'No';
                 } elseif (is_array($answer)) {
                     if (isset($answer['likelihood'], $answer['impact'])) {
-                        $rendered = sprintf('%d × %d = %d', (int) $answer['likelihood'], (int) $answer['impact'], (int) ($answer['score'] ?? ((int) $answer['likelihood'] * (int) $answer['impact'])));
+                        $rendered = sprintf('%d x %d = %d', (int) $answer['likelihood'], (int) $answer['impact'], (int) ($answer['score'] ?? ((int) $answer['likelihood'] * (int) $answer['impact'])));
                     } elseif (($question['type'] ?? '') === 'follow_up' || array_key_exists('note', $answer)) {
                         $ownerName = isset($answer['ownerId']) && is_string($answer['ownerId']) ? ($this->users->findById($answer['ownerId'])?->name ?? $answer['ownerId']) : 'unassigned';
-                        $rendered = sprintf('Status: %s · Owner: %s · Due: %s · %s', (string) ($answer['status'] ?? 'open'), $ownerName, (string) ($answer['dueDate'] ?? 'none'), (string) ($answer['note'] ?? ''));
+                        $rendered = sprintf('Status: %s - Owner: %s - Due: %s - %s', (string) ($answer['status'] ?? 'open'), $ownerName, (string) ($answer['dueDate'] ?? 'none'), (string) ($answer['note'] ?? ''));
                     } else {
                         $flat = array_map(static fn (mixed $item): string => is_scalar($item) ? (string) $item : (string) json_encode($item), $answer);
                         $rendered = implode(', ', $flat);
@@ -2603,7 +2603,7 @@ final class GovernanceComplianceService
             $lines[] = '- No scored risk questions answered.';
         } else {
             foreach ($validated['risks'] as $risk) {
-                $lines[] = sprintf('- %s: likelihood %d × impact %d = %d (%s)', $risk['label'], $risk['likelihood'], $risk['impact'], $risk['score'], $risk['level']);
+                $lines[] = sprintf('- %s: likelihood %d x impact %d = %d (%s)', $risk['label'], $risk['likelihood'], $risk['impact'], $risk['score'], $risk['level']);
             }
         }
         $files = is_array($assessment['evidenceFiles'] ?? null) ? $assessment['evidenceFiles'] : [];
@@ -2614,7 +2614,7 @@ final class GovernanceComplianceService
                 if (!is_array($file) || !isset($file['id'])) {
                     continue;
                 }
-                $lines[] = sprintf('- [%s](drawer-file://%s) — SHA-256 `%s` (%d bytes)', (string) ($file['filename'] ?? 'file'), (string) $file['id'], (string) ($file['sha256'] ?? ''), (int) ($file['sizeBytes'] ?? 0));
+                $lines[] = sprintf('- [%s](drawer-file://%s) - SHA-256 `%s` (%d bytes)', (string) ($file['filename'] ?? 'file'), (string) $file['id'], (string) ($file['sha256'] ?? ''), (int) ($file['sizeBytes'] ?? 0));
             }
         }
         $lines[] = '';
@@ -2684,7 +2684,7 @@ final class GovernanceComplianceService
             'templateVersion' => $assessment['templateVersion'],
             'title' => $assessment['title'],
             'periodKey' => gmdate('Y', strtotime((string) ($assessment['dueAt'] ?? 'now')) ?: time()),
-            'nodeTitle' => (string) $assessment['reference'] . ' · ' . (string) $assessment['templateTitle'],
+            'nodeTitle' => (string) $assessment['reference'] . ' - ' . (string) $assessment['templateTitle'],
             'markdown' => $this->evidenceMarkdown($assessment, $template, $validated),
             'message' => 'Governance assessment submission ' . (string) $assessment['reference'],
         ];
@@ -2804,7 +2804,7 @@ final class GovernanceComplianceService
                 'id' => $id,
                 'tenantId' => $tenantId,
                 'reference' => 'GAS-' . strtoupper(substr($id, 4, 8)),
-                'title' => (string) $target['title'] . ' · ' . (string) ($assessment['subject']['name'] ?? 'Assessment'),
+                'title' => (string) $target['title'] . ' - ' . (string) ($assessment['subject']['name'] ?? 'Assessment'),
                 'status' => 'draft',
                 'frameworkId' => (string) $target['frameworkId'],
                 'frameworkVersion' => (string) ($framework['version'] ?? ''),
@@ -3525,7 +3525,7 @@ final class GovernanceComplianceService
             $title = 'Governance finding ' . (string) ($finding['reference'] ?? $findingId);
         }
         $description = trim((string) ($finding['description'] ?? ''));
-        $description = trim(($finding['reference'] ?? 'Finding') . ' — ' . (string) ($finding['subject']['name'] ?? 'Governance') . ($description !== '' ? "\n\n" . $description : ''));
+        $description = trim(($finding['reference'] ?? 'Finding') . ' - ' . (string) ($finding['subject']['name'] ?? 'Governance') . ($description !== '' ? "\n\n" . $description : ''));
         if (mb_strlen($description) > 5000) {
             $description = mb_substr($description, 0, 5000);
         }
@@ -3801,7 +3801,7 @@ final class GovernanceComplianceService
         }
         $description = trim((string) ($input['description'] ?? ''));
         if ($description === '') {
-            $description = trim((string) ($finding['reference'] ?? '') . ' — ' . (string) ($finding['description'] ?? ''));
+            $description = trim((string) ($finding['reference'] ?? '') . ' - ' . (string) ($finding['description'] ?? ''));
         }
         if (mb_strlen($description) > 4000) {
             $description = mb_substr($description, 0, 4000);
@@ -4075,7 +4075,7 @@ final class GovernanceComplianceService
         }
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '' && $template !== null && $subject !== null) {
-            $title = (string) $template['title'] . ' · ' . (string) $subject['name'];
+            $title = (string) $template['title'] . ' - ' . (string) $subject['name'];
         }
         if (mb_strlen($title) < 2 || mb_strlen($title) > 240) {
             $errors['title'] = 'Schedule title must be between 2 and 240 characters.';
@@ -4231,7 +4231,7 @@ final class GovernanceComplianceService
                 'nextDueAt' => $nextDueAt,
                 'assignedUserId' => $assigned?->id ?? '',
                 'presetId' => $presetId,
-                'title' => (string) $preset['label'] . ' · ' . (string) $templateInfo['title'] . ' · ' . (string) $subject['name'],
+                'title' => (string) $preset['label'] . ' - ' . (string) $templateInfo['title'] . ' - ' . (string) $subject['name'],
             ]);
             $created[] = $createdResult['schedule'];
             $existingSchedules[] = $createdResult['schedule'];
@@ -4538,7 +4538,7 @@ final class GovernanceComplianceService
     {
         $id = Ids::new('gas');
         $dueAt = $this->addDays($nowIso, 30);
-        $title = (string) $schedule['title'] . ' · ' . $periodKey;
+        $title = (string) $schedule['title'] . ' - ' . $periodKey;
         if (mb_strlen($title) > 240) {
             $title = mb_substr($title, 0, 240);
         }

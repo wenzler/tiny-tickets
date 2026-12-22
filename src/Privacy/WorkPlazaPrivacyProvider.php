@@ -39,7 +39,7 @@ final class WorkPlazaPrivacyProvider implements PrivacySubjectProviderInterface
             'counts' => ['workPlazaProducts' => count($matched)],
             'items' => array_map(static fn (WorkPlazaProductDTO $row): array => [
                 'type' => 'work_plaza_product', 'id' => $row->id,
-                'label' => trim($row->offeringName . ' · ' . $row->productKey), 'status' => $row->status,
+                'label' => trim($row->offeringName . ' - ' . $row->productKey), 'status' => $row->status,
             ], $matched),
             'holds' => [],
             'links' => [],

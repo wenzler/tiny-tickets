@@ -49,7 +49,7 @@ final class PrivacyExportEvidenceProvider implements GovernanceEvidenceProviderI
                 'id' => (string) ($export['id'] ?? $export['requestId']),
                 'evidenceType' => 'export_bundle',
                 'reference' => (string) ($export['reference'] ?? $export['requestId']),
-                'title' => 'Privacy subject export · ' . str_replace('_', ' ', (string) ($export['requestType'] ?? 'request')),
+                'title' => 'Privacy subject export - ' . str_replace('_', ' ', (string) ($export['requestType'] ?? 'request')),
                 'status' => $status,
                 'verified' => !$expired && $releasedAt !== null && $releasedAt !== '',
                 'targetType' => 'privacy_request',

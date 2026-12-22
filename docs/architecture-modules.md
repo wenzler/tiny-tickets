@@ -4,11 +4,11 @@ Tiny Tickets is organised as a set of **management sub-systems (modules)** on to
 
 ## Design vision
 
-Each management area — incidents, changes, problems, service requests, knowledge/KCS, CMDB/DCIM, categories, SLM/reporting and administration — is a self-contained module with three layers:
+Each management area - incidents, changes, problems, service requests, knowledge/KCS, CMDB/DCIM, categories, SLM/reporting and administration - is a self-contained module with three layers:
 
-1. **Forms** — per-type JSON templates in `config/forms/<type>.json`. A module's layout, field validation hints, conditional visibility and option sources live together in its own file. Adding or customising a form is a data-only change.
-2. **Rules** — data-driven ITSM definitions split by domain in `config/itsm/<domain>.json` (`incidents.json`, `changes.json`, `assets.json`, `problems.json`, `service_requests.json`, `knowledge.json`, `slm.json`, `roles.json`, `permissions.json`, …). `ItsmConfig` merges the fragments at startup and rejects duplicate top-level keys, so each definition has one unambiguous owner and editing one domain never means editing a huge shared file.
-3. **Handlers** — the module's repository contract, JSON backend, domain service and controller remain separate files with clear responsibilities. Shared cross-cutting backends (tenant-scoped JSON store, sequences, auth/permissions, categories, notifications) are injected rather than re-implemented.
+1. **Forms** - per-type JSON templates in `config/forms/<type>.json`. A module's layout, field validation hints, conditional visibility and option sources live together in its own file. Adding or customising a form is a data-only change.
+2. **Rules** - data-driven ITSM definitions split by domain in `config/itsm/<domain>.json` (`incidents.json`, `changes.json`, `assets.json`, `problems.json`, `service_requests.json`, `knowledge.json`, `slm.json`, `roles.json`, `permissions.json`, ...). `ItsmConfig` merges the fragments at startup and rejects duplicate top-level keys, so each definition has one unambiguous owner and editing one domain never means editing a huge shared file.
+3. **Handlers** - the module's repository contract, JSON backend, domain service and controller remain separate files with clear responsibilities. Shared cross-cutting backends (tenant-scoped JSON store, sequences, auth/permissions, categories, notifications) are injected rather than re-implemented.
 
 ## Product model
 

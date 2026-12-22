@@ -63,7 +63,7 @@ export async function renderTicketNewPage(navCtx) {
                 <tr>
                   <th scope="row" class="small fw-semibold">${escapeHtml(impact.shortLabel || impact.label)}</th>
                   ${urgencies.map((urgency) => {
-                    const priority = priorityById[(matrix[impact.id] || {})[urgency.id]] || { shortLabel: '—', color: 'secondary', icon: 'bi-flag' };
+                    const priority = priorityById[(matrix[impact.id] || {})[urgency.id]] || { shortLabel: '-', color: 'secondary', icon: 'bi-flag' };
                     return `<td class="text-center">${badge(priority.shortLabel || priority.label, priority.color, priority.icon)}</td>`;
                   }).join('')}
                 </tr>`).join('')}

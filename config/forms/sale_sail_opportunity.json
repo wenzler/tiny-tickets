@@ -214,7 +214,7 @@
       "help": {
         "en": "Only used when the stage is Lost.",
         "de": "Wird nur verwendet, wenn die Phase Verloren ist.",
-        "ru": "Используется только когда этап — «Проиграно»."
+        "ru": "Используется только когда этап - \"Проиграно\"."
       }
     },
     {
@@ -229,9 +229,9 @@
       "rows": 2,
       "maxLength": 500,
       "placeholder": {
-        "en": "Why the offer was accepted — price, fit, service, timing...",
-        "de": "Warum das Angebot angenommen wurde — Preis, Passung, Service, Timing...",
-        "ru": "Почему предложение было принято — цена, соответствие, сервис, сроки..."
+        "en": "Why the offer was accepted - price, fit, service, timing...",
+        "de": "Warum das Angebot angenommen wurde - Preis, Passung, Service, Timing...",
+        "ru": "Почему предложение было принято - цена, соответствие, сервис, сроки..."
       }
     },
     {

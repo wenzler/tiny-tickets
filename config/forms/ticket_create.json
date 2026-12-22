@@ -266,7 +266,7 @@
       "help": {
         "en": "Escalates the priority to P1 Critical and marks the ticket for special attention.",
         "de": "Setzt die Priorität auf P1 Kritisch hoch und markiert das Ticket zur besonderen Beachtung.",
-        "ru": "Повышает приоритет до P1 «Критический» и помечает заявку для особого внимания."
+        "ru": "Повышает приоритет до P1 \"Критический\" и помечает заявку для особого внимания."
       },
       "icon": "bi-exclamation-octagon"
     },

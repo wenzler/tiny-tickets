@@ -568,7 +568,7 @@ final class NotificationService
                 'subject' => sprintf('[%s] How did we do?', $ticket->number),
                 'headline' => 'Tell us how we did',
                 'intro' => sprintf(
-                    'Your incident has been resolved. Please take a moment to rate the support you received from %s — it helps us improve.',
+                    'Your incident has been resolved. Please take a moment to rate the support you received from %s - it helps us improve.',
                     $tenant->name
                 ),
                 'comment' => null,
@@ -633,7 +633,7 @@ final class NotificationService
         if (mb_strlen($value) <= $max) {
             return $value;
         }
-        return rtrim(mb_substr($value, 0, $max - 1)) . '…';
+        return rtrim(mb_substr($value, 0, $max - 1)) . '...';
     }
 
     private function sanitizeSubject(string $subject): string

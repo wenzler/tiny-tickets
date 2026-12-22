@@ -76,7 +76,7 @@ final class WorkPlazaArchiveProvider implements ArchiveObjectProviderInterface
                 continue;
             }
             $this->library($tenantId)->save($tenantId, $objectType, $product->id, $product->toArray(), [
-                'label' => trim($product->offeringName . ' · ' . $product->productKey, ' ·'),
+                'label' => trim($product->offeringName . ' - ' . $product->productKey, ' -'),
                 'archivedAt' => Dates::now(),
                 'archiveYear' => $year,
             ]);

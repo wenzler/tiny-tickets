@@ -111,7 +111,7 @@
       "label": {
         "en": "Category is",
         "de": "Kategorie ist",
-        "ru": "Категория —"
+        "ru": "Категория -"
       },
       "type": "select",
       "col": 6,
@@ -128,7 +128,7 @@
       "label": {
         "en": "Priority is",
         "de": "Priorität ist",
-        "ru": "Приоритет —"
+        "ru": "Приоритет -"
       },
       "type": "select",
       "col": 4,
@@ -145,7 +145,7 @@
       "label": {
         "en": "Channel is",
         "de": "Kanal ist",
-        "ru": "Канал —"
+        "ru": "Канал -"
       },
       "type": "select",
       "col": 4,

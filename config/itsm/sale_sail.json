@@ -128,7 +128,7 @@
             "type": "textarea",
             "maxLength": 1000,
             "required": false,
-            "placeholder": "Name — role; name — role..."
+            "placeholder": "Name - role; name - role..."
           }
         ]
       },
@@ -317,14 +317,14 @@
         "id": "follow_up",
         "type": "follow_up",
         "label": "Follow-up",
-        "subject": "Following up — {{company}}",
+        "subject": "Following up - {{company}}",
         "body": "Hi {{firstName}},\n\nJust following up on our conversation about {{interest}}. Is there anything you need from my side to help move this forward?\n\nBest regards,\n{{rep}}"
       },
       {
         "id": "recap",
         "type": "email",
         "label": "Call recap",
-        "subject": "Recap — {{company}} call",
+        "subject": "Recap - {{company}} call",
         "body": "Hi {{firstName}},\n\nThanks for the call. A quick recap of what we discussed:\n\n- Priority: {{interest}}\n- Current solution: {{currentSolution}}\n- Agreed next step: {{nextStep}}\n\nBest regards,\n{{rep}}"
       }
     ],

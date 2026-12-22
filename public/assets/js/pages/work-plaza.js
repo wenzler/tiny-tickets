@@ -1,5 +1,5 @@
 /**
- * Work Plaza — self-service portal and manager-approval plugin app.
+ * Work Plaza - self-service portal and manager-approval plugin app.
  * Catalogue browsing, item-specific request forms, own requests/incidents,
  * approval inbox, feedback links and published help articles.
  */
@@ -259,7 +259,7 @@ export async function renderWorkPlazaPage(navCtx) {
               </div>
               <h2 class="h6 fw-bold mb-1">${escapeHtml(request.title || approval.title || t('pages.workPlaza.serviceRequestFallback'))}</h2>
               <p class="small text-body-secondary mb-1">${escapeHtml(request.description || '')}</p>
-              <div class="small text-body-secondary">${escapeHtml(request.catalogueItemName || t('pages.workPlaza.offeringFallback'))} · ${escapeHtml(t('pages.workPlaza.requestedBy', { requester: request.requesterName || t('pages.workPlaza.requesterFallback') }))} · ${escapeHtml(request.createdAt ? formatDateTime(request.createdAt, store.timezone()) : '')}</div>
+              <div class="small text-body-secondary">${escapeHtml(request.catalogueItemName || t('pages.workPlaza.offeringFallback'))} - ${escapeHtml(t('pages.workPlaza.requestedBy', { requester: request.requesterName || t('pages.workPlaza.requesterFallback') }))} - ${escapeHtml(request.createdAt ? formatDateTime(request.createdAt, store.timezone()) : '')}</div>
               ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="small mt-1">${escapeHtml(t('pages.workPlaza.estimatedCostLine', { amount: String(request.estimatedCost), currency: request.currency || '' }))}</div>` : ''}
             </div>
             <div class="d-flex flex-wrap gap-2">
@@ -325,7 +325,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     const modal = openModal({
-      title: `${request.reference} — ${request.title}`,
+      title: `${request.reference} - ${request.title}`,
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(workPlazaRequestStatusBadge(request))}${request.approvalPending ? badge(t('pages.workPlaza.awaitingManagerApproval'), 'warning', 'bi-hourglass-split') : ''}</div>
@@ -394,7 +394,7 @@ export async function renderWorkPlazaPage(navCtx) {
     }
     const feedback = incident.feedback;
     const modal = openModal({
-      title: `${incident.number} — ${incident.title}`,
+      title: `${incident.number} - ${incident.title}`,
       size: 'modal-lg',
       scrollable: true,
       bodyHtml: `<div class="d-flex flex-wrap gap-2 align-items-center mb-2">${renderDecoration(incidentStatusBadge(incident))}${renderDecoration(incidentPriorityBadge(incident))}</div>

@@ -133,9 +133,9 @@ test('FormRenderer autocomplete fields search options, select canonical IDs, fil
     },
     meta: {
       subjectOptions: [
-        { id: 'svc_1', label: 'CI-001 · Payments', subjectType: 'service', ownerId: 'usr_1' },
-        { id: 'svc_2', label: 'CI-002 · Portal', subjectType: 'service', ownerId: 'usr_2' },
-        { id: 'ast_1', label: 'SRV-1 · Host', subjectType: 'asset' },
+        { id: 'svc_1', label: 'CI-001 - Payments', subjectType: 'service', ownerId: 'usr_1' },
+        { id: 'svc_2', label: 'CI-002 - Portal', subjectType: 'service', ownerId: 'usr_2' },
+        { id: 'ast_1', label: 'SRV-1 - Host', subjectType: 'asset' },
       ],
       users: [
         { id: 'usr_1', name: 'Alice Admin', email: 'alice@example.test' },
@@ -166,7 +166,7 @@ test('FormRenderer autocomplete fields search options, select canonical IDs, fil
   assert.equal(subject.querySelector('[data-autocomplete-option-value="svc_1"]'), null, 'typing filters autocomplete options');
   subject.querySelector('[data-autocomplete-option-value="svc_2"]').click();
   assert.equal(subjectHidden.value, 'svc_2');
-  assert.equal(subjectInput.value, 'CI-002 · Portal');
+  assert.equal(subjectInput.value, 'CI-002 - Portal');
   assert.equal(subject.querySelector('[data-autocomplete-menu]').hidden, true);
 
   const kindSelect = wrap('subjectType').querySelector('select');
@@ -352,7 +352,7 @@ test('knowledge cards open the article modal with attachments (regression)', asy
 test('service request cards open the detail dialog (regression)', async () => {
   const sr = {
     id: 'srv_1', reference: 'SR-000001', title: 'New starter', description: 'Provision accounts and laptop', status: 'new',
-    priority: 'medium', priorityLabel: 'P3 · Medium', catalogItem: 'new-starter', catalogItemLabel: 'New starter onboarding',
+    priority: 'medium', priorityLabel: 'P3 - Medium', catalogItem: 'new-starter', catalogItemLabel: 'New starter onboarding',
     category: 'other', requesterName: 'Rita', requesterEmail: 'rita@example.com', requestedById: 'usr_rita', assetIds: [], assets: [],
   };
   stubDataSource({

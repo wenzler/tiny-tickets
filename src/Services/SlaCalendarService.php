@@ -269,7 +269,7 @@ final class SlaCalendarService
         }
         foreach ($calendar->assetIds as $id) {
             if (isset($assetMap[$id])) {
-                $assetNames[] = ['id' => $id, 'label' => $assetMap[$id]->ciNumber . ' · ' . $assetMap[$id]->name];
+                $assetNames[] = ['id' => $id, 'label' => $assetMap[$id]->ciNumber . ' - ' . $assetMap[$id]->name];
             }
         }
         $groupMap = [];
@@ -289,7 +289,7 @@ final class SlaCalendarService
         $contractNames = [];
         foreach ($calendar->contractIds as $id) {
             if (isset($contractMap[$id])) {
-                $contractNames[] = ['id' => $id, 'label' => $contractMap[$id]->reference . ' · ' . $contractMap[$id]->name];
+                $contractNames[] = ['id' => $id, 'label' => $contractMap[$id]->reference . ' - ' . $contractMap[$id]->name];
             }
         }
         return $calendar->toArray() + [
@@ -446,7 +446,7 @@ final class SlaCalendarService
         foreach ($rows as $row) {
             if (is_string($row)) {
                 $text = trim($row);
-                if (preg_match('/^(\d{4}-\d{2}-\d{2})(?:\s*[-,—:]\s*(.*))?$/u', $text, $match) === 1) {
+                if (preg_match('/^(\d{4}-\d{2}-\d{2})(?:\s*[-,-:]\s*(.*))?$/u', $text, $match) === 1) {
                     $date = $match[1];
                     $label = trim((string) ($match[2] ?? ''));
                 } else {

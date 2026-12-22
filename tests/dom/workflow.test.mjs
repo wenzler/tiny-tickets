@@ -39,7 +39,7 @@ function taskPayload(overrides = {}) {
 function approvalPayload(overrides = {}) {
   return {
     id: 'apr_1', parentType: 'ticket', parentId: 'tkt_1', chainName: 'Incident approval chain', mode: 'single',
-    status: 'pending', title: 'INC-000001 — Incident approval chain', requestedById: 'usr_requester',
+    status: 'pending', title: 'INC-000001 - Incident approval chain', requestedById: 'usr_requester',
     requestedByName: 'Rita Requester', requestedAt: '2026-02-10T10:00:00Z', dueAt: '2026-12-31',
     preventSelfApproval: true, allowSelfApproval: false,
     steps: [{
@@ -165,7 +165,7 @@ test('workflow panel approval modal approves a pending step and requests approva
   await waitFor(() => decisions.length === 1);
   assert.deepEqual(decisions[0], { id: 'apr_1', payload: { action: 'approve', note: 'Approved in test' } });
   await waitFor(() => panel.querySelector('[data-wf-approval-status="approved"]'));
-  assert.match(panel.textContent, /self-approved — sole approver/);
+  assert.match(panel.textContent, /self-approved - sole approver/);
 
   // Request approval modal collects step principal and mode.
   panel.querySelector('[data-wf-action="request-approval"]').click();

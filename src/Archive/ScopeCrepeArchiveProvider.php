@@ -95,7 +95,7 @@ final class ScopeCrepeArchiveProvider implements ArchiveObjectProviderInterface
             }
             $payload = $this->buildAggregate($tenantId, $project);
             $this->storeStage1PackageEntry($tenantId, 'projects', $project->id, $payload, [
-                'label' => trim($project->key . ' · ' . $project->name, ' ·'),
+                'label' => trim($project->key . ' - ' . $project->name, ' -'),
                 'archivedAt' => Dates::now(),
                 'archiveYear' => $year,
             ]);

@@ -88,7 +88,7 @@ final class SetupService
                 $slug = Input::slugify($tenantName);
             }
             if (!Input::isSlug($slug)) {
-                $errors['tenantSlug'] = 'Use 2–32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
+                $errors['tenantSlug'] = 'Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
             } elseif ($this->tenants->findBySlug($slug) !== null) {
                 $errors['tenantSlug'] = 'This slug is already in use.';
             }

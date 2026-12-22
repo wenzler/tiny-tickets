@@ -283,8 +283,8 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
   store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'app:tiny_tickets:reports.view'];
   const level = { id: 'sla_p1', name: 'P1', criticality: 'high', environment: 'production', responseMinutes: 15, resolutionMinutes: 240, availabilityTarget: '99.9%' };
   const changes = [
-    { id: 'dch_1', summary: 'Categories: Create — New Cat', method: 'POST', path: '/api/categories', status: 'pending', submittedByName: 'Data Admin', submittedAt: '2026-02-10T10:00:00Z' },
-    { id: 'dch_2', summary: 'Routing rules: Update — Rule', method: 'PATCH', path: '/api/routing-rules/r1', status: 'approved', submittedByName: 'Data Admin', submittedAt: '2026-02-09T10:00:00Z', decidedByName: 'Data Manager' },
+    { id: 'dch_1', summary: 'Categories: Create - New Cat', method: 'POST', path: '/api/categories', status: 'pending', submittedByName: 'Data Admin', submittedAt: '2026-02-10T10:00:00Z' },
+    { id: 'dch_2', summary: 'Routing rules: Update - Rule', method: 'PATCH', path: '/api/routing-rules/r1', status: 'approved', submittedByName: 'Data Admin', submittedAt: '2026-02-09T10:00:00Z', decidedByName: 'Data Manager' },
   ];
   const approved = [];
   stubDataSource({
@@ -353,8 +353,8 @@ test('Core Data management renders contributed resource catalog and respects per
 test('Data management change log renders traceability entries and filters for data-management viewers', async () => {
   store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'];
   const entries = [
-    { id: 'dml_1', at: '2026-02-10T10:00:00Z', event: 'submitted', actorName: 'Data Admin', actorEmail: 'admin@example.test', area: 'categories', scope: '', action: 'create', targetId: 'approval-cat', targetLabel: 'Approval category', summary: 'Categories: Create — Approval category', path: '/api/categories', method: 'POST', payload: { objectType: 'problem', id: 'approval-cat', label: 'Approval category' }, changeId: 'dch_1', decisionNote: null },
-    { id: 'dml_2', at: '2026-02-10T11:00:00Z', event: 'approved', actorName: 'Data Manager', actorEmail: 'manager@example.test', area: 'lists', scope: 'asset_locations', action: 'create', targetId: 'approval-loc', targetLabel: 'Approval location', summary: 'Option lists: Create — Approval location', path: '/api/lists', method: 'POST', payload: { listKey: 'asset_locations', alias: 'Hide me', token: 'secret' }, changeId: 'dch_2', decisionNote: 'Approved for use' },
+    { id: 'dml_1', at: '2026-02-10T10:00:00Z', event: 'submitted', actorName: 'Data Admin', actorEmail: 'admin@example.test', area: 'categories', scope: '', action: 'create', targetId: 'approval-cat', targetLabel: 'Approval category', summary: 'Categories: Create - Approval category', path: '/api/categories', method: 'POST', payload: { objectType: 'problem', id: 'approval-cat', label: 'Approval category' }, changeId: 'dch_1', decisionNote: null },
+    { id: 'dml_2', at: '2026-02-10T11:00:00Z', event: 'approved', actorName: 'Data Manager', actorEmail: 'manager@example.test', area: 'lists', scope: 'asset_locations', action: 'create', targetId: 'approval-loc', targetLabel: 'Approval location', summary: 'Option lists: Create - Approval location', path: '/api/lists', method: 'POST', payload: { listKey: 'asset_locations', alias: 'Hide me', token: 'secret' }, changeId: 'dch_2', decisionNote: 'Approved for use' },
   ];
   stubDataSource({ getDataManagementLog: async () => ({ entries, total: entries.length, permissions: { canView: true } }) });
   await renderCategoriesPage({ query: { tab: 'log' }, params: {}, isCurrent: () => true });

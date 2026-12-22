@@ -57,7 +57,7 @@ function slaLine(kind, label, sla) {
 }
 
 export function slaCellHtml(vm) {
-  if (!vm.sla) return '—';
+  if (!vm.sla) return '-';
   return `<div class="tt-sla-cell">${slaLine('response', t('ui.ticketWidgets.response'), vm.sla)}${slaLine('resolution', t('ui.ticketWidgets.resolution'), vm.sla)}</div>`;
 }
 

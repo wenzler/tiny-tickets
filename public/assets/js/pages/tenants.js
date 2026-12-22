@@ -264,7 +264,7 @@ export async function renderTenantsPage(navCtx) {
       scrollable: true,
       bodyHtml: `
         ${renderAlert({ tone: "info", icon: "bi-diagram-2", contentHtml: `<div>${escapeHtml(t('pages.tenants.roleMappingsInfoBefore'))}<code>${escapeHtml(current.groupAttribute || 'memberOf')}</code>${escapeHtml(t('pages.tenants.roleMappingsInfoAfter'))}</div>` })}
-        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.tenants.directoryScopeLabel'))}<span class="tt-mono">${escapeHtml(current.baseDn || '—')}</span>${escapeHtml(t('pages.tenants.directoryDefaultRoleLabel'))}<strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
+        <div class="small text-body-secondary mb-2">${escapeHtml(t('pages.tenants.directoryScopeLabel'))}<span class="tt-mono">${escapeHtml(current.baseDn || '-')}</span>${escapeHtml(t('pages.tenants.directoryDefaultRoleLabel'))}<strong>${escapeHtml(current.defaultRole || 'app:tiny_tickets:service_requester')}</strong></div>
         <div data-mapping-rows>${(current.roleMappings || []).map(rowHtml).join('') || rowHtml({})}</div>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-add-mapping><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addMapping'))}</button>`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-mappings><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.saveMappings'))}</button>`,

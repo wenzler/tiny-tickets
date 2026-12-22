@@ -29,7 +29,7 @@ use TinyTickets\Support\Html;
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background-color:#ffffff;border-radius:14px;overflow:hidden;border:1px solid #1e293b;">
         <tr>
           <td style="background-color:#111827;padding:20px 28px;border-bottom:3px solid #4f8cff;">
-            <div style="font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;font-weight:700;"><?= Html::e($tenantName) ?> · Work Plaza</div>
+            <div style="font-size:13px;letter-spacing:0.06em;text-transform:uppercase;color:#93c5fd;font-weight:700;"><?= Html::e($tenantName) ?> - Work Plaza</div>
             <div style="font-size:22px;font-weight:700;color:#f8fafc;margin-top:6px;"><?= Html::e($headline) ?></div>
           </td>
         </tr>
@@ -46,7 +46,7 @@ use TinyTickets\Support\Html;
               <tr>
                 <td style="padding:14px 16px;">
                   <div style="font-size:12px;text-transform:uppercase;letter-spacing:0.05em;color:#6b7280;font-weight:700;">Service request</div>
-                  <div style="font-size:16px;font-weight:700;color:#111827;margin-top:4px;"><?= Html::e($requestReference) ?> — <?= Html::e($requestTitle) ?></div>
+                  <div style="font-size:16px;font-weight:700;color:#111827;margin-top:4px;"><?= Html::e($requestReference) ?> - <?= Html::e($requestTitle) ?></div>
                   <div style="font-size:14px;color:#374151;margin-top:8px;">Current status: <strong><?= Html::e($statusLabel) ?></strong></div>
                 </td>
               </tr>
@@ -62,7 +62,7 @@ use TinyTickets\Support\Html;
               <p style="margin:0 0 8px;"><strong>Why did you receive this email?</strong><br>
               This is a transactional service update about a request you logged with <?= Html::e($tenantName) ?>. It is not marketing, contains no internal notes and uses no tracking pixels. Your personal data is processed only to handle your request.</p>
               <p style="margin:0 0 8px;"><a href="<?= Html::e($privacyUrl) ?>" style="color:#2563eb;">Privacy information</a></p>
-              <p style="margin:0;color:#9ca3af;">Work Plaza · automated service message</p>
+              <p style="margin:0;color:#9ca3af;">Work Plaza - automated service message</p>
             </div>
           </td>
         </tr>

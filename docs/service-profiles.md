@@ -6,14 +6,14 @@ The **Service profile workspace** is the first role-oriented governance read vie
 
 - UI: `#/services` (services list) and `#/services/{serviceId}` (profile).
 - API:
-  - `GET /api/services` — visible service CIs with owner/support group, open counts, resolution SLO %, CSAT %, vulnerability count and KCS gap flag.
-  - `GET /api/services/{serviceId}/profile` — full service profile.
+  - `GET /api/services` - visible service CIs with owner/support group, open counts, resolution SLO %, CSAT %, vulnerability count and KCS gap flag.
+  - `GET /api/services/{serviceId}/profile` - full service profile.
 - Visibility uses existing `AssetService` rules: staff with tenant `assets.view`/`assets.manage` see all services; scoped CI/queue roles and service owners see their visible services; unscoped requesters and other tenants receive 404. Non-service CIs return `404 service_not_found`.
 
 ## What the profile contains
 
 - **Identity & ownership**: CI number/name/description, criticality, environment, lifecycle, category, location/country, owner, support group, customer organisation, site, raw + labelled service hours/availability target.
-- **Commitments**: SLA level for the CI criticality × environment (response/resolution/availability), contract name/reference/status/dates, contract support hours/availability target, incident SLA overrides, site service hours.
+- **Commitments**: SLA level for the CI criticality x environment (response/resolution/availability), contract name/reference/status/dates, contract support hours/availability target, incident SLA overrides, site service hours.
 - **Live health**: open incidents, active changes, open problems, open service requests, total linked incidents, current vs last-year SLO trends (response/resolution compliance, breaches), KCS coverage (published/draft/gaps), owned-service CSAT (responses/average/satisfaction %), vulnerability exposure across the service and its transitive `dependsOnIds` dependency closure.
 - **Risks / attention**: derived list from CMDB refresh/EOL/vendor-support/compliance dates and non-compliant flags (service + dependencies), critical/high vulnerabilities, missing KCS coverage, open major incidents and open SLA resolution breaches.
 - **Dependencies**: direct `dependsOn`, direct dependents and full dependency closure.
@@ -37,10 +37,10 @@ The **Service profile workspace** is the first role-oriented governance read vie
 
 In `docs/product/application-model.json` the `service_profile` view is rated:
 
-- **4 (primary)** — Service manager
-- **3 (operational)** — Service operations manager, Product area owner
-- **2 (oversight)** — Product owner, Portfolio manager, Strategic product manager
-- **1 (context)** — People manager / team lead
+- **4 (primary)** - Service manager
+- **3 (operational)** - Service operations manager, Product area owner
+- **2 (oversight)** - Product owner, Portfolio manager, Strategic product manager
+- **1 (context)** - People manager / team lead
 
 ## Tests
 

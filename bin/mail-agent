@@ -11,7 +11,7 @@ use TinyTickets\MailAgent\ApiClient;
 function usage(): void
 {
     fwrite(STDERR, <<<TXT
-Tiny Tickets mail agent — pulls queued mail from core and delivers it via SMTP
+Tiny Tickets mail agent - pulls queued mail from core and delivers it via SMTP
 
 Usage:
   bin/mail-agent --config /etc/tiny-tickets/mail-agent.json [run|once|test|queues]

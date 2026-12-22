@@ -131,7 +131,7 @@ final class TinyTicketsCustomerArchiveProvider implements ArchiveObjectProviderI
                 }
                 $this->packages->save($tenantId, 'contracts', $contract->id, $contract->toArray(), [
                     'objectId' => $contract->id,
-                    'label' => trim($contract->reference . ' · ' . $contract->name, ' ·'),
+                    'label' => trim($contract->reference . ' - ' . $contract->name, ' -'),
                     'archivedAt' => Dates::now(), 'archiveYear' => $year,
                 ]);
                 $this->contracts->delete($tenantId, $contract->id);

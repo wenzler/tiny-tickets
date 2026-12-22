@@ -8,7 +8,7 @@
   "description": {
     "en": "Define a delivery project and choose its methodology. Scrum supports sprints and ceremonies; Kanban supports WIP limits; Waterfall tracks phases and gates.",
     "de": "Ein Lieferprojekt definieren und seine Methodik wählen. Scrum unterstützt Sprints und Zeremonien; Kanban unterstützt WIP-Limits; Waterfall verfolgt Phasen und Gates.",
-    "ru": "Определите проект поставки и выберите методологию. Scrum поддерживает спринты и церемонии; Kanban — лимиты WIP; Waterfall отслеживает фазы и контрольные точки."
+    "ru": "Определите проект поставки и выберите методологию. Scrum поддерживает спринты и церемонии; Kanban - лимиты WIP; Waterfall отслеживает фазы и контрольные точки."
   },
   "submitLabel": {
     "en": "Save project",
@@ -43,8 +43,8 @@
       "placeholder": "CREPE",
       "help": {
         "en": "2-10 uppercase letters or digits, used as the work item prefix.",
-        "de": "2–10 Großbuchstaben oder Ziffern, verwendet als Work-Item-Präfix.",
-        "ru": "2–10 заглавных латинских букв или цифр, используется как префикс рабочего элемента."
+        "de": "2-10 Großbuchstaben oder Ziffern, verwendet als Work-Item-Präfix.",
+        "ru": "2-10 заглавных латинских букв или цифр, используется как префикс рабочего элемента."
       },
       "uppercase": true
     },

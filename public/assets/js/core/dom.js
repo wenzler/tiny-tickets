@@ -101,9 +101,9 @@ export function dateTimeLocalInputToIso(value) {
 }
 
 export function formatDateTime(iso, timezone = 'UTC', options = {}) {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   const opts = {
     day: '2-digit',
     month: 'short',
@@ -125,9 +125,9 @@ export function formatDate(iso, timezone = 'UTC') {
 
 /** "just now", "4 min ago", "3 h ago", "2 d ago" or a date for older items. */
 export function relativeTime(iso, nowMs = Date.now(), timezone = 'UTC') {
-  if (!iso) return '—';
+  if (!iso) return '-';
   const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return '—';
+  if (Number.isNaN(then)) return '-';
   const diff = Math.round((nowMs - then) / 1000);
   if (diff < 45) return 'just now';
   if (diff < 3600) return `${Math.round(diff / 60)} min ago`;

@@ -443,8 +443,8 @@
       "maxLength": 120,
       "placeholder": {
         "en": "e.g. Tue-Thu 09:00-11:00",
-        "de": "z.B. Di–Do 09:00–11:00",
-        "ru": "напр. Вт–Чт 09:00–11:00"
+        "de": "z.B. Di-Do 09:00-11:00",
+        "ru": "напр. Вт-Чт 09:00-11:00"
       }
     },
     {
@@ -549,7 +549,7 @@
       "col": 6,
       "rows": 2,
       "maxLength": 1000,
-      "placeholder": "CEO — Name; CFO — Name; Head of IT — Name"
+      "placeholder": "CEO - Name; CFO - Name; Head of IT - Name"
     },
     {
       "name": "callScriptOverride",

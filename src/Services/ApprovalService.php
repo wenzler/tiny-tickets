@@ -112,7 +112,7 @@ final class ApprovalService
         }
         $title = trim((string) ($input['title'] ?? ''));
         if ($title === '') {
-            $title = $parent['reference'] !== '' ? $parent['reference'] . ' — ' . $chainName : $chainName;
+            $title = $parent['reference'] !== '' ? $parent['reference'] . ' - ' . $chainName : $chainName;
         } elseif (mb_strlen($title) > 200) {
             $errors['title'] = 'Title must be 200 characters or fewer.';
         }
@@ -322,7 +322,7 @@ final class ApprovalService
                 }
             }
             $approval->status = 'rejected';
-            $this->addEvent($approval, 'approval_rejected', $ctx, 'Approval rejected at step “' . $step['name'] . '”. Reason: ' . $note, ['stepId' => $step['id'], 'note' => $note], $now);
+            $this->addEvent($approval, 'approval_rejected', $ctx, 'Approval rejected at step "' . $step['name'] . '". Reason: ' . $note, ['stepId' => $step['id'], 'note' => $note], $now);
         } else {
             $approval->steps[$stepIndex]['status'] = 'approved';
             $approval->steps[$stepIndex]['decidedById'] = $ctx->user->id;
@@ -337,7 +337,7 @@ final class ApprovalService
                 $stepMeta['selfApproved'] = true;
                 $stepMeta['soleApprover'] = true;
             }
-            $this->addEvent($approval, 'approval_step_approved', $ctx, 'Approval step “' . $step['name'] . '” approved.' . ($selfApproved ? ' (self-approved as sole eligible approver)' : ''), $stepMeta, $now);
+            $this->addEvent($approval, 'approval_step_approved', $ctx, 'Approval step "' . $step['name'] . '" approved.' . ($selfApproved ? ' (self-approved as sole eligible approver)' : ''), $stepMeta, $now);
             $pendingLeft = 0;
             foreach ($approval->steps as $candidate) {
                 if ($candidate['status'] === 'pending') $pendingLeft++;

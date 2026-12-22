@@ -114,7 +114,7 @@ function mailAgentSetupHtml(setup) {
       </span>
     </label>`).join('');
   const serviceAccountControl = serviceAccounts.length
-    ? `<select class="form-select form-select-sm" data-mail-agent-service-account aria-label="${escapeHtml(t('pages.mail.ariaGatewayServiceAccount'))}">${serviceAccounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)} · ${escapeHtml(account.email)}</option>`).join('')}</select>`
+    ? `<select class="form-select form-select-sm" data-mail-agent-service-account aria-label="${escapeHtml(t('pages.mail.ariaGatewayServiceAccount'))}">${serviceAccounts.map((account) => `<option value="${escapeHtml(account.id)}">${escapeHtml(account.name)} - ${escapeHtml(account.email)}</option>`).join('')}</select>`
     : renderAlert({ tone: "warning", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(t('pages.mail.serviceAccountWarningBefore'))} <strong>${escapeHtml(metaLabel('roles', profileMeta.requiredRole, profileMeta.requiredRole || ''))}</strong>${escapeHtml(t('pages.mail.serviceAccountWarningAfter'))} <a href="#/admin/users">${escapeHtml(t('pages.mail.serviceAccountWarningLink'))}</a>.` });
   return `<div data-mail-agent-setup data-profile="${escapeHtml(setup.profile)}">
     ${renderAlert({ tone: "info", icon: "bi-shield-lock", contentHtml: `<div><strong>${escapeHtml(t('pages.mail.generatedTitle'))}</strong> ${escapeHtml(t('pages.mail.generatedBody'))}</div>` })}
@@ -399,9 +399,9 @@ export async function renderMailPage(navCtx) {
       search: false,
       columns: [
         { field: 'agentName', title: t('pages.mail.colAgent'), sortable: true, cell: { renderer: 'mainSub', subField: 'version' } },
-        { field: 'accounts', title: t('pages.mail.colAccounts'), sortable: false, formatter: (v) => Array.isArray(v) && v.length ? v.map((a) => `${renderChip({ className: "me-1 mb-1", contentHtml: `<span class="tt-mono">${escapeHtml(a)}</span>` })}`).join('') : '<span class="text-body-secondary">—</span>' },
+        { field: 'accounts', title: t('pages.mail.colAccounts'), sortable: false, formatter: (v) => Array.isArray(v) && v.length ? v.map((a) => `${renderChip({ className: "me-1 mb-1", contentHtml: `<span class="tt-mono">${escapeHtml(a)}</span>` })}`).join('') : '<span class="text-body-secondary">-</span>' },
         { field: 'lastSeenAt', title: t('pages.mail.colLastHeartbeat'), sortable: true, formatter: (v) => `<span class="tt-cell-main fw-normal">${escapeHtml(relativeTime(v, store.nowMs(), store.timezone()))}</span><span class="tt-cell-sub">${escapeHtml(formatDateTime(v, store.timezone()))}</span>` },
-        { field: 'lastError', title: t('pages.mail.colLastError'), sortable: false, formatter: (v) => v ? `<span class="text-danger small">${escapeHtml(v)}</span>` : '<span class="text-body-secondary">—</span>' },
+        { field: 'lastError', title: t('pages.mail.colLastError'), sortable: false, formatter: (v) => v ? `<span class="text-danger small">${escapeHtml(v)}</span>` : '<span class="text-body-secondary">-</span>' },
       ],
     });
   }

@@ -2,10 +2,10 @@
 
 ## Endpoints
 
-- `GET /api/reports/definitions` — report/KPI definitions, bounded JSON-mode limits and `metricFormats` (`unit`, `precision`, `label` per metric) from `config/itsm/reports.json`.
-- `GET /api/reports/kpis` — manager KPI report (`app:tiny_tickets:reports.view`). Supports `from`, `to`, `timezone` (IANA name; defaults to tenant timezone), `serviceId`, `groupId`, `customerOrganisationId`, `contractId`, `priority`, `category`, `limit` and `format=csv`.
-- `GET /api/reports/kpis/export` — CSV attachment export with safe formula-injection escaping and `Content-Disposition` filename.
-- `GET /api/reports/service-owner` — existing service-owner report, preserved for backward compatibility.
+- `GET /api/reports/definitions` - report/KPI definitions, bounded JSON-mode limits and `metricFormats` (`unit`, `precision`, `label` per metric) from `config/itsm/reports.json`.
+- `GET /api/reports/kpis` - manager KPI report (`app:tiny_tickets:reports.view`). Supports `from`, `to`, `timezone` (IANA name; defaults to tenant timezone), `serviceId`, `groupId`, `customerOrganisationId`, `contractId`, `priority`, `category`, `limit` and `format=csv`.
+- `GET /api/reports/kpis/export` - CSV attachment export with safe formula-injection escaping and `Content-Disposition` filename.
+- `GET /api/reports/service-owner` - existing service-owner report, preserved for backward compatibility.
 
 ## Query contract
 

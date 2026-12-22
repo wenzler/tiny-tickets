@@ -18,7 +18,7 @@ Tiny Tickets uses a slim **application rail** plus a context sidebar that swaps 
 - On Scope Crepe routes, the entire sidebar is replaced with the Scope Crepe sidebar:
   - header with Scope Crepe brand, tenant name, plugin context and a primary **New project** button (like Tiny Tickets' **New incident**) that opens the create-project modal from any plugin page;
   - project selector/current project heading;
-  - a proper vertical tree: **Project** → Overview · Roadmap · Backlog & Epics · Sprints → **Sprint** → Items · Board → **Ceremonies** → Planning · Standup · Review · Retrospective (Kanban: Standup · Flow review · Retrospective; Waterfall: Standup · Phase gate · Lessons learned);
+  - a proper vertical tree: **Project** -> Overview - Roadmap - Backlog & Epics - Sprints -> **Sprint** -> Items - Board -> **Ceremonies** -> Planning - Standup - Review - Retrospective (Kanban: Standup - Flow review - Retrospective; Waterfall: Standup - Phase gate - Lessons learned);
   - **Ceremony records** link (with record count) and an "Other projects" collapsible list with "All projects";
   - footer links for all projects and workspace plugin settings for admins.
 - On mobile, the rail stays fixed, the sidebar becomes a drawer anchored beside it, and the topbar toggle opens/closes the plugin or Tiny Tickets sidebar.
@@ -55,14 +55,14 @@ Project roles are dedicated and **must be project-scoped** for project-level acc
 
 ## Projects, work items, sprints and roadmap
 
-Shared rules are unchanged from the ported delivery module: unique immutable uppercase project keys (2–10 chars), validated dates/capacity/WIP limits/statuses per methodology, epic/sub-task constraints, work item status validation, per-project hourly rate for the cost forecast, and read-only archived projects/items/completed sprints.
+Shared rules are unchanged from the ported delivery module: unique immutable uppercase project keys (2-10 chars), validated dates/capacity/WIP limits/statuses per methodology, epic/sub-task constraints, work item status validation, per-project hourly rate for the cost forecast, and read-only archived projects/items/completed sprints.
 
 - **Portfolio (`#/projects`)** - filterable cards with progress, points, active sprint, forecast (using each project's hourly rate and currency) and quick links to the portfolio roadmap and delivery report.
 - **Portfolio roadmap (`#/portfolio/roadmap`)** and **delivery report (`#/portfolio/report`)** are linked from Projects and the Scope Crepe portfolio sidebar without adding entries to the main Tiny Tickets sidebar. `#/roadmap` remains project-local and defaults to the first accessible project when `projectId` is omitted.
-- **Overview (`#/projects/:id`)** – stats, active sprint, cost forecast, methodology/ceremonies, delivery views and a **Why this work exists** panel listing incidents/problems that point at the project. The cost forecast uses `hourlyRate` stored on the project when configured, otherwise the tenant/config default.
-- **Backlog (`#/projects/:id/backlog`)**, **Board (`#/projects/:id/board`)** – epics, filters, forms, WIP limits, methodology status columns and permission-gated moves. Kanban WIP limits are configured per known work item status in the project form (selectable status key plus a whole-number limit 0–999; duplicate keys and unknown status IDs are rejected client- and server-side).
-- **Work item detail (`#/work-items/:id`)** – planning fields, epic/parent/children, comments, timeline, breadcrumbs and quick links including ceremonies.
-- **Roadmap (`#/roadmap?projectId=`)** – project-local roadmap view with breadcrumb, timeline bars, undated epics and scoped epic creation.
+- **Overview (`#/projects/:id`)** - stats, active sprint, cost forecast, methodology/ceremonies, delivery views and a **Why this work exists** panel listing incidents/problems that point at the project. The cost forecast uses `hourlyRate` stored on the project when configured, otherwise the tenant/config default.
+- **Backlog (`#/projects/:id/backlog`)**, **Board (`#/projects/:id/board`)** - epics, filters, forms, WIP limits, methodology status columns and permission-gated moves. Kanban WIP limits are configured per known work item status in the project form (selectable status key plus a whole-number limit 0-999; duplicate keys and unknown status IDs are rejected client- and server-side).
+- **Work item detail (`#/work-items/:id`)** - planning fields, epic/parent/children, comments, timeline, breadcrumbs and quick links including ceremonies.
+- **Roadmap (`#/roadmap?projectId=`)** - project-local roadmap view with breadcrumb, timeline bars, undated epics and scoped epic creation.
 
 ## Portfolio roadmap, dependencies and delivery reporting
 
@@ -88,7 +88,7 @@ Shared rules are unchanged from the ported delivery module: unique immutable upp
 
 - Each participant saves **private preparation notes** (`POST /api/projects/{id}/standup`) for a dated standup (`yesterday`, `today`, `blockers`). The board response only returns the caller's own notes; other members' note content is never exposed.
 - The team decides the **speaking order** (`POST /api/projects/{id}/standup/order`), editable by any project participant: adopt suggested order (lead, members, note authors), add/remove speakers and move speakers up/down. Suggested order is returned when no order is set yet.
-- A shared-screen facilitator panel (`POST /api/projects/{id}/standup/session` with `start`, `advance`/`next`, `back`/`previous`, `select`, `settings`, `close`) shows the current speaker's notes, the next speaker and a configurable pace timer (`timerSeconds`, 15–3600). Only the current speaker's notes are returned as `currentNotes` once their turn starts; team preparation status only exposes prepared/not prepared flags.
+- A shared-screen facilitator panel (`POST /api/projects/{id}/standup/session` with `start`, `advance`/`next`, `back`/`previous`, `select`, `settings`, `close`) shows the current speaker's notes, the next speaker and a configurable pace timer (`timerSeconds`, 15-3600). Only the current speaker's notes are returned as `currentNotes` once their turn starts; team preparation status only exposes prepared/not prepared flags.
 - Sessions persist in `standup_sessions.json`; notes persist in `standups.json`.
 
 ## Methodology-driven ceremony panels and immutable ceremony records
@@ -106,7 +106,7 @@ Session API: `GET /api/projects/{id}/ceremonies?ceremonyId=&sprintId=&contextId=
 - **Immutable snapshot on completion.** When a session is completed (`complete` or finishing the last step), it becomes a read-only record with a snapshot of the ceremony definition/steps, notes, checklists, votes, decisions, refined items, action items, summary, facilitator, sprint/context and timestamps. Completed records reject further edits with `409 ceremony_record_locked`.
 - **History, not overwrite.** Starting a new session in the same project/ceremony/context creates a new record id and leaves previous completed records intact. The ceremony panel shows the latest completed record read-only with a **Start new session** action.
 - **Records page.** `#/projects/:id/ceremonies/records` lists completed records with sprint filtering and opens a read-only artifact view: summary, each configured step with notes/checklist/vote/decision/estimates, decision log, refined items and action items. Artifacts can be printed or exported as JSON/Markdown (`GET /api/projects/{id}/ceremonies/records`, `GET /api/projects/{id}/ceremonies/records/{recordId}`).
-- **Surfaced in context.** Project overview shows recent ceremony records with count (`ProjectService::show` → `recentCeremonyRecords`/`ceremonyRecordCount`); sprint review links all ceremony records for that sprint (`SprintService::review` → `ceremonyRecords`); project/sidebar tree links directly to the records page.
+- **Surfaced in context.** Project overview shows recent ceremony records with count (`ProjectService::show` -> `recentCeremonyRecords`/`ceremonyRecordCount`); sprint review links all ceremony records for that sprint (`SprintService::review` -> `ceremonyRecords`); project/sidebar tree links directly to the records page.
 - **Action items.** The panel captures structured action items with text, owner, due date and open/promoted status. A **Create work item** action promotes an item into the project backlog with assignee/due date and links the created reference back on the artifact and decision log; completing a record preserves actions for follow-up.
 - **Planning interactions** still refine one-liners into sprint-ready work items via `commitItem` (persisted on the item and recorded in `refinedItems`/decision log), while the panel records step estimates.
 - **Retrospective** records combine configurable checklist steps, the sprint items in scope, notes, action items and summary/documentation; sprint review and retrospective records are linked from the sprint review page.
@@ -143,7 +143,7 @@ Projects can enable a tailorable PRINCE2 v7 governance overlay (`governanceFrame
 
 ## One-way ITSM pointers
 
-Incidents (`TicketDTO`) and problems (`ProblemDTO`) carry optional `projectId` and `workItemId` fields pointing at the delivery work explaining why it exists. Validation checks the project/work item exist in the tenant and that the work item belongs to the project (a supplied work item can infer the project; clearing the project clears the item). Form fields are available in `ticket_create`, `ticket_update` and `problem` forms using scoped `projects`/`projectWorkItems` metadata. `ProjectService::show` composes reverse `linkedIncidents`/`linkedProblems` lists for the overview's **Why this work exists** panel. Projects never store ticket ids and there is no project→ITSM write coupling.
+Incidents (`TicketDTO`) and problems (`ProblemDTO`) carry optional `projectId` and `workItemId` fields pointing at the delivery work explaining why it exists. Validation checks the project/work item exist in the tenant and that the work item belongs to the project (a supplied work item can infer the project; clearing the project clears the item). Form fields are available in `ticket_create`, `ticket_update` and `problem` forms using scoped `projects`/`projectWorkItems` metadata. `ProjectService::show` composes reverse `linkedIncidents`/`linkedProblems` lists for the overview's **Why this work exists** panel. Projects never store ticket ids and there is no project->ITSM write coupling.
 
 ## Configuration, forms, data and lifecycle
 

@@ -14,7 +14,7 @@ A single view can combine these sections (for example: unassigned incidents in S
 - `views.manage` (staff roles) is required to create/edit/delete views. Owners can edit their own shared/private views; master/tenant admins can edit shared views.
 - One **shared default** view can be marked with `isDefault` (creating/updating another shared default clears the previous one).
 - Any user can pin any accessible view as their **personal default** (`POST /api/views/{id}/default` with `{"default":true|false}`). `GET /api/views` returns `{views, defaultViewId, sharedDefaultViewId}` with personal preference winning, then shared default, then first accessible view.
-- Opening **Views** without `?view=…` loads the effective default view automatically. Default filter/preset state is stored and can be changed at any time.
+- Opening **Views** without `?view=...` loads the effective default view automatically. Default filter/preset state is stored and can be changed at any time.
 
 ## API
 
