@@ -68,6 +68,7 @@ final class PrivacyRequestService
         private readonly TenantRepositoryInterface $tenants,
         private readonly NotificationService $notifications,
         private readonly string $baseUrl,
+        private readonly ?DataLifecycleService $lifecycle = null,
     ) {
     }
 
@@ -541,7 +542,7 @@ final class PrivacyRequestService
         $user = $this->users->findByEmail($email);
         $userId = $user?->id;
         $matchedTicketIds = [];
-        $redactedCounts = ['tickets' => 0, 'serviceRequests' => 0, 'contacts' => 0, 'outbox' => 0, 'feedback' => 0, 'attachments' => 0, 'users' => 0];
+        $redactedCounts = ['tickets' => 0, 'serviceRequests' => 0, 'contacts' => 0, 'outbox' => 0, 'feedback' => 0, 'attachments' => 0, 'users' => 0, 'archiveRecords' => 0, 'archiveStage2Records' => 0, 'archiveDrawers' => 0, 'archiveStage2Drawers' => 0];
         foreach ($this->tickets->forTenant($ctx->tenant->id) as $ticket) {
             if (strtolower($ticket->requester->email) !== $email) {
                 continue;
@@ -677,6 +678,18 @@ final class PrivacyRequestService
             $this->attachments->delete($ctx->tenant->id, $attachment->id);
             $this->attachmentStorage->delete($attachment->id);
             $redactedCounts['attachments']++;
+        }
+        if ($this->lifecycle !== null) {
+            $archiveErase = $this->lifecycle->eraseArchiveSubject(
+                $ctx->tenant->id,
+                $email,
+                $name,
+                $override && $preview['legalHolds'] !== [],
+                $overrideReason
+            );
+            foreach ((array) ($archiveErase['counts'] ?? []) as $key => $count) {
+                $redactedCounts[$key] = (int) $count;
+            }
         }
         $this->privacy->unrestrictEmail($ctx->tenant->id, $email);
         $request->outcomeMessage = 'Your erasure request has been completed. Personal data was erased or irreversibly anonymised where no legal retention obligation or legal hold required retention.';
@@ -902,6 +915,7 @@ final class PrivacyRequestService
             'tickets' => $preview['tickets'] ?? [],
             'serviceRequests' => $preview['serviceRequests'] ?? [],
             'contacts' => $preview['contacts'] ?? [],
+            'archive' => $preview['archive'] ?? [],
             'legalHolds' => $preview['legalHolds'] ?? [],
             'blockedByLegalHold' => $preview['blockedByLegalHold'] ?? false,
         ];
@@ -1054,6 +1068,10 @@ final class PrivacyRequestService
             ];
         }
         $attachmentsOut = array_values($attachmentsOut);
+        $archiveData = $this->lifecycle?->exportSubjectArchiveData($tenant->id, $email, $name) ?? [
+            'records' => [], 'stage2Records' => [], 'drawers' => [], 'stage2Drawers' => [],
+            'counts' => ['records' => 0, 'stage2Records' => 0, 'drawers' => 0, 'stage2Drawers' => 0],
+        ];
         $bundle = [
             'schema' => 'tiny-tickets-privacy-subject-export-v1',
             'generatedAt' => Dates::now(),
@@ -1068,6 +1086,7 @@ final class PrivacyRequestService
                 'tickets' => count($tickets), 'serviceRequests' => count($serviceRequests), 'outboxMessages' => count($outboxRows),
                 'feedback' => count($feedbackRows), 'contacts' => count($contactsOut), 'attachments' => count($attachmentsOut),
                 'account' => $account !== null ? 1 : 0,
+                'archive' => $archiveData['counts'] ?? [],
             ],
             'sections' => [
                 'tickets' => $tickets,
@@ -1077,6 +1096,7 @@ final class PrivacyRequestService
                 'contacts' => $contactsOut,
                 'attachments' => $attachmentsOut,
                 'account' => $account,
+                'archive' => $archiveData,
                 'privacyRequest' => $request->toArray(),
             ],
             'notes' => [
@@ -1138,6 +1158,25 @@ final class PrivacyRequestService
                 $attachmentCount++;
             }
         }
+        $archive = $this->lifecycle?->archiveSubjectSummary($tenantId, $email, $request->requesterName) ?? [
+            'counts' => ['archiveRecords' => 0, 'archiveStage2Records' => 0, 'archiveDrawers' => 0, 'archiveStage2Drawers' => 0],
+            'total' => 0, 'holds' => [],
+        ];
+        $holdKeys = [];
+        foreach ($legalHolds as $hold) {
+            $holdKeys[(string) ($hold['id'] ?? '') . ':' . (string) ($hold['reference'] ?? '')] = true;
+        }
+        foreach ((array) ($archive['holds'] ?? []) as $hold) {
+            if (!is_array($hold)) {
+                continue;
+            }
+            $key = (string) ($hold['id'] ?? '') . ':' . (string) ($hold['reference'] ?? '');
+            if (isset($holdKeys[$key])) {
+                continue;
+            }
+            $holdKeys[$key] = true;
+            $legalHolds[] = $hold;
+        }
         return [
             'previewedAt' => Dates::now(),
             'subjectEmail' => $email,
@@ -1145,10 +1184,15 @@ final class PrivacyRequestService
                 'tickets' => count($tickets), 'serviceRequests' => count($serviceRequests), 'contacts' => count($contacts),
                 'outbox' => $outboxCount, 'feedback' => $feedbackCount, 'attachments' => $attachmentCount,
                 'users' => $user !== null ? 1 : 0,
+                'archiveRecords' => (int) ($archive['counts']['archiveRecords'] ?? 0),
+                'archiveStage2Records' => (int) ($archive['counts']['archiveStage2Records'] ?? 0),
+                'archiveDrawers' => (int) ($archive['counts']['archiveDrawers'] ?? 0),
+                'archiveStage2Drawers' => (int) ($archive['counts']['archiveStage2Drawers'] ?? 0),
             ],
             'tickets' => $tickets,
             'serviceRequests' => $serviceRequests,
             'contacts' => $contacts,
+            'archive' => $archive,
             'legalHolds' => $legalHolds,
             'blockedByLegalHold' => $legalHolds !== [],
         ];
@@ -1304,6 +1348,7 @@ final class PrivacyRequestService
         }
         $now = Dates::now();
         $oldEmail = strtolower($request->requesterEmail);
+        $oldName = $request->requesterName;
         $before = [];
         $after = [];
         $newEmail = isset($changes['email']) ? strtolower($changes['email']) : $oldEmail;
@@ -1368,9 +1413,14 @@ final class PrivacyRequestService
             $this->users->save($user);
             $after = $after ?: ['name' => $user->name, 'email' => $user->email, 'phone' => $user->phone, 'jobTitle' => $user->title, 'location' => $user->location];
         }
+        $archiveCounts = ['archiveRecords' => 0, 'archiveStage2Records' => 0, 'archiveDrawers' => 0, 'archiveStage2Drawers' => 0];
+        if ($this->lifecycle !== null) {
+            $archiveRectify = $this->lifecycle->rectifyArchiveSubject($ctx->tenant->id, $oldName, $oldEmail, $changes);
+            $archiveCounts = array_merge($archiveCounts, (array) ($archiveRectify['counts'] ?? []));
+        }
         if (isset($changes['name'])) { $request->requesterName = $changes['name']; }
         if (isset($changes['email'])) { $request->requesterEmail = strtolower($changes['email']); }
-        $this->appendEvent($request, 'rectification_applied', $ctx, $ctx->user->name, 'requester', sprintf('Personal data corrected for %d field(s).', count($changes)), ['before' => $before, 'after' => $after, 'fields' => array_keys($changes), 'tickets' => $ticketCount, 'serviceRequests' => $serviceRequestCount, 'contacts' => $contactCount]);
+        $this->appendEvent($request, 'rectification_applied', $ctx, $ctx->user->name, 'requester', sprintf('Personal data corrected for %d field(s).', count($changes)), ['before' => $before, 'after' => $after, 'fields' => array_keys($changes), 'tickets' => $ticketCount, 'serviceRequests' => $serviceRequestCount, 'contacts' => $contactCount] + $archiveCounts);
         if ($request->status === 'verified') {
             $request->status = 'in_progress';
         }
@@ -1410,8 +1460,13 @@ final class PrivacyRequestService
             $this->contacts->save($contact);
             $contactsCount++;
         }
+        $archiveCounts = ['archiveRecords' => 0, 'archiveStage2Records' => 0, 'archiveDrawers' => 0, 'archiveStage2Drawers' => 0];
+        if ($this->lifecycle !== null) {
+            $archiveRestrict = $this->lifecycle->setArchiveRestriction($ctx->tenant->id, $email, $request->requesterName, true, $request->reference);
+            $archiveCounts = array_merge($archiveCounts, (array) ($archiveRestrict['counts'] ?? []));
+        }
         $request->restrictionAppliedAt = $now;
-        $this->appendEvent($request, 'restriction_applied', $ctx, $ctx->user->name, 'requester', sprintf('Processing restriction applied; outbound service notifications suppressed for %d ticket(s) and %d contact(s).', $ticketsCount, $contactsCount), ['tickets' => $ticketsCount, 'contacts' => $contactsCount]);
+        $this->appendEvent($request, 'restriction_applied', $ctx, $ctx->user->name, 'requester', sprintf('Processing restriction applied; outbound service notifications suppressed for %d ticket(s) and %d contact(s).', $ticketsCount, $contactsCount), ['tickets' => $ticketsCount, 'contacts' => $contactsCount] + $archiveCounts);
         if ($request->status === 'verified') {
             $request->status = 'in_progress';
         }
@@ -1447,8 +1502,13 @@ final class PrivacyRequestService
             $contact->updatedAt = $now;
             $this->contacts->save($contact);
         }
+        $archiveCounts = ['archiveRecords' => 0, 'archiveStage2Records' => 0, 'archiveDrawers' => 0, 'archiveStage2Drawers' => 0];
+        if ($this->lifecycle !== null) {
+            $archiveRestrict = $this->lifecycle->setArchiveRestriction($ctx->tenant->id, $email, $request->requesterName, false, $request->reference);
+            $archiveCounts = array_merge($archiveCounts, (array) ($archiveRestrict['counts'] ?? []));
+        }
         $request->restrictionAppliedAt = null;
-        $this->appendEvent($request, 'restriction_lifted', $ctx, $ctx->user->name, 'requester', 'Processing restriction lifted.', ['note' => trim((string) ($input['note'] ?? ''))]);
+        $this->appendEvent($request, 'restriction_lifted', $ctx, $ctx->user->name, 'requester', 'Processing restriction lifted.', ['note' => trim((string) ($input['note'] ?? ''))] + $archiveCounts);
         $request->updatedAt = $now;
         $this->save($request);
         return $this->staffDetail($request);

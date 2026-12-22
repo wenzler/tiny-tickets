@@ -355,6 +355,7 @@ final class DemoSeeder
         $this->seedSaleSail();
         $this->seedVerificationPrivacy();
         $this->seedAppCredentials();
+        $this->seedGovernanceLifecycle();
     }
 
     /**
@@ -2099,6 +2100,25 @@ final class DemoSeeder
             }
         } catch (\Throwable $e) {
             error_log('[tiny-tickets] Sale Sail demo fixture skipped: ' . $e->getMessage());
+        }
+    }
+
+    /** Standing Governance fixture: one example legal hold and a documented stage-2-ready policy set. */
+    private function seedGovernanceLifecycle(): void
+    {
+        try {
+            if ($this->app->archiveHoldService->all($this->tenantId) !== []) {
+                return;
+            }
+            $this->app->dataLifecycleService->createHold($this->ctx, [
+                'objectType' => 'all',
+                'subjectEmail' => 'demo.hold@northwind.example',
+                'subjectName' => 'Demo Retention Subject',
+                'reason' => 'Example legal hold: retain matching archive packages until the matter closes.',
+                'reference' => 'DEMO-HOLD-001',
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] governance hold demo fixture skipped: ' . $e->getMessage());
         }
     }
 

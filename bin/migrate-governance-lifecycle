@@ -1,0 +1,175 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for Governance lifecycle phase 2.
+ *
+ * - Rewrites governance_lifecycle_policies.json documents to the current
+ *   generation: all object types carry stage-1/stage-2 retention, next-action
+ *   and expiry-mode settings, plus a policy revision counter.
+ * - Adds the tombstones array to governance_lifecycle_stage2.json and
+ *   normalises governance_archive_holds.json when present.
+ *
+ * Run offline while the app is stopped (or after a backup). The script is
+ * idempotent and does not read legacy shapes at runtime.
+ *
+ * Usage:
+ *   php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
+        echo "Rewrites Governance lifecycle policy/archive-hold documents to the phase-2 format.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+if ($driver === 'json' && !is_dir($dataDir . '/tenants')) {
+    echo "No tenant data tree found at {$dataDir}/tenants; nothing to migrate.\n";
+    exit(0);
+}
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $store = new JsonFileStore($dataDir, $dryRun);
+    }
+
+    $policyTypes = ['tickets', 'changes', 'problems', 'service_requests', 'drawers'];
+    $defaults = [
+        'tickets' => 90, 'changes' => 90, 'problems' => 90, 'service_requests' => 90, 'drawers' => 90,
+    ];
+    $tenantsScanned = 0;
+    $filesChanged = 0;
+    $policiesChanged = 0;
+    $stage2Changed = 0;
+    $holdsChanged = 0;
+    $errors = [];
+
+    foreach ($store->tenantIds() as $tenantId) {
+        $tenantsScanned++;
+        if ($store->tenantFileExists($tenantId, 'governance_lifecycle_policies.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_lifecycle_policies.json', ['version' => 1, 'revision' => 1, 'policies' => []]);
+            $stored = is_array($doc['policies'] ?? null) ? $doc['policies'] : [];
+            $clean = [];
+            foreach ($policyTypes as $type) {
+                $row = is_array($stored[$type] ?? null) ? $stored[$type] : [];
+                $ref = $row === [] ? ['enabled' => true, 'ageDays' => $defaults[$type]] : $row;
+                $clean[$type] = [
+                    'enabled' => (bool) ($ref['enabled'] ?? true),
+                    'ageDays' => max(1, min(3650, (int) ($ref['ageDays'] ?? $defaults[$type]))),
+                    'stage1RetainDays' => max(1, min(36500, (int) ($ref['stage1RetainDays'] ?? 365))),
+                    'stage1Next' => in_array((string) ($ref['stage1Next'] ?? ''), ['stage2', 'expire', 'retain'], true) ? (string) $ref['stage1Next'] : 'stage2',
+                    'stage2RetainDays' => max(1, min(36500, (int) ($ref['stage2RetainDays'] ?? 1825))),
+                    'stage2Next' => in_array((string) ($ref['stage2Next'] ?? ''), ['expire', 'retain'], true) ? (string) $ref['stage2Next'] : 'retain',
+                    'expireMode' => in_array((string) ($ref['expireMode'] ?? ''), ['purge', 'tombstone'], true) ? (string) $ref['expireMode'] : 'purge',
+                ];
+            }
+            $next = [
+                'version' => 1,
+                'revision' => max(1, (int) ($doc['revision'] ?? 1)),
+                'policies' => $clean,
+            ];
+            if (isset($doc['updatedAt'])) {
+                $next['updatedAt'] = (string) $doc['updatedAt'];
+            }
+            if ($next !== $doc) {
+                $policiesChanged++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_lifecycle_policies.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+        if ($store->tenantFileExists($tenantId, 'governance_lifecycle_stage2.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_lifecycle_stage2.json', ['version' => 1, 'items' => [], 'tombstones' => []]);
+            $next = [
+                'version' => 1,
+                'items' => array_values(is_array($doc['items'] ?? null) ? $doc['items'] : []),
+                'tombstones' => array_values(is_array($doc['tombstones'] ?? null) ? $doc['tombstones'] : []),
+            ];
+            if ($next !== $doc) {
+                $stage2Changed++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_lifecycle_stage2.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+        if ($store->tenantFileExists($tenantId, 'governance_archive_holds.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_archive_holds.json', ['version' => 1, 'items' => []]);
+            $next = [
+                'version' => 1,
+                'items' => array_values(is_array($doc['items'] ?? null) ? $doc['items'] : []),
+            ];
+            if ($next !== $doc) {
+                $holdsChanged++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_archive_holds.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Governance lifecycle migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Governance lifecycle migration ({$mode}) in {$dataDir}\n";
+echo "Tenants scanned: {$tenantsScanned}\n";
+echo "Policy documents changed: {$policiesChanged}\n";
+echo "Stage-2 documents changed: {$stage2Changed}\n";
+echo "Archive hold documents changed: {$holdsChanged}\n";
+echo "Total files changed: {$filesChanged}\n";
+foreach ($errors as $error) {
+    fwrite(STDERR, $error . "\n");
+}
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

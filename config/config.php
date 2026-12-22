@@ -20,6 +20,13 @@ if ($dataDir === false || $dataDir === '') {
     $dataDir = $root . '/' . preg_replace('#^\./#', '', $dataDir);
 }
 
+$coldArchiveDir = getenv('TINY_TICKETS_COLD_ARCHIVE_DIR');
+if ($coldArchiveDir === false || $coldArchiveDir === '') {
+    $coldArchiveDir = dirname(rtrim($dataDir, '/')) . '/' . basename(rtrim($dataDir, '/')) . '-cold-archive';
+} elseif (!str_starts_with($coldArchiveDir, '/') && preg_match('#^[A-Za-z]:[\\\\/]#', $coldArchiveDir) !== 1) {
+    $coldArchiveDir = $root . '/' . preg_replace('#^\./#', '', $coldArchiveDir);
+}
+
 $bool = static function (string $name, bool $default = false): bool {
     $value = getenv($name);
     if ($value === false || $value === '') {
@@ -55,6 +62,8 @@ return [
     'root_dir' => $root,
     'config_dir' => __DIR__,
     'data_dir' => rtrim($dataDir, '/'),
+    // Stage-2 long-term archive directory (kept outside the active tenant data tree).
+    'cold_archive_dir' => rtrim($coldArchiveDir, '/'),
     'base_path' => $basePath,
     'debug' => $bool('TINY_TICKETS_DEBUG', false),
     // Demo/read-only deployment: reject mutating API calls cleanly and skip

@@ -27,6 +27,7 @@ mkdir($tmp, 0770, true);
 
 $config = require $root . '/config/config.php';
 $config['data_dir'] = $tmp;
+$config['cold_archive_dir'] = $tmp . '/cold-archive';
 $config['app_url'] = 'http://tickets.test';
 $config['debug'] = true;
 
@@ -15275,6 +15276,430 @@ test('Governance built-in app manages data lifecycle policies and Doc Drawer nea
     $app->drawerService->deleteNode($ctx, $sibling['node']['id']);
 });
 
+
+test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cross-stage privacy work end to end', function () use ($app, &$adminCtx, &$tenantAdmin, $tmp): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $tenantId = $tenantAdmin->tenantId;
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Greta Stage2 ' . $tag, 'email' => 'greta.stage2.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $board = $app->userService->create($adminCtx, [
+        'name' => 'Boris Stage2 ' . $tag, 'email' => 'boris.stage2.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $officer = $app->userService->create($adminCtx, [
+        'name' => 'Pia Stage2 Privacy ' . $tag, 'email' => 'pia.stage2.' . strtolower($tag) . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'assignments' => [['role' => 'app:tiny_tickets:privacy_officer', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
+    $tenant = $app->tenantsRepo->find($tenantId);
+    $ipCounter = 100;
+    $nextIp = static function () use (&$ipCounter): string { return '10.77.0.' . ($ipCounter++); };
+
+    // Policy validation and stage-1/stage-2 snapshot fields.
+    $bad = expectHttp(fn () => $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', ['stage1Next' => 'invalid']), 422, 'validation_failed');
+    ok(isset($bad->details['fields']['stage1Next']));
+    $badMode = expectHttp(fn () => $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', ['expireMode' => 'shred']), 422, 'validation_failed');
+    ok(isset($badMode->details['fields']['expireMode']));
+    expectHttp(fn () => $app->dataLifecycleService->run($boardCtx, ['dryRun' => true]), 403, 'forbidden');
+    $revBefore = $app->dataLifecycleService->policyRevision($tenantId);
+    $policyUpdated = $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'expire', 'expireMode' => 'tombstone',
+    ]);
+    same($revBefore + 1, $policyUpdated['policyRevision'], 'policy revision increments on update');
+    same('tombstone', $policyUpdated['policy']['expireMode']);
+    $overview = $app->dataLifecycleService->overview($managerCtx);
+    same('local_cold_directory', $overview['storageProvider']['id']);
+    ok(isset($overview['stage2Entries'], $overview['holds'], $overview['tombstones'], $overview['policyRevision']));
+    $exportedPolicies = $app->dataLifecycleService->exportPoliciesForTenant($tenantId);
+    ok(isset($exportedPolicies['tickets']['stage1Next'], $exportedPolicies['tickets']['stage2RetainDays'], $exportedPolicies['tickets']['expireMode']), 'policy export carries stage-2 settings');
+
+    $archivedDefault = ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []];
+    $archiveRel = 'archive/2020/tickets.json';
+    $sourceName = 'Stage Two Subject ' . $tag;
+    $sourceEmail = 'stage2.subject.' . strtolower($tag) . '@northwind.example';
+    $sourceRecord = [
+        'id' => 'tkt_s2_' . $tag, 'number' => 'INC-S2' . $tag, 'title' => 'Archived legacy incident for ' . $sourceName,
+        'description' => 'Legacy incident containing ' . $sourceEmail, 'status' => 'closed',
+        'requester' => ['name' => $sourceName, 'email' => $sourceEmail],
+        'archivedAt' => '2020-01-01T00:00:00.000Z', 'legalHold' => true, 'updatedAt' => '2020-01-01T00:00:00.000Z',
+    ];
+    $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($sourceRecord, $archivedDefault): void {
+        $doc = $archivedDefault;
+        $doc['items'][] = $sourceRecord;
+    }, $archivedDefault);
+
+    // Embedded legalHold on a stage-1 record prevents stage-2 movement; tenant archive hold blocks as well.
+    $heldRecordRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    ok(($heldRecordRun['skippedHeld'] ?? 0) >= 1, 'ticket legalHold blocks stage-2 move');
+    same(0, $heldRecordRun['stage2'] ?? 0);
+    $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($sourceRecord): void {
+        foreach ($doc['items'] as $i => $item) {
+            if (is_array($item) && ($item['id'] ?? '') === $sourceRecord['id']) {
+                $item['legalHold'] = false;
+                $doc['items'][$i] = $item;
+            }
+        }
+    }, $archivedDefault);
+    $hold = $app->dataLifecycleService->createHold($managerCtx, [
+        'objectType' => 'all', 'subjectEmail' => $sourceEmail, 'subjectName' => $sourceName,
+        'reason' => 'Litigation hold ' . $tag, 'reference' => 'CASE-' . $tag,
+    ]);
+    $holdId = (string) $hold['hold']['id'];
+    ok($holdId !== '' && count($hold['holds']) >= 1);
+    expectHttp(fn () => $app->dataLifecycleService->createHold($boardCtx, ['objectType' => 'all', 'reason' => 'Board cannot create']), 403, 'forbidden');
+    expectHttp(fn () => $app->dataLifecycleService->releaseHold($managerCtx, $holdId, ['reason' => 'x']), 422, 'validation_failed');
+    $heldRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    ok(($heldRun['skippedHeld'] ?? 0) >= 1, 'central archive hold blocks stage-2 move');
+    same(0, $heldRun['stage2'] ?? 0);
+    $released = $app->dataLifecycleService->releaseHold($managerCtx, $holdId, ['reason' => 'Matter closed ' . $tag]);
+    ok(($released['hold']['releasedAt'] ?? null) !== null);
+    expectHttp(fn () => $app->dataLifecycleService->releaseHold($managerCtx, $holdId, ['reason' => 'Repeat release']), 409, 'archive_hold_already_released');
+
+    // Move stage-1 record to stage 2 through the cold archive provider.
+    $moved = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $moved['stage2'], 'stage-1 record moved to stage 2');
+    $entryId = (string) ($moved['stage2Entries'][0]['entryId'] ?? '');
+    ok($entryId !== '');
+    $entry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['id'] ?? '') === $entryId) { $entry = $row; break; }
+    }
+    ok($entry !== null && ($entry['objectType'] ?? '') === 'tickets' && ($entry['provider'] ?? '') === 'local_cold_directory');
+    ok(($entry['policySnapshot']['stage2Next'] ?? '') === 'expire' && (int) ($entry['policyRevision'] ?? 0) === $revBefore + 1);
+    ok($app->coldArchiveProvider->verify($tenantId, (string) $entry['storageKey']), 'cold package stored and verified');
+    $archiveDocAfter = $app->store->readTenant($tenantId, $archiveRel, $archivedDefault);
+    ok(count($archiveDocAfter['items'] ?? []) === 0, 'stage-1 source record removed only after verified stage-2 receipt');
+
+    // Drawer stage 1 -> stage 2 -> restore to stage 1 -> production restore.
+    $drawer = $app->drawerService->createDrawer($ctx, [
+        'key' => 'S' . $tag, 'name' => 'Stage2 Drawer ' . $tag, 'description' => 'Stage2 drawer fixture', 'visibility' => 'tenant',
+    ]);
+    $app->drawerService->createNode($ctx, $drawer['id'], ['type' => 'page', 'title' => 'Stage2 archived page', 'markdown' => 'Stage2 drawer content ' . $tag]);
+    $app->drawerService->archiveDrawer($ctx, $drawer['id']);
+    $drawerRecord = $app->drawersRepo->findDrawer($tenantId, $drawer['id']);
+    $drawerRecord->updatedAt = '2020-02-03T04:05:06Z';
+    $app->drawersRepo->saveDrawer($drawerRecord);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', [
+        'enabled' => true, 'ageDays' => 1, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'retain', 'expireMode' => 'purge',
+    ]);
+    $drawerStage1 = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['drawers']]);
+    same(1, $drawerStage1['moved']['drawers'] ?? null);
+    $drawerArchiveRel = 'archive/2020/drawer_drawers.json';
+    // Stage-1 packages embed archivedAt in their checksum; re-compute a valid checksum after ageing the package.
+    $stage1Packages = $app->drawerArchiveService->stage1Packages($tenantId);
+    $drawerPackage = null;
+    foreach ($stage1Packages as $package) {
+        if (($package['id'] ?? '') === $drawer['id']) { $drawerPackage = $package; break; }
+    }
+    ok($drawerPackage !== null);
+    $drawerPackage['archivedAt'] = '2020-02-03T04:05:06.000Z';
+    // Recompute checksum via reflection-free helper: remove/re-archive produces same core data; simplest is to use stage1 rewrite by mutating archivedAt then checksum.
+    $rc = new ReflectionClass(\TinyTickets\Services\DrawerArchiveService::class);
+    $checksumMethod = $rc->getMethod('checksum');
+    $checksumMethod->setAccessible(true);
+    $drawerPackage['checksum'] = $checksumMethod->invoke($app->drawerArchiveService, $drawerPackage);
+    $app->store->mutateTenant($tenantId, $drawerArchiveRel, static function (array &$doc) use ($drawerPackage, $drawer): void {
+        foreach ($doc['items'] as $i => $package) {
+            if (is_array($package) && ($package['id'] ?? '') === $drawer['id']) {
+                $doc['items'][$i] = $drawerPackage;
+            }
+        }
+    }, ['version' => 1, 'type' => 'drawer_drawers', 'items' => []]);
+    $drawerStage2 = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['drawers']]);
+    same(1, $drawerStage2['stage2'] ?? null);
+    $drawerEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectType'] ?? '') === 'drawers' && ($row['objectId'] ?? '') === $drawer['id']) { $drawerEntry = $row; break; }
+    }
+    ok($drawerEntry !== null);
+    expectHttp(fn () => $app->dataLifecycleService->restoreDrawer($managerCtx, $drawer['id']), 404, 'drawer_archive_not_found');
+    // Tampered cold package fails without changing stage-2 entry state.
+    $provider = $app->coldArchiveProvider;
+    ok($provider instanceof \TinyTickets\Services\LocalColdArchiveProvider);
+    $coldPath = $provider->root() . '/' . $drawerEntry['storageKey'];
+    $originalCold = (string) file_get_contents($coldPath);
+    file_put_contents($coldPath, str_replace('Stage2 Drawer', 'Tampered Drawer', $originalCold));
+    expectHttp(fn () => $app->dataLifecycleService->restoreStage2($managerCtx, (string) $drawerEntry['id']), 409, 'archive_stage2_integrity_failed');
+    ok(count(array_filter($app->dataLifecycleService->stage2Entries($tenantId), static fn (array $r): bool => ($r['id'] ?? '') === $drawerEntry['id'])) === 1, 'failed restore retains stage-2 entry');
+    file_put_contents($coldPath, $originalCold);
+    $stage2Preview = $app->dataLifecycleService->restoreStage2($managerCtx, (string) $drawerEntry['id'], true);
+    same('stage1', $stage2Preview['stage']);
+    $stage2Restored = $app->dataLifecycleService->restoreStage2($managerCtx, (string) $drawerEntry['id'], false);
+    same('stage1', $stage2Restored['stage']);
+    ok(count(array_filter($app->dataLifecycleService->stage2Entries($tenantId), static fn (array $r): bool => ($r['id'] ?? '') === $drawerEntry['id'])) === 0);
+    ok(isset($app->drawerArchiveService->findArchived($tenantId, $drawer['id'])['storageStage']) && $app->drawerArchiveService->findArchived($tenantId, $drawer['id'])['storageStage'] === 'stage1', 'stage-2 drawer restored to stage-1 near-line');
+    $nearLineRestored = $app->dataLifecycleService->restoreDrawer($managerCtx, $drawer['id']);
+    same($drawer['id'], $nearLineRestored['drawerId']);
+    ok($app->drawersRepo->findDrawer($tenantId, $drawer['id'])->archived, 'stage-1 restore returns drawer archived read-only');
+    $editable = $app->drawerService->restoreDrawer($ctx, $drawer['id']);
+    same(false, $editable['archived']);
+
+    // Stage-2 expiry uses the entry policy snapshot (tombstone mode) even if current policy later changes.
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'retain', 'expireMode' => 'tombstone',
+    ]);
+    $app->store->mutateTenant($tenantId, \TinyTickets\Services\DataLifecycleService::STAGE2_FILE, static function (array &$doc) use ($entryId): void {
+        foreach ($doc['items'] as $i => $row) {
+            if (is_array($row) && ($row['id'] ?? '') === $entryId) {
+                $row['stage2EnteredAt'] = '2020-01-02T00:00:00.000Z';
+                $doc['items'][$i] = $row;
+            }
+        }
+    }, ['version' => 1, 'items' => [], 'tombstones' => []]);
+    $expiryRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $expiryRun['expired'] ?? 0, 'stage-2 entry expires from policy snapshot');
+    ok(!$app->coldArchiveProvider->verify($tenantId, (string) $entry['storageKey']), 'expired stage-2 package destroyed at provider');
+    $tombstones = $app->dataLifecycleService->tombstones($tenantId);
+    ok(count(array_filter($tombstones, static fn (array $t): bool => ($t['objectId'] ?? '') === $sourceRecord['id'] && ($t['mode'] ?? '') === 'tombstone')) === 1, 'tombstone recorded for expired stage-2 package');
+    ok(in_array('expire', array_column($app->dataLifecycleService->ledger($tenantId), 'action'), true), 'expiry recorded in lifecycle ledger');
+
+    // Provider receipt/verification failure must leave stage-1 source intact and create no stage-2 entry.
+    $rejectProvider = new class implements \TinyTickets\Contracts\ArchiveStorageProviderInterface {
+        public function id(): string { return 'rejecting'; }
+        public function capabilities(): array { return ['id' => 'rejecting', 'label' => 'Rejecting test provider']; }
+        public function seal(string $tenantId, string $packageId, array $package): array {
+            return ['providerId' => 'rejecting', 'packageId' => $packageId, 'storageKey' => $tenantId . '/' . $packageId . '.json', 'checksum' => str_repeat('0', 64), 'sizeBytes' => 0, 'storedAt' => \TinyTickets\Support\Dates::now()];
+        }
+        public function retrieve(string $tenantId, string $storageKey): array { throw new \RuntimeException('unavailable'); }
+        public function verify(string $tenantId, string $storageKey): bool { return false; }
+        public function destroy(string $tenantId, string $storageKey): bool { return false; }
+        public function listForTenant(string $tenantId): array { return []; }
+        public function purgeTenant(string $tenantId): int { return 0; }
+    };
+    $failRecord = [
+        'id' => 'tkt_fail_' . $tag, 'number' => 'INC-F' . $tag, 'title' => 'Provider failure fixture', 'status' => 'closed',
+        'requester' => ['name' => 'Failure Fixture', 'email' => 'failure.' . strtolower($tag) . '@northwind.example'],
+        'archivedAt' => '2020-03-01T00:00:00.000Z', 'updatedAt' => '2020-03-01T00:00:00.000Z',
+    ];
+    $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($failRecord): void {
+        $doc['items'][] = $failRecord;
+    }, ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []]);
+    $rejectingLifecycle = new \TinyTickets\Services\DataLifecycleService($app->store, $app->archiveService, $app->drawerArchiveService, $rejectProvider, $app->archiveHoldService);
+    $beforeStage2Count = count($app->dataLifecycleService->stage2Entries($tenantId));
+    $rejectRun = $rejectingLifecycle->runSystem($tenantId, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    ok(($rejectRun['errors'] ?? []) !== [], 'provider verification failure reported');
+    same($beforeStage2Count, count($app->dataLifecycleService->stage2Entries($tenantId)), 'no stage-2 entry without provider confirmation');
+    $stillStage1 = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    ok(in_array($failRecord['id'], array_column($stillStage1['items'] ?? [], 'id'), true), 'stage-1 source left intact after provider failure');
+    $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($failRecord): void {
+        $doc['items'] = array_values(array_filter($doc['items'], static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? '') === $failRecord['id'])));
+    }, ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []]);
+
+    // Cross-stage privacy: DSAR export, hold block, erasure redaction/re-seal and checksum update.
+    $privPolicy = ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2', 'stage2RetainDays' => 150, 'stage2Next' => 'retain', 'expireMode' => 'purge'];
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', $privPolicy);
+    $makeArchivedTicket = static function (string $id, string $name, string $email, string $tag) : array {
+        return [
+            'id' => $id, 'number' => 'INC-' . strtoupper(substr($id, -4)), 'title' => 'Archived privacy fixture ' . $tag,
+            'description' => 'Contains personal data ' . $name . ' / ' . $email, 'status' => 'closed',
+            'requester' => ['name' => $name, 'email' => $email, 'phone' => '+44 20 7000 0000', 'jobTitle' => 'Old Title', 'location' => 'Old City'],
+            'archivedAt' => '2020-04-01T00:00:00.000Z', 'updatedAt' => '2020-04-01T00:00:00.000Z',
+        ];
+    };
+    $addArchived = static function (array $record) use ($app, $tenantId, $archiveRel): void {
+        $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($record): void {
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'][] = $record;
+        }, ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []]);
+    };
+    $p2Name = 'Privacy Stage Subject ' . $tag;
+    $p2Email = 'privacy.stage2.' . strtolower($tag) . '@northwind.example';
+    $p2Stage2Record = $makeArchivedTicket('tkt_p2a_' . $tag, $p2Name, $p2Email, $tag);
+    $addArchived($p2Stage2Record);
+    $p2Move = $app->dataLifecycleService->runSystem($tenantId, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $p2Move['stage2'] ?? 0, 'privacy fixture record moved to stage 2');
+    $p2Stage1Record = $makeArchivedTicket('tkt_p2b_' . $tag, $p2Name, $p2Email, $tag);
+    $addArchived($p2Stage1Record);
+
+    $archiveHold = $app->dataLifecycleService->createHold($managerCtx, [
+        'objectType' => 'all', 'subjectEmail' => $p2Email, 'reason' => 'Privacy hold ' . $tag, 'reference' => 'PRIV-HOLD-' . $tag,
+    ]);
+    $ack = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'erasure', 'name' => $p2Name, 'email' => $p2Email, 'details' => 'Erase across archive stages ' . $tag,
+    ], $nextIp());
+    $privacyReq = $app->privacyRequests->lookup($tenantId, $ack['reference']);
+    ok($privacyReq !== null);
+    $app->privacyRequests->manualVerify($officerCtx, $privacyReq->id, ['method' => 'manual']);
+    $dsar = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => $p2Name, 'email' => $p2Email, 'details' => 'Export across archive stages ' . $tag,
+    ], $nextIp());
+    $dsarReq = $app->privacyRequests->lookup($tenantId, $dsar['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $dsarReq->id, ['method' => 'manual']);
+    $app->privacyRequests->prepareExport($officerCtx, $dsarReq->id);
+    $bundle = $app->privacyRequests->downloadExportStaff($officerCtx, $dsarReq->id)['bundle'];
+    ok(($bundle['summary']['archive']['stage2Records'] ?? 0) >= 1 && ($bundle['summary']['archive']['records'] ?? 0) >= 1, 'DSAR summary counts stage-1 and stage-2 archive records');
+    ok(str_contains(json_encode($bundle['sections']['archive']), $p2Email), 'DSAR export includes personal data from all archive stages');
+    $preview = $app->privacyRequests->erasurePreview($officerCtx, $privacyReq->id);
+    ok(($preview['preview']['counts']['archiveRecords'] ?? 0) >= 1 && ($preview['preview']['counts']['archiveStage2Records'] ?? 0) >= 1, 'erasure preview traverses stage 1 and stage 2');
+    ok($preview['preview']['blockedByLegalHold'] === true, 'archive hold blocks privacy erasure');
+    ok(count(array_filter($preview['preview']['legalHolds'], static fn (array $h): bool => !empty($h['archiveHold']) && ($h['reference'] ?? '') === 'PRIV-HOLD-' . $tag)) >= 1, 'archive hold shown in erasure preview');
+    expectHttp(fn () => $app->privacyRequests->executeErasure($officerCtx, $privacyReq->id, ['confirm' => true]), 409, 'privacy_legal_hold');
+    $p2EntryBefore = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $p2Stage2Record['id']) { $p2EntryBefore = $row; break; }
+    }
+    ok($p2EntryBefore !== null);
+    $erased = $app->privacyRequests->executeErasure($officerCtx, $privacyReq->id, [
+        'confirm' => true, 'overrideLegalHold' => true, 'overrideReason' => 'DPO and counsel approved archive erasure ' . $tag,
+    ]);
+    ok(($erased['counts']['archiveRecords'] ?? 0) >= 1 && ($erased['counts']['archiveStage2Records'] ?? 0) >= 1, 'erasure redacts stage-1 and stage-2 archives');
+    $stage1AfterErase = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    $p2Stage1After = null;
+    foreach ($stage1AfterErase['items'] ?? [] as $item) {
+        if (is_array($item) && ($item['id'] ?? '') === $p2Stage1Record['id']) { $p2Stage1After = $item; break; }
+    }
+    ok($p2Stage1After !== null && !str_contains(json_encode($p2Stage1After), $p2Email) && !str_contains(json_encode($p2Stage1After), $p2Name), 'stage-1 payload redacted');
+    $p2EntryAfter = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $p2Stage2Record['id']) { $p2EntryAfter = $row; break; }
+    }
+    ok($p2EntryAfter !== null && ($p2EntryAfter['checksum'] ?? '') !== ($p2EntryBefore['checksum'] ?? ''), 'stage-2 package re-sealed with new checksum');
+    ok($app->coldArchiveProvider->verify($tenantId, (string) $p2EntryAfter['storageKey']), 're-sealed stage-2 package verifies at provider');
+    $p2Cold = $app->coldArchiveProvider->retrieve($tenantId, (string) $p2EntryAfter['storageKey']);
+    ok(!str_contains(json_encode($p2Cold), $p2Email) && !str_contains(json_encode($p2Cold), $p2Name), 'stage-2 payload redacted');
+    $app->dataLifecycleService->releaseHold($managerCtx, (string) $archiveHold['hold']['id'], ['reason' => 'Privacy override complete ' . $tag]);
+
+    // Cross-stage rectification and restriction traverse both archive stages.
+    $p3OldName = 'Old Stage Three ' . $tag;
+    $p3OldEmail = 'old.stage3.' . strtolower($tag) . '@northwind.example';
+    $p3NewName = 'New Stage Three ' . $tag;
+    $p3NewEmail = 'new.stage3.' . strtolower($tag) . '@northwind.example';
+    $p3Stage2 = $makeArchivedTicket('tkt_p3a_' . $tag, $p3OldName, $p3OldEmail, $tag);
+    $addArchived($p3Stage2);
+    $app->dataLifecycleService->runSystem($tenantId, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    $p3Stage1 = $makeArchivedTicket('tkt_p3b_' . $tag, $p3OldName, $p3OldEmail, $tag);
+    $addArchived($p3Stage1);
+    $rectAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'rectification', 'name' => $p3OldName, 'email' => $p3OldEmail, 'details' => 'Rectify across archive ' . $tag,
+    ], $nextIp());
+    $rectReq = $app->privacyRequests->lookup($tenantId, $rectAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $rectReq->id, ['method' => 'manual']);
+    $p3EntryBefore = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $p3Stage2['id']) { $p3EntryBefore = $row; break; }
+    }
+    ok($p3EntryBefore !== null);
+    $rectified = $app->privacyRequests->update($officerCtx, $rectReq->id, [
+        'action' => 'apply_rectification',
+        'fields' => ['name' => $p3NewName, 'email' => $p3NewEmail, 'phone' => '+49 30 123456', 'jobTitle' => 'New Title', 'location' => 'New City'],
+    ]);
+    $rectEvent = array_values(array_filter($rectified['events'], static fn (array $e): bool => ($e['type'] ?? '') === 'rectification_applied'))[0] ?? null;
+    ok(($rectEvent['meta']['archiveRecords'] ?? 0) >= 1 && ($rectEvent['meta']['archiveStage2Records'] ?? 0) >= 1, 'rectification reports archive stage counts');
+    $stage1Rect = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    $p3Stage1After = null;
+    foreach ($stage1Rect['items'] ?? [] as $item) {
+        if (is_array($item) && ($item['id'] ?? '') === $p3Stage1['id']) { $p3Stage1After = $item; break; }
+    }
+    ok($p3Stage1After !== null && ($p3Stage1After['requester']['name'] ?? '') === $p3NewName && ($p3Stage1After['requester']['email'] ?? '') === $p3NewEmail && ($p3Stage1After['requester']['phone'] ?? '') === '+49 30 123456');
+    ok(!str_contains(json_encode($p3Stage1After), $p3OldEmail), 'stage-1 rectification removes old email');
+    $p3EntryAfter = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $p3Stage2['id']) { $p3EntryAfter = $row; break; }
+    }
+    ok($p3EntryAfter !== null && ($p3EntryAfter['checksum'] ?? '') !== ($p3EntryBefore['checksum'] ?? ''), 'stage-2 rectification re-seals package');
+    $p3Cold = $app->coldArchiveProvider->retrieve($tenantId, (string) $p3EntryAfter['storageKey']);
+    $p3ColdJson = json_encode($p3Cold);
+    ok(str_contains($p3ColdJson, $p3NewEmail) && str_contains($p3ColdJson, $p3NewName) && !str_contains($p3ColdJson, $p3OldEmail) && !str_contains($p3ColdJson, $p3OldName), 'stage-2 package rectified and re-sealed');
+    ok($app->coldArchiveProvider->verify($tenantId, (string) $p3EntryAfter['storageKey']));
+
+    $restrictAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'restriction', 'name' => $p3NewName, 'email' => $p3NewEmail, 'details' => 'Restrict across archive ' . $tag,
+    ], $nextIp());
+    $restrictReq = $app->privacyRequests->lookup($tenantId, $restrictAck['reference']);
+    $app->privacyRequests->manualVerify($officerCtx, $restrictReq->id, ['method' => 'manual']);
+    $restricted = $app->privacyRequests->update($officerCtx, $restrictReq->id, ['action' => 'apply_restriction']);
+    $restrictEvent = array_values(array_filter($restricted['events'], static fn (array $e): bool => ($e['type'] ?? '') === 'restriction_applied'))[0] ?? null;
+    ok(($restrictEvent['meta']['archiveRecords'] ?? 0) >= 1 && ($restrictEvent['meta']['archiveStage2Records'] ?? 0) >= 1, 'restriction flags archived records across stages');
+    $stage1Restrict = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    $p3Stage1Restricted = null;
+    foreach ($stage1Restrict['items'] ?? [] as $item) {
+        if (is_array($item) && ($item['id'] ?? '') === $p3Stage1['id']) { $p3Stage1Restricted = $item; break; }
+    }
+    ok(!empty($p3Stage1Restricted['processingRestricted']), 'stage-1 record marked processingRestricted');
+    $p3ColdRestricted = $app->coldArchiveProvider->retrieve($tenantId, (string) $p3EntryAfter['storageKey']);
+    ok(!empty($p3ColdRestricted['processingRestricted']), 'stage-2 package marked processingRestricted');
+    $app->privacyRequests->update($officerCtx, $restrictReq->id, ['action' => 'lift_restriction']);
+    $p3ColdLifted = $app->coldArchiveProvider->retrieve($tenantId, (string) $p3EntryAfter['storageKey']);
+    ok(empty($p3ColdLifted['processingRestricted']), 'stage-2 restriction flag lifted');
+    $stage1Lifted = $app->store->readTenant($tenantId, $archiveRel, ['version' => 1, 'items' => []]);
+    foreach ($stage1Lifted['items'] ?? [] as $item) {
+        if (is_array($item) && ($item['id'] ?? '') === $p3Stage1['id']) {
+            ok(empty($item['processingRestricted']), 'stage-1 restriction flag lifted');
+        }
+    }
+
+    // Tenant deletion purges stage-2 cold packages and governance hold/stage files.
+    $tempTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Stage2 Delete ' . $tag, 'slug' => 'stage2-delete-' . strtolower($tag),
+        'supportEmail' => 'delete.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tempPkg = 'pkg_delete_' . strtolower($tag);
+    $receipt = $app->coldArchiveProvider->seal($tempTenant->id, $tempPkg, ['tenantId' => $tempTenant->id, 'payload' => 'delete-me']);
+    ok($app->coldArchiveProvider->verify($tempTenant->id, (string) $receipt['storageKey']));
+    $app->store->mutateTenant($tempTenant->id, \TinyTickets\Services\DataLifecycleService::STAGE2_FILE, static function (array &$doc) use ($tempTenant, $receipt): void {
+        $doc = ['version' => 1, 'items' => [['id' => 'gle_del', 'tenantId' => $tempTenant->id, 'objectType' => 'tickets', 'objectId' => 'x', 'packageId' => 'pkg_delete', 'storageKey' => $receipt['storageKey']]], 'tombstones' => []];
+    }, ['version' => 1, 'items' => [], 'tombstones' => []]);
+    $app->store->mutateTenant($tempTenant->id, \TinyTickets\Services\ArchiveHoldService::FILE, static function (array &$doc) use ($tempTenant): void {
+        $doc = ['version' => 1, 'items' => [['id' => 'ahl_del', 'tenantId' => $tempTenant->id, 'reason' => 'Delete purge test']]];
+    }, ['version' => 1, 'items' => []]);
+    $deleted = $app->tenantService->delete($adminCtx, $tempTenant->id, ['confirmSlug' => $tempTenant->slug]);
+    ok(($deleted['removed']['coldArchivePackages'] ?? 0) === 1, 'tenant deletion reports purged cold archive package');
+    ok($app->coldArchiveProvider->listForTenant($tempTenant->id) === [], 'tenant deletion removes cold archive directory contents');
+
+    // Offline Governance lifecycle phase-2 migration rewrites legacy policies and stage-2 docs idempotently.
+    $migDir = $tmp . '/gov-migration-' . strtolower($tag);
+    mkdir($migDir . '/tenants/ten_mig', 0770, true);
+    file_put_contents($migDir . '/tenants/ten_mig/governance_lifecycle_policies.json', json_encode([
+        'version' => 1,
+        'policies' => ['tickets' => ['enabled' => true, 'ageDays' => 90]],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    file_put_contents($migDir . '/tenants/ten_mig/governance_lifecycle_stage2.json', json_encode(['version' => 1, 'items' => []], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $runMigrate = static function (bool $dryRun) use ($migDir): string {
+        $cmd = [PHP_BINARY, dirname(__DIR__) . '/bin/migrate-governance-lifecycle', '--data-dir=' . $migDir];
+        if ($dryRun) { $cmd[] = '--dry-run'; }
+        $proc = proc_open($cmd, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $out = stream_get_contents($pipes[1]) ?: '';
+        $err = stream_get_contents($pipes[2]) ?: '';
+        fclose($pipes[1]); fclose($pipes[2]);
+        $code = proc_close($proc);
+        if ($code !== 0 || $err !== '') { throw new RuntimeException('Migration failed: ' . $err); }
+        return $out;
+    };
+    $dryOutput = $runMigrate(true);
+    ok(str_contains($dryOutput, 'Total files changed: 2'));
+    $migratedPolicy = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/governance_lifecycle_policies.json'), true);
+    ok(!isset($migratedPolicy['revision']), 'dry-run migration leaves legacy file unchanged');
+    $runMigrate(false);
+    $migratedPolicy = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/governance_lifecycle_policies.json'), true);
+    ok(($migratedPolicy['policies']['tickets']['stage1Next'] ?? '') === 'stage2' && ($migratedPolicy['policies']['tickets']['stage2RetainDays'] ?? 0) === 1825 && ($migratedPolicy['revision'] ?? 0) === 1, 'migration writes current policy shape');
+    $migratedStage2 = json_decode((string) file_get_contents($migDir . '/tenants/ten_mig/governance_lifecycle_stage2.json'), true);
+    ok(is_array($migratedStage2['tombstones'] ?? null), 'migration adds tombstones array');
+    $secondOutput = $runMigrate(false);
+    ok(str_contains($secondOutput, 'Total files changed: 0'), 'migration is idempotent');
+    $cleanupDir = static function (string $dir) use (&$cleanupDir): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            is_dir($path) ? $cleanupDir($path) : @unlink($path);
+        }
+        @rmdir($dir);
+    };
+    $cleanupDir($migDir);
+
+    // Restore policies to defaults for later tests.
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
+});
 
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);

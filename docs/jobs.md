@@ -31,7 +31,7 @@ Built-in handlers:
 
 - `sla_check` (`SlaCheckJobHandler`): wraps `SlaAlertService::checkTenant()` (tenant-scoped job; payload `dryRun`) or `checkAll()` (global job). Idempotent SLA near-breach/breach alerts and outbox escalation pointers remain owned by the existing SLA service.
 - `archive_records` (`ArchiveRecordsJobHandler`): wraps core record `ArchiveService::run()` with payload `{olderThanDays?:90, dryRun?:false}`.
-- `data_lifecycle` (`DataLifecycleJobHandler`): runs Governance tenant lifecycle policies (`{dryRun?, objectTypes?}`, tenant-scoped job or all tenants when global) through `DataLifecycleService::runSystem()`, covering core records and near-line Doc Drawer packages and recording ledger entries as `Data lifecycle scheduler`.
+- `data_lifecycle` (`DataLifecycleJobHandler`): runs Governance tenant lifecycle policies (`{dryRun?, objectTypes?}`, tenant-scoped job or all tenants when global) through `DataLifecycleService::runSystem()`, covering core records and Doc Drawer packages through stage-1 near-line, stage-2 cold archive moves and retention-snapshot expiry while respecting legal holds and recording ledger entries as `Data lifecycle scheduler`.
 
 Additional core or external-agent job types can be registered in `App`/the CLI worker without changing the queue or request paths. Enqueueing an unknown type is allowed (to prepare external-worker jobs), and a worker without a handler marks attempts failed/dead-lettered with `No handler registered for job type`.
 

@@ -9,7 +9,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\DataLifecycleService;
 
-/** Governance app control-plane endpoints (phase 1: records/data lifecycle). */
+/** Governance app control-plane endpoints (records/data lifecycle, stage-2 archive and legal holds). */
 final class GovernanceController
 {
     public function __construct(
@@ -42,5 +42,22 @@ final class GovernanceController
         $body = $request->json();
         $dryRun = filter_var($body['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
         return Response::json(['data' => $this->lifecycle->restoreDrawer($this->auth->requireContext(), (string) ($params['id'] ?? ''), $dryRun)]);
+    }
+
+    public function restoreStage2(Request $request, array $params): Response
+    {
+        $body = $request->json();
+        $dryRun = filter_var($body['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        return Response::json(['data' => $this->lifecycle->restoreStage2($this->auth->requireContext(), (string) ($params['id'] ?? ''), $dryRun)]);
+    }
+
+    public function createHold(Request $request): Response
+    {
+        return Response::json(['data' => $this->lifecycle->createHold($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function releaseHold(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->lifecycle->releaseHold($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
     }
 }

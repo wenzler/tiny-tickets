@@ -1,0 +1,37 @@
+{
+  "id": "governance_hold_release",
+  "title": {
+    "en": "Release hold",
+    "de": "Sperre freigeben",
+    "ru": "Снять блокировку"
+  },
+  "description": {
+    "en": "Record why the legal/retention hold is no longer required. Normal archive expiry and privacy processing can resume afterwards.",
+    "de": "Dokumentieren Sie, warum die Sperre nicht mehr erforderlich ist. Danach können normaler Archivablauf und Datenschutzverarbeitung wieder aufgenommen werden.",
+    "ru": "Укажите, почему юридическая/удерживающая блокировка больше не требуется. После этого возобновляются обычное истечение архивных сроков и обработка запросов субъектов."
+  },
+  "submitLabel": {
+    "en": "Release hold",
+    "de": "Sperre freigeben",
+    "ru": "Снять блокировку"
+  },
+  "fields": [
+    {
+      "name": "reason",
+      "label": {
+        "en": "Release reason",
+        "de": "Grund der Freigabe",
+        "ru": "Причина снятия"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "maxLength": 2000,
+      "help": {
+        "en": "Explain why the hold can be released. At least 3 characters.",
+        "de": "Erläutern Sie, warum die Sperre freigegeben werden kann. Mindestens 3 Zeichen.",
+        "ru": "Объясните, почему блокировку можно снять. Не менее 3 символов."
+      }
+    }
+  ]
+}

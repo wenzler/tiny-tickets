@@ -1,5 +1,6 @@
 # Runtime data (secrets, JSON databases, logs) — never commit
 /data/*
+/data-cold-archive/
 !/data/.gitkeep
 !/data/.htaccess
 

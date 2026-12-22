@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\ArchiveStorageProviderInterface;
 use TinyTickets\Contracts\JobRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Support\AttachmentStorage;
@@ -46,7 +47,7 @@ final class TenantDeletionService
         'vulnerabilities.json',
         'views.json',
         'view_preferences.json', 'platform_preferences.json', 'notification_settings.json',
-        'data_changes.json', 'data_management_log.json', 'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json',
+        'data_changes.json', 'data_management_log.json', 'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json', 'governance_lifecycle_stage2.json', 'governance_archive_holds.json',
         'service_catalog_items.json',
         'work_plaza_products.json',
         'reporting_read_model.json',
@@ -95,6 +96,7 @@ final class TenantDeletionService
         private readonly StorageInterface $store,
         private readonly AttachmentStorage $attachments,
         private readonly ?JobRepositoryInterface $jobs = null,
+        private readonly ?ArchiveStorageProviderInterface $coldArchive = null,
     ) {
     }
 
@@ -133,6 +135,12 @@ final class TenantDeletionService
         $removedJobs = $this->jobs?->purgeTenant($tenantId) ?? 0;
         if ($removedJobs > 0) {
             $removed['jobs'] = $removedJobs;
+        }
+
+        // Remove stage-2 long-term archive packages outside the tenant tree.
+        $coldRemoved = $this->coldArchive?->purgeTenant($tenantId) ?? 0;
+        if ($coldRemoved > 0) {
+            $removed['coldArchivePackages'] = $coldRemoved;
         }
 
         // Remove the whole tenant tree including archives, counters and preferences.

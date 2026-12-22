@@ -39,6 +39,8 @@ use TinyTickets\Modules\DataChangeModule;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
 use TinyTickets\Services\DataLifecycleJobHandler;
+use TinyTickets\Services\ArchiveHoldService;
+use TinyTickets\Services\LocalColdArchiveProvider;
 use TinyTickets\Services\DrawerArchiveService;
 use TinyTickets\Services\DataChangeService;
 use TinyTickets\Services\ReportingQueryService;
@@ -72,6 +74,7 @@ use TinyTickets\Data\Json\JsonImprovementActionRepository;
 use TinyTickets\Data\Json\JsonFileStore;
 use TinyTickets\Data\Sql\SqlDocumentStore;
 use TinyTickets\Data\Sql\SqlJobRepository;
+use TinyTickets\Contracts\ArchiveStorageProviderInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonJobRepository;
@@ -335,6 +338,8 @@ final class App
     public readonly DrawerArchiveService $drawerArchiveService;
     public readonly DrawerService $drawerService;
     public readonly DataLifecycleService $dataLifecycleService;
+    public readonly ArchiveHoldService $archiveHoldService;
+    public readonly ArchiveStorageProviderInterface $coldArchiveProvider;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
     public readonly JsonSprintRepository $sprintsRepo;
@@ -493,6 +498,21 @@ final class App
             $this->baseUrl,
             $this->notificationSettingsService
         );
+        $this->archiveService = new ArchiveService($this->store);
+        $this->drawerArchiveService = new DrawerArchiveService($this->store, $this->drawersRepo, $this->drawerStorage);
+        $coldArchiveDir = trim((string) ($config['cold_archive_dir'] ?? ''));
+        if ($coldArchiveDir === '') {
+            $coldArchiveDir = dirname($dataDir) . '/' . basename($dataDir) . '-cold-archive';
+        }
+        $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir);
+        $this->archiveHoldService = new ArchiveHoldService($this->store);
+        $this->dataLifecycleService = new DataLifecycleService(
+            $this->store,
+            $this->archiveService,
+            $this->drawerArchiveService,
+            $this->coldArchiveProvider,
+            $this->archiveHoldService
+        );
         $this->privacyRequests = new PrivacyRequestService(
             $this->store,
             $this->privacy,
@@ -507,7 +527,8 @@ final class App
             $this->itsm,
             $this->tenantsRepo,
             $this->notifications,
-            $this->baseUrl
+            $this->baseUrl,
+            $this->dataLifecycleService
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,
@@ -569,7 +590,7 @@ final class App
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
         $this->jobRepository = $this->store instanceof SqlDocumentStore ? new SqlJobRepository($this->store) : new JsonJobRepository($this->store);
-        $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository);
+        $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService);
         $this->assetService = new AssetService(
             $this->assetsRepo,
@@ -800,7 +821,6 @@ final class App
             $this->approvalPolicyService
         );
         $this->demoSeeder = new DemoSeeder($this);
-        $this->archiveService = new ArchiveService($this->store);
         $this->jobHandlers = new JobHandlerRegistry();
         $this->jobHandlers->register(new SlaCheckJobHandler($this->slaAlertService));
         $this->jobHandlers->register(new ArchiveRecordsJobHandler($this->archiveService));
@@ -825,9 +845,7 @@ final class App
             is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null,
             new DrawerBuiltinConnectorService($this->workItemService, $this->projectService)
         );
-        $this->drawerArchiveService = new DrawerArchiveService($this->store, $this->drawersRepo, $this->drawerStorage);
         $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors, $this->drawerArchiveService);
-        $this->dataLifecycleService = new DataLifecycleService($this->store, $this->archiveService, $this->drawerArchiveService);
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->dataChangeService = new DataChangeService($this->store);
         $this->dataAuditService = new DataAuditService($this->store);

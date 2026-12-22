@@ -198,6 +198,110 @@ final class DrawerArchiveService
         return $summary;
     }
 
+    /** @return array<int, array<string, mixed>> full stage-1 drawer packages */
+    public function stage1Packages(string $tenantId): array
+    {
+        return $this->packages($tenantId);
+    }
+
+    /** @param array<string,mixed> $package */
+    public function verifyPackage(array $package): bool
+    {
+        return hash_equals((string) ($package['checksum'] ?? ''), $this->checksum($package));
+    }
+
+    /** @return array<string,mixed>|null */
+    public function removeStage1Package(string $tenantId, string $drawerId, bool $dryRun = false): ?array
+    {
+        $located = $this->locatePackage($tenantId, $drawerId);
+        if ($located === null) {
+            return null;
+        }
+        [$package, $rel] = $located;
+        if (!$this->verifyPackage($package)) {
+            throw HttpException::conflict('The archived drawer package failed its integrity check.', 'drawer_archive_integrity_failed');
+        }
+        if (!$dryRun) {
+            $this->store->mutateTenant($tenantId, $rel, static function (array &$doc) use ($drawerId): void {
+                $doc['items'] = array_values(array_filter(
+                    is_array($doc['items'] ?? null) ? $doc['items'] : [],
+                    static fn (mixed $row): bool => !(is_array($row) && (string) ($row['id'] ?? '') === $drawerId)
+                ));
+            }, ['version' => 1, 'type' => self::ARCHIVE_TYPE, 'items' => []]);
+        }
+        return $package;
+    }
+
+    /** @param array<string,mixed> $package */
+    public function storeStage1Package(string $tenantId, array $package): void
+    {
+        if (!$this->verifyPackage($package)) {
+            throw HttpException::conflict('The restored drawer package failed its integrity check.', 'drawer_archive_integrity_failed');
+        }
+        $drawerId = (string) ($package['id'] ?? '');
+        if ($drawerId === '') {
+            throw new RuntimeException('Drawer archive package is missing its id.');
+        }
+        $year = (string) ($package['archiveYear'] ?? gmdate('Y'));
+        if (preg_match('/^\d{4}$/', $year) !== 1) {
+            $year = gmdate('Y');
+        }
+        $rel = 'archive/' . $year . '/' . self::ARCHIVE_TYPE . '.json';
+        $this->store->mutateTenant($tenantId, $rel, static function (array &$doc) use ($package, $year): void {
+            $doc['version'] = 1;
+            $doc['year'] = (int) $year;
+            $doc['type'] = self::ARCHIVE_TYPE;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($doc['items'] as $index => $existing) {
+                if (is_array($existing) && (string) ($existing['id'] ?? '') === (string) $package['id']) {
+                    $doc['items'][$index] = $package;
+                    return;
+                }
+            }
+            $doc['items'][] = $package;
+        }, ['version' => 1, 'year' => (int) $year, 'type' => self::ARCHIVE_TYPE, 'items' => []]);
+    }
+
+    /**
+     * Rewrite matched stage-1 drawer packages (used by cross-stage privacy
+     * erasure/redaction) while preserving package checksums and archive files.
+     *
+     * @return array{matched:int, drawers:array<int,string>}
+     */
+    public function rewriteStage1Packages(string $tenantId, callable $mutator, bool $dryRun = false): array
+    {
+        $matched = 0;
+        $drawers = [];
+        foreach ($this->store->tenantArchiveFiles($tenantId, self::ARCHIVE_TYPE) as $rel) {
+            if (!$this->store->tenantFileExists($tenantId, $rel)) {
+                continue;
+            }
+            $doc = $this->store->readTenant($tenantId, $rel, ['version' => 1, 'items' => []]);
+            $changed = false;
+            foreach (($doc['items'] ?? []) as $index => $row) {
+                if (!is_array($row) || !$this->verifyPackage($row)) {
+                    continue;
+                }
+                $package = $row;
+                $hits = (int) $mutator($package);
+                if ($hits <= 0) {
+                    continue;
+                }
+                $package['checksum'] = $this->checksum($package);
+                $doc['items'][$index] = $package;
+                $changed = true;
+                $matched++;
+                $drawers[] = (string) ($package['id'] ?? '');
+            }
+            if ($changed && !$dryRun) {
+                $this->store->mutateTenant($tenantId, $rel, static function (array &$target) use ($doc): void {
+                    $target['items'] = $doc['items'];
+                }, ['version' => 1, 'type' => self::ARCHIVE_TYPE, 'items' => []]);
+            }
+        }
+        return ['matched' => $matched, 'drawers' => array_values(array_unique(array_filter($drawers)))];
+    }
+
     /** @return array<string,mixed> */
     private function buildPackage(string $tenantId, DrawerDTO $drawer): array
     {

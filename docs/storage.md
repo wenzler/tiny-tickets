@@ -52,6 +52,8 @@ data/
       view_preferences.json
       governance_lifecycle_policies.json
       governance_lifecycle_ledger.json
+      governance_lifecycle_stage2.json
+      governance_archive_holds.json
       counters.json
       archive/
         <year>/
@@ -63,7 +65,7 @@ data/
 ```
 
 - **Tenant is the hard isolation boundary**: each tenant has its own directory and documents; tenant-scoped repositories read/write only `tenants/<tenantId>/...`. Tenant deletion removes the whole tenant directory, tenants' users in `secrets.json` and their attachment blobs.
-- **Time-partitioned archives**: closed/terminal records move under the owning tenant's `archive/<year>/` tree, which is read-only for normal searches and resolvable by id; Governance lifecycle policies/ledger live in tenant documents (`governance_lifecycle_policies.json`, `governance_lifecycle_ledger.json`). Archived Doc Drawer spaces are sealed as checksummed packages in `archive/<year>/drawer_drawers.json` (including blobs as verified base64) and removed from active drawer files until restored. Queue/support group is mutable routing metadata (a query filter), not a physical partition key.
+- **Time-partitioned archives**: closed/terminal records move under the owning tenant's `archive/<year>/` tree, which is read-only for normal searches and resolvable by id; Governance lifecycle policies/ledger and the stage-2 index/tombstones/holds live in tenant documents (`governance_lifecycle_policies.json`, `governance_lifecycle_ledger.json`, `governance_lifecycle_stage2.json`, `governance_archive_holds.json`). Archived Doc Drawer spaces are sealed as checksummed packages in `archive/<year>/drawer_drawers.json` (including blobs as verified base64) and removed from active drawer files until restored. Stage-2 long-term packages live outside the active tenant tree in the configured `cold_archive_dir` (`TINY_TICKETS_COLD_ARCHIVE_DIR`, default sibling `data-cold-archive`) through `ArchiveStorageProviderInterface`/`LocalColdArchiveProvider`; tenant deletion purges that provider directory and lifecycle files. Queue/support group is mutable routing metadata (a query filter), not a physical partition key.
 - **Tenant id validation**: paths are validated (`^[A-Za-z0-9_-]{1,80}$`) before any filesystem access; no user-controlled paths.
 - **Atomic writes**: every document has a sibling lock file; mutations take an exclusive lock, write a temp file and rename atomically. Nested tenant/archive directories are created on demand.
 - **Read-only mode**: `TINY_TICKETS_READ_ONLY=1` refuses mutations and tenant directory deletion.
@@ -131,6 +133,7 @@ Stop Tiny Tickets and back up the complete data directory before any offline mig
    - `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]`
    - `php bin/migrate-ci-option-lists [--data-dir=DIR] [--dry-run]` — scans asset records and creates tenant-managed `asset_locations`/`asset_operating_systems` entries for legacy values still referenced after the base lists were reduced to `HQ Office` / `Remote / home` and `Linux (other)`.
    - `php bin/migrate-sale-sail-approvals [--data-dir=DIR] [--dry-run]` when legacy Sale Sail offers/mail data exists.
+   - `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` — rewrites Governance policy documents to include stage-1/stage-2 retention, next-action and expiry-mode settings plus revision, and normalises stage-2/tombstone/hold documents.
 3. **SQLite cutover (if used):** run `php bin/migrate-storage --source=DIR --target=FILE` (dry-run) then add `--apply`; all JSON data migrations above must run before cutover so the SQLite database receives the migrated records. For an existing SQLite database, run `php bin/migrate-ci-option-lists --sqlite=FILE --dry-run` then without `--dry-run` while stopped (the other tools above target the generation-2 JSON tree).
 4. **Restart** the web server/workers and verify the installation.
 
@@ -174,5 +177,5 @@ Design constraints (tracked as sub-issues of #14 / #15–#21):
 - **SQLite/PDO** as dependency-free single-node upgrade; **PostgreSQL** for larger/multi-user deployments. Tenant boundary and time partitions (year/month) for high-volume tables; support group/queue is indexed metadata, not a shard key.
 - **Search**: exact id/reference lookup always indexed; structured filters use indexes/partition pruning. Term search is scoped to tenant + caller permission scope + active/recent window by default; archived/all-history search is explicit/bounded; FTS5/tsvector/trigram in SQL, optional external search adapter only if needed. No unbounded leading-wildcard scans over all history.
 - **Jobs/outbox**: durable job table/JSON queue plus external leased CLI worker (`bin/job-worker`, `docs/jobs.md`); no daemons or remote feed fetching inside HTTP paths. External NIST/NVD feed sync belongs to the external worker posting to `/api/vulnerabilities/import`.
-- **Offline migrations**: schema/data format changes ship a `bin/` migration script to rewrite data to the current generation; app code reads only the current format. The raw API presentation pass removes stored approval display labels and composite CI snapshot labels with `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]` (idempotent; covers active and archived service requests). The reduced CI option-list pass materializes legacy referenced location/OS values as tenant entries with `php bin/migrate-ci-option-lists [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` (idempotent; JSON and SQLite).
+- **Offline migrations**: schema/data format changes ship a `bin/` migration script to rewrite data to the current generation; app code reads only the current format. Governance lifecycle policies/stage-2/hold documents are normalised with `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` (idempotent; JSON and SQLite). The raw API presentation pass removes stored approval display labels and composite CI snapshot labels with `php bin/migrate-remove-api-label-fields [--data-dir=DIR] [--dry-run]` (idempotent; covers active and archived service requests). The reduced CI option-list pass materializes legacy referenced location/OS values as tenant entries with `php bin/migrate-ci-option-lists [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` (idempotent; JSON and SQLite).
 - **Reporting**: bounded queries/read models/aggregates rather than loading whole tenant collections in SQL mode.

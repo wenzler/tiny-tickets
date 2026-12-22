@@ -1,0 +1,118 @@
+{
+  "id": "governance_archive_hold",
+  "title": {
+    "en": "Create legal/retention hold",
+    "de": "Rechtliche/Aufbewahrungssperre anlegen",
+    "ru": "Создать юридическую/удерживающую блокировку"
+  },
+  "description": {
+    "en": "Place a hold on archived records or a data subject. Matching stage moves, expiry and privacy erasure are blocked until the hold is released.",
+    "de": "Sperre für archivierte Datensätze oder eine betroffene Person anlegen. Passende Stufenwechsel, Ablauf und Datenschutzlöschung werden bis zur Freigabe blockiert.",
+    "ru": "Установить блокировку для архивных записей или субъекта данных. Перемещения между этапами, истечение срока и удаление персональных данных блокируются до снятия блокировки."
+  },
+  "submitLabel": {
+    "en": "Create hold",
+    "de": "Sperre anlegen",
+    "ru": "Создать блокировку"
+  },
+  "fields": [
+    {
+      "name": "objectType",
+      "label": {
+        "en": "Record type",
+        "de": "Datensatztyp",
+        "ru": "Тип записи"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceHoldObjectTypes",
+      "help": {
+        "en": "Select one object type or all record types.",
+        "de": "Wählen Sie einen Objekttyp oder alle Datensatztypen.",
+        "ru": "Выберите один тип объекта или все типы записей."
+      }
+    },
+    {
+      "name": "objectId",
+      "label": {
+        "en": "Record id (optional)",
+        "de": "Datensatz-ID (optional)",
+        "ru": "Идентификатор записи (необязательно)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 120,
+      "help": {
+        "en": "Limit the hold to one record id within the selected object type.",
+        "de": "Beschränkt die Sperre auf eine Datensatz-ID innerhalb des gewählten Objekttyps.",
+        "ru": "Ограничить блокировку одной записью выбранного типа объекта."
+      }
+    },
+    {
+      "name": "subjectEmail",
+      "label": {
+        "en": "Data subject email (optional)",
+        "de": "E-Mail der betroffenen Person (optional)",
+        "ru": "E-mail субъекта данных (необязательно)"
+      },
+      "type": "email",
+      "col": 6,
+      "maxLength": 200,
+      "help": {
+        "en": "Blocks archives containing this email across all stages and privacy erasure.",
+        "de": "Blockiert Archive mit dieser E-Mail über alle Stufen hinweg sowie die Datenschutzlöschung.",
+        "ru": "Блокирует архивы с этим e-mail на всех этапах и удаление персональных данных."
+      }
+    },
+    {
+      "name": "subjectName",
+      "label": {
+        "en": "Data subject name (optional)",
+        "de": "Name der betroffenen Person (optional)",
+        "ru": "Имя субъекта данных (необязательно)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200,
+      "help": {
+        "en": "Alternative or additional subject match by name.",
+        "de": "Alternativer oder zusätzlicher Abgleich über den Namen.",
+        "ru": "Дополнительное сопоставление по имени."
+      }
+    },
+    {
+      "name": "reference",
+      "label": {
+        "en": "Case reference (optional)",
+        "de": "Aktenzeichen (optional)",
+        "ru": "Номер дела (необязательно)"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 160,
+      "help": {
+        "en": "Legal case, investigation or litigation reference.",
+        "de": "Referenz für Rechtsfall, Ermittlung oder Rechtsstreit.",
+        "ru": "Ссылка на судебное дело, расследование или спор."
+      }
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Hold reason",
+        "de": "Grund der Sperre",
+        "ru": "Причина блокировки"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "maxLength": 2000,
+      "help": {
+        "en": "Explain why retention is required. At least 3 characters.",
+        "de": "Erläutern Sie, warum die Aufbewahrung erforderlich ist. Mindestens 3 Zeichen.",
+        "ru": "Объясните причину необходимости хранения. Не менее 3 символов."
+      }
+    }
+  ]
+}

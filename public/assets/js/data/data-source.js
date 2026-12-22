@@ -63,6 +63,9 @@ export class HttpDataSource {
   async updateGovernanceLifecyclePolicy(objectType, payload) { return (await this.http.patch(`/governance/lifecycle/policies/${encodeURIComponent(objectType)}`, payload)).data; }
   async runGovernanceLifecycle(payload = {}) { return (await this.http.post('/governance/lifecycle/run', payload)).data; }
   async restoreGovernanceDrawer(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/drawers/${encodeURIComponent(id)}/restore`, payload)).data; }
+  async restoreGovernanceStage2(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/stage2/${encodeURIComponent(id)}/restore`, payload)).data; }
+  async createGovernanceHold(payload) { return (await this.http.post('/governance/lifecycle/holds', payload)).data; }
+  async releaseGovernanceHold(id, payload) { return (await this.http.post(`/governance/lifecycle/holds/${encodeURIComponent(id)}/release`, payload)).data; }
 
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {
