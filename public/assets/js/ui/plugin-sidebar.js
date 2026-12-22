@@ -7,6 +7,7 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
+import { hasCapability } from '../core/authorization.js';
 import { t, tOptional } from '../i18n/messages.js';
 
 const PRIMARY_ACTION_LABEL_KEYS = {
@@ -125,7 +126,7 @@ function canUsePrimaryAction(action, meta) {
   if (action.id === 'new-drawer' && typeof meta?.drawerPermissions?.canManage === 'boolean') {
     return meta.drawerPermissions.canManage;
   }
-  return !action.permission || store.can(action.permission);
+  return !action.permission || hasCapability(action.permission);
 }
 
 export function pluginSidebarHeadHtml(plugin, tenant, meta = store.state.meta) {

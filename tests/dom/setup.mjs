@@ -109,6 +109,7 @@ export function resetDomState(dom, store) {
       tenant: { id: 'ten_demo', name: 'Northwind Technology Group', slug: 'northwind-tech', timezone: 'UTC', brandColor: '#4f8cff' },
       tenants: [],
       permissions: ['*'],
+      access: null,
       meta: { app: { name: 'Tiny Tickets', version: '1.5.0' }, roles: [], groups: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [] },
       serverOffsetMs: 0,
     });

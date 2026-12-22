@@ -44,6 +44,10 @@ export class HttpDataSource {
     return (await this.http.get('/auth/context')).data;
   }
 
+  async getAccessCatalog() {
+    return (await this.http.get('/auth/access')).data;
+  }
+
   async switchTenant(tenantId) {
     return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
   }

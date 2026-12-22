@@ -7,7 +7,8 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { NAV_SECTIONS, applyResolvedNavActive } from '../config/navigation.js';
-import { activePluginForPath, appEnabled, brandForPath } from '../modules/index.js';
+import { activePluginForPath, brandForPath } from '../modules/index.js';
+import { canSeeNavItem, hasAnyCapability, hasCapability, isAppEnabled } from '../core/authorization.js';
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarNoteLabel, pluginSidebarPlaceholderHtml, primaryActionLabel, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
@@ -30,22 +31,9 @@ function freshAppRoot() {
   return next;
 }
 
-function pluginEnabled(pluginId) {
-  if (!pluginId) return true;
-  return appEnabled(pluginId, store.state.meta);
-}
-
 function canSeeItem(item) {
   if ((item.app && item.app !== 'tiny_tickets') || (item.plugin && item.plugin !== 'tiny_tickets')) return false;
-  if (item.plugin && !pluginEnabled(item.plugin)) return false;
-  if (item.app && !appEnabled(item.app, store.state.meta)) return false;
-  if (item.ownerOnly) {
-    const ownedAssets = Array.isArray(store.state.meta?.ownedAssets) ? store.state.meta.ownedAssets : [];
-    return !store.can('app:tiny_tickets:assets.view') && ownedAssets.length > 0;
-  }
-  if (item.permission && !store.can(item.permission)) return false;
-  if (Array.isArray(item.anyPermission) && !item.anyPermission.some((permission) => store.can(permission))) return false;
-  return true;
+  return canSeeNavItem(item);
 }
 
 function translated(label, labelKey) {
@@ -57,10 +45,10 @@ function translated(label, labelKey) {
 }
 
 function navItemLabel(item) {
-  if (item.ownerLabel && !store.can('app:tiny_tickets:changes.viewAll')) {
+  if (item.ownerLabel && !hasCapability('app:tiny_tickets:changes.viewAll')) {
     return translated(item.ownerLabel, item.ownerLabelKey);
   }
-  if (item.tenantAdminLabel && !store.isMasterAdmin() && store.can('core:admin.tenant')) {
+  if (item.tenantAdminLabel && !store.isMasterAdmin() && hasCapability('core:admin.tenant')) {
     return translated(item.tenantAdminLabel, item.tenantAdminLabelKey);
   }
   return translated(item.label, item.labelKey);
@@ -133,18 +121,18 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const user = store.state.user;
   const tenant = store.state.tenant;
   const roleLabel = metaLabel('roles', user?.role, '');
-  const canCreate = store.can('app:tiny_tickets:tickets.create');
+  const canCreate = hasCapability('app:tiny_tickets:tickets.create');
   const meta = store.state.meta || {};
   const setupMode = path === '/admin' || path.startsWith('/admin/');
   const routePluginId = activePluginForPath(path, meta);
   const activePluginId = forcedPluginId || routePluginId;
   const activePlugin = activePluginId ? pluginById(activePluginId, meta, { includeDisabled: Boolean(forcedPluginId) }) : null;
   const pluginMode = activePlugin !== null && !setupMode;
-  const ttEnabled = appEnabled('tiny_tickets', meta);
+  const ttEnabled = isAppEnabled('tiny_tickets', meta);
   const ttApp = meta.workspacePlugins?.available?.tiny_tickets || {};
   const ttPrimary = ttApp.primaryAction || { label: t('shell.defaultNewIncident'), icon: 'bi-plus-lg', href: '/tickets/new', permission: 'app:tiny_tickets:tickets.create' };
   const ttPrimaryLabel = primaryActionLabel(ttPrimary) || t('shell.defaultNewIncident');
-  const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || store.can(ttPrimary.permission));
+  const ttPrimaryVisible = ttEnabled && (!ttPrimary.permission || hasCapability(ttPrimary.permission));
   const tinyTicketsSidebar = `<div class="tt-sidebar-head">
       <a class="tt-brand" href="#${escapeHtml(ttApp.entryRoute || '/dashboard')}" aria-label="${escapeHtml(ttApp.brand || 'Tiny Tickets')} dashboard">
         <span class="tt-brand-mark"><i class="bi ${escapeHtml(ttApp.railIcon || 'bi-ticket-perforated-fill')}" aria-hidden="true"></i></span>
@@ -178,7 +166,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
     { href: '#/admin/auth', path: '/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock' },
     { href: '#/admin/apps', path: '/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle' },
   ];
-  const canAnyPermission = (permissions = []) => permissions.length === 0 || permissions.some((permission) => store.can(permission));
+  const canAnyPermission = (permissions = []) => hasAnyCapability(permissions);
   const mkLink = (href, linkPath, label, icon, permissions, group = '', labelKey = null) => ({ href, path: linkPath, label, labelKey, icon, permissions, group });
   const installationLinksVisible = store.isMasterAdmin()
     ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants'),
@@ -249,7 +237,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   const mainApp = meta?.platform?.mainApp || {};
   const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
-  const canDataAdmin = ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'].some((permission) => store.can(permission));
+  const canDataAdmin = hasAnyCapability(['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
   const userMainAppMenu = mainAppOptions.length > 1
     ? `<li class="px-3 py-2">
         <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>${escapeHtml(t('shell.mainApp'))}</label>

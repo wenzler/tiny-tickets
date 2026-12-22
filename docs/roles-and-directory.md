@@ -69,7 +69,7 @@ Decision results carry stable reason codes: `allowed_tenant_capability`, `allowe
 
 ### Security catalog
 
-The versioned catalog (`schema: tiny-tickets-security-catalog-v1`, `schemaVersion: 1`) is derived from the same registry/resolver. It is returned as the `access` section of `GET /api/auth/context` and by authenticated `GET /api/auth/access`. It contains scope types, configured role permission grants, the permission catalog, object types with operations/operation policies/role grants/hook flags, stable reason codes and the actor's effective capability booleans. It never exposes object rows, ACL entries or secrets. Frontend/shared helpers and app-by-app migrations consume this catalog in later milestone tasks.
+The versioned catalog (`schema: tiny-tickets-security-catalog-v1`, `schemaVersion: 1`) is derived from the same registry/resolver. It is returned as the `access` section of `GET /api/auth/context` and by authenticated `GET /api/auth/access`. It contains scope types, configured role permission grants, the permission catalog, object types with operations/operation policies/role grants/hook flags, stable reason codes and the actor's effective capability booleans. It never exposes object rows, ACL entries or secrets. The shared browser helper (`public/assets/js/core/authorization.js`) consumes this catalog and standard object `access` maps; app-by-app migrations extend the same contract.
 
 ## Core object access grants
 

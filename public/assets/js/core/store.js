@@ -14,6 +14,7 @@ const state = {
   tenant: null,
   tenants: [],
   permissions: [],
+  access: null,
   meta: null,
   serverOffsetMs: 0,
   loginContext: null,
@@ -58,6 +59,7 @@ export const store = {
     state.tenant = data.tenant || null;
     state.tenants = Array.isArray(data.tenants) ? data.tenants : [];
     state.permissions = Array.isArray(data.permissions) ? data.permissions : [];
+    state.access = data.access && typeof data.access === 'object' && !Array.isArray(data.access) ? data.access : null;
     state.meta = data.meta || state.meta;
     if (data.csrfToken) state.csrfToken = data.csrfToken;
     state.serverOffsetMs = data.serverTime ? Date.parse(data.serverTime) - Date.now() : 0;
@@ -72,20 +74,34 @@ export const store = {
     if (loginContext !== undefined) state.loginContext = loginContext;
   },
 
+  applyAccessCatalog(catalog) {
+    state.access = catalog && typeof catalog === 'object' && !Array.isArray(catalog) ? catalog : null;
+    emit();
+  },
+
   clearAuth() {
     state.authenticated = false;
     state.user = null;
     state.tenant = null;
     state.tenants = [];
     state.permissions = [];
+    state.access = null;
     state.meta = null;
     state.serverOffsetMs = 0;
     applyTenantTheme();
     emit();
   },
 
+  effectivePermissions() {
+    const catalogPermissions = state.access && state.access.actor && Array.isArray(state.access.actor.permissions)
+      ? state.access.actor.permissions
+      : null;
+    return catalogPermissions || state.permissions;
+  },
+
   can(permission) {
-    return state.permissions.includes('*') || state.permissions.includes(permission);
+    const permissions = this.effectivePermissions();
+    return permissions.includes('*') || permissions.includes(permission);
   },
 
   isMasterAdmin() {

@@ -16,7 +16,8 @@ import { renderLoginPage } from './pages/login.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderFeedbackPage } from './pages/feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
-import { MODULES, moduleEnabled } from './modules/index.js';
+import { MODULES } from './modules/index.js';
+import { routeDecision } from './core/authorization.js';
 import { initContactLinks } from './ui/contacts.js';
 import { mainAppHash } from './core/main-app.js';
 import { ensureTemplates } from './ui/view.js';
@@ -76,19 +77,12 @@ const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(asyn
     redirect('/login');
     return;
   }
-  if ((plugin || app) && !moduleEnabled({ plugin, app }, store.state.meta)) {
+  const decision = routeDecision({ permissions, plugin, app });
+  if (!decision.allowed) {
     renderForbiddenPage({
       path: ctx.path,
-      pluginId: plugin || app || '',
-      message: t('app.disabledApp'),
-    });
-    return;
-  }
-  if (permissions.length && !permissions.some((permission) => store.can(permission))) {
-    renderForbiddenPage({
-      path: ctx.path,
-      pluginId: plugin || app || '',
-      message: t('app.forbidden'),
+      pluginId: decision.pluginId || plugin || app || '',
+      message: decision.reason === 'disabled' ? t('app.disabledApp') : t('app.forbidden'),
     });
     return;
   }

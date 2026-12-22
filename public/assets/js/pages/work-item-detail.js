@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
@@ -32,10 +33,9 @@ export async function renderWorkItemDetailPage(navCtx) {
   try { project = await dataSource.getProject(item.projectId); } catch (error) { project = null; }
   if (!navCtx.isCurrent()) return;
 
-  const perms = item.permissions || {};
-  const canEdit = Boolean(perms.canEdit);
-  const canDelete = Boolean(perms.canDelete);
-  const canComment = Boolean(perms.canComment);
+  const canEdit = canOperation('work_item', 'update', item);
+  const canDelete = canOperation('work_item', 'delete', item);
+  const canComment = canOperation('work_item', 'comment', item);
   const allowedStatuses = project?.allowedStatuses || ['backlog', 'ready', 'in_progress', 'review', 'done'];
   const statusMeta = store.list('workItemStatuses');
   const statusOptions = allowedStatuses.map((sid) => statusMeta.find((s) => s.id === sid) || { id: sid, label: sid.replace(/_/g, ' ') });

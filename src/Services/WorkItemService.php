@@ -798,6 +798,7 @@ final class WorkItemService
             $data['sprint'] = $sprint !== null ? $this->sprintSummary($sprint) : null;
             $canWork = $ctx !== null && $project !== null && $this->access->canWork($ctx, $project->id) && !$item->archived && !$project->archived;
             $data['permissions'] = ['canEdit' => $canWork, 'canDelete' => $canWork, 'canComment' => $canWork];
+            $data['access'] = ['read' => true, 'update' => $canWork, 'delete' => $canWork, 'comment' => $canWork];
         }
         return $data;
     }
