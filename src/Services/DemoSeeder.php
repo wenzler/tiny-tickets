@@ -2252,6 +2252,31 @@ final class DemoSeeder
                     'ownerId' => $respondentCtx->user->id, 'dueDate' => $this->date(21),
                 ]);
             }
+            $existingDemoObligation = false;
+            foreach ($this->app->governanceComplianceService->mergedObligationRows($this->tenantId) as $obligation) {
+                if (($obligation['title'] ?? '') === 'Demo: service incident notification clock') {
+                    $existingDemoObligation = true;
+                    break;
+                }
+            }
+            if (!$existingDemoObligation) {
+                $this->app->governanceComplianceService->createObligation($managerCtx, [
+                    'title' => 'Demo: service incident notification clock',
+                    'frameworkId' => 'gdpr',
+                    'reference' => 'Demo Art. 33 / NIS2 Art. 23 runbook',
+                    'regulator' => 'Demo supervisory authority',
+                    'recurrence' => 'event',
+                    'evidenceOwnerId' => $managerCtx->user->id,
+                    'description' => 'Example tenant-owned obligation applicable only to the demo payments service with editable notification clocks.',
+                    'evidence' => 'Incident timeline, decision log and authority notification receipt',
+                    'serviceIds' => [$service->id],
+                    'notificationClocks' => [
+                        ['stage' => 'internal_escalation', 'label' => 'Internal security escalation', 'hours' => 1, 'anchor' => 'awareness', 'recipient' => 'Security on-call', 'notes' => 'Demo internal escalation clock.'],
+                        ['stage' => 'supervisory_authority', 'label' => 'Demo authority notification', 'hours' => 48, 'anchor' => 'awareness', 'recipient' => 'Demo supervisory authority', 'notes' => 'Demo tenant-editable 48h clock.'],
+                    ],
+                    'active' => true,
+                ]);
+            }
             if ($existingSchedules === []) {
                 $this->app->governanceComplianceService->applySchedulePreset($managerCtx, 'service_owner_yearly', [
                     'subjectType' => 'service', 'subjectId' => $service->id, 'subjectName' => $service->name,

@@ -198,6 +198,36 @@ final class GovernanceController
         )], 201);
     }
 
+    public function obligations(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->listObligations($this->auth->requireContext(), $request->query)]);
+    }
+
+    public function createObligation(Request $request): Response
+    {
+        return Response::json(['data' => $this->compliance->createObligation($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function updateObligation(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->updateObligation($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteObligation(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->deleteObligation($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function obligationClocks(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->obligationClockPlan($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->query)]);
+    }
+
+    public function migrateAssessment2022(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->migrateAssessmentTo2022($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
     public function findings(Request $request): Response
     {
         return Response::json(['data' => $this->compliance->listFindings($this->auth->requireContext(), $request->query)]);

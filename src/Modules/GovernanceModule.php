@@ -69,6 +69,12 @@ final class GovernanceModule implements ModuleInterface
         $router->post('/api/governance/compliance/assessments/{id}/extend', fn (Request $r, array $p) => $controller->extendAssessment($r, $p));
         $router->post('/api/governance/compliance/assessments/{id}/assign', fn (Request $r, array $p) => $controller->assignAssessment($r, $p));
         $router->post('/api/governance/compliance/assessments/{id}/evidence', fn (Request $r, array $p) => $controller->uploadAssessmentEvidence($r, $p));
+        $router->get('/api/governance/compliance/obligations', fn (Request $r, array $p = []) => $controller->obligations($r));
+        $router->post('/api/governance/compliance/obligations', fn (Request $r, array $p = []) => $controller->createObligation($r));
+        $router->get('/api/governance/compliance/obligations/{id}/clocks', fn (Request $r, array $p) => $controller->obligationClocks($r, $p));
+        $router->patch('/api/governance/compliance/obligations/{id}', fn (Request $r, array $p) => $controller->updateObligation($r, $p));
+        $router->delete('/api/governance/compliance/obligations/{id}', fn (Request $r, array $p) => $controller->deleteObligation($r, $p));
+        $router->post('/api/governance/compliance/assessments/{id}/migrate-2022', fn (Request $r, array $p) => $controller->migrateAssessment2022($r, $p));
         $router->get('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->findings($r));
         $router->post('/api/governance/compliance/findings', fn (Request $r, array $p = []) => $controller->createFinding($r));
         $router->patch('/api/governance/compliance/findings/{id}', fn (Request $r, array $p) => $controller->updateFinding($r, $p));
@@ -161,6 +167,29 @@ final class GovernanceModule implements ModuleInterface
         $meta['governanceControlStatuses'] = array_map(static fn (string $s): array => [
             'id' => $s, 'label' => ucfirst(str_replace('_', ' ', $s)),
         ], is_array($app->itsm->get('governance', [])['controlStatusOptions'] ?? null) ? $app->itsm->get('governance', [])['controlStatusOptions'] : []);
+        $governanceCfg = is_array($app->itsm->get('governance', [])) ? $app->itsm->get('governance', []) : [];
+        $meta['governanceObligationRecurrences'] = array_values(array_filter(
+            is_array($governanceCfg['obligationRecurrences'] ?? null) ? $governanceCfg['obligationRecurrences'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        $meta['governanceClockAnchors'] = array_values(array_filter(
+            is_array($governanceCfg['clockAnchors'] ?? null) ? $governanceCfg['clockAnchors'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        $meta['governanceClockStages'] = array_values(array_filter(
+            is_array($governanceCfg['clockStages'] ?? null) ? $governanceCfg['clockStages'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {
+            $serviceOptions = [];
+            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                if (in_array($asset->type, ['service', 'application'], true)) {
+                    $serviceOptions[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' · ' . $asset->name];
+                }
+            }
+            usort($serviceOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+            $meta['governanceServiceOptions'] = $serviceOptions;
+        }
         // Only governance managers/reviewers need the assignable respondent list; ordinary users receive no tenant user directory.
         if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {
             $respondents = [];

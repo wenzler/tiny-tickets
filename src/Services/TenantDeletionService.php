@@ -48,7 +48,7 @@ final class TenantDeletionService
         'views.json',
         'view_preferences.json', 'platform_preferences.json', 'notification_settings.json',
         'data_changes.json', 'data_management_log.json', 'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json', 'governance_lifecycle_stage2.json', 'governance_lifecycle_reviews.json', 'governance_lifecycle_approvals.json', 'governance_archive_holds.json',
-        'governance_assessments.json', 'governance_assessment_templates.json', 'governance_schedules.json', 'governance_findings.json', 'governance_settings.json', 'governance_audit.json',
+        'governance_assessments.json', 'governance_assessment_templates.json', 'governance_obligations.json', 'governance_schedules.json', 'governance_findings.json', 'governance_settings.json', 'governance_audit.json',
         'service_catalog_items.json',
         'work_plaza_products.json',
         'reporting_read_model.json',

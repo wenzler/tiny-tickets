@@ -73,6 +73,12 @@ export class HttpDataSource {
   async updateGovernanceComplianceSettings(payload) { return (await this.http.patch('/governance/compliance/settings', payload)).data; }
   async getGovernanceComplianceTemplates(params = {}) { return (await this.http.get('/governance/compliance/templates', params)).data; }
   async getGovernanceComplianceMappings(params = {}) { return (await this.http.get('/governance/compliance/mappings', params)).data; }
+  async listGovernanceObligations(params = {}) { return (await this.http.get('/governance/compliance/obligations', params)).data; }
+  async createGovernanceObligation(payload) { return (await this.http.post('/governance/compliance/obligations', payload)).data; }
+  async updateGovernanceObligation(id, payload) { return (await this.http.patch(`/governance/compliance/obligations/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteGovernanceObligation(id) { return (await this.http.delete(`/governance/compliance/obligations/${encodeURIComponent(id)}`)).data; }
+  async getGovernanceObligationClocks(id, params = {}) { return (await this.http.get(`/governance/compliance/obligations/${encodeURIComponent(id)}/clocks`, params)).data; }
+  async migrateGovernanceAssessment2022(id, payload = {}) { return (await this.http.post(`/governance/compliance/assessments/${encodeURIComponent(id)}/migrate-2022`, payload)).data; }
   async createGovernanceComplianceTemplate(payload) { return (await this.http.post('/governance/compliance/templates', payload)).data; }
   async createGovernanceComplianceTemplateVersion(id, payload) { return (await this.http.post(`/governance/compliance/templates/${encodeURIComponent(id)}/versions`, payload)).data; }
   async listGovernanceAssessments(params = {}) { return (await this.http.get('/governance/compliance/assessments', params)).data; }

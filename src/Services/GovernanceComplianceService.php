@@ -34,10 +34,12 @@ final class GovernanceComplianceService
     public const SCHEDULE_FILE = 'governance_schedules.json';
     public const FINDING_FILE = 'governance_findings.json';
     public const SETTINGS_FILE = 'governance_settings.json';
+    public const OBLIGATION_FILE = 'governance_obligations.json';
     public const AUDIT_FILE = 'governance_audit.json';
     private const ITEM_DOC = ['version' => 1, 'items' => []];
     private const SETTINGS_DOC = ['version' => 1, 'enabledOptionalFrameworks' => []];
     private const MAX_ASSESSMENTS = 2000;
+    private const MAX_OBLIGATIONS = 500;
     private const MAX_FINDINGS = 2000;
     private const MAX_SCHEDULES = 500;
     private const MAX_TEMPLATES = 200;
@@ -128,6 +130,7 @@ final class GovernanceComplianceService
     {
         $settings = $this->settings($tenantId);
         $enabledOptional = $settings['enabledOptionalFrameworks'];
+        $obligations = $this->mergedObligationRows($tenantId, true);
         $out = [];
         foreach (($this->governanceConfig()['frameworks'] ?? []) as $row) {
             if (!is_array($row) || !isset($row['id'])) {
@@ -135,7 +138,10 @@ final class GovernanceComplianceService
             }
             $row['optional'] = (bool) ($row['optional'] ?? false);
             $row['active'] = !$row['optional'] || in_array((string) $row['id'], $enabledOptional, true);
-            $row['obligations'] = is_array($row['obligations'] ?? null) ? array_values($row['obligations']) : [];
+            $row['obligations'] = array_values(array_filter(
+                $obligations,
+                static fn (array $obligation): bool => (string) ($obligation['frameworkId'] ?? '') === (string) $row['id']
+            ));
             $out[] = $row;
         }
         return $out;
@@ -239,6 +245,576 @@ final class GovernanceComplianceService
             'settings' => $this->settings($tenantId),
             'frameworks' => $this->frameworks($tenantId),
         ];
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function baselineObligations(): array
+    {
+        $rows = [];
+        $frameworks = [];
+        foreach (($this->governanceConfig()['frameworks'] ?? []) as $framework) {
+            if (is_array($framework) && isset($framework['id'])) {
+                $frameworks[(string) $framework['id']] = $framework;
+            }
+        }
+        $source = is_array($this->governanceConfig()['obligations'] ?? null) ? $this->governanceConfig()['obligations'] : [];
+        if ($source === []) {
+            foreach ($frameworks as $framework) {
+                foreach ((is_array($framework['obligations'] ?? null) ? $framework['obligations'] : []) as $obligation) {
+                    if (is_array($obligation) && isset($obligation['id'])) {
+                        $source[] = $obligation + ['frameworkId' => (string) $framework['id']];
+                    }
+                }
+            }
+        }
+        foreach ($source as $row) {
+            if (!is_array($row) || !isset($row['id'])) {
+                continue;
+            }
+            $id = (string) $row['id'];
+            $frameworkId = (string) ($row['frameworkId'] ?? '');
+            $framework = $frameworks[$frameworkId] ?? null;
+            $rows[$id] = [
+                'id' => $id,
+                'title' => (string) ($row['title'] ?? $id),
+                'reference' => (string) ($row['reference'] ?? ''),
+                'description' => (string) ($row['description'] ?? ''),
+                'frameworkId' => $frameworkId,
+                'frameworkVersion' => (string) ($row['frameworkVersion'] ?? ($framework['version'] ?? '')),
+                'regulator' => (string) ($row['regulator'] ?? ''),
+                'recurrence' => (string) ($row['recurrence'] ?? 'annual'),
+                'evidence' => (string) ($row['evidence'] ?? ''),
+                'evidenceOwnerId' => isset($row['evidenceOwnerId']) && $row['evidenceOwnerId'] !== '' ? (string) $row['evidenceOwnerId'] : null,
+                'serviceIds' => array_values(array_map('strval', is_array($row['serviceIds'] ?? null) ? $row['serviceIds'] : [])),
+                'notificationClocks' => array_values(is_array($row['notificationClocks'] ?? null) ? $row['notificationClocks'] : []),
+                'active' => (bool) ($row['active'] ?? true),
+            ];
+        }
+        return array_values($rows);
+    }
+
+    /** @return array<string,array<string,mixed>> */
+    private function tenantObligationMap(string $tenantId): array
+    {
+        if (!$this->store->tenantFileExists($tenantId, self::OBLIGATION_FILE)) {
+            return [];
+        }
+        $doc = $this->store->readTenant($tenantId, self::OBLIGATION_FILE, self::ITEM_DOC);
+        $map = [];
+        foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? null) === $tenantId && isset($row['id'])) {
+                $map[(string) $row['id']] = $row;
+            }
+        }
+        return $map;
+    }
+
+    /**
+     * Merge config baseline obligations with tenant overrides/custom entries and
+     * decorate them with framework, service and evidence-owner labels.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function mergedObligationRows(string $tenantId, bool $activeOnly = false): array
+    {
+        $baseline = $this->baselineObligations();
+        $baselineById = [];
+        foreach ($baseline as $row) {
+            $baselineById[(string) $row['id']] = $row;
+        }
+        $tenantMap = $this->tenantObligationMap($tenantId);
+        $raw = [];
+        foreach ($baseline as $base) {
+            $id = (string) $base['id'];
+            if (isset($tenantMap[$id])) {
+                $raw[] = ['row' => array_merge($base, $tenantMap[$id]), 'builtIn' => true, 'overridden' => true];
+            } else {
+                $raw[] = ['row' => $base, 'builtIn' => true, 'overridden' => false];
+            }
+        }
+        foreach ($tenantMap as $id => $row) {
+            if (isset($baselineById[$id])) {
+                continue;
+            }
+            $raw[] = ['row' => array_merge([
+                'id' => $id, 'title' => $id, 'reference' => '', 'description' => '', 'frameworkId' => '',
+                'frameworkVersion' => '', 'regulator' => '', 'recurrence' => 'annual', 'evidence' => '',
+                'evidenceOwnerId' => null, 'serviceIds' => [], 'notificationClocks' => [], 'active' => true,
+            ], $row), 'builtIn' => false, 'overridden' => false];
+        }
+        $frameworkMap = [];
+        foreach (($this->governanceConfig()['frameworks'] ?? []) as $framework) {
+            if (is_array($framework) && isset($framework['id'])) {
+                $frameworkMap[(string) $framework['id']] = $framework;
+            }
+        }
+        $enabledOptional = $this->settings($tenantId)['enabledOptionalFrameworks'];
+        $assets = [];
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            if (in_array($asset->type, ['service', 'application', 'asset'], true)) {
+                $assets[$asset->id] = $asset;
+            }
+        }
+        $out = [];
+        foreach ($raw as $entry) {
+            $row = $entry['row'];
+            $frameworkId = (string) ($row['frameworkId'] ?? '');
+            $framework = $frameworkMap[$frameworkId] ?? null;
+            $row['frameworkId'] = $frameworkId;
+            $row['frameworkLabel'] = (string) ($framework['label'] ?? $frameworkId);
+            $row['frameworkVersion'] = (string) ($row['frameworkVersion'] ?? ($framework['version'] ?? ''));
+            $row['frameworkActive'] = $framework !== null && (!($framework['optional'] ?? false) || in_array($frameworkId, $enabledOptional, true));
+            $row['builtIn'] = $entry['builtIn'];
+            $row['overridden'] = $entry['overridden'];
+            $row['title'] = (string) ($row['title'] ?? $row['id']);
+            $row['reference'] = (string) ($row['reference'] ?? '');
+            $row['description'] = (string) ($row['description'] ?? '');
+            $row['regulator'] = (string) ($row['regulator'] ?? '');
+            $row['recurrence'] = (string) ($row['recurrence'] ?? 'annual');
+            $row['evidence'] = (string) ($row['evidence'] ?? '');
+            $row['active'] = (bool) ($row['active'] ?? true);
+            $row['serviceIds'] = array_values(array_map('strval', is_array($row['serviceIds'] ?? null) ? $row['serviceIds'] : []));
+            $serviceNames = [];
+            foreach ($row['serviceIds'] as $serviceId) {
+                if (isset($assets[$serviceId])) {
+                    $serviceNames[] = $assets[$serviceId]->name;
+                }
+            }
+            $row['serviceNames'] = $serviceNames;
+            $ownerId = isset($row['evidenceOwnerId']) && is_string($row['evidenceOwnerId']) && $row['evidenceOwnerId'] !== '' ? $row['evidenceOwnerId'] : null;
+            $owner = $ownerId !== null ? $this->users->findById($ownerId) : null;
+            $row['evidenceOwnerId'] = $owner?->id;
+            $row['evidenceOwnerName'] = $owner?->name;
+            $row['evidenceOwnerEmail'] = $owner?->email;
+            $clocks = [];
+            foreach ((is_array($row['notificationClocks'] ?? null) ? $row['notificationClocks'] : []) as $clock) {
+                if (is_array($clock)) {
+                    $clocks[] = $clock;
+                }
+            }
+            $row['notificationClocks'] = $clocks;
+            $row['clockCount'] = count($clocks);
+            if ($activeOnly && !$row['active']) {
+                continue;
+            }
+            $out[] = $row;
+        }
+        return $out;
+    }
+
+    /** @return array<string,string> */
+    private function optionIds(string $configKey, array $fallback): array
+    {
+        $rows = $this->governanceConfig()[$configKey] ?? null;
+        $out = [];
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                if (is_array($row) && isset($row['id'])) {
+                    $out[(string) $row['id']] = (string) ($row['label'] ?? $row['id']);
+                } elseif (is_string($row) && $row !== '') {
+                    $out[$row] = $row;
+                }
+            }
+        }
+        if ($out === []) {
+            foreach ($fallback as $id) {
+                $out[$id] = $id;
+            }
+        }
+        return $out;
+    }
+
+    /** @return array{0:array<string,mixed>,1:array<string,string>} */
+    private function validateObligationInput(string $tenantId, array $input, ?array $existing = null, bool $validateReferences = true): array
+    {
+        $base = $existing ?? [];
+        $value = static function (string $key, mixed $default = null) use ($input, $base): mixed {
+            if (array_key_exists($key, $input)) {
+                return $input[$key];
+            }
+            return $base[$key] ?? $default;
+        };
+        $errors = [];
+        $frameworks = [];
+        foreach (($this->governanceConfig()['frameworks'] ?? []) as $framework) {
+            if (is_array($framework) && isset($framework['id'])) {
+                $frameworks[(string) $framework['id']] = (string) ($framework['label'] ?? $framework['id']);
+            }
+        }
+        $title = trim((string) $value('title', ''));
+        if (mb_strlen($title) < 2 || mb_strlen($title) > 240) {
+            $errors['title'] = 'Obligation title must be between 2 and 240 characters.';
+        }
+        $frameworkId = trim((string) $value('frameworkId', ''));
+        if ($frameworkId === '' || !isset($frameworks[$frameworkId])) {
+            $errors['frameworkId'] = 'Select a valid governance framework.';
+        }
+        $reference = trim((string) $value('reference', ''));
+        if (mb_strlen($reference) > 200) {
+            $errors['reference'] = 'Reference must be 200 characters or fewer.';
+        }
+        $description = trim((string) $value('description', ''));
+        if (mb_strlen($description) > 4000) {
+            $errors['description'] = 'Description must be 4000 characters or fewer.';
+        }
+        $regulator = trim((string) $value('regulator', ''));
+        if (mb_strlen($regulator) < 2 || mb_strlen($regulator) > 160) {
+            $errors['regulator'] = 'Regulator / authority must be between 2 and 160 characters.';
+        }
+        $recurrence = trim((string) $value('recurrence', 'annual'));
+        $recurrences = $this->optionIds('obligationRecurrences', ['ongoing', 'event', 'monthly', 'quarterly', 'annual', 'annual / change', 'event / annual', 'per processing / change']);
+        if (!isset($recurrences[$recurrence])) {
+            $errors['recurrence'] = 'Select a valid recurrence option.';
+        }
+        $evidence = trim((string) $value('evidence', ''));
+        if (mb_strlen($evidence) > 1000) {
+            $errors['evidence'] = 'Evidence description must be 1000 characters or fewer.';
+        }
+        $evidenceOwnerId = trim((string) $value('evidenceOwnerId', ''));
+        if ($evidenceOwnerId !== '' && $validateReferences) {
+            $owner = $this->users->findById($evidenceOwnerId);
+            if ($owner === null || $owner->tenantId !== $tenantId || !$owner->active) {
+                $errors['evidenceOwnerId'] = 'Select an active user from this tenant as evidence owner.';
+            }
+        }
+        $rawServices = $value('serviceIds', []);
+        if (!is_array($rawServices)) {
+            $errors['serviceIds'] = 'Applicable services must be a list.';
+            $serviceIds = [];
+        } else {
+            $serviceIds = [];
+            foreach ($rawServices as $serviceId) {
+                $serviceId = trim((string) $serviceId);
+                if ($serviceId !== '' && !in_array($serviceId, $serviceIds, true)) {
+                    $serviceIds[] = $serviceId;
+                }
+            }
+            if ($validateReferences) {
+                foreach ($serviceIds as $serviceId) {
+                    $asset = $this->assets->find($tenantId, $serviceId);
+                    if ($asset === null || !in_array($asset->type, ['service', 'application', 'asset'], true)) {
+                        $errors['serviceIds'] = 'All applicable services must be active services or applications in this tenant.';
+                        break;
+                    }
+                }
+            }
+        }
+        $stages = $this->optionIds('clockStages', ['internal_escalation', 'early_warning', 'incident_notification', 'final_report', 'supervisory_authority', 'data_subject_notification', 'custom']);
+        $anchors = $this->optionIds('clockAnchors', ['awareness', 'incident_start', 'confirmation', 'authority_request']);
+        $rawClocks = $value('notificationClocks', []);
+        $clocks = [];
+        if (!is_array($rawClocks)) {
+            $errors['notificationClocks'] = 'Notification clocks must be a list.';
+        } else {
+            if (count($rawClocks) > 20) {
+                $errors['notificationClocks'] = 'At most 20 notification clocks can be configured per obligation.';
+            }
+            $clockIds = [];
+            foreach ($rawClocks as $index => $rawClock) {
+                if (!is_array($rawClock)) {
+                    $errors['notificationClocks'] = 'Each notification clock must be an object.';
+                    continue;
+                }
+                $stage = trim((string) ($rawClock['stage'] ?? 'custom'));
+                if (!isset($stages[$stage])) {
+                    $errors['notificationClocks'] = 'Each clock must select a valid stage.';
+                }
+                $label = trim((string) ($rawClock['label'] ?? ''));
+                if (mb_strlen($label) < 2 || mb_strlen($label) > 160) {
+                    $errors['notificationClocks'] = 'Each notification clock needs a label between 2 and 160 characters.';
+                }
+                $hours = Input::int($rawClock['hours'] ?? null);
+                if ($hours === null || $hours < 1 || $hours > 8760) {
+                    $errors['notificationClocks'] = 'Each notification clock must be a whole number of hours between 1 and 8760.';
+                    $hours = 1;
+                }
+                $anchor = trim((string) ($rawClock['anchor'] ?? 'awareness'));
+                if (!isset($anchors[$anchor])) {
+                    $errors['notificationClocks'] = 'Each clock must select a valid trigger anchor.';
+                }
+                $recipient = trim((string) ($rawClock['recipient'] ?? ''));
+                if (mb_strlen($recipient) > 200) {
+                    $errors['notificationClocks'] = 'Clock recipient must be 200 characters or fewer.';
+                }
+                $notes = trim((string) ($rawClock['notes'] ?? ''));
+                if (mb_strlen($notes) > 500) {
+                    $errors['notificationClocks'] = 'Clock notes must be 500 characters or fewer.';
+                }
+                $clockId = trim((string) ($rawClock['id'] ?? ''));
+                if ($clockId === '' || preg_match('/^[A-Za-z][A-Za-z0-9_-]{0,60}$/', $clockId) !== 1 || isset($clockIds[$clockId])) {
+                    $clockId = 'clk_' . substr(hash('sha256', $label . '|' . $index . '|' . $hours), 0, 10);
+                    $suffix = 1;
+                    while (isset($clockIds[$clockId])) {
+                        $clockId = 'clk_' . substr(hash('sha256', $label . '|' . $index . '|' . $hours . '|' . $suffix), 0, 10);
+                        $suffix++;
+                    }
+                }
+                $clockIds[$clockId] = true;
+                $clocks[] = [
+                    'id' => $clockId, 'stage' => $stage, 'label' => $label, 'hours' => (int) $hours,
+                    'anchor' => $anchor, 'recipient' => $recipient, 'notes' => $notes,
+                ];
+            }
+        }
+        $active = Input::bool($value('active', true), true);
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        return [[
+            'title' => $title,
+            'reference' => $reference,
+            'description' => $description,
+            'frameworkId' => $frameworkId,
+            'regulator' => $regulator,
+            'recurrence' => $recurrence,
+            'evidence' => $evidence,
+            'evidenceOwnerId' => $evidenceOwnerId !== '' ? $evidenceOwnerId : null,
+            'serviceIds' => $serviceIds,
+            'notificationClocks' => $clocks,
+            'active' => $active,
+        ], $frameworks];
+    }
+
+    /** @param array<string,mixed> $row */
+    private function saveObligationRow(string $tenantId, array $row): void
+    {
+        $this->store->mutateTenant($tenantId, self::OBLIGATION_FILE, static function (array &$doc) use ($row, $tenantId): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            foreach ($doc['items'] as $index => $existing) {
+                if (is_array($existing) && ($existing['tenantId'] ?? null) === $tenantId && (string) ($existing['id'] ?? '') === (string) $row['id']) {
+                    $doc['items'][$index] = $row;
+                    return;
+                }
+            }
+            $doc['items'][] = $row;
+            if (count($doc['items']) > self::MAX_OBLIGATIONS) {
+                $doc['items'] = array_slice($doc['items'], -self::MAX_OBLIGATIONS);
+            }
+        }, self::ITEM_DOC);
+    }
+
+    private function deleteObligationRow(string $tenantId, string $id): void
+    {
+        if (!$this->store->tenantFileExists($tenantId, self::OBLIGATION_FILE)) {
+            return;
+        }
+        $this->store->mutateTenant($tenantId, self::OBLIGATION_FILE, static function (array &$doc) use ($tenantId, $id): void {
+            $doc['items'] = array_values(array_filter(
+                is_array($doc['items'] ?? null) ? $doc['items'] : [],
+                static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $tenantId && (string) ($row['id'] ?? '') === $id)
+            ));
+        }, self::ITEM_DOC);
+    }
+
+    /** @return array<string,mixed> */
+    private function findObligationRow(string $tenantId, string $id): array
+    {
+        foreach ($this->mergedObligationRows($tenantId) as $row) {
+            if ((string) ($row['id'] ?? '') === $id) {
+                return $row;
+            }
+        }
+        throw HttpException::notFound('Governance obligation not found.', 'governance_obligation_not_found');
+    }
+
+    /** @param array<string,mixed> $params @return array<string,mixed> */
+    public function listObligations(AuthContextDTO $ctx, array $params = []): array
+    {
+        $this->requireView($ctx);
+        $tenantId = $ctx->tenant->id;
+        $frameworkFilter = trim((string) ($params['frameworkId'] ?? ''));
+        $serviceFilter = trim((string) ($params['serviceId'] ?? ''));
+        $search = mb_strtolower(trim((string) ($params['search'] ?? '')));
+        $activeFilter = array_key_exists('active', $params) ? Input::bool($params['active'], true) : null;
+        $rows = [];
+        foreach ($this->mergedObligationRows($tenantId, false) as $row) {
+            if ($frameworkFilter !== '' && ($row['frameworkId'] ?? '') !== $frameworkFilter) {
+                continue;
+            }
+            if ($serviceFilter !== '' && !empty($row['serviceIds']) && !in_array($serviceFilter, $row['serviceIds'], true)) {
+                continue;
+            }
+            if ($activeFilter !== null && (bool) ($row['active'] ?? true) !== $activeFilter) {
+                continue;
+            }
+            if ($search !== '') {
+                $haystack = mb_strtolower(implode(' ', [(string) ($row['title'] ?? ''), (string) ($row['reference'] ?? ''), (string) ($row['regulator'] ?? ''), (string) ($row['frameworkLabel'] ?? ''), (string) ($row['evidence'] ?? '')]));
+                if (!str_contains($haystack, $search)) {
+                    continue;
+                }
+            }
+            $rows[] = $row;
+        }
+        return ['items' => array_values($rows), 'total' => count($rows), 'permissions' => $this->permissionPayload($ctx)];
+    }
+
+    /** @param array<string,mixed> $input @return array<string,mixed> */
+    public function createObligation(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireManage($ctx);
+        $tenantId = $ctx->tenant->id;
+        [$clean] = $this->validateObligationInput($tenantId, $input, null);
+        $id = Ids::new('gob');
+        $now = Dates::now();
+        $row = $clean + [
+            'id' => $id, 'tenantId' => $tenantId, 'source' => 'tenant',
+            'createdBy' => $ctx->user->id, 'createdByName' => $ctx->user->name,
+            'updatedBy' => $ctx->user->id, 'updatedByName' => $ctx->user->name,
+            'createdAt' => $now, 'updatedAt' => $now,
+        ];
+        $this->saveObligationRow($tenantId, $row);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'obligation_created', 'obligation', $id, [
+            'title' => $clean['title'], 'frameworkId' => $clean['frameworkId'], 'clocks' => count($clean['notificationClocks']),
+        ]);
+        return ['obligation' => $this->findObligationRow($tenantId, $id), 'obligations' => $this->mergedObligationRows($tenantId)];
+    }
+
+    /** @param array<string,mixed> $input @return array<string,mixed> */
+    public function updateObligation(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireManage($ctx);
+        $tenantId = $ctx->tenant->id;
+        $existingMerged = $this->findObligationRow($tenantId, $id);
+        [$clean] = $this->validateObligationInput($tenantId, $input, $existingMerged);
+        $existingRow = $this->tenantObligationMap($tenantId)[$id] ?? null;
+        $now = Dates::now();
+        $row = $clean + [
+            'id' => $id, 'tenantId' => $tenantId, 'source' => 'tenant',
+            'createdBy' => $existingRow['createdBy'] ?? $ctx->user->id,
+            'createdByName' => $existingRow['createdByName'] ?? $ctx->user->name,
+            'updatedBy' => $ctx->user->id, 'updatedByName' => $ctx->user->name,
+            'createdAt' => $existingRow['createdAt'] ?? $now, 'updatedAt' => $now,
+        ];
+        $this->saveObligationRow($tenantId, $row);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'obligation_updated', 'obligation', $id, [
+            'title' => $clean['title'], 'frameworkId' => $clean['frameworkId'], 'clocks' => count($clean['notificationClocks']),
+            'builtInOverride' => (bool) ($existingMerged['builtIn'] ?? false),
+        ]);
+        return ['obligation' => $this->findObligationRow($tenantId, $id), 'obligations' => $this->mergedObligationRows($tenantId)];
+    }
+
+    /** @return array<string,mixed> */
+    public function deleteObligation(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireManage($ctx);
+        $tenantId = $ctx->tenant->id;
+        $baselineIds = array_map(static fn (array $row): string => (string) $row['id'], $this->baselineObligations());
+        $hasBaseline = in_array($id, $baselineIds, true);
+        $stored = $this->tenantObligationMap($tenantId)[$id] ?? null;
+        if (!$hasBaseline && $stored === null) {
+            throw HttpException::notFound('Governance obligation not found.', 'governance_obligation_not_found');
+        }
+        $this->deleteObligationRow($tenantId, $id);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, $hasBaseline ? 'obligation_reset' : 'obligation_deleted', 'obligation', $id, []);
+        return [
+            'deleted' => !$hasBaseline,
+            'reset' => $hasBaseline,
+            'obligation' => $hasBaseline ? $this->findObligationRow($tenantId, $id) : null,
+            'obligations' => $this->mergedObligationRows($tenantId),
+        ];
+    }
+
+    /** @param array<string,mixed> $params @return array<string,mixed> */
+    public function obligationClockPlan(AuthContextDTO $ctx, string $id, array $params = []): array
+    {
+        $this->requireView($ctx);
+        $tenantId = $ctx->tenant->id;
+        $row = $this->findObligationRow($tenantId, $id);
+        $detectedRaw = trim((string) ($params['detectedAt'] ?? $params['detected_at'] ?? ''));
+        if ($detectedRaw === '') {
+            $detectedRaw = Dates::now();
+        }
+        $ts = strtotime($detectedRaw);
+        if ($ts === false) {
+            throw HttpException::validation(['detectedAt' => 'Enter a valid detection timestamp.']);
+        }
+        $detectedAt = gmdate('Y-m-d\TH:i:s\Z', $ts);
+        $nowTs = time();
+        $clocks = [];
+        foreach ((is_array($row['notificationClocks'] ?? null) ? $row['notificationClocks'] : []) as $clock) {
+            if (!is_array($clock)) {
+                continue;
+            }
+            $hours = max(1, (int) ($clock['hours'] ?? 1));
+            $dueTs = $ts + $hours * 3600;
+            $clocks[] = [
+                'id' => (string) ($clock['id'] ?? ''),
+                'stage' => (string) ($clock['stage'] ?? 'custom'),
+                'label' => (string) ($clock['label'] ?? ''),
+                'hours' => $hours,
+                'anchor' => (string) ($clock['anchor'] ?? 'awareness'),
+                'recipient' => (string) ($clock['recipient'] ?? ''),
+                'notes' => (string) ($clock['notes'] ?? ''),
+                'dueAt' => gmdate('Y-m-d\TH:i:s\Z', $dueTs),
+                'overdue' => $dueTs < $nowTs,
+            ];
+        }
+        return [
+            'obligation' => [
+                'id' => $row['id'], 'title' => $row['title'], 'reference' => $row['reference'],
+                'frameworkId' => $row['frameworkId'], 'frameworkLabel' => $row['frameworkLabel'],
+                'regulator' => $row['regulator'], 'recurrence' => $row['recurrence'],
+                'serviceIds' => $row['serviceIds'], 'active' => $row['active'],
+            ],
+            'detectedAt' => $detectedAt,
+            'clocks' => $clocks,
+            'permissions' => $this->permissionPayload($ctx),
+        ];
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    public function exportObligationsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach (array_values($this->tenantObligationMap($tenantId)) as $row) {
+            $copy = $row;
+            unset($copy['tenantId']);
+            $out[] = $copy;
+        }
+        return $out;
+    }
+
+    /** @param array<int,array<string,mixed>> $rows @return int */
+    public function importObligations(string $tenantId, array $rows, bool $dry = false): int
+    {
+        $baselineById = [];
+        foreach ($this->baselineObligations() as $row) {
+            $baselineById[(string) $row['id']] = $row;
+        }
+        $count = 0;
+        foreach ($rows as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $id = trim((string) ($raw['id'] ?? ''));
+            if ($id === '') {
+                continue;
+            }
+            $baseline = $baselineById[$id] ?? null;
+            if ($baseline === null && preg_match('/^[A-Za-z0-9_-]{2,100}$/', $id) !== 1) {
+                continue;
+            }
+            try {
+                [$clean] = $this->validateObligationInput($tenantId, $raw, $baseline, !$dry);
+            } catch (HttpException) {
+                continue;
+            }
+            $count++;
+            if ($dry) {
+                continue;
+            }
+            $now = Dates::now();
+            $row = $clean + [
+                'id' => $id, 'tenantId' => $tenantId, 'source' => 'tenant',
+                'createdBy' => (string) ($raw['createdBy'] ?? 'import'),
+                'createdByName' => (string) ($raw['createdByName'] ?? 'Tenant import'),
+                'updatedBy' => 'import', 'updatedByName' => 'Tenant import',
+                'createdAt' => (string) ($raw['createdAt'] ?? $now), 'updatedAt' => $now,
+            ];
+            $this->saveObligationRow($tenantId, $row);
+        }
+        return $count;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -790,10 +1366,22 @@ final class GovernanceComplianceService
                 $findingCounts['pending_board']++;
             }
         }
+        $obligations = $this->mergedObligationRows($tenantId);
+        $obligationCounts = ['total' => count($obligations), 'active' => 0, 'withClocks' => 0];
+        foreach ($obligations as $obligation) {
+            if ($obligation['active'] ?? true) {
+                $obligationCounts['active']++;
+            }
+            if (!empty($obligation['notificationClocks'])) {
+                $obligationCounts['withClocks']++;
+            }
+        }
         return [
             'frameworks' => $frameworks,
             'mappings' => $this->mappings($tenantId),
             'templates' => $templates,
+            'obligations' => $obligations,
+            'obligationCounts' => $obligationCounts,
             'settings' => $this->settings($tenantId),
             'assessments' => $assessments,
             'myAssessments' => array_slice($myAssessments, 0, 20),
@@ -1069,6 +1657,144 @@ final class GovernanceComplianceService
         return $this->formatAssessment($ctx, $assessment);
     }
 
+    /**
+     * Create an ISO/IEC 27001:2022 draft assessment from an ISO/IEC 27001:2013
+     * (or 27002:2013) assessment, carrying over control-status answers through
+     * the configured 2013->2022 migration mapping pack.
+     *
+     * @param array<string,mixed> $input
+     * @return array<string,mixed>
+     */
+    public function migrateAssessmentTo2022(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireManage($ctx);
+        $tenantId = $ctx->tenant->id;
+        $source = $this->findAssessmentOrFail($tenantId, $id);
+        $sourceTemplateId = (string) ($source['templateId'] ?? '');
+        if (!in_array($sourceTemplateId, ['iso27001_controls', 'iso27001_2013_annex_a_full', 'iso27002_2013_controls'], true)) {
+            throw HttpException::validation(['assessmentId' => 'Only ISO/IEC 27001:2013 or ISO/IEC 27002:2013 assessments can be migrated to the 2022 pack.']);
+        }
+        $targetFramework = $this->framework($tenantId, 'iso27001_2022');
+        if ($targetFramework === null || !($targetFramework['active'] ?? false)) {
+            throw HttpException::validation(['templateId' => 'Activate the optional ISO/IEC 27001:2022 framework pack before migrating.']);
+        }
+        $sourceTemplate = $this->templateDefinition($tenantId, $sourceTemplateId, (int) ($source['templateVersion'] ?? 1));
+        $targetTemplate = $this->templateDefinition($tenantId, 'iso27001_2022_controls');
+        if ($sourceTemplate === null || $targetTemplate === null) {
+            throw HttpException::conflict('The ISO/IEC 27001 migration templates are unavailable.', 'governance_template_not_found');
+        }
+        $statuses = $this->governanceConfig()['controlStatusOptions'] ?? ['implemented', 'partially_implemented', 'not_implemented', 'not_applicable'];
+        $sourceAnswers = is_array($source['answers'] ?? null) ? $source['answers'] : [];
+        $exact = [];
+        $domain = [];
+        foreach ($this->templateQuestions($sourceTemplate) as $question) {
+            $qid = (string) ($question['id'] ?? '');
+            if ($qid === '' || !array_key_exists($qid, $sourceAnswers)) {
+                continue;
+            }
+            $value = $sourceAnswers[$qid];
+            if (!is_string($value) || !in_array($value, $statuses, true)) {
+                continue;
+            }
+            $reference = trim((string) ($question['reference'] ?? ''));
+            $reference = preg_replace('/^(?:27002:2013|ISO\/IEC\s*27002:2013)\s*/i', '', $reference) ?? $reference;
+            $reference = trim($reference);
+            if ($reference === '') {
+                continue;
+            }
+            if (preg_match('/^A\.\d+\.\d+\.\d+$/', $reference) === 1) {
+                $exact[$reference] = $value;
+            } elseif (preg_match('/^(A\.\d+)$/', $reference, $m) === 1) {
+                $domain[$m[1]] = $value;
+            }
+        }
+        $targetByRef = [];
+        foreach ($this->templateQuestions($targetTemplate) as $question) {
+            $reference = trim((string) ($question['reference'] ?? ''));
+            $qid = (string) ($question['id'] ?? '');
+            if ($reference !== '' && $qid !== '') {
+                $targetByRef[$reference] = $qid;
+            }
+        }
+        $priority = ['not_implemented' => 4, 'partially_implemented' => 3, 'implemented' => 2, 'not_applicable' => 1];
+        $mappedByQuestion = [];
+        $mappingCount = 0;
+        foreach ((is_array($this->governanceConfig()['mappings'] ?? null) ? $this->governanceConfig()['mappings'] : []) as $mapping) {
+            if (!is_array($mapping)
+                || (string) ($mapping['sourceFramework'] ?? '') !== 'iso27001'
+                || (string) ($mapping['targetFramework'] ?? '') !== 'iso27001_2022') {
+                continue;
+            }
+            $sourceRef = trim((string) ($mapping['sourceRef'] ?? ''));
+            $targetRef = trim((string) ($mapping['targetRef'] ?? ''));
+            if ($sourceRef === '' || !isset($targetByRef[$targetRef])) {
+                continue;
+            }
+            $status = $exact[$sourceRef] ?? null;
+            if ($status === null && preg_match('/^(A\.\d+)\./', $sourceRef, $m) === 1) {
+                $status = $domain[$m[1]] ?? null;
+            }
+            if ($status === null) {
+                continue;
+            }
+            $targetQuestionId = $targetByRef[$targetRef];
+            if (!isset($mappedByQuestion[$targetQuestionId]) || ($priority[$status] ?? 0) > ($priority[$mappedByQuestion[$targetQuestionId]] ?? 0)) {
+                $mappedByQuestion[$targetQuestionId] = $status;
+            }
+            $mappingCount++;
+        }
+        $assignedId = trim((string) ($source['assignedToId'] ?? ''));
+        if ($assignedId !== '') {
+            $assigned = $this->users->findById($assignedId);
+            if ($assigned === null || $assigned->tenantId !== $tenantId || !$assigned->active) {
+                $assignedId = '';
+            }
+        }
+        $sourceSubject = is_array($source['subject'] ?? null) ? $source['subject'] : [];
+        $title = trim((string) ($input['title'] ?? ''));
+        if ($title === '') {
+            $title = 'ISO/IEC 27001:2022 transition · ' . (string) ($source['reference'] ?? $id) . ' · ' . (string) ($sourceSubject['name'] ?? 'Tenant');
+        }
+        $created = $this->createAssessment($ctx, [
+            'templateId' => 'iso27001_2022_controls',
+            'subjectType' => (string) ($sourceSubject['type'] ?? 'tenant'),
+            'subjectId' => (string) ($sourceSubject['id'] ?? ''),
+            'subjectName' => (string) ($sourceSubject['name'] ?? ''),
+            'assignedUserId' => $assignedId,
+            'title' => $title,
+            'dueAt' => trim((string) ($input['dueAt'] ?? '')),
+            'sourceAssessmentId' => (string) $source['id'],
+        ]);
+        $createdId = (string) $created['id'];
+        if ($mappedByQuestion !== []) {
+            $this->saveAnswers($ctx, $createdId, ['answers' => $mappedByQuestion]);
+        }
+        $assessment = $this->findAssessmentOrFail($tenantId, $createdId);
+        $assessment['migrationSource'] = [
+            'assessmentId' => (string) $source['id'],
+            'reference' => (string) ($source['reference'] ?? ''),
+            'templateId' => $sourceTemplateId,
+            'templateVersion' => (int) ($source['templateVersion'] ?? 1),
+            'mappedAnswerCount' => count($mappedByQuestion),
+        ];
+        $this->appendAssessmentEvent($assessment, 'migrated_from_2013', $ctx, '2022 transition draft created from ' . (string) ($source['reference'] ?? $source['id']) . ' with ' . count($mappedByQuestion) . ' mapped control answer(s).', [
+            'sourceAssessmentId' => (string) $source['id'], 'mappedAnswers' => count($mappedByQuestion),
+        ]);
+        $assessment['updatedAt'] = Dates::now();
+        $this->saveAssessment($assessment);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_migrated_2022', 'assessment', $createdId, [
+            'sourceAssessmentId' => (string) $source['id'], 'mappedAnswers' => count($mappedByQuestion),
+        ]);
+        $totalTargetQuestions = count($targetByRef);
+        return [
+            'assessment' => $this->formatAssessment($ctx, $assessment),
+            'sourceAssessmentId' => (string) $source['id'],
+            'mappedAnswers' => count($mappedByQuestion),
+            'mappingLinks' => $mappingCount,
+            'unmappedQuestions' => max(0, $totalTargetQuestions - count($mappedByQuestion)),
+        ];
+    }
+
     /** @return array{id:string,name:string,ownerId:?string,ownerName:?string,ownerEmail:?string,meta:array<string,mixed>} */
     private function resolveSubject(AuthContextDTO $ctx, string $subjectType, string $subjectId, string $subjectName = ''): array
     {
@@ -1154,6 +1880,9 @@ final class GovernanceComplianceService
         $summary['linkedAssessmentIds'] = $assessment['linkedAssessmentIds'] ?? [];
         $summary['branchedFromAssessmentId'] = $assessment['sourceAssessmentId'] ?? null;
         $summary['sourceAssessmentId'] = $assessment['sourceAssessmentId'] ?? null;
+        $summary['migrationSource'] = $assessment['migrationSource'] ?? null;
+        $migrationFramework = $this->framework($tenantId, 'iso27001_2022');
+        $sourceTemplateId = (string) ($assessment['templateId'] ?? '');
         $summary['capabilities'] = [
             'canEdit' => $editable,
             'canSubmit' => $editable,
@@ -1163,6 +1892,9 @@ final class GovernanceComplianceService
             'canApprove' => ($this->canReview($ctx) || $this->canApprove($ctx)) && in_array((string) ($assessment['status'] ?? ''), ['submitted', 'in_review'], true),
             'canExtend' => $this->canManage($ctx) || $this->canReview($ctx),
             'canManageFindings' => $this->canManage($ctx) || $this->canReview($ctx) || $this->isAssessmentRespondent($ctx, $assessment),
+            'canMigrate2022' => $this->canManage($ctx)
+                && ($migrationFramework['active'] ?? false)
+                && in_array($sourceTemplateId, ['iso27001_controls', 'iso27001_2013_annex_a_full', 'iso27002_2013_controls'], true),
             'requiresBoardApproval' => (bool) ($assessment['requiresBoardApproval'] ?? false),
         ];
         $summary['findings'] = array_values(array_filter(
@@ -3232,6 +3964,7 @@ final class GovernanceComplianceService
         $assessments = $this->allAssessments($tenantId);
         $findings = $this->allFindings($tenantId);
         $allSchedules = $this->allSchedules($tenantId);
+        $allObligations = $this->mergedObligationRows($tenantId, true);
         $services = [];
         $exceptions = [];
         foreach ($this->assets->forTenant($tenantId) as $asset) {
@@ -3249,6 +3982,7 @@ final class GovernanceComplianceService
             $overdue = array_values(array_filter($openAssessments, fn (array $a): bool => $this->assessmentOverdue($a, $now)));
             $openFindings = array_values(array_filter($serviceFindings, static fn (array $f): bool => !in_array((string) ($f['status'] ?? ''), ['closed', 'accepted'], true)));
             $serviceSchedules = array_values(array_filter($allSchedules, static fn (array $s): bool => in_array((string) ($s['subject']['type'] ?? ''), ['service', 'asset'], true) && (string) ($s['subject']['id'] ?? '') === $asset->id));
+            $serviceObligations = array_values(array_filter($allObligations, static fn (array $o): bool => empty($o['serviceIds']) || in_array($asset->id, $o['serviceIds'], true)));
             $activeSchedules = array_values(array_filter($serviceSchedules, static fn (array $s): bool => ($s['active'] ?? true)));
             $nextScheduleAt = null;
             foreach ($activeSchedules as $s) {
@@ -3302,6 +4036,8 @@ final class GovernanceComplianceService
                 'scheduleCount' => count($serviceSchedules),
                 'activeScheduleCount' => count($activeSchedules),
                 'schedulePresetIds' => $schedulePresetIds,
+                'obligationCount' => count($serviceObligations),
+                'clockObligationCount' => count(array_filter($serviceObligations, static fn (array $o): bool => !empty($o['notificationClocks']))),
                 'maxRiskScore' => $this->maxRiskScore($serviceAssessments),
                 'ownerChanged' => $changed !== [],
             ];
@@ -3401,16 +4137,24 @@ final class GovernanceComplianceService
         $overdueAssessments = array_values(array_filter($openAssessments, static fn (array $a): bool => !empty($a['overdue'])));
         $openFindings = array_values(array_filter($findingRows, static fn (array $f): bool => !in_array((string) ($f['status'] ?? ''), ['closed', 'accepted'], true)));
         $overdueFindings = array_values(array_filter($openFindings, static fn (array $f): bool => !empty($f['overdue'])));
+        $applicableObligations = array_values(array_filter(
+            $this->mergedObligationRows($tenantId, true),
+            static fn (array $o): bool => empty($o['serviceIds']) || in_array($asset->id, $o['serviceIds'], true)
+        ));
         $frameworks = [];
         foreach ($this->frameworks($tenantId) as $framework) {
             if ($framework['active'] ?? false) {
+                $frameworkObligations = array_values(array_filter(
+                    $applicableObligations,
+                    static fn (array $o): bool => (string) ($o['frameworkId'] ?? '') === (string) $framework['id']
+                ));
                 $frameworks[] = [
                     'id' => $framework['id'],
                     'label' => $framework['label'],
                     'version' => $framework['version'],
                     'category' => $framework['category'] ?? '',
                     'baselineNote' => $framework['baselineNote'] ?? '',
-                    'obligations' => $framework['obligations'] ?? [],
+                    'obligations' => $frameworkObligations,
                 ];
             }
         }
@@ -3496,6 +4240,7 @@ final class GovernanceComplianceService
                 'dependencyCount' => count($analysis['closureIds'] ?? []),
             ],
             'frameworks' => $frameworks,
+            'obligations' => $applicableObligations,
             'assessments' => $assessmentRows,
             'openAssessments' => $openAssessments,
             'overdueAssessments' => $overdueAssessments,

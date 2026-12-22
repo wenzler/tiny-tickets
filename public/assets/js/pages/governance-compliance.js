@@ -159,6 +159,43 @@ function evidenceBadge(evidence) {
   return badge(t('pages.governanceCompliance.evidencePending'), 'info', 'bi-hourglass-split');
 }
 
+function clocksSummaryHtml(clocks) {
+  const rows = Array.isArray(clocks) ? clocks : [];
+  if (!rows.length) return '<span class="text-body-secondary">-</span>';
+  return rows.map((clock) => `<span class="tt-chip me-1 mb-1" data-governance-clock="${escapeHtml(clock.id || '')}">${escapeHtml(clock.label || clock.stage || '')} · ${escapeHtml(String(clock.hours || 0))}h${clock.recipient ? ` · ${escapeHtml(clock.recipient)}` : ''}</span>`).join('');
+}
+
+function serviceScopeLabel(obligation) {
+  const ids = Array.isArray(obligation.serviceIds) ? obligation.serviceIds : [];
+  if (!ids.length) return t('pages.governanceCompliance.allServices');
+  const names = Array.isArray(obligation.serviceNames) ? obligation.serviceNames : [];
+  return names.length ? names.join(', ') : ids.join(', ');
+}
+
+function obligationFormPayload(values) {
+  const clocks = Array.isArray(values.notificationClocks) ? values.notificationClocks.map((clock) => ({
+    stage: clock.stage || 'custom',
+    label: clock.label || '',
+    hours: clock.hours === '' || clock.hours === null || clock.hours === undefined ? '' : Number(clock.hours),
+    anchor: clock.anchor || 'awareness',
+    recipient: clock.recipient || '',
+    notes: clock.notes || '',
+  })).filter((clock) => clock.label || clock.hours !== '') : [];
+  return {
+    title: values.title || '',
+    frameworkId: values.frameworkId || '',
+    reference: values.reference || '',
+    regulator: values.regulator || '',
+    recurrence: values.recurrence || 'annual',
+    evidenceOwnerId: values.evidenceOwnerId || '',
+    description: values.description || '',
+    evidence: values.evidence || '',
+    serviceIds: Array.isArray(values.serviceIds) ? values.serviceIds : [],
+    notificationClocks: clocks,
+    active: Boolean(values.active),
+  };
+}
+
 function assessmentRowHtml(row) {
   const evidence = row.evidence || {};
   return `<tr data-governance-assessment="${escapeHtml(row.id)}">
@@ -232,6 +269,7 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
     caps.canExtend ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="assign-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.assignAction'))}</button>` : '',
     caps.canExtend ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="extend-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.extendAction'))}</button>` : '',
     caps.canManageFindings ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="finding-from-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.addFindingAction'))}</button>` : '',
+    caps.canMigrate2022 ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="migrate-2022" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.migrate2022Action'))}</button>` : '',
     (caps.canReview || caps.canApprove) ? `<button type="button" class="btn btn-outline-primary" data-governance-compliance-action="review-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.reviewAction'))}</button>` : '',
     caps.canEdit ? `<button type="button" class="btn btn-outline-primary" data-governance-compliance-action="save-answers" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.saveDraftAction'))}</button><button type="button" class="btn btn-primary" data-governance-compliance-action="submit-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.submitAction'))}</button>` : '',
   ].filter(Boolean).join(' ');
@@ -319,6 +357,25 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
       if (updated) {
         toast(t('pages.governanceCompliance.reviewedToast'), { type: 'success' });
         if (typeof onChanged === 'function') await onChanged();
+      }
+      return;
+    }
+    if (action === 'migrate-2022') {
+      const confirmed = await confirmDialog({
+        title: t('pages.governanceCompliance.migrate2022Title'),
+        message: t('pages.governanceCompliance.migrate2022Message', { ref: assessment.reference || id }),
+        confirmLabel: t('pages.governanceCompliance.migrate2022Action'),
+        variant: 'primary',
+      });
+      if (!confirmed) return;
+      try {
+        const result = await dataSource.migrateGovernanceAssessment2022(id, {});
+        toast(t('pages.governanceCompliance.migrate2022Toast', { ref: result?.assessment?.reference || '', mapped: String(result?.mappedAnswers ?? 0), unmapped: String(result?.unmappedQuestions ?? 0) }), { type: 'success' });
+        modal.hide();
+        if (typeof onChanged === 'function') await onChanged();
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
       }
       return;
     }
@@ -430,6 +487,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const schedules = Array.isArray(data.schedules) ? data.schedules : [];
     const schedulePresets = Array.isArray(data.schedulePresets) ? data.schedulePresets : [];
     const templates = Array.isArray(data.templates) ? data.templates : [];
+    const obligations = Array.isArray(data.obligations) ? data.obligations : [];
     const frameworks = Array.isArray(data.frameworks) ? data.frameworks : [];
     const mappings = Array.isArray(data.mappings) ? data.mappings : [];
     const dossiers = Array.isArray(data.serviceDossiers?.services) ? data.serviceDossiers.services : [];
@@ -439,7 +497,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const openCount = (counts.draft || 0) + (counts.submitted || 0) + (counts.in_review || 0) + (counts.changes_requested || 0);
 
     shell.setHeader({
-      actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-compliance-action="apply-schedule-preset"${busy ? ' disabled' : ''}><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button> <button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : (canRespond ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : ''),
+      actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-compliance-action="apply-schedule-preset"${busy ? ' disabled' : ''}><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-obligation"${busy ? ' disabled' : ''}><i class="bi bi-card-checklist me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newObligationAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button> <button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : (canRespond ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : ''),
     });
 
     const chips = `<div class="d-flex flex-wrap gap-2 mb-3">
@@ -465,6 +523,15 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <td>${row.active ? badge(t('pages.governanceCompliance.scheduleActive'), 'success') : badge(t('pages.governanceCompliance.schedulePaused'), 'secondary')}</td>
       <td class="text-end">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="toggle-schedule" data-id="${escapeHtml(row.id || '')}" data-active="${row.active ? '1' : '0'}">${escapeHtml(row.active ? t('pages.governanceCompliance.pauseAction') : t('pages.governanceCompliance.resumeAction'))}</button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noSchedules'))}</td></tr>`;
+    const obligationRows = obligations.length ? obligations.map((ob) => `<tr data-governance-obligation="${escapeHtml(ob.id || '')}">
+      <td><strong>${escapeHtml(ob.title || '')}</strong><div class="small text-body-secondary">${escapeHtml(ob.reference || '')}${ob.builtIn ? ` · ${escapeHtml(t('pages.governanceCompliance.builtIn'))}` : ''}${ob.overridden ? ` · ${escapeHtml(t('pages.governanceCompliance.overridden'))}` : ''}</div><div class="small text-body-secondary">${escapeHtml(ob.frameworkLabel || ob.frameworkId || '')} ${escapeHtml(ob.frameworkVersion || '')}</div></td>
+      <td class="small">${escapeHtml(ob.regulator || '')}<div class="text-body-secondary">${escapeHtml(ob.recurrence || '')}</div></td>
+      <td class="small">${escapeHtml(ob.evidenceOwnerName || t('pages.governanceCompliance.unassigned'))}${ob.evidence ? `<div class="text-body-secondary">${escapeHtml(ob.evidence)}</div>` : ''}</td>
+      <td class="small">${escapeHtml(serviceScopeLabel(ob))}</td>
+      <td class="small">${clocksSummaryHtml(ob.notificationClocks)}</td>
+      <td>${ob.active !== false ? badge(t('pages.governanceCompliance.obligationActive'), 'success') : badge(t('pages.governanceCompliance.obligationInactive'), 'secondary')}</td>
+      <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noObligations'))}</td></tr>`;
     const frameworkCards = frameworks.map((fw) => `<div class="border rounded p-3 h-100" data-governance-framework="${escapeHtml(fw.id || '')}">
       <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(fw.label || '')}</strong> ${fw.active ? badge(t('pages.governanceCompliance.frameworkActive'), 'success') : badge(t('pages.governanceCompliance.frameworkOptionalInactive'), 'secondary')} ${fw.optional ? badge(t('pages.governanceCompliance.frameworkOptional'), 'info') : ''}</div>
       <div class="small text-body-secondary">v${escapeHtml(fw.version || '')} · ${(fw.obligations || []).length} ${escapeHtml(t('pages.governanceCompliance.obligations'))}</div>
@@ -523,6 +590,13 @@ export async function renderGovernanceCompliancePage(navCtx) {
         <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colService'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colOwner'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colAssessments'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colFindings'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colNextDue'))}</th><th></th></tr></thead>
           <tbody>${dossierRows}</tbody>
+        </table></div></div>
+      </section>
+      <section class="tt-card mb-3" aria-labelledby="governance-obligations-title">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-card-checklist" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.obligationsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.obligationsSubtitle')), headingId: 'governance-obligations-title' })}
+        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.obligationsTitle'))}">
+          <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colObligation'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colRegulatorRecurrence'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colEvidenceOwner'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colApplicability'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colClocks'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colStatus'))}</th><th></th></tr></thead>
+          <tbody>${obligationRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card mb-3" aria-labelledby="governance-frameworks-title">
@@ -657,6 +731,67 @@ export async function renderGovernanceCompliancePage(navCtx) {
       }
     } else if (action === 'open-assessment') {
       await openGovernanceAssessmentModal(button.dataset.id || '', reload);
+    } else if (action === 'new-obligation') {
+      try {
+        const created = await openFormModal({
+          title: t('pages.governanceCompliance.newObligationAction'),
+          formName: 'governance_obligation',
+          values: { frameworkId: 'gdpr', recurrence: 'annual', active: true, serviceIds: [], notificationClocks: [] },
+          submitLabel: t('pages.governanceCompliance.saveObligationAction'),
+          onSubmit: (values) => dataSource.createGovernanceObligation(obligationFormPayload(values)),
+        });
+        if (created) {
+          toast(t('pages.governanceCompliance.obligationCreatedToast'), { type: 'success' });
+          await reload();
+        }
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
+    } else if (action === 'edit-obligation') {
+      const obligation = (Array.isArray(data.obligations) ? data.obligations : []).find((o) => o.id === button.dataset.id);
+      if (!obligation) return;
+      try {
+        const updated = await openFormModal({
+          title: t('pages.governanceCompliance.editObligationTitle', { title: obligation.title || '' }),
+          formName: 'governance_obligation',
+          values: {
+            title: obligation.title || '', frameworkId: obligation.frameworkId || '', reference: obligation.reference || '',
+            regulator: obligation.regulator || '', recurrence: obligation.recurrence || 'annual',
+            evidenceOwnerId: obligation.evidenceOwnerId || '', description: obligation.description || '',
+            evidence: obligation.evidence || '', serviceIds: Array.isArray(obligation.serviceIds) ? obligation.serviceIds : [],
+            notificationClocks: Array.isArray(obligation.notificationClocks) ? obligation.notificationClocks : [],
+            active: obligation.active !== false,
+          },
+          submitLabel: t('pages.governanceCompliance.saveObligationAction'),
+          onSubmit: (values) => dataSource.updateGovernanceObligation(obligation.id, obligationFormPayload(values)),
+        });
+        if (updated) {
+          toast(t('pages.governanceCompliance.obligationUpdatedToast'), { type: 'success' });
+          await reload();
+        }
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
+    } else if (action === 'delete-obligation') {
+      const obligation = (Array.isArray(data.obligations) ? data.obligations : []).find((o) => o.id === button.dataset.id);
+      if (!obligation) return;
+      const isBuiltIn = Boolean(obligation.builtIn);
+      const confirmed = await confirmDialog({
+        title: t(isBuiltIn ? 'pages.governanceCompliance.resetObligationTitle' : 'pages.governanceCompliance.deleteObligationTitle'),
+        message: t(isBuiltIn ? 'pages.governanceCompliance.resetObligationMessage' : 'pages.governanceCompliance.deleteObligationMessage', { title: obligation.title || '' }),
+        confirmLabel: t(isBuiltIn ? 'pages.governanceCompliance.resetObligationAction' : 'pages.governanceCompliance.deleteObligationAction'),
+        variant: 'danger',
+      });
+      if (!confirmed) return;
+      try {
+        await dataSource.deleteGovernanceObligation(obligation.id);
+        toast(t(isBuiltIn ? 'pages.governanceCompliance.obligationResetToast' : 'pages.governanceCompliance.obligationDeletedToast'), { type: 'success' });
+        await reload();
+      } catch (error) {
+        toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
     } else if (action === 'settings') {
       const current = data.settings?.enabledOptionalFrameworks || [];
       try {

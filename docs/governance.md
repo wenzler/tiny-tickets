@@ -5,7 +5,7 @@ This document covers the Governance compliance layer added on top of the records
 ## Architecture and boundaries
 
 - **Governance app:** built-in `governance` app (`alwaysEnabled`, rail entry `/governance`, API `/api/governance`) owns the control-plane UI and APIs. Routes: `#/governance` (provider-driven lifecycle policies, stage-1 entries, pending destruction/reviews, four-eyes approvals, holds and ledger), `#/governance/compliance` (assessments, findings, schedules, frameworks/templates, service dossiers), `#/governance/services` and `#/governance/services/{id}`, and `#/governance/privacy` (cross-app privacy request queue). Archive providers register through `ArchiveObjectProviderRegistry`; see [`archiving.md`](archiving.md).
-- **Compliance service:** `GovernanceComplianceService` coordinates data-driven frameworks/templates, tenant custom template versions, assessment cycles, risk scoring, screening branches, scheduling, findings/risk acceptance and service dossiers.
+- **Compliance service:** `GovernanceComplianceService` coordinates data-driven frameworks/templates, the tenant obligation register and clock planner, tenant custom template versions, assessment cycles, risk scoring, screening branches, scheduling, findings/risk acceptance, ISO/IEC 27001:2013→2022 migration drafts and service dossiers.
 - **Privacy centre:** `PrivacyRequestService` owns public intake/tokens and the Governance privacy workflow; app/account/archive data access is delegated to `PrivacySubjectProviderInterface` providers registered in `PrivacySubjectProviderRegistry` (Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts). Public links/tokens stay at the dedicated sidebar-free `#/privacy` page and `/api/privacy/*`; staff queue APIs live under `/api/governance/privacy/*`. Public privacy routes are registered by `GovernanceModule` while keeping the stable `/api/privacy/*` paths. See [`privacy-requests.md`](privacy-requests.md).
 - **Audit-safe evidence via Doc Drawer:** submitted assessments are sealed into the restricted `GOV` Doc Drawer (`DrawerService::writeGovernanceEvidenceSnapshot`). If Doc Drawer is disabled or unavailable, submission returns `409 governance_evidence_unavailable` and leaves the assessment in `draft`; no mutable-only fallback is stored. Approved assessments publish an immutable revision and register/verify a Doc Drawer snapshot manifest (`DrawerService::finalizeGovernanceEvidenceSnapshot`). Corrections are new events/revisions; approved snapshots are not edited in place. No blockchain is used.
 - **Evidence ACLs:** the `GOV` drawer is `restricted` and its ACL is synchronised for active governance roles (`core:governance_manager`, `core:governance_reviewer`, `core:governance_board`, `core:governance_auditor`, tenant administrators). Ordinary users receive no tenant-wide access; assigned respondents can access their own assessment evidence via Governance.
@@ -34,18 +34,20 @@ Definitions live in `config/itsm/governance.json` (top-level `governance`) and a
 ### Shipped core packs (active by default)
 
 - **GDPR & ePrivacy** (`gdpr`, version `2016/679 + ePrivacy`): pre-PIA/PTA screening (yearly default; yes on the high-risk trigger branches to a linked DPIA draft), PIA/DPIA, TIA, CIA confidentiality/integrity/availability classification (yearly default), ROPA Article 30 review (yearly), legitimate-interests assessment (LIA), supplier due diligence, and ROPA/DSR/breach/retention obligations.
-- **ISO/IEC 27001:2013** (`iso27001`, version `2013`, with 27002:2013): risk assessment with likelihood × impact/treatment, 14 Annex A domain-level control self-assessment (`A.5`–`A.18`) and SoA review. **2013 is the explicit baseline.** Framework descriptors expose codes such as `iso27001:2013` / `iso27002:2013` and `futureVersions` including `iso27001:2022`. ISO/IEC 27001:2022 (4 themes/93 controls) is a future framework version/migration slot and is not silently blended into 2013 results.
+- **ISO/IEC 27001:2013** (`iso27001`, version `2013`, with 27002:2013): risk assessment with likelihood × impact/treatment, 14 Annex A domain overview, **full 114-control Annex A self-assessment** (`iso27001_2013_annex_a_full`), a **dedicated ISO/IEC 27002:2013 implementation guidance template** (`iso27002_2013_controls`, 114 controls) and SoA review. **2013 remains the explicit baseline.** ISO/IEC 27001:2022 is an opt-in migration/version pack (below) and is not silently blended into 2013 results.
 - **ITIL 4** (`itil4`, version `4 (2019-2020 practice guidance)`): derivative service governance and practice maturity review covering direction/GRC, service ownership, value streams, four dimensions, measurement/continual improvement and operational practice checks.
 
 ### Optional tenant-activated packs (inactive by default)
 
 Managers activate optional packs in **Governance → Compliance → Framework settings** (`PATCH /api/governance/compliance/settings`):
 
-- **NIS2 readiness** (`nis2`, version `2022/2555`): applicability screening (sector/size/cloud-managed services), management oversight/training, risk measures, supply-chain and incident-reporting readiness. ISO/IEC 27001 or NIST CSF mapping supports but does not equal NIS2 compliance; national transposition differences are recorded in notes.
+- **NIS2 readiness** (`nis2`, version `2022/2555`): applicability screening (sector/size/cloud-managed services), management oversight/training, risk measures, supply-chain and incident-reporting readiness, with configurable tenant clocks for staged reporting (default 24h early warning, 72h notification and 1-month final report). ISO/IEC 27001 or NIST CSF mapping supports but does not equal NIS2 compliance; national transposition differences are recorded in notes.
 - **NIST Cybersecurity Framework 2.0** (`nist_csf`, version `2.0`): optional voluntary crosswalk/profile reference, not a legal substitute.
 - **BSI Standard 200-3** (`bsi200_3`, version `200-3`): optional complementary risk-analysis method reference.
+- **ISO/IEC 27001:2022 migration/version pack** (`iso27001_2022`, version `2022`): 4 themes / 93 Annex A controls with a full `iso27001_2022_controls` template, obligations, 2013→2022 transition mappings and a migration action (`POST /api/governance/compliance/assessments/{id}/migrate-2022`) that creates a draft 2022 assessment carrying over mapped control statuses from a 2013/27002 assessment. Activation is required before migration.
+- **PCI DSS v4.0**, **SOC 2 (2017 + 2022 points)**, **ISO/IEC 27701:2019**, **ISO/IEC 20000-1:2018** and **ISO 22301:2019** are also shipped as opt-in readiness packs with obligations, starter screening templates and crosswalks; they remain clearly version-labelled and do not replace external certification/QSA/CPA assessment.
 
-DORA and TISAX are explicitly excluded from the initial/default catalogue. Other frameworks (PCI DSS, SOC 2, ISO 27701/20000/22301, ISO 37301/31000/42001, CRA/AI Act) remain future tenant opt-in packs.
+DORA and TISAX are explicitly excluded from the catalogue. Further future packs (ISO 37301/31000/42001, CRA/AI Act, etc.) remain opt-in extension points.
 
 ### Yearly service-owner checklist preset
 
@@ -55,7 +57,15 @@ Schedule creation also uses each template's `defaultIntervalMonths` when `interv
 
 ### Cross-framework mappings
 
-`config/itsm/governance.json` also carries derivative `mappings` (`sourceFramework`, `sourceRef`, `targetFramework`, `targetRef`, `relationship`, `note`). `GovernanceComplianceService::mappings()` and `GET /api/governance/compliance/mappings?frameworkId=&ref=` expose mappings with source/target active flags so optional packs (NIS2, NIST CSF 2.0) are labelled rather than silently blended. The starter crosswalk covers GDPR↔ISO/IEC 27001:2013 (DPIA/TIA, breach/incident, DSR/access, retention/assets, supplier/supplier), NIS2↔ISO/NIST, ITIL↔ISO and a reserved `iso27001:2022` future slot marked `relationship: future` (not treated as a current 2013 mapping). One answer/evidence set can therefore satisfy multiple standards while legal duties remain separately tracked.
+`config/itsm/governance.json` carries derivative mapping packs (`sourceFramework`, `sourceRef`, `sourceLabel`, `targetFramework`, `targetRef`, `targetLabel`, `relationship`, `note`). `GovernanceComplianceService::mappings()` and `GET /api/governance/compliance/mappings?frameworkId=&ref=` expose mappings with source/target active flags so optional packs are labelled rather than silently blended. The catalogue includes:
+
+- **ISO/IEC 27001:2013 → 2022 migration pack:** every one of the 114 Annex A controls maps to a 2022 control (`relationship: migrates`), used by the migration draft action.
+- **NIS2 pack:** Article 21(2)(a)-(j) measures and Article 23(4) staged reporting (24h/72h/1-month) mapped to ISO/IEC 27001:2013, 2022, NIST CSF 2.0 and BSI 200-3.
+- **NIST CSF 2.0 pack:** all 21 categories across GOVERN/IDENTIFY/PROTECT/DETECT/RESPOND/RECOVER mapped to ISO/IEC 27001:2013 and 2022.
+- **BSI 200-3 pack:** risk-analysis, incident, continuity and review activities mapped to ISO 2013/2022.
+- **GDPR, ITIL and opt-in future packs:** GDPR privacy/breach/retention/DSR→ISO 2013/2022, ITIL service practices→ISO/ISO 20000, and starter crosswalks for PCI DSS, SOC 2, ISO/IEC 27701, ISO/IEC 20000-1 and ISO 22301.
+
+One answer/evidence set can therefore satisfy multiple standards while legal duties remain separately tracked; mappings never replace external certification or legal advice.
 
 ### Source/licence discipline
 
@@ -63,7 +73,17 @@ The repository stores original **derivative** summaries, references and question
 
 ### Template versioning
 
-Built-in templates come from config as immutable version 1 definitions. Tenants can create custom templates (`POST /api/governance/compliance/templates`) and add immutable custom versions (`POST /api/governance/compliance/templates/{id}/versions`). Published versions are never edited; assessments persist `templateId` + `templateVersion`. Custom templates and optional-framework settings export/import with tenant blueprints/clones; governance assessment metadata, findings, schedules and audit are operational and not exported (Doc Drawer evidence transfers with the full Doc Drawer bundle). All governance compliance files are purged by cascade tenant deletion.
+Built-in templates come from config as immutable published definitions. The shipped ISO catalogue includes the 14-domain overview, the full **114-control ISO/IEC 27001:2013 Annex A** template, the dedicated **114-control ISO/IEC 27002:2013 implementation guidance** template, and the **93-control ISO/IEC 27001:2022** template across Organizational/People/Physical/Technological themes. Tenants can create custom templates (`POST /api/governance/compliance/templates`) and add immutable custom versions (`POST /api/governance/compliance/templates/{id}/versions`). Published versions are never edited; assessments persist `templateId` + `templateVersion`. Custom templates, optional-framework settings and tenant obligation register overrides/custom entries export/import with tenant blueprints/clones; governance assessment metadata, findings, schedules, operational audit and obligation audit are not exported (Doc Drawer evidence transfers with the full Doc Drawer bundle). All governance compliance files including `governance_obligations.json` are purged by cascade tenant deletion.
+
+### Tenant obligation register and notification clocks
+
+`governance_obligations.json` overlays the config baseline obligation catalogue with tenant-specific overrides and custom entries. Managers (`core:governance.manage`) manage entries in **Governance → Compliance → Tenant obligation register** or via `/api/governance/compliance/obligations`; viewers can read the merged register.
+
+- **Fields:** title, framework, reference, description, regulator/authority, recurrence from configured `obligationRecurrences`, evidence expectations, evidence owner (active tenant user), per-service applicability (`serviceIds`; empty = tenant-wide) and `active`.
+- **Configurable clocks:** each obligation can carry up to 20 notification clocks with stage (`internal_escalation`, `early_warning`, `incident_notification`, `final_report`, `supervisory_authority`, `data_subject_notification`, `custom`), label, hours (1-8760), trigger anchor (`awareness`, `incident_start`, `confirmation`, `authority_request`), recipient and notes. Baseline GDPR breach defaults to 72h supervisory-authority and data-subject clocks; NIS2 defaults to 24h early warning, 72h incident notification and 720h (1-month) final report. These are tenant-editable defaults, not hard-coded legal advice.
+- **Clock planner:** `GET /api/governance/compliance/obligations/{id}/clocks?detectedAt=...` computes each clock's UTC `dueAt` and overdue flag from the configured hours and tenant override; changing an obligation's clocks immediately changes the plan.
+- **Override/reset semantics:** editing a config baseline entry stores a tenant override (`builtIn: true`, `overridden: true`); deleting the override restores the config baseline. Custom obligations are created with `gob_…` ids and deleted fully.
+- **Dossier applicability:** service dossiers include only active tenant-wide obligations plus obligations whose `serviceIds` explicitly include that service, with regulator, evidence owner, evidence expectations and configured clock chips displayed alongside framework obligations.
 
 ## Assessments
 
@@ -78,6 +98,7 @@ Assessment types include screening/threshold, impact assessment (PIA/DPIA/TIA/CI
 - **Submit:** validates answers, blocks if Doc Drawer is disabled (`409 governance_evidence_unavailable`), writes the immutable evidence snapshot to `GOV`, stores the snapshot node/revision/hash, and evaluates template `branchRules` (for example pre-PIA trigger → linked DPIA draft for the same subject/respondent).
 - **Review:** reviewers can start review, request changes with a reason, reject with a reason and approve. High residual risk (`requiresBoardApproval` from template threshold) requires `core:governance.approve` (`403 governance_board_approval_required`). Strict tenant four-eyes blocks reviewer self-approval (`403 governance_self_approval_blocked`). Approval publishes the evidence revision and registers/verifies a snapshot manifest with audit signatures.
 - **Assignment/deadline:** managers/reviewers can reassign the respondent (owner snapshots stay immutable for history) and extend `dueAt` with a mandatory reason; overdue open cycles surface in overview, inbox and dossier exceptions.
+- **ISO 2013→2022 migration:** when the optional `iso27001_2022` pack is active, the assessment modal offers **Create 2022 migration draft** (`POST /api/governance/compliance/assessments/{id}/migrate-2022`). It creates a draft `iso27001_2022_controls` assessment for the same subject/respondent, maps control-status answers through the 2013→2022 migration pack (using worst status when multiple 2013 controls map to one 2022 control), records `sourceAssessmentId`/`migrationSource` and emits a `migrated_from_2013` event. The draft is never auto-approved.
 - **Evidence upload:** evidence files are uploaded through Governance into the `GOV` Drawer content-addressed storage (`POST /api/governance/compliance/assessments/{id}/evidence`), pinned by filename/SHA-256 in the evidence snapshot revision attachments and markdown links (`drawer-file://id`). Existing Drawer upload limits/allow-list apply.
 
 ### Evidence and verification
@@ -99,23 +120,23 @@ Findings can be raised standalone or from an assessment, with severity (`low`/`m
 For every service/application CI visible to the actor:
 
 - **Overview** (`GET /api/governance/compliance/services`): owner, criticality/environment, assessment/open/overdue counts, open findings, next due, max risk score, owner-changed flag; cross-service exceptions list unowned services, overdue assessments/findings and owner changes (governance viewers only).
-- **Dossier** (`GET /api/governance/compliance/services/{id}`): live service ownership and CMDB fields, operations signals from `ServiceProfileService` (open incidents, active changes, open problems/requests, published/draft knowledge, vulnerability summary, satisfaction, dependency count), active frameworks and obligations, assessment cycles with risk/evidence status, findings, verified evidence manifest links and review/audit history.
+- **Dossier** (`GET /api/governance/compliance/services/{id}`): live service ownership and CMDB fields, operations signals from `ServiceProfileService` (open incidents, active changes, open problems/requests, published/draft knowledge, vulnerability summary, satisfaction, dependency count), active frameworks and applicable tenant-register obligations (including regulator, evidence owner, evidence expectations and configured notification clocks), assessment cycles with risk/evidence status, findings, verified evidence manifest links and review/audit history.
 - Access is limited to governance viewers or the current service owner (`ownerId`); unrelated users receive `403`. Ownership changes are detected against assessment owner snapshots instead of rewriting history.
 
 ## UI and API
 
 ### UI routes
 
-- `#/governance/compliance` — framework settings, assessments/inbox/review queue, findings, schedules, templates and service dossier list.
+- `#/governance/compliance` — framework settings, tenant obligation register CRUD/clocks, assessments/inbox/review queue, findings, schedules, frameworks/mappings, templates and service dossier list.
 - `#/governance/services` and `#/governance/services/{id}` — service compliance dossiers.
 - `#/governance/privacy` — Governance privacy queue, provider coverage, request detail/export/erasure/restriction/rectification workflows. The public/auth requester page stays at `#/privacy` as a dedicated sidebar-free page for all apps linked from the user dropdown (no Trust sidebar section).
-- Assessment detail modal renders template questions dynamically, supports draft save, evidence upload, submit, withdraw, deadline extension, reassignment, review actions, evidence manifest verification/bundle download and linked findings/tasks. The compliance page and service dossier page offer the yearly service-owner checklist preset action; the dossier shows upcoming schedules alongside assessments, findings and evidence.
+- Assessment detail modal renders template questions dynamically, supports draft save, evidence upload, submit, withdraw, deadline extension, reassignment, review actions, ISO 2013→2022 migration draft creation, evidence manifest verification/bundle download and linked findings/tasks. The compliance page and service dossier page offer the yearly service-owner checklist preset action; the dossier shows upcoming schedules alongside assessments, findings, obligations/clocks and evidence.
 
 ### API endpoints (`/api/governance/compliance`)
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/` | Compliance overview: frameworks, templates, settings, assessments/inbox/review queue, findings, schedules, dossiers, permissions |
+| GET | `/` | Compliance overview: frameworks, templates, obligations/clocks, settings, assessments/inbox/review queue, findings, schedules, dossiers, permissions |
 | PATCH | `/settings` | Activate optional tenant frameworks |
 | GET | `/mappings` | Cross-framework mappings (`frameworkId`, `ref`) with active flags |
 | GET/POST | `/templates` | List catalogue / create custom template |
@@ -126,11 +147,15 @@ For every service/application CI visible to the actor:
 | POST | `/assessments/{id}/submit` | Validate, seal evidence snapshot in GOV and create branches |
 | POST | `/assessments/{id}/review` | `start_review`, `request_changes`, `reject`, `approve` |
 | POST | `/assessments/{id}/withdraw` | Withdraw open cycle with note |
+| POST | `/assessments/{id}/migrate-2022` | Create an ISO/IEC 27001:2022 draft from a 2013/27002 assessment using the migration mapping pack (`core:governance.manage`; 2022 pack must be active). |
 | POST | `/assessments/{id}/extend` | Extend deadline with reason |
 | POST | `/assessments/{id}/assign` | Reassign respondent or return to unassigned queue (audited, snapshots unchanged) |
 | POST | `/findings/{id}/improvement-action` | Promote finding to linked continual improvement action (idempotent; governance manager/reviewer) |
 | POST | `/findings/{id}/task` | Create a workflow checklist task attached to a `governance_finding` parent |
 | POST | `/assessments/{id}/evidence` | Multipart file upload to restricted GOV Drawer storage |
+| GET/POST | `/obligations` | List merged tenant obligation register / create custom obligation with regulator, recurrence, evidence owner, service applicability and clocks (`core:governance.manage` for write). |
+| PATCH/DELETE | `/obligations/{id}` | Override/update baseline or custom obligation / delete custom or reset baseline override (`core:governance.manage`). |
+| GET | `/obligations/{id}/clocks?detectedAt=` | Compute tenant-configured breach/notification clock due timestamps from a detection anchor. |
 | GET/POST | `/findings` | List scoped findings / create finding |
 | PATCH | `/findings/{id}` | Update status/treatment/owner/due/residual score |
 | GET | `/schedules/presets` | List configured schedule presets (yearly service-owner bundle) |
@@ -152,14 +177,14 @@ Demo seeding enables Doc Drawer and creates/uses the restricted `GOV` drawer (`G
 3. **European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)** — GDPR/ePrivacy procedures, ISO/IEC 27001:2013 ISMS cycle and 2022 migration note, optional NIS2 readiness, assessment/evidence protocol and offline verification.
 4. **Governance board calendar and escalation path** — monthly/quarterly/annual cadence, escalation and manual evidence notes.
 
-Demo fixtures also include a completed approved ITIL 4 service governance review with sealed snapshot, verified manifest and attached PDF snapshot; an overdue pre-PIA screening cycle; an upcoming CIA classification draft cycle; a linked remediation finding with linked improvement action and tasks; the yearly service-owner checklist preset schedules (pre-PIA, CIA and ITIL 4) for the payments service; and governance accounts `demo-governance-manager`, `demo-governance-board`, `demo-governance-reviewer` and `demo-governance-auditor` (password `demo`).
+Demo fixtures also include a completed approved ITIL 4 service governance review with sealed snapshot, verified manifest and attached PDF snapshot; an overdue pre-PIA screening cycle; an upcoming CIA classification draft cycle; a linked remediation finding with linked improvement action and tasks; a tenant obligation register fixture bound to the demo service with editable internal-escalation and 48h authority clocks; the yearly service-owner checklist preset schedules (pre-PIA, CIA and ITIL 4) for the payments service; and governance accounts `demo-governance-manager`, `demo-governance-board`, `demo-governance-reviewer` and `demo-governance-auditor` (password `demo`).
 
 ## Files and tenant lifecycle
 
-Tenant files: `governance_assessments.json`, `governance_assessment_templates.json`, `governance_schedules.json`, `governance_findings.json`, `governance_settings.json`, `governance_audit.json` (all bounded). Evidence lives in the `GOV` Doc Drawer (`drawer_*.json`, blobs, manifests). Template versions and settings export/import with blueprints/clones; operational assessment data/audit are not exported; cascade deletion removes all governance compliance files and Drawer data.
+Tenant files: `governance_assessments.json`, `governance_assessment_templates.json`, `governance_obligations.json`, `governance_schedules.json`, `governance_findings.json`, `governance_settings.json`, `governance_audit.json` (all bounded). Evidence lives in the `GOV` Doc Drawer (`drawer_*.json`, blobs, manifests). Template versions, optional-framework settings and tenant obligation overrides/custom entries export/import with blueprints/clones; operational assessment data/audit are not exported; cascade deletion removes all governance compliance files including `governance_obligations.json` and Drawer data.
 
 ## Follow-ups / boundaries
 
 - Privacy centre migration and cross-app provider hooks are implemented; see [`privacy-requests.md`](privacy-requests.md).
 - Lifecycle archive providers now cover Tiny Tickets records/customers/contracts, Doc Drawer, Scope Crepe projects, Sale Sail closed CRM objects and Work Plaza product inventory; further app-specific providers can register through `ArchiveObjectProviderInterface` without changing the lifecycle engine.
-- Richer rich-text answer renderer, full 114-control ISO 27001:2013 bank, and future 2022/NIS2 comprehensive mapping packs remain extension points; the versioned framework/template model and starter crosswalk are in place for them.
+- Richer rich-text answer renderer and further future opt-in framework packs (ISO 37301/31000/42001, CRA/AI Act, etc.) remain extension points; the full 114-control ISO/IEC 27001:2013 and 27002:2013 banks, ISO/IEC 27001:2022 migration pack, obligation register/clocks and comprehensive mapping packs are implemented.

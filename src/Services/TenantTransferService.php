@@ -141,6 +141,7 @@ final class TenantTransferService
             ))),
             'governanceLifecyclePolicies' => $this->app->dataLifecycleService->exportPoliciesForTenant($tenantId),
             'governanceAssessmentTemplates' => $this->app->governanceComplianceService->exportTemplatesForTenant($tenantId),
+            'governanceObligations' => $this->app->governanceComplianceService->exportObligationsForTenant($tenantId),
             'governanceSettings' => $this->app->governanceComplianceService->exportSettingsForTenant($tenantId),
             'valueLists' => array_map(static fn (DataListEntryDTO $v): array => $v->toArray(), $this->app->dataListsRepo->forTenant($tenantId)),
             'slaLevels' => array_map(static fn (SlaLevelDTO $s): array => $s->toArray(), $this->app->slaLevelsRepo->forTenant($tenantId)),
@@ -1185,6 +1186,18 @@ final class TenantTransferService
             if (!$dry) {
                 $this->app->assetsRepo->save(AssetDTO::fromArray($raw));
             }
+        }
+        if (is_array($sections['governanceObligations'] ?? null)) {
+            $obligationRows = [];
+            foreach ($sections['governanceObligations'] as $rawObligation) {
+                if (!is_array($rawObligation)) {
+                    continue;
+                }
+                $rawObligation['evidenceOwnerId'] = $this->mapId($rawObligation['evidenceOwnerId'] ?? null, $userMap);
+                $rawObligation['serviceIds'] = $this->mapList($rawObligation['serviceIds'] ?? [], $assetMap);
+                $obligationRows[] = $rawObligation;
+            }
+            $counts['governanceObligations'] = $this->app->governanceComplianceService->importObligations($realTarget, $obligationRows, $dry);
         }
 
         // --- Customer organisations, contacts, sites and contracts --------

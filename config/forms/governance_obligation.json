@@ -1,0 +1,237 @@
+{
+  "id": "governance_obligation",
+  "title": {
+    "en": "Tenant obligation register entry",
+    "de": "Eintrag im Mandantenpflichtenregister",
+    "ru": "Запись реестра обязанностей арендатора"
+  },
+  "description": {
+    "en": "Maintain a tenant obligation with regulator, evidence owner, recurrence, per-service applicability and configurable breach/notification clocks. Config baseline obligations can be overridden; deleting an override restores the baseline.",
+    "de": "Pflegen Sie eine Mandantenpflicht mit Regulator, Nachweisverantwortlicher Person, Wiederholung, Service-Geltung und konfigurierbaren Meldefristen. Basisverpflichtungen können überschrieben werden; Löschen einer Überschreibung stellt die Basis wieder her.",
+    "ru": "Ведите обязанность арендатора с регулятором, ответственным за доказательства, периодичностью, применимостью к сервисам и настраиваемыми сроками уведомления. Базовые обязанности можно переопределить; удаление переопределения восстанавливает базу."
+  },
+  "submitLabel": {
+    "en": "Save obligation",
+    "de": "Pflicht speichern",
+    "ru": "Сохранить обязанность"
+  },
+  "fields": [
+    {
+      "name": "title",
+      "label": {
+        "en": "Obligation title",
+        "de": "Titel der Pflicht",
+        "ru": "Название обязанности"
+      },
+      "type": "text",
+      "col": 8,
+      "required": true,
+      "maxLength": 240
+    },
+    {
+      "name": "frameworkId",
+      "label": {
+        "en": "Framework",
+        "de": "Rahmenwerk",
+        "ru": "Рамка"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "optionsSource": "governanceFrameworks"
+    },
+    {
+      "name": "reference",
+      "label": {
+        "en": "Reference / article",
+        "de": "Referenz / Artikel",
+        "ru": "Ссылка / статья"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 200
+    },
+    {
+      "name": "regulator",
+      "label": {
+        "en": "Regulator / authority",
+        "de": "Regulator / Behörde",
+        "ru": "Регулятор / орган"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "maxLength": 160
+    },
+    {
+      "name": "recurrence",
+      "label": {
+        "en": "Recurrence",
+        "de": "Wiederholung",
+        "ru": "Периодичность"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceObligationRecurrences"
+    },
+    {
+      "name": "evidenceOwnerId",
+      "label": {
+        "en": "Evidence owner",
+        "de": "Verantwortlich für Nachweise",
+        "ru": "Ответственный за доказательства"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceRespondentUsers"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 4000
+    },
+    {
+      "name": "evidence",
+      "label": {
+        "en": "Evidence expectations",
+        "de": "Nachweisanforderungen",
+        "ru": "Требования к доказательствам"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 1000
+    },
+    {
+      "name": "serviceIds",
+      "label": {
+        "en": "Applicable services (empty = all services)",
+        "de": "Geltende Services (leer = alle Services)",
+        "ru": "Применимые сервисы (пусто = все сервисы)"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "optionsSource": "governanceServiceOptions",
+      "help": {
+        "en": "Restrict this obligation to selected services/applications. Leave empty to apply tenant-wide to every service.",
+        "de": "Beschränken Sie diese Pflicht auf ausgewählte Services/Anwendungen. Leer lassen für mandantenweite Geltung für alle Services.",
+        "ru": "Ограничьте обязанность выбранными сервисами/приложениями. Оставьте пустым для применения ко всем сервисам арендатора."
+      }
+    },
+    {
+      "name": "notificationClocks",
+      "label": {
+        "en": "Breach / notification clocks",
+        "de": "Verletzungs- / Meldefristen",
+        "ru": "Сроки уведомления об инциденте"
+      },
+      "type": "list",
+      "col": 12,
+      "addLabel": {
+        "en": "Add notification clock",
+        "de": "Meldefrist hinzufügen",
+        "ru": "Добавить срок уведомления"
+      },
+      "help": {
+        "en": "Configure clocks in hours from the selected anchor. GDPR 72h and NIS2 24h/72h/1-month defaults are tenant-editable examples.",
+        "de": "Konfigurieren Sie Fristen in Stunden ab dem gewählten Auslöser. GDPR 72h und NIS2 24h/72h/1 Monat sind mandantenseitig anpassbare Beispiele.",
+        "ru": "Настройте сроки в часах от выбранного триггера. GDPR 72ч и NIS2 24ч/72ч/1 месяц — примеры, редактируемые арендатором."
+      },
+      "itemFields": [
+        {
+          "name": "stage",
+          "label": {
+            "en": "Stage",
+            "de": "Stufe",
+            "ru": "Этап"
+          },
+          "type": "select",
+          "col": 2,
+          "optionsSource": "governanceClockStages"
+        },
+        {
+          "name": "label",
+          "label": {
+            "en": "Clock label",
+            "de": "Bezeichnung",
+            "ru": "Название срока"
+          },
+          "type": "text",
+          "col": 3,
+          "placeholder": {
+            "en": "Notify authority",
+            "de": "Behörde informieren",
+            "ru": "Уведомить орган"
+          }
+        },
+        {
+          "name": "hours",
+          "label": {
+            "en": "Hours",
+            "de": "Stunden",
+            "ru": "Часы"
+          },
+          "type": "number",
+          "col": 1,
+          "min": 1,
+          "max": 8760,
+          "step": 1
+        },
+        {
+          "name": "anchor",
+          "label": {
+            "en": "Anchor",
+            "de": "Auslöser",
+            "ru": "Триггер"
+          },
+          "type": "select",
+          "col": 2,
+          "optionsSource": "governanceClockAnchors"
+        },
+        {
+          "name": "recipient",
+          "label": {
+            "en": "Recipient",
+            "de": "Empfänger",
+            "ru": "Получатель"
+          },
+          "type": "text",
+          "col": 2,
+          "maxLength": 200
+        },
+        {
+          "name": "notes",
+          "label": {
+            "en": "Notes",
+            "de": "Notizen",
+            "ru": "Примечания"
+          },
+          "type": "text",
+          "col": 2,
+          "maxLength": 500
+        }
+      ]
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активна"
+      },
+      "type": "checkbox",
+      "col": 12,
+      "help": {
+        "en": "Inactive obligations remain in the register but are omitted from active dossiers.",
+        "de": "Inaktive Pflichten bleiben im Register, werden aber in aktiven Dossiers nicht berücksichtigt.",
+        "ru": "Неактивные обязанности остаются в реестре, но не учитываются в активных досье."
+      }
+    }
+  ]
+}

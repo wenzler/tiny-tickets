@@ -2931,6 +2931,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($demoGovManifest !== null && ($demoGovManifest['verification']['active'] ?? false) === true, 'demo governance evidence manifest verifies');
     ok(is_array($demoGovManifest['pdf'] ?? null), 'demo governance evidence manifest includes PDF snapshot');
     ok(count(array_filter($app->governanceComplianceService->allFindings($tenant->id), static fn (array $f): bool => ($f['title'] ?? '') === 'Refresh service continuity and DR test evidence')) === 1, 'demo seeds governance finding fixture');
+    $demoObligations = array_values(array_filter($app->governanceComplianceService->mergedObligationRows($tenant->id), static fn (array $o): bool => ($o['title'] ?? '') === 'Demo: service incident notification clock'));
+    ok(count($demoObligations) === 1 && count($demoObligations[0]['notificationClocks'] ?? []) === 2, 'demo seeds tenant obligation register fixture with editable clocks');
     $demoGovSchedules = $app->governanceComplianceService->allSchedules($tenant->id);
     $demoPresetSchedules = array_values(array_filter($demoGovSchedules, static fn (array $s): bool => ($s['presetId'] ?? null) === 'service_owner_yearly'));
     ok(count($demoPresetSchedules) === 3, 'demo seeds yearly service-owner checklist schedules');
@@ -16599,7 +16601,8 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     $isoMappings = $app->governanceComplianceService->mappings($tenantId, 'iso27001');
     ok(count($isoMappings) >= 5, 'ISO/IEC 27001 mappings exposed');
     ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['sourceFramework'] ?? '') === 'gdpr' && ($m['targetFramework'] ?? '') === 'iso27001')) >= 2, 'GDPR-to-ISO crosswalk mappings available');
-    ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['relationship'] ?? '') === 'future' && str_contains((string) ($m['targetRef'] ?? ''), '2022'))) === 1, 'future 2022 mapping slot labelled separately');
+    ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['relationship'] ?? '') === 'future' && str_contains((string) ($m['targetRef'] ?? ''), '2022'))) === 0, '2022 is no longer only a future mapping slot');
+    ok(count(array_filter($isoMappings, static fn (array $m): bool => ($m['sourceFramework'] ?? '') === 'iso27001' && ($m['targetFramework'] ?? '') === 'iso27001_2022')) >= 93, '2013 to 2022 migration mapping pack covers controls');
     $nis2Mappings = $app->governanceComplianceService->mappings($tenantId, 'nis2');
     ok(count($nis2Mappings) >= 3 && !empty($nis2Mappings[0]['sourceFrameworkActive']), 'NIS2 mappings evidence active optional pack');
     ok(count($app->governanceComplianceService->mappings($tenantId, null, 'A.16')) >= 2, 'mapping filter by reference works');
@@ -16607,6 +16610,11 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     // Template versioning: immutable built-ins and custom versions.
     $templates = $app->governanceComplianceService->templates($managerCtx);
     ok(count(array_filter($templates, static fn (array $t): bool => ($t['id'] ?? '') === 'gdpr_pre_pia' && ($t['version'] ?? 0) === 1)) === 1);
+    $templateCounts = [];
+    foreach ($templates as $tpl) { $templateCounts[(string) ($tpl['id'] ?? '')] = (int) ($tpl['questionCount'] ?? 0); }
+    same(114, $templateCounts['iso27001_2013_annex_a_full'] ?? null, 'full ISO/IEC 27001:2013 Annex A bank contains 114 controls');
+    same(114, $templateCounts['iso27002_2013_controls'] ?? null, 'dedicated ISO/IEC 27002:2013 template contains 114 implementation guidance controls');
+    same(93, $templateCounts['iso27001_2022_controls'] ?? null, 'ISO/IEC 27001:2022 template contains 93 controls');
     $custom = $app->governanceComplianceService->createTemplate($managerCtx, [
         'frameworkId' => 'itil4', 'title' => 'Custom practice check ' . $tag, 'description' => 'Tenant tailored review.',
         'type' => 'maturity_review', 'scopeTypes' => ['service', 'practice'], 'defaultIntervalMonths' => 6,
@@ -16891,6 +16899,233 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
     $deleted = $app->tenantService->delete($adminCtx, $tempTenant->id, ['confirmSlug' => $tempTenant->slug]);
     ok(isset($deleted['removed']['governance_assessments.json'], $deleted['removed']['governance_assessment_templates.json'], $deleted['removed']['governance_findings.json']), 'tenant deletion purges governance compliance files');
     @unlink($evidenceFile);
+});
+
+test('Governance compliance catalogue depth, obligation register, clocks, mappings and 2022 migration work end to end', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Catalogue Tenant ' . $tag, 'slug' => 'gov-cat-' . strtolower($tag),
+        'supportEmail' => 'gov.cat.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $tenantAdmin = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Catalogue Tenant Admin ' . $tag, 'email' => 'cat.admin.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:tenant_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $tenantCtx = $app->auth->contextForUser($app->usersRepo->findById($tenantAdmin->id));
+    $manager = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Catalogue Governance Manager ' . $tag, 'email' => 'cat.gov.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $reviewer = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Catalogue Governance Reviewer ' . $tag, 'email' => 'cat.rev.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_reviewer'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $respondent = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Catalogue Service Owner ' . $tag, 'email' => 'cat.owner.' . strtolower($tag) . '@example.test',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
+    $respondentCtx = $app->auth->contextForUser($app->usersRepo->findById($respondent->id));
+    $service1 = $app->assetService->create($tenantCtx, [
+        'name' => 'Catalogue Service One ' . $tag, 'type' => 'service', 'description' => 'Obligation register fixture one.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $service2 = $app->assetService->create($tenantCtx, [
+        'name' => 'Catalogue Service Two ' . $tag, 'type' => 'service', 'description' => 'Obligation register fixture two.',
+        'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+
+    // Catalogue: baseline plus optional packs (DORA/TISAX deliberately absent).
+    $overview = $app->governanceComplianceService->overview($managerCtx);
+    $fwMap = [];
+    foreach ($overview['frameworks'] as $fw) { $fwMap[(string) $fw['id']] = $fw; }
+    foreach (['gdpr', 'iso27001', 'iso27001_2022', 'itil4', 'nis2', 'nist_csf', 'bsi200_3', 'pci_dss', 'soc2', 'iso27701', 'iso20000', 'iso22301'] as $fid) {
+        ok(isset($fwMap[$fid]), 'compliance catalogue contains framework ' . $fid);
+    }
+    ok(!isset($fwMap['dora']) && !isset($fwMap['tisfax']) && !isset($fwMap['taxis']), 'excluded frameworks remain absent');
+    ok(!$fwMap['iso27001_2022']['active'] && !$fwMap['pci_dss']['active'], 'optional future and 2022 packs start inactive');
+    expectHttp(fn () => $app->governanceComplianceService->updateSettings($managerCtx, ['enabledOptionalFrameworks' => ['taxis']]), 422, 'validation_failed');
+    $allOptional = ['nis2', 'nist_csf', 'bsi200_3', 'iso27001_2022', 'pci_dss', 'soc2', 'iso27701', 'iso20000', 'iso22301'];
+    $activated = $app->governanceComplianceService->updateSettings($managerCtx, ['enabledOptionalFrameworks' => $allOptional]);
+    same(count($allOptional), count($activated['settings']['enabledOptionalFrameworks']), 'all opt-in packs activated');
+    $fwMap = [];
+    foreach ($app->governanceComplianceService->frameworks($tenantId) as $fw) { $fwMap[(string) $fw['id']] = $fw; }
+    ok($fwMap['iso27001_2022']['active'] && $fwMap['iso27001_2022']['version'] === '2022', 'ISO/IEC 27001:2022 pack active and versioned');
+    ok($fwMap['iso27001']['version'] === '2013', '2013 remains baseline version');
+    ok($fwMap['pci_dss']['active'] && $fwMap['soc2']['active'] && $fwMap['iso27701']['active'] && $fwMap['iso20000']['active'] && $fwMap['iso22301']['active'], 'future packs are opt-in but activatable');
+    foreach (['pci.dss', 'soc2', 'iso27701', 'iso20000', 'iso22301'] as $label) {
+        // Presence is covered by framework assertions above; templates are asserted below.
+    }
+
+    // Full control banks and dedicated ISO/IEC 27002:2013 / 2022 templates.
+    $templates = [];
+    foreach ($app->governanceComplianceService->templates($managerCtx) as $tpl) { $templates[(string) $tpl['id']] = $tpl; }
+    same(114, $templates['iso27001_2013_annex_a_full']['questionCount'] ?? null, 'full 2013 Annex A template has 114 questions');
+    same(14, $templates['iso27001_2013_annex_a_full']['sectionCount'] ?? null, 'full 2013 template keeps 14 Annex A domains');
+    same(114, $templates['iso27002_2013_controls']['questionCount'] ?? null, 'dedicated ISO/IEC 27002:2013 template has 114 questions');
+    same(14, $templates['iso27002_2013_controls']['sectionCount'] ?? null, 'dedicated ISO/IEC 27002:2013 template has 14 domains');
+    ok(($templates['iso27002_2013_controls']['standard'] ?? '') === 'ISO/IEC 27002:2013', '27002 template declares its standard');
+    same(93, $templates['iso27001_2022_controls']['questionCount'] ?? null, '2022 Annex A template has 93 questions');
+    same(4, $templates['iso27001_2022_controls']['sectionCount'] ?? null, '2022 Annex A template has 4 themes');
+    foreach (['pci_dss_readiness', 'soc2_readiness', 'iso27701_readiness', 'iso20000_readiness', 'iso22301_readiness'] as $tid) {
+        ok(isset($templates[$tid]), 'future pack starter template exists: ' . $tid);
+    }
+
+    // Comprehensive cross-framework mapping packs.
+    $nis2Mappings = $app->governanceComplianceService->mappings($tenantId, 'nis2');
+    ok(count($nis2Mappings) >= 35, 'NIS2 mapping pack covers Art. 21 measures and Art. 23 stages');
+    ok(!empty($nis2Mappings[0]['sourceFrameworkActive']) && !empty($nis2Mappings[0]['targetFrameworkActive']), 'activated crosswalk carries active flags');
+    $nistMappings = $app->governanceComplianceService->mappings($tenantId, 'nist_csf');
+    ok(count($nistMappings) >= 50, 'NIST CSF 2.0 mapping pack maps all categories to ISO 2013/2022');
+    $bsiMappings = $app->governanceComplianceService->mappings($tenantId, 'bsi200_3');
+    ok(count($bsiMappings) >= 18, 'BSI 200-3 mapping pack maps risk method activities to ISO');
+    $iso2022Mappings = $app->governanceComplianceService->mappings($tenantId, 'iso27001_2022');
+    ok(count($iso2022Mappings) >= 114, 'ISO/IEC 27001:2022 pack includes 2013 migration mappings and crosswalks');
+    ok(count(array_filter($iso2022Mappings, static fn (array $m): bool => ($m['sourceFramework'] ?? '') === 'iso27001' && ($m['relationship'] ?? '') === 'migrates')) === 114, 'all 114 2013 controls map to 2022 targets');
+    ok(count(array_filter($app->governanceComplianceService->mappings($tenantId, null, '5.24'))) >= 1, 'mapping filter matches 2022 control reference');
+    ok(count($app->governanceComplianceService->mappings($tenantId, 'pci_dss')) >= 5 && count($app->governanceComplianceService->mappings($tenantId, 'soc2')) >= 5, 'future packs expose starter crosswalks');
+    ok(count($app->governanceComplianceService->mappings($tenantId, 'iso27701')) >= 4 && count($app->governanceComplianceService->mappings($tenantId, 'iso20000')) >= 4 && count($app->governanceComplianceService->mappings($tenantId, 'iso22301')) >= 4, 'future privacy/service/continuity packs expose crosswalks');
+
+    // Tenant obligation register: baseline register, permissions, validation and configurable clocks.
+    $obligations = $app->governanceComplianceService->listObligations($managerCtx);
+    ok($obligations['total'] >= 40, 'tenant obligation register lists baseline and new pack obligations');
+    $byId = [];
+    foreach ($obligations['items'] as $row) { $byId[(string) $row['id']] = $row; }
+    ok(($byId['gdpr.breach']['regulator'] ?? '') !== '' && count($byId['gdpr.breach']['notificationClocks'] ?? []) === 2, 'GDPR breach obligation carries configurable default clocks');
+    ok(count($byId['nis2.incident']['notificationClocks'] ?? []) === 3, 'NIS2 incident obligation carries staged default clocks');
+    $hours = array_column($byId['nis2.incident']['notificationClocks'], 'hours');
+    sort($hours);
+    same([24, 72, 720], $hours, 'NIS2 staged clocks are 24h, 72h and 1 month (720h)');
+    ok($app->governanceComplianceService->listObligations($reviewerCtx)['total'] >= 40, 'reviewer can view obligation register');
+    expectHttp(fn () => $app->governanceComplianceService->createObligation($reviewerCtx, [
+        'title' => 'Denied obligation', 'frameworkId' => 'gdpr', 'regulator' => 'X', 'recurrence' => 'annual',
+    ]), 403, 'forbidden');
+    $invalid = expectHttp(fn () => $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'X', 'frameworkId' => 'missing', 'regulator' => '', 'recurrence' => 'hourly',
+        'serviceIds' => ['missing_service'], 'notificationClocks' => [['label' => 'Bad', 'hours' => 0, 'stage' => 'bogus', 'anchor' => 'bogus']],
+    ]), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['title'], $invalid->details['fields']['frameworkId'], $invalid->details['fields']['regulator'], $invalid->details['fields']['recurrence'], $invalid->details['fields']['serviceIds'], $invalid->details['fields']['notificationClocks']), 'obligation validation reports all invalid fields');
+    $gdprPlan = $app->governanceComplianceService->obligationClockPlan($managerCtx, 'gdpr.breach', ['detectedAt' => '2026-01-01T00:00:00Z']);
+    $gdprDue = array_column($gdprPlan['clocks'], 'dueAt', 'id');
+    same('2026-01-04T00:00:00Z', $gdprDue['gdpr_supervisory_authority_72h'] ?? null, 'GDPR 72h clock computes due timestamp');
+    $nis2Plan = $app->governanceComplianceService->obligationClockPlan($managerCtx, 'nis2.incident', ['detectedAt' => '2026-01-01T00:00:00Z']);
+    $nis2Due = array_column($nis2Plan['clocks'], 'dueAt', 'id');
+    same('2026-01-02T00:00:00Z', $nis2Due['nis2_early_warning_24h'] ?? null, 'NIS2 24h early warning computed');
+    same('2026-01-04T00:00:00Z', $nis2Due['nis2_incident_notification_72h'] ?? null, 'NIS2 72h notification computed');
+    same('2026-01-31T00:00:00Z', $nis2Due['nis2_final_report_1m'] ?? null, 'NIS2 30-day final report computed');
+    expectHttp(fn () => $app->governanceComplianceService->obligationClockPlan($managerCtx, 'gdpr.breach', ['detectedAt' => 'not-a-date']), 422, 'validation_failed');
+
+    // Override a baseline obligation with tenant clock/regulator/service applicability.
+    $override = $app->governanceComplianceService->updateObligation($managerCtx, 'gdpr.breach', [
+        'regulator' => 'Tenant DPA authority ' . $tag, 'recurrence' => 'event', 'evidenceOwnerId' => $manager->id,
+        'serviceIds' => [$service1->id], 'evidence' => 'Tenant incident runbook and notification log',
+        'notificationClocks' => [['stage' => 'supervisory_authority', 'label' => 'Tenant 48h authority clock', 'hours' => 48, 'anchor' => 'awareness', 'recipient' => 'Tenant DPA authority', 'notes' => 'Tenant-edited clock']],
+        'active' => true,
+    ]);
+    ok(($override['obligation']['builtIn'] ?? false) === true && ($override['obligation']['overridden'] ?? false) === true, 'baseline obligation override marked built-in/overridden');
+    same('Tenant DPA authority ' . $tag, $override['obligation']['regulator'] ?? null);
+    same($manager->id, $override['obligation']['evidenceOwnerId'] ?? null);
+    same([$service1->id], $override['obligation']['serviceIds'] ?? null);
+    $overridePlan = $app->governanceComplianceService->obligationClockPlan($managerCtx, 'gdpr.breach', ['detectedAt' => '2026-01-01T00:00:00Z']);
+    same('2026-01-03T00:00:00Z', $overridePlan['clocks'][0]['dueAt'] ?? null, 'tenant-edited 48h clock drives plan');
+    $svc2Obligations = $app->governanceComplianceService->listObligations($managerCtx, ['serviceId' => $service2->id]);
+    ok(!in_array('gdpr.breach', array_column($svc2Obligations['items'], 'id'), true), 'service-specific override excluded from other service list');
+
+    // Custom tenant obligation CRUD with per-service scope and clocks.
+    $createdOb = $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'Portal incident notification runbook ' . $tag, 'frameworkId' => 'nis2', 'reference' => 'NIS2 Art. 23 / local runbook',
+        'description' => 'Tenant obligation bound to one service.', 'regulator' => 'National CSIRT ' . $tag, 'recurrence' => 'event',
+        'evidenceOwnerId' => $respondent->id, 'evidence' => 'Runbook exercise, authority notification receipt',
+        'serviceIds' => [$service1->id],
+        'notificationClocks' => [
+            ['stage' => 'early_warning', 'label' => 'Local early warning', 'hours' => 12, 'anchor' => 'awareness', 'recipient' => 'Local CSIRT', 'notes' => 'Local clock'],
+            ['stage' => 'incident_notification', 'label' => 'Local follow-up', 'hours' => 48, 'anchor' => 'confirmation', 'recipient' => 'Local CSIRT', 'notes' => 'Follow-up'],
+        ],
+        'active' => true,
+    ]);
+    $customId = (string) ($createdOb['obligation']['id'] ?? '');
+    ok($customId !== '' && ($createdOb['obligation']['builtIn'] ?? true) === false, 'custom tenant obligation created');
+    same($respondent->id, $createdOb['obligation']['evidenceOwnerId'] ?? null);
+    same([$service1->id], $createdOb['obligation']['serviceIds'] ?? null);
+    same(2, count($createdOb['obligation']['notificationClocks'] ?? []), 'custom obligation stores configured clocks');
+    $customPlan = $app->governanceComplianceService->obligationClockPlan($managerCtx, $customId, ['detectedAt' => '2026-03-01T00:00:00Z']);
+    same('2026-03-01T12:00:00Z', $customPlan['clocks'][0]['dueAt'] ?? null, 'custom 12h clock computes due timestamp');
+    $updatedOb = $app->governanceComplianceService->updateObligation($managerCtx, $customId, [
+        'title' => 'Portal incident notification runbook updated ' . $tag,
+        'notificationClocks' => [['stage' => 'early_warning', 'label' => 'Local early warning updated', 'hours' => 6, 'anchor' => 'awareness', 'recipient' => 'Local CSIRT', 'notes' => 'Updated clock']],
+    ]);
+    same('Portal incident notification runbook updated ' . $tag, $updatedOb['obligation']['title'] ?? null);
+    same(6, $updatedOb['obligation']['notificationClocks'][0]['hours'] ?? null, 'custom obligation clock updated');
+    $dossier1 = $app->governanceComplianceService->serviceDossier($managerCtx, $service1->id);
+    ok(in_array($customId, array_column($dossier1['obligations'] ?? [], 'id'), true), 'applicable custom obligation appears on service dossier');
+    $dossier2 = $app->governanceComplianceService->serviceDossier($managerCtx, $service2->id);
+    ok(!in_array($customId, array_column($dossier2['obligations'] ?? [], 'id'), true), 'service-specific custom obligation absent from other dossier');
+    $gdprObligation = null;
+    foreach (($dossier1['obligations'] ?? []) as $ob) { if (($ob['id'] ?? '') === 'gdpr.breach') { $gdprObligation = $ob; break; } }
+    ok($gdprObligation !== null && ($gdprObligation['notificationClocks'][0]['hours'] ?? 0) === 48, 'dossier carries tenant-edited clock details');
+    $exportedObligations = $app->governanceComplianceService->exportObligationsForTenant($tenantId);
+    ok(count(array_filter($exportedObligations, static fn (array $o): bool => ($o['id'] ?? '') === $customId)) === 1 && count(array_filter($exportedObligations, static fn (array $o): bool => ($o['id'] ?? '') === 'gdpr.breach')) === 1, 'tenant obligation export includes custom and baseline override entries');
+
+    // ISO/IEC 27001:2013 -> 2022 migration draft carries mapped control statuses.
+    $a2013 = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'iso27001_2013_annex_a_full', 'subjectType' => 'service', 'subjectId' => $service1->id,
+        'assignedUserId' => $respondent->id, 'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 14 * 86400),
+    ]);
+    $app->governanceComplianceService->saveAnswers($managerCtx, $a2013['id'], ['answers' => [
+        'iso13_a_5_1_1' => 'implemented', 'iso13_a_16_1_1' => 'implemented', 'iso13_a_16_1_2' => 'partially_implemented',
+        'iso13_a_18_1_4' => 'not_implemented', 'iso13_a_8_1_1' => 'not_applicable',
+    ]]);
+    $migrated = $app->governanceComplianceService->migrateAssessmentTo2022($managerCtx, (string) $a2013['id'], ['title' => '2022 transition draft ' . $tag]);
+    $migratedAssessment = $migrated['assessment'] ?? [];
+    same('iso27001_2022_controls', $migratedAssessment['templateId'] ?? null, 'migration creates 2022 control template draft');
+    same('iso27001_2022', $migratedAssessment['frameworkId'] ?? null, 'migration targets 2022 framework');
+    same('draft', $migratedAssessment['status'] ?? null, 'migration draft is not auto-approved');
+    same($a2013['id'], $migratedAssessment['sourceAssessmentId'] ?? null, 'migration draft links source assessment');
+    same($a2013['id'], $migratedAssessment['migrationSource']['assessmentId'] ?? null, 'migration metadata records source assessment');
+    ok(($migrated['mappedAnswers'] ?? 0) >= 5, 'migration carried mapped control statuses');
+    same('implemented', $migratedAssessment['answers']['iso2022_5_24'] ?? null, '2013 A.16.1.1 status mapped to 2022 5.24');
+    same('partially_implemented', $migratedAssessment['answers']['iso2022_6_8'] ?? null, '2013 A.16.1.2 status mapped to 2022 6.8');
+    same('not_implemented', $migratedAssessment['answers']['iso2022_5_34'] ?? null, '2013 A.18.1.4 status mapped to 2022 5.34');
+    same('implemented', $migratedAssessment['answers']['iso2022_5_1'] ?? null, '2013 A.5.1.1 status mapped to 2022 5.1');
+    ok(($migrated['unmappedQuestions'] ?? 0) > 0, 'migration reports unmapped 2022 controls');
+    $migrationEvents = array_column($migratedAssessment['events'] ?? [], 'type');
+    ok(in_array('migrated_from_2013', $migrationEvents, true), 'migration event recorded on 2022 draft');
+    expectHttp(fn () => $app->governanceComplianceService->migrateAssessmentTo2022($managerCtx, (string) $migratedAssessment['id']), 422, 'validation_failed');
+
+    // Tenant transfer carries obligation overrides/custom entries and cascade deletion purges the register.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'blueprint']);
+    ok(count($bundle['sections']['governanceObligations'] ?? []) >= 2, 'tenant blueprint export includes obligation register overrides/custom entries');
+    $temp = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Catalogue Transfer ' . $tag, 'slug' => 'gov-cat-tr-' . strtolower($tag),
+        'supportEmail' => 'gov.cat.tr.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $import = $app->tenantTransferService->importInto($adminCtx, $temp->id, $bundle, []);
+    ok(($import['counts']['governanceObligations'] ?? 0) >= 2, 'tenant import restores obligation register entries');
+    $tempManager = $app->userService->create($app->auth->contextForUser($adminCtx->user, $temp->id), [
+        'name' => 'Transfer Gov Manager ' . $tag, 'email' => 'cat.tr.mgr.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $tempOverview = $app->governanceComplianceService->overview($app->auth->contextForUser($app->usersRepo->findById($tempManager->id)));
+    $tempObligations = [];
+    foreach ($tempOverview['obligations'] as $ob) { $tempObligations[(string) $ob['id']] = $ob; }
+    ok(isset($tempObligations[$customId]) && isset($tempObligations['gdpr.breach']), 'imported obligation register contains custom and overridden baseline');
+    same(6, $tempObligations[$customId]['notificationClocks'][0]['hours'] ?? null, 'imported custom clock preserved');
+    $tempDeleted = $app->tenantService->delete($adminCtx, $temp->id, ['confirmSlug' => $temp->slug]);
+    ok(($tempDeleted['removed']['governance_obligations.json'] ?? 0) >= 2, 'tenant deletion purges governance obligations register');
+
+    // Delete custom obligation and reset baseline override.
+    $deletedCustom = $app->governanceComplianceService->deleteObligation($managerCtx, $customId);
+    ok(($deletedCustom['deleted'] ?? false) === true && ($deletedCustom['reset'] ?? true) === false, 'custom obligation deleted');
+    ok(!in_array($customId, array_column($app->governanceComplianceService->listObligations($managerCtx)['items'], 'id'), true), 'deleted custom obligation leaves register');
+    $resetBaseline = $app->governanceComplianceService->deleteObligation($managerCtx, 'gdpr.breach');
+    ok(($resetBaseline['reset'] ?? false) === true && ($resetBaseline['obligation']['overridden'] ?? true) === false, 'baseline override reset');
+    $resetPlan = $app->governanceComplianceService->obligationClockPlan($managerCtx, 'gdpr.breach', ['detectedAt' => '2026-01-01T00:00:00Z']);
+    same('2026-01-04T00:00:00Z', $resetPlan['clocks'][0]['dueAt'] ?? null, 'baseline 72h clock restored after reset');
+    expectHttp(fn () => $app->governanceComplianceService->deleteObligation($managerCtx, 'missing_obligation'), 404, 'governance_obligation_not_found');
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {

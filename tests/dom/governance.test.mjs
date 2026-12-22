@@ -16,6 +16,7 @@ const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-f
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
 const approvalForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_approval.json', import.meta.url), 'utf8'));
 const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_decision.json', import.meta.url), 'utf8'));
+const obligationForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_obligation.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -38,7 +39,23 @@ function baseMeta() {
       enabled: ['governance'], canManage: true,
     },
     governance: { permissions: { canView: true, canManage: true, canApprove: true }, compliancePermissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } },
-    governanceFrameworks: [], governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [], governanceRespondentUsers: [],
+    governanceFrameworks: [
+      { id: 'gdpr', label: 'GDPR & ePrivacy (2016/679 + ePrivacy)' },
+      { id: 'iso27001', label: 'ISO/IEC 27001:2013 (2013)' },
+      { id: 'iso27001_2022', label: 'ISO/IEC 27001:2022 (2022)' },
+      { id: 'nis2', label: 'NIS2 readiness (2022/2555)' },
+    ],
+    governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [],
+    governanceRespondentUsers: [{ id: 'usr_1', name: 'Demo Service Owner' }, { id: 'usr_gov', name: 'Greta Governance' }],
+    governanceObligationRecurrences: [
+      { id: 'ongoing', label: 'Ongoing' }, { id: 'event', label: 'Event-driven' }, { id: 'monthly', label: 'Monthly' },
+      { id: 'quarterly', label: 'Quarterly' }, { id: 'annual', label: 'Annual' },
+      { id: 'annual / change', label: 'Annual and on change' }, { id: 'event / annual', label: 'Event-driven and annual' },
+      { id: 'per processing / change', label: 'Per processing activity / change' },
+    ],
+    governanceClockAnchors: [{ id: 'awareness', label: 'Awareness / detection' }, { id: 'confirmation', label: 'Internal confirmation' }],
+    governanceClockStages: [{ id: 'early_warning', label: 'Early warning' }, { id: 'incident_notification', label: 'Incident notification' }, { id: 'final_report', label: 'Final report' }, { id: 'supervisory_authority', label: 'Supervisory authority notification' }, { id: 'custom', label: 'Custom' }],
+    governanceServiceOptions: [{ id: 'ast_1', label: 'CI-001 · Payments & Payroll' }, { id: 'ast_2', label: 'CI-002 · Service Portal' }],
     governanceSchedulePresets: [{ id: 'service_owner_yearly', label: 'Service-owner yearly compliance checklist', description: 'Yearly pre-PIA, CIA and ITIL review schedules.', templateIds: ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], scopeTypes: ['service'], interval: 'yearly', dueInDays: 30 }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     governanceStage1NextActions: [
@@ -125,6 +142,7 @@ function compliancePayload(overrides = {}) {
     ],
     settings: { enabledOptionalFrameworks: [] },
     mappings: [{ id: 'm1', sourceFramework: 'gdpr', sourceRef: 'gdpr.dsr', sourceLabel: 'DSR workflow', targetFramework: 'iso27001', targetRef: 'A.9', targetLabel: 'Access control', relationship: 'supports', note: 'Shared identity/access evidence.' }],
+    obligations: [],
     assessments: { total: 2, items: [
       { id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'approved', frameworkId: 'itil4', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, assignedToName: 'Demo Service Owner', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { nodeId: 'node_1', manifestId: 'dman_1', verified: true, drawerLink: '/drawer/drawers/drw_gov' } },
       { id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', templateTitle: 'Pre-PIA / PTA screening', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, assignedToName: 'Demo Service Owner', dueAt: '2026-01-01T00:00:00Z', riskScore: null, overdue: true, evidence: {} },
@@ -173,7 +191,7 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
   const privacyMod = await privacyRoute.load();
   assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }
   const mod = await governanceModule.routes[0].load();
@@ -552,7 +570,7 @@ test('Governance service dossier page renders live ownership, obligations, asses
   const dossier = {
     service: { id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', ownerId: 'usr_1', ownerName: 'Demo Service Owner', unowned: false, criticality: 'critical', environment: 'production' },
     operations: { openIncidents: 2, activeChanges: 1, openProblems: 0, openRequests: 3, publishedKnowledge: 4, vulnerabilities: { total: 2 }, satisfaction: {} },
-    frameworks: [{ id: 'gdpr', label: 'GDPR & ePrivacy', version: '2016/679 + ePrivacy', obligations: [{ id: 'o1', title: 'DSR workflow', reference: 'Art. 12-22', recurrence: 'event' }], baselineNote: 'Primary pack.' }],
+    frameworks: [{ id: 'gdpr', label: 'GDPR & ePrivacy', version: '2016/679 + ePrivacy', obligations: [{ id: 'o1', title: 'DSR workflow', reference: 'Art. 12-22', recurrence: 'event', regulator: 'EU supervisory authority', evidenceOwnerName: 'Demo Service Owner', evidence: 'DSR queue export', notificationClocks: [{ id: 'clk_72', label: 'Notify authority', hours: 72, recipient: 'Supervisory authority' }] }], baselineNote: 'Primary pack.' }],
     assessments: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual review', frameworkLabel: 'ITIL 4', templateTitle: 'ITIL 4 governance review', templateVersion: 1, status: 'approved', dueAt: '2026-12-01T00:00:00Z', riskScore: 8, riskLevel: 'medium', overdue: false, evidence: { manifestId: 'dman_1' } }],
     findings: [{ id: 'gof_1', reference: 'FND-1', title: 'Refresh DR evidence', status: 'open', ownerName: 'Demo Service Owner', dueDate: '2026-01-10', overdue: true, riskScore: 20 }],
     schedules: [
@@ -570,12 +588,140 @@ test('Governance service dossier page renders live ownership, obligations, asses
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-governance-dossier-assessment="gas_1"]'));
   assert.ok(body.querySelector('[data-governance-dossier-framework="gdpr"]').textContent.includes('DSR workflow'));
+  assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /EU supervisory authority/);
+  assert.match(body.querySelector('[data-governance-dossier-obligation="o1"]').textContent, /Demo Service Owner/);
+  assert.match(body.querySelector('[data-governance-dossier-obligation="o1"] [data-governance-dossier-clock="clk_72"]').textContent, /Notify authority · 72h/);
   assert.ok(body.querySelector('[data-governance-dossier-schedule="gsc_1"]').textContent.includes('Pre-PIA'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-dossier-action="apply-preset"]'));
   assert.ok(body.querySelector('[data-governance-dossier-evidence="dman_1"]'));
   assert.match(body.textContent, /1 overdue finding/);
   assert.match(body.textContent, /Assessment approved/);
   assert.match(body.textContent, /Refresh DR evidence/);
+});
+
+test('Governance compliance page renders and edits the tenant obligation register with per-service scope and notification clocks', async () => {
+  const creates = [];
+  const updates = [];
+  const deletes = [];
+  let current = compliancePayload({
+    obligations: [
+      { id: 'gdpr.breach', title: 'Personal-data breach readiness', reference: 'GDPR Art. 33-34', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy', regulator: 'EU/EEA supervisory authority', recurrence: 'event', evidenceOwnerId: 'usr_1', evidenceOwnerName: 'Demo Service Owner', evidence: 'Incident timeline and notification receipt', serviceIds: ['ast_1'], serviceNames: ['Payments & Payroll'], notificationClocks: [{ id: 'gdpr72', stage: 'supervisory_authority', label: 'Notify authority', hours: 72, anchor: 'awareness', recipient: 'Supervisory authority' }], active: true, builtIn: true, overridden: false },
+      { id: 'gob_1', title: 'Custom service clock obligation', reference: 'NIS2 Art. 23', frameworkId: 'nis2', frameworkLabel: 'NIS2 readiness', frameworkVersion: '2022/2555', regulator: 'National CSIRT', recurrence: 'event', evidenceOwnerId: 'usr_1', evidenceOwnerName: 'Demo Service Owner', evidence: 'Runbook', serviceIds: ['ast_2'], serviceNames: ['Service Portal'], notificationClocks: [{ id: 'clk12', stage: 'early_warning', label: 'Local early warning', hours: 12, anchor: 'awareness', recipient: 'Local CSIRT' }], active: true, builtIn: false, overridden: false },
+    ],
+    obligationCounts: { total: 2, active: 2, withClocks: 2 },
+  });
+  stubDataSource({
+    getGovernanceCompliance: async () => current,
+    getForm: async (name) => {
+      if (name === 'governance_obligation') return obligationForm;
+      return policyForm;
+    },
+    createGovernanceObligation: async (payload) => { creates.push(payload); return { obligation: { id: 'gob_new', ...payload }, obligations: current.obligations }; },
+    updateGovernanceObligation: async (id, payload) => { updates.push({ id, payload }); return { obligation: { id, ...payload }, obligations: current.obligations }; },
+    deleteGovernanceObligation: async (id) => { deletes.push(id); return { deleted: true, reset: false, obligation: null, obligations: current.obligations }; },
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-obligation="gdpr.breach"]'));
+
+  const breachRow = body.querySelector('[data-governance-obligation="gdpr.breach"]');
+  assert.match(breachRow.textContent, /Personal-data breach readiness/);
+  assert.match(breachRow.textContent, /EU\/EEA supervisory authority/);
+  assert.match(breachRow.textContent, /Demo Service Owner/);
+  assert.match(breachRow.textContent, /Payments & Payroll/);
+  assert.match(breachRow.textContent, /Notify authority · 72h · Supervisory authority/);
+  assert.ok(breachRow.querySelector('[data-governance-action="x"]') === null);
+  assert.ok(breachRow.querySelector('[data-governance-compliance-action="edit-obligation"][data-id="gdpr.breach"]'));
+  assert.ok(breachRow.querySelector('[data-governance-compliance-action="delete-obligation"][data-id="gdpr.breach"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-obligation"]'));
+
+  // Create a custom obligation with per-service applicability and a clock row.
+  document.querySelector('[data-page-actions] [data-governance-compliance-action="new-obligation"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('.tt-field[data-field="title"] input').value = 'New tenant clock obligation';
+  modal.querySelector('.tt-field[data-field="frameworkId"] select').value = 'nis2';
+  modal.querySelector('.tt-field[data-field="reference"] input').value = 'NIS2 Art. 23';
+  modal.querySelector('.tt-field[data-field="regulator"] input').value = 'National CSIRT';
+  modal.querySelector('.tt-field[data-field="recurrence"] select').value = 'event';
+  modal.querySelector('.tt-field[data-field="evidenceOwnerId"] select').value = 'usr_1';
+  modal.querySelector('.tt-field[data-field="evidence"] textarea').value = 'Notification receipt';
+  const scopeChecks = modal.querySelectorAll('.tt-field[data-field="serviceIds"] input[type="checkbox"]');
+  scopeChecks[0].checked = true;
+  const clockField = modal.querySelector('.tt-field[data-field="notificationClocks"]');
+  clockField.querySelector('[data-list-add]').click();
+  const clockRow = clockField.querySelector('[data-list-row]');
+  clockRow.querySelector('[data-list-field="stage"]').value = 'early_warning';
+  clockRow.querySelector('[data-list-field="label"]').value = 'Tenant early warning';
+  clockRow.querySelector('[data-list-field="hours"]').value = '24';
+  clockRow.querySelector('[data-list-field="anchor"]').value = 'awareness';
+  clockRow.querySelector('[data-list-field="recipient"]').value = 'National CSIRT';
+  clockRow.querySelector('[data-list-field="notes"]').value = 'Tenant configured';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => creates.length === 1);
+  assert.deepEqual(creates[0], {
+    title: 'New tenant clock obligation', frameworkId: 'nis2', reference: 'NIS2 Art. 23', regulator: 'National CSIRT',
+    recurrence: 'event', evidenceOwnerId: 'usr_1', description: '', evidence: 'Notification receipt',
+    serviceIds: ['ast_1'], notificationClocks: [{ stage: 'early_warning', label: 'Tenant early warning', hours: 24, anchor: 'awareness', recipient: 'National CSIRT', notes: 'Tenant configured' }],
+    active: true,
+  });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Edit the baseline override and its clock.
+  body.querySelector('[data-governance-compliance-action="edit-obligation"][data-id="gdpr.breach"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('.tt-field[data-field="regulator"] input').value = 'Tenant DPA authority';
+  const editClockField = modal.querySelector('.tt-field[data-field="notificationClocks"]');
+  assert.equal(editClockField.querySelectorAll('[data-list-row]').length, 1);
+  editClockField.querySelector('[data-list-field="hours"]').value = '48';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => updates.length === 1);
+  assert.equal(updates[0].id, 'gdpr.breach');
+  assert.equal(updates[0].payload.regulator, 'Tenant DPA authority');
+  assert.equal(updates[0].payload.notificationClocks[0].hours, 48);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Delete a custom obligation after confirmation.
+  body.querySelector('[data-governance-compliance-action="delete-obligation"][data-id="gob_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deletes.length === 1);
+  assert.deepEqual(deletes, ['gob_1']);
+});
+
+test('Governance assessment modal offers and calls the ISO/IEC 27001:2022 migration action', async () => {
+  const migrations = [];
+  const assessmentDetail = {
+    id: 'gas_2013', reference: 'GAS-2013', title: 'Annex A review', status: 'draft',
+    frameworkId: 'iso27001', frameworkLabel: 'ISO/IEC 27001:2013', frameworkVersion: '2013',
+    templateId: 'iso27001_2013_annex_a_full', templateTitle: 'Full 2013 Annex A', templateVersion: 1,
+    subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, dueAt: '2026-12-01T00:00:00Z',
+    answers: {}, template: { sections: [{ id: 's', title: 'A.5', questions: [{ id: 'iso13_a_5_1_1', label: 'A.5.1.1 Policies', type: 'control_status', reference: 'A.5.1.1' }] }] },
+    evidence: {}, events: [], findings: [], linkedAssessmentIds: [],
+    capabilities: { canEdit: true, canSubmit: true, canWithdraw: true, canReview: false, canApprove: false, canExtend: true, canManageFindings: true, canMigrate2022: true },
+  };
+  stubDataSource({
+    getGovernanceCompliance: async () => compliancePayload({
+      assessments: { total: 1, items: [{ ...assessmentDetail, evidence: {} }] },
+      myAssessments: [], reviewQueue: [],
+    }),
+    getGovernanceAssessment: async () => assessmentDetail,
+    migrateGovernanceAssessment2022: async (id, payload) => {
+      migrations.push({ id, payload });
+      return { assessment: { id: 'gas_2022', reference: 'GAS-2022' }, mappedAnswers: 3, unmappedQuestions: 90 };
+    },
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  const body2 = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
+  await waitFor(() => body2.querySelector('[data-governance-compliance-action="open-assessment"][data-id="gas_2013"]'));
+  body2.querySelector('[data-governance-compliance-action="open-assessment"][data-id="gas_2013"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  const migrateButton = await waitFor(() => modal.querySelector('[data-governance-compliance-action="migrate-2022"][data-id="gas_2013"]'));
+  migrateButton.click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => migrations.length === 1);
+  assert.deepEqual(migrations[0], { id: 'gas_2013', payload: {} });
 });
 
 test('403 pages omit plugin sidebars (no leaked names) while other plugin error pages hydrate safely', async () => {
