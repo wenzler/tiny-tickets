@@ -798,6 +798,18 @@
       "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence."
     },
     {
+      "id": "core:governance_risk_manager",
+      "type": "platform",
+      "scope": "tenant",
+      "purpose": "Risk and obligation owner: manages risk/control assessments, findings, treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "label": "Governance Risk Manager",
+      "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks."
+    },
+    {
       "id": "core:governance_board",
       "type": "platform",
       "scope": "tenant",

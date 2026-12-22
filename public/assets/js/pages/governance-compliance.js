@@ -5,6 +5,8 @@ import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { openModal, openFormModal } from '../ui/modal.js';
+import { renderMarkdownHtml } from '../ui/drawer-common.js';
+import { appendWorkflowPanel } from '../ui/workflow-panel.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
 import { t } from '../i18n/messages.js';
@@ -59,12 +61,72 @@ function optionHtml(options, selected, placeholder = '') {
   }).join('')}`;
 }
 
-function questionInputHtml(question, value, disabled) {
+function questionInputHtml(question, value, disabled, assessment = {}) {
   const id = String(question.id || '');
   const answerId = `gov-ans-${id}`;
   const name = `gov-ans-${id}`;
   const dis = disabled ? ' disabled' : '';
   const type = String(question.type || 'text');
+  if (type === 'rich_text') {
+    const text = value === null || value === undefined ? '' : String(value);
+    return `<div class="tt-richtext" data-richtext-wrapper>
+      <div class="d-flex flex-wrap gap-1 mb-1" role="toolbar" aria-label="${escapeHtml(t('pages.governanceCompliance.richTextToolbar'))}">
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-richtext-cmd="bold" data-richtext-target="${escapeHtml(answerId)}"${dis}>B</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-richtext-cmd="italic" data-richtext-target="${escapeHtml(answerId)}"${dis}>I</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-richtext-cmd="heading" data-richtext-target="${escapeHtml(answerId)}"${dis}>H</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-richtext-cmd="list" data-richtext-target="${escapeHtml(answerId)}"${dis}>•</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary" data-richtext-cmd="link" data-richtext-target="${escapeHtml(answerId)}"${dis}>Link</button>
+      </div>
+      <textarea class="form-control form-control-sm" id="${escapeHtml(answerId)}" rows="6" data-answer="${escapeHtml(id)}" data-answer-type="text" data-richtext-input="${escapeHtml(id)}"${dis}>${escapeHtml(text)}</textarea>
+      <div class="border rounded p-2 mt-2 small" data-richtext-preview="${escapeHtml(id)}">${text ? (renderMarkdownHtml(text).html || '') : ''}</div>
+    </div>`;
+  }
+  if (type === 'owner') {
+    const users = Array.isArray(store.state.meta?.governanceRespondentUsers) ? store.state.meta.governanceRespondentUsers : [];
+    const current = value === null || value === undefined ? '' : String(value);
+    if (users.length) {
+      return `<select class="form-select form-select-sm" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="single"${dis}>${optionHtml(users, current, t('pages.governanceCompliance.selectOption'))}</select>`;
+    }
+    return `<input class="form-control form-control-sm" type="text" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="text" maxlength="120" value="${escapeHtml(current)}" placeholder="${escapeHtml(t('pages.governanceCompliance.ownerIdPlaceholder'))}"${dis}>`;
+  }
+  if (type === 'service') {
+    const services = Array.isArray(store.state.meta?.governanceServiceOptions) ? store.state.meta.governanceServiceOptions : [];
+    const current = value === null || value === undefined ? '' : String(value);
+    if (services.length) {
+      return `<select class="form-select form-select-sm" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="single"${dis}>${optionHtml(services, current, t('pages.governanceCompliance.selectOption'))}</select>`;
+    }
+    return `<input class="form-control form-control-sm" type="text" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="text" maxlength="120" value="${escapeHtml(current)}" placeholder="${escapeHtml(t('pages.governanceCompliance.serviceIdPlaceholder'))}"${dis}>`;
+  }
+  if (type === 'evidence_link') {
+    const links = Array.isArray(store.state.meta?.governanceEvidenceLinks) ? store.state.meta.governanceEvidenceLinks.slice() : [];
+    const ev = assessment?.evidence || {};
+    if (ev.drawerLink) {
+      links.unshift({ id: 'assessment_evidence', label: t('pages.governanceCompliance.openEvidenceDrawer'), link: `#${ev.drawerLink}` });
+    }
+    const listId = `gov-evidence-links-${id}`;
+    const current = value === null || value === undefined ? '' : String(value);
+    return `<input class="form-control form-control-sm" list="${escapeHtml(listId)}" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="text" maxlength="500" value="${escapeHtml(current)}" placeholder="${escapeHtml(t('pages.governanceCompliance.evidenceLinkPlaceholder'))}"${dis}>
+      <datalist id="${escapeHtml(listId)}">${links.map((link) => `<option value="${escapeHtml(link.link || link.id || '')}">${escapeHtml(link.label || link.id || '')}</option>`).join('')}</datalist>`;
+  }
+  if (type === 'follow_up') {
+    const row = value && typeof value === 'object' ? value : {};
+    const users = Array.isArray(store.state.meta?.governanceRespondentUsers) ? store.state.meta.governanceRespondentUsers : [];
+    const statuses = Array.isArray(store.state.meta?.governanceFollowUpStatuses) && store.state.meta.governanceFollowUpStatuses.length
+      ? store.state.meta.governanceFollowUpStatuses
+      : [{ id: 'open', label: 'Open' }, { id: 'in_progress', label: 'In progress' }, { id: 'done', label: 'Done' }];
+    const owner = row.ownerId ? String(row.ownerId) : '';
+    const ownerHtml = users.length
+      ? `<select class="form-select form-select-sm" data-answer-followup="${escapeHtml(id)}" data-followup-field="ownerId"${dis}>${optionHtml(users, owner, t('pages.governanceCompliance.selectOption'))}</select>`
+      : `<input class="form-control form-control-sm" type="text" data-answer-followup="${escapeHtml(id)}" data-followup-field="ownerId" maxlength="120" value="${escapeHtml(owner)}" placeholder="${escapeHtml(t('pages.governanceCompliance.ownerIdPlaceholder'))}"${dis}>`;
+    return `<div class="border rounded p-2" data-followup-widget="${escapeHtml(id)}">
+      <div class="row g-2">
+        <div class="col-12"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.followUpNote'))}</label><textarea class="form-control form-control-sm" rows="2" maxlength="2000" data-answer-followup="${escapeHtml(id)}" data-followup-field="note"${dis}>${escapeHtml(String(row.note || ''))}</textarea></div>
+        <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.followUpOwner'))}</label>${ownerHtml}</div>
+        <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.followUpDue'))}</label><input class="form-control form-control-sm" type="date" data-answer-followup="${escapeHtml(id)}" data-followup-field="dueDate" value="${escapeHtml(row.dueDate ? String(row.dueDate).slice(0, 10) : '')}"${dis}></div>
+        <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.followUpStatus'))}</label><select class="form-select form-select-sm" data-answer-followup="${escapeHtml(id)}" data-followup-field="status"${dis}>${optionHtml(statuses, row.status || 'open')}</select></div>
+      </div>
+    </div>`;
+  }
   if (type === 'boolean') {
     return `<div class="form-check"><input class="form-check-input" type="checkbox" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="boolean"${value === true ? ' checked' : ''}${dis}></div>`;
   }
@@ -113,7 +175,7 @@ function renderQuestions(assessment, disabled) {
     <h4 class="h6 fw-bold mb-2">${escapeHtml(section.title || '')}</h4>
     ${(section.questions || []).map((question) => `<div class="mb-3" data-question="${escapeHtml(question.id || '')}">
       <label class="form-label small fw-semibold mb-1" for="gov-ans-${escapeHtml(question.id || '')}">${escapeHtml(question.label || question.id || '')}${question.required ? ' <span class="text-danger" aria-hidden="true">*</span>' : ''}${question.reference ? ` <span class="tt-chip">${escapeHtml(question.reference)}</span>` : ''}</label>
-      ${questionInputHtml(question, answers[question.id], disabled)}
+      ${questionInputHtml(question, answers[question.id], disabled, assessment)}
       ${question.help ? `<div class="form-text">${escapeHtml(question.help)}</div>` : ''}
     </div>`).join('')}
   </div>`).join('');
@@ -149,6 +211,18 @@ function collectAnswers(root) {
   });
   risks.forEach((value, key) => {
     if (value.likelihood !== undefined && value.impact !== undefined) out[key] = value;
+  });
+  const followUps = new Map();
+  root.querySelectorAll('[data-answer-followup]').forEach((el) => {
+    const key = el.dataset.answerFollowup;
+    if (!followUps.has(key)) followUps.set(key, {});
+    const current = followUps.get(key);
+    const field = el.dataset.followupField;
+    const raw = String(el.value || '').trim();
+    current[field] = field === 'status' ? (raw || 'open') : raw;
+  });
+  followUps.forEach((value, key) => {
+    if (value.note || value.ownerId || value.dueDate || (value.status && value.status !== 'open')) out[key] = value;
   });
   return out;
 }
@@ -196,6 +270,161 @@ function obligationFormPayload(values) {
   };
 }
 
+function obligationEvidenceTone(status) {
+  return { pending: 'secondary', in_progress: 'warning', provided: 'info', verified: 'success', rejected: 'danger', not_applicable: 'dark' }[status] || 'secondary';
+}
+
+function obligationEvidenceLabel(status) {
+  const key = `pages.governanceCompliance.obligationEvidence.${status}`;
+  const translated = t(key);
+  return translated === key ? String(status || 'pending').replace(/_/g, ' ') : translated;
+}
+
+function templateQuestionRowHtml(question = {}) {
+  const types = (Array.isArray(store.state.meta?.governanceQuestionTypes) && store.state.meta.governanceQuestionTypes.length)
+    ? store.state.meta.governanceQuestionTypes
+    : ['boolean', 'single_select', 'multi_select', 'text', 'textarea', 'rich_text', 'date', 'number', 'rating', 'risk', 'control_status', 'owner', 'service', 'evidence_link', 'follow_up'].map((id) => ({ id, label: id.replace(/_/g, ' ') }));
+  const typeOptions = types.map((item) => `<option value="${escapeHtml(item.id)}"${String(question.type || 'text') === item.id ? ' selected' : ''}>${escapeHtml(item.label || item.id)}</option>`).join('');
+  return `<div class="border rounded p-2 mb-2" data-tpl-question>
+    <div class="row g-2 align-items-end">
+      <div class="col-md-3"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionId'))}</label><input class="form-control form-control-sm" data-tpl-question-id value="${escapeHtml(question.id || '')}" maxlength="80"></div>
+      <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionLabel'))}</label><input class="form-control form-control-sm" data-tpl-question-label value="${escapeHtml(question.label || '')}" maxlength="500"></div>
+      <div class="col-md-2"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionType'))}</label><select class="form-select form-select-sm" data-tpl-question-type>${typeOptions}</select></div>
+      <div class="col-md-2"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionReference'))}</label><input class="form-control form-control-sm" data-tpl-question-reference value="${escapeHtml(question.reference || '')}" maxlength="80"></div>
+      <div class="col-md-1 text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-tpl-remove-question title="${escapeHtml(t('pages.governanceCompliance.templateRemoveQuestion'))}"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>
+      <div class="col-md-2"><div class="form-check"><input class="form-check-input" type="checkbox" data-tpl-question-required${question.required ? ' checked' : ''}><label class="form-check-label small">${escapeHtml(t('pages.governanceCompliance.templateQuestionRequired'))}</label></div></div>
+      <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionOptions'))}</label><input class="form-control form-control-sm" data-tpl-question-options value="${escapeHtml(Array.isArray(question.options) ? question.options.join(', ') : '')}" placeholder="Option A, Option B"></div>
+      <div class="col-md-6"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateQuestionHelp'))}</label><input class="form-control form-control-sm" data-tpl-question-help value="${escapeHtml(question.help || '')}" maxlength="500"></div>
+    </div>
+  </div>`;
+}
+
+function templateSectionRowHtml(section = {}) {
+  const questions = Array.isArray(section.questions) && section.questions.length ? section.questions : [{}];
+  return `<div class="border rounded p-2 mb-3" data-tpl-section>
+    <div class="row g-2 align-items-end mb-2">
+      <div class="col-md-3"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateSectionId'))}</label><input class="form-control form-control-sm" data-tpl-section-id value="${escapeHtml(section.id || '')}" maxlength="60"></div>
+      <div class="col-md-7"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateSectionTitle'))}</label><input class="form-control form-control-sm" data-tpl-section-title value="${escapeHtml(section.title || '')}" maxlength="200"></div>
+      <div class="col-md-2 text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-tpl-remove-section title="${escapeHtml(t('pages.governanceCompliance.templateRemoveSection'))}"><i class="bi bi-trash" aria-hidden="true"></i></button></div>
+    </div>
+    <div data-tpl-questions>${questions.map((question) => templateQuestionRowHtml(question)).join('')}</div>
+    <button type="button" class="btn btn-sm btn-outline-secondary" data-tpl-add-question><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templateAddQuestion'))}</button>
+  </div>`;
+}
+
+function openTemplateAuthorModal({ title, submitLabel, initial = {}, onSubmit }) {
+  const meta = store.state.meta || {};
+  const frameworks = Array.isArray(meta.governanceFrameworks) ? meta.governanceFrameworks : [];
+  const templateTypes = Array.isArray(meta.governanceTemplateTypes) && meta.governanceTemplateTypes.length
+    ? meta.governanceTemplateTypes
+    : ['screening', 'impact_assessment', 'risk_assessment', 'control_self_assessment', 'third_party', 'maturity_review', 'attestation'].map((id) => ({ id, label: id.replace(/_/g, ' ') }));
+  const subjectTypes = Array.isArray(meta.governanceSubjectTypes) ? meta.governanceSubjectTypes : ['service', 'asset', 'application', 'supplier', 'practice', 'tenant', 'custom'].map((id) => ({ id, label: id }));
+  const selectedScopes = Array.isArray(initial.scopeTypes) && initial.scopeTypes.length ? initial.scopeTypes.map(String) : ['service', 'tenant'];
+  const sections = Array.isArray(initial.sections) && initial.sections.length ? initial.sections : [];
+  const frameworkOptions = frameworks.map((fw) => `<option value="${escapeHtml(fw.id)}"${String(initial.frameworkId || 'gdpr') === fw.id ? ' selected' : ''}>${escapeHtml(fw.label || fw.id)}</option>`).join('');
+  const typeOptions = templateTypes.map((item) => `<option value="${escapeHtml(item.id)}"${String(initial.type || 'control_self_assessment') === item.id ? ' selected' : ''}>${escapeHtml(item.label || item.id)}</option>`).join('');
+  const scopeHtml = subjectTypes.map((scope) => `<label class="form-check form-check-inline small"><input class="form-check-input" type="checkbox" data-tpl-scope value="${escapeHtml(scope.id)}"${selectedScopes.includes(String(scope.id)) ? ' checked' : ''}><span class="form-check-label">${escapeHtml(scope.label || scope.id)}</span></label>`).join('');
+  const bodyHtml = `<div data-template-author>
+    <div class="row g-2 mb-3">
+      <div class="col-md-8"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateTitleLabel'))}</label><input class="form-control" data-tpl-title maxlength="200" value="${escapeHtml(initial.title || '')}"></div>
+      <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.colFramework'))}</label><select class="form-select" data-tpl-framework>${frameworkOptions}</select></div>
+      <div class="col-md-4"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.colType'))}</label><select class="form-select" data-tpl-type>${typeOptions}</select></div>
+      <div class="col-md-2"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateInterval'))}</label><input class="form-control" type="number" min="1" max="120" data-tpl-interval value="${escapeHtml(String(initial.defaultIntervalMonths || 12))}"></div>
+      <div class="col-md-2"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateRiskScale'))}</label><input class="form-control" type="number" min="2" max="10" data-tpl-risk-scale value="${escapeHtml(String(initial.riskScale || 5))}"></div>
+      <div class="col-md-2"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateBoardThreshold'))}</label><input class="form-control" type="number" min="1" max="100" data-tpl-board-threshold value="${escapeHtml(String(initial.riskBoardThreshold || 16))}"></div>
+      <div class="col-12"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateScopeTypes'))}</label><div>${scopeHtml}</div></div>
+      <div class="col-12"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.templateDescription'))}</label><textarea class="form-control" rows="2" maxlength="2000" data-tpl-description>${escapeHtml(initial.description || '')}</textarea></div>
+    </div>
+    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+      <h3 class="h6 fw-bold mb-0">${escapeHtml(t('pages.governanceCompliance.templateSectionsTitle'))}</h3>
+      <button type="button" class="btn btn-sm btn-outline-secondary" data-tpl-add-section><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templateAddSection'))}</button>
+    </div>
+    <div data-tpl-error class="text-danger small mb-2" hidden></div>
+    <div data-tpl-sections>${sections.map((section) => templateSectionRowHtml(section)).join('')}</div>
+  </div>`;
+  const modal = openModal({
+    title: title || t('pages.governanceCompliance.newTemplateAction'),
+    size: 'modal-xl',
+    scrollable: true,
+    bodyHtml,
+    footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('ui.modal.cancel'))}</button><button type="button" class="btn btn-primary" data-template-submit>${escapeHtml(submitLabel || t('pages.governanceCompliance.saveTemplateAction'))}</button>`,
+  });
+  const sectionsEl = modal.el.querySelector('[data-tpl-sections]');
+  const errorEl = modal.el.querySelector('[data-tpl-error]');
+  if (!sections.length) {
+    sectionsEl.innerHTML = templateSectionRowHtml({ id: 'section_1', title: 'Section 1', questions: [{ id: 'question_1', label: '', type: 'boolean' }] });
+  }
+  modal.el.addEventListener('click', (event) => {
+    if (event.target.closest('[data-tpl-add-section]')) {
+      sectionsEl.insertAdjacentHTML('beforeend', templateSectionRowHtml({ id: `section_${sectionsEl.querySelectorAll('[data-tpl-section]').length + 1}`, title: '', questions: [{}] }));
+      return;
+    }
+    if (event.target.closest('[data-tpl-add-question]')) {
+      event.target.closest('[data-tpl-section]')?.querySelector('[data-tpl-questions]')?.insertAdjacentHTML('beforeend', templateQuestionRowHtml({}));
+      return;
+    }
+    const removeSection = event.target.closest('[data-tpl-remove-section]');
+    if (removeSection) {
+      removeSection.closest('[data-tpl-section]')?.remove();
+      return;
+    }
+    const removeQuestion = event.target.closest('[data-tpl-remove-question]');
+    if (removeQuestion) {
+      removeQuestion.closest('[data-tpl-question]')?.remove();
+    }
+  });
+  let settled = false;
+  const submitButton = modal.el.querySelector('[data-template-submit]');
+  submitButton.addEventListener('click', async () => {
+    if (settled) return;
+    errorEl.hidden = true;
+    const payload = {
+      title: String(modal.el.querySelector('[data-tpl-title]')?.value || '').trim(),
+      frameworkId: String(modal.el.querySelector('[data-tpl-framework]')?.value || ''),
+      type: String(modal.el.querySelector('[data-tpl-type]')?.value || ''),
+      description: String(modal.el.querySelector('[data-tpl-description]')?.value || '').trim(),
+      defaultIntervalMonths: Number(modal.el.querySelector('[data-tpl-interval]')?.value || 12),
+      riskScale: Number(modal.el.querySelector('[data-tpl-risk-scale]')?.value || 5),
+      riskBoardThreshold: Number(modal.el.querySelector('[data-tpl-board-threshold]')?.value || 16),
+      scopeTypes: Array.from(modal.el.querySelectorAll('[data-tpl-scope]:checked')).map((input) => input.value),
+      sections: Array.from(modal.el.querySelectorAll('[data-tpl-section]')).map((sectionEl) => ({
+        id: String(sectionEl.querySelector('[data-tpl-section-id]')?.value || '').trim(),
+        title: String(sectionEl.querySelector('[data-tpl-section-title]')?.value || '').trim(),
+        questions: Array.from(sectionEl.querySelectorAll('[data-tpl-question]')).map((questionEl) => {
+          const options = String(questionEl.querySelector('[data-tpl-question-options]')?.value || '').split(',').map((item) => item.trim()).filter(Boolean);
+          const question = {
+            id: String(questionEl.querySelector('[data-tpl-question-id]')?.value || '').trim(),
+            label: String(questionEl.querySelector('[data-tpl-question-label]')?.value || '').trim(),
+            type: String(questionEl.querySelector('[data-tpl-question-type]')?.value || 'text'),
+            reference: String(questionEl.querySelector('[data-tpl-question-reference]')?.value || '').trim(),
+            required: Boolean(questionEl.querySelector('[data-tpl-question-required]')?.checked),
+            help: String(questionEl.querySelector('[data-tpl-question-help]')?.value || '').trim(),
+          };
+          if (options.length) question.options = options;
+          return question;
+        }),
+      })),
+    };
+    submitButton.disabled = true;
+    try {
+      const result = await onSubmit(payload);
+      settled = true;
+      modal.hide();
+      return result;
+    } catch (error) {
+      const fields = error?.fields || {};
+      errorEl.textContent = Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed');
+      errorEl.hidden = false;
+      submitButton.disabled = false;
+    }
+  });
+  modal.el.addEventListener('hidden.bs.modal', () => {
+    if (!settled) settled = true; // dismissed; action reloads explicitly on resolve elsewhere
+  });
+  modal.show();
+  return modal;
+}
+
 function assessmentRowHtml(row) {
   const evidence = row.evidence || {};
   return `<tr data-governance-assessment="${escapeHtml(row.id)}">
@@ -219,13 +448,16 @@ function findingRowHtml(row) {
     ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>`
     : '';
   const taskCount = Array.isArray(row.linkedTaskIds) && row.linkedTaskIds.length ? ` ${badge(t('pages.governanceCompliance.taskLinkedCount', { count: String(row.linkedTaskIds.length) }), 'info', 'bi-list-task')}` : '';
+  const acceptButton = row.capabilities?.canAccept
+    ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>`
+    : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
     <td><strong>${escapeHtml(row.reference || '')}</strong><div class="small">${escapeHtml(row.title || '')}</div>${linked}${taskCount}</td>
     <td>${findingBadge(row.status)} ${severityBadge(row.severity)} ${row.overdue ? badge(t('pages.governanceCompliance.overdue'), 'danger') : ''}</td>
     <td class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></td>
     <td class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}</td>
     <td class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</td>
-    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
+    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${acceptButton ? `${acceptButton} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
   </tr>`;
 }
 
@@ -262,6 +494,7 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
     <div data-governance-answer-host>${answerHtml}</div>
     <div data-governance-assessment-findings>${(assessment.findings || []).length ? `<h4 class="h6 fw-bold">${escapeHtml(t('pages.governanceCompliance.linkedFindings'))}</h4><ul class="small">${assessment.findings.map((f) => `<li>${escapeHtml(f.reference || '')} · ${escapeHtml(f.title || '')} · ${escapeHtml(String(f.status || '').replace(/_/g, ' '))}</li>`).join('')}</ul>` : ''}</div>
     ${eventsHtml}
+    <div data-governance-assessment-workflow></div>
   </div>`;
   const footer = [
     `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('ui.modal.close'))}</button>`,
@@ -279,6 +512,41 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
     scrollable: true,
     bodyHtml,
     footerHtml: footer,
+  });
+  const workflowHost = modal.body.querySelector('[data-governance-assessment-workflow]');
+  if (workflowHost && store.state.meta?.approvalPermissions?.view) {
+    appendWorkflowPanel({ contentEl: modal.body }, { parentType: 'governance_assessment', parentId: assessment.id, container: workflowHost });
+  }
+  const updateRichPreview = (textarea) => {
+    if (!textarea) return;
+    const wrapper = textarea.closest('[data-richtext-wrapper]');
+    const preview = wrapper?.querySelector('[data-richtext-preview]');
+    if (preview) preview.innerHTML = textarea.value.trim() ? (renderMarkdownHtml(textarea.value).html || '') : '';
+  };
+  modal.el.addEventListener('click', (event) => {
+    const command = event.target.closest('[data-richtext-cmd]');
+    if (!command) return;
+    const textarea = modal.el.querySelector(`[data-richtext-input="${window.CSS && window.CSS.escape ? window.CSS.escape(command.dataset.richtextInput || '') : command.dataset.richtextInput || ''}"]`);
+    if (!textarea || textarea.disabled) return;
+    const start = textarea.selectionStart || 0;
+    const end = textarea.selectionEnd || 0;
+    const selected = textarea.value.slice(start, end);
+    const cmd = command.dataset.richtextCmd;
+    let insert = selected;
+    if (cmd === 'bold') insert = `**${selected || t('pages.governanceCompliance.richTextPlaceholder')}**`;
+    else if (cmd === 'italic') insert = `*${selected || t('pages.governanceCompliance.richTextPlaceholder')}*`;
+    else if (cmd === 'heading') insert = `\n## ${selected || t('pages.governanceCompliance.richTextPlaceholder')}\n`;
+    else if (cmd === 'list') insert = `\n- ${selected || t('pages.governanceCompliance.richTextPlaceholder')}\n`;
+    else if (cmd === 'link') insert = `[${selected || t('pages.governanceCompliance.richTextLinkText')}](https://example.invalid)`;
+    textarea.value = textarea.value.slice(0, start) + insert + textarea.value.slice(end);
+    textarea.focus();
+    const cursor = start + insert.length;
+    textarea.setSelectionRange(cursor, cursor);
+    updateRichPreview(textarea);
+  });
+  modal.el.addEventListener('input', (event) => {
+    const textarea = event.target.closest('[data-richtext-input]');
+    if (textarea) updateRichPreview(textarea);
   });
   const runAction = async (action, button) => {
     const detailRoot = modal.body;
@@ -478,8 +746,10 @@ export async function renderGovernanceCompliancePage(navCtx) {
   const render = () => {
     const permissions = data.permissions || {};
     const canManage = Boolean(permissions.canManage || store.can('core:governance.manage'));
+    const canManageRisk = Boolean(permissions.canManageRisk || canManage || store.can('core:governance.risk.manage') || store.can('core:governance.manage'));
     const canReview = Boolean(permissions.canReview || permissions.canApprove || store.can('core:governance.review') || store.can('core:governance.approve'));
-    const canRespond = Boolean(permissions.canRespond || canReview || canManage);
+    const canRespond = Boolean(permissions.canRespond || canReview || canManage || canManageRisk);
+    const currentUserId = String(store.state.user?.id || '');
     const counts = data.counts || {};
     const findingCounts = data.findingCounts || {};
     const assessments = Array.isArray(data.assessments?.items) ? data.assessments.items : [];
@@ -496,9 +766,17 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const reviewQueue = Array.isArray(data.reviewQueue) ? data.reviewQueue : [];
     const openCount = (counts.draft || 0) + (counts.submitted || 0) + (counts.in_review || 0) + (counts.changes_requested || 0);
 
-    shell.setHeader({
-      actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-compliance-action="apply-schedule-preset"${busy ? ' disabled' : ''}><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-obligation"${busy ? ' disabled' : ''}><i class="bi bi-card-checklist me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newObligationAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button> <button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : (canRespond ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : ''),
-    });
+    const headerActions = [
+      canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-compliance-action="apply-schedule-preset"${busy ? ' disabled' : ''}><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button>` : '',
+      canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-schedule"${busy ? ' disabled' : ''}><i class="bi bi-calendar-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newScheduleAction'))}</button>` : '',
+      canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="run-schedules"${busy ? ' disabled' : ''}><i class="bi bi-play-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.runSchedulesAction'))}</button>` : '',
+      canManageRisk ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-obligation"${busy ? ' disabled' : ''}><i class="bi bi-card-checklist me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newObligationAction'))}</button>` : '',
+      canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-template"${busy ? ' disabled' : ''}><i class="bi bi-file-earmark-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newTemplateAction'))}</button>` : '',
+      canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="settings"${busy ? ' disabled' : ''}><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.settingsAction'))}</button>` : '',
+      canManageRisk ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-governance-compliance-action="new-finding"${busy ? ' disabled' : ''}><i class="bi bi-exclamation-triangle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newFindingAction'))}</button>` : '',
+      canManageRisk ? `<button type="button" class="btn btn-primary btn-sm" data-governance-compliance-action="new-assessment"${busy ? ' disabled' : ''}><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newAssessmentAction'))}</button>` : '',
+    ].filter(Boolean).join(' ');
+    shell.setHeader({ actionsHtml: headerActions });
 
     const chips = `<div class="d-flex flex-wrap gap-2 mb-3">
       ${renderChip({ contentHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.openChip', { count: String(openCount) }))}` })}
@@ -526,11 +804,11 @@ export async function renderGovernanceCompliancePage(navCtx) {
     const obligationRows = obligations.length ? obligations.map((ob) => `<tr data-governance-obligation="${escapeHtml(ob.id || '')}">
       <td><strong>${escapeHtml(ob.title || '')}</strong><div class="small text-body-secondary">${escapeHtml(ob.reference || '')}${ob.builtIn ? ` · ${escapeHtml(t('pages.governanceCompliance.builtIn'))}` : ''}${ob.overridden ? ` · ${escapeHtml(t('pages.governanceCompliance.overridden'))}` : ''}</div><div class="small text-body-secondary">${escapeHtml(ob.frameworkLabel || ob.frameworkId || '')} ${escapeHtml(ob.frameworkVersion || '')}</div></td>
       <td class="small">${escapeHtml(ob.regulator || '')}<div class="text-body-secondary">${escapeHtml(ob.recurrence || '')}</div></td>
-      <td class="small">${escapeHtml(ob.evidenceOwnerName || t('pages.governanceCompliance.unassigned'))}${ob.evidence ? `<div class="text-body-secondary">${escapeHtml(ob.evidence)}</div>` : ''}</td>
+      <td class="small">${escapeHtml(ob.evidenceOwnerName || t('pages.governanceCompliance.unassigned'))} ${badge(obligationEvidenceLabel(ob.evidenceStatus || 'pending'), obligationEvidenceTone(ob.evidenceStatus || 'pending'))}${ob.evidence ? `<div class="text-body-secondary">${escapeHtml(ob.evidence)}</div>` : ''}${ob.evidenceNotes ? `<div class="text-body-secondary">${escapeHtml(ob.evidenceNotes)}</div>` : ''}</td>
       <td class="small">${escapeHtml(serviceScopeLabel(ob))}</td>
       <td class="small">${clocksSummaryHtml(ob.notificationClocks)}</td>
       <td>${ob.active !== false ? badge(t('pages.governanceCompliance.obligationActive'), 'success') : badge(t('pages.governanceCompliance.obligationInactive'), 'secondary')}</td>
-      <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</td>
+      <td class="text-end text-nowrap">${(canManageRisk || String(ob.evidenceOwnerId || '') === currentUserId) ? `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-compliance-action="acknowledge-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-check2-square" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.acknowledgeObligationAction'))}</span></button>` : ''}${canManageRisk ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noObligations'))}</td></tr>`;
     const frameworkCards = frameworks.map((fw) => `<div class="border rounded p-3 h-100" data-governance-framework="${escapeHtml(fw.id || '')}">
       <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(fw.label || '')}</strong> ${fw.active ? badge(t('pages.governanceCompliance.frameworkActive'), 'success') : badge(t('pages.governanceCompliance.frameworkOptionalInactive'), 'secondary')} ${fw.optional ? badge(t('pages.governanceCompliance.frameworkOptional'), 'info') : ''}</div>
@@ -549,7 +827,8 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <td class="small">${escapeHtml(tpl.type || '')}</td>
       <td class="small">v${escapeHtml(String(tpl.version || 1))} ${tpl.builtIn ? badge(t('pages.governanceCompliance.builtIn'), 'secondary') : badge(t('pages.governanceCompliance.custom'), 'info')}</td>
       <td class="small">${escapeHtml(String(tpl.questionCount || 0))}</td>
-    </tr>`).join('') : `<tr><td colspan="5" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noTemplates'))}</td></tr>`;
+      <td class="text-end">${(canManage && !tpl.builtIn) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="new-template-version" data-id="${escapeHtml(tpl.id || '')}"><i class="bi bi-layers me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.newTemplateVersionAction'))}</button>` : ''}</td>
+    </tr>`).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noTemplates'))}</td></tr>`;
     const dossierRows = dossiers.length ? dossiers.map((s) => `<tr data-governance-service="${escapeHtml(s.id || '')}">
       <td><strong>${escapeHtml(s.name || '')}</strong><div class="small text-body-secondary">${escapeHtml(s.ciNumber || '')} · ${escapeHtml(s.criticality || '')} / ${escapeHtml(s.environment || '')}</div></td>
       <td class="small">${escapeHtml(s.ownerName || t('pages.governanceCompliance.unassigned'))}${s.unowned ? ` ${badge(t('pages.governanceCompliance.unowned'), 'danger')}` : ''}</td>
@@ -559,11 +838,13 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <td class="text-end"><a class="btn btn-sm btn-outline-primary" href="#/governance/services/${encodeURIComponent(s.id || '')}" data-governance-open-service="${escapeHtml(s.id || '')}">${escapeHtml(t('pages.governanceCompliance.openDossierAction'))}</a></td>
     </tr>`).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noServices'))}</td></tr>`;
     const exceptionHtml = exceptions.length ? renderAlert({ tone: 'warning', icon: 'bi-exclamation-triangle', contentHtml: `<strong>${escapeHtml(t('pages.governanceCompliance.exceptionsTitle'))}</strong><ul class="small mb-0 mt-1">${exceptions.slice(0, 8).map((ex) => `<li>${escapeHtml(ex.serviceName || '')}: ${escapeHtml(ex.message || ex.type || '')}</li>`).join('')}</ul>` }) : '';
+    const myObligations = obligations.filter((ob) => String(ob.evidenceOwnerId || '') === currentUserId);
+    const myObligationsHtml = myObligations.length ? renderAlert({ tone: 'info', icon: 'bi-card-checklist', contentHtml: `<strong>${escapeHtml(t('pages.governanceCompliance.myObligationsTitle'))}</strong><ul class="small mb-0 mt-1">${myObligations.slice(0, 8).map((ob) => `<li data-governance-my-obligation="${escapeHtml(ob.id || '')}"><strong>${escapeHtml(ob.title || '')}</strong> · ${escapeHtml(ob.regulator || '')} · ${badge(obligationEvidenceLabel(ob.evidenceStatus || 'pending'), obligationEvidenceTone(ob.evidenceStatus || 'pending'))}${(ob.notificationClocks || []).length ? ` · ${escapeHtml((ob.notificationClocks || []).map((c) => `${c.label || c.stage || ''} ${c.hours || 0}h`).join(', '))}` : ''}</li>`).join('')}</ul>` }) : '';
     const myHtml = myAssessments.length ? renderAlert({ tone: 'info', icon: 'bi-person-check', contentHtml: `<strong>${escapeHtml(t('pages.governanceCompliance.myInboxTitle'))}</strong><ul class="small mb-0 mt-1">${myAssessments.slice(0, 5).map((a) => `<li><button type="button" class="btn btn-link btn-sm p-0 me-1" data-governance-compliance-action="open-assessment" data-id="${escapeHtml(a.id)}">${escapeHtml(a.reference || '')}</button> ${escapeHtml(a.title || '')} · ${statusLabel(a.status)}${a.overdue ? ` · ${t('pages.governanceCompliance.overdue')}` : ''}</li>`).join('')}</ul>` }) : '';
     const queueHtml = canReview && reviewQueue.length ? renderAlert({ tone: 'secondary', icon: 'bi-inbox', contentHtml: `<strong>${escapeHtml(t('pages.governanceCompliance.reviewQueueTitle'))}</strong><ul class="small mb-0 mt-1">${reviewQueue.slice(0, 5).map((a) => `<li><button type="button" class="btn btn-link btn-sm p-0 me-1" data-governance-compliance-action="open-assessment" data-id="${escapeHtml(a.id)}">${escapeHtml(a.reference || '')}</button> ${escapeHtml(a.title || '')} · ${statusLabel(a.status)}</li>`).join('')}</ul>` }) : '';
 
     host.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-clipboard2-check', contentHtml: escapeHtml(t('pages.governanceCompliance.intro')) })}
-      ${chips}${resultHtml}${myHtml}${queueHtml}${exceptionHtml}
+      ${chips}${resultHtml}${myHtml}${myObligationsHtml}${queueHtml}${exceptionHtml}
       <section class="tt-card mb-3" aria-labelledby="governance-assessments-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.assessmentsSubtitle')), headingId: 'governance-assessments-title' })}
         <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}">
@@ -614,7 +895,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <section class="tt-card" aria-labelledby="governance-templates-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.templatesSubtitle')), headingId: 'governance-templates-title' })}
         <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}">
-          <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colTemplate'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colFramework'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colType'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colVersion'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colQuestions'))}</th></tr></thead>
+          <thead><tr><th>${escapeHtml(t('pages.governanceCompliance.colTemplate'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colFramework'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colType'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colVersion'))}</th><th>${escapeHtml(t('pages.governanceCompliance.colQuestions'))}</th><th></th></tr></thead>
           <tbody>${templateRows}</tbody>
         </table></div></div>
       </section>`;
@@ -700,8 +981,31 @@ export async function renderGovernanceCompliancePage(navCtx) {
       } catch (error) {
         toast(error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
       }
+    } else if (action === 'accept-finding') {
+      const finding = (data.findings?.items || []).find((f) => f.id === button.dataset.id);
+      if (!finding) return;
+      try {
+        const updated = await openFormModal({
+          title: t('pages.governanceCompliance.acceptFindingTitle', { ref: finding.reference || '' }),
+          formName: 'governance_finding_acceptance',
+          values: { status: finding.status || 'open', residualScore: finding.residualScore ?? '', note: '' },
+          submitLabel: t('pages.governanceCompliance.acceptFindingAction'),
+          onSubmit: (values) => dataSource.updateGovernanceFinding(finding.id, {
+            status: values.status,
+            residualScore: values.residualScore === '' || values.residualScore === null ? '' : Number(values.residualScore),
+            note: values.note || '',
+          }),
+        });
+        if (updated) {
+          toast(t('pages.governanceCompliance.acceptFindingToast'), { type: 'success' });
+          await reload();
+        }
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
     } else if (action === 'edit-finding') {
-      const finding = findings.find((f) => f.id === button.dataset.id);
+      const finding = (data.findings?.items || []).find((f) => f.id === button.dataset.id);
       if (!finding) return;
       try {
         const updated = await openFormModal({
@@ -731,6 +1035,57 @@ export async function renderGovernanceCompliancePage(navCtx) {
       }
     } else if (action === 'open-assessment') {
       await openGovernanceAssessmentModal(button.dataset.id || '', reload);
+    } else if (action === 'new-template') {
+      openTemplateAuthorModal({
+        title: t('pages.governanceCompliance.newTemplateAction'),
+        submitLabel: t('pages.governanceCompliance.createTemplateAction'),
+        initial: {},
+        onSubmit: async (payload) => {
+          const created = await dataSource.createGovernanceComplianceTemplate(payload);
+          if (created) {
+            toast(t('pages.governanceCompliance.templateCreatedToast'), { type: 'success' });
+            await reload();
+          }
+          return created;
+        },
+      });
+    } else if (action === 'new-template-version') {
+      const template = (Array.isArray(data.templates) ? data.templates : []).find((row) => String(row.id || '') === String(button.dataset.id || ''));
+      if (!template) return;
+      openTemplateAuthorModal({
+        title: t('pages.governanceCompliance.newTemplateVersionTitle', { title: template.title || template.id || '' }),
+        submitLabel: t('pages.governanceCompliance.saveTemplateAction'),
+        initial: template,
+        onSubmit: async (payload) => {
+          const updated = await dataSource.createGovernanceComplianceTemplateVersion(button.dataset.id || '', payload);
+          if (updated) {
+            toast(t('pages.governanceCompliance.templateVersionCreatedToast'), { type: 'success' });
+            await reload();
+          }
+          return updated;
+        },
+      });
+    } else if (action === 'acknowledge-obligation') {
+      const obligation = (Array.isArray(data.obligations) ? data.obligations : []).find((o) => o.id === button.dataset.id);
+      if (!obligation) return;
+      try {
+        const acknowledged = await openFormModal({
+          title: t('pages.governanceCompliance.acknowledgeObligationTitle', { title: obligation.title || '' }),
+          formName: 'governance_obligation_evidence',
+          values: { evidenceStatus: obligation.evidenceStatus || 'pending', evidenceNotes: obligation.evidenceNotes || '' },
+          submitLabel: t('pages.governanceCompliance.saveEvidenceAction'),
+          onSubmit: (values) => dataSource.acknowledgeGovernanceObligation(obligation.id, {
+            evidenceStatus: values.evidenceStatus || 'pending', evidenceNotes: values.evidenceNotes || '',
+          }),
+        });
+        if (acknowledged) {
+          toast(t('pages.governanceCompliance.obligationEvidenceSavedToast'), { type: 'success' });
+          await reload();
+        }
+      } catch (error) {
+        const fields = error?.fields || {};
+        toast(Object.values(fields)[0] || error?.message || t('pages.governanceCompliance.saveFailed'), { type: 'danger' });
+      }
     } else if (action === 'new-obligation') {
       try {
         const created = await openFormModal({
@@ -845,7 +1200,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
             if (!select) return;
             const syncTemplateInterval = () => {
               const templateId = String(select.value || renderer.values?.templateId || '');
-              const tpl = templates.find((row) => String(row.id || '') === templateId);
+              const tpl = (Array.isArray(data.templates) ? data.templates : []).find((row) => String(row.id || '') === templateId);
               if (!tpl) return;
               const months = Math.max(1, Number(tpl.defaultIntervalMonths || 12));
               let interval = 'yearly';

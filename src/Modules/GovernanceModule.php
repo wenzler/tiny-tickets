@@ -72,6 +72,7 @@ final class GovernanceModule implements ModuleInterface
         $router->get('/api/governance/compliance/obligations', fn (Request $r, array $p = []) => $controller->obligations($r));
         $router->post('/api/governance/compliance/obligations', fn (Request $r, array $p = []) => $controller->createObligation($r));
         $router->get('/api/governance/compliance/obligations/{id}/clocks', fn (Request $r, array $p) => $controller->obligationClocks($r, $p));
+        $router->post('/api/governance/compliance/obligations/{id}/acknowledge', fn (Request $r, array $p) => $controller->acknowledgeObligation($r, $p));
         $router->patch('/api/governance/compliance/obligations/{id}', fn (Request $r, array $p) => $controller->updateObligation($r, $p));
         $router->delete('/api/governance/compliance/obligations/{id}', fn (Request $r, array $p) => $controller->deleteObligation($r, $p));
         $router->post('/api/governance/compliance/assessments/{id}/migrate-2022', fn (Request $r, array $p) => $controller->migrateAssessment2022($r, $p));
@@ -87,6 +88,8 @@ final class GovernanceModule implements ModuleInterface
         $router->post('/api/governance/compliance/schedules/presets/{id}/apply', fn (Request $r, array $p) => $controller->applySchedulePreset($r, $p));
         $router->post('/api/governance/compliance/schedules/run', fn (Request $r, array $p = []) => $controller->runSchedules($r));
         $router->get('/api/governance/compliance/services', fn (Request $r, array $p = []) => $controller->serviceDossiers($r));
+        $router->get('/api/governance/compliance/services/{id}/management-review-pack', fn (Request $r, array $p) => $controller->managementReviewPack($r, $p));
+        $router->get('/api/governance/compliance/services/{id}/management-review-pack/pdf', fn (Request $r, array $p) => $controller->managementReviewPackPdf($r, $p));
         $router->get('/api/governance/compliance/services/{id}', fn (Request $r, array $p) => $controller->serviceDossier($r, $p));
         $router->get('/api/governance/compliance/evidence/{id}', fn (Request $r, array $p) => $controller->evidenceManifest($r, $p));
         $router->get('/api/governance/compliance/evidence/{id}/bundle', fn (Request $r, array $p) => $controller->evidenceManifestBundle($r, $p));
@@ -105,6 +108,7 @@ final class GovernanceModule implements ModuleInterface
             'compliancePermissions' => [
                 'canView' => $compliance->canView($ctx),
                 'canManage' => $compliance->canManage($ctx),
+                'canManageRisk' => $compliance->canManageRisk($ctx),
                 'canRespond' => $compliance->canRespond($ctx),
                 'canReview' => $compliance->canReview($ctx),
                 'canApprove' => $compliance->canApprove($ctx),
@@ -180,7 +184,22 @@ final class GovernanceModule implements ModuleInterface
             is_array($governanceCfg['clockStages'] ?? null) ? $governanceCfg['clockStages'] : [],
             static fn (array $row): bool => isset($row['id'])
         ));
-        if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {
+        $meta['governanceObligationEvidenceStatuses'] = array_values(array_filter(
+            is_array($governanceCfg['obligationEvidenceStatuses'] ?? null) ? $governanceCfg['obligationEvidenceStatuses'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        $meta['governanceFollowUpStatuses'] = array_values(array_filter(
+            is_array($governanceCfg['followUpStatuses'] ?? null) ? $governanceCfg['followUpStatuses'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        $meta['governanceTemplateTypes'] = array_values(array_filter(
+            is_array($governanceCfg['templateTypes'] ?? null) ? $governanceCfg['templateTypes'] : [],
+            static fn (array $row): bool => isset($row['id'])
+        ));
+        $meta['governanceQuestionTypes'] = array_values(array_map(static fn (string $type): array => [
+            'id' => $type, 'label' => ucfirst(str_replace('_', ' ', $type)),
+        ], is_array($governanceCfg['questionTypes'] ?? null) ? $governanceCfg['questionTypes'] : []));
+        if ($compliance->canManage($ctx) || $compliance->canReview($ctx) || $compliance->canManageRisk($ctx)) {
             $serviceOptions = [];
             foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
                 if (in_array($asset->type, ['service', 'application'], true)) {
@@ -189,6 +208,30 @@ final class GovernanceModule implements ModuleInterface
             }
             usort($serviceOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
             $meta['governanceServiceOptions'] = $serviceOptions;
+        } elseif ($compliance->canRespond($ctx)) {
+            $serviceOptions = [];
+            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                if (in_array($asset->type, ['service', 'application'], true) && $asset->ownerId === $ctx->user->id) {
+                    $serviceOptions[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' · ' . $asset->name];
+                }
+            }
+            $meta['governanceServiceOptions'] = $serviceOptions;
+        }
+        if ($compliance->canView($ctx) || $compliance->canManageRisk($ctx) || $compliance->canRespond($ctx)) {
+            $evidenceLinks = [];
+            $govDrawer = $app->drawersRepo->findDrawerByKey($tenantId, 'GOV');
+            if ($govDrawer !== null) {
+                foreach ($app->drawersRepo->nodesForDrawer($tenantId, $govDrawer->id) as $node) {
+                    if ($node->type === 'page' && !$node->archived) {
+                        $evidenceLinks[] = [
+                            'id' => $node->id,
+                            'label' => $node->title,
+                            'link' => '#/drawer/drawers/' . rawurlencode($govDrawer->id),
+                        ];
+                    }
+                }
+            }
+            $meta['governanceEvidenceLinks'] = $evidenceLinks;
         }
         // Only governance managers/reviewers need the assignable respondent list; ordinary users receive no tenant user directory.
         if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {

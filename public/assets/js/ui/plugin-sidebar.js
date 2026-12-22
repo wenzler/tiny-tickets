@@ -444,7 +444,7 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
 /** Governance app navigation tree (used by the app and non-403 error pages). */
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
   const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
-  const canUseCompliance = canViewGovernance || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.respond');
+  const canUseCompliance = canViewGovernance || store.can('core:governance.risk.manage') || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.respond') || store.can('core:governance.respond.assigned');
   const links = [
     ...(canViewGovernance ? [
       { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },

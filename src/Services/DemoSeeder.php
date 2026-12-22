@@ -297,6 +297,7 @@ final class DemoSeeder
             ['demo-data-admin', 'demo-data-admin@northwind.example', 'Demo Data Administrator', 'Data Administrator', ['app:tiny_tickets:data_admin'], [$servicedesk]],
             ['demo-data-manager', 'demo-data-manager@northwind.example', 'Demo Data Manager', 'Data Manager', ['app:tiny_tickets:data_manager'], [$servicedesk]],
             ['demo-governance-manager', 'demo-governance-manager@northwind.example', 'Demo Governance Manager', 'Governance Manager', ['core:governance_manager'], []],
+            ['demo-governance-risk-manager', 'demo-governance-risk-manager@northwind.example', 'Demo Governance Risk Manager', 'Governance Risk Manager', ['core:governance_risk_manager'], []],
             ['demo-governance-board', 'demo-governance-board@northwind.example', 'Demo Governance Board', 'Governance Board', ['core:governance_board'], []],
             ['demo-governance-reviewer', 'demo-governance-reviewer@northwind.example', 'Demo Governance Reviewer', 'Governance Reviewer', ['core:governance_reviewer'], []],
             ['demo-governance-auditor', 'demo-governance-auditor@northwind.example', 'Demo Governance Auditor', 'Governance Auditor', ['core:governance_auditor'], []],
@@ -2142,6 +2143,7 @@ final class DemoSeeder
                 return;
             }
             $managerCtx = $this->roleContext('demo-governance-manager') ?? $this->ctx;
+            $riskManagerCtx = $this->roleContext('demo-governance-risk-manager') ?? $managerCtx;
             $reviewerCtx = $this->roleContext('demo-governance-reviewer') ?? $this->ctx;
             $respondentCtx = $this->roleContext('demo-service-owner') ?? $managerCtx;
 
@@ -2230,6 +2232,33 @@ final class DemoSeeder
                     } catch (\Throwable $e) {
                         error_log('[tiny-tickets] governance evidence PDF seed skipped: ' . $e->getMessage());
                     }
+                    try {
+                        $signedManifest = $this->app->drawerService->showManifest($this->ctx, $manifestId);
+                        $manifestHash = (string) ($signedManifest['hash'] ?? '');
+                        $signingKey = @openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+                        if ($manifestHash !== '' && $signingKey !== false) {
+                            $privatePem = '';
+                            @openssl_pkey_export($signingKey, $privatePem);
+                            $details = @openssl_pkey_get_details($signingKey);
+                            $ec = is_array($details) && is_array($details['ec'] ?? null) ? $details['ec'] : null;
+                            $signature = '';
+                            if ($ec !== null && isset($ec['x'], $ec['y']) && @openssl_sign($manifestHash, $signature, $privatePem, OPENSSL_ALGO_SHA256)) {
+                                $b64url = static fn (string $bytes): string => rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+                                $this->app->drawerService->addManifestSignature($this->ctx, $manifestId, [
+                                    'algorithm' => 'ES256',
+                                    'signatureBase64' => base64_encode($signature),
+                                    'publicKeyJwk' => [
+                                        'kty' => 'EC', 'crv' => 'P-256',
+                                        'x' => $b64url(str_pad((string) $ec['x'], 32, "\0", STR_PAD_LEFT)),
+                                        'y' => $b64url(str_pad((string) $ec['y'], 32, "\0", STR_PAD_LEFT)),
+                                    ],
+                                    'keyLabel' => 'Demo governance signing key',
+                                ]);
+                            }
+                        }
+                    } catch (\Throwable $e) {
+                        error_log('[tiny-tickets] governance evidence signature seed skipped: ' . $e->getMessage());
+                    }
                 }
 
                 // Overdue draft screening cycle for service-owner inbox demonstration.
@@ -2245,7 +2274,7 @@ final class DemoSeeder
                     'dueAt' => $this->date(20),
                 ]);
                 // Sample remediation finding linked to the approved review.
-                $this->app->governanceComplianceService->createFinding($managerCtx, [
+                $this->app->governanceComplianceService->createFinding($riskManagerCtx, [
                     'assessmentId' => $aid, 'title' => 'Refresh service continuity and DR test evidence',
                     'description' => 'Complete the annual continuity exercise and attach the signed test record to the next governance cycle.',
                     'severity' => 'medium', 'likelihood' => 3, 'impact' => 4, 'treatment' => 'mitigate',
@@ -2260,7 +2289,7 @@ final class DemoSeeder
                 }
             }
             if (!$existingDemoObligation) {
-                $this->app->governanceComplianceService->createObligation($managerCtx, [
+                $this->app->governanceComplianceService->createObligation($riskManagerCtx, [
                     'title' => 'Demo: service incident notification clock',
                     'frameworkId' => 'gdpr',
                     'reference' => 'Demo Art. 33 / NIS2 Art. 23 runbook',
@@ -2338,6 +2367,7 @@ final class DemoSeeder
                 'demo-data-admin@northwind.example' => 'Data Administrator (submits changes)',
                 'demo-data-manager@northwind.example' => 'Data Manager (approves changes)',
                 'demo-governance-manager@northwind.example' => 'Governance Manager (lifecycle, compliance assessments and evidence)',
+                'demo-governance-risk-manager@northwind.example' => 'Governance Risk Manager (risk assessments, findings, obligation register and clocks)',
                 'demo-governance-board@northwind.example' => 'Governance Board (approvals, risk acceptance and oversight)',
                 'demo-governance-reviewer@northwind.example' => 'Governance Reviewer (review queue and evidence verification)',
                 'demo-governance-auditor@northwind.example' => 'Governance Auditor (read-only approved evidence)',

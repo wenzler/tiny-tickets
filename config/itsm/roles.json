@@ -25,6 +25,14 @@
       "permission": "core:governance.manage"
     },
     {
+      "id": "core:governance_risk_manager",
+      "label": "Governance Risk Manager",
+      "description": "Risk and obligation owner: manages risk/control assessments, findings and treatment plans, the tenant obligation register and notification clocks; proposes risk acceptance to the board and does not manage archive lifecycle or approve its own high risks.",
+      "rank": 44,
+      "color": "warning",
+      "permission": "core:governance.risk.manage"
+    },
+    {
       "id": "core:governance_board",
       "label": "Governance Board",
       "description": "Governing Body member: directs governance, approves risk treatment/acceptance, exceptions and management-review outputs, and reads governance evidence.",

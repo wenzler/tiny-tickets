@@ -17,6 +17,8 @@ const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/govern
 const approvalForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_approval.json', import.meta.url), 'utf8'));
 const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_decision.json', import.meta.url), 'utf8'));
 const obligationForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_obligation.json', import.meta.url), 'utf8'));
+const obligationEvidenceForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_obligation_evidence.json', import.meta.url), 'utf8'));
+const findingAcceptanceForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_finding_acceptance.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -45,7 +47,7 @@ function baseMeta() {
       { id: 'iso27001_2022', label: 'ISO/IEC 27001:2022 (2022)' },
       { id: 'nis2', label: 'NIS2 readiness (2022/2555)' },
     ],
-    governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [],
+    governanceTemplates: [], governanceSubjectTypes: [{ id: 'service', label: 'Service' }, { id: 'tenant', label: 'Tenant' }], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [{ id: 'open', label: 'Open' }, { id: 'in_treatment', label: 'In treatment' }, { id: 'pending_board_approval', label: 'Pending board approval' }, { id: 'accepted', label: 'Accepted' }, { id: 'closed', label: 'Closed' }], governanceReviewActions: [], governanceControlStatuses: [],
     governanceRespondentUsers: [{ id: 'usr_1', name: 'Demo Service Owner' }, { id: 'usr_gov', name: 'Greta Governance' }],
     governanceObligationRecurrences: [
       { id: 'ongoing', label: 'Ongoing' }, { id: 'event', label: 'Event-driven' }, { id: 'monthly', label: 'Monthly' },
@@ -56,6 +58,11 @@ function baseMeta() {
     governanceClockAnchors: [{ id: 'awareness', label: 'Awareness / detection' }, { id: 'confirmation', label: 'Internal confirmation' }],
     governanceClockStages: [{ id: 'early_warning', label: 'Early warning' }, { id: 'incident_notification', label: 'Incident notification' }, { id: 'final_report', label: 'Final report' }, { id: 'supervisory_authority', label: 'Supervisory authority notification' }, { id: 'custom', label: 'Custom' }],
     governanceServiceOptions: [{ id: 'ast_1', label: 'CI-001 · Payments & Payroll' }, { id: 'ast_2', label: 'CI-002 · Service Portal' }],
+    governanceEvidenceLinks: [{ id: 'node_ev', label: 'Governance evidence page', link: '#/drawer/drawers/drw_gov/pages/node_ev' }],
+    governanceQuestionTypes: ['boolean', 'single_select', 'multi_select', 'text', 'textarea', 'rich_text', 'date', 'number', 'rating', 'risk', 'control_status', 'owner', 'service', 'evidence_link', 'follow_up'].map((id) => ({ id, label: id.replace(/_/g, ' ') })),
+    governanceTemplateTypes: [{ id: 'screening', label: 'Screening / threshold' }, { id: 'impact_assessment', label: 'Impact assessment' }, { id: 'risk_assessment', label: 'Risk assessment' }, { id: 'control_self_assessment', label: 'Control self-assessment' }],
+    governanceFollowUpStatuses: [{ id: 'open', label: 'Open' }, { id: 'in_progress', label: 'In progress' }, { id: 'done', label: 'Done' }],
+    governanceObligationEvidenceStatuses: [{ id: 'pending', label: 'Pending evidence' }, { id: 'in_progress', label: 'Evidence in progress' }, { id: 'provided', label: 'Evidence provided' }, { id: 'verified', label: 'Evidence verified' }, { id: 'rejected', label: 'Evidence rejected' }, { id: 'not_applicable', label: 'Not applicable' }],
     governanceSchedulePresets: [{ id: 'service_owner_yearly', label: 'Service-owner yearly compliance checklist', description: 'Yearly pre-PIA, CIA and ITIL review schedules.', templateIds: ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], scopeTypes: ['service'], interval: 'yearly', dueInDays: 30 }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
     governanceStage1NextActions: [
@@ -155,7 +162,7 @@ function compliancePayload(overrides = {}) {
     counts: { total: 2, draft: 1, submitted: 0, in_review: 0, changes_requested: 0, approved: 1, rejected: 0, expired: 0, withdrawn: 0, overdue: 1 },
     findingCounts: { open: 1, overdue: 1, pending_board: 0 },
     serviceDossiers: { total: 1, services: [{ id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', criticality: 'critical', environment: 'production', ownerName: 'Demo Service Owner', unowned: false, assessmentCount: 2, openAssessmentCount: 1, overdueAssessmentCount: 1, openFindingCount: 1, nextDueAt: '2026-01-01T00:00:00Z' }], exceptions: [] },
-    permissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
+    permissions: { canView: true, canManage: true, canManageRisk: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
     ...overrides,
   };
 }
@@ -185,13 +192,16 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.equal(governanceModule.routes[0].path, '/governance');
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/compliance'));
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/services/:id'));
+  const complianceRoute = governanceModule.routes.find((r) => r.path === '/governance/compliance');
+  assert.ok(complianceRoute.permissions.includes('core:governance.risk.manage'));
+  assert.ok(complianceRoute.permissions.includes('core:governance.respond.assigned'));
   const privacyRoute = governanceModule.routes.find((r) => r.path === '/governance/privacy');
   assert.ok(privacyRoute, 'governance privacy route exists');
   assert.equal(privacyRoute.exportName, 'renderGovernancePrivacyPage');
   assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
   const privacyMod = await privacyRoute.load();
   assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }
   const mod = await governanceModule.routes[0].load();
@@ -583,7 +593,11 @@ test('Governance service dossier page renders live ownership, obligations, asses
     history: [{ at: '2026-02-01T10:00:00Z', byName: 'Demo Governance Reviewer', type: 'approved', summary: 'Assessment approved', reference: 'GAS-1' }],
     permissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
   };
-  stubDataSource({ getGovernanceServiceDossier: async () => dossier });
+  const packDownloads = [];
+  stubDataSource({
+    getGovernanceServiceDossier: async () => dossier,
+    downloadGovernanceManagementReviewPack: async (id) => { packDownloads.push(id); return { blob: new Blob(['%PDF-1.4 review pack']), filename: 'management-review-pack-CI-001.pdf' }; },
+  });
   await renderGovernanceServiceDossierPage({ path: '/governance/services/ast_1', params: { id: 'ast_1' }, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-governance-dossier-assessment="gas_1"]'));
@@ -597,6 +611,10 @@ test('Governance service dossier page renders live ownership, obligations, asses
   assert.match(body.textContent, /1 overdue finding/);
   assert.match(body.textContent, /Assessment approved/);
   assert.match(body.textContent, /Refresh DR evidence/);
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-dossier-action="download-review-pack"]'));
+  document.querySelector('[data-page-actions] [data-governance-dossier-action="download-review-pack"]').click();
+  await waitFor(() => packDownloads.length === 1);
+  assert.deepEqual(packDownloads, ['ast_1']);
 });
 
 test('Governance compliance page renders and edits the tenant obligation register with per-service scope and notification clocks', async () => {
@@ -722,6 +740,195 @@ test('Governance assessment modal offers and calls the ISO/IEC 27001:2022 migrat
   confirm.click();
   await waitFor(() => migrations.length === 1);
   assert.deepEqual(migrations[0], { id: 'gas_2013', payload: {} });
+});
+
+test('Governance compliance page renders rich question widgets, shared workflow panel, template authoring, obligation evidence and board acceptance', async () => {
+  const customTemplate = {
+    id: 'ctpl_custom', version: 1, frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy',
+    title: 'Custom widget template', description: 'Custom template', type: 'risk_assessment', builtIn: false, frameworkActive: true,
+    defaultIntervalMonths: 6, riskScale: 5, riskBoardThreshold: 16, scopeTypes: ['service'], questionCount: 1,
+    sections: [{ id: 's1', title: 'Risk section', questions: [{ id: 'q1', label: 'Risk narrative', type: 'rich_text', required: true, reference: 'R1', help: 'Describe risk' }] }],
+  };
+  const richAssessment = {
+    id: 'gas_rich', reference: 'GAS-RICH', title: 'Rich assessment cycle', status: 'draft', frameworkId: 'gdpr',
+    frameworkLabel: 'GDPR & ePrivacy', frameworkVersion: '2016/679 + ePrivacy', templateTitle: 'Rich template', templateVersion: 1,
+    subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, dueAt: '2026-12-01T00:00:00Z', riskScore: null,
+    answers: { narrative: 'Initial **draft**', gate: false },
+    template: { sections: [{ id: 'context', title: 'Assessment context', questions: [
+      { id: 'narrative', label: 'Narrative', type: 'rich_text', required: false },
+      { id: 'accountable', label: 'Accountable owner', type: 'owner', required: false },
+      { id: 'affected_service', label: 'Affected service', type: 'service', required: false },
+      { id: 'evidence_link', label: 'Evidence link', type: 'evidence_link', required: false },
+      { id: 'follow_up', label: 'Follow-up action', type: 'follow_up', required: false, options: ['Verify control'] },
+      { id: 'gate', label: 'Ready?', type: 'boolean', required: true },
+    ] }] },
+    evidence: { nodeId: 'node_ev', drawerLink: '/drawer/drawers/drw_gov' }, events: [], findings: [], linkedAssessmentIds: [],
+    capabilities: { canEdit: true, canSubmit: true, canWithdraw: true, canReview: false, canApprove: false, canExtend: false, canManageFindings: true },
+  };
+  let current = compliancePayload({
+    templates: [...compliancePayload().templates, customTemplate],
+    assessments: { total: 3, items: [
+      ...compliancePayload().assessments.items,
+      { id: 'gas_rich', reference: 'GAS-RICH', title: 'Rich assessment cycle', status: 'draft', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', templateTitle: 'Rich template', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' }, assignedToName: 'Demo Service Owner', dueAt: '2026-12-01T00:00:00Z', riskScore: null, overdue: false, evidence: { nodeId: 'node_ev', drawerLink: '/drawer/drawers/drw_gov' } },
+    ] },
+    obligations: [{ id: 'gob_mine', title: 'Owner evidence obligation', reference: 'GDPR Art. 33', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy', regulator: 'ICO', recurrence: 'event', evidenceOwnerId: 'usr_gov', evidenceOwnerName: 'Greta Governance', evidenceStatus: 'pending', evidenceNotes: '', serviceIds: ['ast_1'], serviceNames: ['Payments & Payroll'], notificationClocks: [{ id: 'clk_72', label: 'Notify authority', hours: 72, recipient: 'ICO' }], active: true }],
+    findings: { total: 1, items: [{ id: 'gof_board', reference: 'FND-B', title: 'Board acceptance finding', status: 'pending_board_approval', severity: 'high', ownerName: 'Demo Service Owner', dueDate: '2027-01-10', riskScore: 20, residualScore: 12, subject: { name: 'Payments & Payroll' }, capabilities: { canEdit: false, canAccept: true, canCreateImprovement: false, canCreateTask: false } }] },
+  });
+  store.state.meta.approvalPermissions = { view: true, request: true, decide: true, manage: true };
+  store.state.meta.taskPermissions = { view: true, manage: true };
+  const saves = [];
+  const acknowledgements = [];
+  const templateCreates = [];
+  const templateVersionCreates = [];
+  const findingUpdates = [];
+  let workflowLoaded = false;
+  stubDataSource({
+    getGovernanceCompliance: async () => current,
+    getGovernanceAssessment: async () => richAssessment,
+    getForm: async (name) => {
+      if (name === 'governance_obligation_evidence') return obligationEvidenceForm;
+      if (name === 'governance_finding_acceptance') return findingAcceptanceForm;
+      return policyForm;
+    },
+    listTasks: async () => { workflowLoaded = true; return { parent: { type: 'governance_assessment', id: 'gas_rich' }, tasks: [], total: 0, permissions: { canManage: true } }; },
+    listApprovals: async () => ({ parent: { type: 'governance_assessment', id: 'gas_rich' }, approvals: [], total: 0, permissions: { canRequest: true } }),
+    saveGovernanceAssessmentAnswers: async (id, answers) => { saves.push({ id, answers }); return richAssessment; },
+    acknowledgeGovernanceObligation: async (id, payload) => {
+      acknowledgements.push({ id, payload });
+      current = compliancePayload({
+        ...current,
+        obligations: [{ ...current.obligations[0], evidenceStatus: payload.evidenceStatus, evidenceNotes: payload.evidenceNotes }],
+      });
+      return { obligation: { id, ...payload }, obligations: current.obligations };
+    },
+    createGovernanceComplianceTemplate: async (payload) => {
+      templateCreates.push(payload);
+      current = compliancePayload({
+        ...current,
+        templates: [...current.templates, { ...customTemplate, id: 'ctpl_new', ...payload, builtIn: false }],
+      });
+      return { template: { id: 'ctpl_new', ...payload } };
+    },
+    createGovernanceComplianceTemplateVersion: async (id, payload) => {
+      templateVersionCreates.push({ id, payload });
+      return { template: { ...customTemplate, ...payload, id, version: 2 } };
+    },
+    updateGovernanceFinding: async (id, payload) => {
+      findingUpdates.push({ id, payload });
+      return { id, ...current.findings.items[0], ...payload, capabilities: { canEdit: false, canAccept: true } };
+    },
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  let body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-obligation="gob_mine"]'));
+
+  // Open the assessment modal and exercise rich/owner/service/evidence/follow-up widgets.
+  body.querySelector('[data-governance-compliance-action="open-assessment"][data-id="gas_rich"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-governance-assessment-detail="gas_rich"]'));
+  assert.ok(modal.querySelector('[data-richtext-wrapper] [role="toolbar"]'));
+  const narrative = modal.querySelector('[data-richtext-input="narrative"]');
+  narrative.value = '**Updated** narrative [evidence](https://example.test/doc)';
+  narrative.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.match(modal.querySelector('[data-richtext-preview="narrative"]').innerHTML, /<strong>Updated<\/strong>/);
+  assert.ok(modal.querySelector('select[data-answer="accountable"]'));
+  assert.ok(modal.querySelector('select[data-answer="affected_service"]').querySelector('option[value="ast_1"]'));
+  assert.ok(modal.querySelector('input[list="gov-evidence-links-evidence_link"]'));
+  assert.ok(modal.querySelector('datalist#gov-evidence-links-evidence_link option[value="#/drawer/drawers/drw_gov"]'));
+  assert.ok(modal.querySelector('[data-followup-widget="follow_up"]'));
+  modal.querySelector('select[data-answer="accountable"]').value = 'usr_1';
+  modal.querySelector('select[data-answer="affected_service"]').value = 'ast_1';
+  modal.querySelector('input[data-answer="evidence_link"]').value = '#/drawer/drawers/drw_gov';
+  modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="note"]').value = 'Verify retention schedule';
+  modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="ownerId"]').value = 'usr_1';
+  modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="dueDate"]').value = '2026-12-31';
+  modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="status"]').value = 'in_progress';
+  modal.querySelector('input[data-answer="gate"]').checked = true;
+  modal.querySelector('[data-governance-compliance-action="save-answers"]').click();
+  await waitFor(() => saves.length === 1);
+  assert.deepEqual(saves[0], {
+    id: 'gas_rich',
+    answers: {
+      narrative: '**Updated** narrative [evidence](https://example.test/doc)',
+      accountable: 'usr_1', affected_service: 'ast_1', evidence_link: '#/drawer/drawers/drw_gov',
+      follow_up: { note: 'Verify retention schedule', ownerId: 'usr_1', dueDate: '2026-12-31', status: 'in_progress' },
+      gate: true,
+    },
+  });
+  await waitFor(() => modal.querySelector('[data-workflow-panel="governance_assessment:gas_rich"]'));
+  assert.equal(workflowLoaded, true);
+  modal.querySelector('.btn-close').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Template authoring modal creates a custom template with a rich_text question.
+  document.querySelector('[data-page-actions] [data-governance-compliance-action="new-template"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('[data-tpl-title]').value = 'DOM authored template';
+  modal.querySelector('[data-tpl-framework]').value = 'gdpr';
+  modal.querySelector('[data-tpl-type]').value = 'risk_assessment';
+  modal.querySelector('[data-tpl-description]').value = 'Authored in the browser';
+  modal.querySelector('[data-tpl-interval]').value = '6';
+  modal.querySelector('[data-tpl-risk-scale]').value = '5';
+  modal.querySelector('[data-tpl-board-threshold]').value = '16';
+  const tplSection = modal.querySelector('[data-tpl-section]');
+  tplSection.querySelector('[data-tpl-section-id]').value = 's1';
+  tplSection.querySelector('[data-tpl-section-title]').value = 'Risk section';
+  const tplQuestion = tplSection.querySelector('[data-tpl-question]');
+  tplQuestion.querySelector('[data-tpl-question-id]').value = 'q1';
+  tplQuestion.querySelector('[data-tpl-question-label]').value = 'Risk narrative';
+  tplQuestion.querySelector('[data-tpl-question-type]').value = 'rich_text';
+  tplQuestion.querySelector('[data-tpl-question-reference]').value = 'R1';
+  tplQuestion.querySelector('[data-tpl-question-required]').checked = true;
+  tplQuestion.querySelector('[data-tpl-question-help]').value = 'Describe the risk';
+  modal.querySelector('[data-template-submit]').click();
+  await waitFor(() => templateCreates.length === 1);
+  assert.equal(templateCreates[0].title, 'DOM authored template');
+  assert.equal(templateCreates[0].frameworkId, 'gdpr');
+  assert.equal(templateCreates[0].type, 'risk_assessment');
+  assert.deepEqual(templateCreates[0].scopeTypes, ['service', 'tenant']);
+  assert.equal(templateCreates[0].sections[0].id, 's1');
+  assert.equal(templateCreates[0].sections[0].questions[0].type, 'rich_text');
+  assert.equal(templateCreates[0].sections[0].questions[0].required, true);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Custom template version action reuses the authoring modal.
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-compliance-action="new-template-version"][data-id="ctpl_custom"]'));
+  body.querySelector('[data-governance-compliance-action="new-template-version"][data-id="ctpl_custom"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(modal.querySelector('[data-tpl-title]').value, 'Custom widget template');
+  modal.querySelector('[data-tpl-title]').value = 'Custom widget template v2';
+  modal.querySelector('[data-template-submit]').click();
+  await waitFor(() => templateVersionCreates.length === 1);
+  assert.equal(templateVersionCreates[0].id, 'ctpl_custom');
+  assert.equal(templateVersionCreates[0].payload.title, 'Custom widget template v2');
+  assert.equal(templateVersionCreates[0].payload.sections[0].questions[0].type, 'rich_text');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Obligation evidence acknowledgement through the data-driven form.
+  body = await waitFor(() => document.querySelector('[data-page-body]'));
+  assert.ok(body.querySelector('[data-governance-my-obligation="gob_mine"]'));
+  body.querySelector('[data-governance-compliance-action="acknowledge-obligation"][data-id="gob_mine"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('select[name="evidenceStatus"]').value = 'provided';
+  modal.querySelector('textarea[name="evidenceNotes"]').value = 'Evidence uploaded to shared drive';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => acknowledgements.length === 1);
+  assert.deepEqual(acknowledgements[0], { id: 'gob_mine', payload: { evidenceStatus: 'provided', evidenceNotes: 'Evidence uploaded to shared drive' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Board acceptance button is offered without generic edit capability.
+  const boardRow = await waitFor(() => document.querySelector('[data-page-body] [data-governance-finding="gof_board"]'));
+  assert.ok(boardRow.querySelector('[data-governance-compliance-action="accept-finding"][data-id="gof_board"]'));
+  assert.equal(boardRow.querySelector('[data-governance-compliance-action="edit-finding"]'), null);
+  boardRow.querySelector('[data-governance-compliance-action="accept-finding"][data-id="gof_board"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('select[name="status"]').value = 'accepted';
+  modal.querySelector('input[name="residualScore"]').value = '9';
+  modal.querySelector('textarea[name="note"]').value = 'Board accepted residual risk';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => findingUpdates.length === 1);
+  assert.deepEqual(findingUpdates[0], { id: 'gof_board', payload: { status: 'accepted', residualScore: 9, note: 'Board accepted residual risk' } });
 });
 
 test('403 pages omit plugin sidebars (no leaked names) while other plugin error pages hydrate safely', async () => {

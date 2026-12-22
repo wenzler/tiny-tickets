@@ -80,7 +80,8 @@
       "core:governance.respond",
       "core:governance.review",
       "core:governance.approve",
-      "core:governance.audit"
+      "core:governance.audit",
+      "core:governance.risk.manage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -142,7 +143,8 @@
     "app:tiny_tickets:service_requester": [
       "app:tiny_tickets:tickets.create",
       "app:tiny_tickets:service_requests.create",
-      "app:tiny_tickets:service_requests.viewOwn"
+      "app:tiny_tickets:service_requests.viewOwn",
+      "core:governance.respond.assigned"
     ],
     "app:tiny_tickets:change_manager": [
       "app:tiny_tickets:changes.viewAll",
@@ -446,6 +448,10 @@
     "core:governance_auditor": [
       "core:governance.view",
       "core:governance.audit"
+    ],
+    "core:governance_risk_manager": [
+      "core:governance.respond",
+      "core:governance.risk.manage"
     ]
   }
 }

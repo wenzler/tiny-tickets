@@ -1,0 +1,53 @@
+{
+  "id": "governance_obligation_evidence",
+  "title": {
+    "en": "Obligation evidence status",
+    "de": "Nachweisstatus der Pflicht",
+    "ru": "Статус доказательств обязанности"
+  },
+  "description": {
+    "en": "Assigned evidence owners and risk/governance managers record the current evidence status and supporting notes for this obligation.",
+    "de": "Zugewiesene Nachweisverantwortliche sowie Risiko-/Governance-Manager erfassen den aktuellen Nachweisstatus und ergänzende Notizen für diese Pflicht.",
+    "ru": "Назначенные ответственные за доказательства и руководители рисков/управления записывают текущий статус доказательств и пояснения по этой обязанности."
+  },
+  "submitLabel": {
+    "en": "Save evidence status",
+    "de": "Nachweisstatus speichern",
+    "ru": "Сохранить статус доказательств"
+  },
+  "fields": [
+    {
+      "name": "evidenceStatus",
+      "label": {
+        "en": "Evidence status",
+        "de": "Nachweisstatus",
+        "ru": "Статус доказательств"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceObligationEvidenceStatuses",
+      "help": {
+        "en": "Record whether the required evidence is still pending, in progress, provided or verified.",
+        "de": "Erfassen Sie, ob der geforderte Nachweis noch aussteht, in Bearbeitung, bereitgestellt oder geprüft ist.",
+        "ru": "Укажите, ожидаются ли доказательства, готовятся, предоставлены или проверены."
+      }
+    },
+    {
+      "name": "evidenceNotes",
+      "label": {
+        "en": "Evidence notes",
+        "de": "Nachweisnotizen",
+        "ru": "Заметки о доказательствах"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000,
+      "help": {
+        "en": "Reference evidence location, outstanding gaps or verification notes. Up to 2000 characters.",
+        "de": "Verweisen Sie auf den Nachweisort, offene Lücken oder Prüfnotizen. Bis zu 2000 Zeichen.",
+        "ru": "Укажите расположение доказательств, открытые пробелы или заметки о проверке. До 2000 символов."
+      }
+    }
+  ]
+}

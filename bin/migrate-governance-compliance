@@ -1,0 +1,170 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration for Governance compliance workflow depth.
+ *
+ * - Adds the evidence acknowledgement fields (evidenceStatus, evidenceNotes,
+ *   lastAcknowledgedAt, lastAcknowledgedBy, lastAcknowledgedByName) to tenant
+ *   governance_obligations.json override/custom rows.
+ * - Adds shared approval-chain linkage fields (approvalId, approvalStatus) to
+ *   governance_assessments.json and governance_findings.json rows.
+ *
+ * Run offline while the app is stopped (or after a backup). The script is
+ * idempotent and the current app generation reads only the migrated shapes.
+ *
+ * Usage:
+ *   php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
+        echo "Rewrites Governance obligation evidence and assessment approval-link fields to the current format.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+if ($driver === 'json' && !is_dir($dataDir . '/tenants')) {
+    echo "No tenant data tree found at {$dataDir}/tenants; nothing to migrate.\n";
+    exit(0);
+}
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $store = new JsonFileStore($dataDir, $dryRun);
+    }
+
+    $statuses = ['pending', 'in_progress', 'provided', 'verified', 'rejected', 'not_applicable'];
+    $tenantsScanned = 0;
+    $filesChanged = 0;
+    $obligationsChanged = 0;
+    $assessmentsChanged = 0;
+    $findingsChanged = 0;
+
+    foreach ($store->tenantIds() as $tenantId) {
+        $tenantsScanned++;
+        if ($store->tenantFileExists($tenantId, 'governance_obligations.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_obligations.json', ['version' => 1, 'items' => []]);
+            $items = [];
+            foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $status = (string) ($row['evidenceStatus'] ?? 'pending');
+                $row['evidenceStatus'] = in_array($status, $statuses, true) ? $status : 'pending';
+                $row['evidenceNotes'] = is_string($row['evidenceNotes'] ?? null) ? $row['evidenceNotes'] : '';
+                $row['lastAcknowledgedAt'] ??= null;
+                $row['lastAcknowledgedBy'] ??= null;
+                $row['lastAcknowledgedByName'] ??= null;
+                $items[] = $row;
+            }
+            $next = ['version' => 1, 'items' => $items];
+            if ($next !== $doc) {
+                $obligationsChanged++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_obligations.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+        if ($store->tenantFileExists($tenantId, 'governance_findings.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_findings.json', ['version' => 1, 'items' => []]);
+            $items = [];
+            foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $row['approvalId'] ??= null;
+                $row['approvalStatus'] ??= null;
+                $items[] = $row;
+            }
+            $next = ['version' => 1, 'items' => $items];
+            if ($next !== $doc) {
+                $findingsChanged++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_findings.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+        if ($store->tenantFileExists($tenantId, 'governance_assessments.json')) {
+            $doc = $store->readTenant($tenantId, 'governance_assessments.json', ['version' => 1, 'items' => []]);
+            $items = [];
+            foreach ((is_array($doc['items'] ?? null) ? $doc['items'] : []) as $row) {
+                if (!is_array($row)) {
+                    continue;
+                }
+                $row['approvalId'] ??= null;
+                $row['approvalStatus'] ??= null;
+                $items[] = $row;
+            }
+            $next = ['version' => 1, 'items' => $items];
+            if ($next !== $doc) {
+                $assessmentsChanged++;
+                $filesChanged++;
+                if (!$dryRun) {
+                    $store->mutateTenant($tenantId, 'governance_assessments.json', static function (array &$target) use ($next): void {
+                        $target = $next;
+                    }, $next);
+                }
+            }
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Governance compliance migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Governance compliance migration ({$mode}) in {$dataDir}\n";
+echo "Tenants scanned: {$tenantsScanned}\n";
+echo "Obligation documents changed: {$obligationsChanged}\n";
+echo "Assessment documents changed: {$assessmentsChanged}\n";
+echo "Finding documents changed: {$findingsChanged}\n";
+echo "Total files changed: {$filesChanged}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

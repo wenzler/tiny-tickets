@@ -59,6 +59,8 @@ final class GovernanceComplianceService
         private readonly ?NotificationService $notifications = null,
         private readonly ?ImprovementActionService $improvements = null,
         private readonly ?TaskService $tasks = null,
+        private readonly ?ApprovalService $approvalService = null,
+        private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {
     }
 
@@ -76,6 +78,7 @@ final class GovernanceComplianceService
             || $ctx->can('core:governance.manage')
             || $ctx->can('core:governance.review')
             || $ctx->can('core:governance.approve')
+            || $ctx->can('core:governance.risk.manage')
             || $ctx->can('core:governance.audit');
     }
 
@@ -84,9 +87,14 @@ final class GovernanceComplianceService
         return $ctx->isMasterAdmin() || $ctx->can('core:governance.manage');
     }
 
+    public function canManageRisk(AuthContextDTO $ctx): bool
+    {
+        return $ctx->isMasterAdmin() || $ctx->can('core:governance.manage') || $ctx->can('core:governance.risk.manage');
+    }
+
     public function canRespond(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->can('core:governance.respond') || $this->canManage($ctx);
+        return $ctx->isMasterAdmin() || $ctx->can('core:governance.respond') || $ctx->can('core:governance.respond.assigned') || $this->canManage($ctx);
     }
 
     public function canReview(AuthContextDTO $ctx): bool
@@ -115,6 +123,13 @@ final class GovernanceComplianceService
     {
         if (!$this->canManage($ctx)) {
             throw HttpException::forbidden('You do not have permission to manage governance compliance settings and templates.');
+        }
+    }
+
+    public function requireManageRisk(AuthContextDTO $ctx): void
+    {
+        if (!$this->canManageRisk($ctx)) {
+            throw HttpException::forbidden('You do not have permission to manage governance risks, findings and obligations.');
         }
     }
 
@@ -288,6 +303,11 @@ final class GovernanceComplianceService
                 'serviceIds' => array_values(array_map('strval', is_array($row['serviceIds'] ?? null) ? $row['serviceIds'] : [])),
                 'notificationClocks' => array_values(is_array($row['notificationClocks'] ?? null) ? $row['notificationClocks'] : []),
                 'active' => (bool) ($row['active'] ?? true),
+                'evidenceStatus' => (string) ($row['evidenceStatus'] ?? 'pending'),
+                'evidenceNotes' => (string) ($row['evidenceNotes'] ?? ''),
+                'lastAcknowledgedAt' => $row['lastAcknowledgedAt'] ?? null,
+                'lastAcknowledgedBy' => $row['lastAcknowledgedBy'] ?? null,
+                'lastAcknowledgedByName' => $row['lastAcknowledgedByName'] ?? null,
             ];
         }
         return array_values($rows);
@@ -394,6 +414,11 @@ final class GovernanceComplianceService
             }
             $row['notificationClocks'] = $clocks;
             $row['clockCount'] = count($clocks);
+            $row['evidenceStatus'] = (string) ($row['evidenceStatus'] ?? 'pending');
+            $row['evidenceNotes'] = (string) ($row['evidenceNotes'] ?? '');
+            $row['lastAcknowledgedAt'] = isset($row['lastAcknowledgedAt']) && $row['lastAcknowledgedAt'] !== '' ? (string) $row['lastAcknowledgedAt'] : null;
+            $row['lastAcknowledgedBy'] = isset($row['lastAcknowledgedBy']) && $row['lastAcknowledgedBy'] !== '' ? (string) $row['lastAcknowledgedBy'] : null;
+            $row['lastAcknowledgedByName'] = isset($row['lastAcknowledgedByName']) && $row['lastAcknowledgedByName'] !== '' ? (string) $row['lastAcknowledgedByName'] : null;
             if ($activeOnly && !$row['active']) {
                 continue;
             }
@@ -621,14 +646,20 @@ final class GovernanceComplianceService
     /** @param array<string,mixed> $params @return array<string,mixed> */
     public function listObligations(AuthContextDTO $ctx, array $params = []): array
     {
-        $this->requireView($ctx);
         $tenantId = $ctx->tenant->id;
+        $canViewAll = $this->canView($ctx) || $this->canManageRisk($ctx);
+        if (!$canViewAll && !$this->canRespond($ctx)) {
+            throw HttpException::forbidden('You do not have permission to view governance obligations.');
+        }
         $frameworkFilter = trim((string) ($params['frameworkId'] ?? ''));
         $serviceFilter = trim((string) ($params['serviceId'] ?? ''));
         $search = mb_strtolower(trim((string) ($params['search'] ?? '')));
         $activeFilter = array_key_exists('active', $params) ? Input::bool($params['active'], true) : null;
         $rows = [];
         foreach ($this->mergedObligationRows($tenantId, false) as $row) {
+            if (!$canViewAll && (string) ($row['evidenceOwnerId'] ?? '') !== $ctx->user->id) {
+                continue;
+            }
             if ($frameworkFilter !== '' && ($row['frameworkId'] ?? '') !== $frameworkFilter) {
                 continue;
             }
@@ -652,7 +683,7 @@ final class GovernanceComplianceService
     /** @param array<string,mixed> $input @return array<string,mixed> */
     public function createObligation(AuthContextDTO $ctx, array $input): array
     {
-        $this->requireManage($ctx);
+        $this->requireManageRisk($ctx);
         $tenantId = $ctx->tenant->id;
         [$clean] = $this->validateObligationInput($tenantId, $input, null);
         $id = Ids::new('gob');
@@ -662,6 +693,8 @@ final class GovernanceComplianceService
             'createdBy' => $ctx->user->id, 'createdByName' => $ctx->user->name,
             'updatedBy' => $ctx->user->id, 'updatedByName' => $ctx->user->name,
             'createdAt' => $now, 'updatedAt' => $now,
+            'evidenceStatus' => 'pending', 'evidenceNotes' => '',
+            'lastAcknowledgedAt' => null, 'lastAcknowledgedBy' => null, 'lastAcknowledgedByName' => null,
         ];
         $this->saveObligationRow($tenantId, $row);
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'obligation_created', 'obligation', $id, [
@@ -673,7 +706,7 @@ final class GovernanceComplianceService
     /** @param array<string,mixed> $input @return array<string,mixed> */
     public function updateObligation(AuthContextDTO $ctx, string $id, array $input): array
     {
-        $this->requireManage($ctx);
+        $this->requireManageRisk($ctx);
         $tenantId = $ctx->tenant->id;
         $existingMerged = $this->findObligationRow($tenantId, $id);
         [$clean] = $this->validateObligationInput($tenantId, $input, $existingMerged);
@@ -685,6 +718,11 @@ final class GovernanceComplianceService
             'createdByName' => $existingRow['createdByName'] ?? $ctx->user->name,
             'updatedBy' => $ctx->user->id, 'updatedByName' => $ctx->user->name,
             'createdAt' => $existingRow['createdAt'] ?? $now, 'updatedAt' => $now,
+            'evidenceStatus' => $existingRow['evidenceStatus'] ?? ($existingMerged['evidenceStatus'] ?? 'pending'),
+            'evidenceNotes' => $existingRow['evidenceNotes'] ?? ($existingMerged['evidenceNotes'] ?? ''),
+            'lastAcknowledgedAt' => $existingRow['lastAcknowledgedAt'] ?? ($existingMerged['lastAcknowledgedAt'] ?? null),
+            'lastAcknowledgedBy' => $existingRow['lastAcknowledgedBy'] ?? ($existingMerged['lastAcknowledgedBy'] ?? null),
+            'lastAcknowledgedByName' => $existingRow['lastAcknowledgedByName'] ?? ($existingMerged['lastAcknowledgedByName'] ?? null),
         ];
         $this->saveObligationRow($tenantId, $row);
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'obligation_updated', 'obligation', $id, [
@@ -697,7 +735,7 @@ final class GovernanceComplianceService
     /** @return array<string,mixed> */
     public function deleteObligation(AuthContextDTO $ctx, string $id): array
     {
-        $this->requireManage($ctx);
+        $this->requireManageRisk($ctx);
         $tenantId = $ctx->tenant->id;
         $baselineIds = array_map(static fn (array $row): string => (string) $row['id'], $this->baselineObligations());
         $hasBaseline = in_array($id, $baselineIds, true);
@@ -713,6 +751,43 @@ final class GovernanceComplianceService
             'obligation' => $hasBaseline ? $this->findObligationRow($tenantId, $id) : null,
             'obligations' => $this->mergedObligationRows($tenantId),
         ];
+    }
+
+    /** @param array<string,mixed> $input @return array<string,mixed> */
+    public function acknowledgeObligation(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $existingMerged = $this->findObligationRow($tenantId, $id);
+        $isOwner = (string) ($existingMerged['evidenceOwnerId'] ?? '') === $ctx->user->id;
+        if (!$this->canManageRisk($ctx) && !$isOwner) {
+            throw HttpException::forbidden('Only the assigned evidence owner or a risk/governance manager can update obligation evidence.');
+        }
+        $statuses = $this->optionIds('obligationEvidenceStatuses', ['pending', 'in_progress', 'provided', 'verified', 'rejected', 'not_applicable']);
+        $status = trim((string) ($input['evidenceStatus'] ?? ($existingMerged['evidenceStatus'] ?? 'pending')));
+        if (!isset($statuses[$status])) {
+            throw HttpException::validation(['evidenceStatus' => 'Select a valid obligation evidence status.']);
+        }
+        $notes = trim((string) ($input['evidenceNotes'] ?? ($existingMerged['evidenceNotes'] ?? '')));
+        if (mb_strlen($notes) > 2000) {
+            throw HttpException::validation(['evidenceNotes' => 'Evidence notes must be 2000 characters or fewer.']);
+        }
+        [$clean] = $this->validateObligationInput($tenantId, [], $existingMerged);
+        $existingRow = $this->tenantObligationMap($tenantId)[$id] ?? null;
+        $now = Dates::now();
+        $row = $clean + [
+            'id' => $id, 'tenantId' => $tenantId, 'source' => 'tenant',
+            'createdBy' => $existingRow['createdBy'] ?? $ctx->user->id,
+            'createdByName' => $existingRow['createdByName'] ?? $ctx->user->name,
+            'updatedBy' => $ctx->user->id, 'updatedByName' => $ctx->user->name,
+            'createdAt' => $existingRow['createdAt'] ?? $now, 'updatedAt' => $now,
+            'evidenceStatus' => $status, 'evidenceNotes' => $notes,
+            'lastAcknowledgedAt' => $now, 'lastAcknowledgedBy' => $ctx->user->id, 'lastAcknowledgedByName' => $ctx->user->name,
+        ];
+        $this->saveObligationRow($tenantId, $row);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'obligation_evidence_acknowledged', 'obligation', $id, [
+            'evidenceStatus' => $status, 'evidenceOwnerId' => $existingMerged['evidenceOwnerId'] ?? null,
+        ]);
+        return ['obligation' => $this->findObligationRow($tenantId, $id), 'obligations' => $this->listObligations($ctx)['items'] ?? []];
     }
 
     /** @param array<string,mixed> $params @return array<string,mixed> */
@@ -1332,11 +1407,12 @@ final class GovernanceComplianceService
     public function overview(AuthContextDTO $ctx): array
     {
         $tenantId = $ctx->tenant->id;
-        $frameworks = $this->frameworks($tenantId);
-        $templates = $this->templates($ctx);
+        $canViewCatalogue = $this->canView($ctx);
+        $frameworks = $canViewCatalogue ? $this->frameworks($tenantId) : [];
+        $templates = $canViewCatalogue ? $this->templates($ctx) : [];
         $assessments = $this->listAssessments($ctx, ['limit' => 500]);
         $findings = $this->listFindings($ctx, ['limit' => 500]);
-        $schedules = $this->canView($ctx) ? $this->schedulesPayload($ctx, $this->allSchedules($tenantId)) : [];
+        $schedules = $canViewCatalogue ? $this->schedulesPayload($ctx, $this->allSchedules($tenantId)) : [];
         $canGovernance = $this->canView($ctx);
         $counts = ['total' => 0, 'overdue' => 0];
         foreach (self::STATUSES as $status) {
@@ -1366,7 +1442,13 @@ final class GovernanceComplianceService
                 $findingCounts['pending_board']++;
             }
         }
-        $obligations = $this->mergedObligationRows($tenantId);
+        if ($canViewCatalogue) {
+            $obligations = $this->mergedObligationRows($tenantId);
+        } elseif ($this->canRespond($ctx)) {
+            $obligations = array_values(array_filter($this->mergedObligationRows($tenantId, false), static fn (array $row): bool => (string) ($row['evidenceOwnerId'] ?? '') === $ctx->user->id));
+        } else {
+            $obligations = [];
+        }
         $obligationCounts = ['total' => count($obligations), 'active' => 0, 'withClocks' => 0];
         foreach ($obligations as $obligation) {
             if ($obligation['active'] ?? true) {
@@ -1378,17 +1460,17 @@ final class GovernanceComplianceService
         }
         return [
             'frameworks' => $frameworks,
-            'mappings' => $this->mappings($tenantId),
+            'mappings' => $canViewCatalogue ? $this->mappings($tenantId) : [],
             'templates' => $templates,
             'obligations' => $obligations,
             'obligationCounts' => $obligationCounts,
-            'settings' => $this->settings($tenantId),
+            'settings' => $canViewCatalogue ? $this->settings($tenantId) : ['enabledOptionalFrameworks' => [], 'updatedAt' => null, 'updatedByName' => null],
             'assessments' => $assessments,
             'myAssessments' => array_slice($myAssessments, 0, 20),
             'reviewQueue' => array_slice($reviewQueue, 0, 20),
             'findings' => $findings,
             'schedules' => $schedules,
-            'schedulePresets' => $this->schedulePresets($tenantId),
+            'schedulePresets' => $canViewCatalogue ? $this->schedulePresets($tenantId) : [],
             'counts' => $counts,
             'findingCounts' => $findingCounts,
             'serviceDossiers' => $this->serviceDossiers($ctx),
@@ -1407,6 +1489,7 @@ final class GovernanceComplianceService
         return [
             'canView' => $this->canView($ctx),
             'canManage' => $this->canManage($ctx),
+            'canManageRisk' => $this->canManageRisk($ctx),
             'canRespond' => $this->canRespond($ctx),
             'canReview' => $this->canReview($ctx),
             'canApprove' => $this->canApprove($ctx),
@@ -1533,12 +1616,19 @@ final class GovernanceComplianceService
     /** @return array<string,mixed> */
     public function createAssessment(AuthContextDTO $ctx, array $input): array
     {
-        $this->requireManage($ctx);
         $tenantId = $ctx->tenant->id;
         $errors = [];
         $templateId = trim((string) ($input['templateId'] ?? ''));
         $version = isset($input['templateVersion']) && is_numeric($input['templateVersion']) ? (int) $input['templateVersion'] : null;
         $template = $templateId !== '' ? $this->templateDefinition($tenantId, $templateId, $version) : null;
+        if (!$this->canManage($ctx)) {
+            if (!$this->canManageRisk($ctx)) {
+                throw HttpException::forbidden('You do not have permission to manage governance assessments.');
+            }
+            if ($template === null || !in_array((string) ($template['type'] ?? ''), ['risk_assessment', 'control_self_assessment', 'third_party'], true)) {
+                throw HttpException::forbidden('Risk managers can only create risk, control or supplier assessments.');
+            }
+        }
         if ($template === null) {
             $errors['templateId'] = 'Select a valid governance assessment template.';
         } else {
@@ -1618,6 +1708,8 @@ final class GovernanceComplianceService
             'scheduleId' => isset($input['scheduleId']) ? (string) $input['scheduleId'] : null,
             'periodKey' => isset($input['periodKey']) ? (string) $input['periodKey'] : null,
             'sourceAssessmentId' => isset($input['sourceAssessmentId']) ? (string) $input['sourceAssessmentId'] : null,
+            'approvalId' => null,
+            'approvalStatus' => null,
             'branchRule' => $input['branchRule'] ?? null,
             'linkedAssessmentIds' => [],
             'answers' => [],
@@ -1871,7 +1963,6 @@ final class GovernanceComplianceService
         $now = Dates::now();
         $mine = $this->isAssessmentRespondent($ctx, $assessment);
         $editable = in_array((string) ($assessment['status'] ?? ''), ['draft', 'changes_requested'], true)
-            && ($this->canManage($ctx) || $this->isAssessmentRespondent($ctx, $assessment))
             && $this->assessmentEditableBy($ctx, $assessment);
         $summary = $this->assessmentSummary($assessment, $now, $mine);
         $summary['template'] = $template;
@@ -1881,6 +1972,8 @@ final class GovernanceComplianceService
         $summary['branchedFromAssessmentId'] = $assessment['sourceAssessmentId'] ?? null;
         $summary['sourceAssessmentId'] = $assessment['sourceAssessmentId'] ?? null;
         $summary['migrationSource'] = $assessment['migrationSource'] ?? null;
+        $summary['approvalId'] = $assessment['approvalId'] ?? null;
+        $summary['approvalStatus'] = $assessment['approvalStatus'] ?? null;
         $migrationFramework = $this->framework($tenantId, 'iso27001_2022');
         $sourceTemplateId = (string) ($assessment['templateId'] ?? '');
         $summary['capabilities'] = [
@@ -1895,6 +1988,7 @@ final class GovernanceComplianceService
             'canMigrate2022' => $this->canManage($ctx)
                 && ($migrationFramework['active'] ?? false)
                 && in_array($sourceTemplateId, ['iso27001_controls', 'iso27001_2013_annex_a_full', 'iso27002_2013_controls'], true),
+            'canManageRisk' => $this->canManageRisk($ctx),
             'requiresBoardApproval' => (bool) ($assessment['requiresBoardApproval'] ?? false),
         ];
         $summary['findings'] = array_values(array_filter(
@@ -1965,6 +2059,9 @@ final class GovernanceComplianceService
         if ($this->canManage($ctx)) {
             return true;
         }
+        if ($this->canManageRisk($ctx) && in_array((string) ($assessment['templateType'] ?? ''), ['risk_assessment', 'control_self_assessment', 'third_party'], true)) {
+            return true;
+        }
         if ($this->isAssessmentRespondent($ctx, $assessment)) {
             return true;
         }
@@ -2015,7 +2112,7 @@ final class GovernanceComplianceService
         foreach ($answers as $key => $value) {
             $merged[(string) $key] = $value;
         }
-        $validated = $this->validateAnswers($template, $merged, false);
+        $validated = $this->validateAnswers($tenantId, $template, $merged, false);
         $assessment['answers'] = $validated['answers'];
         $this->appendAssessmentEvent($assessment, 'answers_saved', $ctx, 'Draft answers saved.');
         $this->saveAssessment($assessment);
@@ -2031,7 +2128,7 @@ final class GovernanceComplianceService
      * @param array<string,mixed> $answers
      * @return array{answers:array<string,mixed>,risks:array<int,array<string,mixed>>,riskScore:int,riskLevel:string,requiresBoardApproval:bool}
      */
-    private function validateAnswers(array $template, array $answers, bool $requireAll): array
+    private function validateAnswers(string $tenantId, array $template, array $answers, bool $requireAll): array
     {
         $errors = [];
         $clean = [];
@@ -2047,6 +2144,13 @@ final class GovernanceComplianceService
             $has = array_key_exists($qid, $answers);
             $raw = $has ? $answers[$qid] : null;
             $blank = $raw === null || $raw === '' || (is_array($raw) && $raw === []);
+            if (!$blank && $type === 'follow_up' && is_array($raw)) {
+                $rawStatus = trim((string) ($raw['status'] ?? 'open'));
+                $blank = trim((string) ($raw['note'] ?? '')) === ''
+                    && trim((string) ($raw['ownerId'] ?? '')) === ''
+                    && trim((string) ($raw['dueDate'] ?? '')) === ''
+                    && in_array($rawStatus, ['', 'open'], true);
+            }
             if ($blank) {
                 if ($required && $requireAll) {
                     $errors['answers.' . $qid] = $label . ' is required.';
@@ -2128,6 +2232,83 @@ final class GovernanceComplianceService
                     $errors['answers.' . $qid] = $label . ' must be a valid date.';
                 } else {
                     $clean[$qid] = gmdate('Y-m-d', $ts);
+                }
+            } elseif ($type === 'rich_text') {
+                $value = is_scalar($raw) ? trim((string) $raw) : '';
+                $max = isset($question['maxLength']) ? (int) $question['maxLength'] : 16000;
+                if (mb_strlen($value) > $max) {
+                    $errors['answers.' . $qid] = sprintf('%s must be %d characters or fewer.', $label, $max);
+                } else {
+                    $clean[$qid] = $value;
+                }
+            } elseif ($type === 'owner') {
+                $value = is_scalar($raw) ? trim((string) $raw) : '';
+                $owner = $value !== '' ? $this->users->findById($value) : null;
+                if ($owner === null || $owner->tenantId !== $tenantId || !$owner->active) {
+                    $errors['answers.' . $qid] = $label . ' must select an active user in this tenant.';
+                } else {
+                    $clean[$qid] = $owner->id;
+                }
+            } elseif ($type === 'service') {
+                $value = is_scalar($raw) ? trim((string) $raw) : '';
+                $asset = $value !== '' ? $this->assets->find($tenantId, $value) : null;
+                if ($asset === null || !in_array($asset->type, ['service', 'application', 'asset'], true)) {
+                    $errors['answers.' . $qid] = $label . ' must select an existing service or application in this tenant.';
+                } else {
+                    $clean[$qid] = $asset->id;
+                }
+            } elseif ($type === 'evidence_link') {
+                $value = is_scalar($raw) ? trim((string) $raw) : '';
+                $valid = $value !== '' && mb_strlen($value) <= 500 && (
+                    str_starts_with($value, '#/drawer')
+                    || str_starts_with($value, '/drawer')
+                    || str_starts_with($value, '/api/drawer')
+                    || str_starts_with($value, 'drawer://')
+                    || preg_match('#^https?://#i', $value) === 1
+                );
+                if (!$valid) {
+                    $errors['answers.' . $qid] = $label . ' must be a valid Drawer link or evidence URL.';
+                } else {
+                    $clean[$qid] = $value;
+                }
+            } elseif ($type === 'follow_up') {
+                if (!is_array($raw)) {
+                    $errors['answers.' . $qid] = $label . ' must contain a follow-up note, owner and due date.';
+                } else {
+                    $note = trim((string) ($raw['note'] ?? ''));
+                    $followOwnerId = trim((string) ($raw['ownerId'] ?? ''));
+                    $due = trim((string) ($raw['dueDate'] ?? ''));
+                    $statusOptions = array_keys($this->optionIds('followUpStatuses', ['open', 'in_progress', 'done']));
+                    $status = trim((string) ($raw['status'] ?? 'open'));
+                    $ok = true;
+                    if (mb_strlen($note) > 2000) {
+                        $errors['answers.' . $qid] = $label . ' follow-up note must be 2000 characters or fewer.';
+                        $ok = false;
+                    }
+                    if ($followOwnerId !== '') {
+                        $followOwner = $this->users->findById($followOwnerId);
+                        if ($followOwner === null || $followOwner->tenantId !== $tenantId || !$followOwner->active) {
+                            $errors['answers.' . $qid] = $label . ' follow-up owner must be an active user in this tenant.';
+                            $ok = false;
+                        }
+                    }
+                    $dueClean = null;
+                    if ($due !== '') {
+                        $ts = strtotime($due);
+                        if ($ts === false) {
+                            $errors['answers.' . $qid] = $label . ' follow-up due date must be valid.';
+                            $ok = false;
+                        } else {
+                            $dueClean = gmdate('Y-m-d', $ts);
+                        }
+                    }
+                    if (!in_array($status, $statusOptions, true)) {
+                        $errors['answers.' . $qid] = $label . ' follow-up status is invalid.';
+                        $ok = false;
+                    }
+                    if ($ok) {
+                        $clean[$qid] = ['note' => $note, 'ownerId' => $followOwnerId !== '' ? $followOwnerId : null, 'dueDate' => $dueClean, 'status' => $status];
+                    }
                 }
             } else {
                 $value = is_scalar($raw) ? trim((string) $raw) : '';
@@ -2223,9 +2404,15 @@ final class GovernanceComplianceService
                 if (is_bool($answer)) {
                     $rendered = $answer ? 'Yes' : 'No';
                 } elseif (is_array($answer)) {
-                    $rendered = isset($answer['likelihood'], $answer['impact'])
-                        ? sprintf('%d × %d = %d', (int) $answer['likelihood'], (int) $answer['impact'], (int) ($answer['score'] ?? ((int) $answer['likelihood'] * (int) $answer['impact'])))
-                        : implode(', ', array_map('strval', $answer));
+                    if (isset($answer['likelihood'], $answer['impact'])) {
+                        $rendered = sprintf('%d × %d = %d', (int) $answer['likelihood'], (int) $answer['impact'], (int) ($answer['score'] ?? ((int) $answer['likelihood'] * (int) $answer['impact'])));
+                    } elseif (($question['type'] ?? '') === 'follow_up' || array_key_exists('note', $answer)) {
+                        $ownerName = isset($answer['ownerId']) && is_string($answer['ownerId']) ? ($this->users->findById($answer['ownerId'])?->name ?? $answer['ownerId']) : 'unassigned';
+                        $rendered = sprintf('Status: %s · Owner: %s · Due: %s · %s', (string) ($answer['status'] ?? 'open'), $ownerName, (string) ($answer['dueDate'] ?? 'none'), (string) ($answer['note'] ?? ''));
+                    } else {
+                        $flat = array_map(static fn (mixed $item): string => is_scalar($item) ? (string) $item : (string) json_encode($item), $answer);
+                        $rendered = implode(', ', $flat);
+                    }
                 } else {
                     $rendered = (string) $answer;
                 }
@@ -2299,7 +2486,7 @@ final class GovernanceComplianceService
         if ($template === null) {
             throw HttpException::conflict('The assessment template version is unavailable.', 'governance_template_not_found');
         }
-        $validated = $this->validateAnswers($template, is_array($assessment['answers'] ?? null) ? $assessment['answers'] : [], true);
+        $validated = $this->validateAnswers($tenantId, $template, is_array($assessment['answers'] ?? null) ? $assessment['answers'] : [], true);
         $maxAnswers = max(10000, (int) ($this->governanceConfig()['assessment']['maxAnswersBytes'] ?? 200000));
         $encodedAnswers = (string) json_encode($validated['answers'], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
         if (strlen($encodedAnswers) > $maxAnswers) {
@@ -2350,8 +2537,49 @@ final class GovernanceComplianceService
             $assessment['linkedAssessmentIds'] = array_values(array_unique(array_merge(is_array($assessment['linkedAssessmentIds'] ?? null) ? $assessment['linkedAssessmentIds'] : [], $branchIds)));
         }
         $this->saveAssessment($assessment);
+        if ($this->approvalService !== null) {
+            $chain = is_array($this->governanceConfig()['assessment']['approvalChain'] ?? null) ? $this->governanceConfig()['assessment']['approvalChain'] : [];
+            if (($chain['enabled'] ?? false) === true) {
+                $steps = [];
+                foreach ((is_array($chain['steps'] ?? null) ? $chain['steps'] : []) as $step) {
+                    if (!is_array($step)) {
+                        continue;
+                    }
+                    $when = isset($step['when']) ? (string) $step['when'] : null;
+                    if ($when !== null && $when !== '' && !($when === 'requiresBoardApproval' && !empty($validated['requiresBoardApproval']))) {
+                        continue;
+                    }
+                    $steps[] = [
+                        'name' => (string) ($step['name'] ?? 'Approval'),
+                        'approverType' => (string) ($step['approverType'] ?? 'role'),
+                        'approverId' => (string) ($step['approverId'] ?? ''),
+                    ];
+                }
+                if ($steps !== []) {
+                    try {
+                        $approval = $this->approvalService->supersedeForParent($ctx, 'governance_assessment', (string) $assessment['id'], [
+                            'chainName' => (string) ($chain['chainName'] ?? 'Governance assessment review'),
+                            'title' => 'Assessment approval: ' . (string) $assessment['reference'],
+                            'mode' => (string) ($chain['mode'] ?? 'ordered'),
+                            'steps' => $steps,
+                            'dueAt' => (string) ($assessment['dueAt'] ?? ''),
+                        ], true);
+                        $assessment['approvalId'] = $approval['approval']['id'] ?? null;
+                        $assessment['approvalStatus'] = $approval['approval']['status'] ?? 'pending';
+                        $this->appendAssessmentEvent($assessment, 'approval_chain_requested', $ctx, 'Shared approval chain requested for this assessment.', [
+                            'approvalId' => $assessment['approvalId'], 'stepCount' => count($steps),
+                        ]);
+                        $this->saveAssessment($assessment);
+                    } catch (Throwable $e) {
+                        $this->appendAssessmentEvent($assessment, 'approval_chain_request_failed', $ctx, 'Shared approval chain could not be created: ' . $e->getMessage(), []);
+                        $this->saveAssessment($assessment);
+                    }
+                }
+            }
+        }
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_submitted', 'assessment', (string) $assessment['id'], [
             'riskScore' => $validated['riskScore'], 'riskLevel' => $validated['riskLevel'], 'nodeId' => $evidence['nodeId'] ?? null, 'revisionId' => $evidence['revisionId'] ?? null,
+            'approvalId' => $assessment['approvalId'] ?? null,
         ]);
         return $this->formatAssessment($ctx, $assessment);
     }
@@ -2506,8 +2734,19 @@ final class GovernanceComplianceService
             if (!empty($assessment['requiresBoardApproval']) && !$this->canApprove($ctx)) {
                 throw HttpException::forbidden('High residual risk requires governing-body approval.', 'governance_board_approval_required');
             }
-            if (($ctx->tenant->strictFourEyes ?? false) && (string) ($assessment['submittedById'] ?? '') === $ctx->user->id) {
-                throw HttpException::forbidden('Strict four-eyes is enabled; another reviewer must approve this assessment.', 'governance_self_approval_blocked');
+            $selfApproved = false;
+            if ((string) ($assessment['submittedById'] ?? '') === $ctx->user->id) {
+                if ($this->approvalPolicy !== null) {
+                    $verdict = $this->approvalPolicy->verdict($ctx, true, 'core:governance.review');
+                    if ($verdict['blocked']) {
+                        throw HttpException::forbidden($verdict['strict']
+                            ? 'Strict four-eyes is enabled; another reviewer must approve this assessment.'
+                            : 'Another eligible reviewer exists; four-eyes policy requires a different approver.', 'governance_self_approval_blocked');
+                    }
+                    $selfApproved = (bool) $verdict['soleApprover'];
+                } elseif (($ctx->tenant->strictFourEyes ?? false)) {
+                    throw HttpException::forbidden('Strict four-eyes is enabled; another reviewer must approve this assessment.', 'governance_self_approval_blocked');
+                }
             }
             $evidence = is_array($assessment['evidence'] ?? null) ? $assessment['evidence'] : [];
             if (($evidence['nodeId'] ?? '') === '' || ($evidence['revisionId'] ?? '') === '') {
@@ -2532,11 +2771,25 @@ final class GovernanceComplianceService
             $assessment['reviewedByName'] = $ctx->user->name;
             $this->appendAssessmentEvent($assessment, 'approved', $ctx, 'Assessment approved; evidence manifest registered and verified.', [
                 'note' => $note, 'manifestId' => $finalized['manifestId'] ?? null, 'manifestHash' => $finalized['manifestHash'] ?? null,
+                'selfApproved' => $selfApproved,
             ]);
         } else {
             throw HttpException::validation(['action' => 'Select start_review, request_changes, reject or approve.']);
         }
         $this->saveAssessment($assessment);
+        if ($this->approvalService !== null && !empty($assessment['approvalId'])) {
+            $sync = match ($action) {
+                'approve' => 'approved',
+                'reject' => 'rejected',
+                'request_changes' => 'cancelled',
+                default => null,
+            };
+            if ($sync !== null) {
+                $this->approvalService->syncExternalDecision($ctx, 'governance_assessment', (string) $assessment['id'], $sync, $note);
+                $assessment['approvalStatus'] = $sync;
+                $this->saveAssessment($assessment);
+            }
+        }
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_' . $action, 'assessment', (string) $assessment['id'], ['status' => $assessment['status'], 'note' => $note]);
         return $this->formatAssessment($ctx, $assessment);
     }
@@ -2557,6 +2810,11 @@ final class GovernanceComplianceService
         $assessment['withdrawnAt'] = Dates::now();
         $this->appendAssessmentEvent($assessment, 'withdrawn', $ctx, 'Assessment withdrawn' . ($note !== '' ? ': ' . $note : '.'), ['note' => $note]);
         $this->saveAssessment($assessment);
+        if ($this->approvalService !== null && !empty($assessment['approvalId'])) {
+            $this->approvalService->syncExternalDecision($ctx, 'governance_assessment', (string) $assessment['id'], 'cancelled', $note);
+            $assessment['approvalStatus'] = 'cancelled';
+            $this->saveAssessment($assessment);
+        }
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_withdrawn', 'assessment', (string) $assessment['id'], ['note' => $note]);
         return $this->formatAssessment($ctx, $assessment);
     }
@@ -2741,6 +2999,8 @@ final class GovernanceComplianceService
             'treatment' => (string) ($finding['treatment'] ?? 'mitigate'),
             'status' => (string) ($finding['status'] ?? 'open'),
             'requiresBoardAcceptance' => (bool) ($finding['requiresBoardAcceptance'] ?? false),
+            'approvalId' => $finding['approvalId'] ?? null,
+            'approvalStatus' => $finding['approvalStatus'] ?? null,
             'ownerId' => $finding['ownerId'] ?? null,
             'ownerName' => $finding['ownerName'] ?? null,
             'linkedImprovementActionId' => $finding['linkedImprovementActionId'] ?? null,
@@ -2752,10 +3012,10 @@ final class GovernanceComplianceService
             'updatedAt' => (string) ($finding['updatedAt'] ?? ''),
             'events' => $finding['events'] ?? [],
             'capabilities' => [
-                'canEdit' => $this->canManage($ctx) || $this->canReview($ctx) || $this->canApprove($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id,
+                'canEdit' => $this->canManage($ctx) || $this->canReview($ctx) || $this->canManageRisk($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id,
                 'canAccept' => $this->canApprove($ctx),
-                'canCreateImprovement' => ($this->canManage($ctx) || $this->canReview($ctx)) && empty($finding['linkedImprovementActionId']),
-                'canCreateTask' => ($this->canManage($ctx) || $this->canReview($ctx)) && $this->tasks !== null,
+                'canCreateImprovement' => ($this->canManage($ctx) || $this->canReview($ctx) || $this->canManageRisk($ctx)) && empty($finding['linkedImprovementActionId']),
+                'canCreateTask' => ($this->canManage($ctx) || $this->canReview($ctx) || $this->canManageRisk($ctx)) && $this->tasks !== null,
             ],
         ];
     }
@@ -2768,10 +3028,10 @@ final class GovernanceComplianceService
         $assessmentId = trim((string) ($input['assessmentId'] ?? ''));
         if ($assessmentId !== '') {
             $assessment = $this->findAssessmentOrFail($tenantId, $assessmentId);
-            if (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->assessmentAccessible($ctx, $assessment)) {
+            if (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx) && !$this->assessmentAccessible($ctx, $assessment)) {
                 throw HttpException::forbidden('You do not have permission to raise a finding on this assessment.');
             }
-        } elseif (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canRespond($ctx)) {
+        } elseif (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx)) {
             throw HttpException::forbidden('You do not have permission to create governance findings.');
         }
         $errors = [];
@@ -2864,6 +3124,8 @@ final class GovernanceComplianceService
             'linkedImprovementAction' => null,
             'linkedTaskIds' => [],
             'requiresBoardAcceptance' => $requiresBoard,
+            'approvalId' => null,
+            'approvalStatus' => null,
             'ownerId' => $owner?->id,
             'ownerName' => $owner?->name,
             'dueDate' => $dueDate !== '' ? $dueDate : null,
@@ -2878,7 +3140,14 @@ final class GovernanceComplianceService
             'updatedAt' => $now,
         ];
         $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
-        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'finding_created', 'finding', $id, ['title' => $title, 'severity' => $severity, 'assessmentId' => ($assessment['id'] ?? null)]);
+        if ($requiresBoard) {
+            $this->ensureFindingApprovalChain($ctx, $finding);
+            $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
+        }
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'finding_created', 'finding', $id, [
+            'title' => $title, 'severity' => $severity, 'assessmentId' => ($assessment['id'] ?? null),
+            'approvalId' => $finding['approvalId'] ?? null,
+        ]);
         return $this->findingSummary($finding, $now, $ctx);
     }
 
@@ -2891,11 +3160,24 @@ final class GovernanceComplianceService
         foreach ($this->allAssessments($tenantId) as $assessment) {
             $assessmentsById[(string) ($assessment['id'] ?? '')] = $assessment;
         }
-        $canEdit = $this->canManage($ctx) || $this->canReview($ctx) || $this->canApprove($ctx) || (string) ($finding['ownerId'] ?? '') === $ctx->user->id || (string) ($finding['createdById'] ?? '') === $ctx->user->id;
-        if (!$canEdit) {
+        $isRiskEditor = $this->canManage($ctx) || $this->canReview($ctx) || $this->canManageRisk($ctx)
+            || (string) ($finding['ownerId'] ?? '') === $ctx->user->id
+            || (string) ($finding['createdById'] ?? '') === $ctx->user->id;
+        $boardOnly = !$isRiskEditor && $this->canApprove($ctx);
+        if (!$isRiskEditor && !$boardOnly) {
             throw HttpException::forbidden('You do not have permission to update this finding.');
         }
+        if ($boardOnly) {
+            $disallowed = array_diff(array_keys($input), ['status', 'note', 'residualScore']);
+            if ($disallowed !== []) {
+                throw HttpException::forbidden('Governing-body members can only record finding risk acceptance/status decisions.');
+            }
+        }
         $errors = [];
+        $decisionNote = trim((string) ($input['note'] ?? ''));
+        if (mb_strlen($decisionNote) > 1000) {
+            $errors['note'] = 'Decision note must be 1000 characters or fewer.';
+        }
         if (array_key_exists('title', $input)) {
             $title = trim((string) $input['title']);
             if (mb_strlen($title) < 3 || mb_strlen($title) > 240) {
@@ -3006,10 +3288,21 @@ final class GovernanceComplianceService
         if (($finding['status'] ?? '') === 'accepted' && !empty($finding['requiresBoardAcceptance']) && !$this->canApprove($ctx)) {
             throw HttpException::forbidden('High residual risks and exceptions require governing-body approval.', 'governance_board_approval_required');
         }
+        $acceptedNow = ($finding['status'] ?? '') === 'accepted';
+        if (!empty($finding['requiresBoardAcceptance']) && ($acceptedNow || empty($finding['approvalId']) || in_array((string) ($finding['approvalStatus'] ?? ''), ['cancelled', 'rejected'], true))) {
+            $this->ensureFindingApprovalChain($ctx, $finding);
+        }
+        if ($acceptedNow && $this->canApprove($ctx) && $this->approvalService !== null && !empty($finding['approvalId'])) {
+            $this->approvalService->syncExternalDecision($ctx, 'governance_finding', $id, 'approved', $decisionNote);
+            $finding['approvalStatus'] = 'approved';
+        }
         $finding['events'][] = [
-            'id' => Ids::new('gfe'), 'type' => 'updated', 'at' => Dates::now(),
+            'id' => Ids::new('gfe'), 'type' => $boardOnly ? 'board_decision' : 'updated', 'at' => Dates::now(),
             'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
-            'summary' => 'Finding updated.', 'meta' => ['fields' => array_keys($input), 'status' => $finding['status'] ?? 'open'],
+            'summary' => $boardOnly
+                ? 'Governing-body finding decision recorded' . ($decisionNote !== '' ? ': ' . $decisionNote : '.')
+                : 'Finding updated.',
+            'meta' => ['fields' => array_keys($input), 'status' => $finding['status'] ?? 'open', 'note' => $decisionNote !== '' ? $decisionNote : null],
         ];
         if (count($finding['events']) > self::MAX_EVENTS) {
             $finding['events'] = array_slice($finding['events'], -self::MAX_EVENTS);
@@ -3025,8 +3318,8 @@ final class GovernanceComplianceService
     {
         $tenantId = $ctx->tenant->id;
         $finding = $this->findFindingOrFail($tenantId, $findingId);
-        if (!$this->canManage($ctx) && !$this->canReview($ctx)) {
-            throw HttpException::forbidden('Only governance managers or reviewers can promote a finding to an improvement action.');
+        if (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx)) {
+            throw HttpException::forbidden('Only governance managers, risk managers or reviewers can promote a finding to an improvement action.');
         }
         if (!empty($finding['linkedImprovementActionId'])) {
             return [
@@ -3094,6 +3387,109 @@ final class GovernanceComplianceService
         ];
     }
 
+    /** @param array<string,mixed> $finding */
+    private function ensureFindingApprovalChain(AuthContextDTO $ctx, array &$finding): void
+    {
+        if ($this->approvalService === null) {
+            return;
+        }
+        if ((string) ($finding['approvalStatus'] ?? '') === 'pending' && !empty($finding['approvalId'])) {
+            return;
+        }
+        $chain = is_array($this->governanceConfig()['finding']['approvalChain'] ?? null) ? $this->governanceConfig()['finding']['approvalChain'] : [];
+        if (($chain['enabled'] ?? false) !== true) {
+            return;
+        }
+        $steps = [];
+        foreach ((is_array($chain['steps'] ?? null) ? $chain['steps'] : []) as $step) {
+            if (!is_array($step)) {
+                continue;
+            }
+            $steps[] = [
+                'name' => (string) ($step['name'] ?? 'Approval'),
+                'approverType' => (string) ($step['approverType'] ?? 'role'),
+                'approverId' => (string) ($step['approverId'] ?? ''),
+            ];
+        }
+        if ($steps === []) {
+            return;
+        }
+        try {
+            $approval = $this->approvalService->supersedeForParent($ctx, 'governance_finding', (string) $finding['id'], [
+                'chainName' => (string) ($chain['chainName'] ?? 'Governing-body risk acceptance'),
+                'title' => 'Finding risk acceptance: ' . (string) ($finding['reference'] ?? $finding['id']),
+                'mode' => (string) ($chain['mode'] ?? 'single'),
+                'steps' => $steps,
+                'dueAt' => (string) ($finding['dueDate'] ?? ''),
+            ], true);
+            $finding['approvalId'] = $approval['approval']['id'] ?? null;
+            $finding['approvalStatus'] = $approval['approval']['status'] ?? 'pending';
+            $finding['events'][] = [
+                'id' => Ids::new('gfe'), 'type' => 'approval_chain_requested', 'at' => Dates::now(),
+                'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => 'Shared approval chain requested for governing-body risk acceptance.',
+                'meta' => ['approvalId' => $finding['approvalId'], 'stepCount' => count($steps)],
+            ];
+            if (count($finding['events']) > self::MAX_EVENTS) {
+                $finding['events'] = array_slice($finding['events'], -self::MAX_EVENTS);
+            }
+        } catch (Throwable $e) {
+            $finding['events'][] = [
+                'id' => Ids::new('gfe'), 'type' => 'approval_chain_request_failed', 'at' => Dates::now(),
+                'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => 'Shared approval chain could not be created: ' . $e->getMessage(),
+                'meta' => [],
+            ];
+        }
+    }
+
+    /**
+     * Apply a final shared-approval-chain decision to a finding (called by
+     * ApprovalService when the governing-body chain is approved/rejected).
+     *
+     * @return array<string,mixed>
+     */
+    public function applyFindingApprovalDecision(AuthContextDTO $ctx, string $findingId, string $decision, string $note, string $approvalId): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $finding = $this->findFindingOrFail($tenantId, $findingId);
+        if (($finding['status'] ?? '') === 'closed') {
+            return ['applied' => false, 'reason' => 'finding_closed'];
+        }
+        $now = Dates::now();
+        $finding['approvalStatus'] = $decision === 'approved' ? 'approved' : 'rejected';
+        if ($decision === 'approved') {
+            $finding['status'] = 'accepted';
+            $finding['events'][] = [
+                'id' => Ids::new('gfe'), 'type' => 'accepted_via_approval_chain', 'at' => $now,
+                'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => 'Governing-body risk acceptance recorded via shared approval chain' . ($note !== '' ? ': ' . $note : '.'),
+                'meta' => ['approvalId' => $approvalId, 'note' => $note],
+            ];
+            $auditAction = 'finding_board_accepted';
+            $status = 'accepted';
+        } else {
+            $finding['status'] = 'open';
+            $finding['events'][] = [
+                'id' => Ids::new('gfe'), 'type' => 'rejected_via_approval_chain', 'at' => $now,
+                'byId' => $ctx->user->id, 'byName' => $ctx->user->name,
+                'summary' => 'Governing-body risk acceptance rejected via shared approval chain' . ($note !== '' ? ': ' . $note : '.'),
+                'meta' => ['approvalId' => $approvalId, 'note' => $note],
+            ];
+            $auditAction = 'finding_board_rejected';
+            $status = 'open';
+        }
+        if (count($finding['events']) > self::MAX_EVENTS) {
+            $finding['events'] = array_slice($finding['events'], -self::MAX_EVENTS);
+        }
+        $finding['updatedAt'] = $now;
+        $this->upsertTenantItem($tenantId, self::FINDING_FILE, $finding, self::MAX_FINDINGS);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, $auditAction, 'finding', $findingId, [
+            'note' => $note, 'approvalId' => $approvalId, 'status' => $status,
+        ]);
+        return ['applied' => true, 'status' => $status, 'finding' => $this->findingSummary($finding, $now, $ctx)];
+    }
+
     /** @return array<string,mixed> */
     public function findingParent(AuthContextDTO $ctx, string $findingId): array
     {
@@ -3115,13 +3511,99 @@ final class GovernanceComplianceService
         ];
     }
 
+    /** @return array<string,mixed> */
+    public function assessmentParent(AuthContextDTO $ctx, string $assessmentId): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $assessment = $this->findAssessmentOrFail($tenantId, $assessmentId);
+        if (!$this->assessmentAccessible($ctx, $assessment)) {
+            throw HttpException::forbidden('You do not have access to this governance assessment.');
+        }
+        return [
+            'type' => 'governance_assessment',
+            'id' => $assessmentId,
+            'reference' => (string) ($assessment['reference'] ?? ''),
+            'title' => (string) ($assessment['title'] ?? ''),
+            'createdById' => $assessment['createdById'] ?? null,
+        ];
+    }
+
+    /**
+     * Apply a final shared-approval-chain decision to an assessment. Called by
+     * ApprovalService when the configured chain reaches approved/rejected.
+     *
+     * @return array<string,mixed>
+     */
+    public function applyApprovalChainDecision(AuthContextDTO $ctx, string $assessmentId, string $decision, string $note, string $approvalId): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $assessment = $this->findAssessmentOrFail($tenantId, $assessmentId);
+        if (!in_array((string) ($assessment['status'] ?? ''), ['submitted', 'in_review'], true)) {
+            return ['applied' => false, 'status' => $assessment['status'] ?? null];
+        }
+        $now = Dates::now();
+        if ($decision === 'rejected') {
+            $assessment['status'] = 'rejected';
+            $assessment['rejectedAt'] = $now;
+            $assessment['reviewedAt'] = $now;
+            $assessment['reviewedById'] = $ctx->user->id;
+            $assessment['reviewedByName'] = $ctx->user->name;
+            $assessment['approvalStatus'] = 'rejected';
+            $this->appendAssessmentEvent($assessment, 'rejected_via_approval_chain', $ctx, 'Assessment rejected via shared approval chain: ' . $note, [
+                'note' => $note, 'approvalId' => $approvalId,
+            ]);
+            $this->saveAssessment($assessment);
+            $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_rejected', 'assessment', $assessmentId, [
+                'note' => $note, 'approvalId' => $approvalId,
+            ]);
+            return ['applied' => true, 'status' => 'rejected'];
+        }
+        if ($decision !== 'approved') {
+            return ['applied' => false, 'reason' => 'unsupported_decision'];
+        }
+        if (!empty($assessment['requiresBoardApproval']) && !$this->canApprove($ctx)) {
+            throw HttpException::forbidden('High residual risk requires governing-body approval.', 'governance_board_approval_required');
+        }
+        $evidence = is_array($assessment['evidence'] ?? null) ? $assessment['evidence'] : [];
+        if (($evidence['nodeId'] ?? '') === '' || ($evidence['revisionId'] ?? '') === '') {
+            throw HttpException::conflict('The assessment evidence snapshot is missing; resubmission is required.', 'governance_evidence_unavailable');
+        }
+        try {
+            $finalized = $this->drawers->finalizeGovernanceEvidenceSnapshot(
+                $tenantId, (string) $evidence['nodeId'], (string) $evidence['revisionId'],
+                $note !== '' ? $note : 'Approved governance assessment ' . (string) $assessment['reference'] . ' via shared approval chain',
+                $ctx->user->id, $ctx->user->name
+            );
+        } catch (Throwable $e) {
+            throw HttpException::conflict('The approved evidence manifest could not be verified in Doc Drawer: ' . $e->getMessage(), 'governance_evidence_unavailable');
+        }
+        $assessment['evidence'] = array_merge($evidence, $finalized, ['verified' => true]);
+        $assessment['status'] = 'approved';
+        $assessment['approvedAt'] = $now;
+        $assessment['approvedById'] = $ctx->user->id;
+        $assessment['approvedByName'] = $ctx->user->name;
+        $assessment['reviewedAt'] = $now;
+        $assessment['reviewedById'] = $ctx->user->id;
+        $assessment['reviewedByName'] = $ctx->user->name;
+        $assessment['approvalStatus'] = 'approved';
+        $this->appendAssessmentEvent($assessment, 'approved_via_approval_chain', $ctx, 'Assessment approved via shared approval chain; evidence manifest registered and verified.', [
+            'note' => $note, 'approvalId' => $approvalId,
+            'manifestId' => $finalized['manifestId'] ?? null, 'manifestHash' => $finalized['manifestHash'] ?? null,
+        ]);
+        $this->saveAssessment($assessment);
+        $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'assessment_approve', 'assessment', $assessmentId, [
+            'note' => $note, 'approvalId' => $approvalId, 'status' => 'approved',
+        ]);
+        return ['applied' => true, 'status' => 'approved', 'manifestId' => $finalized['manifestId'] ?? null];
+    }
+
     /** @param array<string,mixed> $input @return array<string,mixed> */
     public function createTaskFromFinding(AuthContextDTO $ctx, string $findingId, array $input = []): array
     {
         $tenantId = $ctx->tenant->id;
         $finding = $this->findFindingOrFail($tenantId, $findingId);
-        if (!$this->canManage($ctx) && !$this->canReview($ctx)) {
-            throw HttpException::forbidden('Only governance managers or reviewers can create remediation tasks for findings.');
+        if (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx)) {
+            throw HttpException::forbidden('Only governance managers, risk managers or reviewers can create remediation tasks for findings.');
         }
         if ($this->tasks === null) {
             throw HttpException::conflict('The workflow task service is not available.', 'governance_task_unavailable');
@@ -3898,6 +4380,8 @@ final class GovernanceComplianceService
             'scheduleId' => (string) $schedule['id'],
             'periodKey' => $periodKey,
             'sourceAssessmentId' => null,
+            'approvalId' => null,
+            'approvalStatus' => null,
             'branchRule' => null,
             'linkedAssessmentIds' => [],
             'answers' => [],
@@ -4260,6 +4744,203 @@ final class GovernanceComplianceService
             'permissions' => $this->permissionPayload($ctx),
             'generatedAt' => $now,
         ];
+    }
+
+    /** @return array<string,mixed> */
+    public function managementReviewPack(AuthContextDTO $ctx, string $serviceId): array
+    {
+        $dossier = $this->serviceDossier($ctx, $serviceId);
+        $assessments = is_array($dossier['assessments'] ?? null) ? $dossier['assessments'] : [];
+        $findings = is_array($dossier['findings'] ?? null) ? $dossier['findings'] : [];
+        $evidence = is_array($dossier['evidence'] ?? null) ? $dossier['evidence'] : [];
+        $obligations = is_array($dossier['obligations'] ?? null) ? $dossier['obligations'] : [];
+        $schedules = is_array($dossier['schedules'] ?? null) ? $dossier['schedules'] : [];
+        $exceptions = is_array($dossier['exceptions'] ?? null) ? $dossier['exceptions'] : [];
+        $clockCount = 0;
+        foreach ($obligations as $obligation) {
+            $clockCount += count(is_array($obligation['notificationClocks'] ?? null) ? $obligation['notificationClocks'] : []);
+        }
+        $pack = [
+            'schema' => 'tiny-tickets-governance-management-review-pack-v1',
+            'generatedAt' => Dates::now(),
+            'generatedById' => $ctx->user->id,
+            'generatedByName' => $ctx->user->name,
+            'service' => $dossier['service'],
+            'summary' => [
+                'assessmentCount' => count($assessments),
+                'openAssessmentCount' => count($dossier['openAssessments'] ?? []),
+                'overdueAssessmentCount' => count($dossier['overdueAssessments'] ?? []),
+                'findingCount' => count($findings),
+                'openFindingCount' => count($dossier['openFindings'] ?? []),
+                'overdueFindingCount' => count($dossier['overdueFindings'] ?? []),
+                'obligationCount' => count($obligations),
+                'notificationClockCount' => $clockCount,
+                'verifiedEvidenceCount' => count(array_filter($evidence, static fn (array $e): bool => !empty($e['verified']))),
+                'scheduleCount' => count($schedules),
+                'exceptionCount' => count($exceptions),
+                'maxRiskScore' => $dossier['maxRiskScore'] ?? null,
+                'nextDueAt' => $dossier['nextDueAt'] ?? null,
+            ],
+            'reviewAgenda' => [
+                'Service ownership, scope and current operational health',
+                'Applicable regulatory/framework obligations and notification clocks',
+                'Assessment cycle status, overdue items and risk decisions',
+                'Open findings, risk treatments, exceptions and due dates',
+                'Evidence verification status and audit readiness',
+                'Decisions, resourcing, actions and management sign-off',
+            ],
+            'operations' => $dossier['operations'] ?? [],
+            'frameworks' => $dossier['frameworks'] ?? [],
+            'obligations' => $obligations,
+            'assessments' => $assessments,
+            'findings' => $findings,
+            'evidence' => $evidence,
+            'schedules' => $schedules,
+            'exceptions' => $exceptions,
+            'history' => $dossier['history'] ?? [],
+            'reviewRecord' => [
+                'reviewDate' => null,
+                'chair' => null,
+                'attendees' => [],
+                'decisions' => [],
+                'managementSignOff' => null,
+            ],
+        ];
+        $pack['integrity'] = [
+            'algorithm' => 'sha256',
+            'contentHash' => hash('sha256', (string) json_encode($pack, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+        ];
+        return $pack;
+    }
+
+    /** @return array{filename:string,bytes:string,pack:array<string,mixed>} */
+    public function managementReviewPackPdf(AuthContextDTO $ctx, string $serviceId): array
+    {
+        $pack = $this->managementReviewPack($ctx, $serviceId);
+        $service = is_array($pack['service'] ?? null) ? $pack['service'] : [];
+        $summary = is_array($pack['summary'] ?? null) ? $pack['summary'] : [];
+        $lines = [];
+        $lines[] = 'Management review pack';
+        $lines[] = 'Service: ' . (string) ($service['name'] ?? $serviceId) . ' (' . (string) ($service['ciNumber'] ?? '') . ')';
+        $lines[] = 'Owner: ' . (string) ($service['ownerName'] ?? 'Unassigned') . ' | Criticality: ' . (string) ($service['criticality'] ?? '') . ' | Environment: ' . (string) ($service['environment'] ?? '');
+        $lines[] = 'Generated: ' . (string) $pack['generatedAt'] . ' by ' . (string) $pack['generatedByName'];
+        $lines[] = 'Content hash: ' . (string) ($pack['integrity']['contentHash'] ?? '');
+        $lines[] = '';
+        $lines[] = 'SUMMARY';
+        foreach ($summary as $key => $value) {
+            $lines[] = sprintf('- %s: %s', ucwords(str_replace(['_', 'At'], [' ', ' at'], (string) $key)), is_scalar($value) || $value === null ? (string) ($value ?? 'n/a') : json_encode($value));
+        }
+        $lines[] = '';
+        $lines[] = 'AGENDA';
+        foreach (($pack['reviewAgenda'] ?? []) as $index => $item) {
+            $lines[] = sprintf('%d. %s', (int) $index + 1, (string) $item);
+        }
+        $lines[] = '';
+        $lines[] = 'OBLIGATIONS AND NOTIFICATION CLOCKS';
+        foreach (($pack['obligations'] ?? []) as $obligation) {
+            if (!is_array($obligation)) {
+                continue;
+            }
+            $lines[] = sprintf('- %s [%s] | regulator: %s | recurrence: %s | evidence owner: %s | status: %s', (string) ($obligation['title'] ?? ''), (string) ($obligation['frameworkLabel'] ?? $obligation['frameworkId'] ?? ''), (string) ($obligation['regulator'] ?? ''), (string) ($obligation['recurrence'] ?? ''), (string) ($obligation['evidenceOwnerName'] ?? 'Unassigned'), (string) ($obligation['evidenceStatus'] ?? 'pending'));
+            foreach ((is_array($obligation['notificationClocks'] ?? null) ? $obligation['notificationClocks'] : []) as $clock) {
+                if (is_array($clock)) {
+                    $lines[] = sprintf('    clock: %s | %dh from %s | recipient: %s', (string) ($clock['label'] ?? ''), (int) ($clock['hours'] ?? 0), (string) ($clock['anchor'] ?? ''), (string) ($clock['recipient'] ?? ''));
+                }
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'ASSESSMENTS';
+        foreach (($pack['assessments'] ?? []) as $assessment) {
+            if (is_array($assessment)) {
+                $lines[] = sprintf('- %s %s | %s | status: %s | due: %s | risk: %s%s', (string) ($assessment['reference'] ?? ''), (string) ($assessment['title'] ?? ''), (string) ($assessment['templateTitle'] ?? ''), (string) ($assessment['status'] ?? ''), (string) ($assessment['dueAt'] ?? 'n/a'), (string) ($assessment['riskScore'] ?? 'n/a'), !empty($assessment['overdue']) ? ' | OVERDUE' : '');
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'FINDINGS AND TREATMENTS';
+        foreach (($pack['findings'] ?? []) as $finding) {
+            if (is_array($finding)) {
+                $lines[] = sprintf('- %s %s | severity: %s | status: %s | owner: %s | due: %s%s', (string) ($finding['reference'] ?? ''), (string) ($finding['title'] ?? ''), (string) ($finding['severity'] ?? ''), (string) ($finding['status'] ?? ''), (string) ($finding['ownerName'] ?? 'Unassigned'), (string) ($finding['dueDate'] ?? 'n/a'), !empty($finding['overdue']) ? ' | OVERDUE' : '');
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'EVIDENCE';
+        foreach (($pack['evidence'] ?? []) as $ev) {
+            if (is_array($ev)) {
+                $lines[] = sprintf('- %s | %s | verified: %s | manifest: %s', (string) ($ev['reference'] ?? ''), (string) ($ev['status'] ?? ''), !empty($ev['verified']) ? 'yes' : 'no', (string) ($ev['manifestId'] ?? ''));
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'EXCEPTIONS';
+        if (($pack['exceptions'] ?? []) === []) {
+            $lines[] = '- None recorded.';
+        } else {
+            foreach (($pack['exceptions'] ?? []) as $exception) {
+                if (is_array($exception)) {
+                    $lines[] = '- ' . (string) ($exception['message'] ?? $exception['type'] ?? '');
+                }
+            }
+        }
+        $lines[] = '';
+        $lines[] = 'REVIEW DECISIONS AND SIGN-OFF';
+        $lines[] = 'Review date: ____________________  Chair: ____________________';
+        $lines[] = 'Decisions / actions / management sign-off: ________________________________________________________________';
+        $lines[] = '__________________________________________________________________________________________________________';
+        $bytes = $this->buildTextPdf($lines);
+        $safe = preg_replace('/[^A-Za-z0-9_-]+/', '-', (string) ($service['ciNumber'] ?? $serviceId)) ?: $serviceId;
+        return ['filename' => 'management-review-pack-' . trim($safe, '-') . '.pdf', 'bytes' => $bytes, 'pack' => $pack];
+    }
+
+    /** @param string[] $lines */
+    private function buildTextPdf(array $lines): string
+    {
+        $clean = [];
+        foreach ($lines as $line) {
+            $line = preg_replace('/[^\x20-\x7E]/', '?', (string) $line) ?? '';
+            $wrapped = wordwrap($line, 102, "\n", true);
+            foreach (explode("\n", $wrapped) as $part) {
+                $clean[] = $part;
+            }
+        }
+        $pages = array_chunk($clean, 48);
+        if ($pages === []) {
+            $pages = [['']];
+        }
+        $objects = [];
+        $objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+        $objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+        $pageIds = [];
+        $nextId = 4;
+        $pagesObj = [];
+        foreach ($pages as $pageLines) {
+            $pageId = $nextId++;
+            $contentId = $nextId++;
+            $pageIds[] = $pageId;
+            $stream = "BT\n/F1 9 Tf\n40 802 Td\n12 TL\n";
+            foreach ($pageLines as $line) {
+                $escaped = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], $line);
+                $stream .= '(' . $escaped . ") Tj\nT*\n";
+            }
+            $stream .= "ET\n";
+            $objects[$pageId] = sprintf('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents %d 0 R >>', $contentId);
+            $objects[$contentId] = '<< /Length ' . strlen($stream) . " >>\nstream\n" . $stream . "endstream";
+        }
+        $objects[2] = '<< /Type /Pages /Kids [' . implode(' ', array_map(static fn (int $id): string => $id . ' 0 R', $pageIds)) . '] /Count ' . count($pageIds) . ' >>';
+        ksort($objects);
+        $pdf = "%PDF-1.4\n";
+        $offsets = [0];
+        foreach ($objects as $id => $body) {
+            $offsets[$id] = strlen($pdf);
+            $pdf .= $id . " 0 obj\n" . $body . "\nendobj\n";
+        }
+        $max = max(array_keys($objects));
+        $xrefPos = strlen($pdf);
+        $pdf .= "xref\n0 " . ($max + 1) . "\n";
+        $pdf .= "0000000000 65535 f \n";
+        for ($i = 1; $i <= $max; $i++) {
+            $pdf .= sprintf("%010d 00000 n \n", $offsets[$i] ?? 0);
+        }
+        $pdf .= "trailer\n<< /Size " . ($max + 1) . " /Root 1 0 R >>\nstartxref\n" . $xrefPos . "\n%%EOF\n";
+        return $pdf;
     }
 
     /** @return array<string,mixed> */

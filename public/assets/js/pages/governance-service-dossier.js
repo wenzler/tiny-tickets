@@ -111,7 +111,7 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
     shell.setHeader({
       title: s.name || t('pages.governanceDossier.detailTitle'),
       subtitle: t('pages.governanceDossier.detailSubtitle', { ci: s.ciNumber || '', owner: s.ownerName || t('pages.governanceCompliance.unassigned') }),
-      actionsHtml: `${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-governance-dossier-action="apply-preset" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> ` : ''}<a class="btn btn-outline-secondary btn-sm" href="#/governance/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}</a> <a class="btn btn-outline-secondary btn-sm" href="#/governance/compliance"><i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.tabCompliance'))}</a>`,
+      actionsHtml: `${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-governance-dossier-action="apply-preset" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> ` : ''}<button type="button" class="btn btn-outline-primary btn-sm" data-governance-dossier-action="download-review-pack" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.downloadReviewPackAction'))}</button> <a class="btn btn-outline-secondary btn-sm" href="#/governance/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}</a> <a class="btn btn-outline-secondary btn-sm" href="#/governance/compliance"><i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.tabCompliance'))}</a>`,
     });
     const chips = `<div class="d-flex flex-wrap gap-2 mb-3">
       ${renderChip({ contentHtml: `<i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHtml(s.ownerName || t('pages.governanceCompliance.unassigned'))}` })}
@@ -234,6 +234,12 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
         const result = await dataSource.downloadGovernanceEvidenceBundle(button.dataset.manifestId || '');
         downloadBlob(result.blob, result.filename || 'governance-evidence.json');
       } catch (error) { toast(error?.message || t('pages.governanceCompliance.evidenceDownloadFailed'), { type: 'danger' }); }
+    } else if (action === 'download-review-pack') {
+      try {
+        const result = await dataSource.downloadGovernanceManagementReviewPack(button.dataset.serviceId || id);
+        downloadBlob(result.blob, result.filename || 'management-review-pack.pdf');
+        toast(t('pages.governanceCompliance.reviewPackDownloadedToast'), { type: 'success' });
+      } catch (error) { toast(error?.message || t('pages.governanceCompliance.reviewPackDownloadFailed'), { type: 'danger' }); }
     }
   });
   render();

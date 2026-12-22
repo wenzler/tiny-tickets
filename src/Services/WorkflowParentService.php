@@ -13,7 +13,7 @@ use TinyTickets\Dto\AuthContextDTO;
 /** Resolves supported workflow parents and enforces parent-module access. */
 final class WorkflowParentService
 {
-    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding'];
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment'];
 
     private ?GovernanceComplianceService $governance = null;
 
@@ -42,7 +42,7 @@ final class WorkflowParentService
         $parentType = strtolower(trim($parentType));
         $parentId = trim($parentId);
         if (!in_array($parentType, self::TYPES, true)) {
-            throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request, pir or governance_finding).']);
+            throw HttpException::validation(['parentType' => 'Select a supported parent type (ticket, change, problem, service_request, pir, governance_finding or governance_assessment).']);
         }
         if ($parentId === '') {
             throw HttpException::validation(['parentId' => 'Select a parent record.']);
@@ -57,6 +57,9 @@ final class WorkflowParentService
                 'governance_finding' => $this->governance !== null
                     ? $this->governance->findingParent($ctx, $parentId)
                     : throw HttpException::notFound('Governance finding not found.', 'governance_finding_not_found'),
+                'governance_assessment' => $this->governance !== null
+                    ? $this->governance->assessmentParent($ctx, $parentId)
+                    : throw HttpException::notFound('Governance assessment not found.', 'governance_assessment_not_found'),
             };
         } catch (HttpException $e) {
             if ($e->status === 422) {
@@ -84,6 +87,12 @@ final class WorkflowParentService
                 break;
             case 'governance_finding':
                 $parent = $this->governance?->findingParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
+                break;
+            case 'governance_assessment':
+                $parent = $this->governance?->assessmentParent($ctx, $parentId) ?? [
                     'reference' => '', 'title' => '', 'createdById' => null,
                 ];
                 $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];

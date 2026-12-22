@@ -105,7 +105,25 @@
           "dueInDays": 30,
           "dueTimeLocal": "09:00"
         }
-      ]
+      ],
+      "approvalChain": {
+        "enabled": true,
+        "chainName": "Governance assessment review",
+        "mode": "ordered",
+        "steps": [
+          {
+            "name": "Governance review",
+            "approverType": "role",
+            "approverId": "core:governance_reviewer"
+          },
+          {
+            "name": "Governing body approval",
+            "approverType": "role",
+            "approverId": "core:governance_board",
+            "when": "requiresBoardApproval"
+          }
+        ]
+      }
     },
     "frameworks": [
       {
@@ -5606,6 +5624,7 @@
       "multi_select",
       "text",
       "textarea",
+      "rich_text",
       "date",
       "number",
       "rating",
@@ -8530,6 +8549,90 @@
         "id": "custom",
         "label": "Custom"
       }
-    ]
+    ],
+    "obligationEvidenceStatuses": [
+      {
+        "id": "pending",
+        "label": "Pending evidence"
+      },
+      {
+        "id": "in_progress",
+        "label": "Evidence in progress"
+      },
+      {
+        "id": "provided",
+        "label": "Evidence provided"
+      },
+      {
+        "id": "verified",
+        "label": "Evidence verified"
+      },
+      {
+        "id": "rejected",
+        "label": "Evidence rejected"
+      },
+      {
+        "id": "not_applicable",
+        "label": "Not applicable"
+      }
+    ],
+    "templateTypes": [
+      {
+        "id": "screening",
+        "label": "Screening / threshold"
+      },
+      {
+        "id": "impact_assessment",
+        "label": "Impact assessment (PIA/DPIA/TIA/CIA)"
+      },
+      {
+        "id": "risk_assessment",
+        "label": "Risk assessment"
+      },
+      {
+        "id": "control_self_assessment",
+        "label": "Control self-assessment / attestation"
+      },
+      {
+        "id": "third_party",
+        "label": "Third-party / supplier due diligence"
+      },
+      {
+        "id": "maturity_review",
+        "label": "Maturity / periodic review"
+      },
+      {
+        "id": "attestation",
+        "label": "Attestation / confirmation"
+      }
+    ],
+    "followUpStatuses": [
+      {
+        "id": "open",
+        "label": "Open"
+      },
+      {
+        "id": "in_progress",
+        "label": "In progress"
+      },
+      {
+        "id": "done",
+        "label": "Done"
+      }
+    ],
+    "finding": {
+      "approvalChain": {
+        "enabled": true,
+        "chainName": "Governing-body risk acceptance",
+        "mode": "single",
+        "steps": [
+          {
+            "name": "Governing-body acceptance",
+            "approverType": "role",
+            "approverId": "core:governance_board"
+          }
+        ]
+      }
+    }
   }
 }

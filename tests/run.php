@@ -2898,6 +2898,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
         'demo-data-admin@northwind.example' => ['app:tiny_tickets:data_admin'],
         'demo-data-manager@northwind.example' => ['app:tiny_tickets:data_manager'],
         'demo-governance-manager@northwind.example' => ['core:governance_manager'],
+        'demo-governance-risk-manager@northwind.example' => ['core:governance_risk_manager'],
         'demo-governance-board@northwind.example' => ['core:governance_board'],
         'demo-governance-reviewer@northwind.example' => ['core:governance_reviewer'],
         'demo-governance-auditor@northwind.example' => ['core:governance_auditor'],
@@ -2930,6 +2931,8 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoGovManifest = $app->drawerService->governanceEvidenceManifest($tenant->id, (string) $demoApprovedGov[0]['evidence']['manifestId']);
     ok($demoGovManifest !== null && ($demoGovManifest['verification']['active'] ?? false) === true, 'demo governance evidence manifest verifies');
     ok(is_array($demoGovManifest['pdf'] ?? null), 'demo governance evidence manifest includes PDF snapshot');
+    ok(count(array_filter($demoGovManifest['signatures'] ?? [], static fn (array $sig): bool => ($sig['type'] ?? '') === 'crypto' && ($sig['algorithm'] ?? '') === 'ES256')) >= 1, 'demo governance evidence manifest includes ES256 crypto signature');
+    ok(($demoGovManifest['verification']['validCryptoSignatureCount'] ?? 0) >= 1 && ($demoGovManifest['verification']['valid'] ?? false) === true, 'demo governance evidence crypto signature verifies');
     ok(count(array_filter($app->governanceComplianceService->allFindings($tenant->id), static fn (array $f): bool => ($f['title'] ?? '') === 'Refresh service continuity and DR test evidence')) === 1, 'demo seeds governance finding fixture');
     $demoObligations = array_values(array_filter($app->governanceComplianceService->mergedObligationRows($tenant->id), static fn (array $o): bool => ($o['title'] ?? '') === 'Demo: service incident notification clock'));
     ok(count($demoObligations) === 1 && count($demoObligations[0]['notificationClocks'] ?? []) === 2, 'demo seeds tenant obligation register fixture with editable clocks');
@@ -17125,6 +17128,435 @@ test('Governance compliance catalogue depth, obligation register, clocks, mappin
     $resetPlan = $app->governanceComplianceService->obligationClockPlan($managerCtx, 'gdpr.breach', ['detectedAt' => '2026-01-01T00:00:00Z']);
     same('2026-01-04T00:00:00Z', $resetPlan['clocks'][0]['dueAt'] ?? null, 'baseline 72h clock restored after reset');
     expectHttp(fn () => $app->governanceComplianceService->deleteObligation($managerCtx, 'missing_obligation'), 404, 'governance_obligation_not_found');
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Governance role workflows separate risk ownership, scoped obligation evidence and service-owner access', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Roles Tenant ' . $tag, 'slug' => 'gov-roles-' . strtolower($tag),
+        'supportEmail' => 'gov.roles.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'doc_drawer', true);
+    $makeUser = static function (string $name, string $role) use ($app, $tenantAdminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $slug = strtolower($tag) . '.' . strtolower(preg_replace('/[^A-Za-z0-9]+/', '.', $name));
+        return $app->userService->create($tenantAdminCtx, [
+            'name' => $name . ' ' . $tag, 'email' => $slug . '@example.test', 'roles' => [$role],
+            'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+    };
+    $manager = $makeUser('Role Manager', 'core:governance_manager');
+    $riskManager = $makeUser('Role Risk Manager', 'core:governance_risk_manager');
+    $reviewer = $makeUser('Role Reviewer', 'core:governance_reviewer');
+    $board = $makeUser('Role Board', 'core:governance_board');
+    $owner = $makeUser('Role Service Owner', 'app:tiny_tickets:service_requester');
+    $other = $makeUser('Role Other Owner', 'app:tiny_tickets:service_requester');
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $riskCtx = $app->auth->contextForUser($app->usersRepo->findById($riskManager->id));
+    $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $ownerCtx = $app->auth->contextForUser($app->usersRepo->findById($owner->id));
+    $otherCtx = $app->auth->contextForUser($app->usersRepo->findById($other->id));
+
+    ok($riskCtx->can('core:governance.risk.manage') && !$riskCtx->can('core:governance.manage'), 'risk manager holds narrow risk capability, not full governance manage');
+    ok($app->governanceComplianceService->canManageRisk($riskCtx) && !$app->governanceComplianceService->canManage($riskCtx), 'risk manager capability checks');
+    expectHttp(fn () => $app->dataLifecycleService->updatePolicy($riskCtx, 'tickets', ['enabled' => true]), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->updateSettings($riskCtx, ['enabledOptionalFrameworks' => []]), 403, 'forbidden');
+
+    $service1 = $app->assetService->create($tenantAdminCtx, [
+        'name' => 'Role Service One ' . $tag, 'type' => 'service', 'description' => 'Role scoped service one.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $owner->id,
+    ]);
+    $service2 = $app->assetService->create($tenantAdminCtx, [
+        'name' => 'Role Service Two ' . $tag, 'type' => 'service', 'description' => 'Role scoped service two.',
+        'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $other->id,
+    ]);
+
+    $template = $app->governanceComplianceService->createTemplate($managerCtx, [
+        'frameworkId' => 'gdpr', 'title' => 'Role scoped check ' . $tag, 'type' => 'screening', 'scopeTypes' => ['service'],
+        'sections' => [['id' => 's1', 'title' => 'Scope', 'questions' => [
+            ['id' => 'confirmed', 'label' => 'Confirmed by service owner?', 'type' => 'boolean', 'required' => true],
+        ]]],
+    ]);
+    $templateId = (string) $template['template']['id'];
+    $assessment1 = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service1->id,
+        'assignedUserId' => $owner->id, 'title' => 'Owner scoped assessment ' . $tag, 'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 86400),
+    ]);
+    $assessment2 = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service2->id,
+        'assignedUserId' => $other->id, 'title' => 'Other scoped assessment ' . $tag, 'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 86400),
+    ]);
+    expectHttp(fn () => $app->governanceComplianceService->createAssessment($riskCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service1->id,
+    ]), 403, 'forbidden');
+    $riskAssessment = $app->governanceComplianceService->createAssessment($riskCtx, [
+        'templateId' => 'iso27001_risk', 'subjectType' => 'service', 'subjectId' => $service1->id,
+        'assignedUserId' => $owner->id, 'title' => 'Risk manager created assessment ' . $tag,
+    ]);
+    same('iso27001_risk', $riskAssessment['templateId'] ?? null, 'risk manager can create risk assessment');
+    ok(($riskAssessment['capabilities']['canManageRisk'] ?? false) === true);
+
+    $obOwned = $app->governanceComplianceService->createObligation($riskCtx, [
+        'title' => 'Owner evidence obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'event', 'evidenceOwnerId' => $owner->id, 'evidence' => 'Evidence index',
+        'serviceIds' => [$service1->id],
+        'notificationClocks' => [['stage' => 'supervisory_authority', 'label' => 'Notify authority', 'hours' => 72, 'anchor' => 'awareness', 'recipient' => 'ICO']],
+        'active' => true,
+    ]);
+    $obOwnedId = (string) ($obOwned['obligation']['id'] ?? '');
+    $obOther = $app->governanceComplianceService->createObligation($riskCtx, [
+        'title' => 'Manager evidence obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'annual', 'evidenceOwnerId' => $manager->id, 'evidence' => 'Management review minutes', 'active' => true,
+    ]);
+    $obOtherId = (string) ($obOther['obligation']['id'] ?? '');
+    ok($obOwnedId !== '' && $obOtherId !== '', 'risk manager creates tenant obligation entries');
+    same('pending', $obOwned['obligation']['evidenceStatus'] ?? null, 'new obligation evidence starts pending');
+    expectHttp(fn () => $app->governanceComplianceService->createObligation($reviewerCtx, [
+        'title' => 'Reviewer cannot create', 'frameworkId' => 'gdpr', 'regulator' => 'ICO', 'recurrence' => 'annual',
+    ]), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->createObligation($boardCtx, [
+        'title' => 'Board cannot create', 'frameworkId' => 'gdpr', 'regulator' => 'ICO', 'recurrence' => 'annual',
+    ]), 403, 'forbidden');
+
+    $ownerObligations = $app->governanceComplianceService->listObligations($ownerCtx);
+    $ownerObligationIds = array_column($ownerObligations['items'], 'id');
+    ok(in_array($obOwnedId, $ownerObligationIds, true) && !in_array($obOtherId, $ownerObligationIds, true), 'evidence owner sees only obligated entries assigned to them');
+    expectHttp(fn () => $app->governanceComplianceService->acknowledgeObligation($otherCtx, $obOwnedId, ['evidenceStatus' => 'provided', 'evidenceNotes' => 'Not mine']), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->acknowledgeObligation($ownerCtx, $obOtherId, ['evidenceStatus' => 'provided']), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->acknowledgeObligation($ownerCtx, $obOwnedId, ['evidenceStatus' => 'bogus']), 422, 'validation_failed');
+    $acknowledged = $app->governanceComplianceService->acknowledgeObligation($ownerCtx, $obOwnedId, [
+        'evidenceStatus' => 'provided', 'evidenceNotes' => 'Evidence index uploaded to shared drive.',
+    ]);
+    same('provided', $acknowledged['obligation']['evidenceStatus'] ?? null, 'evidence owner updates obligation evidence status');
+    same('Evidence index uploaded to shared drive.', $acknowledged['obligation']['evidenceNotes'] ?? null);
+    same($owner->id, $acknowledged['obligation']['lastAcknowledgedBy'] ?? null);
+    ok(($acknowledged['obligation']['lastAcknowledgedAt'] ?? null) !== null, 'obligation acknowledgement timestamp recorded');
+    $riskAck = $app->governanceComplianceService->acknowledgeObligation($riskCtx, $obOwnedId, ['evidenceStatus' => 'verified', 'evidenceNotes' => 'Verified by risk manager.']);
+    same('verified', $riskAck['obligation']['evidenceStatus'] ?? null, 'risk manager verifies obligation evidence');
+    expectHttp(fn () => $app->governanceComplianceService->updateObligation($ownerCtx, $obOwnedId, ['title' => 'Owner cannot edit']), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->deleteObligation($ownerCtx, $obOwnedId), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->createFinding($ownerCtx, ['title' => 'Owner cannot create finding']), 403, 'forbidden');
+
+    $ownerOverview = $app->governanceComplianceService->overview($ownerCtx);
+    same(false, $ownerOverview['permissions']['canView'] ?? null, 'service owner does not gain global governance view');
+    same(true, $ownerOverview['permissions']['canRespond'] ?? null, 'service owner receives scoped respond capability');
+    same(false, $ownerOverview['permissions']['canManage'] ?? null);
+    same(false, $ownerOverview['permissions']['canManageRisk'] ?? null);
+    $ownerAssessmentIds = array_column($ownerOverview['assessments']['items'] ?? [], 'id');
+    ok(in_array($assessment1['id'], $ownerAssessmentIds, true) && !in_array($assessment2['id'], $ownerAssessmentIds, true), 'service owner inbox is scoped to own service assessments');
+    $ownerOverviewObIds = array_column($ownerOverview['obligations'] ?? [], 'id');
+    ok(in_array($obOwnedId, $ownerOverviewObIds, true) && !in_array($obOtherId, $ownerOverviewObIds, true), 'overview scopes obligation evidence tasks to owner');
+    same([], $ownerOverview['templates'], 'scoped service owner overview does not expose template catalogue');
+    $ownerSaved = $app->governanceComplianceService->saveAnswers($ownerCtx, (string) $assessment1['id'], ['answers' => ['confirmed' => true]]);
+    same(true, $ownerSaved['answers']['confirmed'] ?? null, 'service owner can answer assigned assessment');
+    expectHttp(fn () => $app->governanceComplianceService->showAssessment($ownerCtx, (string) $assessment2['id']), 403, 'forbidden');
+    $otherList = $app->governanceComplianceService->listAssessments($otherCtx);
+    $otherAssessmentIds = array_column($otherList['items'], 'id');
+    ok(in_array($assessment2['id'], $otherAssessmentIds, true) && !in_array($assessment1['id'], $otherAssessmentIds, true), 'other service owner sees only assigned assessment');
+    ok(($app->governanceComplianceService->serviceDossier($ownerCtx, $service1->id)['service']['id'] ?? null) === $service1->id, 'service owner can open own dossier');
+    expectHttp(fn () => $app->governanceComplianceService->serviceDossier($otherCtx, $service1->id), 403, 'forbidden');
+    $ownerPack = $app->governanceComplianceService->managementReviewPack($ownerCtx, $service1->id);
+    same($service1->id, $ownerPack['service']['id'] ?? null, 'service owner can generate own management review pack');
+    expectHttp(fn () => $app->governanceComplianceService->managementReviewPack($otherCtx, $service1->id), 403, 'forbidden');
+
+    $finding = $app->governanceComplianceService->createFinding($riskCtx, [
+        'assessmentId' => $riskAssessment['id'], 'title' => 'Risk owned finding ' . $tag,
+        'description' => 'Finding created by risk manager.', 'severity' => 'medium', 'likelihood' => 3, 'impact' => 3,
+        'treatment' => 'mitigate', 'ownerId' => $owner->id, 'dueDate' => '2027-02-01',
+    ]);
+    same(true, $finding['capabilities']['canEdit'] ?? null, 'risk manager can edit findings');
+    $boardView = $app->governanceComplianceService->listFindings($boardCtx, ['search' => 'Risk owned finding ' . $tag]);
+    ok(count($boardView['items']) === 1 && ($boardView['items'][0]['capabilities']['canEdit'] ?? true) === false && ($boardView['items'][0]['capabilities']['canAccept'] ?? false) === true, 'board acceptance is separated from finding editing');
+    expectHttp(fn () => $app->governanceComplianceService->updateFinding($boardCtx, (string) $finding['id'], ['title' => 'Board must not edit title']), 403, 'forbidden');
+    $boardDecision = $app->governanceComplianceService->updateFinding($boardCtx, (string) $finding['id'], [
+        'status' => 'accepted', 'residualScore' => 8, 'note' => 'Accepted by governance board ' . $tag,
+    ]);
+    same('accepted', $boardDecision['status'] ?? null, 'board records risk acceptance decision');
+    same(8, $boardDecision['residualScore'] ?? null);
+    $boardEvents = array_column($boardDecision['events'] ?? [], 'type');
+    ok(in_array('board_decision', $boardEvents, true), 'board decision event recorded');
+    $riskEdited = $app->governanceComplianceService->updateFinding($riskCtx, (string) $finding['id'], [
+        'title' => 'Risk owned finding updated ' . $tag, 'ownerId' => $other->id, 'treatment' => 'transfer',
+    ]);
+    same('Risk owned finding updated ' . $tag, $riskEdited['title'] ?? null, 'risk manager owns finding treatment fields');
+    same($other->id, $riskEdited['ownerId'] ?? null);
+    expectHttp(fn () => $app->governanceComplianceService->createFinding($boardCtx, ['title' => 'Board cannot create finding']), 403, 'forbidden');
+    $highFinding = $app->governanceComplianceService->createFinding($riskCtx, [
+        'title' => 'High residual finding ' . $tag, 'description' => 'High residual risk requires board acceptance.',
+        'severity' => 'high', 'likelihood' => 5, 'impact' => 4, 'treatment' => 'accept', 'ownerId' => $owner->id,
+    ]);
+    ok(($highFinding['requiresBoardAcceptance'] ?? false) === true, 'high residual finding requires board acceptance');
+    ok(($highFinding['approvalId'] ?? '') !== '' && ($highFinding['approvalStatus'] ?? '') === 'pending', 'high residual finding creates shared board approval chain');
+    $findingApprovals = $app->approvalService->list($boardCtx, ['parentType' => 'governance_finding', 'parentId' => (string) $highFinding['id']]);
+    same(1, $findingApprovals['total'], 'finding shared approval record listed');
+    same('core:governance_board', $findingApprovals['approvals'][0]['steps'][0]['approverId'] ?? null, 'finding approval step targets governing board role');
+    same('Governing-body risk acceptance', $findingApprovals['approvals'][0]['chainName'] ?? null);
+    expectHttp(fn () => $app->governanceComplianceService->updateFinding($riskCtx, (string) $highFinding['id'], ['status' => 'accepted']), 403, 'governance_board_approval_required');
+    $findingDecision = $app->approvalService->decide($boardCtx, (string) $highFinding['approvalId'], ['action' => 'approve', 'note' => 'Board accepts residual risk ' . $tag]);
+    same('approved', $findingDecision['approval']['status'] ?? null, 'board decision completes finding approval chain');
+    $acceptedHigh = $app->governanceComplianceService->listFindings($riskCtx, ['search' => 'High residual finding ' . $tag]);
+    same(1, count($acceptedHigh['items']), 'accepted high finding visible');
+    same('accepted', $acceptedHigh['items'][0]['status'] ?? null, 'finding approval chain decision sets accepted status');
+    same('approved', $acceptedHigh['items'][0]['approvalStatus'] ?? null, 'finding approval linkage status synchronized');
+    ok(in_array('accepted_via_approval_chain', array_column($acceptedHigh['items'][0]['events'] ?? [], 'type'), true), 'finding approval chain decision event recorded');
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Governance rich question widgets, shared approval chains and management review pack export work end to end', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Item5 Tenant ' . $tag, 'slug' => 'gov-item5-' . strtolower($tag),
+        'supportEmail' => 'gov.item5.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'doc_drawer', true);
+    $makeUser = static function (string $name, string $role) use ($app, $tenantAdminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $slug = strtolower($tag) . '.' . strtolower(preg_replace('/[^A-Za-z0-9]+/', '.', $name));
+        return $app->userService->create($tenantAdminCtx, [
+            'name' => $name . ' ' . $tag, 'email' => $slug . '@example.test', 'roles' => [$role],
+            'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+    };
+    $manager = $makeUser('Item5 Manager', 'core:governance_manager');
+    $reviewer = $makeUser('Item5 Reviewer', 'core:governance_reviewer');
+    $board = $makeUser('Item5 Board', 'core:governance_board');
+    $respondent = $makeUser('Item5 Respondent', 'app:tiny_tickets:service_requester');
+    $outsider = $makeUser('Item5 Outsider', 'app:tiny_tickets:service_requester');
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $respondentCtx = $app->auth->contextForUser($app->usersRepo->findById($respondent->id));
+    $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+    $service = $app->assetService->create($tenantAdminCtx, [
+        'name' => 'Item5 Service ' . $tag, 'type' => 'service', 'description' => 'Item 5 assessment workflow service.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $serviceId = $service->id;
+
+    // Rich question template authored through the service API.
+    $template = $app->governanceComplianceService->createTemplate($managerCtx, [
+        'frameworkId' => 'gdpr', 'title' => 'Rich impact assessment ' . $tag, 'description' => 'Rich widget fixture.',
+        'type' => 'impact_assessment', 'scopeTypes' => ['service'], 'defaultIntervalMonths' => 12,
+        'riskScale' => 5, 'riskBoardThreshold' => 16,
+        'sections' => [['id' => 'context', 'title' => 'Assessment context', 'questions' => [
+            ['id' => 'narrative', 'label' => 'Narrative', 'type' => 'rich_text', 'required' => false],
+            ['id' => 'accountable', 'label' => 'Accountable owner', 'type' => 'owner', 'required' => false],
+            ['id' => 'affected_service', 'label' => 'Affected service', 'type' => 'service', 'required' => false],
+            ['id' => 'evidence_link', 'label' => 'Evidence link', 'type' => 'evidence_link', 'required' => false],
+            ['id' => 'follow_up', 'label' => 'Follow-up action', 'type' => 'follow_up', 'required' => false],
+            ['id' => 'gate', 'label' => 'Ready to proceed?', 'type' => 'boolean', 'required' => true],
+        ]]],
+    ]);
+    $templateId = (string) $template['template']['id'];
+    $assessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'title' => 'Rich assessment cycle ' . $tag,
+        'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 14 * 86400),
+    ]);
+    $assessmentId = (string) $assessment['id'];
+
+    $invalid = expectHttp(fn () => $app->governanceComplianceService->saveAnswers($respondentCtx, $assessmentId, ['answers' => [
+        'narrative' => 'Bad answers', 'accountable' => 'usr_missing', 'affected_service' => 'ast_missing',
+        'evidence_link' => 'ftp://invalid.example/evidence', 'follow_up' => [
+            'note' => 'Follow up', 'ownerId' => 'usr_missing', 'dueDate' => 'not-a-date', 'status' => 'bogus',
+        ],
+        'gate' => true,
+    ]]), 422, 'validation_failed');
+    foreach (['answers.accountable', 'answers.affected_service', 'answers.evidence_link', 'answers.follow_up'] as $field) {
+        ok(isset($invalid->details['fields'][$field]), 'rich question validation reports ' . $field);
+    }
+    $saved = $app->governanceComplianceService->saveAnswers($respondentCtx, $assessmentId, ['answers' => [
+        'narrative' => "## Context\n\n**Bold** finding with [evidence](https://example.test/doc)",
+        'accountable' => $respondent->id, 'affected_service' => $serviceId,
+        'evidence_link' => '#/drawer/drawers/drw_gov',
+        'follow_up' => ['note' => 'Confirm retention schedule', 'ownerId' => $respondent->id, 'dueDate' => '2026-12-31', 'status' => 'in_progress'],
+        'gate' => true,
+    ]]);
+    same("## Context\n\n**Bold** finding with [evidence](https://example.test/doc)", $saved['answers']['narrative'] ?? null, 'rich text answer preserved');
+    same($respondent->id, $saved['answers']['accountable'] ?? null);
+    same($serviceId, $saved['answers']['affected_service'] ?? null);
+    same('#/drawer/drawers/drw_gov', $saved['answers']['evidence_link'] ?? null);
+    same('2026-12-31', $saved['answers']['follow_up']['dueDate'] ?? null, 'follow-up widget due date normalized');
+    same('in_progress', $saved['answers']['follow_up']['status'] ?? null);
+    same($respondent->id, $saved['answers']['follow_up']['ownerId'] ?? null);
+
+    // Submission creates a pending shared approval chain; reviewer decision finalizes the assessment.
+    $submitted = $app->governanceComplianceService->submitAssessment($respondentCtx, $assessmentId);
+    same('submitted', $submitted['status'] ?? null);
+    ok(($submitted['approvalId'] ?? '') !== '' && ($submitted['approvalStatus'] ?? '') === 'pending', 'submission creates shared approval chain');
+    $approvalList = $app->approvalService->list($managerCtx, ['parentType' => 'governance_assessment', 'parentId' => $assessmentId]);
+    same(1, $approvalList['total'], 'one shared approval record created for assessment');
+    $approval = $approvalList['approvals'][0];
+    same('ordered', $approval['mode'] ?? null, 'approval chain uses configured ordered mode');
+    same('Governance assessment review', $approval['chainName'] ?? null);
+    same(1, count($approval['steps'] ?? []), 'non-high-risk chain uses reviewer step only');
+    same('core:governance_reviewer', $approval['steps'][0]['approverId'] ?? null, 'first step role is governance reviewer');
+    $decided = $app->approvalService->decide($reviewerCtx, (string) $approval['id'], ['action' => 'approve', 'note' => 'Reviewer approved rich assessment ' . $tag]);
+    same('approved', $decided['approval']['status'] ?? null, 'reviewer approval completes chain');
+    $approvedDetail = $app->governanceComplianceService->showAssessment($managerCtx, $assessmentId);
+    same('approved', $approvedDetail['status'] ?? null, 'approval chain decision finalizes assessment');
+    same('approved', $approvedDetail['approvalStatus'] ?? null);
+    ok(($approvedDetail['evidence']['manifestId'] ?? '') !== '' && !empty($approvedDetail['evidence']['verified']), 'approval chain approval finalizes verified evidence manifest');
+    $approvedEvents = array_column($approvedDetail['events'] ?? [], 'type');
+    ok(in_array('approval_chain_requested', $approvedEvents, true) && in_array('approved_via_approval_chain', $approvedEvents, true), 'assessment records approval-chain lifecycle events');
+    $manifest = $app->governanceComplianceService->evidenceManifest($managerCtx, (string) $approvedDetail['evidence']['manifestId']);
+    same(true, $manifest['manifest']['verification']['valid'] ?? false, 'evidence manifest from approval chain verifies');
+
+    // High residual risk chain gates board approval as a second ordered step.
+    $risk = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => 'iso27001_risk', 'subjectType' => 'service', 'subjectId' => $serviceId,
+        'assignedUserId' => $respondent->id, 'title' => 'Board gated risk ' . $tag,
+        'dueAt' => gmdate('Y-m-d\TH:i:s.000\Z', time() + 7 * 86400),
+    ]);
+    $riskId = (string) $risk['id'];
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $riskId, ['answers' => [
+        'asset_process' => 'Item5 service', 'threat' => 'Credential theft', 'vulnerability' => 'Weak MFA',
+        'existing_controls' => 'Partial logging', 'likelihood' => 5, 'impact' => 5,
+        'residual_risk' => ['likelihood' => 4, 'impact' => 4], 'treatment' => 'mitigate',
+    ]]);
+    $riskSubmitted = $app->governanceComplianceService->submitAssessment($respondentCtx, $riskId);
+    ok(($riskSubmitted['requiresBoardApproval'] ?? false) === true, 'high residual risk requires board approval');
+    $riskApprovalList = $app->approvalService->list($managerCtx, ['parentType' => 'governance_assessment', 'parentId' => $riskId]);
+    $riskApproval = $riskApprovalList['approvals'][0] ?? null;
+    ok($riskApproval !== null && count($riskApproval['steps'] ?? []) === 2, 'high-risk approval chain includes reviewer and board steps');
+    same('core:governance_reviewer', $riskApproval['steps'][0]['approverId'] ?? null);
+    same('core:governance_board', $riskApproval['steps'][1]['approverId'] ?? null);
+    $firstDecision = $app->approvalService->decide($reviewerCtx, (string) $riskApproval['id'], ['action' => 'approve', 'note' => 'Reviewer recommends board acceptance']);
+    same('pending', $firstDecision['approval']['status'] ?? null, 'ordered chain waits for board after reviewer step');
+    same('submitted', $app->governanceComplianceService->showAssessment($managerCtx, $riskId)['status'] ?? null, 'assessment not approved before board step');
+    expectHttp(fn () => $app->approvalService->decide($reviewerCtx, (string) $riskApproval['id'], ['action' => 'approve']), 403, 'forbidden');
+    $boardDecision = $app->approvalService->decide($boardCtx, (string) $riskApproval['id'], ['action' => 'approve', 'note' => 'Board accepts residual risk']);
+    same('approved', $boardDecision['approval']['status'] ?? null, 'board approval completes ordered chain');
+    $riskApproved = $app->governanceComplianceService->showAssessment($managerCtx, $riskId);
+    same('approved', $riskApproved['status'] ?? null, 'board-approved assessment finalized');
+    ok(($riskApproved['evidence']['manifestId'] ?? '') !== '' && !empty($riskApproved['evidence']['verified']));
+
+    // Shared tasks/checklists attach to assessment parent too.
+    $assessmentTask = $app->taskService->create($managerCtx, [
+        'parentType' => 'governance_assessment', 'parentId' => $assessmentId,
+        'title' => 'Confirm evidence retention', 'assigneeId' => $respondent->id, 'checklist' => "Check retention\nArchive evidence",
+    ]);
+    same('governance_assessment', $assessmentTask['task']['parentType'] ?? null, 'task attaches to governance assessment parent');
+    same(1, $app->taskService->list($managerCtx, ['parentType' => 'governance_assessment', 'parentId' => $assessmentId])['total']);
+    expectHttp(fn () => $app->taskService->list($outsiderCtx, ['parentType' => 'governance_assessment', 'parentId' => $assessmentId]), 403, 'forbidden');
+
+    // Metadata exposes rich question types, template types and evidence statuses.
+    $meta = $app->metaService->build($managerCtx);
+    foreach (['governanceQuestionTypes', 'governanceTemplateTypes', 'governanceObligationEvidenceStatuses', 'governanceFollowUpStatuses', 'governanceServiceOptions', 'governanceEvidenceLinks'] as $metaKey) {
+        ok(array_key_exists($metaKey, $meta), 'governance metadata exposes ' . $metaKey);
+    }
+    $questionTypeIds = array_column($meta['governanceQuestionTypes'], 'id');
+    foreach (['rich_text', 'owner', 'service', 'evidence_link', 'follow_up'] as $questionType) {
+        ok(in_array($questionType, $questionTypeIds, true), 'governance metadata includes question type ' . $questionType);
+    }
+
+    // Formal management review pack JSON + PDF export with integrity hash and scoped access.
+    $obligation = $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'Review pack obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'annual', 'evidenceOwnerId' => $respondent->id, 'evidence' => 'Review minutes',
+        'serviceIds' => [$serviceId],
+        'notificationClocks' => [['stage' => 'supervisory_authority', 'label' => 'Notify regulator', 'hours' => 72, 'anchor' => 'awareness', 'recipient' => 'ICO']],
+        'active' => true,
+    ]);
+    $finding = $app->governanceComplianceService->createFinding($managerCtx, [
+        'assessmentId' => $assessmentId, 'title' => 'Review pack finding ' . $tag,
+        'description' => 'Finding included in management review pack.', 'severity' => 'medium',
+        'ownerId' => $respondent->id, 'dueDate' => '2027-03-01',
+    ]);
+    $pack = $app->governanceComplianceService->managementReviewPack($managerCtx, $serviceId);
+    same('tiny-tickets-governance-management-review-pack-v1', $pack['schema'] ?? null);
+    same($serviceId, $pack['service']['id'] ?? null);
+    same($manager->id, $pack['generatedById'] ?? null);
+    ok(($pack['summary']['assessmentCount'] ?? 0) >= 2 && ($pack['summary']['obligationCount'] ?? 0) >= 1 && ($pack['summary']['findingCount'] ?? 0) >= 1, 'review pack summary counts assessments, obligations and findings');
+    ok(in_array($obligation['obligation']['id'] ?? '', array_column($pack['obligations'] ?? [], 'id'), true), 'review pack includes service obligation and clock');
+    ok(in_array($finding['id'] ?? '', array_column($pack['findings'] ?? [], 'id'), true), 'review pack includes service findings');
+    ok(count($pack['reviewAgenda'] ?? []) >= 6 && array_key_exists('managementSignOff', $pack['reviewRecord'] ?? []) && array_key_exists('decisions', $pack['reviewRecord'] ?? []), 'review pack includes formal agenda and sign-off record');
+    ok(preg_match('/^[a-f0-9]{64}$/', (string) ($pack['integrity']['contentHash'] ?? '')) === 1, 'review pack integrity hash computed');
+    $hashCheck = $pack;
+    $expectedHash = (string) ($hashCheck['integrity']['contentHash'] ?? '');
+    unset($hashCheck['integrity']);
+    same($expectedHash, hash('sha256', (string) json_encode($hashCheck, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 'review pack hash matches content');
+    $pdf = $app->governanceComplianceService->managementReviewPackPdf($managerCtx, $serviceId);
+    ok(str_starts_with((string) $pdf['filename'], 'management-review-pack-') && str_ends_with((string) $pdf['filename'], '.pdf'), 'review pack PDF filename generated');
+    ok(str_starts_with((string) $pdf['bytes'], '%PDF-1.4') && str_ends_with((string) $pdf['bytes'], "%%EOF\n"), 'review pack PDF bytes are valid PDF structure');
+    $pdfHash = (string) ($pdf['pack']['integrity']['contentHash'] ?? '');
+    ok(preg_match('/^[a-f0-9]{64}$/', $pdfHash) === 1, 'review pack PDF response carries pack content hash');
+    ok(str_contains((string) $pdf['bytes'], 'Management review pack') && str_contains((string) $pdf['bytes'], 'Item5 Service ' . $tag) && str_contains((string) $pdf['bytes'], $pdfHash), 'review pack PDF includes service identity, title and integrity hash');
+    $ownerPack = $app->governanceComplianceService->managementReviewPack($respondentCtx, $serviceId);
+    same($serviceId, $ownerPack['service']['id'] ?? null);
+    same('tiny-tickets-governance-management-review-pack-v1', $ownerPack['schema'] ?? null);
+    expectHttp(fn () => $app->governanceComplianceService->managementReviewPackPdf($outsiderCtx, $serviceId), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceComplianceService->evidenceManifest($outsiderCtx, (string) $approvedDetail['evidence']['manifestId']), 403, 'forbidden');
+
+    // Custom template versioning preserves rich question definitions.
+    $version2 = $app->governanceComplianceService->createTemplateVersion($managerCtx, $templateId, ['title' => 'Rich impact assessment v2 ' . $tag]);
+    same(2, $version2['template']['version'] ?? null, 'custom rich template versioned');
+    $latestTemplate = $app->governanceComplianceService->templateDefinition($tenantId, $templateId);
+    $latestTypes = [];
+    foreach ($latestTemplate['sections'][0]['questions'] ?? [] as $q) { $latestTypes[(string) $q['id']] = (string) $q['type']; }
+    same('rich_text', $latestTypes['narrative'] ?? null, 'template version preserves rich_text question');
+    same('follow_up', $latestTypes['follow_up'] ?? null, 'template version preserves follow_up question');
+
+    // Offline migration backfills evidence acknowledgement and approval-link fields idempotently.
+    $migDir = $tmp . '/gov-compliance-migration-' . strtolower($tag);
+    $migTenantDir = $migDir . '/tenants/ten_legacy';
+    mkdir($migTenantDir, 0770, true);
+    file_put_contents($migTenantDir . '/governance_obligations.json', json_encode([
+        'version' => 1, 'items' => [[
+            'id' => 'gob_legacy', 'tenantId' => 'ten_legacy', 'source' => 'tenant',
+            'title' => 'Legacy obligation', 'frameworkId' => 'gdpr', 'regulator' => 'ICO', 'recurrence' => 'annual',
+            'evidenceOwnerId' => 'usr_owner', 'serviceIds' => [], 'notificationClocks' => [], 'active' => true,
+        ]],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    file_put_contents($migTenantDir . '/governance_assessments.json', json_encode([
+        'version' => 1, 'items' => [[
+            'id' => 'gas_legacy', 'tenantId' => 'ten_legacy', 'reference' => 'GAS-OLD', 'status' => 'submitted',
+            'templateId' => 'gdpr_pre_pia', 'templateVersion' => 1, 'answers' => [], 'events' => [],
+        ]],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    file_put_contents($migTenantDir . '/governance_findings.json', json_encode([
+        'version' => 1, 'items' => [[
+            'id' => 'gof_legacy', 'tenantId' => 'ten_legacy', 'reference' => 'FND-OLD', 'title' => 'Legacy finding',
+            'severity' => 'high', 'status' => 'open', 'requiresBoardAcceptance' => true, 'events' => [],
+        ]],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $runMigration = static function () use ($migDir): array {
+        $proc = proc_open([PHP_BINARY, dirname(__DIR__) . '/bin/migrate-governance-compliance', '--data-dir=' . $migDir], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $out = stream_get_contents($pipes[1]) ?: '';
+        $err = stream_get_contents($pipes[2]) ?: '';
+        fclose($pipes[1]); fclose($pipes[2]);
+        return [proc_close($proc), $out, $err];
+    };
+    [$code, $out, $err] = $runMigration();
+    same(0, $code, 'governance compliance migration exits cleanly: ' . $err);
+    ok(str_contains($out, 'Obligation documents changed: 1') && str_contains($out, 'Assessment documents changed: 1') && str_contains($out, 'Finding documents changed: 1'), 'migration reports updated files');
+    $migratedObligation = json_decode((string) file_get_contents($migTenantDir . '/governance_obligations.json'), true)['items'][0] ?? [];
+    same('pending', $migratedObligation['evidenceStatus'] ?? null, 'migration adds default obligation evidence status');
+    same('', $migratedObligation['evidenceNotes'] ?? null, 'migration adds obligation evidence notes');
+    ok(array_key_exists('lastAcknowledgedAt', $migratedObligation) && ($migratedObligation['lastAcknowledgedAt'] ?? null) === null, 'migration adds obligation acknowledgement timestamp');
+    $migratedAssessment = json_decode((string) file_get_contents($migTenantDir . '/governance_assessments.json'), true)['items'][0] ?? [];
+    ok(array_key_exists('approvalId', $migratedAssessment) && array_key_exists('approvalStatus', $migratedAssessment), 'migration adds assessment approval linkage fields');
+    $migratedFinding = json_decode((string) file_get_contents($migTenantDir . '/governance_findings.json'), true)['items'][0] ?? [];
+    ok(array_key_exists('approvalId', $migratedFinding) && array_key_exists('approvalStatus', $migratedFinding), 'migration adds finding approval linkage fields');
+    [$code2, $out2, $err2] = $runMigration();
+    same(0, $code2, 'governance compliance migration rerun exits cleanly: ' . $err2);
+    ok(str_contains($out2, 'Total files changed: 0'), 'governance compliance migration is idempotent');
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            is_dir($path) ? $cleanup($path) : @unlink($path);
+        }
+        @rmdir($dir);
+    };
+    $cleanup($migDir);
+
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 

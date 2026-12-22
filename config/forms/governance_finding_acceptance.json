@@ -1,0 +1,55 @@
+{
+  "id": "governance_finding_acceptance",
+  "title": {
+    "en": "Governing-body risk acceptance",
+    "de": "Risikoakzeptanz durch das Leitungsorgan",
+    "ru": "Принятие риска руководящим органом"
+  },
+  "description": {
+    "en": "Record the governing body's finding acceptance or status decision, residual risk score and decision note. Risk managers prepare treatment plans; the board accepts risk on behalf of the organisation.",
+    "de": "Erfassen Sie die Annahme- oder Statusentscheidung des Leitungsorgans zur Feststellung, das Residualrisiko und eine Entscheidungsnotiz. Risikomanager bereiten Behandlungspläne vor; das Leitungsorgan akzeptiert Risiken im Namen der Organisation.",
+    "ru": "Зафиксируйте решение руководящего органа о принятии находки или изменении статуса, остаточный риск и пояснение. Руководители рисков готовят планы обработки; совет принимает риски от имени организации."
+  },
+  "submitLabel": {
+    "en": "Record decision",
+    "de": "Entscheidung erfassen",
+    "ru": "Зафиксировать решение"
+  },
+  "fields": [
+    {
+      "name": "status",
+      "label": {
+        "en": "Decision / status",
+        "de": "Entscheidung / Status",
+        "ru": "Решение / статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceFindingStatuses"
+    },
+    {
+      "name": "residualScore",
+      "label": {
+        "en": "Accepted residual score",
+        "de": "Akzeptiertes Residualrisiko",
+        "ru": "Принятый остаточный риск"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 100
+    },
+    {
+      "name": "note",
+      "label": {
+        "en": "Decision note",
+        "de": "Entscheidungsnotiz",
+        "ru": "Пояснение к решению"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 1000
+    }
+  ]
+}

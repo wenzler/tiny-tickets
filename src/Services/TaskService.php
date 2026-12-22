@@ -242,12 +242,16 @@ final class TaskService
         return ['canManage' => $manage, 'canComplete' => $manage || $assignee];
     }
 
-    private function canGovernanceTasks(AuthContextDTO $ctx): bool
+    private function canGovernanceTasks(AuthContextDTO $ctx, bool $manage = false): bool
     {
-        return $ctx->isMasterAdmin()
+        $allowed = $ctx->isMasterAdmin()
             || $ctx->can('core:governance.manage')
-            || $ctx->can('core:governance.review')
-            || $ctx->can('core:governance.respond');
+            || $ctx->can('core:governance.risk.manage')
+            || $ctx->can('core:governance.review');
+        if (!$manage) {
+            $allowed = $allowed || $ctx->can('core:governance.approve');
+        }
+        return $allowed;
     }
 
     private function canManageParent(AuthContextDTO $ctx, string $parentType): bool
@@ -255,7 +259,7 @@ final class TaskService
         if ($ctx->can('app:tiny_tickets:tasks.manage')) {
             return true;
         }
-        return $parentType === 'governance_finding' && $this->canGovernanceTasks($ctx);
+        return $parentType !== '' && in_array($parentType, ['governance_finding', 'governance_assessment'], true) && $this->canGovernanceTasks($ctx, true);
     }
 
     private function canManageTask(AuthContextDTO $ctx, TaskDTO $task): bool

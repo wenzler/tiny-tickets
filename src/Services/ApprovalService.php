@@ -18,6 +18,8 @@ use TinyTickets\Support\ItsmConfig;
 /** Reusable configurable approval chain primitive (single/all/any/ordered). */
 final class ApprovalService
 {
+    private ?GovernanceComplianceService $governance = null;
+
     public function __construct(
         private readonly ApprovalRepositoryInterface $approvals,
         private readonly WorkflowParentService $parents,
@@ -26,6 +28,11 @@ final class ApprovalService
         private readonly ItsmConfig $config,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
     ) {
+    }
+
+    public function setGovernanceCompliance(GovernanceComplianceService $governance): void
+    {
+        $this->governance = $governance;
     }
 
     /** @return array<string, mixed> */
@@ -86,10 +93,16 @@ final class ApprovalService
     }
 
     /** @return array<string, mixed> */
-    public function create(AuthContextDTO $ctx, array $input): array
+    public function create(AuthContextDTO $ctx, array $input, bool $internal = false): array
     {
-        if (!$ctx->can('app:tiny_tickets:approvals.request')) {
-            throw HttpException::forbidden('You do not have permission to request approvals.');
+        $parentTypeInput = strtolower(trim((string) ($input['parentType'] ?? '')));
+        if (!$internal) {
+            $canRequest = $ctx->can('app:tiny_tickets:approvals.request')
+                || (in_array($parentTypeInput, ['governance_assessment', 'governance_finding'], true)
+                    && $ctx->canAny(['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage']));
+            if (!$canRequest) {
+                throw HttpException::forbidden('You do not have permission to request approvals.');
+            }
         }
         $parent = $this->parents->assertView($ctx, (string) ($input['parentType'] ?? ''), (string) ($input['parentId'] ?? ''));
         $errors = [];
@@ -185,6 +198,58 @@ final class ApprovalService
         );
         $this->approvals->save($approval);
         return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
+    }
+
+    /** @param array<string,mixed> $input @return array<string,mixed> */
+    public function supersedeForParent(AuthContextDTO $ctx, string $parentType, string $parentId, array $input, bool $internal = false): array
+    {
+        $now = Dates::now();
+        foreach ($this->approvals->forParent($ctx->tenant->id, $parentType, $parentId) as $existing) {
+            if ($existing->status !== 'pending') {
+                continue;
+            }
+            $existing->status = 'cancelled';
+            foreach ($existing->steps as $index => $step) {
+                if (($step['status'] ?? '') === 'pending') {
+                    $existing->steps[$index]['status'] = 'skipped';
+                }
+            }
+            $this->addEvent($existing, 'approval_cancelled', $ctx, 'Approval request superseded by a newer submission.', ['superseded' => true], $now);
+            $existing->updatedAt = $now;
+            $this->approvals->save($existing);
+        }
+        return $this->create($ctx, ['parentType' => $parentType, 'parentId' => $parentId] + $input, $internal);
+    }
+
+    public function syncExternalDecision(AuthContextDTO $ctx, string $parentType, string $parentId, string $status, string $note = ''): void
+    {
+        if (!in_array($status, ['approved', 'rejected', 'cancelled'], true)) {
+            return;
+        }
+        $now = Dates::now();
+        foreach ($this->approvals->forParent($ctx->tenant->id, $parentType, $parentId) as $existing) {
+            if ($existing->status !== 'pending') {
+                continue;
+            }
+            $existing->status = $status;
+            foreach ($existing->steps as $index => $step) {
+                if (($step['status'] ?? '') !== 'pending') {
+                    continue;
+                }
+                if ($status === 'cancelled') {
+                    $existing->steps[$index]['status'] = 'skipped';
+                    continue;
+                }
+                $existing->steps[$index]['status'] = $status;
+                $existing->steps[$index]['decidedById'] = $ctx->user->id;
+                $existing->steps[$index]['decidedByName'] = $ctx->user->name;
+                $existing->steps[$index]['decidedAt'] = $now;
+                $existing->steps[$index]['decisionNote'] = $note;
+            }
+            $this->addEvent($existing, 'approval_synchronized', $ctx, 'Approval record synchronized with governance decision: ' . $status . '.', ['status' => $status, 'note' => $note], $now);
+            $existing->updatedAt = $now;
+            $this->approvals->save($existing);
+        }
     }
 
     /** @return array<string, mixed> */
@@ -290,6 +355,13 @@ final class ApprovalService
         }
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
+        if ($this->governance !== null && in_array($approval->status, ['approved', 'rejected'], true)) {
+            if ($approval->parentType === 'governance_assessment') {
+                $this->governance->applyApprovalChainDecision($ctx, $approval->parentId, $approval->status, $note, $approval->id);
+            } elseif ($approval->parentType === 'governance_finding') {
+                $this->governance->applyFindingApprovalDecision($ctx, $approval->parentId, $approval->status, $note, $approval->id);
+            }
+        }
         return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
@@ -304,7 +376,8 @@ final class ApprovalService
         }
         $allowed = $ctx->user->id === $approval->requestedById
             || ($parent['createdById'] !== null && $ctx->user->id === $parent['createdById'])
-            || $ctx->can('app:tiny_tickets:approvals.manage');
+            || $ctx->can('app:tiny_tickets:approvals.manage')
+            || (in_array($approval->parentType, ['governance_assessment', 'governance_finding'], true) && $ctx->can('core:governance.manage'));
         if (!$allowed) {
             throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
         }
@@ -468,7 +541,7 @@ final class ApprovalService
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage'])) {
+        if (!$ctx->canAny(['app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'core:governance.view', 'core:governance.manage', 'core:governance.review', 'core:governance.approve', 'core:governance.risk.manage'])) {
             throw HttpException::forbidden('You do not have permission to view approvals.');
         }
     }

@@ -106,6 +106,7 @@ final class GovernanceController
     public function complianceTemplates(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
+        $this->compliance->requireView($ctx);
         return Response::json(['data' => [
             'frameworks' => $this->compliance->frameworks($ctx->tenant->id),
             'templates' => $this->compliance->templates($ctx, $request->query),
@@ -116,6 +117,7 @@ final class GovernanceController
     public function complianceMappings(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
+        $this->compliance->requireView($ctx);
         return Response::json(['data' => ['mappings' => $this->compliance->mappings(
             $ctx->tenant->id,
             $request->queryString('frameworkId'),
@@ -136,6 +138,7 @@ final class GovernanceController
     public function complianceTemplateVersions(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
+        $this->compliance->requireView($ctx);
         return Response::json(['data' => ['versions' => $this->compliance->templateVersions($ctx, (string) ($params['id'] ?? ''))]]);
     }
 
@@ -221,6 +224,30 @@ final class GovernanceController
     public function obligationClocks(Request $request, array $params): Response
     {
         return Response::json(['data' => $this->compliance->obligationClockPlan($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->query)]);
+    }
+
+    public function acknowledgeObligation(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->acknowledgeObligation($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function managementReviewPack(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->compliance->managementReviewPack($this->auth->requireContext(), (string) ($params['id'] ?? ''))]);
+    }
+
+    public function managementReviewPackPdf(Request $request, array $params): Response
+    {
+        $result = $this->compliance->managementReviewPackPdf($this->auth->requireContext(), (string) ($params['id'] ?? ''));
+        $bytes = (string) $result['bytes'];
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $result['filename']) ?: 'management-review-pack.pdf';
+        return new Response(200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], $bytes);
     }
 
     public function migrateAssessment2022(Request $request, array $params): Response

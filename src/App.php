@@ -918,9 +918,12 @@ final class App
             $this->tenantsRepo,
             $this->notifications,
             $this->improvementActionService,
-            $this->taskService
+            $this->taskService,
+            $this->approvalService,
+            $this->approvalPolicyService
         );
         $this->workflowParents->setGovernanceCompliance($this->governanceComplianceService);
+        $this->approvalService->setGovernanceCompliance($this->governanceComplianceService);
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
         $this->dataChangeService = new DataChangeService($this->store);
