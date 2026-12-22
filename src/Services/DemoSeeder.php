@@ -2188,8 +2188,26 @@ final class DemoSeeder
                     if ($existing !== null) {
                         continue;
                     }
+                    $parentId = $folder?->id;
+                    $group = trim((string) ($page['group'] ?? ''));
+                    if ($group !== '' && $folder !== null) {
+                        $groupFolder = null;
+                        foreach ($this->app->drawersRepo->nodesForDrawer($this->tenantId, $drawer->id) as $node) {
+                            if ($node->type === 'folder' && $node->title === $group && $node->parentId === $folder->id) {
+                                $groupFolder = $node;
+                                break;
+                            }
+                        }
+                        if ($groupFolder === null) {
+                            $groupRes = $this->app->drawerService->createNode($this->ctx, $drawer->id, [
+                                'type' => 'folder', 'title' => $group, 'parentId' => $folder->id,
+                            ]);
+                            $groupFolder = $this->app->drawersRepo->findNode($this->tenantId, (string) $groupRes['node']['id']);
+                        }
+                        $parentId = $groupFolder?->id ?? $parentId;
+                    }
                     $createdNode = $this->app->drawerService->createNode($this->ctx, $drawer->id, [
-                        'type' => 'page', 'title' => $title, 'parentId' => $folder?->id,
+                        'type' => 'page', 'title' => $title, 'parentId' => $parentId,
                         'markdown' => (string) $page['markdown'], 'message' => 'Governance playbook seed',
                     ]);
                     try {

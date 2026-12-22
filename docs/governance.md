@@ -203,12 +203,26 @@ For every service/application CI visible to the actor:
 
 ## Demo data: GOV drawer and derivative playbook
 
-Demo seeding enables Doc Drawer and creates/uses the restricted `GOV` drawer (`GOV — Governance evidence & ITIL 4 playbook`) containing published derivative pages from `config/itsm/governance.json`:
+Demo seeding enables Doc Drawer and creates/uses the restricted `GOV` drawer (`GOV — Governance evidence & ITIL 4 playbook`) containing 48 published derivative pages from `config/itsm/governance.json` arranged under grouped folders in the `ITIL 4 & governance playbook` root folder. Every page is original derivative guidance with a no-licensed-text note; manual/out-of-system steps are marked throughout with evidence reference/date expectations.
 
-1. **ITIL 4 governance, GRC and the service value system** — governing body vs management/GRC, guiding principles, SVS/value chain, four dimensions, direction/planning/improvement and manual/out-of-system steps.
-2. **Service owner operating manual** — accountability from service CI `ownerId`, lifecycle checks mapped to Tiny Tickets screens/APIs and quarterly review pack.
-3. **European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)** — GDPR/ePrivacy procedures, ISO/IEC 27001:2013 ISMS cycle and 2022 migration note, optional NIS2 readiness, assessment/evidence protocol and offline verification.
-4. **Governance board calendar and escalation path** — monthly/quarterly/annual cadence, escalation and manual evidence notes.
+1. **ITIL 4 overview & roles**
+   - **ITIL 4 governance, GRC and value system** — dense SVS map (guiding principles, governance/GRC boundary, six service value chain activities, four dimensions, 34 practice groups), role accountability summary, direction/planning/improvement loop and manual/out-of-system steps.
+   - **ITIL 4 roles, responsibilities and delegation map** — 17 role families with core responsibilities, safe-to-delegate work, retained decisions/approvals and Tiny Tickets screen/evidence anchors; Tiny Tickets governance/operational role mapping; delegation rules and anti-patterns.
+2. **Service owner governance & readiness**
+   - **Service owner operating manual**, **Service owner governance sketch** — mandate/boundaries, monthly/quarterly/annual cadence, service-owner RACI, input-gathering map and immediate red flags.
+   - **Service owner audit scope and evidence inputs** — audit/assessment scope map (ITIL 4 governance, ISO/IEC 27001:2013 ISMS, GDPR/ePrivacy ROPA/DPIA/TIA/retention, NIS2 readiness, security/vulnerability/pen-test, internal/external audit, continuity/DR/BIA, supplier/contract, licence/asset/financial, change/release/problem quality), evidence-pack checklist, audit calendar, delegation and evidence-quality rules.
+   - **Service readiness checklists** — design/transition/go-live, operations/security/supplier and audit/continuity/improvement pages with 245 `- [ ]` evidence-checked items, structured sections, go-live acceptance gates and explicit manual evidence.
+3. **ITIL 4 practice guides (34)**
+   - **ITIL 4 practices at a glance (34 numbered practices)** — one numbered header line plus 1-2 condensed explanation lines per practice, grouped into 14 general management, 17 service management and 3 technical management practices.
+   - **ITIL 4 practice 01-34** — one deep guide per practice: purpose; value-stream activities; activity-level RACI; inputs/outputs; KPIs; risks and controls; Tiny Tickets screen/API mapping; manual/out-of-system evidence; numbered condensed advisory (header + 1-2 lines).
+4. **Matrices & review templates**
+   - **ITIL 4 practice RACI and KPI matrix (34 practices)** — cross-practice RACI/example KPI table, usage guidance and KPI hygiene.
+   - **Annual service governance review template** and **Quarterly service governance review template** — pre-work, scoped agenda sections, decision/action tables, sign-off/review record and manual evidence references.
+   - **Governance board calendar and escalation path** — monthly/quarterly/annual/event-driven cadence, escalation steps, escalation matrix and board reporting minimums.
+5. **European compliance & evidence**
+   - **European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)** — procedures plus service-owner evidence/review linkage and audit evidence index expectations.
+
+Demo seeding also checks page titles before creating nodes, so rerunning demo seeding on an existing demo tenant creates missing playbook pages/groups without replacing existing revisions.
 
 Demo fixtures also include a completed approved ITIL 4 service governance review with sealed snapshot, verified manifest, attached PDF snapshot and a verified detached ES256 cryptographic signature (all visible in the unified `#/governance/audit` ledger/evidence view); an overdue pre-PIA screening cycle; an upcoming CIA classification draft cycle; a linked remediation finding with linked improvement action and tasks; a tenant obligation register fixture bound to the demo service with editable internal-escalation and 48h authority clocks; the yearly service-owner checklist preset schedules (pre-PIA, CIA and ITIL 4) for the payments service; and governance accounts `demo-governance-manager`, `demo-governance-risk-manager`, `demo-governance-board`, `demo-governance-reviewer` and `demo-governance-auditor` (password `demo`).
 

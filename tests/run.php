@@ -2842,6 +2842,104 @@ test('read-only deployment mode blocks mutating APIs with a clean error and allo
     ok($refused, 'read-only store must refuse mutations');
 });
 
+test('Governance playbook catalogue covers roles, service owner audits, readiness checklists, 34 practices and review templates', function () use ($app): void {
+    $playbook = $app->itsm->get('governance', [])['playbook'] ?? [];
+    ok(is_array($playbook) && count($playbook) >= 48, 'playbook catalogue carries the expanded page set');
+    $byKey = [];
+    $byTitle = [];
+    foreach ($playbook as $entry) {
+        ok(isset($entry['key'], $entry['title'], $entry['markdown'], $entry['group']), 'playbook entry has key/title/group/markdown');
+        ok(!isset($byKey[$entry['key']]), 'playbook key is unique: ' . $entry['key']);
+        ok(!isset($byTitle[$entry['title']]), 'playbook title is unique: ' . $entry['title']);
+        $byKey[(string) $entry['key']] = $entry;
+        $byTitle[(string) $entry['title']] = $entry;
+        ok(str_starts_with((string) $entry['markdown'], '# '), 'playbook page has a markdown title: ' . $entry['title']);
+        ok(str_contains((string) $entry['markdown'], 'Derivative'), 'playbook page carries derivative/no-licensed-text note: ' . $entry['title']);
+        ok(mb_strlen((string) $entry['markdown']) >= 500, 'playbook page has substantive depth: ' . $entry['title']);
+    }
+
+    // Overview, roles and delegation map.
+    $overview = $byKey['itil4-governance']['markdown'] ?? '';
+    foreach (['The service value system (SVS)', 'Dense service value chain map', 'Four dimensions of service management', 'Seven guiding principles', 'Governance and GRC boundary', 'Dense role accountability summary', 'Manual and out-of-system steps'] as $heading) {
+        ok(str_contains($overview, $heading), 'ITIL 4 overview covers: ' . $heading);
+    }
+    $roles = $byKey['itil4-roles-delegation']['markdown'] ?? '';
+    foreach (['Governing body / board', 'Executive management / sponsor', 'Service owner', 'Practice owner / manager', 'Service desk / first-line', 'Information security / risk / privacy officer', 'Supplier / contract manager', 'Customer / requester', 'Safe to delegate', 'Must retain / approve', 'Tiny Tickets role mapping', 'Common delegation anti-patterns'] as $needle) {
+        ok(str_contains($roles, $needle), 'role/delegation playbook covers: ' . $needle);
+    }
+
+    // Service owner governance sketch and audit inputs.
+    $ownerSketch = $byKey['service-owner-governance']['markdown'] ?? '';
+    foreach (['Service owner mandates and boundaries', 'Governance cadence', 'Service owner RACI sketch', 'Input gathering map', 'Red flags to escalate immediately', 'Monthly', 'Quarterly', 'Annual'] as $needle) {
+        ok(str_contains($ownerSketch, $needle), 'service owner governance sketch covers: ' . $needle);
+    }
+    $auditScope = $byKey['service-owner-audit-scope']['markdown'] ?? '';
+    foreach (['Audit and assessment scope map', 'ITIL 4 service governance review', 'ISO/IEC 27001:2013', 'GDPR/ePrivacy', 'NIS2 readiness', 'Security/control/vulnerability audit', 'Internal/external audit', 'Continuity/DR and BIA test', 'Supplier and contract due diligence', 'Licence/asset/financial audit', 'Evidence pack checklist for the service owner', 'Service owner audit calendar', 'Manual evidence'] as $needle) {
+        ok(str_contains($auditScope, $needle), 'service owner audit scope/evidence inputs cover: ' . $needle);
+    }
+
+    // Service readiness checklists.
+    $readinessKeys = ['service-readiness-design-transition', 'service-readiness-operations', 'service-readiness-audit-continuity'];
+    $readinessChecks = 0;
+    foreach ($readinessKeys as $key) {
+        ok(isset($byKey[$key]), 'readiness checklist page exists: ' . $key);
+        $md = (string) ($byKey[$key]['markdown'] ?? '');
+        $checks = substr_count($md, '- [ ]');
+        $readinessChecks += $checks;
+        ok($checks >= 60, $key . ' has a dense checklist set (' . $checks . ' items)');
+        ok(substr_count($md, "\n## ") >= 6, $key . ' has structured checklist sections');
+        ok(str_contains($md, 'Manual'), $key . ' notes manual/out-of-system evidence');
+    }
+    ok($readinessChecks >= 200, 'service readiness checklists total at least 200 evidence-checked items (' . $readinessChecks . ')');
+
+    // One numbered header line plus 1-2 explanation lines for all 34 practices.
+    $glance = $byKey['itil4-practices-overview']['markdown'] ?? '';
+    preg_match_all('/^(\d+)\. \*\*([^*]+)\.\*\* (.+)\n   (.+)$/m', $glance, $glanceMatches, PREG_SET_ORDER);
+    same(34, count($glanceMatches), 'practices-at-a-glance page has 34 numbered condensed practice entries');
+    $glanceNumbers = array_map(static fn (array $m): int => (int) $m[1], $glanceMatches);
+    same(range(1, 34), $glanceNumbers, 'practices-at-a-glance numbering is complete 1-34');
+    foreach (array_slice($glanceMatches, 0, 5) as $match) {
+        ok(mb_strlen($match[3]) >= 20 && mb_strlen($match[4]) >= 20, 'glance entry has a header and explanation line: ' . $match[2]);
+    }
+
+    // All 34 per-practice deep guides.
+    $practiceEntries = [];
+    foreach ($playbook as $entry) {
+        if (preg_match('/^ITIL 4 practice (\d{2}) - (.+)$/', (string) $entry['title'], $m)) {
+            $practiceEntries[(int) $m[1]] = $entry;
+        }
+    }
+    same(34, count($practiceEntries), 'playbook contains 34 per-practice guide pages');
+    same(range(1, 34), array_keys($practiceEntries), 'practice guides numbered 01-34');
+    $requiredPracticeSections = [
+        '## Purpose', '## Value-stream activities', '## RACI', '## Inputs and outputs', '## KPIs',
+        '## Risks and controls', '## Tiny Tickets screen/API mapping', '**Manual / out-of-system:**', '## Condensed advisory',
+    ];
+    foreach ($practiceEntries as $number => $entry) {
+        $md = (string) $entry['markdown'];
+        foreach ($requiredPracticeSections as $section) {
+            ok(str_contains($md, $section), sprintf('practice %02d includes section %s', $number, $section));
+        }
+        ok(preg_match_all('/^\d+\. \*\*.+?\*\* .+$/m', $md) >= 4, sprintf('practice %02d has numbered condensed advisory items', $number));
+        ok(str_contains($md, '| Activity | Accountable (A) | Responsible (R) | Consulted (C) | Informed (I) |'), sprintf('practice %02d has RACI table', $number));
+    }
+
+    // RACI/KPI matrix and review templates.
+    $matrix = $byKey['itil4-practice-raci-kpi-matrix']['markdown'] ?? '';
+    preg_match_all('/^\| \d+ \| /m', $matrix, $matrixRows);
+    same(34, count($matrixRows[0]), 'RACI/KPI matrix has one row for every practice');
+    ok(str_contains($matrix, 'Accountable (A)') && str_contains($matrix, 'Example KPIs') && str_contains($matrix, 'Cross-practice KPI hygiene'), 'RACI/KPI matrix includes roles, KPIs and hygiene guidance');
+    $annual = $byKey['annual-service-governance-review-template']['markdown'] ?? '';
+    $quarterly = $byKey['quarterly-service-governance-review-template']['markdown'] ?? '';
+    foreach (['Review scope and pre-work', 'Service strategy, value and ownership', 'Security, privacy, risk and compliance', 'Annual decisions, sign-off and next-year plan', 'Review record'] as $needle) {
+        ok(str_contains($annual, $needle), 'annual review template covers: ' . $needle);
+    }
+    foreach (['Inputs and pack (pre-work)', 'Service health and customer view', 'Operational risk and changes', 'Compliance, privacy and obligations', 'Supplier, contract, continuity and finance', 'Decisions, actions and escalation', 'Review record'] as $needle) {
+        ok(str_contains($quarterly, $needle), 'quarterly review template covers: ' . $needle);
+    }
+    ok(str_contains($byKey['european-compliance']['markdown'] ?? '', 'Service-owner evidence and review linkage'), 'European compliance playbook links service owner audit evidence and reviews');
+});
+
 test('demo tenant can be added to an existing installation, switched to and permanently deleted with all data', function () use ($app, &$adminCtx): void {
     $beforeTenants = count($app->tenantsRepo->all());
     $summary = $app->demoSeeder->seedAdditionalTenant($adminCtx->user);
@@ -2923,8 +3021,48 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');
     $demoGovDrawer = $app->drawersRepo->findDrawerByKey($tenant->id, 'GOV');
     ok($demoGovDrawer !== null && $demoGovDrawer->visibility === 'restricted', 'demo seeds restricted GOV governance evidence drawer');
-    $demoGovNodeTitles = array_map(static fn ($n): string => $n->title, $app->drawersRepo->nodesForDrawer($tenant->id, $demoGovDrawer->id));
+    $demoGovNodes = $app->drawersRepo->nodesForDrawer($tenant->id, $demoGovDrawer->id);
+    $demoGovNodeTitles = array_map(static fn ($n): string => $n->title, $demoGovNodes);
     ok(in_array('ITIL 4 governance, GRC and value system', $demoGovNodeTitles, true) && in_array('Service owner operating manual', $demoGovNodeTitles, true) && in_array('European compliance procedures (GDPR, ISO 27001:2013, optional NIS2)', $demoGovNodeTitles, true), 'demo GOV drawer contains derivative ITIL 4/compliance playbook pages');
+    $demoPlaybookConfig = $app->itsm->get('governance', [])['playbook'] ?? [];
+    ok(count($demoPlaybookConfig) >= 48, 'governance playbook configuration is expanded beyond the original four pages');
+    $demoGovPageMap = [];
+    foreach ($demoGovNodes as $node) {
+        if ($node->type === 'page') {
+            $demoGovPageMap[$node->title] = $node;
+        }
+    }
+    $missingPlaybookPages = [];
+    $unpublishedPlaybookPages = [];
+    foreach ($demoPlaybookConfig as $playbookPage) {
+        $title = (string) ($playbookPage['title'] ?? '');
+        if (!isset($demoGovPageMap[$title])) {
+            $missingPlaybookPages[] = $title;
+            continue;
+        }
+        if ($demoGovPageMap[$title]->publishedRevisionId === null) {
+            $unpublishedPlaybookPages[] = $title;
+        }
+    }
+    same([], $missingPlaybookPages, 'demo GOV drawer seeds every configured playbook page');
+    same([], $unpublishedPlaybookPages, 'demo GOV drawer publishes every configured playbook page');
+    $demoPlaybookRoot = null;
+    foreach ($demoGovNodes as $node) {
+        if ($node->type === 'folder' && $node->title === 'ITIL 4 & governance playbook') {
+            $demoPlaybookRoot = $node;
+            break;
+        }
+    }
+    ok($demoPlaybookRoot !== null, 'demo GOV drawer has the ITIL 4 & governance playbook root folder');
+    $demoPlaybookGroups = [];
+    foreach ($demoGovNodes as $node) {
+        if ($demoPlaybookRoot !== null && $node->type === 'folder' && $node->parentId === $demoPlaybookRoot->id) {
+            $demoPlaybookGroups[] = $node->title;
+        }
+    }
+    foreach (array_values(array_unique(array_column($demoPlaybookConfig, 'group'))) as $playbookGroup) {
+        ok(in_array($playbookGroup, $demoPlaybookGroups, true), 'demo GOV drawer has playbook group folder: ' . $playbookGroup);
+    }
     $demoGovAssessments = $app->governanceComplianceService->allAssessments($tenant->id);
     $demoApprovedGov = array_values(array_filter($demoGovAssessments, static fn (array $a): bool => ($a['status'] ?? '') === 'approved' && ($a['evidence']['manifestId'] ?? null) !== null));
     ok(count($demoApprovedGov) >= 1, 'demo seeds completed governance assessment with evidence manifest');
