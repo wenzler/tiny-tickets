@@ -19,13 +19,24 @@
     {
       "name": "assessmentId",
       "label": {
-        "en": "Assessment id (optional)",
-        "de": "Bewertungs-ID (optional)",
-        "ru": "ID оценки (необязательно)"
+        "en": "Assessment (optional)",
+        "de": "Bewertung (optional)",
+        "ru": "Оценка (необязательно)"
       },
-      "type": "text",
+      "type": "autocomplete",
       "col": 6,
-      "maxLength": 80
+      "maxLength": 80,
+      "optionsSource": "governanceAssessmentOptions",
+      "placeholder": {
+        "en": "Search accessible assessments (optional)",
+        "de": "Zugängliche Bewertungen suchen (optional)",
+        "ru": "Поиск доступных оценок (необязательно)"
+      },
+      "help": {
+        "en": "Link this finding to an existing assessment, or leave blank for a standalone finding. When linked, the assessment subject is used.",
+        "de": "Verknüpfen Sie die Feststellung mit einer bestehenden Bewertung oder lassen Sie das Feld für eine eigenständige Feststellung leer. Bei Verknüpfung wird das Betreff der Bewertung verwendet.",
+        "ru": "Свяжите находку с существующей оценкой или оставьте пустым для отдельной находки. При связи используется объект оценки."
+      }
     },
     {
       "name": "title",
@@ -81,9 +92,14 @@
         "de": "Verantwortlicher",
         "ru": "Ответственный"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 4,
-      "optionsSource": "governanceRespondentUsers"
+      "optionsSource": "governanceRespondentUsers",
+      "placeholder": {
+        "en": "Search remediation owners (optional)",
+        "de": "Verantwortliche suchen (optional)",
+        "ru": "Поиск ответственных (необязательно)"
+      }
     },
     {
       "name": "likelihood",
@@ -140,29 +156,116 @@
       },
       "type": "select",
       "col": 6,
-      "optionsSource": "governanceSubjectTypes"
+      "optionsSource": "governanceSubjectTypes",
+      "visibleIf": [
+        {
+          "field": "assessmentId",
+          "equals": ""
+        }
+      ],
+      "default": "tenant"
     },
     {
       "name": "subjectId",
       "label": {
-        "en": "Subject id",
-        "de": "Betreff-ID",
-        "ru": "ID субъекта"
+        "en": "Subject / record",
+        "de": "Betreff / Datensatz",
+        "ru": "Субъект / запись"
       },
-      "type": "text",
+      "type": "autocomplete",
       "col": 6,
-      "maxLength": 120
+      "maxLength": 120,
+      "optionsSource": "governanceSubjectOptions",
+      "filterByField": "subjectType",
+      "parentField": "subjectType",
+      "placeholder": {
+        "en": "Search services, CIs, customers, contracts, suppliers or projects",
+        "de": "Dienste, CIs, Kunden, Verträge, Lieferanten oder Projekte suchen",
+        "ru": "Поиск сервисов, CI, заказчиков, договоров, поставщиков или проектов"
+      },
+      "help": {
+        "en": "Search and select the service, configuration item, application, customer, contract, supplier or project for this scope.",
+        "de": "Suchen und wählen Sie den Dienst, Konfigurationseintrag, die Anwendung, den Kunden, Vertrag, Lieferanten oder das Projekt für diesen Bereich.",
+        "ru": "Найдите и выберите сервис, конфигурационный элемент, приложение, заказчика, договор, поставщика или проект для этой области."
+      },
+      "visibleIf": [
+        {
+          "field": "assessmentId",
+          "equals": ""
+        },
+        {
+          "field": "subjectType",
+          "in": [
+            "service",
+            "asset",
+            "application",
+            "customer",
+            "contract",
+            "supplier",
+            "project"
+          ]
+        }
+      ],
+      "requiredIf": [
+        {
+          "field": "assessmentId",
+          "equals": ""
+        },
+        {
+          "field": "subjectType",
+          "in": [
+            "service",
+            "asset",
+            "application",
+            "customer",
+            "contract",
+            "supplier",
+            "project"
+          ]
+        }
+      ]
     },
     {
       "name": "subjectName",
       "label": {
-        "en": "Subject name",
-        "de": "Betreffname",
-        "ru": "Имя субъекта"
+        "en": "Custom subject / practice name",
+        "de": "Name des eigenen Subjekts / der Praxis",
+        "ru": "Имя пользовательского субъекта / практики"
       },
       "type": "text",
       "col": 6,
-      "maxLength": 200
+      "maxLength": 200,
+      "help": {
+        "en": "Required for custom or practice subjects if no existing record is selected.",
+        "de": "Erforderlich für eigene oder Praxis-Subjekte, wenn kein vorhandener Datensatz ausgewählt ist.",
+        "ru": "Требуется для пользовательских субъектов или практик, если не выбран существующий объект."
+      },
+      "visibleIf": [
+        {
+          "field": "assessmentId",
+          "equals": ""
+        },
+        {
+          "field": "subjectType",
+          "in": [
+            "custom",
+            "practice"
+          ]
+        }
+      ],
+      "requiredIf": [
+        {
+          "field": "assessmentId",
+          "equals": ""
+        },
+        {
+          "field": "subjectType",
+          "in": [
+            "custom",
+            "practice"
+          ]
+        }
+      ]
     }
   ]
 }

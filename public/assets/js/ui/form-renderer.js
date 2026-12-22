@@ -11,6 +11,7 @@ import { store } from '../core/store.js';
 import { badge, escapeHtml, icon, toDateTimeLocalInput, dateTimeLocalInputToIso } from '../core/dom.js';
 import { t, tOptional } from '../i18n/messages.js';
 import { localizedText } from './i18n-text.js';
+import { AutocompleteWidget, autocompleteHtml } from './autocomplete.js';
 
 let formCounter = 0;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -79,6 +80,7 @@ export class FormRenderer {
     this.submitLabel = options.submitLabel || localizedText(this.form.submitLabel, '') || t('actions.save');
     this.fields = this.selectFields();
     this.wrappers = {};
+    this.autocompleteWidgets = new Map();
     this.values = {};
     this.requiredState = {};
     this.errors = {};
@@ -146,6 +148,9 @@ export class FormRenderer {
       if (this.localDateTime) return toDateTimeLocalInput(value);
       const text = value === null || value === undefined ? '' : String(value);
       return text ? text.slice(0, 16) : '';
+    }
+    if (field.type === 'autocomplete') {
+      return value === null || value === undefined ? '' : String(value);
     }
     if (field.type === 'select' || field.type === 'ci-select') {
       let current = String(value);
@@ -270,6 +275,32 @@ export class FormRenderer {
         label: (option.raw && option.raw[field.optionLabelField]) || option[field.optionLabelField] || option.label,
       }));
     }
+    if (field.filterByField) {
+      const parentValue = String(this.values[field.filterByField] ?? '');
+      const allowAll = field.filterAllValue !== undefined && parentValue === String(field.filterAllValue);
+      if (!allowAll) {
+        options = options.filter((option) => {
+          const raw = option.raw;
+          if (!raw || typeof raw !== 'object') return false;
+          const candidate = raw[field.filterByField];
+          if (Array.isArray(candidate)) return candidate.map(String).includes(parentValue);
+          return candidate !== undefined && candidate !== null && String(candidate) === parentValue;
+        });
+      }
+    }
+    options = options.map((option) => ({
+      ...option,
+      searchText: option.searchText || [
+        option.label,
+        option.value,
+        option.raw && option.raw.email,
+        option.raw && option.raw.reference,
+        option.raw && option.raw.title,
+        option.raw && option.raw.name,
+        option.raw && option.raw.ciNumber,
+        option.raw && option.raw.code,
+      ].filter((part) => part !== undefined && part !== null && String(part) !== '').join(' '),
+    }));
     if (field.activeOnly) {
       const currentRaw = this.values[field.name];
       const selectedValues = Array.isArray(currentRaw)
@@ -411,6 +442,34 @@ export class FormRenderer {
     const autocomplete = field.autocomplete ? ` autocomplete="${escapeHtml(field.autocomplete)}"` : '';
     const value = this.values[field.name] ?? '';
 
+    if (field.type === 'autocomplete') {
+      const options = this.optionsFor(field);
+      const current = value === null || value === undefined ? '' : String(value);
+      const selected = options.find((option) => String(option.value) === current);
+      const allowCustom = this.isAutocompleteAllowCustom(field);
+      const display = current === '' ? '' : (selected ? selected.label : (allowCustom ? current : t('ui.formRenderer.existingValue', { value: current })));
+      wrapper.innerHTML = `
+        ${labelHtml}
+        ${autocompleteHtml({
+          id: controlId,
+          name: field.name,
+          value: current,
+          displayValue: display,
+          placeholder: placeholderValue,
+          describedBy,
+        })}
+        ${helpHtml}
+        <div class="invalid-feedback" id="${errorId}" data-error></div>`;
+      const widget = new AutocompleteWidget(wrapper.querySelector('[data-autocomplete]'), {
+        options,
+        allowCustom,
+        formatExistingValue: (existing) => t('ui.formRenderer.existingValue', { value: existing }),
+        noResultsText: t('ui.formRenderer.noResults'),
+      });
+      this.autocompleteWidgets.set(field.name, widget);
+      return wrapper;
+    }
+
     if (field.type === 'select' || field.type === 'ci-select') {
       const options = this.optionsFor(field);
       wrapper.innerHTML = `
@@ -454,6 +513,11 @@ export class FormRenderer {
       ${helpHtml}
       <div class="invalid-feedback" id="${errorId}" data-error></div>`;
     return wrapper;
+  }
+
+  isAutocompleteAllowCustom(field) {
+    if (field.allowCustom === true) return true;
+    return field.allowCustomIf ? this.evalCondition(field.allowCustomIf) : false;
   }
 
   unitText(field) {
@@ -863,6 +927,11 @@ export class FormRenderer {
         this.renderListRows(wrapper, field);
         return;
       }
+      if (field.type === 'autocomplete') {
+        this.values[name] = rawValue === null || rawValue === undefined ? '' : String(rawValue);
+        this.refreshDependentOptions(field);
+        return;
+      }
       const text = rawValue === null || rawValue === undefined
         ? ''
         : (field.type === 'datetime-local'
@@ -921,6 +990,9 @@ export class FormRenderer {
         this.values[field.name] = Boolean(input && input.checked);
       } else if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') {
         this.values[field.name] = Array.from(wrapper.querySelectorAll('input[type="checkbox"]:checked')).map((input) => input.value);
+      } else if (field.type === 'autocomplete') {
+        const hidden = wrapper.querySelector('[data-autocomplete-value]');
+        this.values[field.name] = hidden ? String(hidden.value ?? '') : '';
       } else {
         const control = wrapper.querySelector('select, textarea, input');
         if (control) this.values[field.name] = field.uppercase === true && typeof control.value === 'string' ? control.value.toUpperCase() : control.value;
@@ -931,6 +1003,20 @@ export class FormRenderer {
   refreshDependentOptions(field) {
     const wrapper = this.wrappers[field.name];
     if (!wrapper) return;
+    if (field.type === 'autocomplete') {
+      const widget = this.autocompleteWidgets.get(field.name);
+      if (!widget) return;
+      const options = this.optionsFor(field);
+      const current = String(this.values[field.name] ?? '');
+      const allowCustom = this.isAutocompleteAllowCustom(field);
+      const next = current !== '' && (allowCustom || options.some((option) => String(option.value) === current)) ? current : '';
+      this.values[field.name] = next;
+      widget.setAllowCustom(allowCustom);
+      widget.setOptions(options);
+      const match = options.find((option) => String(option.value) === next);
+      widget.setValue(next, match ? match.label : (allowCustom && next !== '' ? next : null), { silent: true });
+      return;
+    }
     const select = wrapper.querySelector('select');
     if (!select) return;
     const options = this.optionsFor(field);
@@ -980,7 +1066,7 @@ export class FormRenderer {
         mark.hidden = !required;
         mark.classList.toggle('d-none', !required);
       });
-      const mainControl = wrapper.querySelector('select, textarea, input:not([type="checkbox"])');
+      const mainControl = wrapper.querySelector('select, textarea, input:not([type="checkbox"]):not([type="hidden"])');
       if (mainControl) mainControl.setAttribute('aria-required', required ? 'true' : 'false');
     });
 
@@ -1124,6 +1210,13 @@ export class FormRenderer {
           ? value.length === 0
           : value === '' || value === null || value === undefined;
 
+      if (field.type === 'autocomplete' && isEmpty && !this.isAutocompleteAllowCustom(field)) {
+        const visible = wrapper.querySelector('[data-autocomplete-input]');
+        if (visible && String(visible.value ?? '').trim() !== '') {
+          errors[field.name] = t('ui.formRenderer.selectListedOption');
+          return;
+        }
+      }
       if (required && isEmpty) {
         errors[field.name] = this.requiredMessage(field);
         return;
@@ -1185,7 +1278,7 @@ export class FormRenderer {
 
   requiredMessage(field) {
     if (field.requiredMessage !== undefined) return localizedText(field.requiredMessage, '');
-    if (field.type === 'select' || field.type === 'ci-select') return t('ui.formRenderer.selectField', { field: String(fieldLabel(field) || t('ui.formRenderer.anOption')).toLowerCase() });
+    if (field.type === 'select' || field.type === 'ci-select' || field.type === 'autocomplete') return t('ui.formRenderer.selectField', { field: String(fieldLabel(field) || t('ui.formRenderer.anOption')).toLowerCase() });
     if (field.type === 'checkbox-group' || field.type === 'ci-multiselect') return t('ui.formRenderer.selectAtLeastOne');
     return t('ui.formRenderer.fieldRequired', { field: fieldLabel(field) || t('ui.formRenderer.thisField') });
   }
@@ -1238,7 +1331,7 @@ export class FormRenderer {
     if (count > 0) {
       const first = this.fields.find((field) => this.errors[field.name] && this.wrappers[field.name] && !this.wrappers[field.name].hidden);
       if (first) {
-        const control = this.wrappers[first.name].querySelector('select, textarea, input:not([disabled])');
+        const control = this.wrappers[first.name].querySelector('select, textarea, input:not([type="hidden"]):not([disabled])');
         if (control && typeof control.focus === 'function') control.focus({ preventScroll: false });
       }
     }

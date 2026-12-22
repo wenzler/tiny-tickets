@@ -7,6 +7,7 @@ import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { openModal, openFormModal } from '../ui/modal.js';
 import { renderMarkdownHtml } from '../ui/drawer-common.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
+import { AutocompleteWidget, autocompleteHtml } from '../ui/autocomplete.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
 import { t } from '../i18n/messages.js';
@@ -61,6 +62,71 @@ function optionHtml(options, selected, placeholder = '') {
   }).join('')}`;
 }
 
+function userAutocompleteOptions() {
+  const users = Array.isArray(store.state.meta?.governanceRespondentUsers) ? store.state.meta.governanceRespondentUsers : [];
+  const rows = users.map((user) => ({
+    value: String(user.id ?? ''),
+    label: String(user.label || user.name || user.email || user.id || ''),
+    email: user.email || '',
+  })).filter((row) => row.value !== '');
+  if (!rows.length && store.state.user?.id) {
+    rows.push({
+      value: String(store.state.user.id),
+      label: String(store.state.user.name || store.state.user.email || store.state.user.id),
+      email: store.state.user.email || '',
+    });
+  }
+  return rows;
+}
+
+function serviceAutocompleteOptions() {
+  const services = Array.isArray(store.state.meta?.governanceServiceOptions) ? store.state.meta.governanceServiceOptions : [];
+  return services.map((service) => ({
+    value: String(service.id ?? service.value ?? ''),
+    label: String(service.label || service.name || service.id || service.value || ''),
+  })).filter((row) => row.value !== '');
+}
+
+function questionAutocompleteOptions(source) {
+  return source === 'service' ? serviceAutocompleteOptions() : userAutocompleteOptions();
+}
+
+function questionAutocompleteHtml({ id, answerId, current, options, source, placeholder, hiddenAttrs = '', disabled = false }) {
+  const selected = options.find((option) => String(option.value) === String(current));
+  const display = current === '' ? '' : (selected ? selected.label : t('ui.formRenderer.existingValue', { value: current }));
+  return autocompleteHtml({
+    id: answerId,
+    value: current,
+    displayValue: display,
+    placeholder,
+    disabled,
+    extraHiddenAttrs: hiddenAttrs,
+    rootAttrs: ` data-autocomplete-source="${escapeHtml(source)}"`,
+  });
+}
+
+function mountQuestionAutocompletes(root) {
+  if (!root) return;
+  root.querySelectorAll('[data-autocomplete]').forEach((el) => {
+    if (el.dataset.autocompleteInitialized === '1') return;
+    const source = el.dataset.autocompleteSource || 'user';
+    const options = questionAutocompleteOptions(source);
+    const hidden = el.querySelector('[data-autocomplete-value]');
+    const value = String(hidden?.value || '');
+    const visible = el.querySelector('[data-autocomplete-input]');
+    new AutocompleteWidget(el, {
+      options,
+      formatExistingValue: (existing) => t('ui.formRenderer.existingValue', { value: existing }),
+      noResultsText: t('ui.formRenderer.noResults'),
+    });
+    if (visible && value !== '' && visible.value === '') {
+      const selected = options.find((option) => String(option.value) === value);
+      visible.value = selected ? selected.label : t('ui.formRenderer.existingValue', { value });
+    }
+    el.dataset.autocompleteInitialized = '1';
+  });
+}
+
 function questionInputHtml(question, value, disabled, assessment = {}) {
   const id = String(question.id || '');
   const answerId = `gov-ans-${id}`;
@@ -82,20 +148,30 @@ function questionInputHtml(question, value, disabled, assessment = {}) {
     </div>`;
   }
   if (type === 'owner') {
-    const users = Array.isArray(store.state.meta?.governanceRespondentUsers) ? store.state.meta.governanceRespondentUsers : [];
     const current = value === null || value === undefined ? '' : String(value);
-    if (users.length) {
-      return `<select class="form-select form-select-sm" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="single"${dis}>${optionHtml(users, current, t('pages.governanceCompliance.selectOption'))}</select>`;
-    }
-    return `<input class="form-control form-control-sm" type="text" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="text" maxlength="120" value="${escapeHtml(current)}" placeholder="${escapeHtml(t('pages.governanceCompliance.ownerIdPlaceholder'))}"${dis}>`;
+    return questionAutocompleteHtml({
+      id,
+      answerId,
+      current,
+      options: userAutocompleteOptions(),
+      source: 'user',
+      placeholder: t('pages.governanceCompliance.searchOwnerPlaceholder'),
+      hiddenAttrs: ` data-answer="${escapeHtml(id)}" data-answer-type="single"`,
+      disabled,
+    });
   }
   if (type === 'service') {
-    const services = Array.isArray(store.state.meta?.governanceServiceOptions) ? store.state.meta.governanceServiceOptions : [];
     const current = value === null || value === undefined ? '' : String(value);
-    if (services.length) {
-      return `<select class="form-select form-select-sm" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="single"${dis}>${optionHtml(services, current, t('pages.governanceCompliance.selectOption'))}</select>`;
-    }
-    return `<input class="form-control form-control-sm" type="text" id="${escapeHtml(answerId)}" data-answer="${escapeHtml(id)}" data-answer-type="text" maxlength="120" value="${escapeHtml(current)}" placeholder="${escapeHtml(t('pages.governanceCompliance.serviceIdPlaceholder'))}"${dis}>`;
+    return questionAutocompleteHtml({
+      id,
+      answerId,
+      current,
+      options: serviceAutocompleteOptions(),
+      source: 'service',
+      placeholder: t('pages.governanceCompliance.searchServicePlaceholder'),
+      hiddenAttrs: ` data-answer="${escapeHtml(id)}" data-answer-type="single"`,
+      disabled,
+    });
   }
   if (type === 'evidence_link') {
     const links = Array.isArray(store.state.meta?.governanceEvidenceLinks) ? store.state.meta.governanceEvidenceLinks.slice() : [];
@@ -110,14 +186,20 @@ function questionInputHtml(question, value, disabled, assessment = {}) {
   }
   if (type === 'follow_up') {
     const row = value && typeof value === 'object' ? value : {};
-    const users = Array.isArray(store.state.meta?.governanceRespondentUsers) ? store.state.meta.governanceRespondentUsers : [];
     const statuses = Array.isArray(store.state.meta?.governanceFollowUpStatuses) && store.state.meta.governanceFollowUpStatuses.length
       ? store.state.meta.governanceFollowUpStatuses
       : [{ id: 'open', label: 'Open' }, { id: 'in_progress', label: 'In progress' }, { id: 'done', label: 'Done' }];
     const owner = row.ownerId ? String(row.ownerId) : '';
-    const ownerHtml = users.length
-      ? `<select class="form-select form-select-sm" data-answer-followup="${escapeHtml(id)}" data-followup-field="ownerId"${dis}>${optionHtml(users, owner, t('pages.governanceCompliance.selectOption'))}</select>`
-      : `<input class="form-control form-control-sm" type="text" data-answer-followup="${escapeHtml(id)}" data-followup-field="ownerId" maxlength="120" value="${escapeHtml(owner)}" placeholder="${escapeHtml(t('pages.governanceCompliance.ownerIdPlaceholder'))}"${dis}>`;
+    const ownerHtml = questionAutocompleteHtml({
+      id,
+      answerId: `${answerId}-owner`,
+      current: owner,
+      options: userAutocompleteOptions(),
+      source: 'user',
+      placeholder: t('pages.governanceCompliance.searchOwnerPlaceholder'),
+      hiddenAttrs: ` data-answer-followup="${escapeHtml(id)}" data-followup-field="ownerId"`,
+      disabled,
+    });
     return `<div class="border rounded p-2" data-followup-widget="${escapeHtml(id)}">
       <div class="row g-2">
         <div class="col-12"><label class="form-label small mb-0">${escapeHtml(t('pages.governanceCompliance.followUpNote'))}</label><textarea class="form-control form-control-sm" rows="2" maxlength="2000" data-answer-followup="${escapeHtml(id)}" data-followup-field="note"${dis}>${escapeHtml(String(row.note || ''))}</textarea></div>
@@ -513,6 +595,7 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
     bodyHtml,
     footerHtml: footer,
   });
+  mountQuestionAutocompletes(modal.body);
   const workflowHost = modal.body.querySelector('[data-governance-assessment-workflow]');
   if (workflowHost && store.state.meta?.approvalPermissions?.view) {
     appendWorkflowPanel({ contentEl: modal.body }, { parentType: 'governance_assessment', parentId: assessment.id, container: workflowHost });

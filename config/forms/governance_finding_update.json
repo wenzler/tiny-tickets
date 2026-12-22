@@ -57,9 +57,14 @@
         "de": "Verantwortlicher",
         "ru": "Ответственный"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
-      "optionsSource": "governanceRespondentUsers"
+      "optionsSource": "governanceRespondentUsers",
+      "placeholder": {
+        "en": "Search remediation owners (optional)",
+        "de": "Verantwortliche suchen (optional)",
+        "ru": "Поиск ответственных (необязательно)"
+      }
     },
     {
       "name": "dueDate",

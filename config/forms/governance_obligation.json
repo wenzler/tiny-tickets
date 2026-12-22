@@ -82,9 +82,14 @@
         "de": "Verantwortlich für Nachweise",
         "ru": "Ответственный за доказательства"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
-      "optionsSource": "governanceRespondentUsers"
+      "optionsSource": "governanceRespondentUsers",
+      "placeholder": {
+        "en": "Search active users (optional)",
+        "de": "Aktive Benutzer suchen (optional)",
+        "ru": "Поиск активных пользователей (необязательно)"
+      }
     },
     {
       "name": "description",

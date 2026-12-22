@@ -205,7 +205,89 @@ final class GovernanceModule implements ModuleInterface
         $meta['governanceQuestionTypes'] = array_values(array_map(static fn (string $type): array => [
             'id' => $type, 'label' => ucfirst(str_replace('_', ' ', $type)),
         ], is_array($governanceCfg['questionTypes'] ?? null) ? $governanceCfg['questionTypes'] : []));
-        if ($compliance->canManage($ctx) || $compliance->canReview($ctx) || $compliance->canManageRisk($ctx)) {
+        $governanceStaff = $compliance->canManage($ctx) || $compliance->canReview($ctx) || $compliance->canManageRisk($ctx);
+        $scopedResponder = !$governanceStaff && $compliance->hasScopedRespondentWork($ctx);
+        if ($governanceStaff) {
+            $subjectOptions = [];
+            $pushSubject = static function (array &$rows, string $id, string $label, string $subjectType, ?string $ownerId = null): void {
+                if ($id === '') {
+                    return;
+                }
+                $rows[] = ['id' => $id, 'label' => $label, 'subjectType' => $subjectType, 'ownerId' => $ownerId];
+            };
+            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                $label = $asset->ciNumber . ' · ' . $asset->name . ($asset->isDecommissioned() ? ' (decommissioned)' : '');
+                $pushSubject($subjectOptions, $asset->id, $label, 'asset', $asset->ownerId);
+                if ($asset->type === 'service') {
+                    $pushSubject($subjectOptions, $asset->id, $label, 'service', $asset->ownerId);
+                } elseif ($asset->type === 'application') {
+                    $pushSubject($subjectOptions, $asset->id, $label, 'application', $asset->ownerId);
+                }
+            }
+            foreach ($app->customerOrganisationsRepo->forTenant($tenantId) as $organisation) {
+                $label = $organisation->name . ($organisation->code !== '' ? ' · ' . $organisation->code : '');
+                $pushSubject($subjectOptions, $organisation->id, $label, 'customer', $organisation->accountManagerId);
+            }
+            foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
+                $label = $contract->reference !== '' ? $contract->reference . ' · ' . $contract->name : $contract->name;
+                $pushSubject($subjectOptions, $contract->id, $label, 'contract', $contract->ownerId);
+            }
+            foreach ($app->projectsRepo->forTenant($tenantId) as $project) {
+                $label = $project->key . ' · ' . $project->name;
+                $pushSubject($subjectOptions, $project->id, $label, 'project', $project->leadId);
+            }
+            foreach ($app->dataListService->optionsFor($tenantId, 'asset_vendors') as $vendor) {
+                $pushSubject($subjectOptions, (string) ($vendor['id'] ?? ''), (string) ($vendor['label'] ?? $vendor['id'] ?? ''), 'supplier');
+            }
+            usort($subjectOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']) ?: strcmp($a['subjectType'], $b['subjectType']));
+            $meta['governanceSubjectOptions'] = $subjectOptions;
+
+            $assessmentOptions = [];
+            foreach (($compliance->listAssessments($ctx, ['limit' => 500])['items'] ?? []) as $assessmentRow) {
+                if (!is_array($assessmentRow) || ($assessmentRow['id'] ?? '') === '') {
+                    continue;
+                }
+                $assessmentOptions[] = [
+                    'id' => (string) $assessmentRow['id'],
+                    'reference' => (string) ($assessmentRow['reference'] ?? ''),
+                    'title' => (string) ($assessmentRow['title'] ?? ''),
+                    'status' => (string) ($assessmentRow['status'] ?? ''),
+                    'subjectType' => (string) ($assessmentRow['subject']['type'] ?? ''),
+                    'subjectId' => (string) ($assessmentRow['subject']['id'] ?? ''),
+                    'subjectName' => (string) ($assessmentRow['subject']['name'] ?? ''),
+                ];
+            }
+            usort($assessmentOptions, static fn (array $a, array $b): int => strnatcasecmp($a['reference'] . ' · ' . $a['title'], $b['reference'] . ' · ' . $b['title']));
+            $meta['governanceAssessmentOptions'] = $assessmentOptions;
+
+            $holdRecordOptions = [];
+            $seenHoldRecords = [];
+            $objectDescriptors = $app->dataLifecycleService->objectTypes();
+            foreach ([$app->dataLifecycleService->stage1Entries($tenantId), $app->dataLifecycleService->stage2Entries($tenantId)] as $lifecycleRows) {
+                foreach ($lifecycleRows as $entry) {
+                    if (!is_array($entry)) {
+                        continue;
+                    }
+                    $objectType = (string) ($entry['objectType'] ?? '');
+                    $objectId = (string) ($entry['objectId'] ?? $entry['id'] ?? '');
+                    if ($objectType === '' || $objectId === '') {
+                        continue;
+                    }
+                    $dedupe = $objectType . ':' . $objectId;
+                    if (isset($seenHoldRecords[$dedupe])) {
+                        continue;
+                    }
+                    $seenHoldRecords[$dedupe] = true;
+                    $typeLabel = (string) ($objectDescriptors[$objectType]['label'] ?? $objectType);
+                    $label = $typeLabel . ' · ' . (string) ($entry['label'] ?? $entry['objectId'] ?? $entry['id'] ?? '');
+                    $holdRecordOptions[] = ['id' => $objectId, 'label' => $label, 'objectType' => $objectType];
+                }
+            }
+            usort($holdRecordOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+            $meta['governanceHoldRecordOptions'] = $holdRecordOptions;
+        }
+
+        if ($governanceStaff || $scopedResponder) {
             $serviceOptions = [];
             foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
                 if (in_array($asset->type, ['service', 'application'], true)) {
@@ -213,14 +295,6 @@ final class GovernanceModule implements ModuleInterface
                 }
             }
             usort($serviceOptions, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
-            $meta['governanceServiceOptions'] = $serviceOptions;
-        } elseif ($compliance->canRespond($ctx)) {
-            $serviceOptions = [];
-            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
-                if (in_array($asset->type, ['service', 'application'], true) && $asset->ownerId === $ctx->user->id) {
-                    $serviceOptions[] = ['id' => $asset->id, 'label' => $asset->ciNumber . ' · ' . $asset->name];
-                }
-            }
             $meta['governanceServiceOptions'] = $serviceOptions;
         }
         if ($compliance->canView($ctx) || $compliance->canManageRisk($ctx) || $compliance->canRespond($ctx)) {
@@ -239,8 +313,8 @@ final class GovernanceModule implements ModuleInterface
             }
             $meta['governanceEvidenceLinks'] = $evidenceLinks;
         }
-        // Only governance managers/reviewers need the assignable respondent list; ordinary users receive no tenant user directory.
-        if ($compliance->canManage($ctx) || $compliance->canReview($ctx)) {
+        // Only governance staff and users with actual scoped respondent work get the assignable user list; ordinary requesters receive no tenant user directory.
+        if ($governanceStaff || $scopedResponder) {
             $respondents = [];
             foreach ($app->usersRepo->forTenant($tenantId) as $user) {
                 if ($user->active) {

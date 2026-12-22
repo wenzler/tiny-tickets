@@ -120,6 +120,96 @@ test('FormRenderer handles conditional fields, selects, validation, key-value an
   ]);
 });
 
+test('FormRenderer autocomplete fields search options, select canonical IDs, filter dependents and validate selection', async () => {
+  const renderer = new FormRenderer({
+    form: {
+      id: 'autocomplete_test',
+      fields: [
+        { name: 'subjectType', label: 'Subject type', type: 'select', options: [{ value: 'service', label: 'Service' }, { value: 'asset', label: 'Asset' }], default: 'service', col: 6 },
+        { name: 'subject', label: 'Subject', type: 'autocomplete', optionsSource: 'subjectOptions', filterByField: 'subjectType', parentField: 'subjectType', required: true, placeholder: 'Search subjects', col: 6 },
+        { name: 'owner', label: 'Owner', type: 'autocomplete', optionsSource: 'users', col: 6 },
+        { name: 'free', label: 'Free entry', type: 'autocomplete', optionsSource: 'users', allowCustom: true, col: 6 },
+      ],
+    },
+    meta: {
+      subjectOptions: [
+        { id: 'svc_1', label: 'CI-001 · Payments', subjectType: 'service', ownerId: 'usr_1' },
+        { id: 'svc_2', label: 'CI-002 · Portal', subjectType: 'service', ownerId: 'usr_2' },
+        { id: 'ast_1', label: 'SRV-1 · Host', subjectType: 'asset' },
+      ],
+      users: [
+        { id: 'usr_1', name: 'Alice Admin', email: 'alice@example.test' },
+        { id: 'usr_2', name: 'Bob Owner', email: 'bob@example.test' },
+      ],
+    },
+    permissions: [],
+    values: { owner: 'usr_2' },
+    onSubmit: async () => {},
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  renderer.mount(host);
+  const wrap = (name) => host.querySelector(`[data-field="${name}"]`);
+  const subject = wrap('subject');
+  const subjectInput = subject.querySelector('[data-autocomplete-input]');
+  const subjectHidden = subject.querySelector('[data-autocomplete-value]');
+  const owner = wrap('owner');
+  assert.equal(owner.querySelector('[data-autocomplete-input]').value, 'Bob Owner', 'existing id resolves to label');
+  assert.equal(owner.querySelector('[data-autocomplete-value]').value, 'usr_2');
+
+  subjectInput.focus();
+  assert.ok(subject.querySelector('[data-autocomplete-option-value="svc_1"]'));
+  assert.ok(subject.querySelector('[data-autocomplete-option-value="svc_2"]'));
+  assert.equal(subject.querySelector('[data-autocomplete-option-value="ast_1"]'), null, 'dependent filter hides other subject types');
+  subjectInput.value = 'portal';
+  subjectInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(subject.querySelector('[data-autocomplete-option-value="svc_1"]'), null, 'typing filters autocomplete options');
+  subject.querySelector('[data-autocomplete-option-value="svc_2"]').click();
+  assert.equal(subjectHidden.value, 'svc_2');
+  assert.equal(subjectInput.value, 'CI-002 · Portal');
+  assert.equal(subject.querySelector('[data-autocomplete-menu]').hidden, true);
+
+  const kindSelect = wrap('subjectType').querySelector('select');
+  kindSelect.value = 'asset';
+  kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(subjectHidden.value, '', 'changing parent field clears an incompatible selected value');
+  subjectInput.click();
+  assert.ok(subject.querySelector('[data-autocomplete-option-value="ast_1"]'));
+  assert.equal(subject.querySelector('[data-autocomplete-option-value="svc_2"]'), null);
+  subject.querySelector('[data-autocomplete-option-value="ast_1"]').click();
+  assert.equal(subjectHidden.value, 'ast_1');
+
+  const ownerInput = owner.querySelector('[data-autocomplete-input]');
+  ownerInput.focus();
+  ownerInput.value = 'alice@example.test';
+  ownerInput.dispatchEvent(new Event('input', { bubbles: true }));
+  owner.querySelector('[data-autocomplete-option-value="usr_1"]').click();
+  assert.equal(owner.querySelector('[data-autocomplete-value]').value, 'usr_1');
+  assert.equal(ownerInput.value, 'Alice Admin');
+
+  const free = wrap('free');
+  const freeInput = free.querySelector('[data-autocomplete-input]');
+  freeInput.value = 'custom person';
+  freeInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(free.querySelector('[data-autocomplete-value]').value, 'custom person');
+
+  assert.equal(renderer.validate(), true);
+  assert.deepEqual(renderer.getValues(), { subjectType: 'asset', subject: 'ast_1', owner: 'usr_1', free: 'custom person' });
+  renderer.setValues({ subject: 'svc_1' });
+  assert.equal(subjectHidden.value, '', 'setValues rejects an option incompatible with the filter');
+  kindSelect.value = 'service';
+  kindSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  renderer.setValues({ subject: 'svc_2' });
+  assert.equal(renderer.getValues().subject, 'svc_2', 'setValues resolves a valid option id');
+
+  ownerInput.focus();
+  ownerInput.value = 'not a real user';
+  ownerInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(owner.querySelector('[data-autocomplete-value]').value, '');
+  assert.equal(renderer.validate(), false);
+  assert.match(owner.querySelector('[data-error]').textContent, /Select an option from the list/);
+});
+
 test('FormRenderer normalizes uppercase fields while typing, on setValues and on submit', () => {
   const renderer = new FormRenderer({
     form: {

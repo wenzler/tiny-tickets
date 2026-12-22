@@ -20,6 +20,9 @@ const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/gove
 const obligationForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_obligation.json', import.meta.url), 'utf8'));
 const obligationEvidenceForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_obligation_evidence.json', import.meta.url), 'utf8'));
 const findingAcceptanceForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_finding_acceptance.json', import.meta.url), 'utf8'));
+const assessmentCreateForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_assessment_create.json', import.meta.url), 'utf8'));
+const findingForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_finding.json', import.meta.url), 'utf8'));
+const schedulePresetForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_schedule_preset.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -27,6 +30,18 @@ function stubDataSource(methods) {
     if (!(name in originalMethods)) originalMethods[name] = dataSource[name];
     dataSource[name] = impl;
   }
+}
+
+async function chooseAutocomplete(root, value) {
+  const input = root.querySelector('[data-autocomplete-input]');
+  assert.ok(input, 'autocomplete visible input exists');
+  input.focus();
+  input.value = '';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  const option = await waitFor(() => root.querySelector(`[data-autocomplete-option-value="${value}"]`));
+  option.click();
+  assert.equal(root.querySelector('[data-autocomplete-value]').value, value);
+  assert.equal(root.querySelector('[data-autocomplete-input]').getAttribute('aria-expanded'), 'false');
 }
 
 function baseMeta() {
@@ -48,8 +63,32 @@ function baseMeta() {
       { id: 'iso27001_2022', label: 'ISO/IEC 27001:2022 (2022)' },
       { id: 'nis2', label: 'NIS2 readiness (2022/2555)' },
     ],
-    governanceTemplates: [], governanceSubjectTypes: [{ id: 'service', label: 'Service' }, { id: 'tenant', label: 'Tenant' }], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [{ id: 'open', label: 'Open' }, { id: 'in_treatment', label: 'In treatment' }, { id: 'pending_board_approval', label: 'Pending board approval' }, { id: 'accepted', label: 'Accepted' }, { id: 'closed', label: 'Closed' }], governanceReviewActions: [], governanceControlStatuses: [],
-    governanceRespondentUsers: [{ id: 'usr_1', name: 'Demo Service Owner' }, { id: 'usr_gov', name: 'Greta Governance' }],
+    governanceTemplates: [], governanceSubjectTypes: [
+      { id: 'service', label: 'Service' }, { id: 'tenant', label: 'Tenant' },
+      { id: 'asset', label: 'Configuration item' }, { id: 'application', label: 'Application' },
+      { id: 'customer', label: 'Customer organisation' }, { id: 'contract', label: 'Contract' },
+      { id: 'supplier', label: 'Supplier' }, { id: 'project', label: 'Project' },
+      { id: 'practice', label: 'Practice / process' }, { id: 'custom', label: 'Custom subject' },
+    ], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [{ id: 'open', label: 'Open' }, { id: 'in_treatment', label: 'In treatment' }, { id: 'pending_board_approval', label: 'Pending board approval' }, { id: 'accepted', label: 'Accepted' }, { id: 'closed', label: 'Closed' }], governanceReviewActions: [], governanceControlStatuses: [],
+    governanceRespondentUsers: [{ id: 'usr_1', name: 'Demo Service Owner', email: 'owner@example.test' }, { id: 'usr_gov', name: 'Greta Governance', email: 'gov@example.test' }, { id: 'usr_2', name: 'Other Service Owner', email: 'other@example.test' }],
+    governanceSubjectOptions: [
+      { id: 'ast_1', label: 'CI-001 · Payments & Payroll', subjectType: 'service', ownerId: 'usr_1' },
+      { id: 'ast_1', label: 'CI-001 · Payments & Payroll', subjectType: 'asset', ownerId: 'usr_1' },
+      { id: 'ast_2', label: 'CI-002 · Service Portal', subjectType: 'service', ownerId: 'usr_2' },
+      { id: 'ast_3', label: 'APP-003 · Billing App', subjectType: 'application', ownerId: 'usr_1' },
+      { id: 'cust_1', label: 'Acme Ltd · ACME', subjectType: 'customer', ownerId: 'usr_1' },
+      { id: 'con_1', label: 'CON-1 · Support contract', subjectType: 'contract', ownerId: 'usr_1' },
+      { id: 'prj_1', label: 'PRJ · Portal project', subjectType: 'project', ownerId: 'usr_2' },
+      { id: 'Microsoft', label: 'Microsoft', subjectType: 'supplier' },
+    ],
+    governanceAssessmentOptions: [
+      { id: 'gas_1', reference: 'GAS-1', title: 'Annual ITIL 4 review', status: 'approved' },
+      { id: 'gas_2', reference: 'GAS-2', title: 'Quarterly pre-PIA screening', status: 'draft' },
+    ],
+    governanceHoldRecordOptions: [
+      { id: 'tkt_archived_1', label: 'Incidents · INC-100 Archived ticket', objectType: 'tickets' },
+      { id: 'prj_1', label: 'Scope Crepe projects · AG · Archived project', objectType: 'projects' },
+    ],
     governanceObligationRecurrences: [
       { id: 'ongoing', label: 'Ongoing' }, { id: 'event', label: 'Event-driven' }, { id: 'monthly', label: 'Monthly' },
       { id: 'quarterly', label: 'Quarterly' }, { id: 'annual', label: 'Annual' },
@@ -347,12 +386,19 @@ test('Governance page restores stage-2 packages, creates and releases legal hold
   let modal = await waitFor(() => document.querySelector('.modal.show'));
   const emailInput = modal.querySelector('input[name="subjectEmail"]');
   assert.ok(emailInput);
+  const holdTypeSelect = modal.querySelector('.tt-field[data-field="objectType"] select');
+  holdTypeSelect.value = 'tickets';
+  holdTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  const holdRecordField = modal.querySelector('.tt-field[data-field="objectId"]');
+  assert.ok(holdRecordField.querySelector('[data-autocomplete]'), 'hold record uses searchable autocomplete');
+  await chooseAutocomplete(holdRecordField, 'tkt_archived_1');
+  assert.equal(holdRecordField.querySelector('[data-autocomplete-input]').value, 'Incidents · INC-100 Archived ticket');
   emailInput.value = 'new.hold@example.test';
   modal.querySelector('textarea[name="reason"]').value = 'Pending investigation';
   modal.querySelector('input[name="reference"]').value = 'CASE-8';
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => holdCreates.length === 1);
-  assert.deepEqual(holdCreates[0], { objectType: 'all', objectId: '', subjectEmail: 'new.hold@example.test', subjectName: '', reason: 'Pending investigation', reference: 'CASE-8' });
+  assert.deepEqual(holdCreates[0], { objectType: 'tickets', objectId: 'tkt_archived_1', subjectEmail: 'new.hold@example.test', subjectName: '', reason: 'Pending investigation', reference: 'CASE-8' });
   await waitFor(() => !document.querySelector('.modal.show'));
   await waitFor(() => body.querySelector('[data-governance-hold="ahl_2"]'));
 
@@ -603,8 +649,11 @@ test('Governance service dossier page renders live ownership, obligations, asses
     permissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
   };
   const packDownloads = [];
+  const presetApplies = [];
   stubDataSource({
     getGovernanceServiceDossier: async () => dossier,
+    getForm: async (name) => (name === 'governance_schedule_preset' ? schedulePresetForm : policyForm),
+    applyGovernanceSchedulePreset: async (presetId, payload) => { presetApplies.push({ presetId, payload }); return null; },
     downloadGovernanceManagementReviewPack: async (id) => { packDownloads.push(id); return { blob: new Blob(['%PDF-1.4 review pack']), filename: 'management-review-pack-CI-001.pdf' }; },
   });
   await renderGovernanceServiceDossierPage({ path: '/governance/services/ast_1', params: { id: 'ast_1' }, query: {}, isCurrent: () => true });
@@ -624,6 +673,141 @@ test('Governance service dossier page renders live ownership, obligations, asses
   document.querySelector('[data-page-actions] [data-governance-dossier-action="download-review-pack"]').click();
   await waitFor(() => packDownloads.length === 1);
   assert.deepEqual(packDownloads, ['ast_1']);
+
+  // Applying the dossier preset resolves the existing service id to its label and keeps lookup selection searchable.
+  document.querySelector('[data-page-actions] [data-governance-dossier-action="apply-preset"]').click();
+  const presetModal = await waitFor(() => document.querySelector('.modal.show'));
+  const presetSubjectField = presetModal.querySelector('.tt-field[data-field="subjectId"]');
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-value]').value, 'ast_1');
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'CI-001 · Payments & Payroll');
+  const presetAssigneeField = presetModal.querySelector('.tt-field[data-field="assignedUserId"]');
+  assert.equal(presetAssigneeField.querySelector('[data-autocomplete-input]').value, 'Demo Service Owner');
+  const presetType = presetModal.querySelector('.tt-field[data-field="subjectType"] select');
+  presetType.value = 'application';
+  presetType.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-value]').value, '', 'switching subject type clears the service selection');
+  await chooseAutocomplete(presetSubjectField, 'ast_3');
+  assert.equal(presetSubjectField.querySelector('[data-autocomplete-input]').value, 'APP-003 · Billing App');
+  presetModal.querySelector('.tt-field[data-field="nextDueAt"] input').value = '2027-02-01';
+  presetModal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => presetApplies.length === 1);
+  assert.equal(presetApplies[0].presetId, 'service_owner_yearly');
+  assert.equal(presetApplies[0].payload.subjectType, 'application');
+  assert.equal(presetApplies[0].payload.subjectId, 'ast_3');
+  assert.equal(presetApplies[0].payload.assignedUserId, 'usr_1');
+  assert.equal(presetApplies[0].payload.nextDueAt, '2027-02-01');
+});
+
+test('Governance forms use searchable autocomplete lookups for subjects, assessments and assignees', async () => {
+  const assessmentCreates = [];
+  const findingCreates = [];
+  store.state.meta.governanceTemplates = [{ id: 'gdpr_pre_pia', label: 'Pre-PIA / PTA screening' }];
+  stubDataSource({
+    getGovernanceCompliance: async () => compliancePayload({ permissions: { canView: true, canManage: true, canManageRisk: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } }),
+    getForm: async (name) => {
+      if (name === 'governance_assessment_create') return assessmentCreateForm;
+      if (name === 'governance_finding') return findingForm;
+      return policyForm;
+    },
+    createGovernanceAssessment: async (payload) => { assessmentCreates.push(payload); return null; },
+    createGovernanceFinding: async (payload) => { findingCreates.push(payload); return null; },
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  const newAssessment = await waitFor(() => document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
+  assert.ok(body.querySelector('[data-governance-compliance-action="open-assessment"]'));
+  newAssessment.click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  const field = (name) => modal.querySelector(`.tt-field[data-field="${name}"]`);
+  const templateSelect = field('templateId').querySelector('select');
+  templateSelect.value = 'gdpr_pre_pia';
+  const subjectTypeSelect = field('subjectType').querySelector('select');
+  assert.equal(field('subjectName').classList.contains('d-none'), true, 'custom subject name hidden for service scope');
+  assert.ok(field('subjectId').querySelector('[data-autocomplete-option-value="ast_1"]') || !field('subjectId').classList.contains('d-none'));
+
+  subjectTypeSelect.value = 'customer';
+  subjectTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(field('subjectId').classList.contains('d-none'), false, 'subject autocomplete shown for customer type');
+  assert.equal(field('subjectName').classList.contains('d-none'), true);
+  const subjectField = field('subjectId');
+  const subjectInput = subjectField.querySelector('[data-autocomplete-input]');
+  subjectInput.focus();
+  subjectInput.value = 'Acme';
+  subjectInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.ok(subjectField.querySelector('[data-autocomplete-option-value="cust_1"]'), 'customer subject search matches by name/code');
+  assert.equal(subjectField.querySelector('[data-autocomplete-option-value="ast_1"]'), null, 'subject autocomplete is filtered by subject type');
+  assert.equal(subjectField.querySelector('[data-autocomplete-value]').value, '', 'free text does not set a canonical subject id');
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => /Select an option from the list/.test(subjectField.querySelector('[data-error]').textContent));
+  assert.equal(assessmentCreates.length, 0, 'unlisted free text blocks form submission');
+  subjectField.querySelector('[data-autocomplete-option-value="cust_1"]').click();
+  assert.equal(subjectField.querySelector('[data-autocomplete-value]').value, 'cust_1');
+  assert.equal(subjectInput.value, 'Acme Ltd · ACME');
+
+  subjectTypeSelect.value = 'custom';
+  subjectTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(field('subjectId').classList.contains('d-none'), true, 'subject lookup hidden for custom subjects');
+  assert.equal(field('subjectName').classList.contains('d-none'), false, 'custom subject name shown for custom subjects');
+  subjectTypeSelect.value = 'customer';
+  subjectTypeSelect.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(subjectField.querySelector('[data-autocomplete-value]').value, '', 'changing subject type clears incompatible selected record');
+  await chooseAutocomplete(subjectField, 'cust_1');
+
+  const assigneeField = field('assignedUserId');
+  const assigneeInput = assigneeField.querySelector('[data-autocomplete-input]');
+  assigneeInput.focus();
+  assigneeInput.value = 'other@example.test';
+  assigneeInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.ok(assigneeField.querySelector('[data-autocomplete-option-value="usr_2"]'), 'assignee search matches email');
+  assigneeField.querySelector('[data-autocomplete-option-value="usr_2"]').click();
+  assert.equal(assigneeField.querySelector('[data-autocomplete-value]').value, 'usr_2');
+  assert.equal(assigneeInput.value, 'Other Service Owner');
+  field('title').querySelector('input').value = 'Customer compliance review';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => assessmentCreates.length === 1);
+  assert.equal(assessmentCreates[0].subjectType, 'customer');
+  assert.equal(assessmentCreates[0].subjectId, 'cust_1');
+  assert.equal(assessmentCreates[0].subjectName, '');
+  assert.equal(assessmentCreates[0].assignedUserId, 'usr_2');
+  assert.equal(assessmentCreates[0].templateId, 'gdpr_pre_pia');
+  assert.equal(assessmentCreates[0].title, 'Customer compliance review');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Finding form links either an accessible assessment or a standalone canonical subject.
+  (await waitFor(() => document.querySelector('[data-page-actions] [data-governance-compliance-action="new-finding"]'))).click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  const findingField = (name) => modal.querySelector(`.tt-field[data-field="${name}"]`);
+  assert.equal(findingField('subjectType').classList.contains('d-none'), false, 'standalone finding shows subject type');
+  await chooseAutocomplete(findingField('assessmentId'), 'gas_1');
+  assert.equal(findingField('assessmentId').querySelector('[data-autocomplete-input]').value, 'GAS-1 · Annual ITIL 4 review');
+  assert.equal(findingField('subjectType').classList.contains('d-none'), true, 'assessment-linked finding hides subject type');
+  assert.equal(findingField('subjectId').classList.contains('d-none'), true, 'assessment-linked finding hides subject lookup');
+  assert.equal(findingField('subjectName').classList.contains('d-none'), true, 'assessment-linked finding hides custom subject name');
+  await chooseAutocomplete(findingField('ownerId'), 'usr_1');
+  findingField('title').querySelector('input').value = 'Finding linked to assessment';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => findingCreates.length === 1);
+  assert.equal(findingCreates[0].assessmentId, 'gas_1');
+  assert.equal(findingCreates[0].ownerId, 'usr_1');
+  assert.equal(findingCreates[0].title, 'Finding linked to assessment');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  (await waitFor(() => document.querySelector('[data-page-actions] [data-governance-compliance-action="new-finding"]'))).click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  const standaloneField = (name) => modal.querySelector(`.tt-field[data-field="${name}"]`);
+  assert.equal(standaloneField('assessmentId').querySelector('[data-autocomplete-input]').value, '');
+  const findingType = standaloneField('subjectType').querySelector('select');
+  findingType.value = 'project';
+  findingType.dispatchEvent(new Event('change', { bubbles: true }));
+  await chooseAutocomplete(standaloneField('subjectId'), 'prj_1');
+  assert.equal(standaloneField('subjectId').querySelector('[data-autocomplete-input]').value, 'PRJ · Portal project');
+  standaloneField('title').querySelector('input').value = 'Standalone project finding';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => findingCreates.length === 2);
+  assert.equal(findingCreates[1].assessmentId, '');
+  assert.equal(findingCreates[1].subjectType, 'project');
+  assert.equal(findingCreates[1].subjectId, 'prj_1');
+  assert.ok(!findingCreates[1].subjectName, 'hidden custom subject name is omitted from submitted values');
 });
 
 test('Governance compliance page renders and edits the tenant obligation register with per-service scope and notification clocks', async () => {
@@ -670,7 +854,7 @@ test('Governance compliance page renders and edits the tenant obligation registe
   modal.querySelector('.tt-field[data-field="reference"] input').value = 'NIS2 Art. 23';
   modal.querySelector('.tt-field[data-field="regulator"] input').value = 'National CSIRT';
   modal.querySelector('.tt-field[data-field="recurrence"] select').value = 'event';
-  modal.querySelector('.tt-field[data-field="evidenceOwnerId"] select').value = 'usr_1';
+  await chooseAutocomplete(modal.querySelector('.tt-field[data-field="evidenceOwnerId"]'), 'usr_1');
   modal.querySelector('.tt-field[data-field="evidence"] textarea').value = 'Notification receipt';
   const scopeChecks = modal.querySelectorAll('.tt-field[data-field="serviceIds"] input[type="checkbox"]');
   scopeChecks[0].checked = true;
@@ -840,16 +1024,18 @@ test('Governance compliance page renders rich question widgets, shared workflow 
   narrative.value = '**Updated** narrative [evidence](https://example.test/doc)';
   narrative.dispatchEvent(new Event('input', { bubbles: true }));
   assert.match(modal.querySelector('[data-richtext-preview="narrative"]').innerHTML, /<strong>Updated<\/strong>/);
-  assert.ok(modal.querySelector('select[data-answer="accountable"]'));
-  assert.ok(modal.querySelector('select[data-answer="affected_service"]').querySelector('option[value="ast_1"]'));
+  assert.ok(modal.querySelector('[data-question="accountable"] [data-autocomplete]'));
+  assert.ok(modal.querySelector('[data-question="affected_service"] [data-autocomplete]'));
+  assert.equal(modal.querySelector('[data-answer="accountable"]').value, '');
+  assert.equal(modal.querySelector('[data-answer="affected_service"]').value, '');
   assert.ok(modal.querySelector('input[list="gov-evidence-links-evidence_link"]'));
   assert.ok(modal.querySelector('datalist#gov-evidence-links-evidence_link option[value="#/drawer/drawers/drw_gov"]'));
   assert.ok(modal.querySelector('[data-followup-widget="follow_up"]'));
-  modal.querySelector('select[data-answer="accountable"]').value = 'usr_1';
-  modal.querySelector('select[data-answer="affected_service"]').value = 'ast_1';
+  await chooseAutocomplete(modal.querySelector('[data-question="accountable"] [data-autocomplete]'), 'usr_1');
+  await chooseAutocomplete(modal.querySelector('[data-question="affected_service"] [data-autocomplete]'), 'ast_1');
   modal.querySelector('input[data-answer="evidence_link"]').value = '#/drawer/drawers/drw_gov';
   modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="note"]').value = 'Verify retention schedule';
-  modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="ownerId"]').value = 'usr_1';
+  await chooseAutocomplete(modal.querySelector('[data-followup-widget="follow_up"] [data-autocomplete]'), 'usr_1');
   modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="dueDate"]').value = '2026-12-31';
   modal.querySelector('[data-answer-followup="follow_up"][data-followup-field="status"]').value = 'in_progress';
   modal.querySelector('input[data-answer="gate"]').checked = true;

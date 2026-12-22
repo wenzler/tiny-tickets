@@ -7923,8 +7923,6 @@ export default {
   "errors.code.archive_approval_already_pending": "Eine passende Lebenszyklus-Genehmigungsanfrage ist bereits offen.",
   "errors.code.archive_provider_unavailable": "Der Archiv-Provider für diesen Eintrag ist nicht verfügbar.",
   "pages.governanceCompliance.richTextToolbar": "Formatierung für Rich-Text",
-  "pages.governanceCompliance.ownerIdPlaceholder": "Verantwortliche Person auswählen oder ID eingeben",
-  "pages.governanceCompliance.serviceIdPlaceholder": "Service auswählen oder ID eingeben",
   "pages.governanceCompliance.evidenceLinkPlaceholder": "Drawer-Link oder Nachweis-URL",
   "pages.governanceCompliance.followUpNote": "Folgeaufgabe / Notiz",
   "pages.governanceCompliance.followUpOwner": "Verantwortlich für Folgeaufgabe",
@@ -8127,4 +8125,8 @@ export default {
   "pages.governanceAudit.exception.connector_failures": "Fehler von Doc-Drawer-Konnektoren",
   "pages.governanceAudit.exception.revoked_evidence": "Widerrufene Nachweisartefakte",
   "pages.governanceAudit.exception.unverified_evidence": "Ungeprüfte Nachweismanifeste",
+  "ui.formRenderer.noResults": "Keine passenden Optionen",
+  "ui.formRenderer.selectListedOption": "Wählen Sie eine Option aus der Liste.",
+  "pages.governanceCompliance.searchOwnerPlaceholder": "Aktive Benutzer suchen",
+  "pages.governanceCompliance.searchServicePlaceholder": "Dienste oder Anwendungen suchen",
 };

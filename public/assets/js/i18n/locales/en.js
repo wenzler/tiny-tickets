@@ -7923,8 +7923,6 @@ export default {
   "errors.code.archive_approval_already_pending": "A matching lifecycle approval request is already pending.",
   "errors.code.archive_provider_unavailable": "The archive provider for this entry is unavailable.",
   "pages.governanceCompliance.richTextToolbar": "Rich text formatting",
-  "pages.governanceCompliance.ownerIdPlaceholder": "Select or enter owner user id",
-  "pages.governanceCompliance.serviceIdPlaceholder": "Select or enter service id",
   "pages.governanceCompliance.evidenceLinkPlaceholder": "Drawer link or evidence URL",
   "pages.governanceCompliance.followUpNote": "Follow-up note",
   "pages.governanceCompliance.followUpOwner": "Follow-up owner",
@@ -8127,4 +8125,8 @@ export default {
   "pages.governanceAudit.exception.connector_failures": "Doc Drawer connector failures",
   "pages.governanceAudit.exception.revoked_evidence": "Revoked evidence artifacts",
   "pages.governanceAudit.exception.unverified_evidence": "Unverified evidence manifests",
+  "ui.formRenderer.noResults": "No matching options",
+  "ui.formRenderer.selectListedOption": "Select an option from the list.",
+  "pages.governanceCompliance.searchOwnerPlaceholder": "Search active users",
+  "pages.governanceCompliance.searchServicePlaceholder": "Search services or applications",
 };

@@ -2798,3 +2798,14 @@ a.tt-asset-linked:hover {
 .tt-view-item-top { display: flex; align-items: center; gap: .45rem; font-size: .85rem; }
 .tt-view-item-meta { display: flex; flex-wrap: wrap; gap: .25rem; }
 @media (max-width: 991.98px) { .tt-views-layout { grid-template-columns: 1fr; } }
+
+/* --- Searchable autocomplete/lookup fields ----------------------------- */
+.tt-autocomplete { position: relative; }
+.tt-autocomplete-input { padding-right: 2rem; }
+.tt-autocomplete::after { content: "\F282"; font-family: "bootstrap-icons"; position: absolute; right: .55rem; top: 50%; transform: translateY(-50%); color: var(--bs-secondary-color); pointer-events: none; font-size: .75rem; }
+.tt-autocomplete-menu { position: absolute; z-index: 1085; left: 0; right: 0; top: calc(100% + .15rem); max-height: 260px; overflow-y: auto; box-shadow: 0 .5rem 1rem rgba(0, 0, 0, .18); border-radius: .4rem; }
+.tt-autocomplete-menu .tt-autocomplete-option { cursor: pointer; font-size: .875rem; border-left: 0; border-right: 0; }
+.tt-autocomplete-menu .tt-autocomplete-option:first-child { border-top-left-radius: .4rem; border-top-right-radius: .4rem; }
+.tt-autocomplete-menu .tt-autocomplete-option:last-child { border-bottom-left-radius: .4rem; border-bottom-right-radius: .4rem; }
+.tt-autocomplete-menu .tt-autocomplete-option[data-selected="true"] { font-weight: 600; }
+.tt-autocomplete-menu .tt-autocomplete-empty { border: 0; }

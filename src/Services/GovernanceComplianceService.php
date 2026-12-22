@@ -6,6 +6,9 @@ namespace TinyTickets\Services;
 
 use Throwable;
 use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\ContractRepositoryInterface;
+use TinyTickets\Contracts\CustomerOrganisationRepositoryInterface;
+use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\TenantRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
@@ -61,6 +64,10 @@ final class GovernanceComplianceService
         private readonly ?TaskService $tasks = null,
         private readonly ?ApprovalService $approvalService = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
+        private readonly ?CustomerOrganisationRepositoryInterface $customers = null,
+        private readonly ?ContractRepositoryInterface $contracts = null,
+        private readonly ?ProjectRepositoryInterface $projects = null,
+        private readonly ?DataListService $lists = null,
     ) {
     }
 
@@ -95,6 +102,36 @@ final class GovernanceComplianceService
     public function canRespond(AuthContextDTO $ctx): bool
     {
         return $ctx->isMasterAdmin() || $ctx->can('core:governance.respond') || $ctx->can('core:governance.respond.assigned') || $this->canManage($ctx);
+    }
+
+    /** Whether a non-staff user actually has scoped governance respondent work (owned CI, assigned assessment or subject owner snapshot). */
+    public function hasScopedRespondentWork(AuthContextDTO $ctx): bool
+    {
+        if ($this->canManage($ctx) || $this->canReview($ctx) || $this->canManageRisk($ctx)) {
+            return true;
+        }
+        if (!$this->canRespond($ctx)) {
+            return false;
+        }
+        $tenantId = $ctx->tenant->id;
+        $userId = $ctx->user->id;
+        foreach ($this->assets->forTenant($tenantId) as $asset) {
+            if ($asset->ownerId === $userId && in_array($asset->type, ['service', 'application', 'asset'], true)) {
+                return true;
+            }
+        }
+        foreach ($this->allAssessments($tenantId) as $assessment) {
+            if ((string) ($assessment['assignedToId'] ?? '') === $userId) {
+                return true;
+            }
+            if ((string) ($assessment['owner']['id'] ?? '') === $userId) {
+                return true;
+            }
+            if ((string) ($assessment['subject']['ownerId'] ?? '') === $userId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function canReview(AuthContextDTO $ctx): bool
@@ -1906,13 +1943,26 @@ final class GovernanceComplianceService
                 'meta' => ['slug' => $ctx->tenant->slug],
             ];
         }
-        if (in_array($subjectType, ['service', 'asset'], true)) {
+        if (in_array($subjectType, ['service', 'asset', 'application'], true)) {
             if ($subjectId === '') {
-                throw HttpException::validation(['subjectId' => 'Select a service or configuration item.']);
+                throw HttpException::validation(['subjectId' => match ($subjectType) {
+                    'service' => 'Select a service.',
+                    'application' => 'Select an application.',
+                    default => 'Select a configuration item.',
+                }]);
             }
             $asset = $this->assets->find($tenantId, $subjectId);
-            if ($asset === null || ($subjectType === 'service' && $asset->type !== 'service')) {
-                throw HttpException::validation(['subjectId' => 'Select an existing service or configuration item in this tenant.']);
+            $typeValid = $asset !== null && match ($subjectType) {
+                'service' => $asset->type === 'service',
+                'application' => $asset->type === 'application',
+                default => true,
+            };
+            if (!$typeValid) {
+                throw HttpException::validation(['subjectId' => match ($subjectType) {
+                    'service' => 'Select an existing service in this tenant.',
+                    'application' => 'Select an existing application CI in this tenant.',
+                    default => 'Select an existing configuration item in this tenant.',
+                }]);
             }
             $owner = $asset->ownerId !== null ? $this->users->findById($asset->ownerId) : null;
             return [
@@ -1924,10 +1974,81 @@ final class GovernanceComplianceService
                 'ownerEmail' => $owner?->email,
                 'meta' => [
                     'ciNumber' => $asset->ciNumber,
+                    'assetType' => $asset->type,
                     'criticality' => $asset->criticality,
                     'environment' => $asset->environment,
                     'lifecycleStatus' => $asset->lifecycleStatus,
                 ],
+            ];
+        }
+        if ($subjectType === 'customer') {
+            $customer = $subjectId !== '' && $this->customers !== null ? $this->customers->find($tenantId, $subjectId) : null;
+            if ($customer === null) {
+                throw HttpException::validation(['subjectId' => 'Select an existing customer organisation in this tenant.']);
+            }
+            $owner = $customer->accountManagerId !== null ? $this->users->findById($customer->accountManagerId) : null;
+            return [
+                'id' => $customer->id,
+                'type' => 'customer',
+                'name' => $customer->name,
+                'ownerId' => $owner?->id,
+                'ownerName' => $owner?->name,
+                'ownerEmail' => $owner?->email,
+                'meta' => ['code' => $customer->code, 'status' => $customer->status],
+            ];
+        }
+        if ($subjectType === 'contract') {
+            $contract = $subjectId !== '' && $this->contracts !== null ? $this->contracts->find($tenantId, $subjectId) : null;
+            if ($contract === null) {
+                throw HttpException::validation(['subjectId' => 'Select an existing contract in this tenant.']);
+            }
+            $owner = $contract->ownerId !== null ? $this->users->findById($contract->ownerId) : null;
+            return [
+                'id' => $contract->id,
+                'type' => 'contract',
+                'name' => $contract->name !== '' ? $contract->name : $contract->reference,
+                'ownerId' => $owner?->id,
+                'ownerName' => $owner?->name,
+                'ownerEmail' => $owner?->email,
+                'meta' => [
+                    'reference' => $contract->reference,
+                    'status' => $contract->status,
+                    'organisationId' => $contract->organisationId,
+                    'startDate' => $contract->startDate,
+                    'endDate' => $contract->endDate,
+                ],
+            ];
+        }
+        if ($subjectType === 'project') {
+            $project = $subjectId !== '' && $this->projects !== null ? $this->projects->find($tenantId, $subjectId) : null;
+            if ($project === null) {
+                throw HttpException::validation(['subjectId' => 'Select an existing project in this tenant.']);
+            }
+            $owner = $project->leadId !== null ? $this->users->findById($project->leadId) : null;
+            return [
+                'id' => $project->id,
+                'type' => 'project',
+                'name' => $project->name,
+                'ownerId' => $owner?->id,
+                'ownerName' => $owner?->name,
+                'ownerEmail' => $owner?->email,
+                'meta' => ['key' => $project->key, 'status' => $project->status, 'projectType' => $project->type],
+            ];
+        }
+        if ($subjectType === 'supplier') {
+            $validSupplier = $subjectId !== '' && $this->lists !== null && $this->lists->isValid($tenantId, 'asset_vendors', $subjectId);
+            if (!$validSupplier) {
+                throw HttpException::validation(['subjectId' => 'Select an existing supplier/vendor from the configured list.']);
+            }
+            $label = $this->lists->labelFor($tenantId, 'asset_vendors', $subjectId);
+            return [
+                'id' => $subjectId,
+                'type' => 'supplier',
+                'name' => $label,
+                'ownerId' => null,
+                'ownerName' => null,
+                'ownerEmail' => null,
+                'meta' => ['vendorList' => 'asset_vendors'],
             ];
         }
         if ($subjectId === '' && $subjectName === '') {
@@ -3024,17 +3145,25 @@ final class GovernanceComplianceService
     public function createFinding(AuthContextDTO $ctx, array $input): array
     {
         $tenantId = $ctx->tenant->id;
+        $errors = [];
         $assessment = null;
         $assessmentId = trim((string) ($input['assessmentId'] ?? ''));
         if ($assessmentId !== '') {
-            $assessment = $this->findAssessmentOrFail($tenantId, $assessmentId);
-            if (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx) && !$this->assessmentAccessible($ctx, $assessment)) {
+            try {
+                $assessment = $this->findAssessmentOrFail($tenantId, $assessmentId);
+            } catch (HttpException $e) {
+                if ($e->status === 404) {
+                    $errors['assessmentId'] = 'Select an existing governance assessment.';
+                } else {
+                    throw $e;
+                }
+            }
+            if ($assessment !== null && !$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx) && !$this->assessmentAccessible($ctx, $assessment)) {
                 throw HttpException::forbidden('You do not have permission to raise a finding on this assessment.');
             }
         } elseif (!$this->canManage($ctx) && !$this->canReview($ctx) && !$this->canManageRisk($ctx)) {
             throw HttpException::forbidden('You do not have permission to create governance findings.');
         }
-        $errors = [];
         $title = trim((string) ($input['title'] ?? ''));
         if (mb_strlen($title) < 3 || mb_strlen($title) > 240) {
             $errors['title'] = 'Finding title must be between 3 and 240 characters.';
@@ -3879,6 +4008,9 @@ final class GovernanceComplianceService
             }
         }
         $assignedId = trim((string) ($input['assignedUserId'] ?? ''));
+        if ($assignedId === '' && $subject !== null && ($subject['ownerId'] ?? null) !== null) {
+            $assignedId = (string) $subject['ownerId'];
+        }
         $assigned = null;
         if ($assignedId !== '') {
             $assigned = $this->users->findById($assignedId);

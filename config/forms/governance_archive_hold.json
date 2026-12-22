@@ -36,17 +36,27 @@
     {
       "name": "objectId",
       "label": {
-        "en": "Record id (optional)",
-        "de": "Datensatz-ID (optional)",
-        "ru": "Идентификатор записи (необязательно)"
+        "en": "Record (optional)",
+        "de": "Datensatz (optional)",
+        "ru": "Запись (необязательно)"
       },
-      "type": "text",
+      "type": "autocomplete",
       "col": 6,
       "maxLength": 120,
       "help": {
-        "en": "Limit the hold to one record id within the selected object type.",
-        "de": "Beschränkt die Sperre auf eine Datensatz-ID innerhalb des gewählten Objekttyps.",
-        "ru": "Ограничить блокировку одной записью выбранного типа объекта."
+        "en": "Search a known archived record or enter an existing record id within the selected object type.",
+        "de": "Suchen Sie einen bekannten archivierten Datensatz oder geben Sie eine vorhandene Datensatz-ID innerhalb des gewählten Objekttyps ein.",
+        "ru": "Найдите известную архивную запись или введите существующий ID записи в выбранном типе объекта."
+      },
+      "optionsSource": "governanceHoldRecordOptions",
+      "filterByField": "objectType",
+      "filterAllValue": "all",
+      "parentField": "objectType",
+      "allowCustom": true,
+      "placeholder": {
+        "en": "Search known archived records or enter a record id",
+        "de": "Bekannte archivierte Datensätze suchen oder Datensatz-ID eingeben",
+        "ru": "Поиск известных архивных записей или ввод ID записи"
       }
     },
     {

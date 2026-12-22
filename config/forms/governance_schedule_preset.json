@@ -44,30 +44,64 @@
     {
       "name": "subjectId",
       "label": {
-        "en": "Service / application id",
-        "de": "Dienst-/Anwendungs-ID",
-        "ru": "ID сервиса/приложения"
+        "en": "Service / application",
+        "de": "Dienst / Anwendung",
+        "ru": "Сервис / приложение"
       },
-      "type": "text",
+      "type": "autocomplete",
       "col": 6,
       "required": true,
       "maxLength": 120,
       "help": {
-        "en": "Service CI id from the CMDB.",
-        "de": "Service-CI-ID aus der CMDB.",
-        "ru": "ID сервиса CI из CMDB."
+        "en": "Search and select the service or application CI from the CMDB.",
+        "de": "Suchen und wählen Sie den Dienst oder die Anwendung aus der CMDB.",
+        "ru": "Найдите и выберите сервис или приложение из CMDB."
+      },
+      "optionsSource": "governanceSubjectOptions",
+      "filterByField": "subjectType",
+      "parentField": "subjectType",
+      "placeholder": {
+        "en": "Search services or applications",
+        "de": "Dienste oder Anwendungen suchen",
+        "ru": "Поиск сервисов или приложений"
+      },
+      "visibleIf": {
+        "field": "subjectType",
+        "in": [
+          "service",
+          "application"
+        ]
       }
     },
     {
       "name": "subjectName",
       "label": {
-        "en": "Subject name (custom subjects)",
-        "de": "Betreffname (eigene Subjekte)",
-        "ru": "Имя субъекта (пользовательские)"
+        "en": "Custom subject / practice name",
+        "de": "Name des eigenen Subjekts / der Praxis",
+        "ru": "Имя пользовательского субъекта / практики"
       },
       "type": "text",
       "col": 6,
-      "maxLength": 200
+      "maxLength": 200,
+      "help": {
+        "en": "Required for custom or practice subjects if no existing record is selected.",
+        "de": "Erforderlich für eigene oder Praxis-Subjekte, wenn kein vorhandener Datensatz ausgewählt ist.",
+        "ru": "Требуется для пользовательских субъектов или практик, если не выбран существующий объект."
+      },
+      "visibleIf": {
+        "field": "subjectType",
+        "in": [
+          "custom",
+          "practice"
+        ]
+      },
+      "requiredIf": {
+        "field": "subjectType",
+        "in": [
+          "custom",
+          "practice"
+        ]
+      }
     },
     {
       "name": "assignedUserId",
@@ -76,13 +110,18 @@
         "de": "Zugewiesener Antwortender",
         "ru": "Назначенный респондент"
       },
-      "type": "select",
+      "type": "autocomplete",
       "col": 6,
       "optionsSource": "governanceRespondentUsers",
       "help": {
-        "en": "Defaults to the service owner when available.",
-        "de": "Standardmäßig der Service-Owner, falls vorhanden.",
-        "ru": "По умолчанию владелец сервиса, если доступен."
+        "en": "Defaults to the subject owner when available.",
+        "de": "Standardmäßig der Eigentümer des Betreffs, falls vorhanden.",
+        "ru": "По умолчанию владелец субъекта, если доступен."
+      },
+      "placeholder": {
+        "en": "Search active users",
+        "de": "Aktive Benutzer suchen",
+        "ru": "Поиск активных пользователей"
       }
     },
     {

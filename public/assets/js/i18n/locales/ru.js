@@ -7923,8 +7923,6 @@ export default {
   "errors.code.archive_approval_already_pending": "Подходящий запрос на одобрение уже ожидает решения.",
   "errors.code.archive_provider_unavailable": "Архивный провайдер для этой записи недоступен.",
   "pages.governanceCompliance.richTextToolbar": "Форматирование текста",
-  "pages.governanceCompliance.ownerIdPlaceholder": "Выберите или введите ID владельца",
-  "pages.governanceCompliance.serviceIdPlaceholder": "Выберите или введите ID сервиса",
   "pages.governanceCompliance.evidenceLinkPlaceholder": "Ссылка Drawer или URL доказательства",
   "pages.governanceCompliance.followUpNote": "Заметка о последующих действиях",
   "pages.governanceCompliance.followUpOwner": "Ответственный за последующие действия",
@@ -8127,4 +8125,8 @@ export default {
   "pages.governanceAudit.exception.connector_failures": "Сбои коннекторов Doc Drawer",
   "pages.governanceAudit.exception.revoked_evidence": "Отозванные артефакты доказательств",
   "pages.governanceAudit.exception.unverified_evidence": "Непроверенные манифесты доказательств",
+  "ui.formRenderer.noResults": "Нет подходящих вариантов",
+  "ui.formRenderer.selectListedOption": "Выберите вариант из списка.",
+  "pages.governanceCompliance.searchOwnerPlaceholder": "Поиск активных пользователей",
+  "pages.governanceCompliance.searchServicePlaceholder": "Поиск сервисов или приложений",
 };

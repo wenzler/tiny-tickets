@@ -937,7 +937,11 @@ final class App
             $this->improvementActionService,
             $this->taskService,
             $this->approvalService,
-            $this->approvalPolicyService
+            $this->approvalPolicyService,
+            $this->customerOrganisationsRepo,
+            $this->contractsRepo,
+            $this->projectsRepo,
+            $this->dataListService
         );
         $this->workflowParents->setGovernanceCompliance($this->governanceComplianceService);
         $this->approvalService->setGovernanceCompliance($this->governanceComplianceService);

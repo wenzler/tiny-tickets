@@ -16585,6 +16585,83 @@ test('Governance compliance assessments, evidence manifests, findings, schedules
         'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
     ]);
     $serviceId = $serviceAsset->id;
+    $applicationAsset = $app->assetService->create($adminCtx, [
+        'name' => 'Compliance Application ' . $tag, 'type' => 'application', 'description' => 'Application subject fixture.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $subjectOrganisation = $app->customerService->createOrganisation($adminCtx, [
+        'name' => 'Compliance Customer ' . $tag, 'code' => 'GOVC' . $tag, 'accountManagerId' => $respondent->id,
+    ]);
+    $subjectContract = $app->customerService->createContract($adminCtx, [
+        'organisationId' => $subjectOrganisation->id, 'name' => 'Compliance Contract ' . $tag,
+        'reference' => 'GOVCTR-' . $tag, 'status' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $subjectProject = $app->projectService->create($ctx, [
+        'key' => 'GV' . $tag, 'name' => 'Compliance Project ' . $tag, 'description' => 'Governance subject fixture.',
+        'type' => 'scrum', 'status' => 'active', 'leadId' => $respondent->id,
+    ]);
+    $subjectMeta = $app->modules->get('governance')->contributeMeta($managerCtx, [], $app);
+    $subjectTypeIds = [];
+    foreach ($subjectMeta['governanceSubjectOptions'] ?? [] as $row) {
+        $subjectTypeIds[(string) ($row['subjectType'] ?? '') . ':' . (string) ($row['id'] ?? '')] = $row;
+    }
+    foreach ([
+        'service:' . $serviceId, 'application:' . $applicationAsset->id, 'asset:' . $serviceId,
+        'customer:' . $subjectOrganisation->id, 'contract:' . $subjectContract->id,
+        'project:' . $subjectProject->id, 'supplier:Microsoft',
+    ] as $expectedSubject) {
+        ok(isset($subjectTypeIds[$expectedSubject]), 'governance subject autocomplete options include ' . $expectedSubject);
+    }
+    ok(!array_key_exists('email', $subjectTypeIds['customer:' . $subjectOrganisation->id] ?? []), 'subject options expose no user email directory');
+    $assessmentMeta = $subjectMeta['governanceAssessmentOptions'] ?? [];
+    ok(is_array($assessmentMeta) && array_key_exists('governanceHoldRecordOptions', $subjectMeta), 'governance picker metadata exposes assessment and hold record options');
+    $outsiderMeta = $app->modules->get('governance')->contributeMeta($outsiderCtx, [], $app);
+    foreach (['governanceSubjectOptions', 'governanceAssessmentOptions', 'governanceHoldRecordOptions', 'governanceServiceOptions', 'governanceRespondentUsers'] as $hiddenMetaKey) {
+        ok(!array_key_exists($hiddenMetaKey, $outsiderMeta), 'ordinary requester receives no governance picker metadata: ' . $hiddenMetaKey);
+    }
+    $responderMeta = $app->modules->get('governance')->contributeMeta($respondentCtx, [], $app);
+    ok(isset($responderMeta['governanceRespondentUsers']) && in_array($respondent->id, array_column($responderMeta['governanceRespondentUsers'], 'id'), true), 'scoped responder can search active users for owner and follow-up widgets');
+    ok(in_array($applicationAsset->id, array_column($responderMeta['governanceServiceOptions'] ?? [], 'id'), true), 'scoped responder receives searchable service/application autocomplete options instead of hard-filtered owned CIs');
+    ok(!array_key_exists('governanceSubjectOptions', $responderMeta), 'scoped responder receives no staff subject lookup directory');
+
+    // Searchable subject lookup resolves canonical records for every configured subject type.
+    $subjectFixtures = [
+        ['application', $applicationAsset->id, $respondent->id],
+        ['customer', $subjectOrganisation->id, $respondent->id],
+        ['contract', $subjectContract->id, $respondent->id],
+        ['project', $subjectProject->id, $respondent->id],
+        ['supplier', 'Microsoft', null],
+    ];
+    foreach ($subjectFixtures as [$type, $id, $ownerId]) {
+        $scopedAssessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+            'templateId' => 'gdpr_pre_pia', 'subjectType' => $type, 'subjectId' => $id,
+            'title' => ucfirst($type) . ' subject lookup ' . $tag, 'dueAt' => '2099-01-01T00:00:00Z',
+        ]);
+        same($type, $scopedAssessment['subject']['type'] ?? null, $type . ' subject type preserved');
+        same($id, $scopedAssessment['subject']['id'] ?? null, $type . ' subject id preserved');
+        if ($ownerId !== null) {
+            same($ownerId, $scopedAssessment['subject']['ownerId'] ?? null, $type . ' subject owner resolved');
+            same($ownerId, $scopedAssessment['assignedToId'] ?? null, $type . ' assessment defaults assignment to subject owner');
+        }
+    }
+    foreach ([
+        ['service', $applicationAsset->id],
+        ['application', $serviceId],
+        ['customer', 'org_missing'],
+        ['contract', 'ctr_missing'],
+        ['project', 'prj_missing'],
+        ['supplier', 'not-a-configured-vendor'],
+    ] as [$badType, $badId]) {
+        $e = expectHttp(fn () => $app->governanceComplianceService->createAssessment($managerCtx, [
+            'templateId' => 'gdpr_pre_pia', 'subjectType' => $badType, 'subjectId' => $badId,
+            'title' => 'Invalid subject lookup ' . $badType . ' ' . $tag,
+        ]), 422, 'validation_failed');
+        ok(isset($e->details['fields']['subjectId']), 'invalid ' . $badType . ' subject lookup returns subjectId validation error');
+    }
+    $missingAssessmentError = expectHttp(fn () => $app->governanceComplianceService->createFinding($managerCtx, [
+        'assessmentId' => 'gas_missing_' . $tag, 'title' => 'Missing assessment finding ' . $tag,
+    ]), 422, 'validation_failed');
+    ok(isset($missingAssessmentError->details['fields']['assessmentId']), 'unknown assessment lookup returns validation field error instead of 404');
 
     // Framework catalogue and optional pack activation.
     $overview = $app->governanceComplianceService->overview($managerCtx);
