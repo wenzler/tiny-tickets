@@ -304,6 +304,36 @@ final class DrawerAccessService
         return $this->drawerPermissions($ctx, $drawer)['view'];
     }
 
+    /** True when the actor created the drawer (its owner). */
+    public function isOwner(AuthContextDTO $ctx, DrawerDTO $drawer): bool
+    {
+        return $ctx->user->id !== '' && $drawer->createdBy === $ctx->user->id;
+    }
+
+    /**
+     * True when the actor owns the drawer or is explicitly a member through a
+     * drawer ACL entry (user, support group or directory group) or a
+     * drawer-scoped role assignment. Tenant-wide read visibility alone does not
+     * make a user a member.
+     */
+    public function isMember(AuthContextDTO $ctx, DrawerDTO $drawer): bool
+    {
+        if ($this->isOwner($ctx, $drawer)) {
+            return true;
+        }
+        foreach ($ctx->user->assignments as $assignment) {
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id) {
+                return true;
+            }
+        }
+        foreach ($drawer->access as $entry) {
+            if ($this->principalMatchesUser($ctx->user, $entry)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /**
      * Evaluate whether the actor may approve the given revision.
      * Normal content: publisher or drawer admin; restricted content: drawer

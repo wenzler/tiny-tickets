@@ -2809,3 +2809,5 @@ a.tt-asset-linked:hover {
 .tt-multiselect-wrap .bootstrap-table { margin: 0; }
 .tt-multiselect-wrap .bootstrap-table .fixed-table-container { border: 0; }
 .tt-multiselect-table tbody td { vertical-align: middle; }
+
+.tt-tree-link-disabled { opacity: .55; cursor: default; pointer-events: none; }

@@ -102,6 +102,8 @@ final class DrawerModule implements ModuleInterface
                 'key' => $drawer->key,
                 'name' => $drawer->name,
                 'visibility' => $drawer->visibility,
+                'isOwner' => $app->drawerAccess->isOwner($ctx, $drawer),
+                'isMember' => $app->drawerAccess->isMember($ctx, $drawer),
             ];
         }
         $meta['drawers'] = $drawers;

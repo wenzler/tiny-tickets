@@ -200,22 +200,32 @@ test('Doc Drawer home shows app rail, New drawer sidebar action, drawer cards an
   await waitFor(() => window.location.hash === '#/drawer/drawers/drw_new');
 });
 
-test('Doc Drawer Library sidebar follows portfolio pattern, filters drawers in a Bootstrap Table and defers bookmarks', async () => {
-  const restrictedDrawer = {
+test('Doc Drawer Library sidebar follows portfolio pattern, scopes Drawers to owners/members and filters in a Bootstrap Table', async () => {
+  const memberDrawer = { ...drawerSummary, isOwner: true, isMember: true };
+  const sharedDrawer = { ...drawerSummary, id: 'drw_shared', key: 'SHR', name: 'Shared runbooks', isOwner: false, isMember: true, tree: [], recentPages: [] };
+  const publicOtherDrawer = {
     ...drawerSummary, id: 'drw_restricted', key: 'RES', name: 'Restricted runbooks', visibility: 'restricted',
-    description: 'Restricted documentation.', tree: [], recentPages: [],
+    description: 'Restricted documentation.', tree: [], recentPages: [], isOwner: false, isMember: false,
   };
   stubDataSource({
-    listDrawers: async () => ({ drawers: [drawerSummary, restrictedDrawer], total: 2, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
+    listDrawers: async () => ({ drawers: [memberDrawer, sharedDrawer, publicOtherDrawer], total: 3, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
   });
   await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.querySelector('[data-drawer-id="drw_1"]'));
   const sidebar = document.querySelector('#tt-sidebar');
   assert.ok(sidebar.querySelector('[data-drawer-nav="library"].active'));
-  assert.ok(sidebar.querySelector('[data-drawer-nav="drawer"][href="#/drawer/drawers/drw_restricted"]'), 'sidebar lists drawers');
-  assert.equal(sidebar.querySelector('[data-drawer-nav="new-document"]').getAttribute('href'), '#/drawer?new=document');
-  assert.match(sidebar.querySelector('[data-drawer-bookmarks-deferred]').textContent, /Bookmarks[\s\S]*Backlog|Bookmarks[\s\S]*backlog/i);
+  assert.ok(sidebar.querySelector('[data-drawer-nav="drawer"][href="#/drawer/drawers/drw_1"]'), 'sidebar lists owned drawer');
+  assert.ok(sidebar.querySelector('[data-drawer-nav="drawer"][href="#/drawer/drawers/drw_shared"]'), 'sidebar lists member drawer');
+  assert.equal(sidebar.querySelector('[data-drawer-nav="drawer"][href="#/drawer/drawers/drw_restricted"]'), null, 'tenant-visible drawer without membership is not in the sidebar list');
+  assert.equal(sidebar.querySelectorAll('[data-drawer-nav="drawer"]').length, 2);
+  assert.equal(sidebar.querySelector('[data-drawer-nav="new-document"]'), null, 'Library does not include New document');
+  const bookmarks = sidebar.querySelector('[data-drawer-bookmarks-inactive]');
+  assert.ok(bookmarks);
+  assert.equal(bookmarks.getAttribute('aria-disabled'), 'true');
+  assert.equal(bookmarks.querySelector('a, button'), null);
+  assert.doesNotMatch(bookmarks.textContent, /backlog|deferred/i);
+  assert.doesNotMatch(sidebar.textContent, /Bookmarks are deferred|Backlog/i);
   const table = document.querySelector('#drawer-library-table');
   assert.ok(table.closest('.bootstrap-table'));
   assert.ok(table.closest('.bootstrap-table').querySelector('.fixed-table-toolbar input'), 'Library table is searchable');
@@ -240,7 +250,8 @@ test('Doc Drawer authors without manage permission cannot open New drawer but ke
   assert.equal(window.location.hash, '#/drawer', 'new=1 query is cleared for unauthorized authors');
   assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-drawer"]'), null);
   assert.ok(document.querySelector('[data-page-actions] [data-action="new-document"]'), 'author sees discoverable New document action');
-  assert.ok(document.querySelector('#tt-sidebar [data-drawer-nav="new-document"]'), 'sidebar exposes New document action');
+  assert.equal(document.querySelector('#tt-sidebar [data-drawer-nav="new-document"]'), null, 'library sidebar leaves New document to the page and drawer scope');
+  assert.ok(document.querySelector('#tt-sidebar [data-drawer-bookmarks-inactive]'));
   const newDocInDrawer = document.querySelector('[data-new-doc-in="drw_1"]');
   assert.ok(newDocInDrawer, 'per-drawer New document action remains discoverable');
   const toast = await waitFor(() => document.querySelector('.toast')?.textContent);
@@ -316,8 +327,13 @@ test('Doc Drawer space page renders tree, recent pages and creates a folder thro
   assert.match(body.textContent, /Runbooks/);
   assert.match(body.textContent, /VPN maintenance summary/);
   assert.ok(body.querySelector('a[href="#/drawer/pages/drn_page"]'));
-  assert.equal(document.querySelector('#tt-sidebar [data-drawer-main-page]').getAttribute('href'), '#/drawer/drawers/drw_1');
-  assert.ok(document.querySelector('#tt-sidebar [data-drawer-sidebar-new-document]'));
+  const activeSidebar = document.querySelector('#tt-sidebar');
+  assert.equal(activeSidebar.querySelector('[data-drawer-main-page]').getAttribute('href'), '#/drawer/drawers/drw_1');
+  assert.ok(activeSidebar.querySelector('[data-drawer-sidebar-new-document]'));
+  assert.ok(activeSidebar.querySelector('[data-tree-root-switcher]'), 'drawer scope keeps the drawer switcher');
+  assert.ok(activeSidebar.querySelector('.tt-tree-group .tt-tree-label .bi-folder2'), 'drawer scope has a folder-icon Drawer label');
+  assert.equal(activeSidebar.querySelector('[data-drawer-nav="library"]'), null, 'portfolio Library group vanishes in drawer scope');
+  assert.equal(activeSidebar.querySelector('[data-drawer-bookmarks-inactive]'), null, 'bookmarks vanish in drawer scope');
   assert.ok(document.querySelector('[data-action="upload-file"]'));
   document.querySelector('[data-action="new-folder"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));

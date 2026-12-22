@@ -8913,6 +8913,18 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     $requesterIds = array_column($requesterDrawers['drawers'], 'id');
     ok(in_array($drawer['id'], $requesterIds, true), 'tenant-wide drawer readable by all tenant users');
     ok(!in_array($restricted['id'], $requesterIds, true), 'restricted drawer hidden from users without role');
+    $requesterDrawerRow = null;
+    foreach ($requesterDrawers['drawers'] as $listedDrawer) {
+        if (($listedDrawer['id'] ?? '') === $drawer['id']) { $requesterDrawerRow = $listedDrawer; break; }
+    }
+    same(false, $requesterDrawerRow['isMember'] ?? null, 'tenant-wide visibility alone does not make a drawer a member/owned sidebar drawer');
+    same(false, $requesterDrawerRow['isOwner'] ?? null, 'requester is not the drawer owner');
+    $ownerDrawerRow = null;
+    foreach ($app->drawerService->listDrawers($tessaCtx)['drawers'] as $listedDrawer) {
+        if (($listedDrawer['id'] ?? '') === $drawer['id']) { $ownerDrawerRow = $listedDrawer; break; }
+    }
+    same(true, $ownerDrawerRow['isOwner'] ?? null, 'drawer creator is owner');
+    same(true, $ownerDrawerRow['isMember'] ?? null, 'drawer creator is a member');
     $requesterPage = $app->drawerService->showDrawer($requesterCtx, $drawer['id']);
     ok(!$requesterPage['permissions']['canEdit']);
     expectHttp(fn () => $app->drawerService->showDrawer($requesterCtx, $restricted['id']), 403, 'forbidden');
@@ -8931,8 +8943,15 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
         'assignments' => [['role' => 'app:doc_drawer:drawer_author', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']]],
     ]);
     $authorCtx = $app->auth->contextForUser($author);
-    $authorDrawers = array_column($app->drawerService->listDrawers($authorCtx)['drawers'], 'id');
+    $authorList = $app->drawerService->listDrawers($authorCtx)['drawers'];
+    $authorDrawers = array_column($authorList, 'id');
     ok(in_array($drawer['id'], $authorDrawers, true) && !in_array($restricted['id'], $authorDrawers, true));
+    $authorDrawerRow = null;
+    foreach ($authorList as $listedDrawer) {
+        if (($listedDrawer['id'] ?? '') === $drawer['id']) { $authorDrawerRow = $listedDrawer; break; }
+    }
+    same(true, $authorDrawerRow['isMember'] ?? null, 'drawer-scoped role assignment counts as drawer membership');
+    same(false, $authorDrawerRow['isOwner'] ?? null, 'drawer-scoped author is not the owner');
     ok($app->drawerService->showDrawer($authorCtx, $drawer['id'])['permissions']['canEdit']);
     expectHttp(fn () => $app->drawerService->updateDrawer($authorCtx, $drawer['id'], ['name' => 'Author cannot manage']), 403, 'forbidden');
     expectHttp(fn () => $app->drawerService->createNode($authorCtx, $restricted['id'], ['type' => 'page', 'title' => 'Not in scope']), 403, 'forbidden');
@@ -9084,6 +9103,12 @@ test('Doc Drawer plugin: drawers, scoped roles, WYSIWYG Markdown revisions, file
     // Meta is plugin-gated and exposes drawer scope options + upload limits.
     $meta = $app->modules->get('drawer')->contributeMeta($tessaCtx, [], $app);
     ok(isset($meta['drawers']) && in_array($drawer['id'], array_column($meta['drawers'], 'id'), true));
+    $metaDrawerRow = null;
+    foreach ($meta['drawers'] as $metaDrawer) {
+        if (($metaDrawer['id'] ?? '') === $drawer['id']) { $metaDrawerRow = $metaDrawer; break; }
+    }
+    same(true, $metaDrawerRow['isMember'] ?? null, 'metadata drawer list exposes membership flags for sidebar scoping');
+    same(true, $metaDrawerRow['isOwner'] ?? null, 'metadata drawer list exposes ownership flags for sidebar scoping');
     ok(isset($meta['drawerLimits']['effectiveMaxBytes'], $meta['drawerPermissions']['canManage']));
     $disabledMeta = null;
     $app->workspacePlugins->setEnabled($tessaCtx, 'doc_drawer', false);
