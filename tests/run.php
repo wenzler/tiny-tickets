@@ -15275,6 +15275,63 @@ test('Governance built-in app manages data lifecycle policies and Doc Drawer nea
     $app->drawerService->deleteNode($ctx, $sibling['node']['id']);
 });
 
+
+test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
+    $ctx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);
+    $app->workspacePlugins->setEnabled($ctx, 'doc_drawer', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $project = $app->projectService->create($ctx, [
+        'key' => 'M' . $tag, 'name' => 'Metadata guard project ' . $tag,
+        'description' => 'Project metadata scoping fixture.', 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+    ]);
+    $member = $app->userService->create($adminCtx, [
+        'name' => 'Mila Member ' . $tag, 'email' => 'mila.member.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $outsider = $app->userService->create($adminCtx, [
+        'name' => 'Oscar Outsider ' . $tag, 'email' => 'oscar.outsider.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $app->projectAccess->updateAccess($ctx, $project->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $member->id, 'role' => 'app:scope_crepe:project_member'],
+    ]]);
+    $drawer = $app->drawerService->createDrawer($ctx, [
+        'key' => 'M' . $tag, 'name' => 'Metadata drawer ' . $tag, 'visibility' => 'tenant',
+    ]);
+    $memberCtx = $app->auth->contextForUser($app->usersRepo->findById($member->id));
+    $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+
+    // Plain requesters without project/drawer-management access receive no project metadata or tenant user directories.
+    $requesterMeta = $app->metaService->build($outsiderCtx);
+    foreach (['projects', 'projectUsers', 'projectWorkItems', 'projectEpics', 'parentItems', 'projectSprints', 'projectPermissions'] as $key) {
+        ok(!array_key_exists($key, $requesterMeta), 'requester context omits project metadata key ' . $key);
+    }
+    $requesterDrawerMeta = $app->modules->get('drawer')->contributeMeta($outsiderCtx, [], $app);
+    foreach (['drawerUsers', 'drawerGroups', 'drawerRoles', 'drawerTemplates', 'drawerVisibilities'] as $key) {
+        ok(!array_key_exists($key, $requesterDrawerMeta), 'requester drawer metadata omits manager-only key ' . $key);
+    }
+    ok(in_array($drawer['id'], array_column($requesterDrawerMeta['drawers'] ?? [], 'id'), true), 'requester still receives drawers they can view');
+    ok(!array_key_exists('drawerUsers', $requesterMeta), 'requester context exposes no drawer user directory');
+    ok(($requesterMeta['assetOwners'] ?? []) === [], 'requester context exposes no asset owner user directory entries');
+
+    // A project ACL participant sees their project, but projectUsers is limited to project-related users, not every tenant user.
+    $memberMeta = $app->metaService->build($memberCtx);
+    ok(in_array($project->key, array_column($memberMeta['projects'] ?? [], 'key'), true), 'ACL participant receives their accessible project');
+    $memberProjectUsers = array_column($memberMeta['projectUsers'] ?? [], 'id');
+    ok(in_array($member->id, $memberProjectUsers, true) && in_array($tenantAdmin->id, $memberProjectUsers, true), 'project user picker contains project lead and ACL member');
+    ok(!in_array($outsider->id, $memberProjectUsers, true), 'project member user picker excludes unrelated tenant user');
+    ok(!array_key_exists('drawerUsers', $app->modules->get('drawer')->contributeMeta($memberCtx, [], $app)), 'project member without drawer manage role gets no drawer user directory');
+
+    // Global project managers/administrators still get the full active user picker, and drawer managers get directory data for access modals.
+    $adminMeta = $app->metaService->build($ctx);
+    ok(in_array($outsider->id, array_column($adminMeta['projectUsers'] ?? [], 'id'), true), 'tenant admin project user picker includes active tenant users');
+    $adminDrawerMeta = $app->modules->get('drawer')->contributeMeta($ctx, [], $app);
+    ok(isset($adminDrawerMeta['drawerUsers'], $adminDrawerMeta['drawerGroups'], $adminDrawerMeta['drawerRoles'], $adminDrawerMeta['drawerTemplates'], $adminDrawerMeta['drawerVisibilities']), 'drawer managers receive access-modal and template metadata');
+    ok(in_array($outsider->id, array_column($adminDrawerMeta['drawerUsers'], 'id'), true), 'drawer manager user picker includes active tenant users');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

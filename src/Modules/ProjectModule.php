@@ -110,6 +110,9 @@ final class ProjectModule implements ModuleInterface
         if (!$app->workspacePlugins->isEnabled($ctx->tenant->id, \TinyTickets\Services\WorkspacePluginService::PROJECTS)) {
             return $meta;
         }
+        if (!$app->projectAccess->canViewAny($ctx)) {
+            return $meta;
+        }
         $catalog = new ProjectCatalog($app->itsm);
         $meta['projectTypes'] = $catalog->projectTypes();
         $meta['projectStatuses'] = $catalog->projectStatuses();
@@ -128,22 +131,70 @@ final class ProjectModule implements ModuleInterface
         $meta['prince2'] = $catalog->prince2Config();
 
         $tenantId = $ctx->tenant->id;
-        $users = [];
-        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
-            if (!$user->active) {
-                continue;
-            }
-            $users[] = ['id' => $user->id, 'label' => $user->name, 'name' => $user->name, 'active' => $user->active];
-        }
-        usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
-        $meta['projectUsers'] = $users;
-
         $projects = [];
+        $canManageAnyProject = false;
         foreach ($app->projectsRepo->forTenant($tenantId) as $project) {
             if (!$project->archived && $app->projectAccess->canView($ctx, $project->id)) {
                 $projects[$project->id] = $project;
+                if ($app->projectAccess->canManage($ctx, $project->id)) {
+                    $canManageAnyProject = true;
+                }
             }
         }
+
+        // User picker options are scoped to project work/management. Project
+        // creators/managers get all active users for lead/member selection;
+        // project members only see users attached to their accessible projects.
+        $activeUsers = [];
+        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
+            if ($user->active) {
+                $activeUsers[$user->id] = $user;
+            }
+        }
+        $userIds = [];
+        if ($app->projectAccess->canCreate($ctx) || $canManageAnyProject) {
+            $userIds = array_keys($activeUsers);
+        } else {
+            $userIds[$ctx->user->id] = $ctx->user->id;
+            foreach ($projects as $project) {
+                foreach (array_merge([$project->leadId], $project->memberIds) as $id) {
+                    if (is_string($id) && $id !== '') {
+                        $userIds[$id] = $id;
+                    }
+                }
+                foreach ($app->projectAccess->aclEntriesForProject($tenantId, $project->id) as $entry) {
+                    $type = (string) ($entry['principalType'] ?? '');
+                    $principalId = (string) ($entry['principalId'] ?? '');
+                    if ($principalId === '') {
+                        continue;
+                    }
+                    if ($type === 'user') {
+                        $userIds[$principalId] = $principalId;
+                    } elseif ($type === 'group') {
+                        foreach ($activeUsers as $userId => $user) {
+                            if (in_array($principalId, $user->groupIds, true)) {
+                                $userIds[$userId] = $userId;
+                            }
+                        }
+                    } elseif ($type === 'directory_group') {
+                        foreach ($activeUsers as $userId => $user) {
+                            if ($app->projectAccess->directoryGroupMatches($user->directoryGroups, $principalId)) {
+                                $userIds[$userId] = $userId;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        $users = [];
+        foreach ($userIds as $id) {
+            $user = $activeUsers[$id] ?? null;
+            if ($user !== null) {
+                $users[] = ['id' => $user->id, 'label' => $user->name, 'name' => $user->name, 'active' => $user->active];
+            }
+        }
+        usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        $meta['projectUsers'] = $users;
         $epics = [];
         $parents = [];
         $sprints = [];

@@ -759,7 +759,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 161 tests covering:
+The PHP suite is dependency-free and runs against a temporary data directory, so it never modifies `data/`. It currently contains 162 tests covering:
 
 - Setup validation, first-run initialisation, `secrets.json` hashing/permissions, setup lock-out.
 - Users, roles, master-admin safeguards, password policy, duplicate email rejection, `passwordHash` omission from API output.
@@ -783,6 +783,7 @@ The PHP suite is dependency-free and runs against a temporary data directory, so
 - Views: shared/private access, multi-entity sections with support-group filters and presets, shared/personal default precedence, tenant isolation and deletion.
 - Vulnerabilities: NIST NVD provider parsing CPEs/version ranges, generic object import, live CI matching (OS/software/database properties, version exclusions), service-owner report dependency closure findings and tenant isolation.
 - Demo tenant lifecycle: adding a separate demo tenant to an existing installation, demo credentials and tenant isolation, duplicate-demo protection, active/last-tenant/confirmation safeguards on deletion, and cascade purge of tenant records, users, counters and attachment blobs.
+- Context metadata scoping: ProjectModule omits project lists/work-item/sprint options for actors without project access and limits projectUsers to project teams unless the actor can manage/create projects; DrawerModule exposes drawerUsers/drawerGroups/drawerRoles/drawerTemplates only to actors who can edit/manage at least one drawer (ordinary readers still see only drawers they can view), with PHP regression coverage.
 - Archiving and Governance: yearly archive files for old terminal records, active-search exclusion, include/only scopes, archived detail resolution/read-only conflicts and report history inclusion; built-in always-enabled Governance app with role-scoped lifecycle policies/ledger, drawer near-line package archive/checksum/blob cleanup/restore/integrity/collision checks, durable `data_lifecycle` job handler and Doc Drawer folder/file/drawer archive/restore controls.
 - Change templates and calendar: template version snapshots, placeholder prefill, next UTC window, standard-only pre-approval, pre-approval blocking inside a freeze, global vs CI-specific freeze conflicts on submit/approve/start, and maintenance window CRUD/calendar range.
 - Releases and deployment: validation/scoping, go/no-go and unapproved-change readiness gates, ready/start transitions, freeze/collision 409 codes, outcome/rollback/verification/linked incidents with audit events, linked change completion/failure, PIR/improvement source linking, release KPIs, calendar markers, transfer/clone remapping and cascade deletion; demo verification releases.

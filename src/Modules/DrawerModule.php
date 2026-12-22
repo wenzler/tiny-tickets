@@ -84,6 +84,7 @@ final class DrawerModule implements ModuleInterface
             return $meta;
         }
         $drawers = [];
+        $canManageAny = $app->drawerAccess->canManageDrawers($ctx);
         $canEditAny = $ctx->tenantCan('app:doc_drawer:drawer.edit') || $ctx->tenantCan('app:doc_drawer:drawer.manage');
         foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
             if (!$app->drawerAccess->canView($ctx, $drawer)) {
@@ -91,6 +92,9 @@ final class DrawerModule implements ModuleInterface
             }
             if ($app->drawerAccess->canEdit($ctx, $drawer->id) || $app->drawerAccess->canManage($ctx, $drawer->id)) {
                 $canEditAny = true;
+            }
+            if ($app->drawerAccess->canManage($ctx, $drawer->id)) {
+                $canManageAny = true;
             }
             $drawers[] = [
                 'id' => $drawer->id,
@@ -101,35 +105,41 @@ final class DrawerModule implements ModuleInterface
             ];
         }
         $meta['drawers'] = $drawers;
-        $meta['drawerVisibilities'] = [
-            ['id' => 'tenant', 'label' => 'Tenant-wide read (all users in this tenant)'],
-            ['id' => 'restricted', 'label' => 'Restricted (drawer roles only)'],
-        ];
         $meta['drawerPermissions'] = [
-            'canManage' => $app->drawerAccess->canManageDrawers($ctx),
+            'canManage' => $canManageAny,
             'canEdit' => $canEditAny,
         ];
-        $meta['drawerTemplates'] = $app->drawerService->allTemplates($ctx->tenant->id, false);
-        $meta['drawerLimits'] = $app->drawerService->limits();
-        $meta['drawerRoles'] = array_map(static function (string $role): array {
-            return ['id' => $role, 'label' => ucfirst(str_replace('drawer_', '', $role))];
-        }, array_keys($app->drawerAccess->rolePermissions()));
-        $drawerUsers = [];
-        foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
-            if ($user->active) {
-                $drawerUsers[] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
-            }
+        if ($canEditAny) {
+            $meta['drawerTemplates'] = $app->drawerService->allTemplates($ctx->tenant->id, false);
+            $meta['drawerLimits'] = $app->drawerService->limits();
         }
-        usort($drawerUsers, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
-        $meta['drawerUsers'] = $drawerUsers;
-        $drawerGroups = [];
-        foreach ($app->groupsRepo->forTenant($ctx->tenant->id) as $group) {
-            if ($group->active) {
-                $drawerGroups[] = ['id' => $group->id, 'name' => $group->name, 'code' => $group->code];
+        // Tenant user/group directories and ACL role options are only exposed
+        // to actors who can actually manage drawer access, not every tenant user.
+        if ($canManageAny) {
+            $meta['drawerVisibilities'] = [
+                ['id' => 'tenant', 'label' => 'Tenant-wide read (all users in this tenant)'],
+                ['id' => 'restricted', 'label' => 'Restricted (drawer roles only)'],
+            ];
+            $meta['drawerRoles'] = array_map(static function (string $role): array {
+                return ['id' => $role, 'label' => ucfirst(str_replace('drawer_', '', $role))];
+            }, array_keys($app->drawerAccess->rolePermissions()));
+            $drawerUsers = [];
+            foreach ($app->usersRepo->forTenant($ctx->tenant->id) as $user) {
+                if ($user->active) {
+                    $drawerUsers[] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
+                }
             }
+            usort($drawerUsers, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['drawerUsers'] = $drawerUsers;
+            $drawerGroups = [];
+            foreach ($app->groupsRepo->forTenant($ctx->tenant->id) as $group) {
+                if ($group->active) {
+                    $drawerGroups[] = ['id' => $group->id, 'name' => $group->name, 'code' => $group->code];
+                }
+            }
+            usort($drawerGroups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['drawerGroups'] = $drawerGroups;
         }
-        usort($drawerGroups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
-        $meta['drawerGroups'] = $drawerGroups;
         return $meta;
     }
 }
