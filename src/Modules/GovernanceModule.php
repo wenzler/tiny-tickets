@@ -44,7 +44,11 @@ final class GovernanceModule implements ModuleInterface
         $router->patch('/api/governance/lifecycle/policies/{objectType}', fn (Request $r, array $p) => $controller->updatePolicy($r, $p));
         $router->post('/api/governance/lifecycle/run', fn (Request $r, array $p = []) => $controller->runLifecycle($r));
         $router->post('/api/governance/lifecycle/drawers/{id}/restore', fn (Request $r, array $p) => $controller->restoreDrawer($r, $p));
+        $router->post('/api/governance/lifecycle/stage1/{objectType}/{id}/restore', fn (Request $r, array $p) => $controller->restoreStage1($r, $p));
         $router->post('/api/governance/lifecycle/stage2/{id}/restore', fn (Request $r, array $p) => $controller->restoreStage2($r, $p));
+        $router->get('/api/governance/lifecycle/approvals', fn (Request $r, array $p = []) => $controller->approvals($r));
+        $router->post('/api/governance/lifecycle/approvals', fn (Request $r, array $p = []) => $controller->requestApproval($r));
+        $router->post('/api/governance/lifecycle/approvals/{id}/decision', fn (Request $r, array $p) => $controller->decideApproval($r, $p));
         $router->post('/api/governance/lifecycle/holds', fn (Request $r, array $p = []) => $controller->createHold($r));
         $router->post('/api/governance/lifecycle/holds/{id}/release', fn (Request $r, array $p) => $controller->releaseHold($r, $p));
 
@@ -90,6 +94,7 @@ final class GovernanceModule implements ModuleInterface
             'permissions' => [
                 'canView' => $app->dataLifecycleService->canView($ctx),
                 'canManage' => $app->dataLifecycleService->canManage($ctx),
+                'canApprove' => $app->dataLifecycleService->canApprove($ctx),
             ],
             'compliancePermissions' => [
                 'canView' => $compliance->canView($ctx),
@@ -167,27 +172,20 @@ final class GovernanceModule implements ModuleInterface
             usort($respondents, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
             $meta['governanceRespondentUsers'] = $respondents;
         }
-        $meta['governanceStage1NextActions'] = [
-            ['id' => 'stage2', 'label' => 'Move to long-term stage 2'],
-            ['id' => 'expire', 'label' => 'Expire after stage-1 retention'],
-            ['id' => 'retain', 'label' => 'Retain indefinitely in stage 1'],
-        ];
-        $meta['governanceStage2NextActions'] = [
-            ['id' => 'retain', 'label' => 'Retain in long-term storage'],
-            ['id' => 'expire', 'label' => 'Expire after stage-2 retention'],
-        ];
-        $meta['governanceHoldObjectTypes'] = [
-            ['id' => 'all', 'label' => 'All record types'],
-            ['id' => 'tickets', 'label' => 'Incidents'],
-            ['id' => 'changes', 'label' => 'Changes'],
-            ['id' => 'problems', 'label' => 'Problems'],
-            ['id' => 'service_requests', 'label' => 'Service requests'],
-            ['id' => 'drawers', 'label' => 'Doc Drawer spaces'],
-        ];
-        $meta['governanceExpireModes'] = [
-            ['id' => 'purge', 'label' => 'Purge package and leave ledger entry'],
-            ['id' => 'tombstone', 'label' => 'Tombstone (purge payload, keep minimal audit record)'],
-        ];
+        $meta['governanceStage1NextActions'] = $app->dataLifecycleService->stage1Actions();
+        $meta['governanceStage2NextActions'] = $app->dataLifecycleService->stage2Actions();
+        $objectTypeOptions = [];
+        foreach ($app->dataLifecycleService->objectTypes() as $objectType => $descriptor) {
+            $objectTypeOptions[] = ['id' => (string) $objectType, 'label' => (string) ($descriptor['label'] ?? $objectType)];
+        }
+        $meta['governanceLifecycleObjectTypes'] = $objectTypeOptions;
+        $meta['governanceHoldObjectTypes'] = array_merge([['id' => 'all', 'label' => 'All record types']], $objectTypeOptions);
+        $meta['governanceExpireModes'] = $app->dataLifecycleService->expireModes();
+        $meta['governanceLifecycleApprovalActions'] = $app->dataLifecycleService->approvalActions();
+        $meta['governanceLifecycleEarlyActions'] = array_values(array_filter(
+            $app->dataLifecycleService->approvalActions(),
+            static fn (array $row): bool => ($row['id'] ?? '') !== 'hold_release'
+        ));
         return $meta;
     }
 }

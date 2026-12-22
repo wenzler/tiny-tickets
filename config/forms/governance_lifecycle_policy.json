@@ -79,9 +79,9 @@
       "required": true,
       "optionsSource": "governanceStage1NextActions",
       "help": {
-        "en": "Move to long-term stage 2, expire the stage-1 package, or retain it in stage 1 without automatic action.",
-        "de": "In die Langzeitstufe 2 verschieben, das Paket der Stufe 1 aufbewahrungsfristgerecht entfernen oder ohne automatische Aktion in Stufe 1 halten.",
-        "ru": "Переместить в долгосрочное хранилище этапа 2, удалить пакет этапа 1 по истечении срока или оставить на этапе 1 без автоматического действия."
+        "en": "Move to long-term stage 2, expire the stage-1 package, retain it, flag it for governance review, or anonymise it in place.",
+        "de": "In die Langzeitstufe 2 verschieben, das Paket der Stufe 1 entfernen, aufbewahren, zur Governance-Prüfung markieren oder direkt anonymisieren.",
+        "ru": "Переместить в долгосрочное хранилище этапа 2, удалить пакет этапа 1, оставить, пометить для проверки Governance или анонимизировать на месте."
       }
     },
     {
@@ -114,9 +114,9 @@
       "required": true,
       "optionsSource": "governanceStage2NextActions",
       "help": {
-        "en": "Retain long-term packages beyond the retention window or expire them automatically.",
-        "de": "Langzeitpakete über das Aufbewahrungsfenster hinaus halten oder automatisch entfernen.",
-        "ru": "Хранить долгосрочные пакеты сверх срока хранения или автоматически удалять их."
+        "en": "Retain long-term packages beyond the retention window, expire them automatically, flag them for governance review, or anonymise them in place.",
+        "de": "Langzeitpakete über das Aufbewahrungsfenster hinaus halten, automatisch entfernen, zur Governance-Prüfung markieren oder direkt anonymisieren.",
+        "ru": "Хранить долгосрочные пакеты сверх срока хранения, автоматически удалять их, помечать для проверки Governance или анонимизировать на месте."
       }
     },
     {
@@ -131,9 +131,9 @@
       "required": true,
       "optionsSource": "governanceExpireModes",
       "help": {
-        "en": "Purge removes the archived payload completely; tombstone removes the payload and keeps a minimal audit tombstone.",
-        "de": "Bereinigen entfernt die archivierten Inhalte vollständig; Grabstein entfernt die Inhalte und behält einen minimalen Prüfnachweis.",
-        "ru": "Очистка полностью удаляет архивные данные; надгробие удаляет данные и сохраняет минимальную аудиторскую запись."
+        "en": "Purge removes the archived payload completely; tombstone removes the payload and keeps a minimal audit tombstone; anonymise replaces personal data and retains the anonymised record.",
+        "de": "Bereinigen entfernt die archivierten Inhalte vollständig; Grabstein entfernt die Inhalte und behält einen minimalen Prüfnachweis; Anonymisieren ersetzt personenbezogene Daten und behält den anonymisierten Datensatz.",
+        "ru": "Очистка полностью удаляет архивные данные; надгробие удаляет данные и сохраняет минимальную аудиторскую запись; анонимизация заменяет персональные данные и сохраняет анонимизированную запись."
       }
     }
   ]

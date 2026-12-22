@@ -14,4 +14,6 @@ interface CustomerSiteRepositoryInterface
     public function find(string $tenantId, string $id): ?CustomerSiteDTO;
 
     public function save(CustomerSiteDTO $site): void;
+
+    public function delete(string $tenantId, string $id): void;
 }

@@ -14,6 +14,8 @@ const { renderGovernanceCompliancePage } = await import('../../public/assets/js/
 const { renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
+const approvalForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_approval.json', import.meta.url), 'utf8'));
+const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_decision.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -35,7 +37,7 @@ function baseMeta() {
       },
       enabled: ['governance'], canManage: true,
     },
-    governance: { permissions: { canView: true, canManage: true }, compliancePermissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } },
+    governance: { permissions: { canView: true, canManage: true, canApprove: true }, compliancePermissions: { canView: true, canManage: true, canRespond: true, canReview: true, canApprove: true, canAudit: true } },
     governanceFrameworks: [], governanceTemplates: [], governanceSubjectTypes: [], governanceIntervals: [], governanceFindingSeverities: [], governanceTreatmentOptions: [], governanceFindingStatuses: [], governanceReviewActions: [], governanceControlStatuses: [], governanceRespondentUsers: [],
     governanceSchedulePresets: [{ id: 'service_owner_yearly', label: 'Service-owner yearly compliance checklist', description: 'Yearly pre-PIA, CIA and ITIL review schedules.', templateIds: ['gdpr_pre_pia', 'gdpr_cia', 'itil4_governance_review'], scopeTypes: ['service'], interval: 'yearly', dueInDays: 30 }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
@@ -43,19 +45,38 @@ function baseMeta() {
       { id: 'stage2', label: 'Move to long-term stage 2' },
       { id: 'expire', label: 'Expire after stage-1 retention' },
       { id: 'retain', label: 'Retain indefinitely in stage 1' },
+      { id: 'review', label: 'Flag for governance review' },
+      { id: 'anonymize', label: 'Anonymise in place' },
     ],
     governanceStage2NextActions: [
       { id: 'retain', label: 'Retain in long-term storage' },
       { id: 'expire', label: 'Expire after stage-2 retention' },
+      { id: 'review', label: 'Flag for governance review' },
+      { id: 'anonymize', label: 'Anonymise in place' },
     ],
     governanceHoldObjectTypes: [
       { id: 'all', label: 'All record types' },
       { id: 'tickets', label: 'Incidents' },
       { id: 'drawers', label: 'Doc Drawer spaces' },
+      { id: 'projects', label: 'Scope Crepe projects' },
+    ],
+    governanceLifecycleObjectTypes: [
+      { id: 'tickets', label: 'Incidents' },
+      { id: 'projects', label: 'Scope Crepe projects' },
     ],
     governanceExpireModes: [
       { id: 'purge', label: 'Purge package and leave ledger entry' },
       { id: 'tombstone', label: 'Tombstone (purge payload, keep minimal audit record)' },
+      { id: 'anonymize', label: 'Anonymise payload and retain anonymised record' },
+    ],
+    governanceLifecycleApprovalActions: [
+      { id: 'early_expire', label: 'Early expire archive entry' },
+      { id: 'early_anonymise', label: 'Early anonymise archive entry' },
+      { id: 'hold_release', label: 'Release legal hold (four-eyes)' },
+    ],
+    governanceLifecycleEarlyActions: [
+      { id: 'early_expire', label: 'Early expire archive entry' },
+      { id: 'early_anonymise', label: 'Early anonymise archive entry' },
     ],
   };
 }
@@ -152,7 +173,7 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
   const privacyMod = await privacyRoute.load();
   assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage2', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }
   const mod = await governanceModule.routes[0].load();
@@ -305,6 +326,153 @@ test('Governance page restores stage-2 packages, creates and releases legal hold
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => holdReleases.length === 1);
   assert.deepEqual(holdReleases[0], { id: 'ahl_2', payload: { reason: 'Investigation closed' } });
+});
+
+test('Governance page renders cross-app stage-1 entries, pending destruction workflow, reviews and four-eyes approvals', async () => {
+  const payload = lifecyclePayload({
+    stage1Entries: [
+      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG · Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
+      { id: 'drw_old', objectType: 'drawers', objectId: 'drw_old', label: 'OLD · Old service docs', provider: 'doc_drawer', archivedAt: '2026-01-15T09:00:00Z', stage1EnteredAt: '2026-01-15T09:00:00Z', archiveYear: '2026', checksum: 'd'.repeat(64) },
+    ],
+    stage2Entries: [
+      { id: 'gle_1', objectType: 'tickets', objectId: 'tkt_1', label: 'INC-1', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_1.json', checksum: 'b'.repeat(64), stage2EnteredAt: '2026-01-20T10:00:00Z', destructionStatus: 'retained' },
+      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'] },
+    ],
+    pendingDestruction: [
+      { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true },
+    ],
+    reviews: [
+      { id: 'glr_1', objectType: 'projects', objectId: 'prj_1', entryId: 'prj_1', stage: 'stage1', label: 'AG · Archived project', status: 'pending', requestedAt: '2026-02-01T10:00:00Z', requestedByName: 'Greta Governance' },
+      { id: 'glr_0', objectType: 'tickets', objectId: 'tkt_9', entryId: 'tkt_9', stage: 'stage1', label: 'INC-9', status: 'resolved', resolution: 'restored_to_production', requestedAt: '2026-01-01T10:00:00Z', resolvedByName: 'Greta Governance' },
+    ],
+    approvals: [
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+      { id: 'gla_self', action: 'early_anonymise', objectType: 'tickets', objectId: 'tkt_1', entryId: 'gle_1', stage: 'stage2', mode: 'anonymize', label: 'INC-1', reason: 'Self request', status: 'pending', requestedBy: 'usr_gov', requestedByName: 'Greta Governance', requestedAt: '2026-02-02T11:00:00Z' },
+      { id: 'gla_done', action: 'hold_release', objectType: 'all', objectId: 'ahl_1', stage: 'hold', label: 'CASE-7', reason: 'Matter closed', status: 'approved', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-01T09:00:00Z', approvedAt: '2026-02-01T12:00:00Z', approvedByName: 'Boris Board' },
+    ],
+    permissions: { canView: true, canManage: true, canApprove: true },
+  });
+  stubDataSource({ getGovernanceLifecycle: async () => payload });
+  await renderGovernancePage({ path: '/governance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-stage1-entry="projects:prj_1"]'));
+
+  const stage1Row = body.querySelector('[data-governance-stage1-entry="projects:prj_1"]');
+  assert.match(stage1Row.textContent, /Scope Crepe projects/);
+  assert.ok(stage1Row.querySelector('[data-governance-action="restore-stage1"][data-object-type="projects"][data-entry-id="prj_1"]'));
+  assert.ok(stage1Row.querySelector('[data-governance-action="request-early-action"][data-stage="stage1"][data-object-type="projects"]'));
+  assert.equal(body.querySelector('[data-governance-stage1-entry="drawers:drw_old"]'), null, 'drawers remain in the dedicated drawer archive section');
+
+  const pendingRow = body.querySelector('[data-governance-pending-destruction="gle_2"]');
+  assert.ok(pendingRow);
+  assert.match(pendingRow.textContent, /Blocked by hold/);
+  assert.match(pendingRow.textContent, /CASE-9/);
+  assert.ok(pendingRow.querySelector('[data-governance-action="request-early-action"][data-stage="stage2"]'));
+
+  const stage2Row = body.querySelector('[data-governance-stage2-entry="gle_2"]');
+  assert.ok(stage2Row);
+  assert.match(stage2Row.textContent, /Blocked by hold/);
+  assert.ok(stage2Row.querySelector('[data-governance-action="request-early-action"][data-stage="stage2"][data-object-type="projects"][data-entry-id="gle_2"]'));
+  assert.ok(stage2Row.querySelector('[data-governance-action="restore-stage2"][data-entry-id="gle_2"]'));
+
+  assert.ok(body.querySelector('[data-governance-review="glr_1"]'));
+  assert.match(body.querySelector('[data-governance-review="glr_1"]').textContent, /Review required/);
+  assert.match(body.querySelector('[data-governance-review="glr_0"]').textContent, /Review resolved/);
+
+  const otherApproval = body.querySelector('[data-governance-approval="gla_other"]');
+  assert.ok(otherApproval);
+  assert.ok(otherApproval.querySelector('[data-governance-action="approve-approval"][data-approval-id="gla_other"]'));
+  assert.ok(otherApproval.querySelector('[data-governance-action="reject-approval"][data-approval-id="gla_other"]'));
+  assert.match(otherApproval.textContent, /hold override/);
+  const selfApproval = body.querySelector('[data-governance-approval="gla_self"]');
+  assert.match(selfApproval.textContent, /Awaiting another approver/);
+  assert.equal(selfApproval.querySelector('[data-governance-action="approve-approval"]'), null);
+  assert.match(body.querySelector('[data-governance-approval="gla_done"]').textContent, /Approved/);
+});
+
+test('Governance page restores provider stage-1 entries and submits four-eyes lifecycle approval actions', async () => {
+  const stage1Restores = [];
+  const approvalRequests = [];
+  const approvalDecisions = [];
+  const blockedStage2 = { id: 'gle_2', objectType: 'projects', objectId: 'prj_2', label: 'AG · Retained project', provider: 'local_cold_directory', storageKey: 'ten_a/pkg_2.json', checksum: 'e'.repeat(64), stage2EnteredAt: '2024-01-20T10:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-9'], pendingDestruction: true };
+  let current = lifecyclePayload({
+    stage1Entries: [
+      { id: 'prj_1', objectType: 'projects', objectId: 'prj_1', label: 'AG · Archived project', provider: 'scope_crepe', archivedAt: '2025-03-01T10:00:00Z', stage1EnteredAt: '2025-03-01T10:00:00Z', archiveYear: '2025', checksum: 'c'.repeat(64) },
+    ],
+    stage2Entries: [blockedStage2],
+    pendingDestruction: [blockedStage2],
+    approvals: [
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+    ],
+    permissions: { canView: true, canManage: true, canApprove: true },
+  });
+  stubDataSource({
+    getGovernanceLifecycle: async () => current,
+    getForm: async (name) => {
+      if (name === 'governance_lifecycle_approval') return approvalForm;
+      if (name === 'governance_lifecycle_decision') return decisionForm;
+      return policyForm;
+    },
+    restoreGovernanceStage1: async (objectType, id) => {
+      stage1Restores.push({ objectType, id });
+      current = lifecyclePayload({ stage1Entries: [], stage2Entries: [blockedStage2], pendingDestruction: [blockedStage2], approvals: current.approvals, permissions: { canView: true, canManage: true, canApprove: true } });
+      return { objectType, objectId: id, label: 'AG · Archived project', dryRun: false };
+    },
+    requestGovernanceLifecycleApproval: async (payload) => {
+      approvalRequests.push(payload);
+      return { approval: { id: 'gla_new', ...payload, status: 'pending' }, approvals: current.approvals };
+    },
+    decideGovernanceLifecycleApproval: async (id, payload) => {
+      approvalDecisions.push({ id, payload });
+      return { approval: { id, status: 'approved' }, approvals: [] };
+    },
+  });
+  await renderGovernancePage({ path: '/governance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-stage1-entry="projects:prj_1"]'));
+
+  // Restore a non-drawer stage-1 provider entry with confirmation.
+  body.querySelector('[data-governance-action="restore-stage1"][data-object-type="projects"][data-entry-id="prj_1"]').click();
+  const restoreConfirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  restoreConfirm.click();
+  await waitFor(() => stage1Restores.length === 1);
+  assert.deepEqual(stage1Restores, [{ objectType: 'projects', id: 'prj_1' }]);
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => body.querySelector('[data-governance-stage1-entry="projects:prj_1"]') === null);
+
+  // Request an early action with hold override through the data-driven approval form.
+  body.querySelector('[data-governance-stage2-entry="gle_2"] [data-governance-action="request-early-action"]').click();
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.ok(modal.querySelector('select[name="action"]'));
+  assert.ok(modal.querySelector('select[name="mode"]'));
+  modal.querySelector('select[name="action"]').value = 'early_expire';
+  modal.querySelector('select[name="mode"]').value = 'tombstone';
+  modal.querySelector('input[name="overrideHold"]').checked = true;
+  modal.querySelector('textarea[name="reason"]').value = 'Approved disposal after matter close';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => approvalRequests.length === 1);
+  assert.deepEqual(approvalRequests[0], {
+    action: 'early_expire', mode: 'tombstone', overrideHold: true, reason: 'Approved disposal after matter close',
+    objectType: 'projects', entryId: 'gle_2', objectId: 'prj_2', stage: 'stage2',
+  });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Approve another user's pending request through the decision form.
+  current = lifecyclePayload({
+    stage2Entries: [blockedStage2],
+    pendingDestruction: [blockedStage2],
+    approvals: [
+      { id: 'gla_other', action: 'early_expire', objectType: 'projects', objectId: 'prj_2', entryId: 'gle_2', stage: 'stage2', mode: 'purge', overrideHold: true, label: 'AG · Retained project', reason: 'Dispose early', status: 'pending', requestedBy: 'usr_other', requestedByName: 'Other Manager', requestedAt: '2026-02-02T10:00:00Z' },
+    ],
+    permissions: { canView: true, canManage: true, canApprove: true },
+  });
+  document.querySelector('[data-governance-action="approve-approval"][data-approval-id="gla_other"]').click();
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  modal.querySelector('textarea[name="note"]').value = 'Approved by second controller';
+  modal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => approvalDecisions.length === 1);
+  assert.deepEqual(approvalDecisions[0], { id: 'gla_other', payload: { decision: 'approve', note: 'Approved by second controller' } });
+  await waitFor(() => !document.querySelector('.modal.show'));
 });
 
 test('Governance compliance page renders assessments, findings, schedules, frameworks, templates and service dossiers', async () => {

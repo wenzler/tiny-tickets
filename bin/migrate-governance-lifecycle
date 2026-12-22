@@ -4,11 +4,12 @@
 declare(strict_types=1);
 
 /**
- * Offline migration for Governance lifecycle phase 2.
+ * Offline migration for Governance lifecycle.
  *
  * - Rewrites governance_lifecycle_policies.json documents to the current
- *   generation: all object types carry stage-1/stage-2 retention, next-action
- *   and expiry-mode settings, plus a policy revision counter.
+ *   generation: all registered/provider object types carry stage-1/stage-2
+ *   retention, next-action (including review/anonymize) and expiry-mode
+ *   (including anonymize) settings, plus a policy revision counter.
  * - Adds the tombstones array to governance_lifecycle_stage2.json and
  *   normalises governance_archive_holds.json when present.
  *
@@ -74,10 +75,12 @@ try {
         $store = new JsonFileStore($dataDir, $dryRun);
     }
 
-    $policyTypes = ['tickets', 'changes', 'problems', 'service_requests', 'drawers'];
-    $defaults = [
-        'tickets' => 90, 'changes' => 90, 'problems' => 90, 'service_requests' => 90, 'drawers' => 90,
+    $policyTypes = [
+        'tickets', 'changes', 'problems', 'service_requests', 'drawers',
+        'customers', 'contracts', 'projects',
+        'sale_sail_leads', 'sale_sail_opportunities', 'sale_sail_offers', 'work_plaza_products',
     ];
+    $defaults = array_fill_keys($policyTypes, 90);
     $tenantsScanned = 0;
     $filesChanged = 0;
     $policiesChanged = 0;
@@ -98,10 +101,10 @@ try {
                     'enabled' => (bool) ($ref['enabled'] ?? true),
                     'ageDays' => max(1, min(3650, (int) ($ref['ageDays'] ?? $defaults[$type]))),
                     'stage1RetainDays' => max(1, min(36500, (int) ($ref['stage1RetainDays'] ?? 365))),
-                    'stage1Next' => in_array((string) ($ref['stage1Next'] ?? ''), ['stage2', 'expire', 'retain'], true) ? (string) $ref['stage1Next'] : 'stage2',
+                    'stage1Next' => in_array((string) ($ref['stage1Next'] ?? ''), ['stage2', 'expire', 'retain', 'review', 'anonymize'], true) ? (string) $ref['stage1Next'] : 'stage2',
                     'stage2RetainDays' => max(1, min(36500, (int) ($ref['stage2RetainDays'] ?? 1825))),
-                    'stage2Next' => in_array((string) ($ref['stage2Next'] ?? ''), ['expire', 'retain'], true) ? (string) $ref['stage2Next'] : 'retain',
-                    'expireMode' => in_array((string) ($ref['expireMode'] ?? ''), ['purge', 'tombstone'], true) ? (string) $ref['expireMode'] : 'purge',
+                    'stage2Next' => in_array((string) ($ref['stage2Next'] ?? ''), ['expire', 'retain', 'review', 'anonymize'], true) ? (string) $ref['stage2Next'] : 'retain',
+                    'expireMode' => in_array((string) ($ref['expireMode'] ?? ''), ['purge', 'tombstone', 'anonymize'], true) ? (string) $ref['expireMode'] : 'purge',
                 ];
             }
             $next = [

@@ -15821,7 +15821,7 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     $app->store->mutateTenant($tenantId, $archiveRel, static function (array &$doc) use ($failRecord): void {
         $doc['items'][] = $failRecord;
     }, ['version' => 1, 'year' => 2020, 'type' => 'tickets', 'items' => []]);
-    $rejectingLifecycle = new \TinyTickets\Services\DataLifecycleService($app->store, $app->archiveService, $app->drawerArchiveService, $rejectProvider, $app->archiveHoldService);
+    $rejectingLifecycle = new \TinyTickets\Services\DataLifecycleService($app->store, $rejectProvider, $app->archiveHoldService, $app->archiveObjectProviders, $app->itsm);
     $beforeStage2Count = count($app->dataLifecycleService->stage2Entries($tenantId));
     $rejectRun = $rejectingLifecycle->runSystem($tenantId, ['dryRun' => false, 'objectTypes' => ['tickets']]);
     ok(($rejectRun['errors'] ?? []) !== [], 'provider verification failure reported');
@@ -16037,6 +16037,506 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     // Restore policies to defaults for later tests.
     $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
     $app->dataLifecycleService->updatePolicy($managerCtx, 'drawers', ['enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2', 'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge']);
+});
+
+test('Governance lifecycle provider registry archives and restores Scope Crepe, Sale Sail, Work Plaza, customers and contracts', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Provider Tenant ' . $tag, 'slug' => 'gov-prov-' . strtolower($tag),
+        'supportEmail' => 'gov.prov.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $adminCtxTenant = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $tenantAdminUser = $app->userService->create($adminCtxTenant, [
+        'name' => 'Provider Tenant Admin ' . $tag, 'email' => 'prov.admin.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:tenant_administrator'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $tenantCtx = $app->auth->contextForUser($app->usersRepo->findById($tenantAdminUser->id));
+    $manager = $app->userService->create($adminCtxTenant, [
+        'name' => 'Provider Governance Manager ' . $tag, 'email' => 'prov.gov.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+
+    // Registry descriptors expose all built-in providers and the new cross-app object types.
+    $types = $app->dataLifecycleService->objectTypes();
+    $expectedProviders = [
+        'tickets' => 'tiny_tickets', 'changes' => 'tiny_tickets', 'problems' => 'tiny_tickets', 'service_requests' => 'tiny_tickets',
+        'drawers' => 'doc_drawer', 'customers' => 'tiny_tickets_customers', 'contracts' => 'tiny_tickets_customers',
+        'projects' => 'scope_crepe', 'sale_sail_leads' => 'sale_sail', 'sale_sail_opportunities' => 'sale_sail',
+        'sale_sail_offers' => 'sale_sail', 'work_plaza_products' => 'work_plaza',
+    ];
+    foreach ($expectedProviders as $objectType => $providerId) {
+        ok(isset($types[$objectType]), 'archive provider declares object type ' . $objectType);
+        same($providerId, $types[$objectType]['provider'] ?? null, 'object type maps to provider ' . $providerId);
+        ok(($types[$objectType]['supportsAnonymise'] ?? false) === true, $objectType . ' supports anonymisation');
+    }
+    $overview = $app->dataLifecycleService->overview($managerCtx);
+    ok(isset($overview['providers']) && count($overview['providers']) >= 6, 'overview exposes registered provider metadata');
+    foreach (['reviews', 'approvals', 'pendingDestruction', 'stage1Entries'] as $key) {
+        ok(array_key_exists($key, $overview), 'overview exposes ' . $key);
+    }
+
+    // Scope Crepe project aggregate: work items plus project ACL/PRINCE2 rows move and restore together.
+    $project = $app->projectService->create($tenantCtx, [
+        'key' => 'AG' . $tag, 'name' => 'Archive Project ' . $tag,
+        'description' => 'Project aggregate lifecycle fixture.', 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdminUser->id, 'memberIds' => [$tenantAdminUser->id],
+    ]);
+    $workItem = $app->workItemService->create($tenantCtx, $project->id, [
+        'title' => 'Project aggregate work item ' . $tag, 'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+    $app->projectHistoryRepo->saveSnapshot(\TinyTickets\Dto\DeliverySnapshotDTO::fromArray([
+        'id' => 'phs_' . strtolower($tag), 'tenantId' => $tenantId, 'projectId' => $project->id,
+        'scope' => 'project', 'date' => '2020-05-01', 'remainingPoints' => 2, 'completedPoints' => 3, 'totalPoints' => 5,
+        'remainingHours' => 4, 'completedHours' => 6, 'totalHours' => 10, 'itemCount' => 1, 'completedItemCount' => 0,
+        'blockedItemCount' => 0, 'recordedAt' => '2020-05-01T12:00:00.000Z', 'source' => 'test',
+    ]));
+    foreach (['project_access.json' => ['id' => 'acl_' . strtolower($tag), 'tenantId' => $tenantId, 'projectId' => $project->id, 'principalType' => 'user', 'principalId' => $tenantAdminUser->id, 'role' => 'app:scope_crepe:project_manager'],
+              'prince2_governance.json' => ['id' => 'pr2_' . strtolower($tag), 'tenantId' => $tenantId, 'projectId' => $project->id, 'tailoring' => ['size' => 'medium']]] as $rel => $row) {
+        $app->store->mutateTenant($tenantId, $rel, static function (array &$doc) use ($row): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'][] = $row;
+        }, ['version' => 1, 'items' => []]);
+    }
+    $app->projectService->archive($tenantCtx, $project->id);
+    $storedProject = $app->projectsRepo->find($tenantId, $project->id);
+    ok($storedProject !== null);
+    $storedProject->updatedAt = '2020-05-01T00:00:00.000Z';
+    $app->projectsRepo->save($storedProject);
+    $projectRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['projects']]);
+    same(1, $projectRun['moved']['projects'] ?? null, 'archived project aggregate is eligible');
+    ok($app->projectsRepo->find($tenantId, $project->id) === null, 'project removed from production after aggregate archive');
+    ok($app->workItemsRepo->find($tenantId, $workItem->id) === null, 'project work items removed from production');
+    $projectArchiveFiles = $app->store->tenantArchiveFiles($tenantId, 'projects');
+    ok(in_array('archive/2020/projects.json', $projectArchiveFiles, true), 'project aggregate stored in yearly stage-1 archive file');
+    $projectStage1 = $app->dataLifecycleService->overview($managerCtx)['stage1Entries'];
+    ok(count(array_filter($projectStage1, static fn (array $e): bool => ($e['objectType'] ?? '') === 'projects' && ($e['objectId'] ?? '') === $project->id && ($e['provider'] ?? '') === 'scope_crepe')) === 1, 'project stage-1 entry is visible in Governance overview');
+    $projectPreview = $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'projects', $project->id, true);
+    same(true, $projectPreview['dryRun']);
+    ok($app->projectsRepo->find($tenantId, $project->id) === null, 'project restore dry-run leaves production empty');
+    $projectRestored = $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'projects', $project->id, false);
+    same($project->id, $projectRestored['objectId']);
+    $restoredProject = $app->projectsRepo->find($tenantId, $project->id);
+    ok($restoredProject !== null && $restoredProject->archived, 'project restored to production in archived read-only state');
+    ok($app->workItemsRepo->find($tenantId, $workItem->id) !== null, 'project work item restored with aggregate');
+    ok(count(array_filter($app->projectHistoryRepo->snapshotsForProject($tenantId, $project->id), static fn ($row): bool => $row->id === 'phs_' . strtolower($tag))) === 1, 'project history snapshot restored with aggregate');
+    foreach (['project_access.json' => 'acl_' . strtolower($tag), 'prince2_governance.json' => 'pr2_' . strtolower($tag)] as $rel => $rowId) {
+        $doc = $app->store->readTenant($tenantId, $rel, ['version' => 1, 'items' => []]);
+        ok(count(array_filter($doc['items'] ?? [], static fn (mixed $row): bool => is_array($row) && ($row['id'] ?? '') === $rowId)) === 1, $rel . ' row restored with project aggregate');
+    }
+
+    // Sale Sail closed leads, opportunities and offers.
+    $saleTag = strtolower($tag);
+    $leadId = 'ssl_lead_' . $saleTag;
+    $oppId = 'ssl_opp_' . $saleTag;
+    $offerId = 'ssl_offer_' . $saleTag;
+    $app->saleSailRepo->saveLead(\TinyTickets\Dto\SaleSailLeadDTO::fromArray([
+        'id' => $leadId, 'tenantId' => $tenantId, 'companyName' => 'Archive Lead Co ' . $tag, 'contactName' => 'Archive Lead Contact ' . $tag,
+        'email' => 'archive.lead.' . $saleTag . '@example.test', 'status' => 'disqualified', 'rating' => 'cold', 'source' => 'outbound_call',
+        'ownerId' => $tenantAdminUser->id, 'estimatedValue' => 100, 'currency' => 'EUR', 'notes' => 'Old lead',
+        'createdAt' => '2020-01-01T00:00:00Z', 'updatedAt' => '2020-01-01T00:00:00Z',
+    ]));
+    $app->saleSailRepo->saveOpportunity(\TinyTickets\Dto\SaleSailOpportunityDTO::fromArray([
+        'id' => $oppId, 'tenantId' => $tenantId, 'leadId' => $leadId, 'name' => 'Archive Opportunity ' . $tag,
+        'companyName' => 'Archive Lead Co ' . $tag, 'contactName' => 'Archive Lead Contact ' . $tag,
+        'email' => 'archive.lead.' . $saleTag . '@example.test', 'stage' => 'lost', 'amount' => 100, 'currency' => 'EUR',
+        'ownerId' => $tenantAdminUser->id, 'notes' => 'Old lost opportunity', 'lostReason' => 'No budget',
+        'closedAt' => '2020-02-01T00:00:00Z', 'createdAt' => '2020-01-01T00:00:00Z', 'updatedAt' => '2020-02-01T00:00:00Z',
+    ]));
+    $app->saleSailRepo->saveOffer(\TinyTickets\Dto\SaleSailOfferDTO::fromArray([
+        'id' => $offerId, 'tenantId' => $tenantId, 'leadId' => $leadId, 'opportunityId' => $oppId,
+        'title' => 'Archive Offer ' . $tag, 'amount' => 100, 'currency' => 'EUR', 'status' => 'declined',
+        'notes' => 'Old declined offer', 'bodyText' => 'Offer text', 'createdAt' => '2020-01-01T00:00:00Z', 'updatedAt' => '2020-02-02T00:00:00Z',
+    ]));
+    $sailRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['sale_sail_leads', 'sale_sail_opportunities', 'sale_sail_offers']]);
+    same(1, $sailRun['moved']['sale_sail_leads'] ?? null, 'Sale Sail lead archived');
+    same(1, $sailRun['moved']['sale_sail_opportunities'] ?? null, 'Sale Sail opportunity archived');
+    same(1, $sailRun['moved']['sale_sail_offers'] ?? null, 'Sale Sail offer archived');
+    ok($app->saleSailRepo->findLead($tenantId, $leadId) === null && $app->saleSailRepo->findOpportunity($tenantId, $oppId) === null && $app->saleSailRepo->findOffer($tenantId, $offerId) === null, 'Sale Sail closed records removed from production');
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'sale_sail_leads', $leadId);
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'sale_sail_opportunities', $oppId);
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'sale_sail_offers', $offerId);
+    ok($app->saleSailRepo->findLead($tenantId, $leadId) !== null && $app->saleSailRepo->findOpportunity($tenantId, $oppId) !== null && $app->saleSailRepo->findOffer($tenantId, $offerId) !== null, 'Sale Sail archived records restored to production');
+
+    // Work Plaza product inventory: archive, privacy traversal and restore.
+    $wpEmail = 'archive.product.' . $saleTag . '@example.test';
+    $wpName = 'Archive Product User ' . $tag;
+    $productId = 'prd_arc_' . $saleTag;
+    $app->workPlazaInventory->save(new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: $productId, tenantId: $tenantId, userId: $tenantAdminUser->id, userEmail: $wpEmail, userName: $wpName,
+        offeringId: 'cat_arc', offeringName: 'Archived Subscription', productKey: 'arc_' . $saleTag,
+        status: 'removed', quantity: 1, pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_arc',
+        sourceRequestReference: 'SR-ARC', activatedAt: '2020-01-01T00:00:00Z', updatedAt: '2020-01-02T00:00:00Z',
+        removedAt: '2020-01-02T00:00:00Z', events: [],
+    ));
+    $wpRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['work_plaza_products']]);
+    same(1, $wpRun['moved']['work_plaza_products'] ?? null, 'removed Work Plaza product archived');
+    ok($app->workPlazaInventory->find($tenantId, $productId) === null, 'removed Work Plaza product leaves production inventory');
+    $wpSummary = $app->dataLifecycleService->archiveSubjectSummary($tenantId, $wpEmail, $wpName);
+    ok(($wpSummary['counts']['archiveRecords'] ?? 0) >= 1, 'new provider stage-1 payload is traversed for privacy');
+    $wpErase = $app->dataLifecycleService->eraseArchiveSubject($tenantId, $wpEmail, $wpName);
+    ok(($wpErase['counts']['archiveRecords'] ?? 0) >= 1, 'new provider stage-1 payload is redacted by privacy erasure');
+    $wpStage1 = $app->dataLifecycleService->overview($managerCtx)['stage1Entries'];
+    $wpEntry = null;
+    foreach ($wpStage1 as $entry) {
+        if (($entry['objectType'] ?? '') === 'work_plaza_products' && ($entry['objectId'] ?? '') === $productId) { $wpEntry = $entry; break; }
+    }
+    ok($wpEntry !== null && !str_contains((string) json_encode($wpEntry), $wpEmail) && !str_contains((string) json_encode($wpEntry), $wpName), 'stage-1 overview hides redacted personal data');
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'work_plaza_products', $productId);
+    $restoredProduct = $app->workPlazaInventory->find($tenantId, $productId);
+    ok($restoredProduct !== null && $restoredProduct->status === 'removed', 'Work Plaza product restored with status');
+    same('Deleted person', $restoredProduct->userName, 'privacy redaction remains on restored payload');
+
+    // Customers aggregate (organisation, contacts, sites, contracts) and standalone ended contracts.
+    $orgId = 'org_arc_' . $saleTag;
+    $contactId = 'ctc_arc_' . $saleTag;
+    $siteId = 'sit_arc_' . $saleTag;
+    $contractId = 'ctr_arc_' . $saleTag;
+    $app->customerOrganisationsRepo->save(new \TinyTickets\Dto\CustomerOrganisationDTO(
+        $orgId, $tenantId, 'Archive Customer ' . $tag, 'ARC' . $tag, 'inactive', null, 'Inactive customer fixture', null, null, 'manual',
+        '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $app->customerContactsRepo->save(new \TinyTickets\Dto\CustomerContactDTO(
+        $contactId, $tenantId, $orgId, null, 'Archive Customer Contact ' . $tag, 'archive.customer.' . $saleTag . '@example.test',
+        null, null, null, 'email', false, true, 'manual', null, '', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $app->customerSitesRepo->save(new \TinyTickets\Dto\CustomerSiteDTO(
+        $siteId, $tenantId, $orgId, 'Archive Site ' . $tag, 'United Kingdom', 'London', '1 Archive Road', 'Europe/London', null, true,
+        '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $app->contractsRepo->save(new \TinyTickets\Dto\ContractDTO(
+        $contractId, $tenantId, $orgId, 'Archive Contract ' . $tag, 'CTR-ARC-' . $tag, 'active', '2020-01-01', '2021-01-01',
+        null, null, null, null, [], null, '', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $customerRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['customers']]);
+    same(1, $customerRun['moved']['customers'] ?? null, 'inactive customer aggregate archived');
+    ok($app->customerOrganisationsRepo->forTenant($tenantId) === [], 'customer organisation removed from production');
+    ok($app->customerContactsRepo->forTenant($tenantId) === [] && $app->customerSitesRepo->forTenant($tenantId) === [] && $app->contractsRepo->forTenant($tenantId) === [], 'customer contacts, sites and contracts move with aggregate');
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'customers', $orgId);
+    ok(count($app->customerOrganisationsRepo->forTenant($tenantId)) === 1 && count($app->customerContactsRepo->forTenant($tenantId)) === 1 && count($app->customerSitesRepo->forTenant($tenantId)) === 1 && count($app->contractsRepo->forTenant($tenantId)) === 1, 'customer aggregate restored with contacts, sites and contracts');
+
+    $activeOrgId = 'org_act_' . $saleTag;
+    $app->customerOrganisationsRepo->save(new \TinyTickets\Dto\CustomerOrganisationDTO(
+        $activeOrgId, $tenantId, 'Active Customer ' . $tag, 'ACT' . $tag, 'active', null, '', null, null, 'manual',
+        '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $endedContractId = 'ctr_end_' . $saleTag;
+    $app->contractsRepo->save(new \TinyTickets\Dto\ContractDTO(
+        $endedContractId, $tenantId, $activeOrgId, 'Ended Contract ' . $tag, 'CTR-END-' . $tag, 'expired', '2019-01-01', '2020-01-01',
+        null, null, null, null, [], null, '', '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z',
+    ));
+    $contractRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['contracts']]);
+    same(1, $contractRun['moved']['contracts'] ?? null, 'expired contract archived');
+    ok($app->contractsRepo->find($tenantId, $endedContractId) === null, 'expired contract removed from production');
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'contracts', $endedContractId);
+    ok($app->contractsRepo->find($tenantId, $endedContractId) !== null, 'archived contract restored to production');
+
+    // Reset object policies back to defaults before deleting the isolated test tenant.
+    foreach (array_keys($expectedProviders) as $objectType) {
+        if (in_array($objectType, ['tickets', 'changes', 'problems', 'service_requests', 'drawers'], true)) {
+            continue;
+        }
+        $app->dataLifecycleService->updatePolicy($managerCtx, $objectType, [
+            'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2',
+            'stage2RetainDays' => 1825, 'stage2Next' => 'retain', 'expireMode' => 'purge',
+        ]);
+    }
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Governance lifecycle review, anonymise modes, four-eyes approvals and pending destruction work end to end', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Approval Tenant ' . $tag, 'slug' => 'gov-appr-' . strtolower($tag),
+        'supportEmail' => 'gov.appr.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $manager = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Approval Governance Manager ' . $tag, 'email' => 'appr.gov.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $board = $app->userService->create($tenantAdminCtx, [
+        'name' => 'Approval Governance Board ' . $tag, 'email' => 'appr.board.' . strtolower($tag) . '@example.test',
+        'roles' => ['core:governance_board'], 'password' => 'Str0ngPassword!123', 'active' => true,
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+
+    // Data-driven actions/modes include review and anonymize.
+    $stage1Ids = array_column($app->dataLifecycleService->stage1Actions(), 'id');
+    $stage2Ids = array_column($app->dataLifecycleService->stage2Actions(), 'id');
+    $modeIds = array_column($app->dataLifecycleService->expireModes(), 'id');
+    $approvalIds = array_column($app->dataLifecycleService->approvalActions(), 'id');
+    ok(in_array('review', $stage1Ids, true) && in_array('anonymize', $stage1Ids, true), 'stage-1 actions include review and anonymize');
+    ok(in_array('review', $stage2Ids, true) && in_array('anonymize', $stage2Ids, true), 'stage-2 actions include review and anonymize');
+    ok(in_array('anonymize', $modeIds, true), 'expiry modes include anonymize');
+    ok(in_array('early_expire', $approvalIds, true) && in_array('early_anonymise', $approvalIds, true) && in_array('hold_release', $approvalIds, true), 'approval actions include early expire, early anonymise and hold release');
+    $configured = $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'review',
+        'stage2RetainDays' => 1, 'stage2Next' => 'anonymize', 'expireMode' => 'anonymize',
+    ]);
+    same('review', $configured['policy']['stage1Next']);
+    same('anonymize', $configured['policy']['stage2Next']);
+    same('anonymize', $configured['policy']['expireMode']);
+    $exported = $app->dataLifecycleService->exportPoliciesForTenant($tenantId);
+    same('review', $exported['tickets']['stage1Next'] ?? null, 'policy export keeps review action');
+    same('anonymize', $exported['tickets']['stage2Next'] ?? null, 'policy export keeps anonymize action');
+    same('anonymize', $exported['tickets']['expireMode'] ?? null, 'policy export keeps anonymize expiry mode');
+
+    $addArchivedTicket = static function (string $id, string $name, string $email, string $tag) use ($app, $tenantId): void {
+        $app->store->mutateTenant($tenantId, 'archive/2021/tickets.json', static function (array &$doc) use ($id, $name, $email, $tag, $tenantId): void {
+            $doc['version'] = 1;
+            $doc['year'] = 2021;
+            $doc['type'] = 'tickets';
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'][] = [
+                'id' => $id, 'tenantId' => $tenantId, 'number' => 'INC-' . strtoupper(substr($id, -4)),
+                'title' => 'Archived fixture ' . $tag, 'description' => 'Personal data ' . $name . ' / ' . $email,
+                'status' => 'closed', 'requester' => ['name' => $name, 'email' => $email],
+                'archivedAt' => '2021-01-01T00:00:00.000Z', 'updatedAt' => '2021-01-01T00:00:00.000Z',
+            ];
+        }, ['version' => 1, 'year' => 2021, 'type' => 'tickets', 'items' => []]);
+    };
+
+    $anonKeys = \TinyTickets\Archive\ArchivePayloadAnonymizer::anonymise(['companyNotes' => 'Secret note', 'requesterPhone' => '+44 20 7946 0000', 'nextStep' => 'Call back', 'email' => 'person@example.test']);
+    same('[anonymised]', $anonKeys['companyNotes'], 'camelCase text fields are anonymised');
+    same(null, $anonKeys['requesterPhone'], 'camelCase nullable personal fields are cleared');
+    same('[anonymised]', $anonKeys['nextStep'], 'camelCase next-step text is anonymised');
+    same('anonymised@redacted.invalid', $anonKeys['email'], 'email fields are anonymised');
+
+    // Policy review action idempotently queues a review and restore resolves it.
+    $reviewRecordId = 'tkt_review_' . strtolower($tag);
+    $reviewName = 'Review Subject ' . $tag;
+    $reviewEmail = 'review.' . strtolower($tag) . '@example.test';
+    $addArchivedTicket($reviewRecordId, $reviewName, $reviewEmail, $tag);
+    $reviewRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $reviewRun['reviewRequired'] ?? null, 'review policy flags eligible stage-1 entry');
+    same(0, $reviewRun['stage2'] ?? null, 'review policy does not move entry');
+    $pendingReviews = $app->dataLifecycleService->reviews($tenantId, 'pending');
+    same(1, count($pendingReviews), 'review queue contains pending review');
+    same($reviewRecordId, $pendingReviews[0]['objectId'] ?? null);
+    $reviewAgain = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(0, $reviewAgain['reviewRequired'] ?? null, 'review queue is idempotent');
+    same(1, count($app->dataLifecycleService->reviews($tenantId, 'pending')), 'no duplicate pending review');
+    $overviewReviews = $app->dataLifecycleService->overview($managerCtx)['reviews'];
+    ok(count(array_filter($overviewReviews, static fn (array $r): bool => ($r['objectId'] ?? '') === $reviewRecordId && ($r['status'] ?? '') === 'pending')) === 1);
+    $app->dataLifecycleService->restoreStage1Entry($managerCtx, 'tickets', $reviewRecordId);
+    same(0, count($app->dataLifecycleService->reviews($tenantId, 'pending')), 'restore resolves pending review');
+    $resolvedReviews = $app->dataLifecycleService->reviews($tenantId, 'resolved');
+    ok(count(array_filter($resolvedReviews, static fn (array $r): bool => ($r['objectId'] ?? '') === $reviewRecordId && ($r['resolution'] ?? '') === 'restored_to_production')) === 1, 'review records resolution');
+
+    // stage1Next=anonymize anonymises stage-1 payload in place.
+    $anonymiseRecordId = 'tkt_anon_' . strtolower($tag);
+    $anonName = 'Anon Stage One ' . $tag;
+    $anonEmail = 'anon.stage1.' . strtolower($tag) . '@example.test';
+    $addArchivedTicket($anonymiseRecordId, $anonName, $anonEmail, $tag);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'anonymize',
+        'stage2RetainDays' => 1, 'stage2Next' => 'retain', 'expireMode' => 'purge',
+    ]);
+    $anonRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $anonRun['anonymized'] ?? null, 'stage1Next anonymize anonymises stage-1 entry');
+    $anonDoc = $app->store->readTenant($tenantId, 'archive/2021/tickets.json', ['version' => 1, 'items' => []]);
+    $anonRow = null;
+    foreach ($anonDoc['items'] ?? [] as $row) {
+        if (is_array($row) && ($row['id'] ?? '') === $anonymiseRecordId) { $anonRow = $row; break; }
+    }
+    ok($anonRow !== null && !empty($anonRow['anonymisedAt']), 'anonymised stage-1 entry carries anonymisedAt');
+    ok(!str_contains((string) json_encode($anonRow), $anonEmail) && !str_contains((string) json_encode($anonRow), $anonName), 'stage-1 anonymisation removes personal name/email');
+    $anonLedger = array_column($app->dataLifecycleService->ledger($tenantId), 'action');
+    ok(in_array('anonymize', $anonLedger, true), 'anonymisation recorded in ledger');
+
+    // Expiry mode anonymize re-seals a stage-2 package and retains it as anonymised.
+    $stage2AnonId = 'tkt_s2anon_' . strtolower($tag);
+    $s2Name = 'Anon Stage Two ' . $tag;
+    $s2Email = 'anon.stage2.' . strtolower($tag) . '@example.test';
+    $addArchivedTicket($stage2AnonId, $s2Name, $s2Email, $tag);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'expire', 'expireMode' => 'anonymize',
+    ]);
+    $s2Move = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $s2Move['stage2'] ?? null, 'fixture moved to stage 2 for anonymize expiry');
+    $s2Entry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $stage2AnonId) { $s2Entry = $row; break; }
+    }
+    ok($s2Entry !== null);
+    $s2EntryId = (string) $s2Entry['id'];
+    $s2Before = $app->coldArchiveProvider->retrieve($tenantId, (string) $s2Entry['storageKey']);
+    ok(str_contains((string) json_encode($s2Before), $s2Email), 'stage-2 package contains personal data before anonymise');
+    $app->store->mutateTenant($tenantId, \TinyTickets\Services\DataLifecycleService::STAGE2_FILE, static function (array &$doc) use ($s2EntryId): void {
+        foreach ($doc['items'] as $i => $row) {
+            if (is_array($row) && ($row['id'] ?? '') === $s2EntryId) {
+                $row['stage2EnteredAt'] = '2020-01-01T00:00:00.000Z';
+                $doc['items'][$i] = $row;
+            }
+        }
+    }, ['version' => 1, 'items' => [], 'tombstones' => []]);
+    $s2AnonRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    same(1, $s2AnonRun['anonymized'] ?? null, 'expireMode anonymize anonymises stage-2 package');
+    $s2After = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['id'] ?? '') === $s2EntryId) { $s2After = $row; break; }
+    }
+    ok($s2After !== null && !empty($s2After['anonymisedAt']) && ($s2After['destructionStatus'] ?? '') === 'anonymised', 'anonymised stage-2 entry remains retained');
+    ok($app->coldArchiveProvider->verify($tenantId, (string) $s2After['storageKey']), 'anonymised stage-2 package verifies');
+    $s2Cold = $app->coldArchiveProvider->retrieve($tenantId, (string) $s2After['storageKey']);
+    ok(!str_contains((string) json_encode($s2Cold), $s2Email) && !str_contains((string) json_encode($s2Cold), $s2Name), 'stage-2 anonymisation removes personal data');
+    same(0, count(array_filter($app->dataLifecycleService->overview($managerCtx)['pendingDestruction'], static fn (array $r): bool => ($r['id'] ?? '') === $s2EntryId)), 'anonymised entry is not pending destruction');
+
+    // Blocked destruction + four-eyes override approval.
+    $overrideId = 'tkt_override_' . strtolower($tag);
+    $overrideName = 'Hold Override Subject ' . $tag;
+    $overrideEmail = 'override.' . strtolower($tag) . '@example.test';
+    $addArchivedTicket($overrideId, $overrideName, $overrideEmail, $tag);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'expire', 'expireMode' => 'purge',
+    ]);
+    $overrideMove = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    ok(($overrideMove['stage2'] ?? 0) >= 1, 'override fixture moved to stage 2');
+    $overrideEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $overrideId) { $overrideEntry = $row; break; }
+    }
+    ok($overrideEntry !== null);
+    $overrideEntryId = (string) $overrideEntry['id'];
+    $overrideStorageKey = (string) $overrideEntry['storageKey'];
+    $app->store->mutateTenant($tenantId, \TinyTickets\Services\DataLifecycleService::STAGE2_FILE, static function (array &$doc) use ($overrideEntryId): void {
+        foreach ($doc['items'] as $i => $row) {
+            if (is_array($row) && ($row['id'] ?? '') === $overrideEntryId) {
+                $row['stage2EnteredAt'] = '2020-01-01T00:00:00.000Z';
+                $doc['items'][$i] = $row;
+            }
+        }
+    }, ['version' => 1, 'items' => [], 'tombstones' => []]);
+    $overrideHold = $app->dataLifecycleService->createHold($managerCtx, [
+        'objectType' => 'tickets', 'objectId' => $overrideId, 'reason' => 'Hold override fixture ' . $tag, 'reference' => 'OVR-' . $tag,
+    ]);
+    $holdId = (string) $overrideHold['hold']['id'];
+    $blockedRun = $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    ok(($blockedRun['skippedHeld'] ?? 0) >= 1, 'active hold blocks stage-2 destruction');
+    $blockedEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['id'] ?? '') === $overrideEntryId) { $blockedEntry = $row; break; }
+    }
+    ok($blockedEntry !== null && ($blockedEntry['destructionStatus'] ?? '') === 'blocked' && ($blockedEntry['pendingDestruction'] ?? false) === true, 'blocked stage-2 entry surfaces as blocked pending destruction');
+    $pendingOverview = $app->dataLifecycleService->overview($managerCtx)['pendingDestruction'];
+    ok(count(array_filter($pendingOverview, static fn (array $r): bool => ($r['id'] ?? '') === $overrideEntryId && ($r['destructionStatus'] ?? '') === 'blocked')) === 1, 'overview lists blocked pending destruction separately');
+
+    expectHttp(fn () => $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'early_expire', 'objectType' => 'tickets', 'entryId' => $overrideEntryId, 'objectId' => $overrideId,
+        'stage' => 'stage2', 'mode' => 'purge', 'overrideHold' => false, 'reason' => 'Need to dispose early ' . $tag,
+    ]), 409, 'archive_hold_override_required');
+    $requested = $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'early_expire', 'objectType' => 'tickets', 'entryId' => $overrideEntryId, 'objectId' => $overrideId,
+        'stage' => 'stage2', 'mode' => 'purge', 'overrideHold' => true, 'reason' => 'Need to dispose early under approved override ' . $tag,
+    ]);
+    $approvalId = (string) ($requested['approval']['id'] ?? '');
+    ok($approvalId !== '' && ($requested['approval']['status'] ?? '') === 'pending');
+    expectHttp(fn () => $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'early_expire', 'objectType' => 'tickets', 'entryId' => $overrideEntryId, 'objectId' => $overrideId,
+        'stage' => 'stage2', 'mode' => 'purge', 'overrideHold' => true, 'reason' => 'Duplicate request',
+    ]), 409, 'archive_approval_already_pending');
+    $pendingApprovalEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['id'] ?? '') === $overrideEntryId) { $pendingApprovalEntry = $row; break; }
+    }
+    ok($pendingApprovalEntry !== null && ($pendingApprovalEntry['destructionStatus'] ?? '') === 'pending_approval', 'pending approval is surfaced on stage-2 entry');
+    expectHttp(fn () => $app->dataLifecycleService->decideApproval($managerCtx, $approvalId, ['decision' => 'approve']), 409, 'archive_approval_self_approval');
+    $approved = $app->dataLifecycleService->decideApproval($boardCtx, $approvalId, ['decision' => 'approve', 'note' => 'Approved override ' . $tag]);
+    same('approved', $approved['approval']['status'] ?? null, 'board approves lifecycle request');
+    same('expired', $approved['approval']['result']['action'] ?? null, 'approved request executes early expiry');
+    ok($app->coldArchiveProvider->verify($tenantId, $overrideStorageKey) === false, 'early expiry destroys stage-2 package');
+    ok(count(array_filter($app->dataLifecycleService->stage2Entries($tenantId), static fn (array $r): bool => ($r['id'] ?? '') === $overrideEntryId)) === 0, 'expired stage-2 entry removed after approval');
+    $approvalLedger = $app->dataLifecycleService->ledger($tenantId);
+    ok(count(array_filter($approvalLedger, static fn (array $e): bool => ($e['action'] ?? '') === 'approval_requested' && (($e['details']['approvalId'] ?? '') === $approvalId))) === 1, 'approval request logged');
+    ok(count(array_filter($approvalLedger, static fn (array $e): bool => ($e['action'] ?? '') === 'approval_approved' && (($e['details']['approvalId'] ?? '') === $approvalId))) === 1, 'approval decision logged');
+    $expireLog = array_values(array_filter($approvalLedger, static fn (array $e): bool => ($e['action'] ?? '') === 'expire' && (($e['details']['overrideHold'] ?? false) === true)));
+    ok(count($expireLog) >= 1, 'override expiry records explicit hold override');
+
+    // Four-eyes hold release approval.
+    $holdReleaseRequest = $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'hold_release', 'holdId' => $holdId, 'reason' => 'Release via four-eyes ' . $tag,
+    ]);
+    $holdApprovalId = (string) ($holdReleaseRequest['approval']['id'] ?? '');
+    $holdApproved = $app->dataLifecycleService->decideApproval($boardCtx, $holdApprovalId, ['decision' => 'approve']);
+    same('approved', $holdApproved['approval']['status'] ?? null);
+    same('hold_released', $holdApproved['approval']['result']['action'] ?? null);
+    ok(count(array_filter($app->dataLifecycleService->overview($managerCtx)['holds'], static fn (array $h): bool => ($h['id'] ?? '') === $holdId)) === 0, 'hold released after four-eyes approval');
+
+    // Rejected approval leaves the archive entry untouched and requires a rejection note.
+    $rejectId = 'tkt_reject_' . strtolower($tag);
+    $addArchivedTicket($rejectId, 'Reject Subject ' . $tag, 'reject.' . strtolower($tag) . '@example.test', $tag);
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 1, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 1, 'stage2Next' => 'expire', 'expireMode' => 'purge',
+    ]);
+    $app->dataLifecycleService->run($managerCtx, ['dryRun' => false, 'objectTypes' => ['tickets']]);
+    $rejectEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $rejectId) { $rejectEntry = $row; break; }
+    }
+    ok($rejectEntry !== null);
+    $rejectRequest = $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'early_anonymise', 'objectType' => 'tickets', 'entryId' => (string) $rejectEntry['id'], 'objectId' => $rejectId,
+        'stage' => 'stage2', 'mode' => 'anonymize', 'overrideHold' => false, 'reason' => 'Try early anonymise ' . $tag,
+    ]);
+    $rejectApprovalId = (string) ($rejectRequest['approval']['id'] ?? '');
+    expectHttp(fn () => $app->dataLifecycleService->decideApproval($boardCtx, $rejectApprovalId, ['decision' => 'reject']), 422, 'validation_failed');
+    $rejected = $app->dataLifecycleService->decideApproval($boardCtx, $rejectApprovalId, ['decision' => 'reject', 'note' => 'Not justified ' . $tag]);
+    same('rejected', $rejected['approval']['status'] ?? null);
+    ok(count(array_filter($app->dataLifecycleService->stage2Entries($tenantId), static fn (array $r): bool => ($r['id'] ?? '') === (string) $rejectEntry['id'])) === 1, 'rejected request leaves archive entry in place');
+    // Approved early anonymise on stage 2 re-seals and retains the package.
+    $earlyRequest = $app->dataLifecycleService->requestApproval($managerCtx, [
+        'action' => 'early_anonymise', 'objectType' => 'tickets', 'entryId' => (string) $rejectEntry['id'], 'objectId' => $rejectId,
+        'stage' => 'stage2', 'mode' => 'anonymize', 'overrideHold' => false, 'reason' => 'Approved early anonymise ' . $tag,
+    ]);
+    $earlyApproved = $app->dataLifecycleService->decideApproval($boardCtx, (string) ($earlyRequest['approval']['id'] ?? ''), ['decision' => 'approve']);
+    same('anonymized', $earlyApproved['approval']['result']['action'] ?? null);
+    $earlyEntry = null;
+    foreach ($app->dataLifecycleService->stage2Entries($tenantId) as $row) {
+        if (($row['objectId'] ?? '') === $rejectId) { $earlyEntry = $row; break; }
+    }
+    ok($earlyEntry !== null && !empty($earlyEntry['anonymisedAt']) && ($earlyEntry['destructionStatus'] ?? '') === 'anonymised', 'early anonymise retains anonymised stage-2 entry');
+
+    // Offline migration preserves the new object types/actions and adds defaults for all providers.
+    $migDir = $tmp . '/gov-migration-provider-' . strtolower($tag);
+    mkdir($migDir . '/tenants/ten_new', 0770, true);
+    file_put_contents($migDir . '/tenants/ten_new/governance_lifecycle_policies.json', json_encode([
+        'version' => 1, 'revision' => 4,
+        'policies' => ['projects' => ['enabled' => true, 'ageDays' => 30, 'stage1RetainDays' => 10, 'stage1Next' => 'review', 'stage2RetainDays' => 20, 'stage2Next' => 'anonymize', 'expireMode' => 'anonymize'],
+                        'tickets' => ['enabled' => true, 'ageDays' => 90, 'stage1Next' => 'review', 'stage2Next' => 'anonymize', 'expireMode' => 'anonymize']],
+    ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    $proc = proc_open([PHP_BINARY, dirname(__DIR__) . '/bin/migrate-governance-lifecycle', '--data-dir=' . $migDir], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $migOut = stream_get_contents($pipes[1]) ?: '';
+    $migErr = stream_get_contents($pipes[2]) ?: '';
+    fclose($pipes[1]); fclose($pipes[2]);
+    same(0, proc_close($proc), 'governance lifecycle migration exits cleanly: ' . $migErr);
+    $migratedPolicies = json_decode((string) file_get_contents($migDir . '/tenants/ten_new/governance_lifecycle_policies.json'), true);
+    ok(($migratedPolicies['policies']['projects']['stage1Next'] ?? '') === 'review' && ($migratedPolicies['policies']['projects']['stage2Next'] ?? '') === 'anonymize' && ($migratedPolicies['policies']['projects']['expireMode'] ?? '') === 'anonymize', 'migration preserves review and anonymize modes for projects');
+    ok(isset($migratedPolicies['policies']['work_plaza_products'], $migratedPolicies['policies']['sale_sail_leads'], $migratedPolicies['policies']['customers']), 'migration adds defaults for new provider object types');
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            is_dir($path) ? $cleanup($path) : @unlink($path);
+        }
+        @rmdir($dir);
+    };
+    $cleanup($migDir);
+
+    // Cascade tenant deletion removes review/approval files.
+    $deleted = $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+    ok(($deleted['removed']['governance_lifecycle_reviews.json'] ?? 0) >= 1, 'tenant deletion reports review queue removal');
+    ok(($deleted['removed']['governance_lifecycle_approvals.json'] ?? 0) >= 1, 'tenant deletion reports approval workflow removal');
+    ok(!$app->store->tenantFileExists($tenantId, \TinyTickets\Services\DataLifecycleService::REVIEW_FILE), 'review file removed with tenant');
+    ok(!$app->store->tenantFileExists($tenantId, \TinyTickets\Services\DataLifecycleService::APPROVAL_FILE), 'approval file removed with tenant');
 });
 
 test('Governance compliance assessments, evidence manifests, findings, schedules and service dossiers work end to end', function () use ($app, &$adminCtx, &$tenantAdmin, $tmp): void {

@@ -1,5 +1,84 @@
 {
   "governance": {
+    "lifecycle": {
+      "defaults": {
+        "enabled": true,
+        "ageDays": 90,
+        "stage1RetainDays": 365,
+        "stage1Next": "stage2",
+        "stage2RetainDays": 1825,
+        "stage2Next": "retain",
+        "expireMode": "purge"
+      },
+      "stage1Actions": [
+        {
+          "id": "stage2",
+          "label": "Move to long-term stage 2"
+        },
+        {
+          "id": "expire",
+          "label": "Expire after stage-1 retention"
+        },
+        {
+          "id": "retain",
+          "label": "Retain in stage 1"
+        },
+        {
+          "id": "review",
+          "label": "Flag for governance review"
+        },
+        {
+          "id": "anonymize",
+          "label": "Anonymise in place"
+        }
+      ],
+      "stage2Actions": [
+        {
+          "id": "retain",
+          "label": "Retain in long-term storage"
+        },
+        {
+          "id": "expire",
+          "label": "Expire after stage-2 retention"
+        },
+        {
+          "id": "review",
+          "label": "Flag for governance review"
+        },
+        {
+          "id": "anonymize",
+          "label": "Anonymise in place"
+        }
+      ],
+      "expireModes": [
+        {
+          "id": "purge",
+          "label": "Purge package and leave ledger entry"
+        },
+        {
+          "id": "tombstone",
+          "label": "Tombstone (purge payload, keep minimal audit record)"
+        },
+        {
+          "id": "anonymize",
+          "label": "Anonymise payload and retain anonymised record"
+        }
+      ],
+      "approvalActions": [
+        {
+          "id": "early_expire",
+          "label": "Early expire archive entry"
+        },
+        {
+          "id": "early_anonymise",
+          "label": "Early anonymise archive entry"
+        },
+        {
+          "id": "hold_release",
+          "label": "Release legal hold (four-eyes)"
+        }
+      ]
+    },
     "assessment": {
       "defaultIntervalMonths": 12,
       "riskScaleMax": 5,

@@ -63,7 +63,10 @@ export class HttpDataSource {
   async updateGovernanceLifecyclePolicy(objectType, payload) { return (await this.http.patch(`/governance/lifecycle/policies/${encodeURIComponent(objectType)}`, payload)).data; }
   async runGovernanceLifecycle(payload = {}) { return (await this.http.post('/governance/lifecycle/run', payload)).data; }
   async restoreGovernanceDrawer(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/drawers/${encodeURIComponent(id)}/restore`, payload)).data; }
+  async restoreGovernanceStage1(objectType, id, payload = {}) { return (await this.http.post(`/governance/lifecycle/stage1/${encodeURIComponent(objectType)}/${encodeURIComponent(id)}/restore`, payload)).data; }
   async restoreGovernanceStage2(id, payload = {}) { return (await this.http.post(`/governance/lifecycle/stage2/${encodeURIComponent(id)}/restore`, payload)).data; }
+  async requestGovernanceLifecycleApproval(payload) { return (await this.http.post('/governance/lifecycle/approvals', payload)).data; }
+  async decideGovernanceLifecycleApproval(id, payload) { return (await this.http.post(`/governance/lifecycle/approvals/${encodeURIComponent(id)}/decision`, payload)).data; }
   async createGovernanceHold(payload) { return (await this.http.post('/governance/lifecycle/holds', payload)).data; }
   async releaseGovernanceHold(id, payload) { return (await this.http.post(`/governance/lifecycle/holds/${encodeURIComponent(id)}/release`, payload)).data; }
   async getGovernanceCompliance(params = {}) { return (await this.http.get('/governance/compliance', params)).data; }

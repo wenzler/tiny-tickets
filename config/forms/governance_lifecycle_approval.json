@@ -1,0 +1,80 @@
+{
+  "id": "governance_lifecycle_approval",
+  "title": {
+    "en": "Request early lifecycle action",
+    "de": "Vorzeitige Lebenszyklusaktion beantragen",
+    "ru": "Запросить досрочное действие жизненного цикла"
+  },
+  "description": {
+    "en": "Request a four-eyes approval before expiring or anonymising an archive entry outside its normal retention window. A different approver must approve the request; hold overrides require an explicit reason.",
+    "de": "Beantragen Sie eine Vier-Augen-Genehmigung, bevor ein Archiveintrag außerhalb des normalen Aufbewahrungsfensters entfernt oder anonymisiert wird. Eine andere Person muss zustimmen; Sperr-Ausnahmen erfordern eine ausdrückliche Begründung.",
+    "ru": "Запросите одобрение двумя сотрудниками для досрочного удаления или анонимизации архивной записи вне обычного срока хранения. Запрос должен одобрить другой пользователь; обход удержания требует явной причины."
+  },
+  "submitLabel": {
+    "en": "Submit approval request",
+    "de": "Genehmigungsanfrage senden",
+    "ru": "Отправить запрос на одобрение"
+  },
+  "fields": [
+    {
+      "name": "action",
+      "label": {
+        "en": "Action",
+        "de": "Aktion",
+        "ru": "Действие"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "governanceLifecycleEarlyActions"
+    },
+    {
+      "name": "mode",
+      "label": {
+        "en": "Expiry / anonymisation mode",
+        "de": "Ablauf-/Anonymisierungsmodus",
+        "ru": "Режим истечения / анонимизации"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "governanceExpireModes",
+      "help": {
+        "en": "Early anonymise always uses anonymize mode. For early expire choose purge, tombstone or anonymize.",
+        "de": "Vorzeitige Anonymisierung verwendet immer den Anonymisierungsmodus. Bei vorzeitigem Ablauf wählen Sie Bereinigen, Grabstein oder Anonymisieren.",
+        "ru": "Досрочная анонимизация всегда использует режим anonymize. Для досрочного истечения выберите purge, tombstone или anonymize."
+      }
+    },
+    {
+      "name": "overrideHold",
+      "label": {
+        "en": "Override active legal/retention hold (requires reason)",
+        "de": "Aktive rechtliche/Aufbewahrungssperre übergehen (Begründung erforderlich)",
+        "ru": "Обойти активное юридическое удержание (требуется причина)"
+      },
+      "type": "checkbox",
+      "col": 12,
+      "help": {
+        "en": "The four-eyes approver must explicitly approve this hold override. Without it, held entries remain blocked.",
+        "de": "Die zweite Person muss diese Sperr-Ausnahme ausdrücklich genehmigen. Ohne sie bleiben gesperrte Einträge blockiert.",
+        "ru": "Второй одобряющий должен явно подтвердить обход удержания. Без этого заблокированные записи остаются заблокированными."
+      }
+    },
+    {
+      "name": "reason",
+      "label": {
+        "en": "Reason",
+        "de": "Begründung",
+        "ru": "Причина"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": true,
+      "maxLength": 2000,
+      "help": {
+        "en": "Explain why the early action or hold override is required (minimum 3 characters).",
+        "de": "Erläutern Sie, warum die vorzeitige Aktion oder Sperr-Ausnahme erforderlich ist (mindestens 3 Zeichen).",
+        "ru": "Объясните необходимость досрочного действия или обхода удержания (не менее 3 символов)."
+      }
+    }
+  ]
+}

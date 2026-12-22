@@ -54,6 +54,35 @@ final class GovernanceController
         return Response::json(['data' => $this->lifecycle->restoreStage2($this->auth->requireContext(), (string) ($params['id'] ?? ''), $dryRun)]);
     }
 
+    public function restoreStage1(Request $request, array $params): Response
+    {
+        $body = $request->json();
+        $dryRun = filter_var($body['dryRun'] ?? false, FILTER_VALIDATE_BOOLEAN);
+        return Response::json(['data' => $this->lifecycle->restoreStage1Entry(
+            $this->auth->requireContext(),
+            (string) ($params['objectType'] ?? ''),
+            (string) ($params['id'] ?? ''),
+            $dryRun
+        )]);
+    }
+
+    public function approvals(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $this->lifecycle->requireView($ctx);
+        return Response::json(['data' => ['approvals' => $this->lifecycle->approvals($ctx->tenant->id, $request->queryString('status'))]]);
+    }
+
+    public function requestApproval(Request $request): Response
+    {
+        return Response::json(['data' => $this->lifecycle->requestApproval($this->auth->requireContext(), $request->json())], 201);
+    }
+
+    public function decideApproval(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->lifecycle->decideApproval($this->auth->requireContext(), (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
     public function createHold(Request $request): Response
     {
         return Response::json(['data' => $this->lifecycle->createHold($this->auth->requireContext(), $request->json())], 201);

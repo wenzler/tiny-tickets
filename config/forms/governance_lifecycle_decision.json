@@ -1,0 +1,36 @@
+{
+  "id": "governance_lifecycle_decision",
+  "title": {
+    "en": "Decide lifecycle approval",
+    "de": "Lebenszyklus-Genehmigung entscheiden",
+    "ru": "Решение по одобрению жизненного цикла"
+  },
+  "description": {
+    "en": "Record the four-eyes decision. Rejecting requires a reason; the requester cannot approve their own request.",
+    "de": "Erfassen Sie die Vier-Augen-Entscheidung. Eine Ablehnung erfordert eine Begründung; die antragstellende Person kann nicht selbst zustimmen.",
+    "ru": "Зафиксируйте решение двух сотрудников. Отклонение требует причины; заявитель не может одобрить собственный запрос."
+  },
+  "submitLabel": {
+    "en": "Save decision",
+    "de": "Entscheidung speichern",
+    "ru": "Сохранить решение"
+  },
+  "fields": [
+    {
+      "name": "note",
+      "label": {
+        "en": "Decision note / rejection reason",
+        "de": "Entscheidungsnotiz / Ablehnungsgrund",
+        "ru": "Примечание к решению / причина отклонения"
+      },
+      "type": "textarea",
+      "col": 12,
+      "maxLength": 2000,
+      "help": {
+        "en": "Rejection requires at least 3 characters. Approval notes are optional and audited.",
+        "de": "Eine Ablehnung erfordert mindestens 3 Zeichen. Notizen zur Genehmigung sind optional und werden protokolliert.",
+        "ru": "Для отклонения требуется не менее 3 символов. Примечания при одобрении необязательны и фиксируются в журнале."
+      }
+    }
+  ]
+}

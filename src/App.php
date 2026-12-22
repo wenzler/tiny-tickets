@@ -148,6 +148,14 @@ use TinyTickets\Privacy\ScopeCrepePrivacyProvider;
 use TinyTickets\Privacy\SaleSailPrivacyProvider;
 use TinyTickets\Privacy\WorkPlazaPrivacyProvider;
 use TinyTickets\Privacy\ArchivePrivacyProvider;
+use TinyTickets\Archive\ArchiveObjectProviderRegistry;
+use TinyTickets\Archive\Stage1PackageStore;
+use TinyTickets\Archive\TinyTicketsRecordsArchiveProvider;
+use TinyTickets\Archive\TinyTicketsCustomerArchiveProvider;
+use TinyTickets\Archive\DocDrawerArchiveProvider;
+use TinyTickets\Archive\ScopeCrepeArchiveProvider;
+use TinyTickets\Archive\SaleSailArchiveProvider;
+use TinyTickets\Archive\WorkPlazaArchiveProvider;
 use TinyTickets\Services\ProblemService;
 use TinyTickets\Services\ReportingService;
 use TinyTickets\Services\ServiceProfileService;
@@ -349,6 +357,7 @@ final class App
     public readonly DrawerArchiveService $drawerArchiveService;
     public readonly DrawerService $drawerService;
     public readonly DataLifecycleService $dataLifecycleService;
+    public readonly ArchiveObjectProviderRegistry $archiveObjectProviders;
     public readonly ArchiveHoldService $archiveHoldService;
     public readonly ArchiveStorageProviderInterface $coldArchiveProvider;
     public readonly GovernanceComplianceService $governanceComplianceService;
@@ -518,12 +527,35 @@ final class App
         }
         $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir);
         $this->archiveHoldService = new ArchiveHoldService($this->store);
+        $this->archiveObjectProviders = new ArchiveObjectProviderRegistry();
+        $packageStore = new Stage1PackageStore($this->store);
+        $this->archiveObjectProviders->register(new TinyTicketsRecordsArchiveProvider($this->store, $this->archiveService));
+        $this->archiveObjectProviders->register(new TinyTicketsCustomerArchiveProvider(
+            $this->customerOrganisationsRepo,
+            $this->customerContactsRepo,
+            $this->customerSitesRepo,
+            $this->contractsRepo,
+            $packageStore
+        ));
+        $this->archiveObjectProviders->register(new DocDrawerArchiveProvider($this->drawerArchiveService, $this->store));
+        $this->archiveObjectProviders->register(new ScopeCrepeArchiveProvider(
+            $this->projectsRepo,
+            $this->workItemsRepo,
+            $this->sprintsRepo,
+            $this->standupsRepo,
+            $this->standupSessionsRepo,
+            $this->ceremonySessionsRepo,
+            $this->projectHistoryRepo,
+            $this->store
+        ));
+        $this->archiveObjectProviders->register(new SaleSailArchiveProvider($this->saleSailRepo, $this->store));
+        $this->archiveObjectProviders->register(new WorkPlazaArchiveProvider($this->workPlazaInventory, $this->store));
         $this->dataLifecycleService = new DataLifecycleService(
             $this->store,
-            $this->archiveService,
-            $this->drawerArchiveService,
             $this->coldArchiveProvider,
-            $this->archiveHoldService
+            $this->archiveHoldService,
+            $this->archiveObjectProviders,
+            $this->itsm
         );
         $this->privacyProviders = new PrivacySubjectProviderRegistry();
         $this->privacyProviders->register(new TinyTicketsPrivacyProvider(

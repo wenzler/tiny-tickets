@@ -232,6 +232,20 @@ final class DrawerArchiveService
         return $package;
     }
 
+    /** @param array<string,mixed> $package @return array<string,mixed> */
+    public function resignPackage(array $package): array
+    {
+        $package['checksum'] = $this->checksum($package);
+        return $package;
+    }
+
+    /** @param array<string,mixed> $package */
+    public function replaceStage1Package(string $tenantId, array $package): void
+    {
+        $package = $this->resignPackage($package);
+        $this->storeStage1Package($tenantId, $package);
+    }
+
     /** @param array<string,mixed> $package */
     public function storeStage1Package(string $tenantId, array $package): void
     {
