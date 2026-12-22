@@ -492,10 +492,15 @@ final class AppGrantService
     /** @return array<int, array<string, mixed>> newest first */
     public function auditEntries(string $tenantId, int $limit = 50): array
     {
+        return array_slice($this->auditLogForTenant($tenantId), 0, max(1, min(500, $limit)));
+    }
+
+    /** @return array<int, array<string, mixed>> newest first, all bounded tenant audit entries */
+    public function auditLogForTenant(string $tenantId): array
+    {
         $doc = $this->store->readTenant($tenantId, self::AUDIT_FILE, self::AUDIT_DOC);
         $entries = is_array($doc['entries'] ?? null) ? array_values(array_filter($doc['entries'], 'is_array')) : [];
-        $entries = array_reverse($entries);
-        return array_slice($entries, 0, max(1, min(500, $limit)));
+        return array_reverse($entries);
     }
 
     /** @return array<int, array<string, mixed>> */

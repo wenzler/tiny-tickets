@@ -1552,6 +1552,12 @@ final class DrawerConnectorService
         }, self::AUDIT_DOC);
     }
 
+    /** @return array<int, array<string, mixed>> oldest first, tenant-scoped */
+    public function auditEventsForTenant(string $tenantId): array
+    {
+        return $this->auditRowsForTenant($tenantId);
+    }
+
     /** @return array<int, array<string, mixed>> */
     private function auditRowsForTenant(string $tenantId): array
     {

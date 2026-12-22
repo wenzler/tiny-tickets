@@ -79,6 +79,23 @@ final class DataAuditService
             || $ctx->can('app:tiny_tickets:data.approve');
     }
 
+    /** @return array<int, array<string, mixed>> newest first, tenant-scoped */
+    public function rowsForTenant(string $tenantId): array
+    {
+        $doc = $this->store->readTenant($tenantId, self::FILE, self::DEFAULT_DOC);
+        $rows = [];
+        foreach (($doc['items'] ?? []) as $row) {
+            if (is_array($row) && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $rows[] = $row;
+            }
+        }
+        usort($rows, static fn (array $a, array $b): int => strcmp(
+            (string) ($b['at'] ?? '') . '|' . (string) ($b['id'] ?? ''),
+            (string) ($a['at'] ?? '') . '|' . (string) ($a['id'] ?? '')
+        ));
+        return $rows;
+    }
+
     /** @return array<int, array<string, mixed>> */
     public function listFor(AuthContextDTO $ctx): array
     {

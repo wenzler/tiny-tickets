@@ -42,6 +42,20 @@ use TinyTickets\Services\DataLifecycleJobHandler;
 use TinyTickets\Services\ArchiveHoldService;
 use TinyTickets\Services\GovernanceComplianceService;
 use TinyTickets\Services\GovernanceAssessmentJobHandler;
+use TinyTickets\Services\GovernanceLedgerService;
+use TinyTickets\Governance\GovernanceAuditSourceRegistry;
+use TinyTickets\Governance\GovernanceEvidenceProviderRegistry;
+use TinyTickets\Governance\Audit\LifecycleAuditSource;
+use TinyTickets\Governance\Audit\ComplianceAuditSource;
+use TinyTickets\Governance\Audit\PrivacyAuditSource;
+use TinyTickets\Governance\Audit\DataManagementAuditSource;
+use TinyTickets\Governance\Audit\AppGrantAuditSource;
+use TinyTickets\Governance\Audit\AppCredentialAuditSource;
+use TinyTickets\Governance\Audit\DrawerConnectorAuditSource;
+use TinyTickets\Governance\Evidence\ComplianceEvidenceProvider;
+use TinyTickets\Governance\Evidence\DrawerManifestEvidenceProvider;
+use TinyTickets\Governance\Evidence\PrivacyExportEvidenceProvider;
+use TinyTickets\Governance\Evidence\ArchiveEvidenceProvider;
 use TinyTickets\Services\LocalColdArchiveProvider;
 use TinyTickets\Services\DrawerArchiveService;
 use TinyTickets\Services\DataChangeService;
@@ -361,6 +375,9 @@ final class App
     public readonly ArchiveHoldService $archiveHoldService;
     public readonly ArchiveStorageProviderInterface $coldArchiveProvider;
     public readonly GovernanceComplianceService $governanceComplianceService;
+    public readonly GovernanceLedgerService $governanceLedgerService;
+    public readonly GovernanceAuditSourceRegistry $governanceAuditSources;
+    public readonly GovernanceEvidenceProviderRegistry $governanceEvidenceProviders;
     public readonly JsonProjectRepository $projectsRepo;
     public readonly JsonWorkItemRepository $workItemsRepo;
     public readonly JsonSprintRepository $sprintsRepo;
@@ -928,6 +945,28 @@ final class App
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
         $this->dataChangeService = new DataChangeService($this->store);
         $this->dataAuditService = new DataAuditService($this->store);
+        $this->governanceAuditSources = new GovernanceAuditSourceRegistry();
+        $this->governanceAuditSources->register(new LifecycleAuditSource($this->dataLifecycleService));
+        $this->governanceAuditSources->register(new ComplianceAuditSource($this->governanceComplianceService));
+        $this->governanceAuditSources->register(new PrivacyAuditSource($this->privacyRequests));
+        $this->governanceAuditSources->register(new DataManagementAuditSource($this->dataAuditService));
+        $this->governanceAuditSources->register(new AppGrantAuditSource($this->appGrants));
+        $this->governanceAuditSources->register(new AppCredentialAuditSource($this->appGrants));
+        $this->governanceAuditSources->register(new DrawerConnectorAuditSource($this->drawerConnectors));
+        $this->governanceEvidenceProviders = new GovernanceEvidenceProviderRegistry();
+        $this->governanceEvidenceProviders->register(new ComplianceEvidenceProvider($this->governanceComplianceService));
+        $this->governanceEvidenceProviders->register(new DrawerManifestEvidenceProvider($this->drawerService, $this->drawersRepo, $this->drawerAccess));
+        $this->governanceEvidenceProviders->register(new PrivacyExportEvidenceProvider($this->privacyRequests));
+        $this->governanceEvidenceProviders->register(new ArchiveEvidenceProvider($this->dataLifecycleService));
+        $this->governanceLedgerService = new GovernanceLedgerService(
+            $this->dataLifecycleService,
+            $this->archiveHoldService,
+            $this->archiveObjectProviders,
+            $this->governanceComplianceService,
+            $this->privacyRequests,
+            $this->governanceAuditSources,
+            $this->governanceEvidenceProviders
+        );
 
         // --- Routes: each management sub-system registers its own handlers ---
         $router = new Router();

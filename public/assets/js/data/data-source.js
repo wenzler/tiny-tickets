@@ -115,6 +115,8 @@ export class HttpDataSource {
   async getGovernanceEvidenceManifest(id) { return (await this.http.get(`/governance/compliance/evidence/${encodeURIComponent(id)}`)).data; }
   async downloadGovernanceEvidenceBundle(id) { return this.http.download(`/governance/compliance/evidence/${encodeURIComponent(id)}/bundle`); }
   async getGovernanceAudit(params = {}) { return (await this.http.get('/governance/compliance/audit', params)).data; }
+  async getGovernanceAuditLedger(params = {}) { return (await this.http.get('/governance/audit', params)).data; }
+  async downloadGovernanceAuditExport(params = {}) { return this.http.download(`/governance/audit/export${Object.keys(params).length ? `?${new URLSearchParams(params).toString()}` : ''}`); }
 
   // --- Data-driven form templates ----------------------------------------
   async getForm(name, { fresh = false } = {}) {

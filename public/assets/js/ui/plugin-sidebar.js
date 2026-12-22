@@ -445,6 +445,7 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
   const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
   const canUseCompliance = canViewGovernance || store.can('core:governance.risk.manage') || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.respond') || store.can('core:governance.respond.assigned');
+  const canAuditLedger = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.risk.manage') || store.can('core:governance.review') || store.can('core:governance.approve') || store.can('core:governance.audit');
   const links = [
     ...(canViewGovernance ? [
       { key: 'lifecycle', href: '#/governance', label: t('pages.governance.tabLifecycle'), icon: 'bi-archive' },
@@ -454,6 +455,9 @@ export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
     ...(canUseCompliance && !canViewGovernance ? [
       { key: 'compliance', href: '#/governance/compliance', label: t('pages.governance.tabCompliance'), icon: 'bi-clipboard2-check' },
       { key: 'services', href: '#/governance/services', label: t('pages.governance.tabServices'), icon: 'bi-diagram-3' },
+    ] : []),
+    ...(canAuditLedger ? [
+      { key: 'audit', href: '#/governance/audit', label: t('pages.governance.tabAudit'), icon: 'bi-journal-check' },
     ] : []),
     ...(store.can('core:governance.privacy.manage') ? [
       { key: 'privacy', href: '#/governance/privacy', label: t('pages.governance.tabPrivacy'), icon: 'bi-person-lock' },
@@ -495,7 +499,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     return true;
   }
   if (id === 'governance') {
-    const active = path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle'));
+    const active = path.startsWith('/governance/audit') ? 'audit' : (path.startsWith('/governance/compliance') ? 'compliance' : (path.startsWith('/governance/services') ? 'services' : (path.startsWith('/governance/privacy') ? 'privacy' : 'lifecycle')));
     renderGovernanceSidebar(shell, active);
     return true;
   }

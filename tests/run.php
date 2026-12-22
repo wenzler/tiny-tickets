@@ -17560,6 +17560,352 @@ test('Governance rich question widgets, shared approval chains and management re
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 
+test('Governance unified audit/evidence ledger aggregates sources, retention KPIs, exceptions and exports', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Gov Audit Ledger Tenant ' . $tag, 'slug' => 'gov-audit-' . strtolower($tag),
+        'supportEmail' => 'gov.audit.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $tenantAdminCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $app->workspacePlugins->setEnabled($tenantAdminCtx, 'doc_drawer', true);
+    $makeUser = static function (string $name, string $role) use ($app, $tenantAdminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $slug = strtolower($tag) . '.' . strtolower(preg_replace('/[^A-Za-z0-9]+/', '.', $name));
+        return $app->userService->create($tenantAdminCtx, [
+            'name' => $name . ' ' . $tag, 'email' => $slug . '@example.test', 'roles' => [$role],
+            'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+    };
+    $manager = $makeUser('Audit Manager', 'core:governance_manager');
+    $reviewer = $makeUser('Audit Reviewer', 'core:governance_reviewer');
+    $risk = $makeUser('Audit Risk', 'core:governance_risk_manager');
+    $auditor = $makeUser('Audit Auditor', 'core:governance_auditor');
+    $board = $makeUser('Audit Board', 'core:governance_board');
+    $officer = $makeUser('Audit Privacy Officer', 'core:governance_privacy_officer');
+    $respondent = $makeUser('Audit Respondent', 'app:tiny_tickets:service_requester');
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $reviewerCtx = $app->auth->contextForUser($app->usersRepo->findById($reviewer->id));
+    $riskCtx = $app->auth->contextForUser($app->usersRepo->findById($risk->id));
+    $auditorCtx = $app->auth->contextForUser($app->usersRepo->findById($auditor->id));
+    $boardCtx = $app->auth->contextForUser($app->usersRepo->findById($board->id));
+    $officerCtx = $app->auth->contextForUser($app->usersRepo->findById($officer->id));
+    $respondentCtx = $app->auth->contextForUser($app->usersRepo->findById($respondent->id));
+
+    // Permission boundary: governance audit is limited to governance staff, never scoped responders.
+    ok($app->governanceLedgerService->canView($auditorCtx) && $app->governanceLedgerService->canView($riskCtx) && $app->governanceLedgerService->canView($boardCtx));
+    ok(!$app->governanceLedgerService->canView($respondentCtx), 'scoped respondent cannot read tenant-wide audit ledger');
+    expectHttp(fn () => $app->governanceLedgerService->overview($respondentCtx), 403, 'forbidden');
+    expectHttp(fn () => $app->governanceLedgerService->exportBundle($respondentCtx), 403, 'forbidden');
+    $meta = $app->metaService->build($auditorCtx);
+    same(true, $meta['governance']['auditPermissions']['canView'] ?? null, 'audit metadata permission exposed');
+    same(false, $app->metaService->build($respondentCtx)['governance']['auditPermissions']['canView'] ?? true);
+
+    $service = $app->assetService->create($tenantAdminCtx, [
+        'name' => 'Audit Service ' . $tag, 'type' => 'service', 'description' => 'Governed service for audit ledger fixture.',
+        'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active', 'ownerId' => $respondent->id,
+    ]);
+    $unownedService = $app->assetService->create($tenantAdminCtx, [
+        'name' => 'Unowned Audit Service ' . $tag, 'type' => 'service', 'description' => 'Deliberately unowned service.',
+        'criticality' => 'medium', 'environment' => 'production', 'lifecycleStatus' => 'active',
+    ]);
+
+    // Compliance events, approved evidence snapshot/manifest and overdue/exceptions.
+    $template = $app->governanceComplianceService->createTemplate($managerCtx, [
+        'frameworkId' => 'gdpr', 'title' => 'Audit ledger template ' . $tag, 'type' => 'screening', 'scopeTypes' => ['service'],
+        'sections' => [['id' => 's', 'title' => 'Check', 'questions' => [
+            ['id' => 'confirmed', 'label' => 'Confirmed?', 'type' => 'boolean', 'required' => true],
+        ]]],
+    ]);
+    $templateId = (string) $template['template']['id'];
+    $assessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service->id,
+        'assignedUserId' => $respondent->id, 'title' => 'Audit evidence cycle ' . $tag,
+        'dueAt' => gmdate('Y-m-d\TH:i:s\Z', time() + 7 * 86400),
+    ]);
+    $assessmentId = (string) $assessment['id'];
+    $app->governanceComplianceService->saveAnswers($respondentCtx, $assessmentId, ['answers' => ['confirmed' => true]]);
+    $app->governanceComplianceService->submitAssessment($respondentCtx, $assessmentId);
+    $approvals = $app->approvalService->list($managerCtx, ['parentType' => 'governance_assessment', 'parentId' => $assessmentId]);
+    $app->approvalService->decide($reviewerCtx, (string) ($approvals['approvals'][0]['id'] ?? ''), ['action' => 'approve', 'note' => 'Approved for audit index']);
+    $approvedAssessment = $app->governanceComplianceService->showAssessment($managerCtx, $assessmentId);
+    same('approved', $approvedAssessment['status'] ?? null);
+    ok(($approvedAssessment['evidence']['manifestId'] ?? '') !== '' && !empty($approvedAssessment['evidence']['verified']));
+    $overdueAssessment = $app->governanceComplianceService->createAssessment($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service->id,
+        'assignedUserId' => $respondent->id, 'title' => 'Overdue audit assessment ' . $tag,
+        'dueAt' => gmdate('Y-m-d\TH:i:s\Z', time() - 3 * 86400),
+    ]);
+    $finding = $app->governanceComplianceService->createFinding($managerCtx, [
+        'title' => 'Overdue audit finding ' . $tag, 'description' => 'Overdue remediation fixture.',
+        'severity' => 'medium', 'ownerId' => $respondent->id, 'dueDate' => gmdate('Y-m-d', time() - 2 * 86400),
+    ]);
+    $highFinding = $app->governanceComplianceService->createFinding($managerCtx, [
+        'title' => 'High audit finding ' . $tag, 'description' => 'High residual risk awaiting board acceptance.',
+        'severity' => 'high', 'likelihood' => 5, 'impact' => 4, 'treatment' => 'accept', 'ownerId' => $respondent->id,
+        'dueDate' => gmdate('Y-m-d', time() + 10 * 86400),
+    ]);
+    $schedule = $app->governanceComplianceService->createSchedule($managerCtx, [
+        'templateId' => $templateId, 'subjectType' => 'service', 'subjectId' => $service->id,
+        'interval' => 'monthly', 'nextDueAt' => gmdate('Y-m-d\TH:i:s\Z', time() - 86400),
+        'assignedUserId' => $respondent->id, 'title' => 'Overdue audit schedule ' . $tag,
+    ]);
+    $obRejected = $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'Rejected evidence obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'event', 'evidenceOwnerId' => $respondent->id, 'evidence' => 'Evidence pack',
+        'serviceIds' => [$service->id], 'active' => true,
+    ]);
+    $app->governanceComplianceService->acknowledgeObligation($respondentCtx, (string) $obRejected['obligation']['id'], [
+        'evidenceStatus' => 'rejected', 'evidenceNotes' => 'Evidence was incomplete.',
+    ]);
+    $obMissingOwner = $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'Ownerless obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'annual', 'evidence' => 'Minutes', 'active' => true,
+    ]);
+    $obPending = $app->governanceComplianceService->createObligation($managerCtx, [
+        'title' => 'Pending evidence obligation ' . $tag, 'frameworkId' => 'gdpr', 'regulator' => 'ICO ' . $tag,
+        'recurrence' => 'annual', 'evidenceOwnerId' => $respondent->id, 'evidence' => 'Log extract', 'active' => true,
+    ]);
+
+    // Privacy request event, overdue exception and released subject export evidence.
+    $privacyAck = $app->privacyRequests->submit([
+        'tenant' => $tenant->slug, 'type' => 'access', 'name' => 'Audit Subject ' . $tag,
+        'email' => 'audit.subject.' . strtolower($tag) . '@example.test',
+        'details' => 'Audit ledger privacy request fixture ' . $tag, 'preferredContact' => 'email',
+    ], '10.20.30.40');
+    $privacyRequest = $app->privacyRequests->lookup($tenantId, (string) $privacyAck['reference']);
+    ok($privacyRequest !== null);
+    $app->privacyRequests->manualVerify($officerCtx, $privacyRequest->id, ['method' => 'manual', 'note' => 'Identity checked for audit test']);
+    $app->privacyRequests->prepareExport($officerCtx, $privacyRequest->id, ['includeInternalNotes' => false]);
+    $app->privacyRequests->update($officerCtx, $privacyRequest->id, ['action' => 'release_export']);
+    $privacyRequest = $app->privacyRequests->lookup($tenantId, $privacyRequest->id);
+    $privacyRequest->dueAt = gmdate('Y-m-d\TH:i:s\Z', time() - 4 * 86400);
+    $app->privacyRequests->save($privacyRequest);
+
+    // Lifecycle ledger, hold, stage-2 packages/tombstone and blocked destruction exception.
+    $app->dataLifecycleService->updatePolicy($managerCtx, 'tickets', [
+        'enabled' => true, 'ageDays' => 90, 'stage1RetainDays' => 365, 'stage1Next' => 'stage2',
+        'stage2RetainDays' => 30, 'stage2Next' => 'expire', 'expireMode' => 'tombstone',
+    ]);
+    $hold = $app->dataLifecycleService->createHold($managerCtx, [
+        'objectType' => 'tickets', 'objectId' => 'tkt_blocked_' . strtolower($tag),
+        'reason' => 'Audit ledger hold fixture ' . $tag, 'reference' => 'AUD-' . $tag,
+    ]);
+    $checksum = str_repeat('a', 64);
+    $app->store->mutateTenant($tenantId, \TinyTickets\Services\DataLifecycleService::STAGE2_FILE, static function (array &$doc) use ($tenantId, $tag, $checksum): void {
+        $doc = [
+            'version' => 1,
+            'items' => [
+                [
+                    'id' => 'gle_blocked_' . strtolower($tag), 'tenantId' => $tenantId, 'objectType' => 'tickets',
+                    'objectId' => 'tkt_blocked_' . strtolower($tag), 'label' => 'Blocked archive package ' . $tag,
+                    'provider' => 'local_cold_directory', 'storageKey' => 'tenants/' . $tenantId . '/blocked.json',
+                    'checksum' => $checksum, 'stage2EnteredAt' => '2020-01-01T00:00:00Z',
+                    'stage2Next' => 'expire', 'stage2RetainDays' => 1, 'destructionStatus' => 'blocked',
+                    'blockedByHolds' => ['AUD-' . $tag], 'policySnapshot' => ['stage2Next' => 'expire', 'stage2RetainDays' => 1],
+                ],
+                [
+                    'id' => 'gle_anonymised_' . strtolower($tag), 'tenantId' => $tenantId, 'objectType' => 'tickets',
+                    'objectId' => 'tkt_anon_' . strtolower($tag), 'label' => 'Anonymised archive package ' . $tag,
+                    'provider' => 'local_cold_directory', 'storageKey' => 'tenants/' . $tenantId . '/anon.json',
+                    'checksum' => $checksum, 'stage2EnteredAt' => '2024-01-01T00:00:00Z',
+                    'stage2Next' => 'retain', 'stage2RetainDays' => 3650, 'destructionStatus' => 'anonymised',
+                    'anonymisedAt' => '2025-01-01T00:00:00Z', 'policySnapshot' => ['stage2Next' => 'retain', 'stage2RetainDays' => 3650],
+                ],
+            ],
+            'tombstones' => [[
+                'id' => 'glt_' . strtolower($tag), 'tenantId' => $tenantId, 'objectType' => 'tickets',
+                'objectId' => 'tkt_tomb_' . strtolower($tag), 'label' => 'Tombstone fixture ' . $tag,
+                'stage' => 'stage2', 'mode' => 'tombstone', 'checksum' => $checksum, 'expiredAt' => '2025-02-01T00:00:00Z',
+            ]],
+        ];
+    }, ['version' => 1, 'items' => [], 'tombstones' => []]);
+
+    // Data-management log, grant/credential audit and connector audit events.
+    $app->dataAuditService->record($managerCtx, 'approved', 'POST', '/api/lists/audit-fixture', [], ['name' => 'Audit option ' . $tag], [
+        'summary' => 'Approved audit fixture option ' . $tag, 'changeId' => 'dchg_' . strtolower($tag),
+        'decisionNote' => 'Approved for audit ledger test', 'result' => ['id' => 'dl_' . strtolower($tag)],
+    ]);
+    $app->dataAuditService->record($managerCtx, 'submitted', 'POST', '/api/lists/formula-fixture', [], ['name' => '=SUM(A1) audit ' . $tag], [
+        'summary' => '=SUM(A1) formula safety fixture ' . $tag, 'changeId' => 'dchg_formula_' . strtolower($tag),
+    ]);
+    $app->appGrants->recordAudit($tenantId, [
+        'type' => 'grant_updated', 'outcome' => 'updated', 'app' => 'work_plaza', 'provider' => 'tiny_tickets',
+        'actorId' => $manager->id, 'actorName' => $manager->name, 'scopes' => ['cmdb:reference'],
+        'before' => [], 'after' => ['cmdb:reference'], 'at' => gmdate('Y-m-d\TH:i:s\Z'),
+    ]);
+    $app->appGrants->recordAudit($tenantId, [
+        'type' => 'app_call', 'outcome' => 'denied', 'app' => 'work_plaza', 'provider' => 'tiny_tickets',
+        'actorId' => $respondent->id, 'actorName' => $respondent->name, 'action' => 'portal.read',
+        'scopes' => ['service_requests:read'], 'missingScopes' => ['service_requests:read'],
+        'reason' => 'app_grant_missing', 'at' => gmdate('Y-m-d\TH:i:s\Z'),
+    ]);
+    $app->appGrants->recordAudit($tenantId, [
+        'type' => 'app_credential', 'outcome' => 'created', 'app' => 'work_plaza', 'provider' => 'tiny_tickets',
+        'actorId' => $manager->id, 'actorName' => $manager->name, 'credentialId' => 'cred_' . strtolower($tag),
+        'clientId' => 'cred_' . strtolower($tag), 'serviceUserId' => 'usr_service_' . strtolower($tag),
+        'serviceUserName' => 'Audit Service Account', 'scopes' => ['cmdb:reference'], 'at' => gmdate('Y-m-d\TH:i:s\Z'),
+    ]);
+    $app->store->mutateTenant($tenantId, 'drawer_connector_audit.json', static function (array &$doc) use ($tenantId, $tag, $manager): void {
+        $doc['version'] = 1;
+        $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+        $items[] = [
+            'id' => 'dca_' . strtolower($tag), 'tenantId' => $tenantId, 'at' => gmdate('Y-m-d\TH:i:s\Z'),
+            'action' => 'connector_tested', 'connectorId' => 'conn_audit_' . strtolower($tag),
+            'connectorName' => 'Audit connector ' . $tag, 'connectorType' => 'http_json', 'operation' => 'root',
+            'mode' => 'test', 'ok' => false, 'errorCode' => 'drawer_connector_upstream_error',
+            'summary' => 'Connector test failed for audit fixture', 'byId' => $manager->id, 'byName' => $manager->name,
+        ];
+        $doc['items'] = array_values($items);
+    }, ['version' => 1, 'items' => []]);
+
+    // Add an unverified Doc Drawer manifest fixture for evidence-integrity exception coverage.
+    $govDrawer = $app->drawersRepo->findDrawerByKey($tenantId, 'GOV');
+    ok($govDrawer !== null, 'GOV evidence drawer exists after assessment submission');
+    $app->store->mutateTenant($tenantId, 'drawer_manifests.json', static function (array &$doc) use ($tenantId, $tag, $govDrawer, $manager): void {
+        $doc['version'] = 1;
+        $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+        $items[] = [
+            'id' => 'dman_unverified_' . strtolower($tag), 'schema' => \TinyTickets\Support\DrawerManifestVerifier::SCHEMA,
+            'tenantId' => $tenantId, 'drawerId' => $govDrawer->id, 'nodeId' => 'missing_node_' . strtolower($tag),
+            'nodeTitle' => 'Unverified manifest ' . $tag, 'revisionId' => 'missing_rev_' . strtolower($tag),
+            'revisionStatus' => 'approved', 'revisionNumber' => 1, 'revisionHash' => str_repeat('0', 64),
+            'title' => 'Unverified manifest fixture ' . $tag, 'message' => '', 'authorId' => $manager->id,
+            'authorName' => $manager->name, 'revisionCreatedAt' => gmdate('Y-m-d\TH:i:s\Z'), 'attachments' => [],
+            'workflow' => [], 'connectorSnapshots' => [], 'pdf' => null, 'signatures' => [],
+            'createdById' => $manager->id, 'createdByName' => $manager->name, 'createdAt' => gmdate('Y-m-d\TH:i:s\Z'),
+            'revokedAt' => null, 'revokedById' => null, 'revokedByName' => null, 'revokeReason' => null,
+            'hash' => str_repeat('1', 64),
+        ];
+        $doc['items'] = array_values($items);
+    }, ['version' => 1, 'items' => []]);
+
+    // Tenant isolation: another tenant's ledger event is never visible.
+    $otherTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Other Audit Tenant ' . $tag, 'slug' => 'gov-audit-other-' . strtolower($tag),
+        'supportEmail' => 'gov.audit.other.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $otherCtx = $app->auth->contextForUser($adminCtx->user, $otherTenant->id);
+    $app->dataLifecycleService->createHold($otherCtx, [
+        'objectType' => 'tickets', 'reason' => 'OTHER_TENANT_AUDIT_SECRET_' . $tag, 'reference' => 'OTHER-' . $tag,
+    ]);
+
+    $overview = $app->governanceLedgerService->overview($auditorCtx);
+    same('tiny-tickets-governance-audit-v1', $overview['schema'] ?? null, 'audit ledger schema returned');
+    same($tenantId, $overview['tenant']['id'] ?? null);
+    $sourceIds = array_column($overview['sources'], 'id');
+    foreach (['lifecycle', 'compliance', 'privacy', 'data_management', 'grants', 'credentials', 'connectors'] as $sourceId) {
+        ok(in_array($sourceId, $sourceIds, true), 'unified audit metadata includes source ' . $sourceId);
+        ok(($overview['counts']['bySource'][$sourceId] ?? 0) >= 1, 'unified audit contains events from source ' . $sourceId);
+    }
+    $eventActions = array_column($overview['events'], 'action');
+    foreach (['lifecycle.policy_updated', 'lifecycle.hold_created', 'compliance.assessment_submitted', 'compliance.finding_created', 'privacy.identity_verified', 'privacy.export_released', 'data_management.approved', 'grants.grant_updated', 'grants.app_call_denied', 'credentials.created', 'connectors.connector_tested'] as $action) {
+        ok(in_array($action, $eventActions, true), 'unified audit event present: ' . $action);
+    }
+    $eventShape = $overview['events'][0] ?? [];
+    foreach (['id', 'at', 'source', 'sourceLabel', 'category', 'app', 'action', 'outcome', 'actorName', 'targetType', 'targetId', 'targetLabel', 'summary', 'details'] as $key) {
+        ok(array_key_exists($key, $eventShape), 'unified audit event exposes ' . $key);
+    }
+    ok(!str_contains((string) json_encode($overview), 'OTHER_TENANT_AUDIT_SECRET_' . $tag), 'other tenant audit events are excluded');
+    same(0, count($app->governanceLedgerService->overview($auditorCtx, ['q' => 'OTHER_TENANT_AUDIT_SECRET_' . $tag])['events']), 'search does not cross tenant boundary');
+
+    // Retention KPIs and cross-app evidence index.
+    $kpis = $overview['kpis'];
+    ok($kpis['policiesTotal'] >= 1 && $kpis['policiesEnabled'] >= 1 && $kpis['policyCoveragePercent'] > 0, 'retention policy KPIs computed');
+    same(2, $kpis['stage2Packages'] ?? null, 'stage-2 package KPI computed');
+    same(1, $kpis['anonymisedPackages'] ?? null, 'anonymised package KPI computed');
+    same(1, $kpis['tombstones'] ?? null, 'tombstone KPI computed');
+    same(1, $kpis['activeHolds'] ?? null, 'active hold KPI computed');
+    same(1, $kpis['blockedDestruction'] ?? null, 'blocked destruction KPI computed');
+    ok(($kpis['lastPolicyUpdatedAt'] ?? null) !== null && ($kpis['ledgerEntries'] ?? 0) >= 2, 'lifecycle ledger KPIs computed');
+    ok($kpis['evidenceTotal'] >= 4 && $kpis['evidenceVerified'] >= 2 && $kpis['evidencePending'] >= 1 && $kpis['evidenceRevoked'] === 0, 'evidence KPI roll-up computed');
+    $evidenceSourceIds = array_column($overview['evidenceSources'], 'id');
+    foreach (['assessment_evidence', 'drawer_manifests', 'privacy_exports', 'archive_packages'] as $sourceId) {
+        ok(in_array($sourceId, $evidenceSourceIds, true), 'evidence index metadata includes provider ' . $sourceId);
+        ok(($overview['counts']['evidenceBySource'][$sourceId] ?? 0) >= 1, 'evidence index contains provider row ' . $sourceId);
+    }
+    $evidenceItems = $overview['evidence'];
+    $assessmentEvidence = array_values(array_filter($evidenceItems, static fn (array $e): bool => $e['source'] === 'assessment_evidence' && $e['verified'] === true));
+    ok(count($assessmentEvidence) >= 1 && str_contains((string) ($assessmentEvidence[0]['link'] ?? ''), '#/drawer/'), 'assessment evidence indexed with verified manifest and drawer link');
+    $drawerEvidence = array_values(array_filter($evidenceItems, static fn (array $e): bool => $e['source'] === 'drawer_manifests' && $e['verified'] === true));
+    ok(count($drawerEvidence) >= 1 && ($drawerEvidence[0]['manifestId'] ?? '') !== '', 'Doc Drawer signed manifest indexed and verified');
+    $privacyEvidence = array_values(array_filter($evidenceItems, static fn (array $e): bool => $e['source'] === 'privacy_exports'));
+    ok(count($privacyEvidence) >= 1 && ($privacyEvidence[0]['status'] ?? '') === 'released' && !str_contains((string) json_encode($privacyEvidence[0]), 'audit.subject.'), 'privacy export evidence indexed without requester personal data');
+    $archiveEvidence = array_values(array_filter($evidenceItems, static fn (array $e): bool => $e['source'] === 'archive_packages'));
+    ok(count($archiveEvidence) >= 3 && count(array_filter($archiveEvidence, static fn (array $e): bool => $e['evidenceType'] === 'destruction_tombstone')) === 1, 'archive packages and tombstone indexed as retention evidence');
+
+    // Compliance exception dashboard.
+    $exceptionCodes = array_column($overview['exceptions'], 'code');
+    foreach ([
+        'overdue_assessments', 'overdue_findings', 'high_findings_awaiting_board', 'overdue_schedules',
+        'unowned_services', 'obligation_evidence_rejected', 'obligation_evidence_owner_missing',
+        'obligation_evidence_pending', 'overdue_privacy_requests', 'blocked_archive_destruction',
+        'active_legal_holds', 'denied_app_calls', 'connector_failures', 'unverified_evidence',
+    ] as $code) {
+        ok(in_array($code, $exceptionCodes, true), 'compliance exception dashboard includes ' . $code);
+    }
+    ok(($overview['exceptionCounts']['high'] ?? 0) >= 1 && ($overview['exceptionCounts']['total'] ?? 0) >= 10, 'exception severity/count roll-up computed');
+    $exceptionByCode = [];
+    foreach ($overview['exceptions'] as $exception) { $exceptionByCode[(string) $exception['code']] = $exception; }
+    same(1, $exceptionByCode['overdue_assessments']['count'] ?? null, 'overdue assessment exception count');
+    same(1, $exceptionByCode['high_findings_awaiting_board']['count'] ?? null, 'board required findings count includes high finding');
+    same(1, $exceptionByCode['blocked_archive_destruction']['count'] ?? null);
+    same(1, $exceptionByCode['overdue_privacy_requests']['count'] ?? null);
+    same(1, $exceptionByCode['connector_failures']['count'] ?? null);
+    ok(isset($exceptionByCode['overdue_assessments']['items'][0]['link']) && str_starts_with((string) $exceptionByCode['overdue_assessments']['items'][0]['link'], '#/governance/'), 'exception items carry navigation links');
+
+    // Search/filter behavior for events and evidence.
+    $privacyFiltered = $app->governanceLedgerService->overview($auditorCtx, ['source' => 'privacy', 'q' => 'identity verified']);
+    ok(($privacyFiltered['counts']['eventsFiltered'] ?? 0) >= 1 && count($privacyFiltered['events']) >= 1, 'audit source + search filter works');
+    ok(count(array_filter($privacyFiltered['events'], static fn (array $e): bool => $e['source'] !== 'privacy')) === 0, 'source filter excludes other sources');
+    ok(!str_contains((string) json_encode($privacyFiltered['events']), 'Identity checked for audit test'), 'privacy handler notes are not leaked into unified audit events');
+    $errorFiltered = $app->governanceLedgerService->overview($auditorCtx, ['outcome' => 'error']);
+    ok(($errorFiltered['counts']['eventsFiltered'] ?? 0) >= 2 && count(array_filter($errorFiltered['events'], static fn (array $e): bool => $e['outcome'] !== 'error')) === 0, 'outcome filter works');
+    $evidenceFiltered = $app->governanceLedgerService->overview($auditorCtx, ['evidenceSource' => 'privacy_exports']);
+    ok(($evidenceFiltered['counts']['evidenceFiltered'] ?? 0) >= 1 && count(array_filter($evidenceFiltered['evidence'], static fn (array $e): bool => $e['source'] !== 'privacy_exports')) === 0, 'evidence source filter works');
+    $searchEvidence = $app->governanceLedgerService->overview($auditorCtx, ['q' => $approvedAssessment['reference'] ?? '']);
+    ok(($searchEvidence['counts']['eventsFiltered'] ?? 0) >= 1 && ($searchEvidence['counts']['evidenceFiltered'] ?? 0) >= 1, 'unified search matches both audit events and evidence');
+    expectHttp(fn () => $app->governanceLedgerService->overview($auditorCtx, ['from' => 'not-a-date']), 422, 'validation_failed');
+
+    // Export bundle + integrity hash + CSV safety.
+    $bundleExport = $app->governanceLedgerService->exportBundle($auditorCtx, ['source' => 'compliance']);
+    ok(str_starts_with($bundleExport['filename'], 'governance-audit-bundle-') && str_ends_with($bundleExport['filename'], '.json'));
+    $bundle = json_decode($bundleExport['content'], true);
+    same('tiny-tickets-governance-audit-bundle-v1', $bundle['schema'] ?? null, 'audit bundle schema returned');
+    same($auditor->id, $bundle['generatedById'] ?? null);
+    ok(count($bundle['events']) >= 1 && count(array_filter($bundle['events'], static fn (array $e): bool => $e['source'] !== 'compliance')) === 0, 'bundle applies event filters');
+    ok(($bundle['integrity']['contentHash'] ?? '') !== '' && preg_match('/^[a-f0-9]{64}$/', (string) $bundle['integrity']['contentHash']) === 1, 'audit bundle integrity hash present');
+    $hashCheck = $bundle;
+    $expectedHash = (string) $hashCheck['integrity']['contentHash'];
+    unset($hashCheck['integrity']);
+    same($expectedHash, hash('sha256', (string) json_encode($hashCheck, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)), 'audit bundle integrity hash matches content');
+    $eventsCsv = $app->governanceLedgerService->exportCsv($auditorCtx, ['entity' => 'events', 'source' => 'privacy']);
+    ok(str_starts_with($eventsCsv['filename'], 'governance-audit-events-') && str_contains($eventsCsv['content'], 'at,source,category,outcome,action'), 'events CSV export generated');
+    ok(str_contains($eventsCsv['content'], 'privacy.identity_verified'), 'events CSV includes filtered privacy event');
+    $allEventsCsv = $app->governanceLedgerService->exportCsv($auditorCtx, ['entity' => 'events', 'q' => 'formula safety fixture']);
+    ok(str_contains($allEventsCsv['content'], "'=SUM(A1)"), 'CSV export neutralises formula-leading cells');
+    $evidenceCsv = $app->governanceLedgerService->exportCsv($auditorCtx, ['entity' => 'evidence', 'evidenceSource' => 'drawer_manifests']);
+    ok(str_starts_with($evidenceCsv['filename'], 'governance-audit-evidence-') && str_contains($evidenceCsv['content'], 'at,source,app,evidenceType,status,verified'), 'evidence CSV export generated');
+    expectHttp(fn () => $app->governanceLedgerService->exportCsv($auditorCtx, ['entity' => 'bogus']), 422, 'validation_failed');
+
+    // HTTP routes: JSON overview, JSON bundle export and CSV export.
+    $token = $app->userService->createApiToken($tenantAdminCtx, $auditor->id, ['name' => 'Audit ledger API ' . $tag, 'type' => 'full'])['token'];
+    $_SESSION = [];
+    $httpOverview = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/governance/audit', ['source' => 'privacy'], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
+    same(200, $httpOverview->status, 'GET /api/governance/audit responds');
+    same('tiny-tickets-governance-audit-v1', $httpOverview->data['data']['schema'] ?? null);
+    $httpExport = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/governance/audit/export', ['format' => 'json'], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
+    same(200, $httpExport->status, 'GET /api/governance/audit/export responds');
+    ok(str_contains((string) ($httpExport->headers['Content-Type'] ?? ''), 'application/json'));
+    ok(str_contains((string) ($httpExport->headers['Content-Disposition'] ?? ''), 'governance-audit-bundle-'));
+    $httpCsv = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/governance/audit/export', ['format' => 'csv', 'entity' => 'events'], ['authorization' => 'Bearer ' . $token], '', [], '127.0.0.1'));
+    same(200, $httpCsv->status, 'GET /api/governance/audit/export CSV responds');
+    ok(str_contains((string) ($httpCsv->headers['Content-Type'] ?? ''), 'text/csv'));
+    $app->auth->setRequest(null);
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $otherTenant->id, ['confirmSlug' => $otherTenant->slug]);
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

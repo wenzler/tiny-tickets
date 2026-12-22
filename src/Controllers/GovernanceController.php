@@ -10,6 +10,7 @@ use TinyTickets\Core\Response;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\DataLifecycleService;
 use TinyTickets\Services\GovernanceComplianceService;
+use TinyTickets\Services\GovernanceLedgerService;
 
 /** Governance app control-plane endpoints: lifecycle/archive, holds, compliance assessments and service dossiers. */
 final class GovernanceController
@@ -17,6 +18,7 @@ final class GovernanceController
     public function __construct(
         private readonly DataLifecycleService $lifecycle,
         private readonly GovernanceComplianceService $compliance,
+        private readonly GovernanceLedgerService $ledger,
         private readonly AuthService $auth,
     ) {
     }
@@ -347,5 +349,34 @@ final class GovernanceController
     public function auditLog(Request $request): Response
     {
         return Response::json(['data' => $this->compliance->auditLog($this->auth->requireContext(), $request->query)]);
+    }
+
+    public function audit(Request $request): Response
+    {
+        return Response::json(['data' => $this->ledger->overview($this->auth->requireContext(), $request->query)]);
+    }
+
+    public function auditExport(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        $format = strtolower(trim((string) $request->queryString('format', 'json')));
+        if ($format === '') {
+            $format = 'json';
+        }
+        if (!in_array($format, ['json', 'csv'], true)) {
+            throw HttpException::validation(['format' => 'Choose JSON or CSV export format.']);
+        }
+        $export = $format === 'csv'
+            ? $this->ledger->exportCsv($ctx, $request->query)
+            : $this->ledger->exportBundle($ctx, $request->query);
+        $bytes = (string) $export['content'];
+        $filename = preg_replace('/[^A-Za-z0-9._-]/', '_', (string) $export['filename']) ?: 'governance-audit-export';
+        return new Response(200, [
+            'Content-Type' => (string) ($export['contentType'] ?? ($format === 'csv' ? 'text/csv; charset=utf-8' : 'application/json; charset=utf-8')),
+            'Content-Length' => (string) strlen($bytes),
+            'Content-Disposition' => sprintf('attachment; filename="%s"', $filename),
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store',
+        ], $bytes);
     }
 }

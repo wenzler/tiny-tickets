@@ -809,6 +809,7 @@ final class DrawerService
             'core:tenant_administrator' => ['app:doc_drawer:drawer_admin', 5],
             'core:governance_board' => ['app:doc_drawer:drawer_reviewer', 4],
             'core:governance_reviewer' => ['app:doc_drawer:drawer_reviewer', 3],
+            'core:governance_risk_manager' => ['app:doc_drawer:drawer_reviewer', 3],
             'core:governance_auditor' => ['app:doc_drawer:drawer_reader', 2],
         ];
         foreach ($this->users->forTenant($tenantId) as $user) {

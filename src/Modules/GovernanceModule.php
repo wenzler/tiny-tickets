@@ -22,7 +22,7 @@ final class GovernanceModule implements ModuleInterface
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new GovernanceController($app->dataLifecycleService, $app->governanceComplianceService, $app->auth);
+        $controller = new GovernanceController($app->dataLifecycleService, $app->governanceComplianceService, $app->governanceLedgerService, $app->auth);
         $privacy = new GovernancePrivacyController($app->privacyRequests, $app->auth);
         $publicPrivacy = new PrivacyController($app->privacy, $app->privacyRequests);
         $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $publicPrivacy->unsubscribe($r));
@@ -94,6 +94,8 @@ final class GovernanceModule implements ModuleInterface
         $router->get('/api/governance/compliance/evidence/{id}', fn (Request $r, array $p) => $controller->evidenceManifest($r, $p));
         $router->get('/api/governance/compliance/evidence/{id}/bundle', fn (Request $r, array $p) => $controller->evidenceManifestBundle($r, $p));
         $router->get('/api/governance/compliance/audit', fn (Request $r, array $p = []) => $controller->auditLog($r));
+        $router->get('/api/governance/audit', fn (Request $r, array $p = []) => $controller->audit($r));
+        $router->get('/api/governance/audit/export', fn (Request $r, array $p = []) => $controller->auditExport($r));
     }
 
     public function contributeMeta(AuthContextDTO $ctx, array $meta, App $app): array
@@ -116,6 +118,10 @@ final class GovernanceModule implements ModuleInterface
             ],
             'privacyPermissions' => [
                 'canManage' => $ctx->can('core:governance.privacy.manage'),
+            ],
+            'auditPermissions' => [
+                'canView' => $app->governanceLedgerService->canView($ctx),
+                'canExport' => $app->governanceLedgerService->canView($ctx),
             ],
         ];
         $meta['governancePrivacyProviders'] = $app->privacyRequests->providers();

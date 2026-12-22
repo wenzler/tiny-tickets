@@ -12,6 +12,7 @@ const governanceModule = (await import('../../public/assets/js/modules/governanc
 const { renderGovernancePage } = await import('../../public/assets/js/pages/governance.js');
 const { renderGovernanceCompliancePage } = await import('../../public/assets/js/pages/governance-compliance.js');
 const { renderGovernanceServiceDossierPage } = await import('../../public/assets/js/pages/governance-service-dossier.js');
+const { renderGovernanceAuditPage } = await import('../../public/assets/js/pages/governance-audit.js');
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const policyForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_policy.json', import.meta.url), 'utf8'));
 const approvalForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/governance_lifecycle_approval.json', import.meta.url), 'utf8'));
@@ -188,10 +189,18 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.equal(governanceModule.id, 'governance');
   assert.equal(governanceModule.plugin, 'governance');
   assert.equal(governanceModule.brand, 'Governance');
-  assert.equal(governanceModule.routes.length, 5);
+  assert.equal(governanceModule.routes.length, 6);
   assert.equal(governanceModule.routes[0].path, '/governance');
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/compliance'));
   assert.ok(governanceModule.routes.some((r) => r.path === '/governance/services/:id'));
+  const auditRoute = governanceModule.routes.find((r) => r.path === '/governance/audit');
+  assert.ok(auditRoute, 'governance audit route exists');
+  assert.equal(auditRoute.exportName, 'renderGovernanceAuditPage');
+  assert.ok(auditRoute.permissions.includes('core:governance.risk.manage'));
+  assert.ok(auditRoute.permissions.includes('core:governance.review'));
+  assert.ok(auditRoute.permissions.includes('core:governance.approve'));
+  assert.ok(auditRoute.permissions.includes('core:governance.audit'));
+  assert.ok(!auditRoute.permissions.includes('core:governance.respond.assigned'), 'scoped responder cannot open audit ledger route');
   const complianceRoute = governanceModule.routes.find((r) => r.path === '/governance/compliance');
   assert.ok(complianceRoute.permissions.includes('core:governance.risk.manage'));
   assert.ok(complianceRoute.permissions.includes('core:governance.respond.assigned'));
@@ -201,7 +210,7 @@ test('governance module descriptor and dataSource lifecycle methods exist', asyn
   assert.deepEqual(privacyRoute.permissions, ['core:governance.privacy.manage']);
   const privacyMod = await privacyRoute.load();
   assert.equal(typeof privacyMod[privacyRoute.exportName], 'function');
-  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion']) {
+  for (const name of ['getGovernanceLifecycle', 'updateGovernanceLifecyclePolicy', 'runGovernanceLifecycle', 'restoreGovernanceDrawer', 'restoreGovernanceStage1', 'restoreGovernanceStage2', 'requestGovernanceLifecycleApproval', 'decideGovernanceLifecycleApproval', 'createGovernanceHold', 'releaseGovernanceHold', 'getGovernanceCompliance', 'listGovernanceObligations', 'createGovernanceObligation', 'updateGovernanceObligation', 'deleteGovernanceObligation', 'getGovernanceObligationClocks', 'migrateGovernanceAssessment2022', 'createGovernanceAssessment', 'submitGovernanceAssessment', 'reviewGovernanceAssessment', 'createGovernanceFinding', 'createGovernanceSchedule', 'getGovernanceServiceDossier', 'acknowledgeGovernanceObligation', 'getGovernanceManagementReviewPack', 'downloadGovernanceManagementReviewPack', 'createGovernanceComplianceTemplate', 'createGovernanceComplianceTemplateVersion', 'getGovernanceAuditLedger', 'downloadGovernanceAuditExport']) {
     assert.equal(typeof dataSource[name], 'function', `dataSource.${name} must exist`);
   }
   const mod = await governanceModule.routes[0].load();
@@ -929,6 +938,100 @@ test('Governance compliance page renders rich question widgets, shared workflow 
   modal.querySelector('[data-modal-submit]').click();
   await waitFor(() => findingUpdates.length === 1);
   assert.deepEqual(findingUpdates[0], { id: 'gof_board', payload: { status: 'accepted', residualScore: 9, note: 'Board accepted residual risk' } });
+});
+
+test('Governance audit page renders unified events, KPIs, exceptions, evidence index and filters/exports', async () => {
+  const overview = {
+    schema: 'tiny-tickets-governance-audit-v1',
+    generatedAt: '2026-02-03T09:00:00Z',
+    tenant: { id: 'ten_demo', name: 'Northwind Technology Group', slug: 'northwind-tech' },
+    filters: {},
+    sources: [
+      { id: 'lifecycle', label: 'Data lifecycle ledger', category: 'retention', app: 'governance', eventCount: 1 },
+      { id: 'privacy', label: 'Privacy request events', category: 'privacy', app: 'governance', eventCount: 1 },
+    ],
+    evidenceSources: [
+      { id: 'drawer_manifests', label: 'Doc Drawer signed manifests', app: 'doc_drawer', category: 'evidence', evidenceCount: 1 },
+      { id: 'privacy_exports', label: 'Privacy subject exports', app: 'governance', category: 'privacy', evidenceCount: 1 },
+    ],
+    kpis: {
+      activeRecords: 12, policiesEnabled: 5, policiesTotal: 6, policyCoveragePercent: 83,
+      stage1Entries: 2, stage2Packages: 1, anonymisedPackages: 0, tombstones: 1, activeHolds: 1,
+      pendingDestruction: 1, blockedDestruction: 1, pendingApprovals: 0, pendingReviews: 0,
+      ledgerEntries: 2, lastArchiveAt: '2026-02-01T00:00:00Z', lastPolicyUpdatedAt: '2026-01-30T00:00:00Z',
+      evidenceTotal: 2, evidenceVerified: 2, evidencePending: 0, evidenceRevoked: 0,
+    },
+    exceptions: [
+      { code: 'overdue_assessments', category: 'compliance', severity: 'high', source: 'compliance', count: 1, message: '1 overdue assessment cycle(s).', items: [{ id: 'gas_1', reference: 'GAS-1', title: 'Annual review', status: 'draft', dueAt: '2026-01-01T00:00:00Z', link: '#/governance/compliance' }] },
+      { code: 'active_legal_holds', category: 'retention', severity: 'info', source: 'lifecycle', count: 1, message: '1 active legal/retention hold(s) apply.', items: [{ id: 'ahl_1', label: 'Litigation hold', reference: 'CASE-7', link: '#/governance' }] },
+    ],
+    exceptionCounts: { total: 2, rows: 2, critical: 0, high: 1, medium: 0, low: 0, info: 1 },
+    counts: {
+      eventsTotal: 2, eventsFiltered: 2, evidenceTotal: 2, evidenceFiltered: 2,
+      bySource: { lifecycle: 1, privacy: 1 }, byCategory: { retention: 1, privacy: 1 }, byOutcome: { warning: 1, success: 1 },
+      evidenceBySource: { drawer_manifests: 1, privacy_exports: 1 }, evidenceByApp: { doc_drawer: 1, governance: 1 },
+      evidenceByStatus: { verified: 1, released: 1 },
+    },
+    events: [
+      { id: 'lifecycle:glg_1', at: '2026-02-01T00:00:00Z', source: 'lifecycle', sourceLabel: 'Data lifecycle ledger', category: 'retention', app: 'governance', action: 'lifecycle.hold_created', outcome: 'warning', actorName: 'Greta Governance', targetType: 'archive_hold', targetId: 'ahl_1', targetLabel: 'CASE-7', summary: 'Legal/retention hold created: CASE-7', details: { reference: 'CASE-7' } },
+      { id: 'privacy:prve_1', at: '2026-02-02T00:00:00Z', source: 'privacy', sourceLabel: 'Privacy request events', category: 'privacy', app: 'governance', action: 'privacy.identity_verified', outcome: 'success', actorName: 'Demo Privacy Officer', targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1 · access', summary: 'Identity verified manually (manual).', details: { method: 'manual' } },
+    ],
+    evidence: [
+      { id: 'drawer_manifests:dman_1', at: '2026-02-01T00:00:00Z', source: 'drawer_manifests', sourceLabel: 'Doc Drawer signed manifests', category: 'evidence', app: 'doc_drawer', evidenceType: 'manifest', reference: 'rev_1', title: 'Signed snapshot', status: 'verified', verified: true, targetType: 'drawer_manifest', targetId: 'dman_1', targetLabel: 'GOV · Page · Signed snapshot', manifestId: 'dman_1', hash: 'a'.repeat(64), expiresAt: null, link: '#/drawer/pages/node_1', details: {} },
+      { id: 'privacy_exports:prvx_1', at: '2026-02-02T00:00:00Z', source: 'privacy_exports', sourceLabel: 'Privacy subject exports', category: 'privacy', app: 'governance', evidenceType: 'export_bundle', reference: 'PRV-1', title: 'Privacy subject export · access', status: 'released', verified: true, targetType: 'privacy_request', targetId: 'prv_1', targetLabel: 'PRV-1', manifestId: null, hash: null, expiresAt: '2026-03-01T00:00:00Z', link: '#/governance/privacy', details: {} },
+    ],
+    permissions: { canView: true, canExport: true },
+  };
+  const filterCalls = [];
+  const exports = [];
+  stubDataSource({
+    getGovernanceAuditLedger: async (params) => { filterCalls.push(params); return { ...overview, filters: params }; },
+    downloadGovernanceAuditExport: async (params) => { exports.push(params); return { blob: new Blob(['{}']), filename: params?.format === 'csv' ? 'governance-audit-events.csv' : 'governance-audit-bundle.json' }; },
+  });
+  await renderGovernanceAuditPage({ path: '/governance/audit', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-event="privacy:prve_1"]'));
+  assert.deepEqual(filterCalls[0], {});
+  assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance/audit"].active'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-audit-action="export-bundle"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-audit-action="export-events-csv"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-governance-audit-action="export-evidence-csv"]'));
+  assert.equal(body.querySelector('[data-governance-kpi="activeRecords"]').textContent.includes('12'), true);
+  assert.equal(body.querySelector('[data-governance-kpi="policies"]').textContent.includes('5/6'), true);
+  assert.equal(body.querySelector('[data-governance-kpi="blockedDestruction"]').textContent.includes('1'), true);
+  assert.match(body.querySelector('[data-governance-exception="overdue_assessments"]').textContent, /Overdue assessment cycles/);
+  assert.ok(body.querySelector('[data-governance-exception="overdue_assessments"] a[href="#/governance/compliance"]'));
+  assert.match(body.querySelector('[data-governance-exception="active_legal_holds"]').textContent, /Active legal\/retention holds/);
+  assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"]').textContent.includes('dman_1'));
+  assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"] [href="#/drawer/pages/node_1"]'));
+  assert.match(body.querySelector('[data-governance-evidence-item="privacy_exports:prvx_1"]').textContent, /Released/);
+  assert.ok(body.querySelector('[data-governance-event="lifecycle:glg_1"]').textContent.includes('Legal/retention hold created'));
+  assert.ok(body.querySelector('[data-governance-event="privacy:prve_1"]').textContent.includes('Identity verified'));
+  const sourceSelect = body.querySelector('select[name="source"]');
+  assert.ok(sourceSelect.querySelector('option[value="privacy"]'));
+  const evidenceSourceSelect = body.querySelector('select[name="evidenceSource"]');
+  assert.ok(evidenceSourceSelect.querySelector('option[value="drawer_manifests"]'));
+
+  // Apply filters through the form.
+  body.querySelector('input[name="q"]').value = 'evidence';
+  sourceSelect.value = 'privacy';
+  evidenceSourceSelect.value = 'privacy_exports';
+  body.querySelector('form[data-governance-audit-filters]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => filterCalls.length === 2);
+  assert.deepEqual(filterCalls[1], { q: 'evidence', source: 'privacy', evidenceSource: 'privacy_exports' });
+  await waitFor(() => body.querySelector('input[name="q"]').value === 'evidence');
+
+  // Clear filters then export bundle + CSV through dataSource.
+  document.querySelector('[data-governance-audit-action="clear-filters"]').click();
+  await waitFor(() => filterCalls.length === 3);
+  assert.deepEqual(filterCalls[2], {});
+  document.querySelector('[data-page-actions] [data-governance-audit-action="export-bundle"]').click();
+  document.querySelector('[data-page-actions] [data-governance-audit-action="export-events-csv"]').click();
+  document.querySelector('[data-page-actions] [data-governance-audit-action="export-evidence-csv"]').click();
+  await waitFor(() => exports.length === 3);
+  assert.deepEqual(exports[0], { format: 'json' });
+  assert.deepEqual(exports[1], { format: 'csv', entity: 'events' });
+  assert.deepEqual(exports[2], { format: 'csv', entity: 'evidence' });
 });
 
 test('403 pages omit plugin sidebars (no leaked names) while other plugin error pages hydrate safely', async () => {

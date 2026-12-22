@@ -566,6 +566,124 @@ final class PrivacyRequestService
     }
 
     /** @return array<int, array<string, mixed>> */
+    /**
+     * Tenant-scoped privacy audit event projection for the unified Governance
+     * audit ledger. Internal handler notes are summarised generically and
+     * personal-data before/after values in event meta are not exported.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function auditEventsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->all($tenantId) as $request) {
+            foreach ($request->events as $event) {
+                if (!is_array($event)) {
+                    continue;
+                }
+                $type = (string) ($event['type'] ?? 'update');
+                $meta = is_array($event['meta'] ?? null) ? $event['meta'] : [];
+                $safeMeta = [];
+                foreach (['status', 'method', 'fields', 'counts', 'days', 'dueAt', 'pausedDays', 'tickets', 'contacts', 'includeInternalNotes', 'expiresAt'] as $key) {
+                    if (array_key_exists($key, $meta) && (is_scalar($meta[$key]) || is_array($meta[$key]))) {
+                        $safeMeta[$key] = $meta[$key];
+                    }
+                }
+                if (isset($meta['legalHolds']) && is_array($meta['legalHolds'])) {
+                    $safeMeta['legalHoldCount'] = count($meta['legalHolds']);
+                }
+                $summary = (string) ($event['summary'] ?? '');
+                if ($type === 'handler_note') {
+                    $summary = 'Internal handler note recorded.';
+                }
+                $out[] = [
+                    'id' => (string) ($event['id'] ?? ''),
+                    'requestId' => $request->id,
+                    'reference' => $request->reference,
+                    'requestType' => $request->type,
+                    'requestStatus' => $request->status,
+                    'eventType' => $type,
+                    'visibility' => (string) ($event['visibility'] ?? 'internal'),
+                    'at' => (string) ($event['at'] ?? $request->updatedAt),
+                    'byId' => isset($event['by']) && is_string($event['by']) ? $event['by'] : null,
+                    'byName' => (string) ($event['byName'] ?? ''),
+                    'summary' => $summary,
+                    'meta' => $safeMeta,
+                ];
+            }
+        }
+        usort($out, static fn (array $a, array $b): int => strcmp((string) ($b['at'] ?? ''), (string) ($a['at'] ?? '')));
+        return $out;
+    }
+
+    /**
+     * Metadata-only privacy export artifact projection for the evidence index.
+     * Bundle contents and requester contact details are intentionally omitted.
+     *
+     * @return array<int,array<string,mixed>>
+     */
+    public function exportArtifactsForTenant(string $tenantId): array
+    {
+        $out = [];
+        foreach ($this->all($tenantId) as $request) {
+            $export = is_array($request->export) ? $request->export : null;
+            if ($export === null) {
+                continue;
+            }
+            $out[] = [
+                'id' => (string) ($export['id'] ?? ($request->id . ':export')),
+                'requestId' => $request->id,
+                'reference' => $request->reference,
+                'requestType' => $request->type,
+                'preparedAt' => (string) ($export['preparedAt'] ?? ''),
+                'preparedById' => $export['preparedBy'] ?? null,
+                'preparedByName' => (string) ($export['preparedByName'] ?? ''),
+                'expiresAt' => $export['expiresAt'] ?? null,
+                'releasedAt' => $export['releasedAt'] ?? null,
+                'releasedById' => $export['releasedBy'] ?? null,
+                'releasedByName' => $export['releasedByName'] ?? null,
+                'includeInternalNotes' => (bool) ($export['includeInternalNotes'] ?? false),
+                'downloadCount' => (int) ($export['downloadCount'] ?? 0),
+                'lastDownloadedAt' => $export['lastDownloadedAt'] ?? null,
+                'summary' => is_array($export['summary'] ?? null) ? $export['summary'] : [],
+            ];
+        }
+        usort($out, static fn (array $a, array $b): int => strcmp((string) ($b['preparedAt'] ?? ''), (string) ($a['preparedAt'] ?? '')));
+        return $out;
+    }
+
+    /**
+     * Tenant-scoped privacy exception summary (overdue requests and status
+     * counts) for the compliance exception dashboard.
+     *
+     * @return array{counts:array<string,int>,overdue:array<int,array<string,mixed>>}
+     */
+    public function auditSummaryForTenant(string $tenantId): array
+    {
+        $now = Dates::now();
+        $counts = array_fill_keys(self::STATUSES, 0);
+        $overdue = [];
+        foreach ($this->all($tenantId) as $request) {
+            $counts[$request->status] = ($counts[$request->status] ?? 0) + 1;
+            $isOverdue = !in_array($request->status, ['completed', 'rejected', 'withdrawn'], true)
+                && $request->dueAt !== ''
+                && Dates::isPast($request->dueAt, $now)
+                && $request->clockStoppedAt === null;
+            if ($isOverdue) {
+                $overdue[] = [
+                    'id' => $request->id,
+                    'reference' => $request->reference,
+                    'type' => $request->type,
+                    'status' => $request->status,
+                    'dueAt' => $request->dueAt,
+                    'verified' => $request->verifiedAt !== null,
+                ];
+            }
+        }
+        $counts['overdue'] = count($overdue);
+        return ['counts' => $counts, 'overdue' => $overdue];
+    }
+
     public function exportForTenant(string $tenantId): array
     {
         $rows = [];
