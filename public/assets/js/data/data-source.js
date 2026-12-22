@@ -616,6 +616,7 @@ export class HttpDataSource {
   async createCategory(payload) { return (await this.http.post('/categories', payload)).data; }
   async updateCategory(id, payload) { return (await this.http.patch(`/categories/${encodeURIComponent(id)}`, payload)).data; }
   async deactivateCategory(id) { return (await this.http.delete(`/categories/${encodeURIComponent(id)}`)).data; }
+  async getDataAdminCatalog() { return (await this.http.get('/data-admin/catalog')).data; }
   async listDataLists(listKey) { return (await this.http.get('/lists', { listKey })).data; }
   async createDataListEntry(payload) { return (await this.http.post('/lists', payload)).data; }
   async updateDataListEntry(listKey, id, payload) { return (await this.http.patch(`/lists/${encodeURIComponent(listKey)}/${encodeURIComponent(id)}`, payload)).data; }

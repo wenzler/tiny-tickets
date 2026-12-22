@@ -27,7 +27,7 @@ final class DataChangeController
         return Response::json(['data' => [
             'changes' => $this->changes->listFor($ctx),
             'permissions' => [
-                'canSubmit' => $ctx->can('app:tiny_tickets:data.manage'),
+                'canSubmit' => $ctx->can('core:data.manage') || $ctx->can('app:tiny_tickets:data.manage'),
                 'canApprove' => $this->changes->canApprove($ctx),
             ],
         ]]);

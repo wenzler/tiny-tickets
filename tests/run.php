@@ -12615,6 +12615,138 @@ test('data approval covers SLA, customers, routing rules, support queues and tea
 });
 
 
+
+echo "\nShared core data administration\n";
+
+test('core data administration registry exposes contributed resources, option lists, actions and permissions for built-ins and plugins', function () use ($app, &$adminCtx, &$requesterCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $adminCtx->tenant->id;
+    same(null, $app->pluginCatalog->appForModule('data_admin'), 'data_admin module is core and not gated by an app plugin');
+    same(null, $app->pluginCatalog->appForApiPath('/api/lists'), 'core option-list API is not gated by Tiny Tickets app');
+    same(null, $app->pluginCatalog->appForApiPath('/api/data-changes'), 'core maker-checker API is not gated by Tiny Tickets app');
+    $catalog = $app->dataAdminRegistry->catalogForContext($adminCtx);
+    ok($catalog['permissions']['canView'] && $catalog['permissions']['canManage'] && $catalog['permissions']['canApprove'], 'master admin sees full data-admin catalog permissions');
+    $resourceIds = array_column($catalog['resources'], 'id');
+    foreach (['lists', 'categories', 'sla_levels', 'sla_calendars', 'sla_policy', 'customers', 'routing_rules', 'support_queues', 'groups', 'service_catalog'] as $expectedResource) {
+        ok(in_array($expectedResource, $resourceIds, true), 'built-in modules contribute data-admin resource: ' . $expectedResource);
+    }
+    $resourceMap = [];
+    foreach ($catalog['resources'] as $resource) {
+        $resourceMap[(string) $resource['id']] = $resource;
+        ok(!empty($resource['actions']) && !empty($resource['actionNames']), 'contributed resource declares actions: ' . $resource['id']);
+    }
+    ok(($resourceMap['lists']['kind'] ?? '') === 'option_lists' && ($resourceMap['lists']['route'] ?? '') === '/data?tab=lists', 'core option-lists resource is contributed by DataAdminModule');
+    ok(($resourceMap['routing_rules']['approval'] ?? false) === true, 'routing rules resource uses maker-checker approval');
+    ok(($resourceMap['sla_policy']['approval'] ?? true) === false && ($resourceMap['sla_policy']['auditOnly'] ?? false) === true, 'SLA policy is audited direct-write');
+    $optionListKeys = array_column($catalog['optionLists'], 'key');
+    foreach (['asset_locations', 'asset_countries', 'service_hours', 'availability_targets', 'asset_vendors', 'asset_operating_systems', 'environments', 'service_catalog', 'service_catalog_categories'] as $expectedList) {
+        ok(in_array($expectedList, $optionListKeys, true), 'Tiny Tickets contributes option list descriptor: ' . $expectedList);
+    }
+    $vendorList = $app->dataAdminRegistry->optionListDefinition($tenantId, 'asset_vendors');
+    ok($vendorList !== null && in_array('create', $vendorList['actions'], true) && $vendorList['app'] === 'tiny_tickets', 'option list descriptor carries app, actions and fields');
+    ok(!$app->dataAdminRegistry->canViewCatalog($requesterCtx), 'ordinary requesters cannot view the shared data-admin catalog');
+
+    // Simulated external plugin contribution with custom actions, fields, permissions and app gating.
+    $wasDocDrawerEnabled = $app->workspacePlugins->isEnabled($tenantId, 'doc_drawer');
+    $listKey = 'plugin_vocab_' . strtolower($tag);
+    $resourceId = 'plugin_records_' . strtolower($tag);
+    $resourcePath = '/api/test-data-plugin-' . strtolower($tag);
+    try {
+        $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', true);
+        $app->dataAdminRegistry->registerContribution('test_plugin_' . $tag, 'doc_drawer', [
+            'optionLists' => [
+                $listKey => [
+                    'label' => 'Plugin vocabulary ' . $tag,
+                    'description' => 'Contributed by a plugin test.',
+                    'base' => [['id' => 'base-one', 'label' => 'Base one']],
+                    'actions' => ['create', 'update'],
+                    'fields' => ['label', 'description'],
+                    'managePermissions' => ['core:data.manage'],
+                    'group' => 'Test plugin',
+                ],
+            ],
+            'resources' => [[
+                'id' => $resourceId,
+                'label' => 'Plugin records ' . $tag,
+                'description' => 'Contributed resource test.',
+                'group' => 'Test plugin',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => $resourcePath],
+                    'create' => ['method' => 'POST', 'path' => $resourcePath],
+                    'update' => ['method' => 'PATCH', 'path' => $resourcePath . '/{id}'],
+                ],
+                'approval' => true,
+                'submitPermissions' => ['core:data.manage'],
+                'managePermissions' => ['core:data.manage'],
+            ]],
+        ]);
+        $duplicateRejected = false;
+        try {
+            $app->dataAdminRegistry->registerContribution('duplicate_plugin', 'doc_drawer', ['optionLists' => [$listKey => ['label' => 'Duplicate']]]);
+        } catch (InvalidArgumentException) {
+            $duplicateRejected = true;
+        }
+        ok($duplicateRejected, 'duplicate option-list contribution key is rejected');
+        ok($app->dataAdminRegistry->optionListDefinition($tenantId, $listKey) !== null, 'enabled app plugin option list is visible');
+        ok(in_array($resourceId, array_column($app->dataAdminRegistry->resources($tenantId), 'id'), true), 'enabled app plugin resource is visible');
+        $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', false);
+        same(null, $app->dataAdminRegistry->optionListDefinition($tenantId, $listKey), 'disabled app plugin option list is hidden');
+        ok(!in_array($resourceId, array_column($app->dataAdminRegistry->resources($tenantId), 'id'), true), 'disabled app plugin resource is hidden');
+        $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', true);
+
+        $dataAdmin = $app->userService->create($adminCtx, [
+            'name' => 'Core Data Admin ' . $tag, 'email' => 'core.data.admin.' . strtolower($tag) . '@northwind.example',
+            'roles' => ['app:tiny_tickets:data_admin'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+        $dataCtx = $app->auth->contextForUser($app->usersRepo->findById($dataAdmin->id));
+        ok($dataCtx->can('core:data.manage') && $dataCtx->can('app:tiny_tickets:data.manage'), 'existing data administrator role receives shared core data permission');
+        $descriptor = $app->dataListService->descriptors($dataCtx)[$listKey] ?? null;
+        ok($descriptor !== null && ($descriptor['allowedActions'] ?? []) === ['create', 'update'] && !in_array('deactivate', $descriptor['allowedActions'], true), 'option-list descriptor exposes only allowed actions for current user');
+        $entry = $app->dataListService->create($dataCtx, [
+            'listKey' => $listKey, 'id' => 'plugin-entry-' . strtolower($tag), 'label' => 'Plugin entry ' . $tag,
+            'description' => 'Plugin description', 'icon' => 'bi-x-circle', 'color' => 'danger', 'sortOrder' => 5,
+        ]);
+        same('Plugin entry ' . $tag, $entry->label);
+        same('Plugin description', $entry->description);
+        same('', $entry->icon, 'fields not declared by list descriptor are ignored');
+        same('', $entry->color);
+        same(100, $entry->sortOrder);
+        $updated = $app->dataListService->update($dataCtx, $listKey, $entry->id, ['label' => 'Plugin entry updated ' . $tag]);
+        same('Plugin entry updated ' . $tag, $updated->label);
+        $denied = expectHttp(fn () => $app->dataListService->deactivate($dataCtx, $listKey, $entry->id), 403, 'forbidden');
+        ok(str_contains($denied->getMessage(), 'deactivate'), 'disallowed option-list action is rejected with an explicit action message');
+        $customCatalog = $app->dataAdminRegistry->catalogForContext($dataCtx);
+        ok(in_array($listKey, array_column($customCatalog['optionLists'], 'key'), true), 'plugin option list appears in data-admin catalog for permitted user');
+        $customResource = null;
+        foreach ($customCatalog['resources'] as $row) {
+            if (($row['id'] ?? '') === $resourceId) { $customResource = $row; break; }
+        }
+        ok($customResource !== null && ($customResource['permissions']['canSubmit'] ?? false) === true && ($customResource['permissions']['canApprove'] ?? true) === false, 'contributed resource exposes action and permission metadata');
+        $match = $app->dataAdminRegistry->matchAction($tenantId, $resourcePath . '/rec-42', 'PATCH');
+        ok($match !== null && ($match['resource']['id'] ?? '') === $resourceId && ($match['action'] ?? '') === 'update' && ($match['params']['id'] ?? '') === 'rec-42', 'contributed resource endpoint match captures action and id');
+        $summary = $app->dataChangeService->describe('POST', $resourcePath, ['label' => 'New plugin record']);
+        same('Plugin records ' . $tag . ': Create — New plugin record', $summary);
+        expectHttp(fn () => $app->dataListService->create($app->auth->contextForUser($requesterCtx->user), ['listKey' => $listKey, 'label' => 'Nope']), 403, 'forbidden');
+        $dataToken = $app->userService->createApiToken($adminCtx, $dataAdmin->id, ['name' => 'Core data admin ' . $tag, 'type' => 'full'])['token'];
+        $_SESSION = [];
+        $catalogResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/data-admin/catalog', [], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
+        $app->auth->setRequest(null);
+        same(200, $catalogResponse->status, 'core data-admin catalog endpoint responds to data administrators');
+        $catalogPayload = json_decode(json_encode($catalogResponse->data), true)['data'] ?? [];
+        ok(in_array($listKey, array_column($catalogPayload['optionLists'] ?? [], 'key'), true), 'catalog endpoint includes contributed plugin option list');
+        ok(in_array($resourceId, array_column($catalogPayload['resources'] ?? [], 'id'), true), 'catalog endpoint includes contributed plugin resource');
+        $_SESSION = [];
+        $listsResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/lists', ['listKey' => $listKey], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
+        $app->auth->setRequest(null);
+        same(200, $listsResponse->status, 'core option-list endpoint responds to data administrators');
+        $listsPayload = json_decode(json_encode($listsResponse->data), true)['data'] ?? [];
+        ok(in_array($listKey, array_column($listsPayload['listKeys'] ?? [], 'key'), true), 'option-list endpoint lists contributed plugin vocabulary');
+    } finally {
+        $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', $wasDocDrawerEnabled);
+    }
+});
+
+
 echo "\nUnified SLA calendars, policies, clocks and alerts\n";
 
 test('SLA business calendars calculate working time across DST and holidays, resolve assignments and transfer/delete cleanly', function () use ($app, &$adminCtx): void {

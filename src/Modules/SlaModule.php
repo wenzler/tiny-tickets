@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\ReportingController;
 use TinyTickets\Controllers\ServiceProfileController;
 use TinyTickets\Controllers\SlaCalendarController;
@@ -16,7 +17,7 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Services\SlaPolicyService;
 
 /** Service level management matrix, business calendars, policy and reporting. */
-final class SlaModule implements ModuleInterface
+final class SlaModule implements ModuleInterface, DataAdminContributorInterface
 {
     public function id(): string
     {
@@ -87,5 +88,56 @@ final class SlaModule implements ModuleInterface
             SlaPolicyService::REQUEST_STATUSES
         );
         return $meta;
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        return [
+            'resources' => [
+                [
+                    'id' => 'sla_levels',
+                    'label' => 'SLA levels',
+                    'description' => 'Response/resolution targets, criticality/environment mapping and availability targets.',
+                    'group' => 'Tiny Tickets',
+                    'area' => 'sla_levels',
+                    'actions' => [
+                        'list' => ['method' => 'GET', 'path' => '/api/sla-levels'],
+                        'update' => ['method' => 'PATCH', 'path' => '/api/sla-levels/{id}'],
+                    ],
+                    'route' => '/data?tab=sla',
+                    'approval' => true,
+                ],
+                [
+                    'id' => 'sla_calendars',
+                    'label' => 'SLA calendars',
+                    'description' => 'Business calendars, working hours and holiday exceptions used by SLA calculations.',
+                    'group' => 'Tiny Tickets',
+                    'area' => 'sla_calendars',
+                    'actions' => [
+                        'list' => ['method' => 'GET', 'path' => '/api/sla-calendars'],
+                        'create' => ['method' => 'POST', 'path' => '/api/sla-calendars'],
+                        'update' => ['method' => 'PATCH', 'path' => '/api/sla-calendars/{id}'],
+                        'deactivate' => ['method' => 'DELETE', 'path' => '/api/sla-calendars/{id}'],
+                    ],
+                    'route' => '/sla',
+                    'approval' => false,
+                    'auditOnly' => true,
+                ],
+                [
+                    'id' => 'sla_policy',
+                    'label' => 'SLA policy',
+                    'description' => 'Tenant SLA pause/alerts and near-breach policy configuration.',
+                    'group' => 'Tiny Tickets',
+                    'area' => 'sla_policy',
+                    'actions' => [
+                        'list' => ['method' => 'GET', 'path' => '/api/sla-policy'],
+                        'update' => ['method' => 'PATCH', 'path' => '/api/sla-policy'],
+                    ],
+                    'route' => '/sla',
+                    'approval' => false,
+                    'auditOnly' => true,
+                ],
+            ],
+        ];
     }
 }

@@ -11,11 +11,11 @@ final class DataListController
     public function index(Request $request): Response
     {
         $ctx=$this->auth->requireContext();
-        $keys=$this->lists->listKeys();
+        $keys=$this->lists->listKeys($ctx->tenant->id);
         $listKey=$request->queryString('listKey',$keys[0]??'asset_locations')??'';
         if (!in_array($listKey,$keys,true)) $listKey=$keys[0]??'';
         return Response::json(['data'=>[
-            'listKeys'=>array_values($this->lists->descriptors()),
+            'listKeys'=>array_values($this->lists->descriptors($ctx)),
             'listKey'=>$listKey,
             'entries'=>$listKey!==''?$this->lists->listFor($ctx,$listKey,true):[],
         ]]);

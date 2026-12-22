@@ -35,7 +35,9 @@ use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
 use TinyTickets\Modules\RoutingRuleModule;
-use TinyTickets\Modules\DataChangeModule;
+use TinyTickets\Modules\DataAdminModule;
+use TinyTickets\Contracts\DataAdminContributorInterface;
+use TinyTickets\Services\DataAdminRegistry;
 use TinyTickets\Services\DataAuditService;
 use TinyTickets\Services\DataLifecycleService;
 use TinyTickets\Services\DataLifecycleJobHandler;
@@ -342,6 +344,7 @@ final class App
     public readonly MailAgentService $mailAgentService;
     public readonly MailAgentSetupService $mailAgentSetupService;
     public readonly CategoryService $categoryService;
+    public readonly DataAdminRegistry $dataAdminRegistry;
     public readonly DataListService $dataListService;
     public readonly SlaLevelService $slaLevelService;
     public readonly SlaCalendarService $slaCalendarService;
@@ -485,6 +488,7 @@ final class App
         $this->projectAccess = new ProjectAccessService($this->projectsRepo, $this->store, $this->usersRepo, $this->groupsRepo);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
+        $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins);
         $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly);
         $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly);
         $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
@@ -616,7 +620,7 @@ final class App
         );
 
         $throttle = new LoginThrottle($this->store, 5, 900, $this->readOnly);
-        $this->dataListService = new DataListService($this->dataListsRepo, $this->itsm);
+        $this->dataListService = new DataListService($this->dataListsRepo, $this->dataAdminRegistry);
         $this->customerService = new CustomerService(
             $this->customerOrganisationsRepo,
             $this->customerContactsRepo,
@@ -772,7 +776,7 @@ final class App
         $this->modules->register(new ReleaseModule());
         $this->modules->register(new ProblemModule());
         $this->modules->register(new RoutingRuleModule());
-        $this->modules->register(new DataChangeModule());
+        $this->modules->register(new DataAdminModule());
         $this->modules->register(new \TinyTickets\Modules\GovernanceModule());
         $this->modules->register(new NotificationSettingsModule());
         $this->modules->register(new SupportQueueModule());
@@ -947,8 +951,17 @@ final class App
         $this->approvalService->setGovernanceCompliance($this->governanceComplianceService);
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
-        $this->dataChangeService = new DataChangeService($this->store);
-        $this->dataAuditService = new DataAuditService($this->store);
+        $this->dataChangeService = new DataChangeService($this->store, $this->dataAdminRegistry);
+        $this->dataAuditService = new DataAuditService($this->store, $this->dataAdminRegistry);
+        foreach ($this->modules->all() as $module) {
+            if ($module instanceof DataAdminContributorInterface) {
+                $this->dataAdminRegistry->registerContribution(
+                    $module->id(),
+                    $this->pluginCatalog->appForModule($module->id()),
+                    $module->contributeDataAdmin($this)
+                );
+            }
+        }
         $this->governanceAuditSources = new GovernanceAuditSourceRegistry();
         $this->governanceAuditSources->register(new LifecycleAuditSource($this->dataLifecycleService));
         $this->governanceAuditSources->register(new ComplianceAuditSource($this->governanceComplianceService));
@@ -1031,10 +1044,18 @@ final class App
             }
             $response = $this->router->dispatch($request);
             if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)
-                && $this->dataAuditService->isAuditedPath($request->path)
                 && $response->status < 400) {
-                $ctx = $this->auth->currentContext();
-                if ($ctx !== null) {
+                try {
+                    $ctx = $this->auth->currentContext();
+                } catch (\Throwable) {
+                    $ctx = null;
+                }
+                $auditResource = $ctx !== null
+                    ? $this->dataAdminRegistry->resourceForPath($ctx->tenant->id, $request->path)
+                    : null;
+                $auditPath = $auditResource !== null
+                    && ((bool) ($auditResource['approval'] ?? true) || (bool) ($auditResource['auditOnly'] ?? false));
+                if ($auditPath && $ctx !== null) {
                     $body = $request->json();
                     $this->dataAuditService->record(
                         $ctx,
@@ -1097,13 +1118,6 @@ final class App
         if (!in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
             return null;
         }
-        $path = $request->path;
-        if ($path === '/api/routing-rules/test') {
-            return null;
-        }
-        if (!$this->dataAuditService->isDataManagementPath($path)) {
-            return null;
-        }
         try {
             $ctx = $this->auth->currentContext();
         } catch (\Throwable) {
@@ -1112,11 +1126,19 @@ final class App
         if ($ctx === null) {
             return null;
         }
+        $path = $request->path;
+        $match = $this->dataAdminRegistry->matchAction($ctx->tenant->id, $path, $request->method);
+        if ($match === null) {
+            return null;
+        }
+        $resource = $match['resource'];
+        if (!(bool) ($resource['approval'] ?? true)) {
+            return null;
+        }
         if ($this->dataChangeService->canApprove($ctx)) {
             return null;
         }
-        $catalogManage = (str_starts_with($path, '/api/service-catalog')) && ($ctx->can('app:tiny_tickets:service_catalog.manage') || $ctx->can('app:tiny_tickets:service_catalog.manageOwn'));
-        if (!$ctx->can('app:tiny_tickets:data.manage') && !$catalogManage) {
+        if (!$this->dataChangeService->canSubmitResource($ctx, $resource)) {
             return null;
         }
         $body = $request->json();

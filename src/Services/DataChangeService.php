@@ -21,7 +21,10 @@ final class DataChangeService
     private const FILE = 'data_changes.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly StorageInterface $store)
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ?DataAdminRegistry $registry = null,
+    )
     {
     }
 
@@ -141,7 +144,19 @@ final class DataChangeService
 
     public function canApprove(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->hasRole(Roles::DATA_MANAGER) || $ctx->can('app:tiny_tickets:data.approve');
+        return $ctx->isMasterAdmin()
+            || $ctx->hasRole(Roles::DATA_MANAGER)
+            || $ctx->can('core:data.approve')
+            || $ctx->can('app:tiny_tickets:data.approve');
+    }
+
+    /** @param array<string, mixed> $resource */
+    public function canSubmitResource(AuthContextDTO $ctx, array $resource): bool
+    {
+        if ($this->registry !== null) {
+            return $this->registry->canSubmitResource($ctx, $resource);
+        }
+        return $ctx->can('app:tiny_tickets:data.manage') || $ctx->can('core:data.manage');
     }
 
     public function requireApprove(AuthContextDTO $ctx): void
@@ -154,30 +169,41 @@ final class DataChangeService
     public function describe(string $method, string $path, array $body): string
     {
         $method = strtoupper($method);
-        $map = [
-            '/api/categories' => 'Categories',
-            '/api/lists' => 'Option lists',
-            '/api/sla-levels' => 'SLA levels',
-            '/api/sla-calendars' => 'SLA calendars',
-            '/api/sla-policy' => 'SLA policy',
-            '/api/customers' => 'Customers & contracts',
-            '/api/routing-rules' => 'Routing rules',
-            '/api/support-queues' => 'Support queues',
-            '/api/groups' => 'Teams/groups',
-            '/api/service-catalog' => 'Service catalogue',
-        ];
         $topic = 'Data management';
-        foreach ($map as $prefix => $label) {
-            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
-                $topic = $label;
-                break;
+        $resource = $this->registry?->resourceForPath(null, $path);
+        if ($resource !== null) {
+            $topic = (string) ($resource['label'] ?? $resource['id'] ?? 'Data management');
+        } else {
+            $map = [
+                '/api/categories' => 'Categories',
+                '/api/lists' => 'Option lists',
+                '/api/sla-levels' => 'SLA levels',
+                '/api/sla-calendars' => 'SLA calendars',
+                '/api/sla-policy' => 'SLA policy',
+                '/api/customers' => 'Customers & contracts',
+                '/api/routing-rules' => 'Routing rules',
+                '/api/support-queues' => 'Support queues',
+                '/api/groups' => 'Teams/groups',
+                '/api/service-catalog' => 'Service catalogue',
+            ];
+            foreach ($map as $prefix => $label) {
+                if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                    $topic = $label;
+                    break;
+                }
             }
         }
-        $action = match ($method) {
-            'POST' => 'Create/Update',
-            'PATCH', 'PUT' => 'Update',
-            'DELETE' => 'Deactivate/Delete',
-            default => $method,
+        $match = $this->registry?->matchAction(null, $path, $method);
+        $action = match ($match['action'] ?? '') {
+            'create' => 'Create',
+            'update' => 'Update',
+            'deactivate' => 'Deactivate',
+            default => match ($method) {
+                'POST' => 'Create/Update',
+                'PATCH', 'PUT' => 'Update',
+                'DELETE' => 'Deactivate/Delete',
+                default => $method,
+            },
         };
         $name = '';
         foreach (['name', 'label', 'title', 'id'] as $key) {

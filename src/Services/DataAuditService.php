@@ -43,17 +43,27 @@ final class DataAuditService
         '/api/sla-policy',
     ];
 
-    public function __construct(private readonly StorageInterface $store)
-    {
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ?DataAdminRegistry $registry = null,
+    ) {
     }
 
     public function isDataManagementPath(string $path): bool
     {
+        if ($this->registry !== null) {
+            $resource = $this->registry->resourceForPath(null, $path);
+            return $resource !== null && (bool) ($resource['approval'] ?? true);
+        }
         return $this->matchesPrefix($path, self::PREFIXES);
     }
 
     public function isAuditedPath(string $path): bool
     {
+        if ($this->registry !== null) {
+            $resource = $this->registry->resourceForPath(null, $path);
+            return $resource !== null && ((bool) ($resource['approval'] ?? true) || (bool) ($resource['auditOnly'] ?? false));
+        }
         return $this->matchesPrefix($path, self::PREFIXES)
             || $this->matchesPrefix($path, self::AUDIT_ONLY_PREFIXES);
     }
@@ -75,6 +85,8 @@ final class DataAuditService
     public function canView(AuthContextDTO $ctx): bool
     {
         return $ctx->isMasterAdmin()
+            || $ctx->can('core:data.manage')
+            || $ctx->can('core:data.approve')
             || $ctx->can('app:tiny_tickets:data.manage')
             || $ctx->can('app:tiny_tickets:data.approve');
     }
@@ -127,7 +139,7 @@ final class DataAuditService
         $event = in_array($event, ['submitted', 'approved', 'rejected', 'direct'], true) ? $event : 'direct';
         $method = strtoupper($method);
         $payload = $this->sanitize($body);
-        [$targetId, $targetLabel] = $this->targetFor($path, is_array($payload) ? $payload : [], $options['result'] ?? null);
+        [$targetId, $targetLabel] = $this->targetFor($path, $method, is_array($payload) ? $payload : [], $options['result'] ?? null);
         $entry = [
             'id' => Ids::new('dml'),
             'tenantId' => $ctx->tenant->id,
@@ -162,6 +174,12 @@ final class DataAuditService
 
     private function areaFor(string $path): string
     {
+        if ($this->registry !== null) {
+            $resource = $this->registry->resourceForPath(null, $path);
+            if ($resource !== null) {
+                return $this->registry->areaFor($resource, $path);
+            }
+        }
         if (str_starts_with($path, '/api/customers/organisations')) {
             return 'customers.organisations';
         }
@@ -213,11 +231,19 @@ final class DataAuditService
      * @param array<string, mixed> $body
      * @return array{0:string, 1:string}
      */
-    private function targetFor(string $path, array $body, mixed $result): array
+    private function targetFor(string $path, string $method, array $body, mixed $result): array
     {
         $resultRoot = $this->unwrapData($result);
         $targetId = '';
         $targetLabel = '';
+        $resource = $this->registry?->resourceForPath(null, $path);
+        if ($resource !== null && ($resource['id'] ?? '') === 'sla_policy') {
+            return ['sla_policy', 'SLA policy'];
+        }
+        $match = $this->registry?->matchAction(null, $path, $method);
+        if ($match !== null && isset($match['params']['id']) && trim((string) $match['params']['id']) !== '') {
+            $targetId = trim((string) $match['params']['id']);
+        }
         $from = static function (array $candidate, string &$id, string &$label): void {
             if ($id === '') {
                 foreach (['id', 'key', 'code', 'reference'] as $key) {

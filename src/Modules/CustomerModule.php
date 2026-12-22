@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\CustomerController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 
 /** Customer organisations, contacts, sites and contracts/entitlements. */
-final class CustomerModule implements ModuleInterface
+final class CustomerModule implements ModuleInterface, DataAdminContributorInterface
 {
     public function id(): string
     {
@@ -61,5 +62,31 @@ final class CustomerModule implements ModuleInterface
             )
             : [];
         return $meta;
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        return [
+            'resources' => [[
+                'id' => 'customers',
+                'label' => 'Customers & contracts',
+                'description' => 'Customer organisations, contacts, sites and contracts/entitlements.',
+                'group' => 'Tiny Tickets',
+                'area' => 'customers',
+                'areaPrefixes' => [
+                    '/api/customers/organisations' => 'customers.organisations',
+                    '/api/customers/contacts' => 'customers.contacts',
+                    '/api/customers/sites' => 'customers.sites',
+                    '/api/customers/contracts' => 'customers.contracts',
+                ],
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/customers/{section}'],
+                    'create' => ['method' => 'POST', 'path' => '/api/customers/{section}'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/customers/{section}/{id}'],
+                ],
+                'route' => '/customers',
+                'approval' => true,
+            ]],
+        ];
     }
 }

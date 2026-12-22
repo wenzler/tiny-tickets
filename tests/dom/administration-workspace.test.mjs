@@ -304,6 +304,52 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
   assert.equal(approved[0].id, 'dch_1');
 });
 
+test('Core Data management renders contributed resource catalog and respects per-list allowed actions', async () => {
+  store.state.permissions = ['core:data.manage'];
+  store.state.meta = baseMeta({
+    dataAdmin: {
+      resources: [
+        { id: 'lists', label: 'Option lists', description: 'Shared tenant option lists and vocabularies.', group: 'Core', kind: 'option_lists', actions: {}, actionNames: ['list', 'create', 'update', 'deactivate'], approval: true, auditOnly: false, route: '/data?tab=lists' },
+        { id: 'governance_vocabularies', label: 'Governance vocabularies', description: 'Contributed by Governance.', group: 'Governance', kind: 'option_list', actions: {}, actionNames: ['list', 'update'], approval: true, auditOnly: false, route: '' },
+      ],
+    },
+  });
+  const listCalls = [];
+  let allowed = ['create', 'update'];
+  stubDataSource({
+    listDataLists: async (listKey) => {
+      listCalls.push(listKey);
+      return {
+        listKey: 'plugin_vocab',
+        listKeys: [{ key: 'plugin_vocab', id: 'plugin_vocab', label: 'Plugin vocabulary', description: 'From a plugin', actions: ['create', 'update'], allowedActions: allowed }],
+        entries: [{ id: 'custom_1', listKey: 'plugin_vocab', label: 'Custom entry', description: '', icon: '', color: '', sortOrder: 100, base: false, active: true }],
+      };
+    },
+  });
+  await renderCategoriesPage({ query: { tab: 'lists', list: 'plugin_vocab' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#cat-host [data-list-entry="custom_1"]'));
+  assert.ok(document.querySelector('[data-page-actions] [data-action="add-list"]'), 'create action shows Add list entry');
+  assert.ok(document.querySelector('[data-action="edit-list"][data-id="custom_1"]'), 'update action shows Edit');
+  assert.equal(document.querySelector('[data-action="off-list"][data-id="custom_1"]'), null, 'missing deactivate action hides Deactivate');
+  assert.ok(document.querySelector('.tt-user-menu a[href="#/data"]'), 'data-management users reach core Data management from the user menu');
+
+  allowed = ['update'];
+  await renderCategoriesPage({ query: { tab: 'lists', list: 'plugin_vocab' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#cat-host [data-list-entry="custom_1"]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-action="add-list"]'), null, 'create action hidden when list descriptor disallows create');
+  assert.ok(document.querySelector('[data-action="edit-list"][data-id="custom_1"]'));
+  assert.ok(listCalls.length >= 2);
+
+  await renderCategoriesPage({ query: { tab: 'resources' }, params: {}, isCurrent: () => true });
+  const resourcesHost = await waitFor(() => document.querySelector('[data-data-resource="lists"]'));
+  assert.ok(document.querySelector('[data-data-tab="resources"]'));
+  assert.match(resourcesHost.textContent, /Core/);
+  assert.match(resourcesHost.textContent, /Option lists/);
+  assert.ok(document.querySelector('[data-data-resource="governance_vocabularies"]'));
+  assert.match(document.querySelector('[data-data-resource="governance_vocabularies"]').textContent, /Governance vocabularies/);
+  assert.match(document.querySelector('[data-data-resource="governance_vocabularies"]').textContent, /update/);
+});
+
 test('Data management change log renders traceability entries and filters for data-management viewers', async () => {
   store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'];
   const entries = [

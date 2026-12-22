@@ -81,7 +81,8 @@
       "core:governance.review",
       "core:governance.approve",
       "core:governance.audit",
-      "core:governance.risk.manage"
+      "core:governance.risk.manage",
+      "core:data.manage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -303,7 +304,8 @@
       "app:tiny_tickets:tasks.view",
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:approvals.request",
-      "app:tiny_tickets:service_catalog.manage"
+      "app:tiny_tickets:service_catalog.manage",
+      "core:data.manage"
     ],
     "app:tiny_tickets:security_manager": [
       "app:tiny_tickets:assets.view",
@@ -367,7 +369,9 @@
       "app:tiny_tickets:approvals.view",
       "app:tiny_tickets:approvals.decide",
       "app:tiny_tickets:approvals.manage",
-      "app:tiny_tickets:service_catalog.manage"
+      "app:tiny_tickets:service_catalog.manage",
+      "core:data.manage",
+      "core:data.approve"
     ],
     "app:tiny_tickets:support_agent": [
       "app:tiny_tickets:assets.view",

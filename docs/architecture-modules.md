@@ -18,12 +18,12 @@ Product-level responsibilities, components/contracts, role/view fit, gaps and de
 
 ### Backend
 
-- `src/Modules/ModuleInterface.php` defines a module: `id()`, `registerRoutes(Router, App)` and `contributeMeta(ctx, meta, App)`.
+- `src/Modules/ModuleInterface.php` defines a module: `id()`, `registerRoutes(Router, App)` and `contributeMeta(ctx, meta, App)`. Modules/plugins that own tenant-editable option lists or data-admin resources also implement `src/Contracts/DataAdminContributorInterface.php` (`contributeDataAdmin(App)`); `App` registers their descriptors into `DataAdminRegistry` with app-plugin gating, and core `DataAdminModule` exposes them through the shared catalog, generic `/api/lists` CRUD, maker-checker staging/audit and Data management UI.
 - `src/Modules/ModuleRegistry.php` is the backend registry. `App` registers modules once; the registry registers all module routes on the shared `Router` and folds module metadata contributions into the `/api/auth/context` bundle. Duplicate module IDs are rejected.
 - Modules live in `src/Modules/*Module.php` (`CoreModule`, `IncidentModule`, `ChangeModule`, `ProblemModule`, `ServiceRequestModule`, `KnowledgeModule`, `SlaModule`, `AdminModule`, `AssetModule`, `CategoryModule`). `App.php` remains the composition root for shared backends; it no longer contains a giant route table or controller list.
 - `src/Forms/FormRegistry.php` auto-discovers `config/forms/*.json`. `MetaController` asks the registry; there is no hardcoded `FORMS` allow-list. Dropping in a new `<name>.json` makes `GET /api/meta/forms/<name>` work immediately (the setup form retains its pre-installation access rule).
 - `src/Support/ItsmConfig.php` supports `fromDirectory()` (preferred, `config/itsm/`) and the legacy monolithic `fromFile()` for compatibility.
-- Metadata option lists are module contributions: `AssetModule` derives room/rack/network/switch options from the shared CI list; `CategoryModule` merges tenant custom categories/option lists with the immutable base catalogue and publishes per-object category/list options (`DataListService`). Other modules do not need to know about them.
+- Metadata option lists are module contributions: `AssetModule` derives room/rack/network/switch options from the shared CI list; `CategoryModule` merges tenant custom categories/option lists with the immutable base catalogue and publishes per-object category/list options (`DataListService`). `CategoryModule` also contributes Tiny Tickets' option lists and `categories` resource to the shared `DataAdminRegistry`; `SlaModule`, `CustomerModule`, `RoutingRuleModule`, `SupportQueueModule`, `ServiceCatalogModule`, `AdminModule` and `DataAdminModule` contribute their own data-admin resources/actions. Other built-ins/plugins contribute to the same registry instead of editing core Data management.
 
 ### Frontend
 
@@ -39,7 +39,8 @@ Product-level responsibilities, components/contracts, role/view fit, gaps and de
 - **New domain value / category / SLA target / CI type:** edit the owning `config/itsm/<domain>.json` fragment.
 - **New page in an existing module:** add the page under `public/assets/js/pages/` and add a route (and optional nav entry) to that module's descriptor.
 - **New backend endpoint in an existing module:** add the controller method and register the route in the module's `registerRoutes()`.
-- **New management module:** add a `ModuleInterface` implementation in `src/Modules/`, register it in `App`'s module registry, add a frontend descriptor to `public/assets/js/modules/index.js`, and add its form/config fragments. Shared auth, tenant scoping, store and metadata pipeline are reused automatically.
+- **New management module:** add a `ModuleInterface` implementation in `src/Modules/`, register it in `App`'s module registry, add a frontend descriptor to `public/assets/js/modules/index.js`, and add its form/config fragments. Shared auth, tenant scoping, store and metadata pipeline are reused automatically. If it owns editable option lists/taxonomies or maker-checker data-admin collections, implement `DataAdminContributorInterface` and declare the lists/resources/actions/permissions there; no core Data management code changes are needed.
+- **New tenant-editable vocabulary/list:** implement `contributeDataAdmin()` with an `optionLists` entry (base entries + actions + fields + permissions) and consume it through `DataListService::optionsFor()`; it automatically appears in the core Option lists UI/API and metadata. For a bespoke admin collection, register a `resources` descriptor with action endpoints and approval/audit mode so maker-checker staging, audit summaries and catalog metadata apply automatically.
 
 ## Shared backends and boundaries
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\GroupController;
 use TinyTickets\Controllers\MailAgentController;
 use TinyTickets\Controllers\MailAgentSetupController;
@@ -22,7 +23,7 @@ use TinyTickets\Transformers\TenantTransformer;
 use TinyTickets\Transformers\UserTransformer;
 
 /** Shared kernel administration: users, groups, tenants, directory, notifications, mail queues/outbox and agents. Routing rules are owned by tiny_tickets (RoutingRuleModule). */
-final class AdminModule implements ModuleInterface
+final class AdminModule implements ModuleInterface, DataAdminContributorInterface
 {
     use NullMetaTrait;
 
@@ -104,5 +105,26 @@ final class AdminModule implements ModuleInterface
         $router->post('/api/agent/mail/bounce', fn (Request $r, array $p = []) => $mailAgentController->bounce($r));
         $router->post('/api/agent/mail/heartbeat', fn (Request $r, array $p = []) => $mailAgentController->heartbeat($r));
         $router->post('/api/agent/mail/inbound', fn (Request $r, array $p = []) => $mailAgentController->inbound($r));
+    }
+
+    public function contributeDataAdmin(App $app): array
+    {
+        return [
+            'resources' => [[
+                'id' => 'groups',
+                'label' => 'Teams/groups',
+                'description' => 'Support groups and teams used for routing, assignment and notifications.',
+                'group' => 'Core',
+                'area' => 'groups',
+                'actions' => [
+                    'list' => ['method' => 'GET', 'path' => '/api/groups'],
+                    'create' => ['method' => 'POST', 'path' => '/api/groups'],
+                    'update' => ['method' => 'PATCH', 'path' => '/api/groups/{id}'],
+                    'deactivate' => ['method' => 'DELETE', 'path' => '/api/groups/{id}'],
+                ],
+                'route' => '/data/groups',
+                'approval' => true,
+            ]],
+        ];
     }
 }

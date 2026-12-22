@@ -249,6 +249,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   const mainApp = meta?.platform?.mainApp || {};
   const mainAppOptions = Array.isArray(mainApp.options) ? mainApp.options : [];
+  const canDataAdmin = ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'].some((permission) => store.can(permission));
   const userMainAppMenu = mainAppOptions.length > 1
     ? `<li class="px-3 py-2">
         <label class="form-label small fw-semibold mb-1" for="tt-user-main-app"><i class="bi bi-window-stack me-1" aria-hidden="true"></i>${escapeHtml(t('shell.mainApp'))}</label>
@@ -301,6 +302,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
                   ${localeSelectHtml('form-select form-select-sm').replace('<select ', '<select id="tt-user-locale" ')}
                 </li>
                 ${userMainAppMenu}
+                ${canDataAdmin ? `<li><a class="dropdown-item" href="#/data" data-user-data-admin><i class="bi bi-tags-fill me-2" aria-hidden="true"></i>${escapeHtml(t('shell.dataManagement'))}</a></li>` : ''}
                 <li><a class="dropdown-item" href="#/privacy"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>${escapeHtml(t('shell.privacyData'))}</a></li>
                 <li><button class="dropdown-item text-danger" type="button" data-action="logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>${escapeHtml(t('shell.signOut'))}</button></li>
               </ul>

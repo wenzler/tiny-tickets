@@ -18,6 +18,7 @@ const NAV_LABEL_KEYS = {
   'Configuration items': 'nav.configurationItems',
   'Customers': 'nav.customers',
   'Data management': 'nav.dataManagement',
+  'Data resources': 'nav.dataResources',
   'DCIM': 'nav.dcim',
   'Knowledge': 'nav.knowledge',
   'Problems': 'nav.problems',
