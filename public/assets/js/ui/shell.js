@@ -434,12 +434,14 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 }
 
 /** Full-page layout for unauthenticated screens (login, setup, unsubscribe, public privacy). */
-export function renderPublicLayout({ contentHtml = '', showBrandLink = false, topRightHtml = '', showBrand = true, footerNote = '' } = {}) {
+export function renderPublicLayout({ contentHtml = '', showBrandLink = false, topRightHtml = '', showBrand = true, footerNote = '', brandHref = '#/login', brandName = 'Tiny Tickets', brandSubtitle = '', brandIcon = 'bi-ticket-perforated-fill' } = {}) {
   const app = freshAppRoot();
+  const resolvedSubtitle = brandSubtitle !== '' ? brandSubtitle : t('shell.defaultSidebarNote');
+  const brandInner = `<span class="tt-brand-mark"><i class="bi ${escapeHtml(brandIcon)}" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">${escapeHtml(brandName)}</span><span class="tt-brand-tenant">${escapeHtml(resolvedSubtitle)}</span></span>`;
   const brandHtml = showBrand
     ? (showBrandLink
-      ? `<a class="tt-brand" href="#/login"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">${escapeHtml(t('shell.defaultSidebarNote'))}</span></span></a>`
-      : `<div class="tt-brand"><span class="tt-brand-mark"><i class="bi bi-ticket-perforated-fill" aria-hidden="true"></i></span><span class="tt-brand-text"><span class="tt-brand-name">Tiny Tickets</span><span class="tt-brand-tenant">${escapeHtml(t('shell.defaultSidebarNote'))}</span></span></div>`)
+      ? `<a class="tt-brand" href="${escapeHtml(brandHref)}" data-public-brand>${brandInner}</a>`
+      : `<div class="tt-brand" data-public-brand>${brandInner}</div>`)
     : '<div aria-hidden="true"></div>';
   const headerHtml = `${brandHtml}
         <div class="d-flex align-items-center gap-2">

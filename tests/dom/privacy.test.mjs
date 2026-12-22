@@ -69,6 +69,13 @@ test('public Privacy & data page renders the request form and submits a generic 
   renderPrivacyPage();
   const form = await waitFor(() => document.querySelector('[data-privacy-request-form]'));
   assert.ok(!document.querySelector('[data-privacy-staff-host]'), 'public trust page no longer embeds the staff privacy queue');
+  assert.equal(document.querySelector('.tt-shell'), null, 'privacy page is not rendered inside an app shell');
+  assert.equal(document.querySelector('.tt-sidebar'), null, 'privacy page has no sidebar');
+  assert.equal(document.querySelector('.tt-app-rail'), null, 'privacy page has no app rail');
+  assert.ok(document.querySelector('[data-privacy-dedicated-page]'), 'dedicated privacy page container');
+  assert.match(document.querySelector('[data-public-brand]').textContent, /Privacy & data/);
+  assert.doesNotMatch(document.querySelector('[data-public-brand]').textContent, /Tiny Tickets/);
+  assert.ok(document.querySelector('a[href="#/login"]'));
   assert.match(document.querySelector('[data-privacy-request-form-host]').textContent, /Northwind Technology Group/);
   assert.match(document.querySelector('[data-privacy-request-form-host]').textContent, /30 day\(s\)/);
   const typeSelect = form.querySelector('select[name="type"]');
@@ -286,4 +293,10 @@ test('authenticated privacy trust page links privacy handlers to the Governance 
   const link = await waitFor(() => document.querySelector('[data-privacy-governance-link]'));
   assert.equal(link.getAttribute('href'), '#/governance/privacy');
   assert.ok(!document.querySelector('[data-privacy-staff-host]'));
+  assert.equal(document.querySelector('.tt-shell'), null, 'authenticated privacy page is not rendered inside an app shell');
+  assert.equal(document.querySelector('.tt-sidebar'), null, 'authenticated privacy page has no sidebar');
+  assert.equal(document.querySelector('.tt-app-rail'), null, 'authenticated privacy page has no app rail');
+  assert.ok(document.querySelector('[data-privacy-back]'), 'authenticated privacy page offers Back to app');
+  assert.match(document.querySelector('[data-public-brand]').textContent, /Northwind Technology Group/);
+  assert.equal(document.querySelector('.tt-user-menu'), null, 'privacy page is sidebar-free rather than an app shell');
 });

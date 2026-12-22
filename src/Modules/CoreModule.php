@@ -7,7 +7,6 @@ namespace TinyTickets\Modules;
 use TinyTickets\App;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\MetaController;
-use TinyTickets\Controllers\PrivacyController;
 use TinyTickets\Controllers\SetupController;
 use TinyTickets\Controllers\WorkspacePluginController;
 use TinyTickets\Core\Request;
@@ -17,7 +16,7 @@ use TinyTickets\Support\Dates;
 use TinyTickets\Transformers\TenantTransformer;
 use TinyTickets\Transformers\UserTransformer;
 
-/** Installation, auth session, metadata/forms and public privacy endpoints. */
+/** Installation, auth session, metadata/forms and public session endpoints. */
 final class CoreModule implements ModuleInterface
 {
     use NullMetaTrait;
@@ -34,7 +33,6 @@ final class CoreModule implements ModuleInterface
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
         $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
-        $privacyController = new PrivacyController($app->privacy, $app->privacyRequests);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
@@ -48,11 +46,6 @@ final class CoreModule implements ModuleInterface
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
         $router->post('/api/auth/switch-tenant', fn (Request $r, array $p = []) => $authController->switchTenant($r));
         $router->get('/api/meta/forms/{name}', fn (Request $r, array $p) => $metaController->form($r, $p));
-        $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $privacyController->unsubscribe($r));
-        $router->get('/api/privacy/request-options', fn (Request $r, array $p = []) => $privacyController->requestOptions($r));
-        $router->post('/api/privacy/requests', fn (Request $r, array $p = []) => $privacyController->submitRequest($r));
-        $router->get('/api/privacy/requests/status', fn (Request $r, array $p = []) => $privacyController->requestStatus($r));
-        $router->post('/api/privacy/requests/verify', fn (Request $r, array $p = []) => $privacyController->verifyRequest($r));
         $router->get('/api/workspace/plugins', fn (Request $r, array $p = []) => $pluginController->index($r));
         $router->patch('/api/workspace/plugins/{id}', fn (Request $r, array $p) => $pluginController->update($r, $p));
     }

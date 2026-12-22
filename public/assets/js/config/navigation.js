@@ -9,7 +9,6 @@ const SECTIONS = [
   { id: 'service_management', label: 'Service management', labelKey: 'nav.section.service_management' },
   { id: 'data', label: 'Data', labelKey: 'nav.section.data' },
   { id: 'reports', label: 'Reports', labelKey: 'nav.section.reports' },
-  { id: 'trust', label: 'Trust', labelKey: 'nav.section.trust' },
 ];
 
 const NAV_LABEL_KEYS = {
@@ -21,7 +20,6 @@ const NAV_LABEL_KEYS = {
   'Data management': 'nav.dataManagement',
   'DCIM': 'nav.dcim',
   'Knowledge': 'nav.knowledge',
-  'Privacy & data': 'nav.privacyData',
   'Problems': 'nav.problems',
   'Projects': 'nav.projects',
   'Releases': 'nav.releases',

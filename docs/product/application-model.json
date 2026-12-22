@@ -3491,7 +3491,7 @@
       "label": "Privacy request centre (GDPR data-subject requests)",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Governance cross-app privacy centre: public #/privacy intake with signed verification/status/export links, Governance #/governance/privacy staff queue, provider-registry lookup/export/erasure/rectification/restriction/consent across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts, legal-hold protection, cross-app export bundles and tenant lifecycle handling.",
+      "summary": "Governance cross-app privacy centre: dedicated sidebar-free #/privacy page for all apps (linked from the universal user dropdown, no Trust sidebar section) with signed verification/status/export links, Governance #/governance/privacy staff queue, provider-registry lookup/export/erasure/rectification/restriction/consent across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, archive stages and core accounts, legal-hold protection, cross-app export bundles and tenant lifecycle handling.",
       "roles": [
         "service_manager",
         "service_operations_manager",

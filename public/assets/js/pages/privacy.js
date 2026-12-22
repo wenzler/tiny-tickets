@@ -1,7 +1,8 @@
 /**
- * Privacy & data trust centre and GDPR request centre. Shared by the public
- * email-footer route and authenticated shell: public request intake, signed
- * verification/status tracking, and a staff privacy queue for handlers.
+ * Dedicated sidebar-free Privacy & data page for all apps plus the
+ * Governance privacy staff queue page. Public/auth requester intake and
+ * signed verification/status tracking live at #/privacy; handlers use
+ * #/governance/privacy.
  */
 import { renderDecoration } from '../ui/decoration.js';
 import { PRIVACY_REQUEST_STATUSES, privacyRequestStatusBadge, privacyRequestStatusLabel } from '../ui/decorators/privacy.js';
@@ -658,32 +659,37 @@ export function renderPrivacyPage() {
         </div>
       </div>
     </div>`;
-  let host;
-  if (authenticated) {
-    const shell = renderShell({
-      path: '/privacy',
-      title: t('shell.privacyData'),
-      subtitle: t('pages.privacy.subtitleAuth'),
-      contentHtml: content,
+  const tenantName = authenticated ? String(store.state.tenant?.name || '') : '';
+  const brandName = tenantName !== '' ? tenantName : t('shell.privacyData');
+  const topRightHtml = authenticated
+    ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-back><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.backToApp'))}</button>`
+    : `<a class="btn btn-sm btn-primary" href="#/login"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.signIn'))}</a>`;
+  const app = renderPublicLayout({
+    showBrandLink: !authenticated,
+    brandHref: authenticated ? '#/' : '#/login',
+    brandName,
+    brandSubtitle: t('pages.privacy.brandSubtitle'),
+    brandIcon: 'bi-shield-check',
+    topRightHtml,
+    footerNote: t('pages.privacy.footerNote'),
+    contentHtml: `
+      <div class="tt-public-card tt-public-card-wide tt-privacy-embed" data-privacy-dedicated-page>
+        <div class="tt-setup-head tt-privacy-embed-head">
+          <span class="tt-eyebrow">${escapeHtml(t('pages.privacy.trustCentre'))}</span>
+          <h1>${escapeHtml(t('shell.privacyData'))}</h1>
+          <p>${escapeHtml(t(authenticated ? 'pages.privacy.subtitleAuth' : 'pages.privacy.subtitlePublic'))}</p>
+        </div>
+        ${content}
+      </div>`,
+  });
+  const back = app.querySelector('[data-privacy-back]');
+  if (back) {
+    back.addEventListener('click', () => {
+      if (window.history.length > 1) window.history.back();
+      else window.location.hash = '#/';
     });
-    host = shell.contentEl;
-  } else {
-    renderPublicLayout({
-      showBrandLink: true,
-      topRightHtml: `<a class="btn btn-sm btn-primary" href="#/login"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.signIn'))}</a>`,
-      contentHtml: `
-        <div class="tt-public-card tt-public-card-wide tt-privacy-embed">
-          <div class="tt-setup-head tt-privacy-embed-head">
-            <span class="tt-eyebrow">${escapeHtml(t('pages.privacy.trustCentre'))}</span>
-            <h1>${escapeHtml(t('shell.privacyData'))}</h1>
-            <p>${escapeHtml(t('pages.privacy.subtitlePublic'))}</p>
-          </div>
-          ${content}
-        </div>`,
-    });
-    host = document.querySelector('[data-privacy-request-centre]')?.parentElement || document.body;
   }
-  const centre = host?.matches?.('[data-privacy-request-centre]') ? host : host?.querySelector?.('[data-privacy-request-centre]');
+  const centre = app.querySelector('[data-privacy-request-centre]');
   if (centre) {
     initPrivacyPage(centre, { token, tenantSlug, canManage, authenticated }).catch((error) => {
       const formHost = centre.querySelector('[data-privacy-request-form-host]');

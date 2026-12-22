@@ -4093,6 +4093,9 @@ test('privacy request centre supports public intake, verification, exports, eras
     ok(is_string($statusReleased['downloadPath']) && str_contains($statusReleased['downloadPath'], '/api/privacy/requests/export?token='));
     parse_str((string) parse_url($statusReleased['downloadPath'], PHP_URL_QUERY), $downloadQuery);
     $downloadToken = (string) ($downloadQuery['token'] ?? '');
+    $publicExportRoute = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/privacy/requests/export', ['token' => $downloadToken], [], '', [], '127.0.0.1'));
+    same(200, $publicExportRoute->status, 'public signed privacy export route is registered under Governance ownership');
+    ok(str_contains((string) $publicExportRoute->data, 'tiny-tickets-privacy-subject-export-v1'));
     $publicDownload = $app->privacyRequests->downloadExportByToken($downloadToken);
     same('tiny-tickets-privacy-subject-export-v1', json_decode($publicDownload['content'], true)['schema']);
     $afterDownload = $app->privacyRequests->lookup($tenantId, $access->id);

@@ -69,13 +69,15 @@ afterEach(() => {
   }
 });
 
-test('Tiny Tickets sidebar is grouped by service desk, service management, data, reports and trust without admin or other-app links', () => {
+test('Tiny Tickets sidebar is grouped by service desk, service management, data and reports while privacy stays in the user menu', () => {
   store.state.permissions = ['*'];
   store.state.meta = baseMeta();
   renderShell({ path: '/tickets', title: 'Incidents', subtitle: '', contentHtml: '' });
   const sidebar = document.querySelector('.tt-sidebar');
   const labels = Array.from(sidebar.querySelectorAll('.tt-nav-label')).map((el) => el.textContent.trim());
-  assert.deepEqual(labels, ['Service desk', 'Service management', 'Data', 'Reports', 'Trust']);
+  assert.deepEqual(labels, ['Service desk', 'Service management', 'Data', 'Reports']);
+  assert.equal(sidebar.querySelector('a[href="#/privacy"]'), null, 'privacy is not a sidebar/trust section');
+  assert.ok(document.querySelector('.tt-user-menu a[href="#/privacy"]'), 'privacy remains available from the user dropdown in every app shell');
   assert.ok(sidebar.querySelector('a[href="#/dashboard"]'));
   assert.ok(sidebar.querySelector('a[href="#/configuration"]'));
   assert.ok(sidebar.querySelector('a[href="#/dcim"]'));

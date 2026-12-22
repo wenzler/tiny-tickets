@@ -7,6 +7,7 @@ namespace TinyTickets\Modules;
 use TinyTickets\App;
 use TinyTickets\Controllers\GovernanceController;
 use TinyTickets\Controllers\GovernancePrivacyController;
+use TinyTickets\Controllers\PrivacyController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
@@ -23,6 +24,13 @@ final class GovernanceModule implements ModuleInterface
     {
         $controller = new GovernanceController($app->dataLifecycleService, $app->governanceComplianceService, $app->auth);
         $privacy = new GovernancePrivacyController($app->privacyRequests, $app->auth);
+        $publicPrivacy = new PrivacyController($app->privacy, $app->privacyRequests);
+        $router->post('/api/privacy/unsubscribe', fn (Request $r, array $p = []) => $publicPrivacy->unsubscribe($r));
+        $router->get('/api/privacy/request-options', fn (Request $r, array $p = []) => $publicPrivacy->requestOptions($r));
+        $router->post('/api/privacy/requests', fn (Request $r, array $p = []) => $publicPrivacy->submitRequest($r));
+        $router->get('/api/privacy/requests/status', fn (Request $r, array $p = []) => $publicPrivacy->requestStatus($r));
+        $router->post('/api/privacy/requests/verify', fn (Request $r, array $p = []) => $publicPrivacy->verifyRequest($r));
+        $router->get('/api/privacy/requests/export', fn (Request $r, array $p = []) => $publicPrivacy->downloadRequestExport($r));
         $router->get('/api/governance/privacy/requests', fn (Request $r, array $p = []) => $privacy->listRequests($r));
         $router->get('/api/governance/privacy/requests/{id}', fn (Request $r, array $p) => $privacy->showRequest($r, $p));
         $router->patch('/api/governance/privacy/requests/{id}', fn (Request $r, array $p) => $privacy->updateRequest($r, $p));
