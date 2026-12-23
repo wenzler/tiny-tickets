@@ -1,5 +1,6 @@
 /** Tiny Tickets app-level notification bindings to central mail accounts. */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
@@ -25,6 +26,7 @@ export async function renderNotificationSettingsPage(navCtx) {
   const accounts = data.mailAccounts || [];
   const groups = data.groups || [];
   const settings = data.settings || { defaultMailAccountId: null, groupAccounts: {} };
+  const canManage = canOperation('core_notification_settings', 'manage', data, { capabilityFallback: ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant'] });
 
   function accountSelect(selected = '', allowNone = true, attrs = '') {
     const usable = accounts.filter((a) => a.enabled && a.outboundEnabled);
@@ -55,7 +57,7 @@ export async function renderNotificationSettingsPage(navCtx) {
         </div>
       </section>
       <div class="d-flex flex-wrap gap-2 mb-4">
-        <button type="button" class="btn btn-primary" data-action="save-notification-settings"><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.notificationSettings.saveButton'))}</button>
+        ${canManage ? `<button type="button" class="btn btn-primary" data-action="save-notification-settings"><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.notificationSettings.saveButton'))}</button>` : ''}
         <a class="btn btn-outline-secondary" href="#/admin/mail"><i class="bi bi-envelope-arrow-up me-1" aria-hidden="true"></i>${escapeHtml(t('pages.notificationSettings.mailAccountsButton'))}</a>
       </div>
       <p class="small text-body-secondary">${escapeHtml(t('pages.notificationSettings.inboundFootnote'))}</p>`;
@@ -78,8 +80,14 @@ export async function renderNotificationSettingsPage(navCtx) {
     }
   }
   renderForm();
+  if (!canManage) {
+    for (const control of shell.contentEl.querySelectorAll('select, input')) {
+      control.disabled = true;
+    }
+  }
 
   shell.app.addEventListener('click', async (event) => {
+    if (!canManage) return;
     if (!event.target.closest('[data-action="save-notification-settings"]')) return;
     const errorEl = shell.contentEl.querySelector('[data-ns-error]');
     errorEl.classList.add('d-none');

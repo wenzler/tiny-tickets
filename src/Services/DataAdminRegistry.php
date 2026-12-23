@@ -24,8 +24,34 @@ final class DataAdminRegistry
     /** @var array<string, array<string, mixed>> */
     private array $resources = [];
 
-    public function __construct(private readonly WorkspacePluginService $plugins)
+    public function __construct(
+        private readonly WorkspacePluginService $plugins,
+        private readonly ?AuthorizationService $authorization = null,
+    ) {
+    }
+
+    /** @param array<string, mixed> $resource @return array<string, mixed> */
+    private function resourceObject(AuthContextDTO $ctx, array $resource): array
     {
+        return CorePolicies::dataAdminResourceObject($ctx->tenant->id, $resource);
+    }
+
+    /** @param array<string, mixed> $definition @return array<string, mixed> */
+    private function optionObject(AuthContextDTO $ctx, array $definition): array
+    {
+        return CorePolicies::dataAdminOptionListObject($ctx->tenant->id, $definition);
+    }
+
+    /** @return array<string, mixed> */
+    private function catalogObject(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        return [
+            'id' => 'catalog',
+            'tenantId' => $tenantId,
+            'resources' => array_values($this->resources($tenantId)),
+            'optionLists' => array_values($this->optionListDefinitions($tenantId)),
+        ];
     }
 
     /**
@@ -308,6 +334,9 @@ final class DataAdminRegistry
             ];
             if ($ctx !== null) {
                 $row['allowedActions'] = $this->allowedOptionListActions($ctx, $definition);
+                $row['access'] = $this->authorization !== null
+                    ? $this->authorization->accessMap($ctx, 'data_admin_option_list', $this->optionObject($ctx, $definition))
+                    : ['read' => true, 'manage' => $row['allowedActions'] !== []];
             }
             $out[$key] = $row;
         }
@@ -462,6 +491,14 @@ final class DataAdminRegistry
                 'canSubmit' => $this->canSubmitResource($ctx, $resource),
                 'canApprove' => $this->canApproveResource($ctx, $resource),
             ],
+            'access' => $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'data_admin_resource', $this->resourceObject($ctx, $resource), ['read', 'manage', 'submit', 'approve'])
+                : [
+                    'read' => $this->canViewResource($ctx, $resource),
+                    'manage' => $this->canManageResource($ctx, $resource),
+                    'submit' => $this->canSubmitResource($ctx, $resource),
+                    'approve' => $this->canApproveResource($ctx, $resource),
+                ],
         ];
     }
 
@@ -486,41 +523,76 @@ final class DataAdminRegistry
                 'canManage' => $this->canManageCatalog($ctx),
                 'canApprove' => $this->canApproveCatalog($ctx),
             ],
+            'access' => $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'data_admin_catalog', $this->catalogObject($ctx))
+                : [
+                    'read' => $this->canViewCatalog($ctx),
+                    'manage' => $this->canManageCatalog($ctx),
+                    'approve' => $this->canApproveCatalog($ctx),
+                ],
         ];
     }
 
     /** @param array<string, mixed> $definition */
     public function canManageOptionList(AuthContextDTO $ctx, array $definition): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_option_list', 'manage', $this->optionObject($ctx, $definition));
+        }
         return $ctx->isMasterAdmin() || $ctx->canAny((array) ($definition['managePermissions'] ?? []));
     }
 
     /** @param array<string, mixed> $definition */
     public function canViewOptionList(AuthContextDTO $ctx, array $definition): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_option_list', 'read', $this->optionObject($ctx, $definition));
+        }
         return $ctx->isMasterAdmin()
             || $ctx->canAny((array) ($definition['viewPermissions'] ?? []))
             || $ctx->canAny((array) ($definition['managePermissions'] ?? []));
     }
 
+    /** @param array<string, mixed> $definition */
+    public function canOptionListAction(AuthContextDTO $ctx, array $definition, string $action): bool
+    {
+        $action = strtolower(trim($action));
+        if (!in_array($action, ['create', 'update', 'deactivate'], true) || !in_array($action, (array) ($definition['actions'] ?? []), true)) {
+            return false;
+        }
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_option_list', $action, $this->optionObject($ctx, $definition));
+        }
+        return $this->canManageOptionList($ctx, $definition);
+    }
+
     /** @param array<string, mixed> $definition @return string[] */
     public function allowedOptionListActions(AuthContextDTO $ctx, array $definition): array
     {
-        if (!$this->canManageOptionList($ctx, $definition)) {
-            return [];
+        $out = [];
+        foreach ((array) ($definition['actions'] ?? []) as $action) {
+            if (is_string($action) && $this->canOptionListAction($ctx, $definition, $action)) {
+                $out[] = $action;
+            }
         }
-        return array_values((array) ($definition['actions'] ?? []));
+        return $out;
     }
 
     /** @param array<string, mixed> $resource */
     public function canManageResource(AuthContextDTO $ctx, array $resource): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_resource', 'manage', $this->resourceObject($ctx, $resource));
+        }
         return $ctx->isMasterAdmin() || $ctx->canAny((array) ($resource['managePermissions'] ?? []));
     }
 
     /** @param array<string, mixed> $resource */
     public function canSubmitResource(AuthContextDTO $ctx, array $resource): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_resource', 'submit', $this->resourceObject($ctx, $resource));
+        }
         return $this->canApproveResource($ctx, $resource)
             || $ctx->isMasterAdmin()
             || $ctx->canAny((array) ($resource['submitPermissions'] ?? $resource['managePermissions'] ?? []));
@@ -529,6 +601,9 @@ final class DataAdminRegistry
     /** @param array<string, mixed> $resource */
     public function canApproveResource(AuthContextDTO $ctx, array $resource): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_resource', 'approve', $this->resourceObject($ctx, $resource));
+        }
         return $ctx->isMasterAdmin()
             || $ctx->hasRole(Roles::DATA_MANAGER)
             || $ctx->canAny((array) ($resource['approvePermissions'] ?? ['core:data.approve', 'app:tiny_tickets:data.approve']));
@@ -537,6 +612,9 @@ final class DataAdminRegistry
     /** @param array<string, mixed> $resource */
     public function canViewResource(AuthContextDTO $ctx, array $resource): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_resource', 'read', $this->resourceObject($ctx, $resource));
+        }
         return $ctx->isMasterAdmin()
             || $ctx->canAny((array) ($resource['viewPermissions'] ?? []))
             || $ctx->canAny((array) ($resource['managePermissions'] ?? []));
@@ -544,6 +622,9 @@ final class DataAdminRegistry
 
     public function canViewCatalog(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_catalog', 'read', $this->catalogObject($ctx));
+        }
         if ($ctx->isMasterAdmin()) {
             return true;
         }
@@ -563,6 +644,9 @@ final class DataAdminRegistry
 
     public function canManageCatalog(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_catalog', 'manage', $this->catalogObject($ctx));
+        }
         if ($ctx->isMasterAdmin()) {
             return true;
         }
@@ -582,8 +666,12 @@ final class DataAdminRegistry
 
     public function canApproveCatalog(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_catalog', 'approve', $this->catalogObject($ctx));
+        }
         return $ctx->isMasterAdmin()
             || $ctx->hasRole(Roles::DATA_MANAGER)
             || $ctx->canAny(['core:data.approve', 'app:tiny_tickets:data.approve']);
     }
+
 }

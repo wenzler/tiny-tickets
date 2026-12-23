@@ -20,7 +20,7 @@ final class I18nCatalogService
     public const LOCALES = ['en', 'de', 'ru'];
     private string $rootDir;
 
-    public function __construct(?string $rootDir = null)
+    public function __construct(?string $rootDir = null, private readonly ?AuthorizationService $authorization = null)
     {
         $this->rootDir = rtrim($rootDir ?? dirname(__DIR__, 2), '/\\');
     }
@@ -28,7 +28,7 @@ final class I18nCatalogService
     /** @return array{locales: array<int, array{id: string, label: string}>, stats: array<string, array{total: int, missing: int, stub: int, mismatch: int}>, keys: array<int, array<string, mixed>>} */
     public function overview(AuthContextDTO $ctx): array
     {
-        $this->requireAccess($ctx);
+        $this->requireAccess($ctx, 'read');
         $catalogs = [];
         foreach (self::LOCALES as $locale) {
             $catalogs[$locale] = $this->readCatalog($locale);
@@ -85,13 +85,16 @@ final class I18nCatalogService
             ],
             'stats' => $stats,
             'keys' => $rows,
+            'access' => $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'core_i18n')
+                : ['read' => true, 'update' => true],
         ];
     }
 
     /** @param array<string, mixed> $input @return array{locale: string, updated: int, catalogSize: int} */
     public function update(AuthContextDTO $ctx, string $locale, array $input): array
     {
-        $this->requireAccess($ctx);
+        $this->requireAccess($ctx, 'update');
         if (!in_array($locale, self::LOCALES, true)) {
             throw HttpException::validation(['locale' => 'Choose a supported locale.']);
         }
@@ -175,9 +178,12 @@ final class I18nCatalogService
         return ['locale' => $locale, 'updated' => $updated, 'catalogSize' => count($catalog) + count($formRows)];
     }
 
-    private function requireAccess(AuthContextDTO $ctx): void
+    private function requireAccess(AuthContextDTO $ctx, string $operation = 'update'): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.i18n')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_i18n', $operation, CorePolicies::tenantObject($ctx->tenant->id, 'catalog'))
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.i18n'));
+        if (!$allowed) {
             throw HttpException::forbidden('Only master administrators can edit installation translations.');
         }
     }

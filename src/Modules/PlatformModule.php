@@ -7,6 +7,7 @@ use TinyTickets\Controllers\PlatformController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\CorePolicies;
 
 /** Shared shell/platform endpoints: manifests, auth handler summary and main-app preference. */
 final class PlatformModule implements ModuleInterface
@@ -38,6 +39,7 @@ final class PlatformModule implements ModuleInterface
             'setupRoute' => '/admin/overview',
             'adminSections' => $app->platformService->adminSectionsFor($ctx),
             'manifestCatalog' => 'config/plugins.json',
+            'access' => $app->authorization->accessMap($ctx, 'core_platform', CorePolicies::tenantObject($ctx->tenant->id)),
         ];
         return $meta;
     }

@@ -44,6 +44,7 @@ final class AccessGrantService
         private readonly GroupRepositoryInterface $groups,
         private readonly bool $readOnly = false,
         private readonly ?AccessPrincipalMatcher $matcher = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -681,7 +682,10 @@ final class AccessGrantService
             }
             return;
         }
-        if (!$ctx->tenantCan(self::PERMISSION)) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_access_grant', $operation, CorePolicies::tenantObject($ctx->tenant->id, $objectId !== null && $objectId !== '' ? $objectId : (string) $appId))
+            : $ctx->tenantCan(self::PERMISSION);
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage access grants.');
         }
     }

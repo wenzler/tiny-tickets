@@ -43,7 +43,7 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth);
         $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
         $transferController = new TenantTransferController($app->tenantTransferService, $app->auth);
-        $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth);
+        $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth, $app->authorization);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
         $mailAgentSetupController = new MailAgentSetupController($app->mailAgentSetupService, $app->auth);

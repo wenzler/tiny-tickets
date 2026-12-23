@@ -30,6 +30,7 @@ final class DirectoryService
         private readonly TenantDirectoryRepositoryInterface $directories,
         private readonly UserRepositoryInterface $users,
         private readonly ?ItsmConfig $config = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -204,12 +205,14 @@ final class DirectoryService
      */
     public function lookup(AuthContextDTO $ctx, string $query): array
     {
-        $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
-            'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update',
-            'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
-            'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
-            'app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.manage',
-        ]);
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_directory', 'lookup', CorePolicies::directoryObject($ctx->tenant->id))
+            : ($ctx->isMasterAdmin() || $ctx->canAny([
+                'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:tickets.update',
+                'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
+                'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
+                'app:tiny_tickets:customers.view', 'app:tiny_tickets:customers.manage',
+            ]));
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to search the directory.');
         }
@@ -358,30 +361,30 @@ final class DirectoryService
 
     private function requireRead(AuthContextDTO $ctx, string $tenantId): void
     {
-        if ($ctx->isMasterAdmin()) {
-            return;
-        }
-        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.auth') && !$ctx->can('core:admin.tenant'))) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_directory', 'read', CorePolicies::directoryObject($tenantId))
+            : ($ctx->isMasterAdmin() || ($ctx->tenant->id === $tenantId && $ctx->canAny(['core:admin.users', 'core:admin.auth', 'core:admin.tenant'])));
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view this tenant\'s directory connection.');
         }
     }
 
     private function requireManage(AuthContextDTO $ctx, string $tenantId): void
     {
-        if ($ctx->isMasterAdmin()) {
-            return;
-        }
-        if ($ctx->tenant->id !== $tenantId || !$ctx->can('core:admin.auth')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_directory', 'configure', CorePolicies::directoryObject($tenantId))
+            : ($ctx->isMasterAdmin() || ($ctx->tenant->id === $tenantId && $ctx->can('core:admin.auth')));
+        if (!$allowed) {
             throw HttpException::forbidden('Only master administrators or tenant administrators with authentication permission can configure the LDAP / Active Directory connection.');
         }
     }
 
     private function requireMappingsManage(AuthContextDTO $ctx, string $tenantId): void
     {
-        if ($ctx->isMasterAdmin()) {
-            return;
-        }
-        if ($ctx->tenant->id !== $tenantId || (!$ctx->can('core:admin.users') && !$ctx->can('core:admin.tenant') && !$ctx->can('core:admin.auth'))) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_directory', 'mappings_manage', CorePolicies::directoryObject($tenantId))
+            : ($ctx->isMasterAdmin() || ($ctx->tenant->id === $tenantId && $ctx->canAny(['core:admin.users', 'core:admin.tenant', 'core:admin.auth'])));
+        if (!$allowed) {
             throw HttpException::forbidden('Only master administrators or the tenant\'s own administrators can manage directory role mappings.');
         }
     }

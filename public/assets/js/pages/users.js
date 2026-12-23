@@ -6,6 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { renderTableSkeleton, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -29,13 +30,14 @@ function scopeLabel(assignment) {
 
 export async function renderUsersPage(navCtx) {
   const isMaster = store.isMasterAdmin();
+  const canManageUsers = canOperation('core_user', 'manage', null, { capabilityFallback: ['core:admin.users'] });
   const directory = store.state.meta?.tenantDirectory || { configured: false, enabled: false, authSource: 'local' };
   const isLdapTenant = Boolean(directory.configured);
   const localAllowed = !isLdapTenant || isMaster;
   const localButtonLabel = isLdapTenant ? t('pages.users.addLocalMasterAdmin') : t('pages.users.addLocalUser');
   const actions = [];
-  if (localAllowed) actions.push(`<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(localButtonLabel)}</button>`);
-  if (directory.configured) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.addFromDirectory'))}</button>`);
+  if (canManageUsers && localAllowed) actions.push(`<button type="button" class="btn btn-primary" data-action="add-user"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(localButtonLabel)}</button>`);
+  if (canManageUsers && directory.configured) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="add-directory-user"><i class="bi bi-person-vcard me-1" aria-hidden="true"></i>${escapeHtml(t('pages.users.addFromDirectory'))}</button>`);
   const shell = renderShell({
     path: '/admin/users',
     title: t('shell.usersRoles'),
@@ -133,6 +135,7 @@ export async function renderUsersPage(navCtx) {
           align: 'right',
           sortable: false,
           formatter: (value, row) => {
+            if (!canManageUsers) return '';
             const self = row.id === store.state.user.id;
             return `<span class="tt-row-actions">
               <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-tokens" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.users.tokensAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.tokensTitle'))}"><i class="bi bi-key" aria-hidden="true"></i></button>

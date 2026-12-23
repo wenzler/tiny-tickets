@@ -792,3 +792,62 @@ test('Translations admin page lists catalog keys, filters gaps and saves edited 
   assert.equal(saves[0].locale, 'de');
   assert.equal(saves[0].translations['shell.signOut'], 'Abmelden');
 });
+
+test('Platform, i18n and Data administration pages honour standard access maps over legacy permissions', async () => {
+  store.state.permissions = ['*'];
+  store.state.meta = baseMeta();
+  const overview = {
+    tenant: { id: 'ten_1', name: 'Northwind Demo' }, apps: [], enabledApps: [],
+    auth: { handler: 'local', availableHandlers: [], directory: null, canManageDirectory: true, canViewDirectoryDetails: true },
+    mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
+    storage: { driver: 'json' }, sharedAdmin: [], grantAudit: [],
+    permissions: { canAccessSetup: true, canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
+    access: { setup_access: true, manage_plugins: false, manage_directory: false, manage_grants: false, manage_credentials: false, main_app: true },
+  };
+  stubDataSource({ getPlatformOverview: async () => overview });
+  await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-body]'));
+  assert.equal(document.querySelector('[data-page-body] [data-auth-actions]'), null, 'access manage_directory=false hides directory controls');
+  assert.equal(document.querySelector('[data-platform-action="configure-directory"]'), null);
+
+  const i18nCatalog = {
+    locales: [{ id: 'en', label: 'English' }, { id: 'de', label: 'Deutsch' }, { id: 'ru', label: 'Русский' }],
+    stats: { en: { total: 1, missing: 0, stub: 0, mismatch: 0 }, de: { total: 1, missing: 0, stub: 0, mismatch: 0 }, ru: { total: 1, missing: 0, stub: 0, mismatch: 0 } },
+    keys: [{ key: 'shell.signOut', values: { en: 'Sign out', de: 'Abmelden', ru: 'Выйти' }, states: { en: 'ok', de: 'ok', ru: 'ok' } }],
+    permissions: { canView: true, canUpdate: true },
+    access: { read: true, update: false },
+  };
+  stubDataSource({ getI18nCatalog: async () => i18nCatalog, updateI18nLocale: async () => { throw new Error('must not save'); } });
+  await renderI18nPage({ path: '/admin/i18n', params: {}, query: {}, isCurrent: () => true });
+  const table = await waitFor(() => document.querySelector('[data-i18n-table]'));
+  const input = table.querySelector('[data-i18n-input][data-locale="de"]');
+  assert.equal(input.disabled, true, 'i18n access update=false disables editors despite legacy permissions');
+  input.value = 'Changed';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(document.querySelector('[data-i18n-save]').disabled, true, 'i18n save stays disabled when access update=false');
+
+  const listDescriptor = {
+    key: 'plugin_vocab', id: 'plugin_vocab', label: 'Plugin vocabulary', description: 'From a plugin',
+    actions: ['create', 'update', 'deactivate'], allowedActions: ['create', 'update', 'deactivate'],
+    access: { read: true, manage: true, create: false, update: true, deactivate: false },
+  };
+  store.state.meta = baseMeta({
+    dataAdmin: {
+      permissions: { canView: true, canManage: true, canApprove: true },
+      access: { read: true, manage: true, approve: false },
+      resources: [{ id: 'lists', label: 'Option lists', description: 'Shared lists', group: 'Core', kind: 'option_lists', actions: {}, actionNames: ['list'], approval: true, auditOnly: false, route: '/data?tab=lists', permissions: { canManage: true, canSubmit: true, canApprove: true }, access: { read: true, manage: false, submit: true, approve: false } }],
+      optionLists: [],
+    },
+  });
+  stubDataSource({
+    listDataLists: async () => ({
+      listKey: 'plugin_vocab', listKeys: [listDescriptor],
+      entries: [{ id: 'custom_1', listKey: 'plugin_vocab', label: 'Custom entry', description: '', icon: '', color: '', sortOrder: 100, base: false, active: true }],
+    }),
+  });
+  await renderCategoriesPage({ query: { tab: 'lists', list: 'plugin_vocab' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('#cat-host [data-list-entry="custom_1"]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-action="add-list"]'), null, 'option-list create access=false hides Add list entry');
+  assert.ok(document.querySelector('[data-action="edit-list"][data-id="custom_1"]'), 'option-list update access=true shows Edit');
+  assert.equal(document.querySelector('[data-action="off-list"][data-id="custom_1"]'), null, 'option-list deactivate access=false hides Deactivate');
+});

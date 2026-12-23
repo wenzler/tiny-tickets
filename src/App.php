@@ -497,20 +497,20 @@ final class App
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
         $this->projectAccess = new ProjectAccessService($this->projectsRepo, $this->store, $this->usersRepo, $this->groupsRepo, $this->authorization, $this->readOnly);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
-        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
-        $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins);
-        $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly);
-        $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly);
+        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId(), $this->authorization);
+        $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins, $this->authorization);
+        $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly, $this->authorization);
+        $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly, $this->authorization);
         $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
         if ($appTokenTtl < 1 || $appTokenTtl > 3600) {
             $appTokenTtl = 300;
         }
-        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials);
+        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization);
         $this->outboxRepo = new JsonOutboxRepository($this->store);
         $this->mailQueuesRepo = new JsonMailQueueRepository($this->store);
-        $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo);
+        $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo, $this->authorization);
         $this->directoriesRepo = new JsonTenantDirectoryRepository($this->store);
-        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo);
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization);
         $this->categoriesRepo = new JsonCategoryRepository($this->store);
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->slaLevelsRepo = new JsonSlaLevelRepository($this->store);
@@ -646,7 +646,7 @@ final class App
         );
         $this->slaCalendarService = new SlaCalendarService($this->slaCalendarsRepo, $this->assetsRepo, $this->groupsRepo, $this->contractsRepo);
         $this->slaPolicyService = new SlaPolicyService($this->slaPoliciesRepo, $this->itsm);
-        $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo, $this->itsm);
+        $this->directoryService = new DirectoryService($this->directoriesRepo, $this->usersRepo, $this->itsm, $this->authorization);
         $this->userDirectories = new UserDirectoryManager(
             new LocalUserDirectoryProvider($this->usersRepo, $this->readOnly),
             new LdapUserDirectoryProvider($this->directoriesRepo, $this->directoryService),
@@ -659,7 +659,8 @@ final class App
             $this->tenantsRepo,
             $this->customerService,
             $this->itsm,
-            $this->readOnly
+            $this->readOnly,
+            $this->authorization
         );
         $this->credentialVerifier = new CredentialVerifier($this->usersRepo, $this->userDirectories, $this->directoryProvisioning);
         $this->authManager = $this->makeAuthManager($throttle, is_array($config['auth'] ?? null) ? $config['auth'] : []);
@@ -676,16 +677,16 @@ final class App
             $this->appTokens
         );
         $this->approvalPolicyService = new ApprovalPolicyService($this->usersRepo, $this->itsm);
-        $this->mailQueueService = new MailQueueService($this->mailQueuesRepo);
+        $this->mailQueueService = new MailQueueService($this->mailQueuesRepo, $this->authorization);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
-        $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store);
-        $this->mailAgentSetupService = new MailAgentSetupService($this->mailQueuesRepo, $this->usersRepo, $this->itsm, $this->baseUrl);
+        $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store, $this->authorization);
+        $this->mailAgentSetupService = new MailAgentSetupService($this->mailQueuesRepo, $this->usersRepo, $this->itsm, $this->baseUrl, $this->authorization);
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
         $this->jobRepository = $this->store instanceof SqlDocumentStore ? new SqlJobRepository($this->store) : new JsonJobRepository($this->store);
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider);
-        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService);
+        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization);
         $this->assetService = new AssetService(
             $this->assetsRepo,
             $this->sequenceRepo,
@@ -736,8 +737,8 @@ final class App
         $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo, $this->authorization);
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo, $this->authorization);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo, $this->authorization);
-        $this->groupService = new GroupService($this->groupsRepo, $this->itsm);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo);
+        $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo, $this->authorization);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -831,7 +832,9 @@ final class App
             new JsonAccessGrantRepository($this->store),
             $this->usersRepo,
             $this->groupsRepo,
-            $this->readOnly
+            $this->readOnly,
+            null,
+            $this->authorization
         );
 
         $this->metaService = new MetaService(
@@ -992,8 +995,8 @@ final class App
         $this->approvalService->setGovernanceCompliance($this->governanceComplianceService);
         $this->jobHandlers->register(new DataLifecycleJobHandler($this->dataLifecycleService));
         $this->jobHandlers->register(new GovernanceAssessmentJobHandler($this->governanceComplianceService));
-        $this->dataChangeService = new DataChangeService($this->store, $this->dataAdminRegistry);
-        $this->dataAuditService = new DataAuditService($this->store, $this->dataAdminRegistry);
+        $this->dataChangeService = new DataChangeService($this->store, $this->dataAdminRegistry, $this->authorization);
+        $this->dataAuditService = new DataAuditService($this->store, $this->dataAdminRegistry, $this->authorization);
         foreach ($this->modules->all() as $module) {
             if ($module instanceof DataAdminContributorInterface) {
                 $this->dataAdminRegistry->registerContribution(

@@ -30,6 +30,7 @@ final class AppTokenService
         private readonly WorkspacePluginService $plugins,
         private readonly int $ttlSeconds = 300,
         private readonly ?AppCredentialService $credentials = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -46,7 +47,7 @@ final class AppTokenService
      */
     public function issue(AuthContextDTO $ctx, array $input): array
     {
-        if ($ctx->isAppToken()) {
+        if ($ctx->isAppToken() || ($this->authorization !== null && !$this->authorization->can($ctx, 'core_app_token', 'exchange', ['id' => 'exchange']))) {
             throw HttpException::forbidden('App tokens cannot be exchanged for another app token.', 'app_token_exchange_forbidden');
         }
         $appId = trim((string) ($input['appId'] ?? $input['app'] ?? ''));

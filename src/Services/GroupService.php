@@ -18,13 +18,17 @@ final class GroupService
     public function __construct(
         private readonly GroupRepositoryInterface $groups,
         private readonly ItsmConfig $config,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
     /** @return GroupDTO[] */
     public function list(AuthContextDTO $ctx): array
     {
-        if (!$ctx->can('app:tiny_tickets:tickets.update') && !$ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_group', 'read')
+            : ($ctx->can('app:tiny_tickets:tickets.update') || $ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']));
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have access to support groups.');
         }
         return $this->groups->forTenant($ctx->tenant->id);
@@ -66,7 +70,10 @@ final class GroupService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_group', 'manage')
+            : $ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage support groups.');
         }
     }

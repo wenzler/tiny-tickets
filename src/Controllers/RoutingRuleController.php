@@ -11,6 +11,8 @@ use TinyTickets\Core\Response;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthorizationService;
+use TinyTickets\Services\CorePolicies;
 use TinyTickets\Services\RoutingRuleService;
 use TinyTickets\Transformers\RoutingRuleTransformer;
 
@@ -21,6 +23,7 @@ final class RoutingRuleController
         private readonly GroupRepositoryInterface $groups,
         private readonly RoutingRuleTransformer $transformer,
         private readonly AuthService $auth,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -65,7 +68,12 @@ final class RoutingRuleController
     private function requireManager(): AuthContextDTO
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'])) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'data_admin_resource', 'manage', CorePolicies::dataAdminResourceObject($ctx->tenant->id, [
+                'id' => 'routing_rules', 'managePermissions' => ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'],
+            ]))
+            : $ctx->canAny(['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage routing rules.');
         }
         return $ctx;

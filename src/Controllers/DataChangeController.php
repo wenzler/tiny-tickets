@@ -27,9 +27,10 @@ final class DataChangeController
         return Response::json(['data' => [
             'changes' => $this->changes->listFor($ctx),
             'permissions' => [
-                'canSubmit' => $ctx->can('core:data.manage') || $ctx->can('app:tiny_tickets:data.manage'),
+                'canSubmit' => $this->changes->canSubmit($ctx),
                 'canApprove' => $this->changes->canApprove($ctx),
             ],
+            'access' => $this->changes->accessPayload($ctx),
         ]]);
     }
 
@@ -97,6 +98,7 @@ final class DataChangeController
             'entries' => $entries,
             'total' => count($entries),
             'permissions' => ['canView' => true],
+            'access' => $this->app->dataAuditService->accessPayload($ctx),
         ]]);
     }
 

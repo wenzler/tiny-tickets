@@ -1,5 +1,6 @@
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
@@ -13,9 +14,10 @@ import { initDataTable } from '../ui/table.js';
 const TYPES = [['incident','pages.categories.typeIncidents'],['change','pages.categories.typeChanges'],['asset','pages.categories.typeAssets'],['problem','pages.categories.typeProblems'],['service_request','pages.categories.typeServiceRequests'],['knowledge','pages.categories.typeKnowledge']];
 
 export async function renderCategoriesPage(navCtx) {
-  const canManage = ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'].some((permission) => store.can(permission));
-  const canApprove = store.can('core:data.approve') || store.can('app:tiny_tickets:data.approve');
-  const canCatalogue = store.can('app:tiny_tickets:service_catalog.manage') || store.can('app:tiny_tickets:service_catalog.manageOwn');
+  const dataAdminMeta = store.state.meta?.dataAdmin && typeof store.state.meta.dataAdmin === 'object' ? store.state.meta.dataAdmin : null;
+  const canManage = canOperation('data_admin_catalog', 'manage', dataAdminMeta, { capabilityFallback: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] });
+  const canApprove = canOperation('data_admin_catalog', 'approve', dataAdminMeta, { capabilityFallback: ['core:data.approve', 'app:tiny_tickets:data.approve'] });
+  const canCatalogue = hasCapability('app:tiny_tickets:service_catalog.manage') || hasCapability('app:tiny_tickets:service_catalog.manageOwn');
   const hasResourceCatalog = Array.isArray(store.state.meta?.dataAdmin?.resources) && store.state.meta.dataAdmin.resources.length > 0;
   const allowedTabs = [
     ...(canManage ? ['categories', 'lists', 'sla'] : []),
@@ -50,6 +52,9 @@ export async function renderCategoriesPage(navCtx) {
 
   function listActions(descriptor = null) {
     const source = descriptor || {};
+    if (source && (source.access || source.accessMap)) {
+      return new Set(['create', 'update', 'deactivate'].filter((operation) => canOperation('data_admin_option_list', operation, source, { capabilityFallback: ['core:data.manage', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] })));
+    }
     const actions = Array.isArray(source.allowedActions) ? source.allowedActions : (Array.isArray(source.actions) ? source.actions : ['create', 'update', 'deactivate']);
     return new Set(actions.map(String));
   }

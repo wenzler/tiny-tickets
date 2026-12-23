@@ -402,3 +402,20 @@ test('Notification settings page saves Tiny Tickets default account and support 
   });
   await waitFor(() => body.querySelector('#ns-default-account')?.value === 'mq_1');
 });
+
+test('Notification settings page honours access manage=false over legacy permissions', async () => {
+  stubDataSource({
+    getNotificationSettings: async () => ({
+      settings: { defaultMailAccountId: null, groupAccounts: {} },
+      mailAccounts: accountRows,
+      groups: [{ id: 'grp_1', name: 'Service Desk', code: 'SERVICE-DESK', active: true }],
+      permissions: { canManage: true },
+      access: { read: true, manage: false },
+    }),
+  });
+  await renderNotificationSettingsPage({ query: {}, params: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('#ns-default-account'));
+  assert.equal(body.querySelector('[data-action="save-notification-settings"]'), null, 'access manage=false hides save button');
+  assert.equal(body.querySelector('#ns-default-account').disabled, true, 'access manage=false disables notification binding controls');
+});

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\AccessGrantController;
 use TinyTickets\Controllers\AuthController;
 use TinyTickets\Controllers\MetaController;
@@ -13,18 +14,24 @@ use TinyTickets\Controllers\WorkspacePluginController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
+use TinyTickets\Services\CorePolicies;
 use TinyTickets\Support\Dates;
 use TinyTickets\Transformers\TenantTransformer;
 use TinyTickets\Transformers\UserTransformer;
 
 /** Installation, auth session, metadata/forms and public session endpoints. */
-final class CoreModule implements ModuleInterface
+final class CoreModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
     public function id(): string
     {
         return 'core';
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return CorePolicies::policy();
     }
 
     public function registerRoutes(Router $router, App $app): void

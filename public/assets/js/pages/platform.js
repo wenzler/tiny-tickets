@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -40,7 +41,7 @@ export async function renderPlatformPage(navCtx) {
     if (section === '/auth') {
       html = `<section class="tt-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview)}</div></section>`;
     } else if (section === '/apps') {
-      const canManage = Boolean(overview.permissions?.canManagePlugins);
+      const canManage = canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] });
       html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
     } else {
       html = overviewHtml(overview);
@@ -57,7 +58,7 @@ export async function renderPlatformPage(navCtx) {
   }
 
   async function openRoleMappingsModal() {
-    if (!overview.permissions?.canManageDirectory) return;
+    if (!canOperation('core_platform', 'manage_directory', overview, { capabilityFallback: ['core:admin.auth', 'core:admin.tenant'] })) return;
     let current = null;
     try {
       current = await dataSource.getTenantDirectory(overview.tenant.id);
@@ -204,7 +205,7 @@ export async function renderPlatformPage(navCtx) {
   }
 
   async function openDirectoryConfig() {
-    if (!overview.permissions?.canManageDirectory) return;
+    if (!canOperation('core_platform', 'manage_directory', overview, { capabilityFallback: ['core:admin.auth', 'core:admin.tenant'] })) return;
     let current;
     try {
       current = await dataSource.getTenantDirectory(overview.tenant.id);

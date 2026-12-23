@@ -37,6 +37,7 @@ final class DirectoryProvisioningService
         private readonly CustomerService $customers,
         private readonly ItsmConfig $config,
         private readonly bool $readOnly = false,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -183,7 +184,10 @@ final class DirectoryProvisioningService
      */
     public function syncTenantGroups(AuthContextDTO $ctx, string $tenantId): array
     {
-        if (!$ctx->isMasterAdmin() && ($ctx->tenant->id !== $tenantId || !$ctx->canAny(['core:admin.users', 'core:admin.tenant', 'core:admin.auth']))) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_directory', 'sync_groups', CorePolicies::directoryObject($tenantId))
+            : ($ctx->isMasterAdmin() || ($ctx->tenant->id === $tenantId && $ctx->canAny(['core:admin.users', 'core:admin.tenant', 'core:admin.auth'])));
+        if (!$allowed) {
             throw HttpException::forbidden("Only master administrators or the tenant's own administrators can refresh directory groups.");
         }
         if ($this->readOnly) {

@@ -28,12 +28,16 @@ final class PlatformService
         private readonly ?AppGrantService $grants = null,
         private readonly ?AppCredentialService $credentials = null,
         private readonly ?UserRepositoryInterface $users = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
     /** Administration is restricted to master and tenant administrators. */
     public function canAccessSetup(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'core_platform', 'setup_access', CorePolicies::tenantObject($ctx->tenant->id));
+        }
         return $ctx->isMasterAdmin() || $ctx->hasRole(\TinyTickets\Support\Roles::TENANT_ADMIN);
     }
 
@@ -97,6 +101,15 @@ final class PlatformService
                 'canManageDirectory' => $canManageDirectory,
                 'canChooseMainApp' => true,
             ],
+            'access' => $this->authorization !== null
+                ? $this->authorization->accessMap($ctx, 'core_platform', CorePolicies::tenantObject($tenantId))
+                : [
+                    'setup_access' => $this->canAccessSetup($ctx),
+                    'manage_plugins' => (bool) $pluginList['canManage'],
+                    'manage_directory' => $canManageDirectory,
+                    'manage_grants' => $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'),
+                    'manage_credentials' => $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'),
+                ],
         ];
     }
 
@@ -297,7 +310,10 @@ final class PlatformService
                 $permissions = is_array($section['permissions'] ?? null) ? $section['permissions'] : [];
                 $allowed = $permissions === [];
                 foreach ($permissions as $permission) {
-                    if ($ctx->can((string) $permission)) {
+                    $permissionAllowed = $this->authorization !== null
+                        ? $this->authorization->allowsCapability($ctx, (string) $permission)
+                        : $ctx->can((string) $permission);
+                    if ($permissionAllowed) {
                         $allowed = true;
                         break;
                     }
@@ -335,7 +351,10 @@ final class PlatformService
         foreach ($entries as $entry) {
             $allowed = false;
             foreach ($entry['permissions'] as $permission) {
-                if ($ctx->can($permission)) {
+                $permissionAllowed = $this->authorization !== null
+                    ? $this->authorization->allowsCapability($ctx, (string) $permission)
+                    : $ctx->can((string) $permission);
+                if ($permissionAllowed) {
                     $allowed = true;
                     break;
                 }

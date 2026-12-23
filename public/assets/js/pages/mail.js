@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { initDataTable } from '../ui/table.js';
 import { openFormModal, openModal } from '../ui/modal.js';
@@ -338,7 +339,7 @@ function openMailAgentConfigModal() {
 }
 
 export async function renderMailPage(navCtx) {
-  const canManage = store.can('core:admin.mail');
+  const canManage = canOperation('core_mail_account', 'manage', null, { capabilityFallback: ['core:admin.mail'] });
   const shell = renderShell({
     path: '/admin/mail',
     title: t('pages.mail.title'),

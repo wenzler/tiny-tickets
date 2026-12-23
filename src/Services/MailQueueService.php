@@ -18,8 +18,10 @@ use TinyTickets\Support\Input;
  */
 final class MailQueueService
 {
-    public function __construct(private readonly MailQueueRepositoryInterface $queues)
-    {
+    public function __construct(
+        private readonly MailQueueRepositoryInterface $queues,
+        private readonly ?AuthorizationService $authorization = null,
+    ) {
     }
 
     /** @return MailQueueDTO[] */
@@ -485,7 +487,10 @@ final class MailQueueService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.mail')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_mail_account', 'manage')
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.mail'));
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage mail queues.');
         }
     }

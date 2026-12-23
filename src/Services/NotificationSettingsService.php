@@ -25,6 +25,7 @@ final class NotificationSettingsService
         private readonly StorageInterface $store,
         private readonly MailQueueRepositoryInterface $mailQueues,
         private readonly GroupRepositoryInterface $groups,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -62,6 +63,12 @@ final class NotificationSettingsService
                 'routingStrategy' => $g->routingStrategy,
             ], $this->groups->forTenant($tenantId)),
             'permissions' => ['canManage' => $this->canManage($ctx)],
+            'access' => [
+                'read' => $this->authorization !== null
+                    ? $this->authorization->can($ctx, 'core_notification_settings', 'read')
+                    : $this->canManage($ctx),
+                'manage' => $this->canManage($ctx),
+            ],
         ];
     }
 
@@ -168,12 +175,18 @@ final class NotificationSettingsService
 
     private function canManage(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'core_notification_settings', 'manage');
+        }
         return $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']);
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$this->canManage($ctx)) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_notification_settings', 'read')
+            : $this->canManage($ctx);
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view notification settings.');
         }
     }

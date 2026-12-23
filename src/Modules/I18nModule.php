@@ -22,7 +22,7 @@ final class I18nModule implements ModuleInterface
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new I18nController(new I18nCatalogService(), $app->auth);
+        $controller = new I18nController(new I18nCatalogService(null, $app->authorization), $app->auth);
         $router->get('/api/admin/i18n', fn (Request $r, array $p = []) => $controller->index($r));
         $router->patch('/api/admin/i18n/{locale}', fn (Request $r, array $p) => $controller->update($r, $p));
         $router->put('/api/admin/i18n/{locale}', fn (Request $r, array $p) => $controller->update($r, $p));

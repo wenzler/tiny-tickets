@@ -169,11 +169,11 @@ final class DataListService
     /** @param array<string, mixed> $definition */
     private function requireAction(AuthContextDTO $ctx, array $definition, string $action): void
     {
-        if (!$this->registry->canManageOptionList($ctx, $definition)) {
-            throw HttpException::forbidden('You do not have permission to manage option lists.');
-        }
         if (!in_array($action, (array) ($definition['actions'] ?? []), true)) {
             throw HttpException::forbidden('This option list does not allow the ' . $action . ' action.');
+        }
+        if (!$this->registry->canOptionListAction($ctx, $definition, $action)) {
+            throw HttpException::forbidden('You do not have permission to manage option lists.');
         }
     }
 

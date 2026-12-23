@@ -20795,6 +20795,148 @@ test('Governance policy descriptors and access maps cover lifecycle, compliance,
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 
+test('core kernel, platform, data administration and app grant policies enforce scoped administration and token composition', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $registry = $app->authorizationPolicies;
+    foreach ([
+        'core_setup', 'core_tenant', 'core_user', 'core_group', 'core_role_assignment', 'core_directory', 'core_mail_account',
+        'core_mail_agent_setup', 'core_mail_agent', 'core_outbox', 'core_notification_settings', 'core_i18n', 'core_platform',
+        'core_access_grant', 'core_app_grant', 'core_app_credential', 'core_app_token', 'core_app_call', 'data_admin_catalog',
+        'data_admin_resource', 'data_admin_option_list', 'data_admin_change', 'data_admin_audit',
+    ] as $type) {
+        ok($registry->hasObjectType($type), 'missing core policy object type ' . $type);
+    }
+    ok(($registry->objectType('core_tenant')['operations']['create']['overrideRoles'] ?? []) !== [], 'master override declared on tenant create');
+    ok(count($registry->objectType('data_admin_resource')['constraintHooks']) >= 4, 'data-admin resource actions evaluated by policy constraints');
+    ok(count($registry->objectType('data_admin_option_list')['constraintHooks']) >= 5, 'data-admin option-list actions evaluated by policy constraints');
+    ok(count($registry->objectType('core_app_call')['constraintHooks']) >= 1, 'app call grants/scopes evaluated by policy constraints');
+    ok(in_array(AuthorizationDecisionDTO::DENIED_APP_GRANT, $registry->catalogMetadata()['reasonCodes'] ?? [], true), 'app grant denial reason code exposed');
+
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Kernel Policy Tenant ' . $tag, 'slug' => 'kernel-policy-' . strtolower($tag),
+        'supportEmail' => 'kernel.policy.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $masterTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    $makeUser = static function (string $name, string $role) use ($app, $masterTenantCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $slug = strtolower($tag) . '.' . strtolower(preg_replace('/[^A-Za-z0-9]+/', '.', $name));
+        return $app->userService->create($masterTenantCtx, [
+            'name' => $name . ' ' . $tag, 'email' => $slug . '@example.test', 'roles' => [$role],
+            'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+    };
+    $tenantAdmin = $makeUser('Kernel Tenant Admin', 'core:tenant_administrator');
+    $dataAdmin = $makeUser('Kernel Data Admin', 'app:tiny_tickets:data_admin');
+    $dataManager = $makeUser('Kernel Data Manager', 'app:tiny_tickets:data_manager');
+    $requester = $makeUser('Kernel Requester', 'app:tiny_tickets:service_requester');
+    $gateway = $makeUser('Kernel Gateway', 'core:message_gateway');
+    $tenantAdminCtx = $app->auth->contextForUser($app->usersRepo->findById($tenantAdmin->id));
+    $dataCtx = $app->auth->contextForUser($app->usersRepo->findById($dataAdmin->id));
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($dataManager->id));
+    $requesterCtx = $app->auth->contextForUser($app->usersRepo->findById($requester->id));
+    $gatewayCtx = $app->auth->contextForUser($app->usersRepo->findById($gateway->id));
+
+    // Tenant lifecycle, master-global and tenant-scoped update/export boundaries.
+    $otherTenantObject = \TinyTickets\Services\CorePolicies::tenantObject('ten_other_policy', 'ten_other_policy');
+    ok($app->authorization->can($adminCtx, 'core_tenant', 'create', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, 'new')), 'master creates tenants');
+    ok($app->authorization->can($adminCtx, 'core_tenant', 'delete', $otherTenantObject), 'master deletes any tenant');
+    ok($app->authorization->can($adminCtx, 'core_tenant', 'update', $otherTenantObject), 'master updates any tenant');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_tenant', 'create', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, 'new')), 'tenant admin cannot create tenants');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_tenant', 'delete', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, $tenantId)), 'tenant admin cannot delete tenants');
+    ok($app->authorization->can($tenantAdminCtx, 'core_tenant', 'update', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, $tenantId)), 'tenant admin edits own workspace');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_tenant', 'update', $otherTenantObject), 'tenant admin cannot edit another workspace');
+    ok($app->authorization->can($tenantAdminCtx, 'core_tenant', 'export', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, $tenantId)), 'tenant admin exports own workspace');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_tenant', 'export', $otherTenantObject), 'tenant admin cannot export another workspace');
+
+    // User, role, group, directory, mail, i18n, platform, token and outbox policy decisions.
+    ok($app->authorization->can($tenantAdminCtx, 'core_user', 'manage'), 'tenant admin manages users');
+    ok(!$app->authorization->can($dataCtx, 'core_user', 'manage'), 'data admin cannot manage users');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_user', 'manage_privileged', \TinyTickets\Services\CorePolicies::userObject(['id' => $adminCtx->user->id])), 'tenant admin cannot manage privileged accounts');
+    ok($app->authorization->can($adminCtx, 'core_user', 'manage_privileged', \TinyTickets\Services\CorePolicies::userObject(['id' => 'usr_priv'])), 'master manages privileged accounts');
+    ok($app->authorization->can($tenantAdminCtx, 'core_group', 'manage') && !$app->authorization->can($requesterCtx, 'core_group', 'manage'), 'group management is admin/data gated');
+    ok($app->authorization->can($tenantAdminCtx, 'core_directory', 'configure', \TinyTickets\Services\CorePolicies::directoryObject($tenantId)), 'tenant admin configures own directory');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_directory', 'configure', \TinyTickets\Services\CorePolicies::directoryObject('ten_other_policy')), 'tenant admin cannot configure another directory');
+    ok($app->authorization->can($adminCtx, 'core_directory', 'configure', \TinyTickets\Services\CorePolicies::directoryObject('ten_other_policy')), 'master configures any directory');
+    ok($app->authorization->can($tenantAdminCtx, 'core_mail_account', 'manage') && !$app->authorization->can($requesterCtx, 'core_mail_account', 'manage'), 'mail account management is admin gated');
+    ok($app->authorization->can($gatewayCtx, 'core_mail_agent', 'operate') && !$app->authorization->can($tenantAdminCtx, 'core_mail_agent', 'operate'), 'mail agent operate requires message gateway capability');
+    ok($app->authorization->can($tenantAdminCtx, 'core_mail_agent', 'view'), 'admin can view mail agents');
+    ok($app->authorization->can($tenantAdminCtx, 'core_outbox', 'read') && !$app->authorization->can($requesterCtx, 'core_outbox', 'read'), 'outbox review is admin gated');
+    ok($app->authorization->can($tenantAdminCtx, 'core_notification_settings', 'manage') && !$app->authorization->can($requesterCtx, 'core_notification_settings', 'manage'), 'notification settings management gated');
+    ok($app->authorization->can($adminCtx, 'core_i18n', 'update', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, 'catalog')), 'master edits translations');
+    ok(!$app->authorization->can($tenantAdminCtx, 'core_i18n', 'update', \TinyTickets\Services\CorePolicies::tenantObject($tenantId, 'catalog')), 'tenant admin cannot edit installation translations');
+    ok($app->authorization->can($tenantAdminCtx, 'core_platform', 'setup_access', \TinyTickets\Services\CorePolicies::tenantObject($tenantId)), 'tenant admin accesses setup');
+    ok(!$app->authorization->can($requesterCtx, 'core_platform', 'setup_access', \TinyTickets\Services\CorePolicies::tenantObject($tenantId)), 'requester cannot access setup');
+    ok($app->authorization->can($tenantAdminCtx, 'core_access_grant', 'manage', \TinyTickets\Services\CorePolicies::tenantObject($tenantId)), 'tenant admin manages access grants');
+    ok(!$app->authorization->can($requesterCtx, 'core_access_grant', 'manage', \TinyTickets\Services\CorePolicies::tenantObject($tenantId)), 'requester cannot manage access grants');
+    ok($app->authorization->can($tenantAdminCtx, 'core_app_grant', 'manage') && $app->authorization->can($tenantAdminCtx, 'core_app_credential', 'manage'), 'tenant admin manages app grants/credentials');
+    ok(!$app->authorization->can($dataCtx, 'core_app_grant', 'manage') && !$app->authorization->can($dataCtx, 'core_app_credential', 'create'), 'data admin cannot manage app grants/credentials');
+    $selfTokenAllowed = $app->authorization->can($tenantAdminCtx, 'core_user', 'self_tokens', \TinyTickets\Services\CorePolicies::userObject(['id' => $tenantAdmin->id, 'tenantId' => $tenantId]));
+    $otherTokenDenied = $app->authorization->can($tenantAdminCtx, 'core_user', 'self_tokens', \TinyTickets\Services\CorePolicies::userObject(['id' => $dataAdmin->id, 'tenantId' => $tenantId]));
+    ok($selfTokenAllowed && !$otherTokenDenied, 'self token policy matches acting user only');
+
+    // Data administration resource/action/catalog decisions and standard access maps.
+    $catalog = $app->dataAdminRegistry->catalogForContext($dataCtx);
+    ok(($catalog['access']['read'] ?? false) === true && ($catalog['access']['manage'] ?? false) === true && ($catalog['access']['approve'] ?? true) === false, 'data-admin catalog access map separates manage from approve');
+    $resourceMap = [];
+    foreach ($catalog['resources'] as $row) {
+        $resourceMap[(string) $row['id']] = $row;
+        ok(isset($row['access']['read'], $row['access']['manage'], $row['access']['submit'], $row['access']['approve']), 'resource exposes standard access map: ' . $row['id']);
+    }
+    ok(($resourceMap['lists']['access']['submit'] ?? false) === true && ($resourceMap['lists']['access']['approve'] ?? true) === false, 'data admin submits but does not approve resource changes');
+    $managerCatalog = $app->dataAdminRegistry->catalogForContext($managerCtx);
+    same(true, $managerCatalog['access']['approve'] ?? null, 'data manager catalog access map allows approval');
+    ok(($app->dataAdminRegistry->publicOptionLists($dataCtx)['asset_vendors']['access']['read'] ?? false) === true, 'option-list descriptor exposes standard access map');
+    $readonlyDefinition = $app->dataAdminRegistry->optionListDefinition($tenantId, \TinyTickets\Services\GovernanceComplianceService::OPTION_INTERVALS);
+    ok($readonlyDefinition !== null, 'read-only governance option list exists');
+    same(true, $app->dataAdminRegistry->canManageOptionList($managerCtx, $readonlyDefinition), 'data manager can manage option lists');
+    same([], $app->dataAdminRegistry->allowedOptionListActions($managerCtx, $readonlyDefinition), 'read-only option list exposes no mutating actions');
+    same(false, $app->dataAdminRegistry->canOptionListAction($managerCtx, $readonlyDefinition, 'create'), 'option-list action policy denies undeclared create');
+    $listsResource = $app->dataAdminRegistry->resource('lists');
+    ok($listsResource !== null, 'built-in lists resource exists');
+    same(true, $app->dataAdminRegistry->canSubmitResource($dataCtx, $listsResource), 'data admin submits built-in resource');
+    same(false, $app->dataAdminRegistry->canApproveResource($dataCtx, $listsResource), 'data admin cannot approve built-in resource');
+    same(true, $app->dataAdminRegistry->canApproveResource($managerCtx, $listsResource), 'data manager approves built-in resource');
+    same(false, $app->dataAdminRegistry->canViewCatalog($requesterCtx), 'requester cannot view data-admin catalog');
+    ok($app->dataChangeService->canSubmit($dataCtx) && !$app->dataChangeService->canApprove($dataCtx), 'data change policies separate submit and approve');
+    ok($app->dataChangeService->canApprove($managerCtx), 'data manager approves data changes');
+    ok($app->dataAuditService->canView($dataCtx) && !$app->dataAuditService->canView($requesterCtx), 'data audit log gated to data administrators/approvers');
+    $platformMeta = $app->modules->get('platform')->contributeMeta($tenantAdminCtx, [], $app);
+    ok(isset($platformMeta['platform']['access']['setup_access'], $platformMeta['platform']['access']['manage_plugins'], $platformMeta['platform']['access']['manage_directory']), 'platform meta exposes standard access map');
+    $adminMeta = $app->modules->get('data_admin')->contributeMeta($dataCtx, [], $app);
+    ok(isset($adminMeta['dataAdmin']['access'], $adminMeta['dataAdmin']['resources'][0]['access']), 'data-admin meta exposes catalog and resource access maps');
+
+    // Unified app-call resolution: grants, delegated scopes and token audience share one policy path.
+    $granted = $app->appGrants->effectiveScopes($tenantId, 'work_plaza', 'tiny_tickets');
+    ok(in_array('service_requests:read', $granted, true), 'default Work Plaza tenant grant includes service requests read');
+    $appTokenCtx = $app->auth->contextForUser($tenantAdmin, null, null, null, 'work_plaza', ['incidents:read'], 'tiny_tickets', 'apptok_policy', time() + 60);
+    $allowedCall = $app->authorization->decide($appTokenCtx, 'core_app_call', 'invoke', \TinyTickets\Services\CorePolicies::appCallObject(
+        'work_plaza', 'tiny_tickets', ['service_requests:read'], $granted, ['service_requests:read'], true, 'work_plaza', 'tiny_tickets'
+    ));
+    same(true, $allowedCall->allowed, 'granted and token-scoped app call is allowed');
+    $missingGrant = $app->authorization->decide($appTokenCtx, 'core_app_call', 'invoke', \TinyTickets\Services\CorePolicies::appCallObject(
+        'work_plaza', 'tiny_tickets', ['service_requests:read'], ['incidents:read'], ['service_requests:read'], true, 'work_plaza', 'tiny_tickets'
+    ));
+    same(false, $missingGrant->allowed);
+    same(AuthorizationDecisionDTO::DENIED_APP_GRANT, $missingGrant->reason, 'missing tenant grant uses app grant denial reason');
+    $missingTokenScope = $app->authorization->decide($appTokenCtx, 'core_app_call', 'invoke', \TinyTickets\Services\CorePolicies::appCallObject(
+        'work_plaza', 'tiny_tickets', ['service_requests:read'], $granted, ['incidents:read'], true, 'work_plaza', 'tiny_tickets'
+    ));
+    same(false, $missingTokenScope->allowed);
+    same(AuthorizationDecisionDTO::DENIED_APP_SCOPE, $missingTokenScope->reason, 'missing delegated token scope uses app scope denial reason');
+    $wrongAudience = $app->authorization->decide($appTokenCtx, 'core_app_call', 'invoke', \TinyTickets\Services\CorePolicies::appCallObject(
+        'work_plaza', 'tiny_tickets', ['service_requests:read'], $granted, $granted, true, 'sale_sail', 'tiny_tickets'
+    ));
+    same(false, $wrongAudience->allowed);
+    same(AuthorizationDecisionDTO::DENIED_APP_AUDIENCE, $wrongAudience->reason, 'wrong calling app uses app audience denial reason');
+    expectHttp(fn () => $app->appGrants->authorize($appTokenCtx, 'work_plaza', 'tiny_tickets', ['service_requests:read'], 'policy.test'), 403, 'app_token_scope_missing');
+    $exchangeDecision = $app->authorization->decide($appTokenCtx, 'core_app_token', 'exchange', ['id' => 'exchange']);
+    same(false, $exchangeDecision->allowed, 'delegated app tokens cannot exchange into more tokens');
+    $actorTokenCtx = $app->auth->contextForUser($tenantAdmin, null, ['app:tiny_tickets:tickets.create'], null, null);
+    same(false, $app->authorization->can($actorTokenCtx, 'core_user', 'manage'), 'restricted actor token abilities still compose with kernel capabilities');
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

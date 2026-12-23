@@ -85,6 +85,7 @@ final class WorkspacePluginService
         private readonly ProjectRepositoryInterface $projects,
         private readonly ?DrawerRepositoryInterface $drawers = null,
         ?array $catalog = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
         $this->catalog = $catalog !== null && $catalog !== [] ? $catalog : self::CATALOG;
     }
@@ -177,7 +178,9 @@ final class WorkspacePluginService
     public function listFor(AuthContextDTO $ctx): array
     {
         $enabled = $this->enabledIds($ctx->tenant->id);
-        $canManage = $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant');
+        $canManage = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_platform', 'manage_plugins', CorePolicies::tenantObject($ctx->tenant->id))
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'));
         $rows = [];
         foreach ($this->catalog as $id => $plugin) {
             $rows[] = $plugin + ['enabled' => in_array($id, $enabled, true)];
@@ -188,7 +191,10 @@ final class WorkspacePluginService
     /** @return array<string, mixed> */
     public function setEnabled(AuthContextDTO $ctx, string $appId, bool $enabled): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_platform', 'manage_plugins', CorePolicies::tenantObject($ctx->tenant->id))
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'));
+        if (!$allowed) {
             throw HttpException::forbidden('Only master administrators or tenant administrators can configure apps.');
         }
         if (!isset($this->catalog[$appId])) {

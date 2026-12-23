@@ -2,6 +2,7 @@
  * Administration overview/auth/apps presentation builders.
  */
 import { escapeHtml, badge } from '../core/dom.js';
+import { canOperation } from '../core/authorization.js';
 import { authHandlerLabel, providerLabel } from '../ui/meta.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { t } from '../i18n/messages.js';
@@ -40,7 +41,7 @@ export function authSummaryHtml(overview) {
         <div class="tt-info-row"><dt>${escapeHtml(t('pages.tickets.colUpdated'))}</dt><dd>${escapeHtml(String(directory.updatedAt || '').slice(0, 16).replace('T', ' '))} UTC</dd></div>
       </dl>`
     : '';
-  const canManage = Boolean(overview.permissions?.canManageDirectory);
+  const canManage = canOperation('core_platform', 'manage_directory', overview, { capabilityFallback: ['core:admin.auth', 'core:admin.tenant'] });
   const configured = Boolean(directory);
   const handler = auth.handler || 'local';
   let controls = '';
@@ -59,7 +60,7 @@ export function authSummaryHtml(overview) {
       <div class="mt-3" data-directory-test-result aria-live="polite"></div>`;
   } else {
     controls = `<div class="d-flex flex-wrap gap-2 mt-3">
-        ${overview.permissions?.canManagePlugins ? `<a class="btn btn-outline-secondary btn-sm" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('shell.usersRoles'))}</a>` : ''}
+        ${canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] }) ? `<a class="btn btn-outline-secondary btn-sm" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('shell.usersRoles'))}</a>` : ''}
         <a class="btn btn-outline-secondary btn-sm" href="#/admin/tenants"><i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('ui.platformWidgets.workspaceDirectory'))}</a>
       </div>`;
   }

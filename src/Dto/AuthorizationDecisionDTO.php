@@ -19,6 +19,8 @@ final class AuthorizationDecisionDTO
     public const ALLOWED_ADMIN_OVERRIDE = 'allowed_admin_override';
     public const DENIED_TOKEN_ABILITY = 'denied_token_ability';
     public const DENIED_APP_SCOPE = 'denied_app_scope';
+    public const DENIED_APP_GRANT = 'denied_app_grant';
+    public const DENIED_APP_AUDIENCE = 'denied_app_audience';
     public const DENIED_TENANT_MISMATCH = 'denied_tenant_mismatch';
     public const DENIED_UNKNOWN_OBJECT_TYPE = 'denied_unknown_object_type';
     public const DENIED_UNKNOWN_OPERATION = 'denied_unknown_operation';
@@ -35,6 +37,8 @@ final class AuthorizationDecisionDTO
         self::ALLOWED_ADMIN_OVERRIDE,
         self::DENIED_TOKEN_ABILITY,
         self::DENIED_APP_SCOPE,
+        self::DENIED_APP_GRANT,
+        self::DENIED_APP_AUDIENCE,
         self::DENIED_TENANT_MISMATCH,
         self::DENIED_UNKNOWN_OBJECT_TYPE,
         self::DENIED_UNKNOWN_OPERATION,

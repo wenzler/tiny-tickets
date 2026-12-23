@@ -33,6 +33,7 @@ final class MailAgentService
         private readonly TicketRepositoryInterface $tickets,
         private readonly NotificationService $notifications,
         private readonly StorageInterface $store,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -197,7 +198,10 @@ final class MailAgentService
     /** @return array<int, array<string, mixed>> */
     public function agents(AuthContextDTO $ctx): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.mail') && !$ctx->can('core:admin.notifications')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_mail_agent', 'view')
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.mail') || $ctx->can('core:admin.notifications'));
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view mail agents.');
         }
         $doc = $this->store->readTenant($ctx->tenant->id, 'mail_agents.json', ['version' => 1, 'items' => []]);
@@ -400,7 +404,10 @@ final class MailAgentService
 
     private function requireAgent(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('core:mail.agent')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_mail_agent', 'operate')
+            : $ctx->can('core:mail.agent');
+        if (!$allowed) {
             throw HttpException::forbidden('This endpoint requires a message gateway API token.');
         }
     }

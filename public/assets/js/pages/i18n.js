@@ -5,6 +5,7 @@
  * part of these catalogs.
  */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { renderFilterBar, renderStatCard, renderAlert, renderCardHead } from '../ui/components.js';
 import { pageErrorHtml } from '../ui/page-error.js';
@@ -40,11 +41,16 @@ export async function renderI18nPage(navCtx) {
     return LOCALES.reduce((sum, locale) => sum + Object.keys(dirty[locale]).length, 0);
   }
 
+  function canUpdateCatalog() {
+    if (!data) return false;
+    return canOperation('core_i18n', 'update', data, { capabilityFallback: ['core:admin.i18n'] });
+  }
+
   function updateSaveButton() {
     const save = shell.actionsEl.querySelector('[data-i18n-save]');
     const count = dirtyCount();
     if (!save) return;
-    save.disabled = count === 0;
+    save.disabled = count === 0 || !canUpdateCatalog();
     const label = count ? `${t('pages.i18n.save')} (${t('pages.i18n.unsaved', { count })})` : t('pages.i18n.save');
     const span = save.querySelector('span');
     if (span) span.textContent = label;
@@ -99,7 +105,7 @@ export async function renderI18nPage(navCtx) {
         const value = dirty[locale][entry.key] !== undefined ? dirty[locale][entry.key] : (entry.values[locale] || '');
         const state = entry.states[locale] || 'ok';
         const placeholder = locale === 'en' ? '' : (entry.values.en || '');
-        return `<td><input class="form-control form-control-sm ${state === 'mismatch' ? 'is-invalid' : ''}" data-i18n-input data-locale="${locale}" data-key="${escapeHtml(entry.key)}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(`${entry.key} ${locale}`)}">${state !== 'ok' && locale !== 'en' ? `<div class="mt-1">${stateBadge(state, locale)}</div>` : ''}</td>`;
+        return `<td><input class="form-control form-control-sm ${state === 'mismatch' ? 'is-invalid' : ''}" data-i18n-input data-locale="${locale}" data-key="${escapeHtml(entry.key)}" value="${escapeHtml(value)}" placeholder="${escapeHtml(placeholder)}" aria-label="${escapeHtml(`${entry.key} ${locale}`)}"${canUpdateCatalog() ? '' : ' disabled'}>${state !== 'ok' && locale !== 'en' ? `<div class="mt-1">${stateBadge(state, locale)}</div>` : ''}</td>`;
       }).join('');
       const states = LOCALES.filter((locale) => locale !== 'en').map((locale) => entry.states[locale]).filter((state) => state !== 'ok');
       const status = states.length ? states.map((state) => stateBadge(state)).join(' ') : badge(t('pages.i18n.stateOk'), 'success', 'bi-check2');

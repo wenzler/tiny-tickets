@@ -43,13 +43,17 @@ final class MailAgentSetupService
         private readonly UserRepositoryInterface $users,
         private readonly ItsmConfig $config,
         private readonly string $baseUrl,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
     /** @return array<string, mixed> */
     public function setup(AuthContextDTO $ctx, string $profileId = 'core'): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.mail')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_mail_agent_setup', 'read')
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.mail'));
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view mail agent setup.', 'mail_agent_setup_forbidden');
         }
         $profileId = strtolower(trim($profileId));
@@ -74,7 +78,9 @@ final class MailAgentSetupService
                 'inboundEnabled' => $queue->inboundEnabled,
             ];
         }
-        $canManageUsers = $ctx->isMasterAdmin() || $ctx->can('core:admin.users');
+        $canManageUsers = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_user', 'read')
+            : ($ctx->isMasterAdmin() || $ctx->can('core:admin.users'));
         $serviceAccounts = [];
         if ($canManageUsers) {
             foreach ($this->users->forTenant($tenantId) as $user) {

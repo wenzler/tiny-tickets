@@ -24,6 +24,7 @@ final class DataChangeService
     public function __construct(
         private readonly StorageInterface $store,
         private readonly ?DataAdminRegistry $registry = null,
+        private readonly ?AuthorizationService $authorization = null,
     )
     {
     }
@@ -144,10 +145,30 @@ final class DataChangeService
 
     public function canApprove(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_change', 'approve', ['id' => 'change', 'tenantId' => $ctx->tenant->id]);
+        }
         return $ctx->isMasterAdmin()
             || $ctx->hasRole(Roles::DATA_MANAGER)
             || $ctx->can('core:data.approve')
             || $ctx->can('app:tiny_tickets:data.approve');
+    }
+
+    public function canSubmit(AuthContextDTO $ctx): bool
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_change', 'submit', ['id' => 'change', 'tenantId' => $ctx->tenant->id]);
+        }
+        return $ctx->can('core:data.manage') || $ctx->can('app:tiny_tickets:data.manage');
+    }
+
+    /** @return array<string, bool> */
+    public function accessPayload(AuthContextDTO $ctx): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'data_admin_change', ['id' => 'change', 'tenantId' => $ctx->tenant->id]);
+        }
+        return ['list' => true, 'submit' => $this->canSubmit($ctx), 'approve' => $this->canApprove($ctx), 'reject' => $this->canApprove($ctx)];
     }
 
     /** @param array<string, mixed> $resource */
@@ -156,7 +177,7 @@ final class DataChangeService
         if ($this->registry !== null) {
             return $this->registry->canSubmitResource($ctx, $resource);
         }
-        return $ctx->can('app:tiny_tickets:data.manage') || $ctx->can('core:data.manage');
+        return $this->canSubmit($ctx);
     }
 
     public function requireApprove(AuthContextDTO $ctx): void

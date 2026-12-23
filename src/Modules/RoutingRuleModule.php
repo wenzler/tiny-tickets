@@ -22,7 +22,7 @@ final class RoutingRuleModule implements ModuleInterface, DataAdminContributorIn
     public function registerRoutes(Router $router, App $app): void
     {
         $ruleTransformer = new RoutingRuleTransformer($app->itsm);
-        $ruleController = new RoutingRuleController($app->routingRuleService, $app->groupsRepo, $ruleTransformer, $app->auth);
+        $ruleController = new RoutingRuleController($app->routingRuleService, $app->groupsRepo, $ruleTransformer, $app->auth, $app->authorization);
         $router->get('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->index($r));
         $router->post('/api/routing-rules', fn (Request $r, array $p = []) => $ruleController->create($r));
         $router->post('/api/routing-rules/test', fn (Request $r, array $p = []) => $ruleController->test($r));

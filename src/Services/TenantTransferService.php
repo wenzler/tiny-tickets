@@ -100,7 +100,7 @@ final class TenantTransferService
         if ($tenant === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
         }
-        if (!$ctx->isMasterAdmin() && !($ctx->can('core:admin.tenant') && $ctx->tenant->id === $tenantId)) {
+        if (!$this->app->authorization->can($ctx, 'core_tenant', 'export', CorePolicies::tenantObject($tenantId, $tenantId))) {
             throw HttpException::forbidden('You may only export your own organisation or, as a master administrator, any tenant.');
         }
         $mode = Input::str($opts, 'mode', 'blueprint') ?? 'blueprint';
@@ -344,7 +344,7 @@ final class TenantTransferService
      */
     public function cloneTenant(AuthContextDTO $ctx, array $bundle, array $opts = []): array
     {
-        if (!$ctx->isMasterAdmin()) {
+        if (!$this->app->authorization->can($ctx, 'core_tenant', 'clone', CorePolicies::tenantObject($ctx->tenant->id))) {
             throw HttpException::forbidden('Only master administrators can clone tenants.');
         }
         $sections = $this->validateBundle($bundle);
@@ -413,7 +413,7 @@ final class TenantTransferService
      */
     public function importInto(AuthContextDTO $ctx, string $targetTenantId, array $bundle, array $opts = []): array
     {
-        if (!$ctx->isMasterAdmin()) {
+        if (!$this->app->authorization->can($ctx, 'core_tenant', 'import', CorePolicies::tenantObject($ctx->tenant->id))) {
             throw HttpException::forbidden('Only master administrators can import tenant bundles.');
         }
         $target = $this->app->tenantsRepo->find($targetTenantId);

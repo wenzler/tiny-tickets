@@ -33,6 +33,7 @@ final class AppCredentialService
         private readonly UserRepositoryInterface $users,
         private readonly AppGrantService $grants,
         private readonly bool $readOnly = false,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -393,7 +394,9 @@ final class AppCredentialService
 
     private function requireAdmin(AuthContextDTO $ctx): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
+        if ($this->authorization !== null && !$this->authorization->can($ctx, 'core_app_credential', 'manage')) {
+            throw HttpException::forbidden('Only master administrators or tenant administrators can manage app credentials.');
+        } elseif ($this->authorization === null && !$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant')) {
             throw HttpException::forbidden('Only master administrators or tenant administrators can manage app credentials.');
         }
     }

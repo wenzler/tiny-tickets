@@ -46,6 +46,7 @@ final class DataAuditService
     public function __construct(
         private readonly StorageInterface $store,
         private readonly ?DataAdminRegistry $registry = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -84,11 +85,23 @@ final class DataAuditService
 
     public function canView(AuthContextDTO $ctx): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'data_admin_audit', 'read', ['id' => 'log', 'tenantId' => $ctx->tenant->id]);
+        }
         return $ctx->isMasterAdmin()
             || $ctx->can('core:data.manage')
             || $ctx->can('core:data.approve')
             || $ctx->can('app:tiny_tickets:data.manage')
             || $ctx->can('app:tiny_tickets:data.approve');
+    }
+
+    /** @return array<string, bool> */
+    public function accessPayload(AuthContextDTO $ctx): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'data_admin_audit', ['id' => 'log', 'tenantId' => $ctx->tenant->id]);
+        }
+        return ['read' => $this->canView($ctx)];
     }
 
     /** @return array<int, array<string, mixed>> newest first, tenant-scoped */

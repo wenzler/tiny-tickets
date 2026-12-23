@@ -40,7 +40,16 @@ final class UserService
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryService $directoryService = null,
         private readonly ?ProjectRepositoryInterface $projects = null,
-        private readonly ?DrawerRepositoryInterface $drawers = null,) {
+        private readonly ?DrawerRepositoryInterface $drawers = null,
+        private readonly ?AuthorizationService $authorization = null) {
+    }
+
+    private function canManagePrivileged(AuthContextDTO $ctx): bool
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'core_user', 'manage_privileged', CorePolicies::userObject(['id' => 'privileged']));
+        }
+        return $ctx->isMasterAdmin();
     }
 
     /** @return UserDTO[] */
@@ -83,7 +92,7 @@ final class UserService
 
         $isMasterAccount = $this->hasRoleInAssignments($assignments, Roles::MASTER);
         if ($isMasterAccount) {
-            if ($ctx->isMasterAdmin()) {
+            if ($this->canManagePrivileged($ctx)) {
                 // Master administrators are global accounts above tenants.
                 $errors['assignments'] = $this->validateMasterAssignments($assignments) ?? '';
                 if ($errors['assignments'] === '') {
@@ -177,14 +186,14 @@ final class UserService
         $isSelf = $user->id === $ctx->user->id;
         $targetIsMaster = $user->hasRole(Roles::MASTER);
         if ($targetIsMaster) {
-            if (!$ctx->isMasterAdmin()) {
+            if (!$this->canManagePrivileged($ctx)) {
                 throw HttpException::forbidden('Only master administrators can edit a master administrator.');
             }
         } elseif ($user->tenantId !== $ctx->tenant->id) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
         $targetIsTenantAdmin = $user->hasRole(Roles::TENANT_ADMIN);
-        if ($targetIsTenantAdmin && !$ctx->isMasterAdmin() && !$isSelf) {
+        if ($targetIsTenantAdmin && !$this->canManagePrivileged($ctx) && !$isSelf) {
             throw HttpException::forbidden('Only master administrators can edit administrative accounts.');
         }
 
@@ -352,7 +361,10 @@ final class UserService
 
     public function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('core:admin.users')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_user', 'manage')
+            : $ctx->can('core:admin.users');
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage users.');
         }
     }
@@ -371,7 +383,7 @@ final class UserService
         }
         if ($user->id !== $ctx->user->id) {
             $this->requireManage($ctx);
-            if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$ctx->isMasterAdmin()) {
+            if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$this->canManagePrivileged($ctx)) {
                 throw HttpException::forbidden('Only master administrators can manage tokens for administrative accounts.');
             }
         }
@@ -438,7 +450,7 @@ final class UserService
         }
         if ($user->id !== $ctx->user->id) {
             $this->requireManage($ctx);
-            if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$ctx->isMasterAdmin()) {
+            if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$this->canManagePrivileged($ctx)) {
                 throw HttpException::forbidden('Only master administrators can manage tokens for administrative accounts.');
             }
         }
@@ -549,20 +561,28 @@ final class UserService
         $privileged = [Roles::MASTER, Roles::TENANT_ADMIN];
         $nextRoles = array_unique(array_map(static fn (RoleAssignmentDTO $a): string => $a->role, $next));
         $currentRoles = array_unique(array_map(static fn (RoleAssignmentDTO $a): string => $a->role, $current));
+        $canPrivileged = $this->canManagePrivileged($ctx);
+        if ($this->authorization !== null && !$canPrivileged) {
+            $allowed = $this->authorization->can($ctx, 'core_role_assignment', 'assign', CorePolicies::userObject(['id' => (string) $ctx->user->id, 'tenantId' => $ctx->tenant->id]));
+            if (!$allowed) {
+                $errors[$field] = 'You do not have permission to assign roles.';
+                return;
+            }
+        }
 
         foreach ($privileged as $role) {
             $had = in_array($role, $currentRoles, true);
             $has = in_array($role, $nextRoles, true);
-            if (!$ctx->isMasterAdmin() && ($had || $has) && $had !== $has) {
+            if (!$canPrivileged && ($had || $has) && $had !== $has) {
                 $errors[$field] = sprintf('Only master administrators can grant or revoke the %s role.', $this->config->roleLabel($role));
                 return;
             }
-            if (!$ctx->isMasterAdmin() && $has && !$had) {
+            if (!$canPrivileged && $has && !$had) {
                 $errors[$field] = sprintf('Only master administrators can grant the %s role.', $this->config->roleLabel($role));
                 return;
             }
         }
-        if (!$ctx->isMasterAdmin()) {
+        if (!$canPrivileged) {
             foreach ($privileged as $role) {
                 if (in_array($role, $nextRoles, true) && !in_array($role, $currentRoles, true)) {
                     $errors[$field] = sprintf('Only master administrators can grant the %s role.', $this->config->roleLabel($role));
@@ -575,7 +595,7 @@ final class UserService
     private function canAccessUserForToken(AuthContextDTO $ctx, UserDTO $user): bool
     {
         if ($user->hasRole(Roles::MASTER)) {
-            return $ctx->isMasterAdmin();
+            return $this->canManagePrivileged($ctx);
         }
         return $user->tenantId !== null && $user->tenantId === $ctx->tenant->id;
     }
@@ -659,11 +679,13 @@ final class UserService
      */
     public function lookupContacts(AuthContextDTO $ctx, string $query): array
     {
-        $allowed = $ctx->isMasterAdmin() || $ctx->canAny([
-            'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:tickets.update',
-            'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
-            'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
-        ]);
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_user', 'lookup')
+            : ($ctx->isMasterAdmin() || $ctx->canAny([
+                'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:tickets.update',
+                'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
+                'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
+            ]));
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to search tenant contacts.');
         }

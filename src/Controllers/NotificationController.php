@@ -10,6 +10,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\NotificationService;
 use TinyTickets\Transformers\OutboxTransformer;
 
@@ -20,6 +21,7 @@ final class NotificationController
         private readonly NotificationService $notifications,
         private readonly OutboxTransformer $transformer,
         private readonly AuthService $auth,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
     }
 
@@ -53,7 +55,10 @@ final class NotificationController
     private function requireReviewer(): \TinyTickets\Dto\AuthContextDTO
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->can('core:admin.notifications')) {
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_outbox', 'read')
+            : $ctx->can('core:admin.notifications');
+        if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to review the email outbox.');
         }
         return $ctx;
