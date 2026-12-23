@@ -8230,4 +8230,8 @@ export default {
   "pages.storage.savedTitle": "Speicher gespeichert",
   "pages.storage.savedToast": "Mandantenspeicherprofil geprüft und gespeichert.",
   "pages.storage.saveFailed": "Speicherprofil konnte nicht gespeichert werden.",
+  "errors.code.app_not_found": "App nicht gefunden.",
+  "errors.code.app_provider_operation_not_found": "Vorgang des App-Anbieters nicht gefunden.",
+  "pages.users.scopePlatform": "Plattform",
+  "pages.users.scopeAllTenants": "Alle Mandanten (globale Berechtigung)"
 };

@@ -458,6 +458,11 @@
     "core:governance_risk_manager": [
       "core:governance.respond",
       "core:governance.risk.manage"
+    ],
+    "core:platform_administrator": [
+      "core:admin.platform",
+      "core:admin.tenants",
+      "core:admin.storage"
     ]
   }
 }

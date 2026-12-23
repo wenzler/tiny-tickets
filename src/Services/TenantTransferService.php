@@ -289,7 +289,7 @@ final class TenantTransferService
             $attachments = [];
             if ($includeAttachments) {
                 foreach ($this->app->attachmentsRepo->forTenant($tenantId) as $attachment) {
-                    $bytes = $this->app->attachmentStorage->read($attachment->id, $tenantId);
+                    $bytes = $this->app->attachmentStorage->read($attachment->id, $tenantId, \TinyTickets\Support\AttachmentStorage::appForEntityType($attachment->entityType));
                     if ($bytes === null) {
                         $warnings[] = sprintf('Attachment %s (%s) is missing from storage and was skipped.', $attachment->id, $attachment->filename);
                         continue;
@@ -2555,7 +2555,7 @@ final class TenantTransferService
             unset($raw['contentBase64']);
             $counts['attachments']++;
             if (!$dry) {
-                $this->app->attachmentStorage->write($newAttachmentId, $bytes, $realTarget);
+                $this->app->attachmentStorage->write($newAttachmentId, $bytes, $realTarget, \TinyTickets\Support\AttachmentStorage::appForEntityType((string) ($raw['entityType'] ?? 'ticket')));
                 $this->app->attachmentsRepo->save(AttachmentDTO::fromArray($raw));
             }
         }

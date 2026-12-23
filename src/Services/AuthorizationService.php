@@ -386,7 +386,14 @@ final class AuthorizationService
                 return true;
             }
             foreach ($ctx->user->assignments as $assignment) {
-                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT && $assignment->role === $roleId) {
+                if ($assignment->role !== $roleId) {
+                    continue;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS) {
+                    return true;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                    && ($assignment->scopeId === null || $assignment->scopeId === '' || $assignment->scopeId === $ctx->tenant->id)) {
                     return true;
                 }
             }
@@ -411,7 +418,12 @@ final class AuthorizationService
                 continue;
             }
             foreach ($ctx->user->assignments as $assignment) {
-                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT && $ctx->roleAllows($assignment->role, $permission)) {
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS && $ctx->roleAllows($assignment->role, $permission)) {
+                    return true;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                    && ($assignment->scopeId === null || $assignment->scopeId === '' || $assignment->scopeId === $ctx->tenant->id)
+                    && $ctx->roleAllows($assignment->role, $permission)) {
                     return true;
                 }
             }
@@ -421,7 +433,14 @@ final class AuthorizationService
                 continue;
             }
             foreach ($ctx->user->assignments as $assignment) {
-                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT && $assignment->role === $roleId) {
+                if ($assignment->role !== $roleId) {
+                    continue;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS) {
+                    return true;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                    && ($assignment->scopeId === null || $assignment->scopeId === '' || $assignment->scopeId === $ctx->tenant->id)) {
                     return true;
                 }
             }
@@ -443,7 +462,7 @@ final class AuthorizationService
         }
         foreach ($ctx->user->assignments as $assignment) {
             $scopeType = $assignment->scopeType;
-            if ($scopeType === RoleAssignmentDTO::SCOPE_TENANT || $scopeType === RoleAssignmentDTO::SCOPE_GLOBAL) {
+            if (in_array($scopeType, [RoleAssignmentDTO::SCOPE_TENANT, RoleAssignmentDTO::SCOPE_GLOBAL, RoleAssignmentDTO::SCOPE_PLATFORM, RoleAssignmentDTO::SCOPE_ALL_TENANTS], true)) {
                 continue;
             }
             if (!in_array($scopeType, $scopeTypes, true) || $assignment->scopeId === null || $assignment->scopeId === '') {

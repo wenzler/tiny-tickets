@@ -18,6 +18,8 @@ const state = {
   meta: null,
   serverOffsetMs: 0,
   loginContext: null,
+  platformAdmin: false,
+  masterAdmin: false,
 };
 
 function emit() {
@@ -58,6 +60,8 @@ export const store = {
     state.user = data.user || null;
     state.tenant = data.tenant || null;
     state.tenants = Array.isArray(data.tenants) ? data.tenants : [];
+    state.platformAdmin = typeof data.isPlatformAdmin === 'boolean' ? data.isPlatformAdmin : null;
+    state.masterAdmin = typeof data.isMasterAdmin === 'boolean' ? data.isMasterAdmin : null;
     state.permissions = Array.isArray(data.permissions) ? data.permissions : [];
     state.access = data.access && typeof data.access === 'object' && !Array.isArray(data.access) ? data.access : null;
     state.meta = data.meta || state.meta;
@@ -84,6 +88,8 @@ export const store = {
     state.user = null;
     state.tenant = null;
     state.tenants = [];
+    state.platformAdmin = false;
+    state.masterAdmin = false;
     state.permissions = [];
     state.access = null;
     state.meta = null;
@@ -104,8 +110,16 @@ export const store = {
     return permissions.includes('*') || permissions.includes(permission);
   },
 
+  isPlatformAdmin() {
+    if (state.platformAdmin === true) return true;
+    const roles = Array.isArray(state.user?.roles) ? state.user.roles : [];
+    return roles.includes('core:master_administrator') || roles.includes('core:platform_administrator');
+  },
+
   isMasterAdmin() {
-    return Boolean(state.user && Array.isArray(state.user.roles) && state.user.roles.includes('core:master_administrator'));
+    if (state.masterAdmin === true) return true;
+    const roles = Array.isArray(state.user?.roles) ? state.user.roles : [];
+    return roles.includes('core:master_administrator');
   },
 
   nowMs() {

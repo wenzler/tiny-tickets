@@ -122,10 +122,10 @@ final class CorePolicies
             return $tenantId === $ctx->tenant->id ? null : false;
         };
         $masterConstraint = static function ($ctx, $obj) {
-            return $ctx->isMasterAdmin() ? null : false;
+            return $ctx->isPlatformAdmin() ? null : false;
         };
         $platformSetup = static function ($ctx, $obj): bool {
-            return $ctx->isMasterAdmin() || $ctx->hasRole(Roles::TENANT_ADMIN);
+            return $ctx->isPlatformAdmin() || $ctx->hasRole(Roles::TENANT_ADMIN);
         };
         $resourceManage = static function ($ctx, $obj) {
             if (!is_array($obj)) {

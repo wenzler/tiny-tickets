@@ -46,13 +46,17 @@ final class TenantStorageService
         $this->requireManage($ctx, $tenantId);
         $existing = $this->requireTenant($tenantId);
         $existingConfig = $this->decryptExisting($existing);
-        $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage);
+        $existingBindings = $this->decryptExistingBindings($existing);
+        $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage, $existingBindings);
         try {
             $this->storage->probeProfile($tenantId, [
                 'driver' => $profile['driver'],
                 'config' => $profile['config'],
             ]);
-            return ['ok' => true, 'message' => 'Storage connection successful.', 'driver' => $profile['driver']];
+            foreach ($profile['appBindings'] as $appId => $binding) {
+                $this->storage->probeAppBinding($tenantId, $appId, $binding);
+            }
+            return ['ok' => true, 'message' => 'Storage connection successful.', 'driver' => $profile['driver'], 'appBindings' => array_keys($profile['appBindings'])];
         } catch (\Throwable $e) {
             return ['ok' => false, 'message' => \TinyTickets\Data\Sql\PostgresConnection::sanitizeMessage($e->getMessage()), 'driver' => $profile['driver']];
         }
@@ -65,10 +69,11 @@ final class TenantStorageService
         $existing = $this->requireTenant($tenantId);
         $previousDriver = (string) ($existing->storage['driver'] ?? 'json');
         $existingConfig = $this->decryptExisting($existing);
-        $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage);
+        $existingBindings = $this->decryptExistingBindings($existing);
+        $profile = TenantStorageProfile::normalize($input, $existingConfig, $existing->storage, $existingBindings);
         $driver = $profile['driver'];
-        $previousFingerprint = $this->locationFingerprint($previousDriver, $existingConfig);
-        $nextFingerprint = $this->locationFingerprint($driver, $profile['config']);
+        $previousFingerprint = $this->locationFingerprint($previousDriver, $existingConfig, $existingBindings);
+        $nextFingerprint = $this->locationFingerprint($driver, $profile['config'], $profile['appBindings']);
         $locationChanged = $previousFingerprint !== $nextFingerprint;
         $tenantHasVolume = $existing->storage !== [] || $this->storage->tenantFileExists($tenantId, 'mail_queues.json');
         if ($locationChanged && $tenantHasVolume
@@ -79,19 +84,37 @@ final class TenantStorageService
         }
         try {
             $this->storage->probeProfile($tenantId, ['driver' => $driver, 'config' => $profile['config']]);
+            foreach ($profile['appBindings'] as $appId => $binding) {
+                $this->storage->probeAppBinding($tenantId, $appId, $binding);
+            }
         } catch (\Throwable $e) {
             throw HttpException::validation(['storage' => \TinyTickets\Data\Sql\PostgresConnection::sanitizeMessage($e->getMessage())]);
         }
         if ($locationChanged && $tenantHasVolume) {
             $this->storage->deleteTenantDirectory($tenantId);
         }
+        $secret = $this->users->appSecret();
+        $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
         $storage = [
             'driver' => $driver,
             'region' => $profile['region'],
             'state' => 'active',
             'blobRegion' => $profile['blobRegion'],
-            'configEncrypted' => TenantStorageProfile::encryptConfig($profile['config'], $this->users->appSecret()),
+            'blobConfigured' => isset($blob['path']) || isset($blob['endpoint']) || isset($blob['bucket']),
+            'configEncrypted' => TenantStorageProfile::encryptConfig($profile['config'], $secret),
+            'appBindings' => [],
         ];
+        foreach ($profile['appBindings'] as $appId => $binding) {
+            $storage['appBindings'][$appId] = [
+                'driver' => $binding['driver'],
+                'region' => $binding['region'],
+                'state' => 'active',
+                'blobRegion' => $binding['blobRegion'],
+                'recordOverride' => $binding['recordOverride'],
+                'blobConfigured' => $binding['blobConfigured'],
+                'configEncrypted' => TenantStorageProfile::encryptConfig($binding['config'], $secret),
+            ];
+        }
         $now = Dates::now();
         $updated = new TenantDTO(
             id: $existing->id,
@@ -114,7 +137,27 @@ final class TenantStorageService
     }
 
     /** Effective physical volume identity used to detect backend/path changes. */
-    private function locationFingerprint(string $driver, array $config): string
+    private function locationFingerprint(string $driver, array $config, array $bindings = []): string
+    {
+        $parts = [$this->singleLocationFingerprint($driver, $config)];
+        $bindingParts = [];
+        foreach ($bindings as $appId => $binding) {
+            if (!is_array($binding) || empty($binding['recordOverride'])) {
+                continue;
+            }
+            $bindingParts[(string) $appId] = (string) $appId . '=' . $this->singleLocationFingerprint(
+                (string) ($binding['driver'] ?? $driver),
+                is_array($binding['config'] ?? null) ? $binding['config'] : []
+            );
+        }
+        ksort($bindingParts);
+        foreach ($bindingParts as $part) {
+            $parts[] = $part;
+        }
+        return implode(';', $parts);
+    }
+
+    private function singleLocationFingerprint(string $driver, array $config): string
     {
         if ($driver === 'pgsql') {
             $target = trim((string) ($config['dsn'] ?? ''));
@@ -144,6 +187,27 @@ final class TenantStorageService
         return [];
     }
 
+    /** @return array<string, array<string, mixed>> */
+    private function decryptExistingBindings(TenantDTO $tenant): array
+    {
+        $out = [];
+        $bindings = is_array($tenant->storage['appBindings'] ?? null) ? $tenant->storage['appBindings'] : [];
+        foreach ($bindings as $appId => $binding) {
+            if (!is_string($appId) || !is_array($binding)) {
+                continue;
+            }
+            $encrypted = $binding['configEncrypted'] ?? null;
+            if (is_string($encrypted) && $encrypted !== '') {
+                $out[$appId] = TenantStorageProfile::decryptConfig($encrypted, $this->users->appSecret());
+            } elseif (is_array($binding['config'] ?? null)) {
+                $out[$appId] = $binding['config'];
+            } else {
+                $out[$appId] = [];
+            }
+        }
+        return $out;
+    }
+
     private function requireTenant(string $tenantId): TenantDTO
     {
         $tenant = $this->tenants->find($tenantId);
@@ -155,7 +219,7 @@ final class TenantStorageService
 
     private function requireManage(AuthContextDTO $ctx, string $tenantId): void
     {
-        if ($ctx->isMasterAdmin()) {
+        if ($ctx->isPlatformAdmin()) {
             return;
         }
         if ($ctx->tenant->id !== $tenantId) {

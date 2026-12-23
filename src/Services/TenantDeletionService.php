@@ -113,7 +113,7 @@ final class TenantDeletionService
             $blobCount = 0;
             foreach (($attachments['items'] ?? []) as $item) {
                 if (is_array($item) && is_string($item['id'] ?? null)) {
-                    $this->attachments->delete($item['id'], $tenantId);
+                    $this->attachments->delete($item['id'], $tenantId, \TinyTickets\Support\AttachmentStorage::appForEntityType((string) ($item['entityType'] ?? 'ticket')));
                     $blobCount++;
                 }
             }

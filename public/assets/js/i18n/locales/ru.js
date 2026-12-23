@@ -8230,4 +8230,8 @@ export default {
   "pages.storage.savedTitle": "Хранилище сохранено",
   "pages.storage.savedToast": "Профиль хранилища арендатора проверен и сохранён.",
   "pages.storage.saveFailed": "Не удалось сохранить профиль хранилища.",
+  "errors.code.app_not_found": "Приложение не найдено.",
+  "errors.code.app_provider_operation_not_found": "Операция поставщика приложения не найдена.",
+  "pages.users.scopePlatform": "Платформа",
+  "pages.users.scopeAllTenants": "Все арендаторы (глобальное право)"
 };

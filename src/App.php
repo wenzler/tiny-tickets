@@ -100,6 +100,10 @@ use TinyTickets\Data\Tenant\TenantStorageRouter;
 use TinyTickets\Services\TenantBackupService;
 use TinyTickets\Services\TenantStorageService;
 use TinyTickets\Services\TenantResolver;
+use TinyTickets\Services\AppContextService;
+use TinyTickets\Services\AppEventService;
+use TinyTickets\Services\AppProviderRegistry;
+use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\ArchiveStorageProviderInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonGroupRepository;
@@ -285,7 +289,7 @@ final class App
     public readonly JsonContractRepository $contractsRepo;
     public readonly JsonViewRepository $viewsRepo;
     public readonly JsonVulnerabilityRepository $vulnerabilitiesRepo;
-    public readonly JsonTenantRepository $tenantsRepo;
+    public readonly PlatformControlClientInterface $tenantsRepo;
     public readonly JsonGroupRepository $groupsRepo;
     public readonly JsonRoutingRuleRepository $rulesRepo;
     public readonly JsonTicketRepository $ticketsRepo;
@@ -382,6 +386,10 @@ final class App
     public readonly TenantStorageService $tenantStorageService;
     public readonly TenantBackupService $tenantBackupService;
     public readonly TenantResolver $tenantResolver;
+    public readonly PlatformControlClientInterface $platformControl;
+    public readonly AppContextService $appContexts;
+    public readonly AppEventService $appEvents;
+    public readonly AppProviderRegistry $appProviders;
     public readonly JsonDrawerRepository $drawersRepo;
     public readonly DrawerStorage $drawerStorage;
     public readonly DrawerAccessService $drawerAccess;
@@ -461,6 +469,7 @@ final class App
         $this->archiveStore = new JsonArchiveStore($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
         $this->tenantResolver = new TenantResolver($this->tenantsRepo);
+        $this->platformControl = $this->tenantsRepo;
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
@@ -685,6 +694,9 @@ final class App
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
         $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization);
+        $this->appContexts = new AppContextService($this->store, $this->pluginCatalog, $this->workspacePlugins, $this->appGrants);
+        $this->appEvents = new AppEventService($this->store);
+        $this->appProviders = new AppProviderRegistry();
         $this->assetService = new AssetService(
             $this->assetsRepo,
             $this->sequenceRepo,
@@ -883,6 +895,16 @@ final class App
         // Sale Sail is an API consumer too: customer access goes through the
         // Sale Sail provider client and Tiny Tickets' grant/permission boundary.
         $this->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($this->customerService, $this->appGrants);
+        $this->appProviders->register('tiny_tickets', function (AuthContextDTO $ctx, string $operation, array $params): array {
+            $calling = (string) ($params['callingApp'] ?? AppGrantService::APP_WORK_PLAZA);
+            return match ($operation) {
+                'overview' => $this->tinyTicketsPortalApi->overview($ctx, $calling),
+                'catalogue.list' => $this->tinyTicketsPortalApi->catalogueList($ctx, $calling, is_array($params['params'] ?? null) ? $params['params'] : []),
+                'requests.list' => $this->tinyTicketsPortalApi->requestList($ctx, $calling),
+                'customers.organisations' => $this->tinyTicketsCustomerApi->organisations($ctx, $calling),
+                default => throw new \TinyTickets\Core\HttpException(404, 'app_provider_operation_not_found', 'Unknown provider operation: ' . $operation),
+            };
+        });
         $this->viewService = new ViewService(
             $this->viewsRepo,
             $this->ticketService,

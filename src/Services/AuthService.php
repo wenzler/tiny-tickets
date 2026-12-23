@@ -13,6 +13,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Session;
 use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -90,7 +91,7 @@ final class AuthService
             $this->users->save($user);
         }
 
-        if ($tenantId !== null && !$user->hasRole(Roles::MASTER) && $user->tenantId !== $tenantId) {
+        if ($tenantId !== null && !$this->userCanAccessTenant($user, $tenantId)) {
             throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
         }
         return $this->establishSession($user, $tenantId ?? $this->activeTenantIdFor($user, null));
@@ -175,7 +176,7 @@ final class AuthService
         $user = $sessionUser;
 
         $resolvedTenant = $this->resolvedTenant();
-        if ($resolvedTenant !== null && !$user->hasRole(Roles::MASTER) && (string) $user->tenantId !== $resolvedTenant->id) {
+        if ($resolvedTenant !== null && !$this->userCanAccessTenant($user, $resolvedTenant->id)) {
             $this->clearAuth();
             return null;
         }
@@ -203,11 +204,14 @@ final class AuthService
         if ($ctx->isTokenAuth()) {
             throw HttpException::forbidden('API tokens are bound to their user tenant and cannot switch tenants.');
         }
-        if (!$ctx->isMasterAdmin()) {
-            throw HttpException::forbidden('Only master administrators can switch tenants.');
+        if (!$ctx->isPlatformAdmin()) {
+            throw HttpException::forbidden('Only platform administrators can switch tenants.');
         }
         if ($this->tenants->find($tenantId) === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        if (!$this->userCanAccessTenant($ctx->user, $tenantId)) {
+            throw HttpException::forbidden('This platform principal has no tenant administrator grant for that tenant.');
         }
         $this->session->set('active_tenant_id', $tenantId);
         return $this->contextForUser($ctx->user, $tenantId);
@@ -224,8 +228,10 @@ final class AuthService
         ?string $appTokenId = null,
         ?int $appTokenExpiresAt = null,
     ): AuthContextDTO {
-        if ($user->hasRole(Roles::MASTER)) {
-            $tenantId = $this->activeTenantIdFor($user, $activeTenantId);
+        if ($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::PLATFORM_ADMIN)) {
+            $tenantId = $activeTenantId !== null && $this->tenants->find($activeTenantId) !== null
+                ? $activeTenantId
+                : $this->activeTenantIdFor($user, $activeTenantId);
         } else {
             $tenantId = (string) $user->tenantId;
         }
@@ -274,17 +280,49 @@ final class AuthService
      */
     private function activeTenantIdFor(UserDTO $user, ?string $requestedTenantId): string
     {
-        if (!$user->hasRole(Roles::MASTER)) {
+        if (!$user->hasRole(Roles::MASTER) && !$user->hasRole(Roles::PLATFORM_ADMIN)) {
             return (string) $user->tenantId;
         }
-        if ($requestedTenantId !== null && $this->tenants->find($requestedTenantId) !== null) {
+        if ($requestedTenantId !== null && $this->tenants->find($requestedTenantId) !== null
+            && $this->userCanAccessTenant($user, $requestedTenantId)) {
             return $requestedTenantId;
         }
         $all = $this->tenants->all();
         if ($all === []) {
             throw new \RuntimeException('No tenant exists yet.');
         }
+        if ($user->hasRole(Roles::MASTER)) {
+            return $all[0]->id;
+        }
+        foreach ($all as $tenant) {
+            if ($this->userCanAccessTenant($user, $tenant->id)) {
+                return $tenant->id;
+            }
+        }
         return $all[0]->id;
+    }
+
+    private function userCanAccessTenant(UserDTO $user, string $tenantId): bool
+    {
+        if ($user->hasRole(Roles::MASTER)) {
+            return true;
+        }
+        if ($user->hasRole(Roles::PLATFORM_ADMIN)) {
+            foreach ($user->assignments as $assignment) {
+                if ($assignment->role !== Roles::TENANT_ADMIN) {
+                    continue;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS) {
+                    return true;
+                }
+                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                    && ($assignment->scopeId === null || $assignment->scopeId === '' || $assignment->scopeId === $tenantId)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        return (string) $user->tenantId === $tenantId;
     }
 
     private function contextFromBearerToken(Request $request): ?AuthContextDTO
@@ -317,7 +355,7 @@ final class AuthService
             if ($resolvedTenant !== null && $resolvedTenant->id !== $tenantId) {
                 return null;
             }
-            if (!$user->hasRole(Roles::MASTER) && (string) $user->tenantId !== $tenantId) {
+            if (!$this->userCanAccessTenant($user, $tenantId)) {
                 return null;
             }
             $abilities = null;

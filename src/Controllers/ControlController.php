@@ -95,7 +95,7 @@ final class ControlController
             throw HttpException::validation(['package' => 'Upload or paste a tenant backup package.']);
         }
         $options = is_array($body['options'] ?? null) ? $body['options'] : [];
-        foreach (['name', 'slug', 'storage', 'admin'] as $key) {
+        foreach (['name', 'slug', 'storage', 'admin', 'domains'] as $key) {
             if (array_key_exists($key, $body) && !array_key_exists($key, $options)) {
                 $options[$key] = $body[$key];
             }
@@ -106,7 +106,7 @@ final class ControlController
     private function requireMaster(): \TinyTickets\Dto\AuthContextDTO
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->isMasterAdmin()) {
+        if (!$ctx->isPlatformAdmin()) {
             throw HttpException::forbidden('Only platform administrators can manage tenants.');
         }
         return $ctx;

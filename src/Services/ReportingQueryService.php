@@ -67,7 +67,7 @@ final class ReportingQueryService
         }
         $limit = max(1, $limit);
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId, 'tiny_tickets'))) {
             try {
                 $criteria = $this->criteria($collection, $query, $applyDate);
                 $rows = $this->store->reportingRows($file, $tenantId, $criteria, $limit, $filter);

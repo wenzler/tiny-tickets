@@ -195,6 +195,29 @@
           ],
           "description": "Tiny Tickets default mail account and support-queue mail/inbound bindings."
         }
+      ],
+      "storage": {
+        "namespace": "tiny_tickets",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/tiny-tickets"
+      },
+      "api": {
+        "base": "/api/tickets",
+        "canonical": "/api/apps/tiny-tickets"
+      },
+      "provides": [
+        "tiny_tickets"
+      ],
+      "requires": [],
+      "events": [
+        "ticket.created",
+        "ticket.updated",
+        "ticket.closed",
+        "change.approved",
+        "service_request.created"
       ]
     },
     {
@@ -265,6 +288,29 @@
         "/api/projects",
         "/api/work-items",
         "/api/sprints"
+      ],
+      "storage": {
+        "namespace": "scope_crepe",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/scope-crepe"
+      },
+      "api": {
+        "base": "/api/projects",
+        "canonical": "/api/apps/scope-crepe"
+      },
+      "provides": [
+        "scope_crepe"
+      ],
+      "requires": [
+        "tiny_tickets.incidents:read",
+        "tiny_tickets.problems:read"
+      ],
+      "events": [
+        "project.created",
+        "work_item.completed"
       ]
     },
     {
@@ -319,6 +365,26 @@
       ],
       "apiPrefixes": [
         "/api/drawer"
+      ],
+      "storage": {
+        "namespace": "doc_drawer",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/doc-drawer"
+      },
+      "api": {
+        "base": "/api/drawer",
+        "canonical": "/api/apps/doc-drawer"
+      },
+      "provides": [
+        "doc_drawer"
+      ],
+      "requires": [],
+      "events": [
+        "drawer.page.published",
+        "drawer.file.uploaded"
       ]
     },
     {
@@ -387,6 +453,37 @@
       ],
       "apiPrefixes": [
         "/api/plaza"
+      ],
+      "storage": {
+        "namespace": "work_plaza",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/work-plaza"
+      },
+      "api": {
+        "base": "/api/plaza",
+        "canonical": "/api/apps/work-plaza"
+      },
+      "provides": [
+        "work_plaza"
+      ],
+      "requires": [
+        "tiny_tickets.service_catalog:read",
+        "tiny_tickets.service_requests:read",
+        "tiny_tickets.service_requests:write",
+        "tiny_tickets.approvals:read",
+        "tiny_tickets.approvals:write",
+        "tiny_tickets.feedback:read",
+        "tiny_tickets.knowledge:read",
+        "tiny_tickets.incidents:read",
+        "tiny_tickets.incidents:write",
+        "tiny_tickets.cmdb:reference"
+      ],
+      "events": [
+        "product.requested",
+        "request.submitted"
       ]
     },
     {
@@ -465,6 +562,31 @@
           ],
           "description": "Sale Sail CRM sender account binding, plain-text mail policy and known-prospect inbound domains."
         }
+      ],
+      "storage": {
+        "namespace": "sale_sail",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/sale-sail"
+      },
+      "api": {
+        "base": "/api/sale-sail",
+        "canonical": "/api/apps/sale-sail"
+      },
+      "provides": [
+        "sale_sail"
+      ],
+      "requires": [
+        "tiny_tickets.customers:read",
+        "tiny_tickets.customers:write",
+        "tiny_tickets.contracts:read",
+        "tiny_tickets.contracts:write"
+      ],
+      "events": [
+        "lead.created",
+        "opportunity.won"
       ]
     },
     {
@@ -510,7 +632,27 @@
       "apiPrefixes": [
         "/api/governance"
       ],
-      "mainApp": false
+      "mainApp": false,
+      "storage": {
+        "namespace": "governance",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/governance"
+      },
+      "api": {
+        "base": "/api/governance",
+        "canonical": "/api/apps/governance"
+      },
+      "provides": [
+        "governance"
+      ],
+      "requires": [],
+      "events": [
+        "lifecycle.stage_changed",
+        "privacy.request.completed"
+      ]
     }
   ]
 }

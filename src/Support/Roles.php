@@ -11,6 +11,7 @@ namespace TinyTickets\Support;
 final class Roles
 {
     public const MASTER = 'core:master_administrator';
+    public const PLATFORM_ADMIN = 'core:platform_administrator';
     public const TENANT_ADMIN = 'core:tenant_administrator';
     public const INCIDENT_MANAGER = 'app:tiny_tickets:incident_manager';
     public const INCIDENT_COORDINATOR = 'app:tiny_tickets:incident_coordinator';

@@ -32,6 +32,21 @@ final class PluginCatalog
             $app['moduleIds'] = is_array($app['moduleIds'] ?? null) ? array_values(array_map('strval', $app['moduleIds'])) : [];
             $app['apiPrefixes'] = is_array($app['apiPrefixes'] ?? null) ? array_values(array_map('strval', $app['apiPrefixes'])) : [];
             $app['manifest'] = is_array($app['manifest'] ?? null) ? $app['manifest'] : [];
+            $app['storage'] = is_array($app['storage'] ?? null) ? $app['storage'] : [];
+            $app['storage']['namespace'] = trim((string) ($app['storage']['namespace'] ?? $app['id'])) ?: (string) $app['id'];
+            $app['storage']['migrations'] = is_array($app['storage']['migrations'] ?? null) ? array_values($app['storage']['migrations']) : [];
+            $app['frontend'] = is_array($app['frontend'] ?? null) ? $app['frontend'] : [];
+            $app['frontend']['mode'] = in_array($app['frontend']['mode'] ?? 'bundled', ['bundled', 'remote'], true) ? (string) ($app['frontend']['mode'] ?? 'bundled') : 'bundled';
+            $app['frontend']['mount'] = trim((string) ($app['frontend']['mount'] ?? ('/apps/' . str_replace('_', '-', (string) $app['id'])))) ?: ('/apps/' . str_replace('_', '-', (string) $app['id']));
+            if (isset($app['frontend']['url']) && !is_string($app['frontend']['url'])) {
+                unset($app['frontend']['url']);
+            }
+            $app['api'] = is_array($app['api'] ?? null) ? $app['api'] : [];
+            $app['api']['base'] = trim((string) ($app['api']['base'] ?? ($app['apiPrefixes'][0] ?? ('/api/apps/' . str_replace('_', '-', (string) $app['id']))))) ?: ('/api/apps/' . str_replace('_', '-', (string) $app['id']));
+            $app['api']['canonical'] = trim((string) ($app['api']['canonical'] ?? ('/api/apps/' . str_replace('_', '-', (string) $app['id'])))) ?: ('/api/apps/' . str_replace('_', '-', (string) $app['id']));
+            $app['provides'] = is_array($app['provides'] ?? null) ? array_values(array_map('strval', $app['provides'])) : [(string) $app['id']];
+            $app['requires'] = is_array($app['requires'] ?? null) ? array_values(array_map('strval', $app['requires'])) : [];
+            $app['events'] = is_array($app['events'] ?? null) ? array_values($app['events']) : [];
             $rawAdminSections = is_array($app['adminSections'] ?? null)
                 ? $app['adminSections']
                 : (is_array($app['manifest']['adminSections'] ?? null) ? $app['manifest']['adminSections'] : []);
@@ -120,6 +135,47 @@ final class PluginCatalog
             }
         }
         return null;
+    }
+
+    /** @return array<string, mixed> */
+    public function contract(string $appId): array
+    {
+        $app = $this->find($appId);
+        if ($app === null) {
+            throw new RuntimeException('Unknown app: ' . $appId);
+        }
+        return [
+            'id' => (string) $app['id'],
+            'storage' => $app['storage'],
+            'frontend' => $app['frontend'],
+            'api' => $app['api'],
+            'provides' => $app['provides'],
+            'requires' => $app['requires'],
+            'events' => $app['events'],
+            'moduleIds' => $app['moduleIds'],
+            'apiPrefixes' => $app['apiPrefixes'],
+            'manifest' => $app['manifest'],
+        ];
+    }
+
+    /** @return array<string, array<string, mixed>> */
+    public function contracts(): array
+    {
+        $out = [];
+        foreach ($this->apps as $app) {
+            $out[(string) $app['id']] = $this->contract((string) $app['id']);
+        }
+        return $out;
+    }
+
+    /** @return string[] */
+    public function storageNamespaces(): array
+    {
+        $out = [];
+        foreach ($this->apps as $app) {
+            $out[] = (string) $app['storage']['namespace'];
+        }
+        return array_values(array_unique($out));
     }
 
     /** @return array{app:string,prefix:string}|null */

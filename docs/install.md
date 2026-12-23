@@ -83,10 +83,14 @@ Prefer `--admin-password-file` or the `TINY_TICKETS_ADMIN_PASSWORD` environment 
 | --- | --- |
 | `--data-dir=DIR` | `TINY_TICKETS_DATA_DIR`; target data directory |
 | `--app-url=URL` | `TINY_TICKETS_URL`; public base URL used in generated links |
+| `--tenant-backup=FILE` | Portable tenant backup package (`tiny-tickets-tenant-backup` v1) injected into the first tenant |
+| `--storage-driver=json\|sqlite\|pgsql` | First tenant default storage driver (default `json`) |
+| `--storage-config=JSON` | First tenant storage profile JSON (path/DSN/credentials/blob/appBindings; credentials encrypted) |
+| `--tenant-admin-name/email/password` | Optional initial local tenant administrator handover |
 
 ## Tenant backup/restore on a fresh installation
 
-`bin/install` initializes the platform control plane and first tenant. To restore a portable whole-tenant backup (`tiny-tickets-tenant-backup` v1) into a fresh tenant volume on that installation, run `php bin/tenant-restore --file=/backups/tenant-backup.json --storage-driver=json|sqlite|pgsql [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME]` (admin password via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`). Restore verifies the package checksum, creates a fresh tenant, optionally configures its storage profile and initial tenant administrator, imports the bundle with remapped references and rolls back on failure. Backend changes/upgrades are backup/restore-only; there is no storage migration script.
+`bin/install` initializes the platform control plane and first tenant. It accepts `--tenant-backup=FILE` for a portable `tiny-tickets-tenant-backup` v1 package (checksum verified; `--tenant-dump` also auto-detects this format) and injects its bundle into the first tenant; `--tenant-dump=FILE` remains for raw tenant export bundles. Optional `--storage-driver=json|sqlite|pgsql` and `--storage-config=JSON` configure the first tenant's storage profile (including `appBindings`), and `--tenant-admin-name/email/password` create the initial local tenant administrator handover (password also via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`). To restore an additional backup package into a fresh tenant volume on an initialized installation, run `php bin/tenant-restore --file=/backups/tenant-backup.json [--storage-driver=...] [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME]`. Both verify checksums, apply tenant domains/branding/login message, import with remapped references and roll back on failure. Backend changes/upgrades are backup/restore-only; there is no storage migration script.
 
 ## Tenant dump injection / restore semantics
 
@@ -94,7 +98,7 @@ Prefer `--admin-password-file` or the `TINY_TICKETS_ADMIN_PASSWORD` environment 
 - The dump may be a `full` or `blueprint` tenant export. `full` restores transactions and verified attachment/drawer payloads as well; `blueprint` restores tenant configuration and master data only.
 - `bin/install` creates the first tenant and master administrator, applies the bundle's `brandColor` and `strictFourEyes` tenant settings, then merges the bundle into that first tenant. It does not create a second tenant for the dump.
 - Omitted tenant name, slug, support email, timezone, first-group details and default mailbox are taken from the bundle where present. The first group is selected from the bundle and its code is passed through so the initial setup group merges by code rather than leaving a duplicate placeholder group.
-- The master administrator created from the CLI flags is the local break-glass login. Exports deliberately never contain password hashes, API tokens or LDAP bind passwords, so imported tenant users receive unusable random password hashes and need an administrator password reset before sign-in. API tokens must be recreated.
+- The master administrator created from the CLI flags is the local break-glass login (temporary compatibility composition of platform administration plus an all-tenants tenant-administrator grant). Use `--tenant-admin-*` to create a separate local `core:tenant_administrator` handover for the first tenant. Exports deliberately never contain password hashes, API tokens or LDAP bind passwords, so imported tenant users receive unusable random password hashes and need an administrator password reset before sign-in. API tokens must be recreated.
 - Archived cold records, outbox email bodies and operational-only ledgers are not part of tenant exports; see [`tenant-transfer.md`](tenant-transfer.md) for the complete transfer boundary.
 - The installation must be uninitialized. Existing data is never overwritten, and `TINY_TICKETS_READ_ONLY=1` causes an immediate refusal.
 

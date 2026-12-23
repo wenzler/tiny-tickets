@@ -70,7 +70,7 @@ export async function renderPlatformPage(navCtx) {
       toast(t('pages.platform.directoryNotConfiguredMessage'), { type: 'info', title: t('pages.platform.directoryNotConfiguredTitle'), delay: 6000 });
       return;
     }
-    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
+    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:platform_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
       <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="${escapeHtml(t('pages.platform.adGroupPlaceholder'))}" value="${escapeHtml(mapping.group || '')}">

@@ -62,11 +62,17 @@ final class AuthContextDTO
             return false;
         }
         foreach ($this->user->assignments as $assignment) {
-            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_TENANT) {
-                continue;
-            }
-            if ($this->roleAllows($assignment->role, $permission)) {
-                return true;
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT) {
+                if ($assignment->scopeId !== null && $assignment->scopeId !== '' && $assignment->scopeId !== $this->tenant->id) {
+                    continue;
+                }
+                if ($this->roleAllows($assignment->role, $permission)) {
+                    return true;
+                }
+            } elseif ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS) {
+                if ($this->roleAllows($assignment->role, $permission)) {
+                    return true;
+                }
             }
         }
         // A master administrator is global; grant tenant-wide access on the active tenant.
@@ -174,9 +180,40 @@ final class AuthContextDTO
         return $this->user->hasRole(Roles::canonical($role));
     }
 
+    public function isPlatformAdmin(): bool
+    {
+        return $this->hasRole(Roles::MASTER) || $this->hasRole(Roles::PLATFORM_ADMIN);
+    }
+
+    /** True when the principal has an explicit tenant-administrator grant for the active tenant. */
+    public function hasTenantAdminGrant(?string $tenantId = null): bool
+    {
+        if ($this->hasRole(Roles::MASTER)) {
+            return true;
+        }
+        $target = $tenantId ?? $this->tenant->id;
+        foreach ($this->user->assignments as $assignment) {
+            if ($assignment->role !== Roles::TENANT_ADMIN) {
+                continue;
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS) {
+                return true;
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT
+                && ($assignment->scopeId === null || $assignment->scopeId === '' || $assignment->scopeId === $target)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Compatibility helper for tenant-data bypass: master role (temporary
+     * all-tenants composition) or a platform principal with a tenant-admin grant.
+     */
     public function isMasterAdmin(): bool
     {
-        return $this->hasRole(Roles::MASTER);
+        return $this->hasRole(Roles::MASTER) || ($this->isPlatformAdmin() && $this->hasTenantAdminGrant($this->tenant->id));
     }
 
     public function isTokenAuth(): bool

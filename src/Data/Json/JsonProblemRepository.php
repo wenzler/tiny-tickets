@@ -13,7 +13,7 @@ final class JsonProblemRepository implements ProblemRepositoryInterface
     }
     public function find(string $tenantId,string $id): ?ProblemDTO {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId, 'tiny_tickets'))) {
             $row = $this->store->findCollectionRow($tenantId, self::FILE, $id);
             if ($row !== null) return ProblemDTO::fromArray($row);
             $archived = $this->store->findArchivedRow($tenantId, 'problems', $id);
@@ -22,7 +22,7 @@ final class JsonProblemRepository implements ProblemRepositoryInterface
         }
         foreach($this->forTenant($tenantId) as $p){ if($p->id===$id) return $p; } if($this->archive!==null){ $found=$this->archive->find('problems',$tenantId,$id); if($found!==null){ $p=ProblemDTO::fromArray($found); $p->archived=true; return $p; } } return null; }
     public function save(ProblemDTO $problem): void {
-        if ($this->store instanceof RecordStoreInterface && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($problem->tenantId))) { $this->store->saveCollectionRow($problem->tenantId, self::FILE, $problem->toArray()); return; }
+        if ($this->store instanceof RecordStoreInterface && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($problem->tenantId, 'tiny_tickets'))) { $this->store->saveCollectionRow($problem->tenantId, self::FILE, $problem->toArray()); return; }
         $this->store->mutateTenant($problem->tenantId, self::FILE,static function(array &$doc) use($problem): void {
             $doc['items']=$doc['items']??[]; foreach($doc['items'] as $idx=>$i){ if(is_array($i)&&($i['id']??null)===$problem->id){ $doc['items'][$idx]=$problem->toArray(); return; } }
             $doc['items'][]=$problem->toArray();

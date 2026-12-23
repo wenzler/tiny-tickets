@@ -70,7 +70,7 @@ function groupsList() {
 }
 
 function rolesList() {
-  return store.list('roles').filter((r) => r && r.id && r.id !== 'core:master_administrator');
+  return store.list('roles').filter((r) => r && r.id && !['core:master_administrator', 'core:platform_administrator'].includes(r.id));
 }
 
 function principalOptions(type) {

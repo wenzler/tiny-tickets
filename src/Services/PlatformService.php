@@ -38,7 +38,7 @@ final class PlatformService
         if ($this->authorization !== null) {
             return $this->authorization->can($ctx, 'core_platform', 'setup_access', CorePolicies::tenantObject($ctx->tenant->id));
         }
-        return $ctx->isMasterAdmin() || $ctx->hasRole(\TinyTickets\Support\Roles::TENANT_ADMIN);
+        return $ctx->isPlatformAdmin() || $ctx->hasRole(\TinyTickets\Support\Roles::TENANT_ADMIN);
     }
 
     /** @return array<string, mixed> */
@@ -58,7 +58,8 @@ final class PlatformService
         }
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
-        $canManageDirectory = $this->canAccessSetup($ctx);
+        $canManageTenantAdmin = $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.tenant', 'core:admin.users', 'core:admin.auth']);
+        $canManageDirectory = $this->canAccessSetup($ctx) && $canManageTenantAdmin;
         $canViewDirectoryDetails = $canManageDirectory;
         $auth = [
             'handler' => $isDirectoryEnabled ? 'ldap' : 'local',
@@ -90,8 +91,8 @@ final class PlatformService
             'enabledApps' => array_values(array_map(static fn (array $a): string => $a['id'], array_filter($apps, static fn (array $a): bool => $a['enabled']))),
             'auth' => $auth,
             'mainApp' => $this->mainApp($ctx),
-            'grantAudit' => $this->grants?->auditEntries($tenantId, 30) ?? [],
-            'serviceAccounts' => $this->credentials?->serviceAccountsForTenant($tenantId) ?? [],
+            'grantAudit' => $canManageTenantAdmin ? ($this->grants?->auditEntries($tenantId, 30) ?? []) : [],
+            'serviceAccounts' => $canManageTenantAdmin ? ($this->credentials?->serviceAccountsForTenant($tenantId) ?? []) : [],
             'storage' => $this->store->capabilities()->toArray(),
             'adminSections' => $this->adminSectionsFor($ctx),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
@@ -107,8 +108,8 @@ final class PlatformService
                     'setup_access' => $this->canAccessSetup($ctx),
                     'manage_plugins' => (bool) $pluginList['canManage'],
                     'manage_directory' => $canManageDirectory,
-                    'manage_grants' => $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'),
-                    'manage_credentials' => $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'),
+                    'manage_grants' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
+                    'manage_credentials' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
                 ],
         ];
     }
@@ -342,7 +343,7 @@ final class PlatformService
         $entries = [
             ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['core:admin.users']],
             ['id' => 'auth', 'label' => 'Authentication', 'description' => 'Local/LDAP backend switching, directory connection and role mappings.', 'href' => '/admin/auth', 'icon' => 'bi-shield-lock-fill', 'permissions' => ['core:admin.auth', 'core:admin.users']],
-            ['id' => 'tenants', 'label' => $ctx->isMasterAdmin() ? 'Tenants' : 'Workspace settings', 'description' => $ctx->isMasterAdmin() ? 'Create, clone, import/export or delete tenants.' : 'Organisation name, branding, timezone and service desk contact details.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['core:admin.tenants', 'core:admin.tenant']],
+            ['id' => 'tenants', 'label' => $ctx->isPlatformAdmin() ? 'Tenants' : 'Workspace settings', 'description' => $ctx->isPlatformAdmin() ? 'Create, clone, import/export or delete tenants.' : 'Organisation name, branding, timezone and service desk contact details.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['core:admin.tenants', 'core:admin.tenant']],
             ['id' => 'apps', 'label' => 'Apps & plugins', 'description' => 'Manifest catalogue and app enablement for this tenant.', 'href' => '/admin/apps', 'icon' => 'bi-puzzle-fill', 'permissions' => ['core:admin.tenant', 'core:admin.users']],
             ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['core:admin.mail', 'core:admin.notifications']],
             ['id' => 'notifications', 'label' => 'Outbox & email log', 'description' => 'Central delivery queue: queued messages, attempts, failures, bounces and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['core:admin.notifications']],

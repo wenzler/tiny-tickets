@@ -142,7 +142,7 @@ final class TinyTicketsPrivacyProvider implements PrivacySubjectProviderInterfac
                         'uploadedByName' => $attachment->uploadedByName, 'uploadedAt' => $attachment->uploadedAt, 'suppliedByRequester' => $supplied,
                     ];
                     if ($supplied) {
-                        $bytes = $this->attachmentStorage->read($attachment->id, $attachment->tenantId);
+                        $bytes = $this->attachmentStorage->read($attachment->id, $attachment->tenantId, \TinyTickets\Support\AttachmentStorage::appForEntityType($attachment->entityType));
                         if ($bytes !== null) {
                             $row['contentBase64'] = base64_encode($bytes);
                         }
@@ -177,7 +177,7 @@ final class TinyTicketsPrivacyProvider implements PrivacySubjectProviderInterfac
             foreach ($attachments as $attachment) {
                 if ($attachment->entityType === 'service_request' && $attachment->entityId === $requestRow->id) {
                     $row = ['id' => $attachment->id, 'filename' => $attachment->filename, 'mime' => $attachment->mime, 'sizeBytes' => $attachment->sizeBytes, 'sha256' => $attachment->sha256, 'uploadedAt' => $attachment->uploadedAt];
-                    $bytes = $this->attachmentStorage->read($attachment->id, $attachment->tenantId);
+                    $bytes = $this->attachmentStorage->read($attachment->id, $attachment->tenantId, \TinyTickets\Support\AttachmentStorage::appForEntityType($attachment->entityType));
                     if ($bytes !== null) {
                         $row['contentBase64'] = base64_encode($bytes);
                     }
@@ -367,7 +367,7 @@ final class TinyTicketsPrivacyProvider implements PrivacySubjectProviderInterfac
         }
         foreach ($matched['attachments'] as $attachment) {
             $this->attachments->delete($tenantId, $attachment['id']);
-            $this->attachmentStorage->delete($attachment['id'], $tenantId);
+            $this->attachmentStorage->delete($attachment['id'], $tenantId, \TinyTickets\Support\AttachmentStorage::appForEntityType((string) ($attachment['entityType'] ?? 'ticket')));
             $counts['attachments']++;
         }
         return ['counts' => $counts];

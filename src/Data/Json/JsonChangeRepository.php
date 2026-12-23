@@ -35,7 +35,7 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
     public function find(string $tenantId, string $id): ?ChangeDTO
     {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId, 'tiny_tickets'))) {
             $row = $this->store->findCollectionRow($tenantId, self::FILE, $id);
             if ($row !== null) {
                 return ChangeDTO::fromArray($row);
@@ -67,7 +67,7 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
     public function save(ChangeDTO $change): void
     {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($change->tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($change->tenantId, 'tiny_tickets'))) {
             $this->store->saveCollectionRow($change->tenantId, self::FILE, $change->toArray());
             return;
         }

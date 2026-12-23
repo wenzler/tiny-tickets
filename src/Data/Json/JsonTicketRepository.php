@@ -34,7 +34,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     public function search(TicketFilterDTO $filter, int $offset = 0, int $limit = 25): TicketSearchResultDTO
     {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($filter->tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($filter->tenantId, 'tiny_tickets'))) {
             $result = $this->store->searchTickets(
                 $filter,
                 $offset,
@@ -93,7 +93,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     public function find(string $tenantId, string $id): ?TicketDTO
     {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId, 'tiny_tickets'))) {
             $row = $this->store->findCollectionRow($tenantId, self::FILE, $id);
             if ($row !== null) {
                 return TicketDTO::fromArray($row);
@@ -125,7 +125,7 @@ final class JsonTicketRepository implements TicketRepositoryInterface
     public function save(TicketDTO $ticket): void
     {
         if ($this->store instanceof RecordStoreInterface
-            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($ticket->tenantId))) {
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($ticket->tenantId, 'tiny_tickets'))) {
             $this->store->saveCollectionRow($ticket->tenantId, self::FILE, $ticket->toArray());
             return;
         }

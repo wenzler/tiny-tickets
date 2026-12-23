@@ -17,12 +17,81 @@ use TinyTickets\Support\TenantStorageProfile;
 
 /**
  * Routes platform/global documents to the local JSON control store and all
- * tenant-scoped operations to that tenant's own isolated storage volume.
- * Each tenant has one JSON directory, SQLite file or PostgreSQL database;
- * credentials and backend config are stored encrypted on the control record.
+ * tenant-scoped operations to that tenant's isolated storage volume.
+ *
+ * Each tenant has a default volume (JSON directory, SQLite file or dedicated
+ * PostgreSQL database), a tenant blob store and optional per-app bindings.
+ * App-owned documents default to apps/<appId>/ inside the tenant volume and
+ * blobs to blobs/<appId>/; an app binding may override the record backend
+ * and/or blob location. Every binding belongs to exactly one tenant.
  */
 final class TenantStorageRouter implements StorageInterface, RecordStoreInterface
 {
+    private const APP_FILE_MAP = [
+        'tickets.json' => 'tiny_tickets',
+        'changes.json' => 'tiny_tickets',
+        'releases.json' => 'tiny_tickets',
+        'problems.json' => 'tiny_tickets',
+        'service_requests.json' => 'tiny_tickets',
+        'knowledge.json' => 'tiny_tickets',
+        'feedback.json' => 'tiny_tickets',
+        'pirs.json' => 'tiny_tickets',
+        'improvement_actions.json' => 'tiny_tickets',
+        'assets.json' => 'tiny_tickets',
+        'customer_organisations.json' => 'tiny_tickets',
+        'customer_contacts.json' => 'tiny_tickets',
+        'customer_sites.json' => 'tiny_tickets',
+        'customer_contracts.json' => 'tiny_tickets',
+        'vulnerabilities.json' => 'tiny_tickets',
+        'sla_levels.json' => 'tiny_tickets',
+        'sla_calendars.json' => 'tiny_tickets',
+        'sla_policies.json' => 'tiny_tickets',
+        'sla_alerts.json' => 'tiny_tickets',
+        'change_templates.json' => 'tiny_tickets',
+        'change_calendar_windows.json' => 'tiny_tickets',
+        'service_catalog_items.json' => 'tiny_tickets',
+        'major_incident_updates.json' => 'tiny_tickets',
+        'projects.json' => 'scope_crepe',
+        'work_items.json' => 'scope_crepe',
+        'sprints.json' => 'scope_crepe',
+        'project_history.json' => 'scope_crepe',
+        'project_access.json' => 'scope_crepe',
+        'prince2_governance.json' => 'scope_crepe',
+        'standups.json' => 'scope_crepe',
+        'standup_sessions.json' => 'scope_crepe',
+        'ceremony_sessions.json' => 'scope_crepe',
+        'work_plaza_products.json' => 'work_plaza',
+    ];
+
+    private const APP_PREFIX_MAP = [
+        'drawer_' => 'doc_drawer',
+        'sale_sail_' => 'sale_sail',
+        'governance_' => 'governance',
+        'privacy_' => 'governance',
+    ];
+
+    private const ARCHIVE_TYPE_APP = [
+        'tickets' => 'tiny_tickets',
+        'changes' => 'tiny_tickets',
+        'problems' => 'tiny_tickets',
+        'service_requests' => 'tiny_tickets',
+        'customers' => 'tiny_tickets',
+        'customer_organisations' => 'tiny_tickets',
+        'customer_contacts' => 'tiny_tickets',
+        'customer_sites' => 'tiny_tickets',
+        'customer_contracts' => 'tiny_tickets',
+        'contracts' => 'tiny_tickets',
+        'drawer_drawers' => 'doc_drawer',
+        'projects' => 'scope_crepe',
+        'work_items' => 'scope_crepe',
+        'sprints' => 'scope_crepe',
+        'standups' => 'scope_crepe',
+        'standup_sessions' => 'scope_crepe',
+        'ceremony_sessions' => 'scope_crepe',
+        'prince2_governance' => 'scope_crepe',
+        'work_plaza_products' => 'work_plaza',
+    ];
+
     private readonly JsonFileStore $controlStore;
     /** @var array<string, StorageInterface> */
     private array $tenantStores = [];
@@ -61,15 +130,15 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         );
     }
 
-    public function capabilitiesForTenant(string $tenantId): StorageCapabilitiesDTO
+    public function capabilitiesForTenant(string $tenantId, ?string $appId = null): StorageCapabilitiesDTO
     {
-        return $this->storeFor($tenantId)->capabilities();
+        return $this->storeForApp($tenantId, $appId)->capabilities();
     }
 
-    /** Whether this tenant's volume supports indexed row/search operations. */
-    public function supportsRecordStoreForTenant(string $tenantId): bool
+    /** Whether this tenant/app volume supports indexed row/search operations. */
+    public function supportsRecordStoreForTenant(string $tenantId, ?string $appId = null): bool
     {
-        return in_array($this->profileFor($tenantId)['driver'], ['sqlite', 'pgsql'], true);
+        return in_array($this->profileFor($tenantId, $appId)['driver'], ['sqlite', 'pgsql'], true);
     }
 
     public function legacyLayoutDetected(): bool
@@ -102,65 +171,111 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         $this->controlStore->restrict($file, $mode);
     }
 
-    public function tenantDirectory(string $tenantId): string
+    public function tenantDirectory(string $tenantId, ?string $appId = null): string
     {
         $this->assertTenantId($tenantId);
-        $profile = $this->profileFor($tenantId);
-        return $this->tenantRoot($tenantId, $profile['config']);
-    }
-
-    public function tenantBlobDirectory(string $tenantId): string
-    {
-        $this->assertTenantId($tenantId);
-        $profile = $this->profileFor($tenantId);
-        $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
-        $path = isset($blob['path']) && is_string($blob['path']) && trim($blob['path']) !== '' ? trim($blob['path']) : null;
-        if ($path !== null) {
-            return $this->resolvePath($path);
-        }
-        $config = $profile['config'];
-        if (($config['driver'] ?? 'json') === 'sqlite' && isset($config['path']) && is_string($config['path']) && trim($config['path']) !== '') {
-            $db = $this->sqlitePath($tenantId, $config);
-            return dirname($db) . '/' . pathinfo($db, PATHINFO_FILENAME) . '_blobs';
-        }
-        return $this->tenantRoot($tenantId, $config);
-    }
-
-    /** Per-tenant cold archive directory, inside the tenant blob/storage area by default. */
-    public function tenantColdArchiveDirectory(string $tenantId): ?string
-    {
-        $this->assertTenantId($tenantId);
-        $profile = $this->profileFor($tenantId);
-        $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
-        if (isset($blob['coldPath']) && is_string($blob['coldPath']) && trim($blob['coldPath']) !== '') {
-            return $this->resolvePath(trim($blob['coldPath']));
-        }
-        return rtrim($this->tenantBlobDirectory($tenantId), '/') . '/cold_archive';
+        $profile = $this->profileFor($tenantId, $appId);
+        return $this->tenantRoot($tenantId, $profile['config'], $appId !== null && !empty($profile['recordOverride']) ? $appId : null);
     }
 
     /** Logical app namespace directory inside a tenant volume (apps live inside tenants). */
     public function tenantAppDirectory(string $tenantId, string $appId): string
     {
         $this->assertTenantId($tenantId);
-        if (preg_match('/^[a-z0-9][a-z0-9_-]{0,63}$/', $appId) !== 1) {
+        if (preg_match(TenantStorageProfile::APP_ID_PATTERN, $appId) !== 1) {
             throw new RuntimeException('Invalid app identifier.');
+        }
+        $profile = $this->profileFor($tenantId, $appId);
+        if (!empty($profile['recordOverride'])) {
+            return $this->tenantRoot($tenantId, $profile['config'], $appId);
         }
         return rtrim($this->tenantDirectory($tenantId), '/') . '/apps/' . $appId;
     }
 
+    public function tenantBlobRoot(string $tenantId): string
+    {
+        $this->assertTenantId($tenantId);
+        $profile = $this->profileFor($tenantId);
+        return $this->blobBaseForProfile($tenantId, $profile, null);
+    }
+
+    /** Tenant/app blob directory: <blob base>/blobs/<appId>. */
+    public function tenantBlobDirectory(string $tenantId, string $appId = 'core'): string
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match(TenantStorageProfile::APP_ID_PATTERN, $appId) !== 1) {
+            throw new RuntimeException('Invalid app identifier.');
+        }
+        $profile = $this->profileFor($tenantId, $appId === 'core' ? null : $appId);
+        $base = $this->blobBaseForProfile($tenantId, $profile, $appId === 'core' ? null : $appId);
+        return rtrim($base, '/') . '/blobs/' . $appId;
+    }
+
+    /** Per-tenant/app cold archive directory, inside the tenant blob area by default. */
+    public function tenantColdArchiveDirectory(string $tenantId, string $appId = 'core'): ?string
+    {
+        $this->assertTenantId($tenantId);
+        $profile = $this->profileFor($tenantId, $appId === 'core' ? null : $appId);
+        $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
+        if (isset($blob['coldPath']) && is_string($blob['coldPath']) && trim($blob['coldPath']) !== '') {
+            return $this->resolvePath(trim($blob['coldPath']));
+        }
+        return rtrim($this->tenantBlobDirectory($tenantId, $appId), '/') . '/cold_archive';
+    }
+
     public function readTenant(string $tenantId, string $file, array $default = []): array
     {
-        return $this->storeFor($tenantId)->readTenant($tenantId, $file, $default);
+        [$store, $mapped] = $this->resolveTenantFile($tenantId, $file);
+        return $store->readTenant($tenantId, $mapped, $default);
     }
 
     public function mutateTenant(string $tenantId, string $file, callable $mutator, array $default = []): mixed
     {
-        return $this->storeFor($tenantId)->mutateTenant($tenantId, $file, $mutator, $default);
+        [$store, $mapped] = $this->resolveTenantFile($tenantId, $file);
+        return $store->mutateTenant($tenantId, $mapped, $mutator, $default);
     }
 
     public function tenantFileExists(string $tenantId, string $file): bool
     {
-        return $this->storeFor($tenantId)->tenantFileExists($tenantId, $file);
+        [$store, $mapped] = $this->resolveTenantFile($tenantId, $file);
+        return $store->tenantFileExists($tenantId, $mapped);
+    }
+
+    /** @return array<string, mixed> */
+    public function readTenantApp(string $tenantId, string $appId, string $file, array $default = []): array
+    {
+        [$store, $mapped] = $this->resolveTenantAppFile($tenantId, $appId, $file);
+        return $store->readTenant($tenantId, $mapped, $default);
+    }
+
+    public function mutateTenantApp(string $tenantId, string $appId, string $file, callable $mutator, array $default = []): mixed
+    {
+        [$store, $mapped] = $this->resolveTenantAppFile($tenantId, $appId, $file);
+        return $store->mutateTenant($tenantId, $mapped, $mutator, $default);
+    }
+
+    public function tenantAppFileExists(string $tenantId, string $appId, string $file): bool
+    {
+        [$store, $mapped] = $this->resolveTenantAppFile($tenantId, $appId, $file);
+        return $store->tenantFileExists($tenantId, $mapped);
+    }
+
+    /** @return array<string, mixed> */
+    public function appStorageSummary(string $tenantId, string $appId): array
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match(TenantStorageProfile::APP_ID_PATTERN, $appId) !== 1) {
+            throw new RuntimeException('Invalid app identifier.');
+        }
+        $profile = $this->profileFor($tenantId, $appId);
+        $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
+        return [
+            'driver' => $profile['driver'],
+            'region' => $profile['region'],
+            'blobRegion' => $profile['blobRegion'],
+            'recordOverride' => (bool) $profile['recordOverride'],
+            'blobConfigured' => isset($blob['path']) || isset($blob['endpoint']) || isset($blob['bucket']),
+        ];
     }
 
     /** @return string[] */
@@ -194,34 +309,55 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
             throw new RuntimeException('The data store is read-only.');
         }
         $this->assertTenantId($tenantId);
-        $profile = $this->profileFor($tenantId);
-        $driver = $profile['driver'];
-        $config = $profile['config'];
-        unset($this->tenantStores[$tenantId]);
+        $storage = $this->tenantRecord($tenantId)['storage'] ?? null;
+        $appIds = is_array($storage['appBindings'] ?? null) ? array_keys($storage['appBindings']) : [];
+        $profiles = ['' => $this->profileFor($tenantId)];
+        foreach ($appIds as $appId) {
+            if (is_string($appId) && $appId !== '') {
+                $profiles[$appId] = $this->profileFor($tenantId, $appId);
+            }
+        }
+        $this->invalidate($tenantId);
         $removed = false;
-        if ($driver === 'sqlite') {
-            $db = $this->sqlitePath($tenantId, $config);
-            foreach ([$db, $db . '-wal', $db . '-shm'] as $file) {
-                if (is_file($file) && @unlink($file)) {
+        $removedPaths = [];
+        foreach ($profiles as $appId => $profile) {
+            $appKey = $appId === '' ? null : $appId;
+            $driver = $profile['driver'];
+            $config = $profile['config'];
+            if ($driver === 'sqlite') {
+                $db = $this->sqlitePath($tenantId, $config, $appKey);
+                foreach ([$db, $db . '-wal', $db . '-shm'] as $file) {
+                    if (is_file($file) && @unlink($file)) {
+                        $removed = true;
+                    }
+                }
+            } elseif ($driver === 'pgsql') {
+                $store = $this->storeForProfile($tenantId, $profile, $appKey);
+                if ($store instanceof PostgresDocumentStore) {
+                    $removed = $store->deleteTenantDirectory($tenantId) || $removed;
+                }
+            }
+            $root = $this->tenantRoot($tenantId, $config, $appKey);
+            $skipRoot = $driver === 'sqlite' && !$this->pathInsideTenants($root);
+            if (is_dir($root) && !$skipRoot && $this->isSafeRemovalPath($root) && !isset($removedPaths[$root])) {
+                $this->removeDirectory($root);
+                $removedPaths[$root] = true;
+                $removed = true;
+            }
+            $blobBase = $this->blobBaseForProfile($tenantId, $profile, $appKey);
+            if (is_dir($blobBase) && $blobBase !== $root && $this->isSafeRemovalPath($blobBase) && !isset($removedPaths[$blobBase])) {
+                $this->removeDirectory($blobBase);
+                $removedPaths[$blobBase] = true;
+                $removed = true;
+            }
+            if ($blobBase === $root && $skipRoot) {
+                $appBlob = $this->tenantBlobDirectory($tenantId, $appKey ?? 'core');
+                if (is_dir($appBlob) && $this->isSafeRemovalPath($appBlob) && !isset($removedPaths[$appBlob])) {
+                    $this->removeDirectory($appBlob);
+                    $removedPaths[$appBlob] = true;
                     $removed = true;
                 }
             }
-        } elseif ($driver === 'pgsql') {
-            $store = $this->storeFor($tenantId);
-            if ($store instanceof PostgresDocumentStore) {
-                $removed = $store->deleteTenantDirectory($tenantId) || $removed;
-            }
-        }
-        $root = $this->tenantRoot($tenantId, $config);
-        $skipRoot = $driver === 'sqlite' && !$this->pathInsideTenants($root);
-        if (is_dir($root) && !$skipRoot && $this->isSafeRemovalPath($root)) {
-            $this->removeDirectory($root);
-            $removed = true;
-        }
-        $blobRoot = $this->tenantBlobDirectory($tenantId);
-        if (is_dir($blobRoot) && $blobRoot !== $root && $this->isSafeRemovalPath($blobRoot)) {
-            $this->removeDirectory($blobRoot);
-            $removed = true;
         }
         return $removed;
     }
@@ -229,31 +365,38 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
     /** @return string[] */
     public function tenantArchiveFiles(string $tenantId, string $type): array
     {
-        return $this->storeFor($tenantId)->tenantArchiveFiles($tenantId, $type);
+        $appId = $this->archiveTypeApp($type);
+        return $this->storeForApp($tenantId, $appId)->tenantArchiveFiles($tenantId, $type);
     }
 
     /** @return array<string, mixed>|null */
     public function findCollectionRow(string $tenantId, string $file, string $id): ?array
     {
-        $store = $this->storeFor($tenantId);
-        return $store instanceof RecordStoreInterface ? $store->findCollectionRow($tenantId, $file, $id) : null;
+        $appId = $this->appForFile($file);
+        $store = $this->storeForApp($tenantId, $appId);
+        if (!$store instanceof RecordStoreInterface) {
+            return null;
+        }
+        return $store->findCollectionRow($tenantId, $this->mapFileForStore($file, $appId, $store), $id);
     }
 
     /** @return array<string, mixed>|null */
     public function findArchivedRow(string $tenantId, string $type, string $id): ?array
     {
-        $store = $this->storeFor($tenantId);
+        $appId = $this->archiveTypeApp($type);
+        $store = $this->storeForApp($tenantId, $appId);
         return $store instanceof RecordStoreInterface ? $store->findArchivedRow($tenantId, $type, $id) : null;
     }
 
     /** @param array<string, mixed> $row */
     public function saveCollectionRow(string $tenantId, string $file, array $row): void
     {
-        $store = $this->storeFor($tenantId);
+        $appId = $this->appForFile($file);
+        $store = $this->storeForApp($tenantId, $appId);
         if (!$store instanceof RecordStoreInterface) {
             throw new RuntimeException('Tenant storage backend is not an indexed SQL backend.');
         }
-        $store->saveCollectionRow($tenantId, $file, $row);
+        $store->saveCollectionRow($tenantId, $this->mapFileForStore($file, $appId, $store), $row);
     }
 
     /**
@@ -263,7 +406,7 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
      */
     public function searchTickets(TicketFilterDTO $filter, int $offset, int $limit, array $statusOrder = [], array $priorityOrder = []): array
     {
-        $store = $this->storeFor($filter->tenantId);
+        $store = $this->storeForApp($filter->tenantId, 'tiny_tickets');
         if ($store instanceof RecordStoreInterface) {
             return $store->searchTickets($filter, $offset, $limit, $statusOrder, $priorityOrder);
         }
@@ -276,42 +419,47 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
      */
     public function reportingRows(string $collectionFile, string $tenantId, array $criteria, int $limit, ?callable $filter = null): array
     {
-        $store = $this->storeFor($tenantId);
+        $appId = $this->appForFile($collectionFile);
+        $store = $this->storeForApp($tenantId, $appId);
         if ($store instanceof RecordStoreInterface) {
             return $store->reportingRows($collectionFile, $tenantId, $criteria, $limit, $filter);
         }
         return [];
     }
 
-    /** Used by storage configuration to verify a candidate profile before saving it. */
+    /** Used by storage configuration to verify a candidate default profile before saving it. */
     public function probeProfile(string $tenantId, array $storage, bool $connect = true): array
     {
         $this->assertTenantId($tenantId);
-        $profile = $this->resolveProfile($tenantId, $storage['driver'] ?? 'json', is_array($storage['config'] ?? null) ? $storage['config'] : [], []);
-        if (!$connect) {
-            return ['ok' => true, 'driver' => $profile['driver']];
+        $profile = $this->resolveProfile($tenantId, (string) ($storage['driver'] ?? 'json'), is_array($storage['config'] ?? null) ? $storage['config'] : [], []);
+        return $this->probeResolvedProfile($tenantId, $profile, $connect, null);
+    }
+
+    /** Verify one candidate app binding before saving it. */
+    public function probeAppBinding(string $tenantId, string $appId, array $binding): array
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match(TenantStorageProfile::APP_ID_PATTERN, $appId) !== 1) {
+            throw new RuntimeException('Invalid app identifier.');
         }
-        if ($profile['driver'] === 'json') {
-            $dir = $this->tenantRoot($tenantId, $profile['config']);
-            if (!$this->readOnly && !is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
-                throw new RuntimeException('Unable to create tenant JSON volume directory.');
+        $config = is_array($binding['config'] ?? null) ? $binding['config'] : [];
+        if (empty($binding['recordOverride'])) {
+            $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
+            if (isset($blob['path']) && is_string($blob['path']) && trim($blob['path']) !== '' && !$this->readOnly) {
+                $dir = $this->resolvePath(trim($blob['path']));
+                if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+                    throw new RuntimeException('Unable to create app blob directory.');
+                }
             }
-            return ['ok' => true, 'driver' => 'json'];
+            return ['ok' => true, 'driver' => $this->profileFor($tenantId)['driver'], 'recordOverride' => false];
         }
-        if ($profile['driver'] === 'sqlite') {
-            $path = $this->sqlitePath($tenantId, $profile['config']);
-            $dir = dirname($path);
-            if (!$this->readOnly && !is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
-                throw new RuntimeException('Unable to create tenant SQLite directory.');
-            }
-            $store = new SqlDocumentStore($this->dataDir, $path, $this->readOnly);
-            return ['ok' => true, 'driver' => 'sqlite', 'capabilities' => $store->capabilities()->toArray()];
-        }
-        $conn = $this->postgresConnection($profile['config'], $connect);
-        if ($connect) {
-            $conn->pdo->query('SELECT 1');
-        }
-        return ['ok' => true, 'driver' => 'pgsql'];
+        $profile = $this->resolveProfile(
+            $tenantId,
+            (string) ($binding['driver'] ?? 'json'),
+            $config,
+            ['region' => $binding['region'] ?? 'local', 'blobRegion' => $binding['blobRegion'] ?? 'local', 'recordOverride' => true]
+        );
+        return $this->probeResolvedProfile($tenantId, $profile, true, $appId);
     }
 
     public function profileSummary(string $tenantId): array
@@ -321,13 +469,19 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         $summary = TenantStorageProfile::publicSummary($storage);
         $profile = $this->profileFor($tenantId);
         $blob = is_array($profile['config']['blob'] ?? null) ? $profile['config']['blob'] : [];
-        $summary['blobConfigured'] = isset($blob['path']) || isset($blob['endpoint']) || isset($blob['bucket']);
+        $blobConfigured = isset($blob['path']) || isset($blob['endpoint']) || isset($blob['bucket']);
+        $summary['blobConfigured'] = $blobConfigured;
+        $summary['blobStore']['configured'] = $blobConfigured;
         return $summary;
     }
 
     public function invalidate(string $tenantId): void
     {
-        unset($this->tenantStores[$tenantId]);
+        foreach (array_keys($this->tenantStores) as $key) {
+            if ($key === $tenantId || str_starts_with($key, $tenantId . '|')) {
+                unset($this->tenantStores[$key]);
+            }
+        }
     }
 
     public function tenantRecord(string $tenantId): ?array
@@ -341,8 +495,8 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         return null;
     }
 
-    /** @return array{driver:string,region:string,state:string,blobRegion:string,config:array<string,mixed>} */
-    private function profileFor(string $tenantId): array
+    /** @return array{driver:string,region:string,state:string,blobRegion:string,recordOverride:bool,config:array<string,mixed>} */
+    private function profileFor(string $tenantId, ?string $appId = null): array
     {
         $this->assertTenantId($tenantId);
         $record = $this->tenantRecord($tenantId);
@@ -357,16 +511,46 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         } elseif (is_array($storage['config'] ?? null)) {
             $config = $storage['config'];
         }
-        return $this->resolveProfile($tenantId, $driver, $config, $storage);
+        $default = $this->resolveProfile($tenantId, $driver, $config, $storage);
+        if ($appId === null || $appId === '') {
+            return $default;
+        }
+        $binding = is_array($storage['appBindings'][$appId] ?? null) ? $storage['appBindings'][$appId] : null;
+        if ($binding === null) {
+            return $default;
+        }
+        $bindingConfig = [];
+        if (isset($binding['configEncrypted']) && is_string($binding['configEncrypted']) && $binding['configEncrypted'] !== '') {
+            $bindingConfig = TenantStorageProfile::decryptConfig($binding['configEncrypted'], $this->appSecret());
+        } elseif (is_array($binding['config'] ?? null)) {
+            $bindingConfig = $binding['config'];
+        }
+        if (!empty($binding['recordOverride'])) {
+            $bindingDriver = strtolower((string) ($binding['driver'] ?? $driver));
+            $profile = $this->resolveProfile($tenantId, $bindingDriver, $bindingConfig, $binding);
+            $profile['recordOverride'] = true;
+            return $profile;
+        }
+        $merged = $default['config'];
+        $defaultBlob = is_array($merged['blob'] ?? null) ? $merged['blob'] : [];
+        $bindingBlob = is_array($bindingConfig['blob'] ?? null) ? $bindingConfig['blob'] : [];
+        if ($bindingBlob !== []) {
+            $merged['blob'] = array_replace_recursive($defaultBlob, $bindingBlob);
+        }
+        $merged['driver'] = $default['driver'];
+        $profile = $this->resolveProfile($tenantId, $default['driver'], $merged, $binding);
+        $profile['recordOverride'] = false;
+        return $profile;
     }
 
-    /** @return array{driver:string,region:string,state:string,blobRegion:string,config:array<string,mixed>} */
+    /** @return array{driver:string,region:string,state:string,blobRegion:string,recordOverride:bool,config:array<string,mixed>} */
     private function resolveProfile(string $tenantId, string $driver, array $config, array $storage): array
     {
         if (!in_array($driver, TenantStorageProfile::DRIVERS, true)) {
             throw new RuntimeException('Unsupported tenant storage driver: ' . $driver);
         }
         $config['driver'] = $driver;
+        $config['recordOverride'] = !empty($storage['recordOverride']);
         $region = trim((string) ($storage['region'] ?? 'local')) ?: 'local';
         $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
         return [
@@ -374,6 +558,7 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
             'region' => $region,
             'state' => (string) ($storage['state'] ?? 'active'),
             'blobRegion' => (string) ($storage['blobRegion'] ?? $blob['region'] ?? $region),
+            'recordOverride' => (bool) ($storage['recordOverride'] ?? false),
             'config' => $config,
         ];
     }
@@ -384,22 +569,136 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         if (isset($this->tenantStores[$tenantId])) {
             return $this->tenantStores[$tenantId];
         }
-        $profile = $this->profileFor($tenantId);
+        return $this->tenantStores[$tenantId] = $this->createStore($tenantId, $this->profileFor($tenantId), null);
+    }
+
+    private function storeForApp(string $tenantId, ?string $appId): StorageInterface
+    {
+        $this->assertTenantId($tenantId);
+        if ($appId === null || $appId === '' || $appId === 'core') {
+            return $this->storeFor($tenantId);
+        }
+        $profile = $this->profileFor($tenantId, $appId);
+        if (empty($profile['recordOverride'])) {
+            return $this->storeFor($tenantId);
+        }
+        $key = $tenantId . '|' . $appId;
+        if (isset($this->tenantStores[$key])) {
+            return $this->tenantStores[$key];
+        }
+        return $this->tenantStores[$key] = $this->createStore($tenantId, $profile, $appId);
+    }
+
+    private function storeForProfile(string $tenantId, array $profile, ?string $appId): StorageInterface
+    {
+        $key = $tenantId . ($appId !== null && $appId !== '' ? '|' . $appId : '');
+        if (isset($this->tenantStores[$key])) {
+            return $this->tenantStores[$key];
+        }
+        return $this->tenantStores[$key] = $this->createStore($tenantId, $profile, $appId);
+    }
+
+    private function createStore(string $tenantId, array $profile, ?string $appId): StorageInterface
+    {
         $driver = $profile['driver'];
         $config = $profile['config'];
         if ($driver === 'json') {
-            $store = new TenantJsonVolumeStore($tenantId, $this->tenantRoot($tenantId, $config), $this->readOnly);
-        } elseif ($driver === 'sqlite') {
-            $store = new SqlDocumentStore($this->dataDir, $this->sqlitePath($tenantId, $config), $this->readOnly);
-        } else {
-            $connection = $this->postgresConnection($config, false);
-            $store = new PostgresDocumentStore($this->tenantRoot($tenantId, $config), $connection);
+            return new TenantJsonVolumeStore($tenantId, $this->tenantRoot($tenantId, $config, $appId), $this->readOnly);
         }
-        return $this->tenantStores[$tenantId] = $store;
+        if ($driver === 'sqlite') {
+            return new SqlDocumentStore($this->dataDir, $this->sqlitePath($tenantId, $config, $appId), $this->readOnly);
+        }
+        $connection = $this->postgresConnection($config, false);
+        return new PostgresDocumentStore($this->tenantRoot($tenantId, $config, $appId), $connection);
+    }
+
+    /** @return array{0:StorageInterface,1:string} */
+    private function resolveTenantAppFile(string $tenantId, string $appId, string $file): array
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match(TenantStorageProfile::APP_ID_PATTERN, $appId) !== 1) {
+            throw new RuntimeException('Invalid app identifier.');
+        }
+        $profile = $this->profileFor($tenantId, $appId);
+        $store = !empty($profile['recordOverride'])
+            ? $this->storeForProfile($tenantId, $profile, $appId)
+            : $this->storeFor($tenantId);
+        $mapped = $file;
+        if (empty($profile['recordOverride']) && $store instanceof TenantJsonVolumeStore) {
+            $mapped = 'apps/' . $appId . '/' . ltrim($file, '/');
+        }
+        return [$store, $mapped];
+    }
+
+    /** @return array{0:StorageInterface,1:string} */
+    private function resolveTenantFile(string $tenantId, string $file): array
+    {
+        $appId = $this->appForFile($file);
+        $profile = $this->profileFor($tenantId, $appId);
+        $store = $appId !== null && !empty($profile['recordOverride'])
+            ? $this->storeForProfile($tenantId, $profile, $appId)
+            : $this->storeFor($tenantId);
+        return [$store, $this->mapFileForStore($file, $appId, $store, !empty($profile['recordOverride']))];
+    }
+
+    private function mapFileForStore(string $file, ?string $appId, StorageInterface $store, bool $recordOverride = false): string
+    {
+        if ($appId === null || $appId === '' || $recordOverride) {
+            return $file;
+        }
+        if ($store instanceof TenantJsonVolumeStore) {
+            $normalized = ltrim($file, '/');
+            if (str_starts_with($normalized, 'apps/' . $appId . '/')) {
+                return $normalized;
+            }
+            return 'apps/' . $appId . '/' . $normalized;
+        }
+        return $file;
+    }
+
+    private function appForFile(string $file): ?string
+    {
+        $file = ltrim(str_replace('\\', '/', $file), '/');
+        if (str_starts_with($file, 'apps/')) {
+            $parts = explode('/', $file);
+            return isset($parts[1]) && preg_match(TenantStorageProfile::APP_ID_PATTERN, $parts[1]) === 1 ? $parts[1] : null;
+        }
+        if (str_starts_with($file, 'archive/')) {
+            if (preg_match('#^archive/\d{4}/([a-z0-9_]+)\.json$#', $file, $m) === 1) {
+                return $this->archiveTypeApp($m[1]);
+            }
+            return null;
+        }
+        if (isset(self::APP_FILE_MAP[$file])) {
+            return self::APP_FILE_MAP[$file];
+        }
+        foreach (self::APP_PREFIX_MAP as $prefix => $appId) {
+            if (str_starts_with($file, $prefix)) {
+                return $appId;
+            }
+        }
+        return null;
+    }
+
+    private function archiveTypeApp(string $type): ?string
+    {
+        if (isset(self::ARCHIVE_TYPE_APP[$type])) {
+            return self::ARCHIVE_TYPE_APP[$type];
+        }
+        if (str_starts_with($type, 'sale_sail_')) {
+            return 'sale_sail';
+        }
+        if (str_starts_with($type, 'governance_') || str_starts_with($type, 'privacy_')) {
+            return 'governance';
+        }
+        if (str_starts_with($type, 'drawer_')) {
+            return 'doc_drawer';
+        }
+        return null;
     }
 
     /** @param array<string, mixed> $config */
-    private function tenantRoot(string $tenantId, array $config): string
+    private function tenantRoot(string $tenantId, array $config, ?string $appId = null): string
     {
         $path = $config['path'] ?? null;
         if (is_string($path) && trim($path) !== '') {
@@ -409,22 +708,40 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
             }
             return rtrim($resolved, '/');
         }
-        return rtrim($this->dataDir, '/') . '/tenants/' . $tenantId;
+        $base = rtrim($this->dataDir, '/') . '/tenants/' . $tenantId;
+        if ($appId !== null && $appId !== '' && !empty($config['recordOverride'])) {
+            return $base . '/apps/' . $appId;
+        }
+        return $base;
     }
 
     /** @param array<string, mixed> $config */
-    private function sqlitePath(string $tenantId, array $config): string
+    private function sqlitePath(string $tenantId, array $config, ?string $appId = null): string
     {
         $path = $config['path'] ?? null;
         if (is_string($path) && trim($path) !== '') {
             return $this->resolvePath(trim($path));
         }
-        return $this->tenantRoot($tenantId, $config) . '/storage.sqlite';
+        return $this->tenantRoot($tenantId, $config, $appId) . '/storage.sqlite';
+    }
+
+    private function blobBaseForProfile(string $tenantId, array $profile, ?string $appId): string
+    {
+        $config = $profile['config'];
+        $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
+        if (isset($blob['path']) && is_string($blob['path']) && trim($blob['path']) !== '') {
+            return rtrim($this->resolvePath(trim($blob['path'])), '/');
+        }
+        if (($config['driver'] ?? 'json') === 'sqlite' && isset($config['path']) && is_string($config['path']) && trim($config['path']) !== '') {
+            $db = $this->sqlitePath($tenantId, $config, $appId);
+            return dirname($db) . '/' . pathinfo($db, PATHINFO_FILENAME) . '_blobs';
+        }
+        return $this->tenantRoot($tenantId, $config, $appId);
     }
 
     private function resolvePath(string $path): string
     {
-        if (str_starts_with($path, '/') || preg_match('#^[A-Za-z]:[\\/]#', $path) === 1) {
+        if (str_starts_with($path, '/') || preg_match('#^[A-Za-z]:[\\\\/]#', $path) === 1) {
             return $path;
         }
         return rtrim($this->dataDir, '/') . '/' . ltrim($path, '/');
@@ -443,6 +760,34 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
             'postgres_sslmode' => (string) ($config['sslmode'] ?? 'prefer'),
         ];
         return PostgresConnection::fromConfig($mapped, $readOnly);
+    }
+
+    private function probeResolvedProfile(string $tenantId, array $profile, bool $connect, ?string $appId): array
+    {
+        if (!$connect) {
+            return ['ok' => true, 'driver' => $profile['driver']];
+        }
+        if ($profile['driver'] === 'json') {
+            $dir = $this->tenantRoot($tenantId, $profile['config'], $appId);
+            if (!$this->readOnly && !is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+                throw new RuntimeException('Unable to create tenant JSON volume directory.');
+            }
+            return ['ok' => true, 'driver' => 'json'];
+        }
+        if ($profile['driver'] === 'sqlite') {
+            $path = $this->sqlitePath($tenantId, $profile['config'], $appId);
+            $dir = dirname($path);
+            if (!$this->readOnly && !is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
+                throw new RuntimeException('Unable to create tenant SQLite directory.');
+            }
+            $store = new SqlDocumentStore($this->dataDir, $path, $this->readOnly);
+            return ['ok' => true, 'driver' => 'sqlite', 'capabilities' => $store->capabilities()->toArray()];
+        }
+        $conn = $this->postgresConnection($profile['config'], $connect);
+        if ($connect) {
+            $conn->pdo->query('SELECT 1');
+        }
+        return ['ok' => true, 'driver' => 'pgsql'];
     }
 
     private function appSecret(): string
@@ -476,8 +821,6 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
                 if ($relative === 'tenants' || str_starts_with($relative, 'tenants' . DIRECTORY_SEPARATOR)) {
                     return true;
                 }
-                // Allow explicit custom tenant paths under the data dir, but never
-                // the shared tenant parent or top-level control/legacy directories.
                 $protected = ['tenants', 'attachments', 'cold-archive', '.htaccess', 'secrets.json', 'tenants.json', 'rate_limits.json', 'jobs.json'];
                 return !in_array($relative, $protected, true);
             }

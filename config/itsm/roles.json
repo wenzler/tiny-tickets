@@ -1,6 +1,14 @@
 {
   "roles": [
     {
+      "id": "core:platform_administrator",
+      "label": "Platform Administrator",
+      "description": "Platform control-plane principal: provisions tenants, domains, platform providers/settings and health. No tenant business data access unless also granted tenant administrator assignments.",
+      "rank": 65,
+      "color": "danger",
+      "permission": "core:admin.platform"
+    },
+    {
       "id": "core:master_administrator",
       "label": "Master Administrator",
       "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles.",

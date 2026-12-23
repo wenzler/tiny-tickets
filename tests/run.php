@@ -4255,7 +4255,7 @@ test('archiving moves old terminal records into yearly files while detail access
 
     $summary = $app->archiveService->run(90);
     ok(($summary['moved']['tickets'] ?? 0) >= 1);
-    $archiveFile = $app->store->tenantDirectory($adminCtx->tenant->id) . '/archive/2015/tickets.json';
+    $archiveFile = $app->store->tenantAppDirectory($adminCtx->tenant->id, 'tiny_tickets') . '/archive/2015/tickets.json';
     ok(is_file($archiveFile), 'yearly archive file created');
     $archivedDoc = json_decode((string) file_get_contents($archiveFile), true);
     ok(in_array($ticket->id, array_column($archivedDoc['items'] ?? [], 'id'), true));
@@ -4381,8 +4381,8 @@ test('tenant-isolated storage profiles, tenant-aware login, duplicate emails, do
     ]);
     same(1, $app->ticketService->list($ctxA, ['limit' => 10])['total']);
     same(0, $app->ticketService->list($ctxB, ['limit' => 10])['total']);
-    ok(str_contains((string) file_get_contents($app->store->tenantDirectory($tenantA->id) . '/tickets.json'), 'Tenant A isolated ticket ' . $tag));
-    ok(!is_file($app->store->tenantDirectory($tenantB->id) . '/tickets.json') || !str_contains((string) file_get_contents($app->store->tenantDirectory($tenantB->id) . '/tickets.json'), 'Tenant A isolated ticket ' . $tag), 'tenant B storage does not contain tenant A data');
+    ok(str_contains((string) file_get_contents($app->store->tenantAppDirectory($tenantA->id, 'tiny_tickets') . '/tickets.json'), 'Tenant A isolated ticket ' . $tag));
+    ok(!is_file($app->store->tenantAppDirectory($tenantB->id, 'tiny_tickets') . '/tickets.json') || !str_contains((string) file_get_contents($app->store->tenantAppDirectory($tenantB->id, 'tiny_tickets') . '/tickets.json'), 'Tenant A isolated ticket ' . $tag), 'tenant B storage does not contain tenant A data');
 
     // Storage profile summary/configuration keeps credentials write-only and supports per-tenant JSON settings.
     $summary = $app->tenantStorageService->configure($adminCtx, $tenantB->id, ['driver' => 'json', 'region' => 'eu-west']);
@@ -4483,8 +4483,8 @@ test('tenant isolation acceptance matrix covers realms, blobs, cold archives, te
     $drawerSha = hash('sha256', $drawerBytes);
     $app->drawerStorage->write($tenantC->id, $drawerSha, $drawerBytes);
     $app->drawerStorage->write($tenantD->id, $drawerSha, $drawerBytes);
-    ok(is_file($app->store->tenantBlobDirectory($tenantC->id) . '/drawer_blobs/' . $drawerSha . '.bin'), 'tenant C drawer blob stored in tenant blob dir');
-    ok(is_file($blobD . '/drawer_blobs/' . $drawerSha . '.bin'), 'tenant D drawer blob stored in configured blob dir');
+    ok(is_file($app->store->tenantBlobDirectory($tenantC->id, 'doc_drawer') . '/drawer_blobs/' . $drawerSha . '.bin'), 'tenant C drawer blob stored in tenant blob dir');
+    ok(is_file($blobD . '/blobs/doc_drawer/drawer_blobs/' . $drawerSha . '.bin'), 'tenant D drawer blob stored in configured blob dir');
     same(null, $app->drawerStorage->read($tenantC->id, hash('sha256', 'missing')));
 
     // Cold archive packages live inside the tenant storage area by default.
@@ -4563,7 +4563,7 @@ test('tenant isolation acceptance matrix covers realms, blobs, cold archives, te
     $restoredAttachmentId = (string) $restoredAttachments['items'][0]['id'];
     $downloaded = $app->attachmentService->download($restoredCtx, $restoredAttachmentId);
     same('tenant matrix attachment ' . $tag, $downloaded['bytes']);
-    ok(is_file($restoredBlob . '/attachments/' . $restoredAttachmentId . '.bin'), 'restored attachment blob stored in restored tenant blob path');
+    ok(is_file($restoredBlob . '/blobs/tiny_tickets/attachments/' . $restoredAttachmentId . '.bin'), 'restored attachment blob stored in restored tenant blob path');
     $app->tenantService->delete($adminCtx, $restoredTenant->id, ['confirmSlug' => $restoredTenant->slug]);
     ok(!is_dir($restoredBlob), 'tenant deletion removes configured tenant blob directory');
     @unlink($uploadPath);
@@ -6189,6 +6189,341 @@ test('bin/install injects a full tenant dump into a fresh installation for resto
     }
 });
 
+test('tenant app bindings, app contexts, platform control client, app events and cross-app adapters work', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $password = 'Str0ngPassword!123';
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Bindings Tenant ' . $tag, 'slug' => 'bind-' . $tag, 'timezone' => 'UTC',
+        'domains' => ['bind-' . $tag . '.example.test'], 'logoUrl' => 'https://cdn.example.test/bind.png', 'loginMessage' => 'Bindings sign in',
+        'admin' => ['name' => 'Bindings Admin', 'email' => 'bindings.' . $tag . '@example.test', 'password' => $password],
+    ]);
+    $ctx = $app->auth->login('bindings.' . $tag . '@example.test', $password, '198.51.100.41', $tenant->id);
+    $tinyPath = $tmp . '/app-tiny-' . $tag;
+    $tinyBlob = $tmp . '/app-tiny-blob-' . $tag;
+    $drawerBlob = $tmp . '/app-drawer-blob-' . $tag;
+    $summary = $app->tenantStorageService->configure($adminCtx, $tenant->id, [
+        'driver' => 'json', 'region' => 'local', 'confirmStorageReset' => true,
+        'appBindings' => [
+            'tiny_tickets' => ['driver' => 'json', 'path' => $tinyPath, 'blobPath' => $tinyBlob, 'region' => 'eu-west', 'blobRegion' => 'eu-west'],
+            'scope_crepe' => ['driver' => 'json'],
+            'doc_drawer' => ['blobPath' => $drawerBlob, 'blobRegion' => 'eu-west'],
+        ],
+    ]);
+    same('json', $summary['appBindings']['tiny_tickets']['driver'] ?? null);
+    same(true, $summary['appBindings']['tiny_tickets']['recordOverride'] ?? null);
+    same(false, $summary['appBindings']['doc_drawer']['recordOverride'] ?? null);
+    same(true, $summary['appBindings']['scope_crepe']['recordOverride'] ?? null);
+    ok(!str_contains((string) json_encode($summary), 'configEncrypted'), 'app binding summary hides encrypted config');
+    ok(isset($summary['defaultVolume'], $summary['blobStore']), 'profile summary exposes default volume and blob store');
+
+    // A record-override binding without an explicit path keeps its app data in apps/<appId>/ under the tenant volume.
+    $defaultTenantRoot = $app->store->tenantDirectory($tenant->id);
+    same($defaultTenantRoot . '/apps/scope_crepe', $app->store->tenantAppDirectory($tenant->id, 'scope_crepe'));
+    $app->store->mutateTenantApp($tenant->id, 'scope_crepe', 'binding_probe.json', static function (array &$doc) use ($tag): void {
+        $doc = ['version' => 1, 'tag' => $tag];
+    }, ['version' => 1]);
+    ok(is_file($defaultTenantRoot . '/apps/scope_crepe/binding_probe.json'), 'default app binding path is namespaced under apps/<appId>');
+    ok(!is_file($defaultTenantRoot . '/binding_probe.json'), 'default app binding data does not leak to the tenant root');
+
+    // Removing an app binding normalizes cleanly without leaving stale metadata.
+    $removedBinding = \TinyTickets\Support\TenantStorageProfile::normalize(
+        ['driver' => 'json', 'appBindings' => ['scope_crepe' => null]],
+        [],
+        ['driver' => 'json', 'appBindings' => ['scope_crepe' => ['driver' => 'json', 'recordOverride' => true]]],
+        ['scope_crepe' => []]
+    );
+    ok(!isset($removedBinding['appBindings']['scope_crepe']), 'null app binding removes the binding');
+
+    // Default tenant (no app bindings): documents live in apps/tiny_tickets and blobs in blobs/tiny_tickets.
+    $defaultTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Default Namespace ' . $tag, 'slug' => 'default-ns-' . $tag, 'timezone' => 'UTC',
+        'admin' => ['name' => 'Default Namespace Admin', 'email' => 'default.ns.' . $tag . '@example.test', 'password' => $password],
+    ]);
+    $defaultCtx = $app->auth->login('default.ns.' . $tag . '@example.test', $password, '198.51.100.42', $defaultTenant->id);
+    $defaultTicket = $app->ticketService->create($defaultCtx, [
+        'title' => 'Default namespace ticket ' . $tag, 'description' => 'Stored in the default app namespace.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Default Namespace Admin', 'requesterEmail' => 'default.ns.' . $tag . '@example.test', 'notifyRequester' => false,
+    ]);
+    $defaultRoot = $app->store->tenantDirectory($defaultTenant->id);
+    ok(is_file($defaultRoot . '/apps/tiny_tickets/tickets.json'), 'default tenant ticket document lives in apps/tiny_tickets');
+    ok(!is_file($defaultRoot . '/tickets.json'), 'default tenant ticket document is not at the root');
+    $defaultUpload = $tmp . '/default-ns-upload-' . $tag . '.txt';
+    file_put_contents($defaultUpload, 'default namespace attachment ' . $tag);
+    $defaultAttachment = $app->attachmentService->upload($defaultCtx, 'ticket', $defaultTicket['id'], [
+        'name' => 'default.txt', 'type' => 'text/plain', 'tmp_name' => $defaultUpload, 'error' => UPLOAD_ERR_OK, 'size' => filesize($defaultUpload),
+    ]);
+    ok(is_file($defaultRoot . '/blobs/tiny_tickets/attachments/' . $defaultAttachment->id . '.bin'), 'default tenant attachment blob lives in blobs/tiny_tickets');
+    $app->tenantService->delete($adminCtx, $defaultTenant->id, ['confirmSlug' => $defaultTenant->slug]);
+    @unlink($defaultUpload);
+
+    // Default app namespace + per-app record/blob binding routing.
+    $ticket = $app->ticketService->create($ctx, [
+        'title' => 'App binding ticket ' . $tag, 'description' => 'Stored in the tiny_tickets app binding.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Bindings Admin', 'requesterEmail' => 'bindings.' . $tag . '@example.test', 'notifyRequester' => false,
+    ]);
+    ok(is_file($tinyPath . '/tickets.json') && str_contains((string) file_get_contents($tinyPath . '/tickets.json'), 'App binding ticket ' . $tag), 'tiny_tickets binding stores tickets in its own volume');
+    ok(!is_file($app->store->tenantDirectory($tenant->id) . '/apps/tiny_tickets/tickets.json'), 'default tenant volume does not hold overridden app data');
+    $uploadPath = $tmp . '/binding-upload-' . $tag . '.txt';
+    file_put_contents($uploadPath, 'binding attachment ' . $tag);
+    $attachment = $app->attachmentService->upload($ctx, 'ticket', $ticket['id'], [
+        'name' => 'binding.txt', 'type' => 'text/plain', 'tmp_name' => $uploadPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($uploadPath),
+    ]);
+    ok(is_file($tinyBlob . '/blobs/tiny_tickets/attachments/' . $attachment->id . '.bin'), 'attachment blob follows app blob binding');
+    $drawer = $app->drawerService->createDrawer($ctx, ['key' => 'B' . strtoupper($tag), 'name' => 'Binding Drawer ' . $tag, 'description' => 'Drawer binding fixture', 'visibility' => 'tenant']);
+    ok(is_file($app->store->tenantDirectory($tenant->id) . '/apps/doc_drawer/drawer_drawers.json'), 'blob-only app binding keeps documents in default tenant volume app namespace');
+    $drawerBytes = 'drawer binding blob ' . $tag;
+    $drawerSha = hash('sha256', $drawerBytes);
+    $drawerUpload = $tmp . '/drawer-binding-' . $tag . '.txt';
+    file_put_contents($drawerUpload, $drawerBytes);
+    $drawerFile = $app->drawerService->uploadFileNode($ctx, $drawer['id'], [
+        'name' => 'binding.txt', 'type' => 'text/plain', 'tmp_name' => $drawerUpload, 'error' => UPLOAD_ERR_OK, 'size' => strlen($drawerBytes),
+    ], ['title' => 'Binding file ' . $tag]);
+    same($drawerSha, $drawerFile['file']['sha256'] ?? null);
+    ok(is_file($drawerBlob . '/blobs/doc_drawer/drawer_blobs/' . $drawerSha . '.bin'), 'drawer blob follows app blob binding');
+
+    // App contract/context metadata.
+    $contract = $app->pluginCatalog->contract('work_plaza');
+    same('work_plaza', $contract['storage']['namespace']);
+    same('/apps/work-plaza', $contract['frontend']['mount']);
+    same('/api/plaza', $contract['api']['base']);
+    ok(in_array('tiny_tickets.service_requests:read', $contract['requires'], true));
+    $appCtx = $app->appContexts->appContext($tenant, 'tiny_tickets');
+    same('tiny_tickets', $appCtx->namespace);
+    same(true, $appCtx->storage['recordOverride']);
+    same($tinyBlob . '/blobs/tiny_tickets', $appCtx->blobDirectory);
+    same('/apps/tiny-tickets', $appCtx->frontend['mount']);
+    $workCtx = $app->appContexts->appContext($tenant, 'work_plaza');
+    ok(in_array('service_requests:read', $workCtx->grants['tiny_tickets'] ?? [], true), 'app context includes effective provider grants');
+    ok($app->platformControl instanceof \TinyTickets\Contracts\PlatformControlClientInterface);
+    ok(count($app->platformControl->readControl('tenants.json', ['items' => []])['items'] ?? []) >= 1);
+
+    // Tenant-scoped app event outbox/inbox with idempotency, redaction and dedupe.
+    $event = $app->appEvents->emit($ctx, 'tiny_tickets', 'ticket.created', ['ticketId' => $ticket['id'], 'password' => 'secret'], 'event-key-' . $tag, 'corr-' . $tag);
+    same('[redacted]', $event['payload']['password'] ?? null);
+    $duplicate = $app->appEvents->emit($ctx, 'tiny_tickets', 'ticket.created', ['ticketId' => 'ignored'], 'event-key-' . $tag);
+    same($event['id'], $duplicate['id'], 'app event idempotency key deduplicates');
+    ok(is_file($tinyPath . '/events.json'), 'app events live in the app binding volume');
+    $handled = 0;
+    $dispatch = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
+    same(1, $dispatch['dispatched']);
+    same(1, $handled);
+    ok(is_file($tinyPath . '/event_inbox.json'));
+    // Simulate a crash after inbox write but before event status save: inbox dedupe skips redelivery.
+    $app->store->mutateTenantApp($tenant->id, 'tiny_tickets', 'events.json', static function (array &$doc) use ($event): void {
+        foreach ($doc['items'] as $i => $row) {
+            if (is_array($row) && ($row['id'] ?? '') === $event['id']) { $doc['items'][$i]['status'] = 'queued'; }
+        }
+    }, ['version' => 1, 'items' => []]);
+    $redelivery = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
+    same(0, $redelivery['dispatched']);
+    same(1, $redelivery['skipped']);
+    same(1, $handled, 'inbox dedupe prevents duplicate handler execution');
+
+    // Generic local/remote app API adapters.
+    $app->appProviders->register('binding_provider', static function (\TinyTickets\Dto\AuthContextDTO $callCtx, string $operation, array $params): array {
+        return ['operation' => $operation, 'tenantId' => $callCtx->tenant->id, 'callingApp' => $params['callingApp'] ?? null];
+    });
+    $localClient = new \TinyTickets\Services\LocalAppApiClient($app->appProviders, 'binding_consumer', 'binding_provider');
+    $localResult = $localClient->call($ctx, 'ping', ['value' => 1]);
+    same('ping', $localResult['operation']);
+    same('binding_consumer', $localResult['callingApp']);
+    $captured = [];
+    $transport = new class($captured) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function __construct(private array &$captured) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array {
+            $this->captured = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            return ['status' => 200, 'body' => json_encode(['data' => ['ok' => true]])];
+        }
+    };
+    $remoteClient = new \TinyTickets\Services\HttpAppApiClient('https://provider.example', $transport, static fn () => 'ttapp_test_token', 'binding_consumer', 'binding_provider');
+    $remoteResult = $remoteClient->call($ctx, 'ping', ['q' => 'x', '_correlationId' => 'corr-1', '_idempotencyKey' => 'idem-1']);
+    same(true, $remoteResult['ok']);
+    ok(str_contains($captured['url'], '/api/apps/binding_provider/ping') && str_contains($captured['url'], 'q=x'));
+    ok(in_array('Authorization: Bearer ttapp_test_token', $captured['headers'], true));
+    ok(in_array('X-Calling-App: binding_consumer', $captured['headers'], true));
+    ok(in_array('X-Correlation-Id: corr-1', $captured['headers'], true));
+    ok(in_array('X-Idempotency-Key: idem-1', $captured['headers'], true));
+
+    // Backup/restore/delete fan out across app bindings.
+    $backup = $app->tenantBackupService->backup($ctx, $tenant->id);
+    $restoredTinyPath = $tmp . '/restored-tiny-' . $tag;
+    $restoredTinyBlob = $tmp . '/restored-tiny-blob-' . $tag;
+    $restoredDrawerBlob = $tmp . '/restored-drawer-blob-' . $tag;
+    $restored = $app->tenantBackupService->restore($adminCtx, $backup, [
+        'slug' => 'bind-restored-' . $tag, 'name' => 'Bindings Restored ' . $tag,
+        'admin' => ['name' => 'Bindings Restored Admin', 'email' => 'bindings.restored.' . $tag . '@example.test', 'password' => $password],
+        'storage' => ['driver' => 'json', 'region' => 'local', 'appBindings' => [
+            'tiny_tickets' => ['driver' => 'json', 'path' => $restoredTinyPath, 'blobPath' => $restoredTinyBlob],
+            'doc_drawer' => ['blobPath' => $restoredDrawerBlob],
+        ]],
+    ]);
+    $restoredTenant = $app->tenantsRepo->find((string) $restored['tenant']['id']);
+    ok($restoredTenant !== null);
+    ok(is_file($restoredTinyPath . '/tickets.json') && str_contains((string) file_get_contents($restoredTinyPath . '/tickets.json'), 'App binding ticket ' . $tag), 'restore writes app binding volume');
+    $restoredAdmin = $app->usersRepo->findByTenantEmail($restoredTenant->id, 'bindings.restored.' . $tag . '@example.test');
+    $restoredCtx = $app->auth->contextForUser($restoredAdmin, $restoredTenant->id);
+    $restoredTickets = $app->ticketService->list($restoredCtx, ['limit' => 5]);
+    same(1, $restoredTickets['total']);
+    $restoredAttachments = $app->attachmentService->list($restoredCtx, 'ticket', (string) $restoredTickets['rows'][0]['id']);
+    same(1, count($restoredAttachments['items']));
+    ok(is_file($restoredTinyBlob . '/blobs/tiny_tickets/attachments/' . $restoredAttachments['items'][0]['id'] . '.bin'), 'restore writes app blob binding');
+    ok(is_file($restoredDrawerBlob . '/blobs/doc_drawer/drawer_blobs/' . $drawerSha . '.bin'), 'restore writes drawer blob binding');
+    $app->tenantService->delete($adminCtx, $restoredTenant->id, ['confirmSlug' => $restoredTenant->slug]);
+    ok(!is_dir($restoredTinyPath) && !is_dir($restoredTinyBlob) && !is_dir($restoredDrawerBlob), 'tenant deletion removes all app binding volumes/blobs');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    ok(!is_dir($tinyPath) && !is_dir($tinyBlob) && !is_dir($drawerBlob), 'source tenant deletion removes app bindings');
+    @unlink($uploadPath);
+    @unlink($drawerUpload);
+});
+
+test('platform administrator role composes platform scope with explicit tenant administrator grants', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $password = 'Str0ngPassword!123';
+    $tenantA = $app->tenantService->create($adminCtx, ['name' => 'Role Tenant A ' . $tag, 'slug' => 'role-a-' . $tag, 'timezone' => 'UTC']);
+    $tenantB = $app->tenantService->create($adminCtx, ['name' => 'Role Tenant B ' . $tag, 'slug' => 'role-b-' . $tag, 'timezone' => 'UTC']);
+    $platform = $app->userService->create($adminCtx, [
+        'name' => 'Platform Principal ' . $tag, 'email' => 'platform.' . $tag . '@example.test',
+        'assignments' => [
+            ['role' => 'core:platform_administrator', 'scopeType' => 'platform', 'scopeId' => null],
+            ['role' => 'core:tenant_administrator', 'scopeType' => 'tenant', 'scopeId' => $tenantA->id],
+        ],
+        'password' => $password, 'active' => true,
+    ]);
+    same(null, $platform->tenantId, 'platform principal is a control-plane identity');
+    ok($platform->hasRole('core:platform_administrator') && $platform->hasRole('core:tenant_administrator'));
+    $ctxA = $app->auth->contextForUser($platform, $tenantA->id);
+    $ctxB = $app->auth->contextForUser($platform, $tenantB->id);
+    ok($ctxA->isPlatformAdmin() && $ctxA->isMasterAdmin(), 'platform principal with tenant grant acts as tenant admin in that tenant');
+    ok($ctxA->tenantCan('core:admin.users'));
+    ok($ctxB->isPlatformAdmin() && !$ctxB->isMasterAdmin(), 'platform principal without grant has no tenant data bypass');
+    ok(!$ctxB->tenantCan('core:admin.users'));
+    $switched = $app->auth->switchTenant($ctxA, $tenantA->id);
+    same($tenantA->id, $switched->tenant->id);
+    expectHttp(fn () => $app->auth->switchTenant($ctxA, $tenantB->id), 403, 'forbidden');
+
+    $noGrant = $app->userService->create($adminCtx, [
+        'name' => 'Platform No Grant ' . $tag, 'email' => 'platform.nogrant.' . $tag . '@example.test',
+        'assignments' => [['role' => 'core:platform_administrator', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]);
+    $noGrantCtx = $app->auth->contextForUser($noGrant, $tenantA->id);
+    ok($noGrantCtx->isPlatformAdmin() && !$noGrantCtx->isMasterAdmin());
+    ok(!$noGrantCtx->tenantCan('core:admin.users'));
+    ok($app->tenantService->canRead($noGrantCtx), 'platform administrator can list tenants for platform control');
+    expectHttp(fn () => $app->userService->list($noGrantCtx), 403, 'forbidden');
+    $createdByPlatform = $app->tenantService->create($noGrantCtx, ['name' => 'Platform Created ' . $tag, 'slug' => 'platform-created-' . $tag, 'timezone' => 'UTC']);
+    ok($createdByPlatform->id !== '');
+
+    $allTenants = $app->userService->create($adminCtx, [
+        'name' => 'Platform All Tenants ' . $tag, 'email' => 'platform.all.' . $tag . '@example.test',
+        'assignments' => [
+            ['role' => 'core:platform_administrator', 'scopeType' => 'platform', 'scopeId' => null],
+            ['role' => 'core:tenant_administrator', 'scopeType' => 'all_tenants', 'scopeId' => null],
+        ],
+        'password' => $password, 'active' => true,
+    ]);
+    $allCtx = $app->auth->contextForUser($allTenants, $tenantB->id);
+    ok($allCtx->isPlatformAdmin() && $allCtx->isMasterAdmin() && $allCtx->tenantCan('core:admin.users'), 'explicit all_tenants grant enables tenant administration across tenants');
+    same($tenantA->id, $app->auth->switchTenant($allCtx, $tenantA->id)->tenant->id);
+
+    $app->tenantService->delete($adminCtx, $createdByPlatform->id, ['confirmSlug' => $createdByPlatform->slug]);
+    $app->tenantService->delete($adminCtx, $tenantA->id, ['confirmSlug' => $tenantA->slug]);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+});
+
+test('bin/install accepts backup packages, storage profiles and tenant admin handover', function () use ($app, &$adminCtx, $tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $installDir = $tmp . '/install-backup-' . $tag;
+    mkdir($installDir, 0770, true);
+    $cleanup = static function (string $dir) use (&$cleanup): void {
+        if (!is_dir($dir)) { return; }
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $path = $dir . '/' . $entry;
+            if (is_link($path) || !is_dir($path)) { @unlink($path); } else { $cleanup($path); }
+        }
+        @rmdir($dir);
+    };
+    $source = null;
+    try {
+        $source = $app->tenantService->create($adminCtx, [
+            'name' => 'Backup Source ' . $tag, 'slug' => 'backup-src-' . $tag, 'timezone' => 'UTC',
+            'domains' => ['backup-' . $tag . '.example.test'], 'logoUrl' => 'https://cdn.example.test/backup.png', 'loginMessage' => 'Backup sign in',
+            'brandColor' => '#654321', 'strictFourEyes' => true,
+            'admin' => ['name' => 'Backup Source Admin', 'email' => 'backup.source.' . $tag . '@example.test', 'password' => 'Str0ngPassword!123'],
+        ]);
+        $sourceCtx = $app->auth->login('backup.source.' . $tag . '@example.test', 'Str0ngPassword!123', '198.51.100.51', $source->id);
+        $sourceTicket = $app->ticketService->create($sourceCtx, [
+            'title' => 'Backup package ticket ' . $tag, 'description' => 'Ticket restored from a portable backup package.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+            'requesterName' => 'Backup Source Admin', 'requesterEmail' => 'backup.source.' . $tag . '@example.test', 'notifyRequester' => false,
+        ]);
+        $package = $app->tenantBackupService->backup($sourceCtx, $source->id);
+        $packagePath = $installDir . '/backup-package.json';
+        file_put_contents($packagePath, json_encode($package, JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT));
+        $appTinyPath = $installDir . '/app-tiny';
+        $storageConfig = json_encode(['region' => 'eu-west', 'appBindings' => ['tiny_tickets' => ['driver' => 'json', 'path' => $appTinyPath]]]);
+        $masterEmail = 'backup.master.' . $tag . '@example.test';
+        $tenantAdminEmail = 'backup.tenant.admin.' . $tag . '@example.test';
+        [$code, $out, $err] = runBinInstall([
+            '--data-dir=' . $installDir . '/data',
+            '--admin-name=Backup Master', '--admin-email=' . $masterEmail,
+            '--tenant-backup=' . $packagePath,
+            '--group-name=Backup Support',
+            '--storage-driver=json', '--storage-config=' . $storageConfig,
+            '--tenant-admin-name=Backup Tenant Admin', '--tenant-admin-email=' . $tenantAdminEmail,
+            '--tenant-admin-password=TenantAdminPass!123',
+        ], ['TINY_TICKETS_ADMIN_PASSWORD' => 'BackupMasterPass!123']);
+        same(0, $code, 'backup install CLI succeeds: ' . $err);
+        ok(str_contains($out, 'Installation complete.') && str_contains($out, 'Dump:'), 'backup install reports injection');
+        $installedConfig = $config;
+        $installedConfig['data_dir'] = $installDir . '/data';
+        $installedConfig['cold_archive_dir'] = $installDir . '/cold-archive';
+        $installedConfig['read_only'] = false;
+        $installedConfig['debug'] = true;
+        $installedConfig['session'] = ['name' => 'tt_install_backup_' . $tag, 'lifetime' => 3600];
+        $installed = new App($installedConfig);
+        $tenant = $installed->tenantsRepo->findBySlug($source->slug);
+        ok($tenant !== null);
+        same(['backup-' . $tag . '.example.test'], $tenant->domains, 'backup package applies tenant domains');
+        same('https://cdn.example.test/backup.png', $tenant->logoUrl);
+        same('Backup sign in', $tenant->loginMessage);
+        same('#654321', $tenant->brandColor);
+        same(true, $tenant->strictFourEyes);
+        same($appTinyPath, $tenant->storage['appBindings']['tiny_tickets']['configEncrypted'] !== '' ? $appTinyPath : null, 'storage profile app binding saved');
+        $tenantAdmin = $installed->usersRepo->findByTenantEmail($tenant->id, $tenantAdminEmail);
+        ok($tenantAdmin !== null && $tenantAdmin->hasRole('core:tenant_administrator'), 'tenant admin handover created');
+        ok(password_verify('TenantAdminPass!123', $tenantAdmin->passwordHash));
+        $restoredTickets = $installed->ticketsRepo->forTenant($tenant->id);
+        same(1, count($restoredTickets));
+        same($sourceTicket['title'], $restoredTickets[0]->title);
+        ok(is_file($appTinyPath . '/tickets.json'), 'restored ticket written to configured app binding volume');
+
+        // Tampered backup package is rejected before setup writes anything.
+        $tampered = $package;
+        $tampered['checksum'] = str_repeat('0', 64);
+        $tamperedPath = $installDir . '/tampered-package.json';
+        file_put_contents($tamperedPath, json_encode($tampered, JSON_UNESCAPED_SLASHES));
+        [$badCode, $badOut, $badErr] = runBinInstall([
+            '--data-dir=' . $installDir . '/bad-data',
+            '--admin-name=Bad Master', '--admin-email=bad.master.' . $tag . '@example.test',
+            '--tenant-backup=' . $tamperedPath,
+        ], ['TINY_TICKETS_ADMIN_PASSWORD' => 'BackupMasterPass!123']);
+        same(1, $badCode, 'tampered backup package rejected');
+        ok(!is_file($installDir . '/bad-data/secrets.json'), 'tampered backup does not initialize installation');
+    } finally {
+        if ($source !== null) {
+            try {
+                $current = $app->tenantsRepo->find($source->id);
+                if ($current !== null) { $app->tenantService->delete($adminCtx, $source->id, ['confirmSlug' => $current->slug]); }
+            } catch (Throwable) {}
+        }
+        $cleanup($installDir);
+    }
+});
+
 echo "\nCustomer organisations, contacts, sites, contracts and LDAP provisioning\n";
 
 $customerOrg = null; $customerContact = null; $customerSite = null; $customerContract = null;
@@ -7098,7 +7433,7 @@ test('JSON generation-2 layout isolates tenants physically; capabilities are exp
         ok($app->store->tenantDirectory($tenantB->id) !== $pathsA[0], 'tenant B has a separate data directory');
         ok($app->store->tenantFileExists($tenantB->id, 'groups.json') || $app->store->tenantFileExists($tenantB->id, 'mail_queues.json'), 'tenant B documents live in its own tree');
     }
-    $raw = (string) file_get_contents($app->store->tenantDirectory($tenantA) . '/tickets.json');
+    $raw = (string) file_get_contents($app->store->tenantAppDirectory($tenantA, 'tiny_tickets') . '/tickets.json');
     ok(!str_contains($raw, $tenantB?->id ?? 'ten_nonexistent'), 'tenant ticket file does not contain another tenant records');
 
     $caps = $app->storageCapabilities;

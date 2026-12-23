@@ -107,10 +107,13 @@ final class UserDTO
 
         $assignmentList = array_values($assignments);
         $hasMasterRole = false;
+        $hasPlatformRole = false;
         foreach ($assignmentList as $assignment) {
             if ($assignment->role === Roles::MASTER) {
                 $hasMasterRole = true;
-                break;
+            }
+            if ($assignment->role === Roles::PLATFORM_ADMIN) {
+                $hasPlatformRole = true;
             }
         }
         $tenantId = isset($data['tenantId']) && $data['tenantId'] !== '' ? (string) $data['tenantId'] : null;
@@ -122,6 +125,14 @@ final class UserDTO
             $tenantId = null;
             $groupIds = [];
             $assignmentList = [new RoleAssignmentDTO(Roles::MASTER, RoleAssignmentDTO::SCOPE_GLOBAL, null)];
+            $authSource = 'local';
+            $externalId = null;
+            $directoryId = null;
+        } elseif ($hasPlatformRole) {
+            // Platform principals are control-plane identities, not tenant users;
+            // tenant administrator grants remain as explicit assignments.
+            $tenantId = null;
+            $groupIds = [];
             $authSource = 'local';
             $externalId = null;
             $directoryId = null;

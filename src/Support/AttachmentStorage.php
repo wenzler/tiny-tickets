@@ -18,17 +18,29 @@ final class AttachmentStorage
     ) {
     }
 
-    public function directory(string $tenantId): string
+    public static function appForEntityType(string $entityType): string
+    {
+        $entityType = strtolower(trim($entityType));
+        if (str_starts_with($entityType, 'sale_sail_')) {
+            return 'sale_sail';
+        }
+        if (str_starts_with($entityType, 'drawer_')) {
+            return 'doc_drawer';
+        }
+        return 'tiny_tickets';
+    }
+
+    public function directory(string $tenantId, string $appId = 'tiny_tickets'): string
     {
         if (!method_exists($this->tenantStore, 'tenantBlobDirectory')) {
             throw new RuntimeException('Tenant blob directory provider is not configured.');
         }
-        return rtrim((string) $this->tenantStore->tenantBlobDirectory($tenantId), '/') . '/attachments';
+        return rtrim((string) $this->tenantStore->tenantBlobDirectory($tenantId, $appId), '/') . '/attachments';
     }
 
-    public function write(string $id, string $bytes, string $tenantId): void
+    public function write(string $id, string $bytes, string $tenantId, string $appId = 'tiny_tickets'): void
     {
-        $path = $this->pathFor($id, $tenantId);
+        $path = $this->pathFor($id, $tenantId, $appId);
         $this->ensureDirectory(dirname($path));
         $tmp = $path . '.tmp-' . bin2hex(random_bytes(6));
         $written = @file_put_contents($tmp, $bytes, LOCK_EX);
@@ -44,9 +56,9 @@ final class AttachmentStorage
         @chmod($path, 0660);
     }
 
-    public function read(string $id, string $tenantId): ?string
+    public function read(string $id, string $tenantId, string $appId = 'tiny_tickets'): ?string
     {
-        $path = $this->pathFor($id, $tenantId);
+        $path = $this->pathFor($id, $tenantId, $appId);
         if (!is_file($path)) {
             return null;
         }
@@ -54,20 +66,20 @@ final class AttachmentStorage
         return $bytes === false ? null : $bytes;
     }
 
-    public function exists(string $id, string $tenantId): bool
+    public function exists(string $id, string $tenantId, string $appId = 'tiny_tickets'): bool
     {
-        return is_file($this->pathFor($id, $tenantId));
+        return is_file($this->pathFor($id, $tenantId, $appId));
     }
 
-    public function delete(string $id, string $tenantId): void
+    public function delete(string $id, string $tenantId, string $appId = 'tiny_tickets'): void
     {
-        $path = $this->pathFor($id, $tenantId);
+        $path = $this->pathFor($id, $tenantId, $appId);
         if (is_file($path)) {
             @unlink($path);
         }
     }
 
-    private function pathFor(string $id, string $tenantId): string
+    private function pathFor(string $id, string $tenantId, string $appId = 'tiny_tickets'): string
     {
         if (preg_match('/^att_[a-f0-9]{16,64}$/', $id) !== 1) {
             throw new RuntimeException('Invalid attachment identifier.');
@@ -75,7 +87,7 @@ final class AttachmentStorage
         if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $tenantId) !== 1) {
             throw new RuntimeException('Invalid tenant identifier.');
         }
-        return $this->directory($tenantId) . '/' . $id . '.bin';
+        return $this->directory($tenantId, $appId) . '/' . $id . '.bin';
     }
 
     private function ensureDirectory(string $directory): void

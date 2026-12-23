@@ -20,6 +20,7 @@ function approvalPolicyControlHtml(strict) {
 }
 
 export async function renderTenantsPage(navCtx) {
+  const isPlatform = store.isPlatformAdmin();
   const isMaster = store.isMasterAdmin();
   const currentTenant = store.state.tenant || {};
   const currentLabel = currentTenant.name
@@ -27,13 +28,13 @@ export async function renderTenantsPage(navCtx) {
     : '';
   const shell = renderShell({
     path: '/admin/tenants',
-    title: isMaster ? t('pages.tenants.title') : t('shell.workspaceSettings'),
-    subtitle: isMaster
+    title: isPlatform ? t('pages.tenants.title') : t('shell.workspaceSettings'),
+    subtitle: isPlatform
       ? `${currentLabel ? `${t('pages.tenants.currentWorkspace', { label: currentLabel })}` : ''}${t('pages.tenants.subtitleMaster')}`
       : t('pages.tenants.subtitleTenant'),
-    actionsHtml: isMaster ? `<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.cloneFromBundle'))}</button> <button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addDemoTenant'))}</button> <button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addTenant'))}</button>` : '',
+    actionsHtml: isPlatform ? `<button type="button" class="btn btn-outline-secondary" data-action="clone-bundle"><i class="bi bi-copy me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.cloneFromBundle'))}</button> ${isMaster ? `<button type="button" class="btn btn-outline-secondary" data-action="add-demo-tenant"><i class="bi bi-stars me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addDemoTenant'))}</button> ` : ''}<button type="button" class="btn btn-primary" data-action="add-tenant"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.addTenant'))}</button>` : '',
     contentHtml: `
-      ${renderAlert({ tone: "info", icon: "bi-buildings", contentHtml: `<div>${isMaster
+      ${renderAlert({ tone: "info", icon: "bi-buildings", contentHtml: `<div>${isPlatform
           ? `${escapeHtml(t('pages.tenants.introMasterBefore'))}<strong>${escapeHtml(t('pages.tenants.introMasterStrong'))}</strong>${escapeHtml(t('pages.tenants.introMasterAfter'))}`
           : escapeHtml(t('pages.tenants.introTenant'))}</div>` })}
       <section class="tt-card mb-4" aria-labelledby="workspace-plugins-title" id="workspace-plugins-card" hidden>
@@ -53,7 +54,7 @@ export async function renderTenantsPage(navCtx) {
         </div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="tenants-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings" aria-hidden="true"></i>${escapeHtml(t(isMaster ? 'pages.tenants.workspacesTitle' : 'pages.tenants.yourWorkspaceTitle'))}`, subtitleHtml: escapeHtml(t('pages.tenants.tableCardSubtitle')), headingId: "tenants-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings" aria-hidden="true"></i>${escapeHtml(t(isPlatform ? 'pages.tenants.workspacesTitle' : 'pages.tenants.yourWorkspaceTitle'))}`, subtitleHtml: escapeHtml(t('pages.tenants.tableCardSubtitle')), headingId: "tenants-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <div id="tenants-table-host">${renderTableSkeleton()}</div>
         </div>
@@ -106,9 +107,9 @@ export async function renderTenantsPage(navCtx) {
           ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="switch-tenant" data-tenant-id="${escapeHtml(row.id)}" title="${escapeHtml(t('pages.tenants.switchTitle'))}"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tenants.useWorkspace'))}</button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="blueprint" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.exportLayoutAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.exportBlueprintTitle'))}"><i class="bi bi-box-arrow-up" aria-hidden="true"></i></button>
           ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="export-tenant" data-mode="full" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.exportFullAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.exportFullTitle'))}"><i class="bi bi-database-down" aria-hidden="true"></i></button>` : ''}
-          ${isMaster ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.importIntoAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.importTitle'))}"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
+          ${isPlatform ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="import-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.tenants.importIntoAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.importTitle'))}"><i class="bi bi-upload" aria-hidden="true"></i></button>` : ''}
           <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
-          ${isMaster && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.deleteAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
+          ${isPlatform && !row.isCurrent ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-tenant" data-tenant-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.deleteAria', { name: row.name }))}" title="${escapeHtml(t('pages.tenants.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}
         </span>`,
       },
     ];
@@ -254,7 +255,7 @@ export async function renderTenantsPage(navCtx) {
       toast(t('pages.tenants.directoryNotConfiguredMessage'), { type: 'info', title: t('pages.tenants.directoryNotConfiguredTitle'), delay: 6000 });
       return;
     }
-    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:tenant_administrator'].includes(r.id));
+    const roles = (store.state.meta.roles || []).filter((r) => !['core:master_administrator', 'core:platform_administrator', 'core:tenant_administrator'].includes(r.id));
     const roleOptions = roles.map((r) => `<option value="${escapeHtml(r.id)}">${escapeHtml(r.label || r.id)}</option>`).join('');
     const rowHtml = (mapping = {}) => `<div class="d-flex flex-wrap gap-2 align-items-center mb-2" data-mapping-row>
       <input class="form-control form-control-sm flex-grow-1 tt-min-w-220"  data-map-group placeholder="${escapeHtml(t('pages.tenants.adGroupPlaceholder'))}" value="${escapeHtml(mapping.group || '')}">

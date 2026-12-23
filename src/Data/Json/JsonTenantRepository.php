@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace TinyTickets\Data\Json;
 
-use TinyTickets\Contracts\TenantRepositoryInterface;
+use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\TenantDTO;
 
-final class JsonTenantRepository implements TenantRepositoryInterface
+final class JsonTenantRepository implements PlatformControlClientInterface
 {
     private const FILE = 'tenants.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
@@ -66,6 +66,28 @@ final class JsonTenantRepository implements TenantRepositoryInterface
                 $doc['items'][] = $tenant->toArray();
             }
         }, self::DEFAULT_DOC);
+    }
+
+    /** @param array<string, mixed> $default @return array<string, mixed> */
+    public function readControl(string $file, array $default = []): array
+    {
+        return $this->store->read($file, $default);
+    }
+
+    /** @param array<string, mixed> $default */
+    public function mutateControl(string $file, callable $mutator, array $default = []): mixed
+    {
+        return $this->store->mutate($file, $mutator, $default);
+    }
+
+    public function saveTenant(TenantDTO $tenant): void
+    {
+        $this->save($tenant);
+    }
+
+    public function deleteTenant(string $id): void
+    {
+        $this->delete($id);
     }
 
     public function delete(string $id): void

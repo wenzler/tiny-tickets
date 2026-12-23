@@ -197,8 +197,11 @@ final class AuthController
     private function contextData(AuthContextDTO $ctx): array
     {
         $tenants = [];
-        if ($ctx->isMasterAdmin()) {
+        if ($ctx->isPlatformAdmin()) {
             foreach ($this->tenantService->all() as $tenant) {
+                if (!$ctx->hasRole(\TinyTickets\Support\Roles::MASTER) && !$ctx->hasTenantAdminGrant($tenant->id)) {
+                    continue;
+                }
                 $tenants[] = $this->tenantTransformer->toApi($tenant, $tenant->id === $ctx->tenant->id);
             }
         }
@@ -207,6 +210,8 @@ final class AuthController
             'user' => $this->userTransformer->toApi($ctx->user),
             'tenant' => $this->tenantTransformer->toApi($ctx->tenant, true),
             'tenants' => $tenants,
+            'isPlatformAdmin' => $ctx->isPlatformAdmin(),
+            'isMasterAdmin' => $ctx->isMasterAdmin(),
             'permissions' => $ctx->permissions,
             'meta' => $this->meta->build($ctx),
             'serverTime' => Dates::now(),

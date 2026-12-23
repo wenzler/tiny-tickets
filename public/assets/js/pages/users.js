@@ -20,6 +20,8 @@ function scopeLabel(assignment) {
   const type = assignment?.scopeType || 'tenant';
   const scopeId = assignment?.scopeId ?? '';
   if (type === 'global') return t('pages.users.scopeGlobal');
+  if (type === 'platform') return t('pages.users.scopePlatform');
+  if (type === 'all_tenants') return t('pages.users.scopeAllTenants');
   if (type === 'tenant') return t('pages.users.scopeTenant');
   if (type === 'queue') return metaLabel('groups', scopeId, t('pages.users.scopeSupportQueue'));
   if (type === 'ci') return scopeId || t('pages.users.scopeCi');

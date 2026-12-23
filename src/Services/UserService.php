@@ -49,7 +49,7 @@ final class UserService
         if ($this->authorization !== null) {
             return $this->authorization->can($ctx, 'core_user', 'manage_privileged', CorePolicies::userObject(['id' => 'privileged']));
         }
-        return $ctx->isMasterAdmin();
+        return $ctx->isPlatformAdmin();
     }
 
     /** @return UserDTO[] */
@@ -91,6 +91,7 @@ final class UserService
         }
 
         $isMasterAccount = $this->hasRoleInAssignments($assignments, Roles::MASTER);
+        $isPlatformAccount = $this->hasRoleInAssignments($assignments, Roles::PLATFORM_ADMIN);
         if ($isMasterAccount) {
             if ($this->canManagePrivileged($ctx)) {
                 // Master administrators are global accounts above tenants.
@@ -99,13 +100,30 @@ final class UserService
                     unset($errors['assignments']);
                 }
             } else {
-                $errors[$assignmentField] = 'Only master administrators can grant the master administrator role.';
+                $errors[$assignmentField] = 'Only platform administrators can grant the master administrator role.';
+            }
+        }
+        if ($isPlatformAccount) {
+            if ($this->canManagePrivileged($ctx)) {
+                $errors['assignments'] = $this->validatePlatformAssignments($assignments) ?? '';
+                if ($errors['assignments'] === '') {
+                    unset($errors['assignments']);
+                }
+            } else {
+                $errors[$assignmentField] = 'Only platform administrators can grant the platform administrator role.';
+            }
+        }
+        $isGlobalAccount = $isMasterAccount || $isPlatformAccount;
+        if ($isGlobalAccount && !isset($errors['email'])) {
+            foreach ($this->users->findAllByEmail($email) as $owner) {
+                $errors['email'] = 'This email address is already registered.';
+                break;
             }
         }
 
-        $groupIds = $isMasterAccount ? [] : $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
-        if ($isMasterAccount && Input::has($input, 'groupIds') && Input::stringList($input['groupIds'] ?? []) !== []) {
-            $errors['groupIds'] = 'Master administrators are global accounts and cannot belong to tenant support groups.';
+        $groupIds = $isGlobalAccount ? [] : $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
+        if ($isGlobalAccount && Input::has($input, 'groupIds') && Input::stringList($input['groupIds'] ?? []) !== []) {
+            $errors['groupIds'] = 'Platform and master administrators are control-plane accounts and cannot belong to tenant support groups.';
         }
 
         $accountType = strtolower(trim((string) ($input['accountType'] ?? 'person')));
@@ -116,18 +134,18 @@ final class UserService
         $apiOnly = $accountType === 'service'
             ? true
             : Input::bool($input['apiOnly'] ?? $input['apiKeyOnly'] ?? false, false);
-        if ($isMasterAccount) {
+        if ($isGlobalAccount) {
             if ($accountType !== 'person') {
-                $errors['accountType'] = 'Master administrators must be interactive person accounts.';
+                $errors['accountType'] = 'Platform and master administrators must be interactive person accounts.';
             }
             if ($apiOnly) {
-                $errors['apiOnly'] = 'Master administrators cannot be API-key-only accounts.';
+                $errors['apiOnly'] = 'Platform and master administrators cannot be API-key-only accounts.';
             }
             $accountType = 'person';
             $apiOnly = false;
         }
 
-        $source = $this->directoryManager !== null
+        $source = !$isGlobalAccount && $this->directoryManager !== null
             ? $this->directoryManager->resolveSource($ctx, $input, null, $assignments, $errors)
             : ['authSource' => 'local', 'externalId' => null, 'directoryId' => null];
         $authSource = $source['authSource'];
@@ -152,13 +170,13 @@ final class UserService
 
         $user = new UserDTO(
             id: Ids::new('usr'),
-            tenantId: $isMasterAccount ? null : $ctx->tenant->id,
+            tenantId: $isGlobalAccount ? null : $ctx->tenant->id,
             name: $name,
             email: $email,
             title: $title,
             passwordHash: $passwordHash,
             roles: [],
-            groupIds: $isMasterAccount ? [] : $groupIds,
+            groupIds: $isGlobalAccount ? [] : $groupIds,
             active: $active,
             createdAt: $now,
             updatedAt: $now,
@@ -185,21 +203,23 @@ final class UserService
         }
         $isSelf = $user->id === $ctx->user->id;
         $targetIsMaster = $user->hasRole(Roles::MASTER);
-        if ($targetIsMaster) {
+        $targetIsPlatform = $user->hasRole(Roles::PLATFORM_ADMIN);
+        $targetGlobal = $targetIsMaster || $targetIsPlatform;
+        if ($targetIsMaster || $targetIsPlatform) {
             if (!$this->canManagePrivileged($ctx)) {
-                throw HttpException::forbidden('Only master administrators can edit a master administrator.');
+                throw HttpException::forbidden('Only platform administrators can edit platform or master administrators.');
             }
         } elseif ($user->tenantId !== $ctx->tenant->id) {
             throw HttpException::notFound('User not found.', 'user_not_found');
         }
         $targetIsTenantAdmin = $user->hasRole(Roles::TENANT_ADMIN);
         if ($targetIsTenantAdmin && !$this->canManagePrivileged($ctx) && !$isSelf) {
-            throw HttpException::forbidden('Only master administrators can edit administrative accounts.');
+            throw HttpException::forbidden('Only platform administrators can edit administrative accounts.');
         }
 
         $errors = [];
         $name = $this->validName($input, $user, $errors);
-        $email = $this->validEmail($input, $user, $errors, $user->tenantId ?? $ctx->tenant->id);
+        $email = $this->validEmail($input, $user, $errors, $targetGlobal ? null : ($user->tenantId ?? $ctx->tenant->id));
         $title = Input::has($input, 'title') ? (Input::str($input, 'title', '') ?? '') : $user->title;
         if (mb_strlen($title) > 100) {
             $errors['title'] = 'Job title must be 100 characters or fewer.';
@@ -223,6 +243,7 @@ final class UserService
         } else {
             $this->assertCanAssignRoles($ctx, $assignments, $user->assignments, $errors, $assignmentsErrorKey);
             $targetMaster = $this->hasRoleInAssignments($assignments, Roles::MASTER);
+            $targetPlatform = $this->hasRoleInAssignments($assignments, Roles::PLATFORM_ADMIN);
             if (isset($errors[$assignmentsErrorKey])) {
                 $assignments = $user->assignments;
             } elseif ($targetIsMaster && !$targetMaster) {
@@ -231,7 +252,16 @@ final class UserService
             } elseif (!$targetIsMaster && $targetMaster) {
                 $errors[$assignmentsErrorKey] = 'Master administrators are global accounts; create a separate master administrator account instead.';
                 $assignments = $user->assignments;
+            } elseif ($targetIsPlatform && !$targetPlatform) {
+                $errors[$assignmentsErrorKey] = 'Platform administrators are control-plane accounts and cannot be demoted to tenant roles. Deactivate the account instead.';
+                $assignments = $user->assignments;
+            } elseif (!$targetIsPlatform && $targetPlatform) {
+                $errors[$assignmentsErrorKey] = 'Platform administrators are control-plane accounts; create a separate platform administrator account instead.';
+                $assignments = $user->assignments;
             } elseif ($targetMaster && ($message = $this->validateMasterAssignments($assignments)) !== null) {
+                $errors[$assignmentsErrorKey] = $message;
+                $assignments = $user->assignments;
+            } elseif ($targetPlatform && ($message = $this->validatePlatformAssignments($assignments)) !== null) {
                 $errors[$assignmentsErrorKey] = $message;
                 $assignments = $user->assignments;
             } elseif ($user->active && !$targetMaster && $this->users->countActiveWithRole(Roles::MASTER) <= 1) {
@@ -258,20 +288,24 @@ final class UserService
         } else {
             $apiOnly = $user->apiOnly;
         }
-        if ($targetIsMaster) {
+        if ($targetGlobal) {
             if ($accountType !== 'person') {
-                $errors['accountType'] = 'Master administrators must be interactive person accounts.';
+                $errors['accountType'] = 'Platform and master administrators must be interactive person accounts.';
             }
             if ($apiOnly) {
-                $errors['apiOnly'] = 'Master administrators cannot be API-key-only accounts.';
+                $errors['apiOnly'] = 'Platform and master administrators cannot be API-key-only accounts.';
             }
             $accountType = 'person';
             $apiOnly = false;
         }
 
-        $source = $this->directoryManager !== null
-            ? $this->directoryManager->resolveSource($ctx, $input, $user, $assignments, $errors)
-            : ['authSource' => $user->authSource, 'externalId' => $user->externalId, 'directoryId' => $user->directoryId];
+        if ($targetGlobal) {
+            $source = ['authSource' => 'local', 'externalId' => null, 'directoryId' => null];
+        } elseif ($this->directoryManager !== null) {
+            $source = $this->directoryManager->resolveSource($ctx, $input, $user, $assignments, $errors);
+        } else {
+            $source = ['authSource' => $user->authSource, 'externalId' => $user->externalId, 'directoryId' => $user->directoryId];
+        }
         $authSource = $source['authSource'];
         $externalId = $source['externalId'];
         $directoryId = $source['directoryId'];
@@ -291,11 +325,11 @@ final class UserService
             }
         }
 
-        $groupIds = $targetIsMaster ? [] : $user->groupIds;
+        $groupIds = $targetGlobal ? [] : $user->groupIds;
         if (Input::has($input, 'groupIds')) {
-            if ($targetIsMaster) {
+            if ($targetGlobal) {
                 if (Input::stringList($input['groupIds'] ?? []) !== []) {
-                    $errors['groupIds'] = 'Master administrators are global accounts and cannot belong to tenant support groups.';
+                    $errors['groupIds'] = 'Platform and master administrators are control-plane accounts and cannot belong to tenant support groups.';
                 }
             } else {
                 $groupIds = $this->validGroupIds($input['groupIds'] ?? [], $ctx->tenant->id, $errors, 'groupIds');
@@ -344,8 +378,8 @@ final class UserService
         $user->authSource = $authSource;
         $user->externalId = $externalId;
         $user->directoryId = $directoryId;
-        $user->tenantId = $targetIsMaster ? null : $user->tenantId;
-        $user->groupIds = $targetIsMaster ? [] : $groupIds;
+        $user->tenantId = $targetGlobal ? null : $user->tenantId;
+        $user->groupIds = $targetGlobal ? [] : $groupIds;
         $user->accountType = $accountType;
         $user->apiOnly = $apiOnly;
         $user->updatedAt = Dates::now();
@@ -529,6 +563,19 @@ final class UserService
                 $errors[$field] = 'Only the master administrator role can have global scope above tenants.';
                 return [];
             }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PLATFORM && $assignment->role !== Roles::PLATFORM_ADMIN) {
+                $errors[$field] = 'Only the platform administrator role can have platform scope.';
+                return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS && $assignment->role !== Roles::TENANT_ADMIN) {
+                $errors[$field] = 'Only the tenant administrator role can have an all-tenants grant.';
+                return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT && $assignment->scopeId !== null
+                && preg_match('/^[A-Za-z0-9_-]{1,80}$/', $assignment->scopeId) !== 1) {
+                $errors[$field] = 'Select a valid tenant scope identifier.';
+                return [];
+            }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && !isset($validGroups[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped support queues do not exist in this tenant.';
                 return [];
@@ -558,7 +605,7 @@ final class UserService
      */
     private function assertCanAssignRoles(AuthContextDTO $ctx, array $next, array $current, array &$errors, string $field): void
     {
-        $privileged = [Roles::MASTER, Roles::TENANT_ADMIN];
+        $privileged = [Roles::MASTER, Roles::PLATFORM_ADMIN, Roles::TENANT_ADMIN];
         $nextRoles = array_unique(array_map(static fn (RoleAssignmentDTO $a): string => $a->role, $next));
         $currentRoles = array_unique(array_map(static fn (RoleAssignmentDTO $a): string => $a->role, $current));
         $canPrivileged = $this->canManagePrivileged($ctx);
@@ -574,18 +621,18 @@ final class UserService
             $had = in_array($role, $currentRoles, true);
             $has = in_array($role, $nextRoles, true);
             if (!$canPrivileged && ($had || $has) && $had !== $has) {
-                $errors[$field] = sprintf('Only master administrators can grant or revoke the %s role.', $this->config->roleLabel($role));
+                $errors[$field] = sprintf('Only platform administrators can grant or revoke the %s role.', $this->config->roleLabel($role));
                 return;
             }
             if (!$canPrivileged && $has && !$had) {
-                $errors[$field] = sprintf('Only master administrators can grant the %s role.', $this->config->roleLabel($role));
+                $errors[$field] = sprintf('Only platform administrators can grant the %s role.', $this->config->roleLabel($role));
                 return;
             }
         }
         if (!$canPrivileged) {
             foreach ($privileged as $role) {
                 if (in_array($role, $nextRoles, true) && !in_array($role, $currentRoles, true)) {
-                    $errors[$field] = sprintf('Only master administrators can grant the %s role.', $this->config->roleLabel($role));
+                    $errors[$field] = sprintf('Only platform administrators can grant the %s role.', $this->config->roleLabel($role));
                     return;
                 }
             }
@@ -594,7 +641,7 @@ final class UserService
 
     private function canAccessUserForToken(AuthContextDTO $ctx, UserDTO $user): bool
     {
-        if ($user->hasRole(Roles::MASTER)) {
+        if ($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::PLATFORM_ADMIN)) {
             return $this->canManagePrivileged($ctx);
         }
         return $user->tenantId !== null && $user->tenantId === $ctx->tenant->id;
@@ -607,6 +654,29 @@ final class UserService
             return 'Master administrators are global accounts above tenants and cannot hold tenant roles or scopes.';
         }
         return null;
+    }
+
+    /** @param RoleAssignmentDTO[] $assignments */
+    private function validatePlatformAssignments(array $assignments): ?string
+    {
+        $hasPlatform = false;
+        foreach ($assignments as $assignment) {
+            if ($assignment->role === Roles::PLATFORM_ADMIN) {
+                if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_PLATFORM) {
+                    return 'Platform administrators must use platform scope.';
+                }
+                $hasPlatform = true;
+                continue;
+            }
+            if ($assignment->role === Roles::TENANT_ADMIN) {
+                if (!in_array($assignment->scopeType, [RoleAssignmentDTO::SCOPE_TENANT, RoleAssignmentDTO::SCOPE_ALL_TENANTS], true)) {
+                    return 'Tenant administrator grants on a platform principal must use tenant or all_tenants scope.';
+                }
+                continue;
+            }
+            return 'Platform principals may only hold platform_administrator and tenant_administrator assignments.';
+        }
+        return $hasPlatform ? null : 'Platform principals require the platform administrator role.';
     }
 
     /** @param RoleAssignmentDTO[] $assignments */

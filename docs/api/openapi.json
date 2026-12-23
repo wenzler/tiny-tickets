@@ -67915,6 +67915,8 @@
         "schemaVersion": 1,
         "scopeTypes": [
             "global",
+            "platform",
+            "all_tenants",
             "tenant",
             "queue",
             "ci",
@@ -68004,8 +68006,10 @@
             "core:admin.groups",
             "core:admin.mail",
             "core:admin.notifications",
+            "core:admin.platform",
             "core:admin.storage",
             "core:admin.tenant",
+            "core:admin.tenants",
             "core:admin.users",
             "core:data.approve",
             "core:data.manage",
@@ -68021,6 +68025,13 @@
             "core:mail.agent"
         ],
         "roles": {
+            "core:platform_administrator": {
+                "permissions": [
+                    "core:admin.platform",
+                    "core:admin.tenants",
+                    "core:admin.storage"
+                ]
+            },
             "core:master_administrator": {
                 "permissions": [
                     "*"

@@ -8230,4 +8230,8 @@ export default {
   "pages.storage.savedTitle": "Storage saved",
   "pages.storage.savedToast": "Tenant storage profile verified and saved.",
   "pages.storage.saveFailed": "Unable to save storage profile.",
+  "errors.code.app_not_found": "App not found.",
+  "errors.code.app_provider_operation_not_found": "App provider operation not found.",
+  "pages.users.scopePlatform": "Platform",
+  "pages.users.scopeAllTenants": "All tenants (global grant)"
 };

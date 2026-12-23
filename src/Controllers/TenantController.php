@@ -29,7 +29,7 @@ final class TenantController
         if (!$this->tenants->canRead($ctx)) {
             throw HttpException::forbidden('You do not have access to tenant settings.');
         }
-        $tenants = $ctx->isMasterAdmin() ? $this->tenants->all() : [$ctx->tenant];
+        $tenants = $ctx->isPlatformAdmin() ? $this->tenants->all() : [$ctx->tenant];
         $rows = array_map(
             fn (TenantDTO $tenant): array => $this->transformer->toApi($tenant, $tenant->id === $ctx->tenant->id),
             $tenants

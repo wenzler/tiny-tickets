@@ -8,12 +8,18 @@ use TinyTickets\Core\HttpException;
 
 /**
  * Validation, encryption and public projection for a tenant's storage profile.
- * Credentials/DSNs live only in an encrypted config payload on the platform
- * control record and are never returned by APIs or written to tenant exports.
+ *
+ * A profile has a default tenant volume (JSON directory, SQLite file or
+ * dedicated PostgreSQL database), a tenant blob store and optional per-app
+ * bindings. An app binding can override the record backend (separate file or
+ * database) and/or the blob location/region; every binding remains owned by
+ * exactly one tenant. Credentials/DSNs live only in encrypted config payloads
+ * on the platform control record and are never returned by APIs or exports.
  */
 final class TenantStorageProfile
 {
     public const DRIVERS = ['json', 'sqlite', 'pgsql'];
+    public const APP_ID_PATTERN = '/^[a-z0-9][a-z0-9_-]{0,63}$/';
 
     /** @return array<string, mixed> */
     public static function default(): array
@@ -45,8 +51,14 @@ final class TenantStorageProfile
         return is_array($decoded) ? $decoded : [];
     }
 
-    /** @return array<string, mixed> */
-    public static function normalize(array $input, array $existingConfig = [], ?array $existingStorage = null): array
+    /**
+     * @param array<string, mixed> $input
+     * @param array<string, mixed> $existingConfig
+     * @param array<string, mixed>|null $existingStorage
+     * @param array<string, array<string, mixed>> $existingBindings decrypted app binding configs
+     * @return array<string, mixed>
+     */
+    public static function normalize(array $input, array $existingConfig = [], ?array $existingStorage = null, array $existingBindings = []): array
     {
         $driver = strtolower(trim((string) ($input['driver'] ?? ($existingStorage['driver'] ?? 'json'))));
         if (!in_array($driver, self::DRIVERS, true)) {
@@ -59,7 +71,97 @@ final class TenantStorageProfile
         $errors = [];
         $config = $existingConfig;
         $config['driver'] = $driver;
+        $config = self::normalizeBackendConfig($input, $config, $driver, $errors, '');
+        $config = self::normalizeBlobConfig($input, $config, $errors, '');
 
+        $appBindings = [];
+        $rawBindings = $input['appBindings'] ?? null;
+        if ($rawBindings !== null && !is_array($rawBindings)) {
+            $errors['appBindings'] = 'App storage bindings must be an object keyed by app id.';
+            $rawBindings = [];
+        }
+        $existingStorageBindings = is_array($existingStorage['appBindings'] ?? null) ? $existingStorage['appBindings'] : [];
+        $bindingIds = [];
+        foreach (array_keys($existingStorageBindings) as $appId) {
+            if (is_string($appId) && $appId !== '') {
+                $bindingIds[$appId] = true;
+            }
+        }
+        foreach (array_keys(is_array($rawBindings) ? $rawBindings : []) as $appId) {
+            if (is_string($appId) && $appId !== '') {
+                $bindingIds[$appId] = true;
+            }
+        }
+        foreach (array_keys($bindingIds) as $appId) {
+            if (preg_match(self::APP_ID_PATTERN, $appId) !== 1) {
+                $errors['appBindings.' . $appId] = 'Invalid app identifier in storage binding.';
+                continue;
+            }
+            $provided = is_array($rawBindings) && array_key_exists($appId, $rawBindings);
+            if ($provided && $rawBindings[$appId] === null) {
+                continue;
+            }
+            $bindingInput = $provided && is_array($rawBindings[$appId]) ? $rawBindings[$appId] : [];
+            $existingMeta = is_array($existingStorageBindings[$appId] ?? null) ? $existingStorageBindings[$appId] : [];
+            $existingBindingConfig = is_array($existingBindings[$appId] ?? null) ? $existingBindings[$appId] : [];
+            if ($provided && $bindingInput === [] && $existingMeta === []) {
+                continue;
+            }
+            $bindingDriver = strtolower(trim((string) ($bindingInput['driver'] ?? ($existingMeta['driver'] ?? $driver))));
+            if (!in_array($bindingDriver, self::DRIVERS, true)) {
+                $errors['appBindings.' . $appId . '.driver'] = 'Select json, sqlite or pgsql storage for this app binding.';
+                continue;
+            }
+            $bindingRegion = trim((string) ($bindingInput['region'] ?? ($existingMeta['region'] ?? $region)));
+            if ($bindingRegion === '' || preg_match('/^[A-Za-z0-9._-]{1,64}$/', $bindingRegion) !== 1) {
+                $errors['appBindings.' . $appId . '.region'] = 'Enter a valid storage region label.';
+                continue;
+            }
+            $recordKeys = ['driver', 'path', 'dsn', 'host', 'port', 'dbname', 'user', 'password', 'sslmode'];
+            $hasRecordInput = false;
+            foreach ($recordKeys as $key) {
+                if (array_key_exists($key, $bindingInput)) {
+                    $hasRecordInput = true;
+                    break;
+                }
+            }
+            $recordOverride = $hasRecordInput || (bool) ($existingMeta['recordOverride'] ?? false);
+            $bindingConfig = $existingBindingConfig;
+            if ($recordOverride) {
+                $bindingConfig['driver'] = $bindingDriver;
+                $bindingConfig = self::normalizeBackendConfig($bindingInput, $bindingConfig, $bindingDriver, $errors, 'appBindings.' . $appId . '.');
+            } else {
+                unset($bindingConfig['driver'], $bindingConfig['path'], $bindingConfig['dsn'], $bindingConfig['host'], $bindingConfig['port'], $bindingConfig['dbname'], $bindingConfig['user'], $bindingConfig['password'], $bindingConfig['sslmode']);
+            }
+            $bindingConfig = self::normalizeBlobConfig($bindingInput, $bindingConfig, $errors, 'appBindings.' . $appId . '.');
+            $blob = is_array($bindingConfig['blob'] ?? null) ? $bindingConfig['blob'] : [];
+            $appBindings[$appId] = [
+                'driver' => $recordOverride ? $bindingDriver : $driver,
+                'region' => $bindingRegion,
+                'state' => 'active',
+                'blobRegion' => (string) ($blob['region'] ?? $bindingRegion),
+                'recordOverride' => $recordOverride,
+                'blobConfigured' => isset($blob['path']) || isset($blob['endpoint']) || isset($blob['bucket']),
+                'config' => $bindingConfig,
+            ];
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
+        return [
+            'driver' => $driver,
+            'region' => $region,
+            'state' => 'active',
+            'blobRegion' => (string) ($blob['region'] ?? $region),
+            'config' => $config,
+            'appBindings' => $appBindings,
+        ];
+    }
+
+    /** @param array<string, mixed> $input @param array<string, mixed> $config @param array<string, string> $errors */
+    private static function normalizeBackendConfig(array $input, array $config, string $driver, array &$errors, string $prefix): array
+    {
         $readString = static function (string $key, mixed $value, ?string $fallback = null): ?string {
             if ($value === null) {
                 return $fallback;
@@ -67,21 +169,17 @@ final class TenantStorageProfile
             $trimmed = trim((string) $value);
             return $trimmed === '' ? $fallback : $trimmed;
         };
-        $validatePath = static function (string $key, ?string $path) use (&$errors): ?string {
+        $validatePath = static function (string $key, ?string $path) use (&$errors, $prefix): ?string {
             if ($path === null || $path === '') {
                 return null;
             }
-            if (str_contains($path, "\0") || str_contains($path, '..') || $path === '/' || $path === '.' || preg_match('#^[A-Za-z]:[\\/]?$#', $path) === 1) {
-                $errors[$key] = 'Enter a valid tenant-specific filesystem path without traversal segments or filesystem roots.';
+            if (str_contains($path, "\0") || str_contains($path, '..') || $path === '/' || $path === '.' || preg_match('#^[A-Za-z]:[\\\\/]?$#', $path) === 1) {
+                $errors[$prefix . $key] = 'Enter a valid tenant-specific filesystem path without traversal segments or filesystem roots.';
                 return null;
             }
             return $path;
         };
-
-        if ($driver === 'json') {
-            $config['path'] = $validatePath('path', $readString('path', $input['path'] ?? null, $config['path'] ?? null));
-            unset($config['dsn'], $config['password']);
-        } elseif ($driver === 'sqlite') {
+        if ($driver === 'json' || $driver === 'sqlite') {
             $config['path'] = $validatePath('path', $readString('path', $input['path'] ?? null, $config['path'] ?? null));
             unset($config['dsn'], $config['password']);
         } else {
@@ -92,7 +190,7 @@ final class TenantStorageProfile
             if (array_key_exists('port', $input) && $input['port'] !== '' && $input['port'] !== null) {
                 $port = (int) $input['port'];
                 if ($port < 1 || $port > 65535) {
-                    $errors['port'] = 'Enter a port between 1 and 65535.';
+                    $errors[$prefix . 'port'] = 'Enter a port between 1 and 65535.';
                 } else {
                     $config['port'] = $port;
                 }
@@ -104,21 +202,41 @@ final class TenantStorageProfile
                 $config['password'] = $password;
             }
             if (($config['dsn'] ?? '') === '' && (($config['dbname'] ?? '') === '' || ($config['host'] ?? '') === '')) {
-                $errors['dsn'] = 'Enter a PostgreSQL DSN or host and database name.';
+                $errors[$prefix . 'dsn'] = 'Enter a PostgreSQL DSN or host and database name.';
             }
             $config['path'] = $validatePath('path', $readString('path', $input['path'] ?? null, $config['path'] ?? null));
         }
+        return $config;
+    }
 
+    /** @param array<string, mixed> $input @param array<string, mixed> $config @param array<string, string> $errors */
+    private static function normalizeBlobConfig(array $input, array $config, array &$errors, string $prefix): array
+    {
+        $readString = static function (string $key, mixed $value, ?string $fallback = null): ?string {
+            if ($value === null) {
+                return $fallback;
+            }
+            $trimmed = trim((string) $value);
+            return $trimmed === '' ? $fallback : $trimmed;
+        };
+        $validatePath = static function (string $key, ?string $path) use (&$errors, $prefix): ?string {
+            if ($path === null || $path === '') {
+                return null;
+            }
+            if (str_contains($path, "\0") || str_contains($path, '..') || $path === '/' || $path === '.' || preg_match('#^[A-Za-z]:[\\\\/]?$#', $path) === 1) {
+                $errors[$prefix . $key] = 'Enter a valid tenant-specific filesystem path without traversal segments or filesystem roots.';
+                return null;
+            }
+            return $path;
+        };
         $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
-        $blobPath = $readString('blobPath', $input['blobPath'] ?? null, $blob['path'] ?? null);
-        $blobPath = $validatePath('blobPath', $blobPath);
+        $blobPath = $validatePath('blobPath', $readString('blobPath', $input['blobPath'] ?? null, $blob['path'] ?? null));
         if ($blobPath !== null) {
             $blob['path'] = $blobPath;
         } else {
             unset($blob['path']);
         }
-        $coldPath = $readString('coldPath', $input['coldPath'] ?? null, $blob['coldPath'] ?? null);
-        $coldPath = $validatePath('coldPath', $coldPath);
+        $coldPath = $validatePath('coldPath', $readString('coldPath', $input['coldPath'] ?? null, $blob['coldPath'] ?? null));
         if ($coldPath !== null) {
             $blob['coldPath'] = $coldPath;
         } else {
@@ -131,21 +249,14 @@ final class TenantStorageProfile
             }
         }
         if (isset($blob['region']) && preg_match('/^[A-Za-z0-9._-]{1,64}$/', $blob['region']) !== 1) {
-            $errors['blobRegion'] = 'Enter a valid blob storage region label.';
+            $errors[$prefix . 'blobRegion'] = 'Enter a valid blob storage region label.';
         }
         if ($blob !== []) {
             $config['blob'] = $blob;
+        } else {
+            unset($config['blob']);
         }
-        if ($errors !== []) {
-            throw HttpException::validation($errors);
-        }
-        return [
-            'driver' => $driver,
-            'region' => $region,
-            'state' => 'active',
-            'blobRegion' => (string) ($blob['region'] ?? $region),
-            'config' => $config,
-        ];
+        return $config;
     }
 
     /** @param array<string, mixed>|null $storage */
@@ -153,13 +264,43 @@ final class TenantStorageProfile
     {
         $storage ??= self::default();
         $driver = (string) ($storage['driver'] ?? 'json');
+        $region = (string) ($storage['region'] ?? 'local');
+        $blobRegion = (string) ($storage['blobRegion'] ?? $region);
+        $bindings = [];
+        foreach ((is_array($storage['appBindings'] ?? null) ? $storage['appBindings'] : []) as $appId => $binding) {
+            if (!is_string($appId) || !is_array($binding)) {
+                continue;
+            }
+            $bindingDriver = (string) ($binding['driver'] ?? $driver);
+            $bindings[$appId] = [
+                'driver' => $bindingDriver,
+                'region' => (string) ($binding['region'] ?? $region),
+                'blobRegion' => (string) ($binding['blobRegion'] ?? $blobRegion),
+                'state' => (string) ($binding['state'] ?? 'active'),
+                'recordOverride' => (bool) ($binding['recordOverride'] ?? false),
+                'configured' => $bindingDriver === 'json' || !empty($binding['configEncrypted']),
+                'hasCredentials' => !empty($binding['configEncrypted']),
+                'blobConfigured' => (bool) ($binding['blobConfigured'] ?? false),
+            ];
+        }
         return [
             'driver' => $driver,
-            'region' => (string) ($storage['region'] ?? 'local'),
+            'region' => $region,
             'state' => (string) ($storage['state'] ?? 'active'),
-            'blobRegion' => (string) ($storage['blobRegion'] ?? ($storage['region'] ?? 'local')),
+            'blobRegion' => $blobRegion,
             'configured' => $driver === 'json' || !empty($storage['configEncrypted']),
             'hasCredentials' => !empty($storage['configEncrypted']),
+            'defaultVolume' => [
+                'driver' => $driver,
+                'region' => $region,
+                'configured' => $driver === 'json' || !empty($storage['configEncrypted']),
+                'hasCredentials' => !empty($storage['configEncrypted']),
+            ],
+            'blobStore' => [
+                'region' => $blobRegion,
+                'configured' => (bool) ($storage['blobConfigured'] ?? false),
+            ],
+            'appBindings' => $bindings,
         ];
     }
 }

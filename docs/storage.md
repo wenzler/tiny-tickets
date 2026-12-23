@@ -12,14 +12,14 @@ data/                                  # local control plane (JSON only)
   jobs.json                            # platform/global jobs only (tenant jobs live in tenant volumes)
   tenants/
     <tenantId>/                        # default JSON tenant volume (or SQLite/PG volume location)
-      tickets.json, groups.json, ...   # tenant business documents
-      attachments/                     # attachment blobs (or configured tenant blob path)
-      drawer_blobs/                    # Doc Drawer content-addressed blobs
-      cold_archive/                    # stage-2 cold archive packages
+      tickets.json, groups.json, ...   # core kernel tenant documents
+      apps/<appId>/                    # app-owned documents (events.json, event_inbox.json, ...)
+      blobs/<appId>/attachments/       # attachment blobs (tiny_tickets default)
+      blobs/<appId>/drawer_blobs/      # Doc Drawer content-addressed blobs
+      blobs/core/cold_archive/         # stage-2 cold archive packages
       jobs.json                        # tenant-runtime jobs
       outbox.json, mail_queues.json    # tenant mail/outbox state
-      archive/<year>/*.json            # yearly archive partitions
-      apps/<appId>/                    # logical app namespace inside the tenant
+      archive/<appId>/<year>/*.json... # yearly archive partitions (app namespace)
 ```
 
 The control plane stores only platform records (`tenants.json`, `secrets.json`, `rate_limits.json`, platform jobs and control metadata). Tenant business data, blobs, archives and tenant-runtime jobs never live in the control directory. Every repository query and mutation is tenant-scoped, and tenant deletion removes the tenant volume, blobs, cold archives, jobs and tenant-bound users while leaving other tenants and platform identities intact.
@@ -30,12 +30,20 @@ Each tenant record carries a storage profile managed by `TenantStorageService` /
 
 - `driver`: `json` (per-tenant directory), `sqlite` (per-tenant SQLite database file) or `pgsql` (dedicated per-tenant PostgreSQL database/connection).
 - `region` / `blobRegion`: deployment labels for the tenant volume and blob area.
-- `configEncrypted`: AES-256-GCM encrypted backend configuration (filesystem path, PostgreSQL DSN/host/port/dbname/user/password, blob path/cold path/endpoint/bucket). Credentials are write-only: APIs return only the public summary (`driver`, `region`, `blobRegion`, `state`, `configured`, `hasCredentials`, `blobConfigured`) and never return DSNs, passwords or encrypted config.
+- `configEncrypted`: AES-256-GCM encrypted backend configuration (filesystem path, PostgreSQL DSN/host/port/dbname/user/password, blob path/cold path/endpoint/bucket). Credentials are write-only: APIs return only the public summary (`driver`, `region`, `blobRegion`, `state`, `configured`, `hasCredentials`, `blobConfigured`, `defaultVolume`, `blobStore`, `appBindings`) and never return DSNs, passwords or encrypted config.
 - `state`: `active` (inactive tenants are hidden from the public tenant directory).
 
-APIs: `GET/PUT /api/tenants/{id}/storage`, `POST /api/tenants/{id}/storage/test` (tenant administrators with `core:admin.storage` for their own tenant; master administrators for any tenant) and the platform control aliases under `/api/control/tenants/{id}/storage`. The tenant UI is **Administration -> Storage** (`#/admin/storage`).
+APIs: `GET/PUT /api/tenants/{id}/storage`, `POST /api/tenants/{id}/storage/test` (tenant administrators with `core:admin.storage` for their assigned tenants; platform administrators for any tenant) and the platform control aliases under `/api/control/tenants/{id}/storage`. The tenant UI is **Administration -> Storage** (`#/admin/storage`).
 
 Changing the effective backend or volume path starts a **fresh tenant volume** and never migrates data. The API requires `confirmStorageReset: true` and returns `409 storage_reset_confirmation_required` otherwise; the old volume is purged only after the candidate profile probes successfully. Take a tenant backup first and restore into a fresh tenant volume to move or upgrade data.
+
+### Per-app bindings and app namespaces
+
+Each tenant storage profile has a default volume, a tenant blob store and optional `appBindings` keyed by app id. By default app-owned documents live in `apps/<appId>/` inside the tenant volume and blobs in `<blob base>/blobs/<appId>/`; core kernel documents stay at the tenant root. An app binding may override the record backend (`driver`, `path`, `dsn`/host/port/dbname/user/password) and/or the blob location/region (`blobPath`, `blobRegion`, `blobEndpoint`, `blobBucket`, `coldPath`). A binding with only blob fields keeps the default record volume and overrides only blobs. Every binding belongs to exactly one tenant; a shared database means shared by apps of that tenant, never shared across tenants.
+
+APIs expose only public summaries (`defaultVolume`, `blobStore`, `appBindings` with driver/region/blobRegion/recordOverride/configured/hasCredentials/blobConfigured); credentials remain encrypted and write-only. Changing a record binding/volume path requires `confirmStorageReset: true` and starts a fresh volume. Passing `null` for an existing app id removes that app binding. Tenant backup/restore/delete operates over the default volume plus every app binding (documents, blobs, cold archives and tenant jobs).
+
+`TenantStorageRouter` also exposes app-aware operations (`readTenantApp`/`mutateTenantApp`/`tenantAppFileExists`, `tenantAppDirectory`, `tenantBlobDirectory($tenantId, $appId)`, `appStorageSummary`) and `AppContextService` builds `TenantContextDTO`/`AppContextDTO` from the tenant record, app manifest and effective grants. `events.json` and `event_inbox.json` are app-owned namespace documents. App modules declare their storage namespace/migrations, provider/consumer scopes, events and frontend/API mount metadata in `config/plugins.json`; cross-app calls use provider contracts with local/remote adapters and tenant-scoped app event outbox/inbox (`AppEventService`). The platform control plane is behind `PlatformControlClientInterface` (local JSON is the single-node bootstrap implementation; an HA control service can replace it later).
 
 ### Blob storage
 
@@ -57,7 +65,7 @@ The tenant is resolved **before authentication** by `TenantResolver` in this pri
 3. `tenant` / `tenantSlug` query parameter or login request body;
 4. shared-host login selector listing public tenants from `GET /api/auth/tenants`.
 
-`GET /api/auth/session` returns pre-auth tenant branding (`companyName`, `tenant.slug/name/brandColor/logoUrl/loginMessage/domains`, enabled modules) without exposing tenant business data. Duplicate email addresses are allowed across tenants; login resolves the user inside the selected tenant (or rejects ambiguous shared-host logins with `401 invalid_credentials`). Sessions are path-scoped for `/t/<slug>/` realms and reject cross-tenant session use; master administrators can switch tenants explicitly.
+`GET /api/auth/session` returns pre-auth tenant branding (`companyName`, `tenant.slug/name/brandColor/logoUrl/loginMessage/domains`, enabled modules) without exposing tenant business data. Duplicate email addresses are allowed across tenants; login resolves the user inside the selected tenant (or rejects ambiguous shared-host logins with `401 invalid_credentials`). Sessions are path-scoped for `/t/<slug>/` realms and reject cross-tenant session use; platform principals can switch only to tenants covered by their tenant-administrator grants (compatibility masters can switch to any tenant).
 
 Platform control-plane APIs live under `/api/control/...` and are rejected with `403 realm_mismatch` when called under a tenant path or tenant query realm. Tenant APIs remain under `/api/...` in the resolved tenant realm.
 
@@ -87,9 +95,9 @@ Ticket search is shared across JSON, SQLite and PostgreSQL through `TicketFilter
 **Backup/restore into a fresh tenant volume is the only supported upgrade or backend-change path.** There is no live/offline database schema migration or backend-to-backend storage migration script.
 
 - **Backup:** `POST /api/control/tenants/{id}/backup` (or `POST /api/tenants/{id}/backup` for the tenant's own administrator) returns a portable `tiny-tickets-tenant-backup` v1 package: `{format, version, createdAt, tenant:{name,slug}, bundle, checksum}`. The bundle is the full tenant export (`TenantTransferService` full mode with attachments and Doc Drawer blobs) and the package checksum is SHA-256 over the canonical bundle JSON. CLI: `php bin/tenant-backup --tenant=SLUG --output=FILE [--data-dir=DIR]`.
-- **Restore:** `POST /api/control/tenants/restore` (master only) accepts `{package, options}` where options may include `slug`, `name`, `storage` (driver/config) and `admin` (initial local tenant administrator handover). It verifies format/version/checksum, validates the bundle, creates a **fresh tenant** (optionally configuring its storage profile first), imports all sections with ID/reference remapping, and rolls back the new tenant on failure. CLI: `php bin/tenant-restore --file=FILE [--slug=SLUG] [--name=NAME] [--storage-driver=json|sqlite|pgsql] [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME] [--data-dir=DIR]` (admin password via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`).
-- **Clean install:** `php bin/install` creates the platform control plane, first tenant and master administrator; `--tenant-dump=FILE` injects a tenant export bundle into the first tenant. To restore a backup package on a new installation, initialize the platform with `bin/install` and run `bin/tenant-restore` (or use the restore API) into a fresh tenant volume.
-- **Delete:** `POST /api/control/tenants/{id}/delete` / `POST /api/tenants/{id}/delete` requires `confirmSlug` and purges the tenant volume (JSON/SQLite/PG), blobs, cold archives, tenant jobs and tenant users.
+- **Restore:** `POST /api/control/tenants/restore` (platform administrator) accepts `{package, options}` where options may include `slug`, `name`, `storage` (driver/config) and `admin` (initial local tenant administrator handover). It verifies format/version/checksum, validates the bundle, creates a **fresh tenant** (optionally configuring its storage profile first), imports all sections with ID/reference remapping, and rolls back the new tenant on failure. CLI: `php bin/tenant-restore --file=FILE [--slug=SLUG] [--name=NAME] [--storage-driver=json|sqlite|pgsql] [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME] [--data-dir=DIR]` (admin password via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`).
+- **Clean install:** `php bin/install` creates the platform control plane, first tenant and master administrator; `--tenant-dump=FILE` injects a tenant export bundle into the first tenant and `--tenant-backup=FILE` accepts a portable backup package (checksum verified). Optional `--storage-driver`/`--storage-config` configure the first tenant storage profile/app bindings and `--tenant-admin-*` create the initial local tenant administrator handover; `bin/tenant-restore` (or the restore API) remains available to restore additional packages into fresh tenant volumes.
+- **Delete:** `POST /api/control/tenants/{id}/delete` / `POST /api/tenants/{id}/delete` requires `confirmSlug` and purges the default tenant volume and every app binding (JSON/SQLite/PG), blobs, cold archives, tenant jobs and tenant users.
 
 Backups exclude password hashes, API tokens, LDAP bind passwords, app secrets, outbox bodies and runtime jobs; imported local users need a new password set by an administrator. See [`tenant-transfer.md`](tenant-transfer.md) and [`install.md`](install.md).
 

@@ -51,6 +51,12 @@ $valueFlags = [
     'ldap-bind-password-file',
     'ldap-user-filter',
     'tenant-dump',
+    'tenant-backup',
+    'storage-driver',
+    'storage-config',
+    'tenant-admin-name',
+    'tenant-admin-email',
+    'tenant-admin-password',
 ];
 $booleanFlags = ['include-demo-tenant'];
 
@@ -156,6 +162,20 @@ Restore / tenant dump injection:
                                  data directory this restores a full export. Omitted
                                  tenant, group and mailbox setup values default to
                                  the bundle's values where present.
+  --tenant-backup=FILE           Validate a portable tiny-tickets-tenant-backup v1
+                                 package (checksum verified) and inject its bundle into
+                                 the created first tenant. --tenant-dump also auto-detects
+                                 this package format.
+  --storage-driver=json|sqlite|pgsql
+                                 Configure the first tenant's storage volume after setup
+                                 (default json; pgsql/sqlite require --storage-config or
+                                 environment-specific connection details).
+  --storage-config=JSON          JSON object with tenant storage profile fields
+                                 (path, dsn/host/port/dbname/user/password, blobPath,
+                                 blobRegion, appBindings, ...). Credentials are encrypted.
+  --tenant-admin-name=NAME       Optional initial local tenant administrator handover
+  --tenant-admin-email=EMAIL     (password via --tenant-admin-password or
+  --tenant-admin-password=PASS   TINY_TICKETS_TENANT_ADMIN_PASSWORD)
 
 Examples:
   php bin/install \
@@ -233,6 +253,36 @@ function readTenantDump(string $path): array
     return $bundle;
 }
 
+/**
+ * @return array<string, mixed>
+ */
+function readJsonFileOrStdin(string $path, string $label): array
+{
+    if ($path === '-') {
+        $raw = stream_get_contents(STDIN);
+        if ($raw === false) {
+            throw new RuntimeException('Unable to read ' . $label . ' from stdin.');
+        }
+    } else {
+        if ($path === '' || !is_file($path) || !is_readable($path)) {
+            throw new RuntimeException('Unable to read ' . $label . ' file: ' . $path);
+        }
+        $raw = file_get_contents($path);
+        if ($raw === false) {
+            throw new RuntimeException('Unable to read ' . $label . ' file: ' . $path);
+        }
+    }
+    try {
+        $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+    } catch (JsonException $e) {
+        throw new RuntimeException(ucfirst($label) . ' is not valid JSON: ' . $e->getMessage());
+    }
+    if (!is_array($decoded)) {
+        throw new RuntimeException(ucfirst($label) . ' must contain a JSON object.');
+    }
+    return $decoded;
+}
+
 try {
     // Apply environment-backed config overrides before loading config/config.php.
     foreach ([
@@ -277,8 +327,26 @@ try {
 
     $bundle = null;
     $bundleSections = null;
-    if (array_key_exists('tenant-dump', $options)) {
-        $bundle = readTenantDump((string) $options['tenant-dump']);
+    $backupPackage = null;
+    if (array_key_exists('tenant-dump', $options) && array_key_exists('tenant-backup', $options)) {
+        throw new RuntimeException('Choose either --tenant-dump or --tenant-backup, not both.');
+    }
+    $dumpPath = null;
+    $dumpLabel = 'tenant dump';
+    if (array_key_exists('tenant-backup', $options)) {
+        $dumpPath = (string) $options['tenant-backup'];
+        $dumpLabel = 'tenant backup';
+    } elseif (array_key_exists('tenant-dump', $options)) {
+        $dumpPath = (string) $options['tenant-dump'];
+    }
+    if ($dumpPath !== null) {
+        $loaded = readJsonFileOrStdin($dumpPath, $dumpLabel);
+        if (($loaded['format'] ?? null) === \TinyTickets\Services\TenantBackupService::FORMAT) {
+            $backupPackage = $loaded;
+            $bundle = \TinyTickets\Services\TenantBackupService::validatePackage($loaded);
+        } else {
+            $bundle = $loaded;
+        }
         $bundleSections = $app->tenantTransferService->validateBundle($bundle);
 
         $bundleTenant = is_array($bundleSections['tenant'] ?? null) ? $bundleSections['tenant'] : [];
@@ -387,6 +455,46 @@ try {
     $tenant = $setup['tenant'];
     $masterCtx = $app->auth->contextForUser($setup['user'], $tenant->id);
 
+    // Optional first-tenant storage profile and tenant-admin handover before importing data.
+    if (array_key_exists('storage-driver', $options) || array_key_exists('storage-config', $options)) {
+        $storageInput = [];
+        if (array_key_exists('storage-config', $options) && trim((string) $options['storage-config']) !== '') {
+            $decodedStorage = json_decode((string) $options['storage-config'], true);
+            if (!is_array($decodedStorage)) {
+                throw new RuntimeException('--storage-config must be a JSON object.');
+            }
+            $storageInput = $decodedStorage;
+        }
+        if (array_key_exists('storage-driver', $options) && trim((string) $options['storage-driver']) !== '') {
+            $storageInput['driver'] = strtolower(trim((string) $options['storage-driver']));
+        }
+        if (!isset($storageInput['driver']) || $storageInput['driver'] === '') {
+            $storageInput['driver'] = 'json';
+        }
+        $storageInput['confirmStorageReset'] = true;
+        $app->tenantStorageService->configure($masterCtx, $tenant->id, $storageInput);
+        $masterCtx = $app->auth->contextForUser($setup['user'], $tenant->id);
+    }
+    $tenantAdminEmail = strtolower(trim((string) ($options['tenant-admin-email'] ?? '')));
+    if ($tenantAdminEmail !== '') {
+        $tenantAdminPassword = array_key_exists('tenant-admin-password', $options)
+            ? (string) $options['tenant-admin-password']
+            : (string) (getenv('TINY_TICKETS_TENANT_ADMIN_PASSWORD') ?: '');
+        $tenantAdminName = trim((string) ($options['tenant-admin-name'] ?? 'Tenant Administrator'));
+        if ($tenantAdminName === '') {
+            $tenantAdminName = 'Tenant Administrator';
+        }
+        $app->userService->create($masterCtx, [
+            'name' => $tenantAdminName,
+            'email' => $tenantAdminEmail,
+            'title' => 'Tenant Administrator',
+            'roles' => [\TinyTickets\Support\Roles::TENANT_ADMIN],
+            'password' => $tenantAdminPassword,
+            'active' => true,
+            'groupIds' => [],
+        ]);
+    }
+
     $dumpResult = null;
     if ($bundle !== null && $bundleSections !== null) {
         $tenantUpdate = [];
@@ -396,6 +504,15 @@ try {
         }
         if (array_key_exists('strictFourEyes', $bundleTenant)) {
             $tenantUpdate['strictFourEyes'] = Input::bool($bundleTenant['strictFourEyes'], false);
+        }
+        if (array_key_exists('domains', $bundleTenant) && is_array($bundleTenant['domains'])) {
+            $tenantUpdate['domains'] = array_values(array_map('strval', $bundleTenant['domains']));
+        }
+        if (array_key_exists('logoUrl', $bundleTenant)) {
+            $tenantUpdate['logoUrl'] = $bundleTenant['logoUrl'];
+        }
+        if (array_key_exists('loginMessage', $bundleTenant)) {
+            $tenantUpdate['loginMessage'] = $bundleTenant['loginMessage'];
         }
         if ($tenantUpdate !== []) {
             $tenant = $app->tenantService->update($masterCtx, $tenant->id, $tenantUpdate);

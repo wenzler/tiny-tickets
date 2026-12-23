@@ -44,6 +44,9 @@ final class TenantService
 
     public function canRead(AuthContextDTO $ctx): bool
     {
+        if ($ctx->isPlatformAdmin()) {
+            return true;
+        }
         if ($this->authorization !== null) {
             return $this->authorization->can($ctx, 'core_tenant', 'read', CorePolicies::tenantObject($ctx->tenant->id, $ctx->tenant->id));
         }
@@ -52,11 +55,11 @@ final class TenantService
 
     public function create(AuthContextDTO $ctx, array $input): TenantDTO
     {
-        $allowed = $this->authorization !== null
+        $allowed = $ctx->isPlatformAdmin() || ($this->authorization !== null
             ? $this->authorization->can($ctx, 'core_tenant', 'create', CorePolicies::tenantObject($ctx->tenant->id, 'new'))
-            : $ctx->isMasterAdmin();
+            : false);
         if (!$allowed) {
-            throw HttpException::forbidden('Only master administrators can create tenants.');
+            throw HttpException::forbidden('Only platform administrators can create tenants.');
         }
         $now = Dates::now();
         $initialAdmin = $this->initialAdminInput($input);
@@ -102,9 +105,9 @@ final class TenantService
         if ($existing === null) {
             throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
         }
-        $allowed = $this->authorization !== null
+        $allowed = $ctx->isPlatformAdmin() || ($this->authorization !== null
             ? $this->authorization->can($ctx, 'core_tenant', 'update', CorePolicies::tenantObject($id, $id))
-            : ($ctx->isMasterAdmin() || ($ctx->can('core:admin.tenant') && $ctx->tenant->id === $id));
+            : ($ctx->can('core:admin.tenant') && $ctx->tenant->id === $id));
         if (!$allowed) {
             throw HttpException::forbidden('You may only edit your own organisation settings.');
         }
@@ -122,11 +125,11 @@ final class TenantService
      */
     public function delete(AuthContextDTO $ctx, string $id, array $input): array
     {
-        $allowed = $this->authorization !== null
+        $allowed = $ctx->isPlatformAdmin() || ($this->authorization !== null
             ? $this->authorization->can($ctx, 'core_tenant', 'delete', CorePolicies::tenantObject($id, $id))
-            : $ctx->isMasterAdmin();
+            : false);
         if (!$allowed) {
-            throw HttpException::forbidden('Only master administrators can delete tenants.');
+            throw HttpException::forbidden('Only platform administrators can delete tenants.');
         }
         $existing = $this->tenants->find($id);
         if ($existing === null) {

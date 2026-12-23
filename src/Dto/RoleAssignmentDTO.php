@@ -13,12 +13,14 @@ use TinyTickets\Support\Roles;
 final class RoleAssignmentDTO
 {
     public const SCOPE_GLOBAL = 'global';
+    public const SCOPE_PLATFORM = 'platform';
+    public const SCOPE_ALL_TENANTS = 'all_tenants';
     public const SCOPE_TENANT = 'tenant';
     public const SCOPE_QUEUE = 'queue';
     public const SCOPE_CI = 'ci';
     public const SCOPE_PROJECT = 'project';
     public const SCOPE_DRAWER = 'drawer';
-    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI, self::SCOPE_PROJECT, self::SCOPE_DRAWER];
+    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI, self::SCOPE_PROJECT, self::SCOPE_DRAWER];
 
     public function __construct(
         public string $role,
@@ -29,8 +31,13 @@ final class RoleAssignmentDTO
         if ($this->role === Roles::MASTER) {
             $this->scopeType = self::SCOPE_GLOBAL;
             $this->scopeId = null;
+        } elseif ($this->role === Roles::PLATFORM_ADMIN) {
+            $this->scopeType = self::SCOPE_PLATFORM;
+            $this->scopeId = null;
         } elseif ($this->scopeType === self::SCOPE_GLOBAL) {
             $this->scopeType = self::SCOPE_TENANT;
+            $this->scopeId = null;
+        } elseif (in_array($this->scopeType, [self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS], true)) {
             $this->scopeId = null;
         }
     }
@@ -51,7 +58,7 @@ final class RoleAssignmentDTO
         $scopeId = isset($data['scopeId']) && is_string($data['scopeId']) && trim($data['scopeId']) !== ''
             ? trim($data['scopeId'])
             : null;
-        if ($scopeType === self::SCOPE_TENANT || $scopeType === self::SCOPE_GLOBAL) {
+        if (in_array($scopeType, [self::SCOPE_GLOBAL, self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS], true)) {
             $scopeId = null;
         }
         return new self(Roles::canonical((string) $data['role']), $scopeType, $scopeId);
@@ -62,7 +69,7 @@ final class RoleAssignmentDTO
         return [
             'role' => $this->role,
             'scopeType' => $this->scopeType,
-            'scopeId' => ($this->scopeType === self::SCOPE_TENANT || $this->scopeType === self::SCOPE_GLOBAL) ? null : $this->scopeId,
+            'scopeId' => in_array($this->scopeType, [self::SCOPE_GLOBAL, self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS], true) ? null : $this->scopeId,
         ];
     }
 

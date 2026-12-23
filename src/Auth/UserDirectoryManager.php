@@ -74,14 +74,15 @@ final class UserDirectoryManager
      */
     public function resolveSource(AuthContextDTO $ctx, array $input, ?UserDTO $existing, array $assignments, array &$errors): array
     {
-        $isMaster = false;
+        $isGlobal = false;
         foreach ($assignments as $assignment) {
-            if ($assignment instanceof RoleAssignmentDTO && $assignment->role === Roles::MASTER) {
-                $isMaster = true;
+            if ($assignment instanceof RoleAssignmentDTO
+                && in_array($assignment->role, [Roles::MASTER, Roles::PLATFORM_ADMIN], true)) {
+                $isGlobal = true;
                 break;
             }
         }
-        $provider = ($isMaster || !$this->tenantUsesLdap($ctx->tenant->id)) ? $this->local : $this->ldap;
+        $provider = ($isGlobal || !$this->tenantUsesLdap($ctx->tenant->id)) ? $this->local : $this->ldap;
         return $provider->resolveSource($ctx, $input, $existing, $errors);
     }
 }

@@ -1,6 +1,6 @@
 # Roles, scopes and per-tenant directories
 
-Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user. Tenant-aware login resolves the tenant before authentication (`/t/<slug>/`, host/domain/subdomain, `tenant` query/body or shared selector); duplicate email addresses are allowed across tenants and resolved inside the selected tenant, while global master accounts remain above tenants.
+Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user. Tenant-aware login resolves the tenant before authentication (`/t/<slug>/`, host/domain/subdomain, `tenant` query/body or shared selector); duplicate email addresses are allowed across tenants and resolved inside the selected tenant, while platform principals (`core:platform_administrator`, compatibility `core:master_administrator`) remain in the control plane above tenants.
 
 ## Role catalog
 
@@ -8,8 +8,9 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 
 | Role | Typical scope | Summary |
 | --- | --- | --- |
-| `master_administrator` | Global (above tenants) | Owns the installation; only this role creates tenants, configures per-tenant LDAP/AD connections, appoints/revokes tenant administrators and manages master administrators. Wildcard permissions. Records have `tenantId: null` and are not part of any tenant. |
-| `tenant_administrator` | Tenant | A normal tenant user (local in local tenants, LDAP in LDAP tenants). Fills and administers one tenant: users/roles/password management (local accounts in local tenants; directory provisioning for non-admin users in LDAP tenants), support groups, CIs, routing, mail queues, tenant settings and directory/authentication configuration for their own tenant (`admin.auth`). Cannot create tenants or grant tenant/master administrator. |
+| `platform_administrator` | Platform | Platform control-plane principal: provisions tenants, domains/DNS policy, storage providers/regions, app catalogue and platform health/settings. No tenant business data access unless also granted `tenant_administrator` assignments for specific tenants or an explicit `all_tenants` grant. Control-plane identity (`tenantId: null`). |
+| `master_administrator` | Global (temporary compatibility) | Temporary composition of `platform_administrator` plus an all-tenants `tenant_administrator` grant. Kept for compatibility; the clean model is platform scope plus explicit tenant-administrator assignments. |
+| `tenant_administrator` | Tenant (one or many) | Regular tenant-scoped administration role assigned over one or more tenants (`scope tenant:<id>` or explicit `all_tenants` grant). Manages users/roles/password (local accounts or directory provisioning), support groups, CIs, routing, mail queues, tenant storage profile/app bindings, branding/domains, app enablement, backup/restore, tenant settings and directory/authentication configuration (`admin.auth`). Cannot create tenants or grant platform/master administrator. |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes; sole eligible change manager self-approval is audited, strict four-eyes blocks it), manages change process and full change visibility. |
@@ -26,9 +27,12 @@ Legacy role keys (`master_admin`, `tenant_admin`, `manager`, `agent`, `change_ag
 
 A role assignment is `{role, scopeType, scopeId}` with `scopeType`:
 
-- `tenant` - whole active tenant (`scopeId` null)
+- `platform` - platform control-plane scope (`scopeId` null; only `core:platform_administrator`)
+- `all_tenants` - explicit tenant-administrator grant across all tenants (`scopeId` null; only `core:tenant_administrator`)
+- `tenant` - whole active tenant (`scopeId` null) or one specific tenant in a tenant list (`scopeId` = tenant id, `core:tenant_administrator`)
 - `queue` - a support group / support queue (`scopeId` = group id)
 - `ci` - a specific configuration item (`scopeId` = asset id)
+- `project` / `drawer` - a Scope Crepe project or Doc Drawer drawer (`scopeId` = object id)
 
 Examples:
 
@@ -138,7 +142,7 @@ Project overview/list/detail responses, project metadata options, portfolio road
 `ApprovalPolicyService` (`src/Services/ApprovalPolicyService.php`) applies one rule across Sale Sail offers, Tiny Tickets changes, Tiny Tickets service requests/approval chains and Doc Drawer revisions:
 
 - **Automatic sole-approver rule:** self-approval is blocked when another active human user is eligible to perform the same approval on the record and scope (effective permission/role assignment plus CI/queue/project/drawer/node scope, or matching the same approval-chain step principal such as role/group membership). If the actor is the only eligible approver, self-approval is allowed and audited (`selfApproved: true`, sole-approver metadata on events/activities/steps).
-- **Not counted as peers:** inactive users, service/API-only accounts and global master administrators. Effective capability is used rather than a hard-coded role name, so custom role combinations and scoped assignments are respected. Tenant administrators count as approvers when their role grants the relevant permission (for example `app:sale_sail:offers.approve`).
+- **Not counted as peers:** inactive users, service/API-only accounts and platform principals above tenants. Effective capability is used rather than a hard-coded role name, so custom role combinations and scoped assignments are respected. Tenant administrators count as approvers when their role grants the relevant permission (for example `app:sale_sail:offers.approve`).
 - **Per-tenant strict toggle:** `strictFourEyes` on the tenant (Administration -> Workspace settings, `PATCH /api/tenants/{id}`) always blocks self-approval, even when the actor is the sole eligible approver. It is exported/cloned with tenant bundles and defaults to off for new/existing tenants.
 - **Decisions:** approval is the guarded action; rejecting/withdrawing your own request remains allowed. The requester-controlled self-approval opt-out on generic approval chains is removed/ignored.
 
@@ -165,8 +169,8 @@ Identity lookup/authentication is abstracted behind `UserDirectoryProviderInterf
 
 - **Local tenant** (no enabled directory connection): all accounts are local (`authSource: local`).
 - **LDAP tenant** (a directory connection is enabled): every new tenant account - people, tenant administrators and service accounts alike - must come from LDAP (`authSource: ldap`, `externalId` DN, `directoryId`). Local tenant accounts are rejected on create/update, and provisioning verifies the DN actually exists in the directory (base-object lookup), so missing/unreachable entries are rejected.
-- **Master administrators** are **not tenant users**: they live globally above tenants (`tenantId: null`), are always local installation-level break-glass accounts, are excluded from tenant user lists/groups/CI ownership, and switch between tenant contexts after login. Their `master_administrator` assignment has scope `global`; they cannot hold tenant roles. The tenant namespace rule applies only to tenant accounts.
-- Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Tenant administrators with `admin.auth` can configure and test the directory connection and switch their own tenant's backend; master administrators can do so for any tenant and alone appoint tenant/master administrators. Tenant administrators can provision non-admin directory accounts in their tenant.
+- **Platform principals** (`core:platform_administrator` and compatibility `core:master_administrator`) are **not tenant users**: they live in the platform control plane (`tenantId: null`), are always local installation-level accounts, are excluded from tenant user lists/groups/CI ownership, and are created as separate global accounts. `core:platform_administrator` has `platform` scope and only receives tenant access through explicit `core:tenant_administrator` assignments (`tenant:<id>` or `all_tenants`); `core:master_administrator` is a temporary compatibility composition (`global` scope) with an effective all-tenants tenant-administrator grant. The tenant namespace rule applies only to tenant accounts.
+- Tenant administrators in an LDAP tenant are normal LDAP-provisioned tenant users (not local accounts). Tenant administrators with `admin.auth` can configure and test the directory connection and switch their own tenant's backend; platform administrators with a tenant-administrator grant (or compatibility master administrators) can do so for the assigned tenant and alone appoint platform/tenant administrators. Tenant administrators can provision non-admin directory accounts in their assigned tenants.
 - Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API.
 
 The first-run wizard asks for **Authentication source: Local accounts or LDAP / Active Directory**. If LDAP is chosen, host/port/encryption/TLS verification/base DN/bind DN/bind password/user filter are stored for the first tenant; the first master administrator remains local.
@@ -184,7 +188,7 @@ Rules:
 
 - Choosing `accountType: service` forces `apiOnly: true` and clears any password hash; it cannot be switched off while the account is a service account.
 - An `apiOnly` / service account is rejected by `/api/auth/login`, HTTP/Apache Basic, LDAP bind and session establishment. It can authenticate only with `Authorization: Bearer tt_...` API tokens.
-- In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless tenant record. Master administrators are global above tenants and are never service accounts.
+- In an LDAP tenant a service account is still provisioned from a directory entry (external DN), so the tenant has a single identity namespace; after provisioning it is switched to API-key-only access. In a local tenant it is a local passwordless tenant record. Platform administrators (including compatibility masters) live in the control plane above tenants and are never service accounts.
 - Service accounts are ordinary tenant users defined by `accountType`/`apiOnly` flags only. If their roles and support-group membership qualify, they can be assigned incidents, act as routing candidates, own CIs and count as active group members; only interactive authentication is disabled.
 - Tokens remain hashed in the user record; the plaintext token is shown once. Token types restrict capabilities: `full`, `mail_gateway` (`mail.agent`), `sale_sail_inbound` (`app:sale_sail:inbound.receive`), `ci_register` (`ci.register`), `ci_register_update` (`ci.register` + `ci.updateAny`).
 - Service accounts can hold the same role assignments/scopes as people (for example `message_gateway @ tenant`, `ci_discovery @ tenant`).

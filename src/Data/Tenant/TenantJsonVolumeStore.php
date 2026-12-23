@@ -128,15 +128,19 @@ final class TenantJsonVolumeStore implements StorageInterface
         if (preg_match('/^[a-z_]+$/', $type) !== 1) {
             return [];
         }
-        $files = glob($this->directory . '/archive/*/' . $type . '.json') ?: [];
-        rsort($files, SORT_STRING);
+        $files = array_merge(
+            glob($this->directory . '/archive/*/' . $type . '.json') ?: [],
+            glob($this->directory . '/apps/*/archive/*/' . $type . '.json') ?: []
+        );
         $out = [];
         foreach ($files as $file) {
             $year = basename(dirname($file));
             if (preg_match('/^\d{4}$/', $year) === 1) {
-                $out[] = 'archive/' . $year . '/' . $type . '.json';
+                $out['archive/' . $year . '/' . $type . '.json'] = true;
             }
         }
+        $out = array_keys($out);
+        rsort($out, SORT_STRING);
         return $out;
     }
 

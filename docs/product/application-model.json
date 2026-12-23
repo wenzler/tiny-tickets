@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.23.1",
+  "modelVersion": "2026.12.23.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -370,26 +370,38 @@
       "id": "core:master_administrator",
       "type": "platform",
       "scope": "global",
-      "purpose": "Installation owner; tenants, directories, privileged roles and break-glass access.",
+      "purpose": "Temporary compatibility composition of platform administration plus an explicit all-tenants tenant-administrator grant; break-glass installation access.",
       "mapsToOrgRoles": [
         "portfolio_manager",
         "service_operations_manager"
       ],
       "label": "Master Administrator",
-      "description": "Owns the installation and all tenants. Only master administrators create tenants, manage instance settings and grant tenant administrator roles."
+      "description": "Temporary compatibility role: platform administration plus an all-tenants tenant-administrator grant. The clean model is core:platform_administrator at platform scope plus core:tenant_administrator assignments over a list of tenants (or an explicit all_tenants grant)."
+    },
+    {
+      "id": "core:platform_administrator",
+      "type": "platform",
+      "scope": "platform",
+      "purpose": "Platform control-plane principal: provisions tenants, domains, platform providers/settings and platform health; no tenant business data access unless also granted tenant administrator assignments.",
+      "mapsToOrgRoles": [
+        "portfolio_manager",
+        "service_operations_manager"
+      ],
+      "label": "Platform Administrator",
+      "description": "Owns the platform control plane (tenant provisioning, domains/DNS policy, storage providers/regions, app catalogue, platform health/settings). Tenant business data requires a separate core:tenant_administrator assignment for that tenant or an explicit all_tenants grant; platform principals live in the control plane, not as tenant user rows."
     },
     {
       "id": "core:tenant_administrator",
       "type": "platform",
-      "scope": "tenant",
-      "purpose": "Administers one tenant's users, roles, groups, routing, CIs, customer/contract data, mail queues and configuration.",
+      "scope": "tenant (one or many)",
+      "purpose": "Administers one or more tenants: users, roles, groups, routing, CIs, customer/contract data, mail queues, storage profile, auth/LDAP, app enablement, branding/domains, backup/restore and configuration.",
       "mapsToOrgRoles": [
         "service_operations_manager",
         "product_owner",
         "portfolio_manager"
       ],
       "label": "Tenant Administrator",
-      "description": "Administers one tenant: users, teams, authentication, workspace settings, app enablement, messaging and grants workspace roles. Only master and tenant administrators access Administration."
+      "description": "Regular tenant-scoped administration role assigned over one or more tenants (scope tenant:<id> or explicit all_tenants grant). Manages users, teams, authentication/LDAP, storage profile and app bindings, workspace settings, domains/branding, app enablement, backup/restore, messaging and workspace roles. Platform administrators enter tenant data only through a tenant-administrator grant."
     },
     {
       "id": "app:tiny_tickets:change_manager",
@@ -851,13 +863,19 @@
       "name": "Platform core, API shell and storage",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, JSON/SQLite/PostgreSQL partitioned storage backends and capabilities, scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs worker and shared utility support.",
+      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, platform control plane above physically isolated tenant volumes (JSON/SQLite/PostgreSQL, per-app storage/blob bindings), scoped full-text search, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs/events worker and shared utility support.",
       "owns": [
         "App composition root",
         "module registry and routes",
         "request/response/exception envelope",
-        "tenant/auth context",
-        "JSON generation-2, SQLite/PDO and PostgreSQL partitioned storage backends",
+        "tenant/auth/app runtime contexts",
+        "platform control plane (local JSON bootstrap; PlatformControlClient seam for HA control service)",
+        "per-tenant JSON/SQLite/PostgreSQL volumes with default volume, blob store and per-app bindings",
+        "tenant-aware login/realms, domains/branding and path-scoped sessions",
+        "portable tenant backup/restore into fresh volumes and cascade deletion across all bindings",
+        "app module contract (storage namespace/migrations, provider/consumer scopes, events, frontend/API mount metadata)",
+        "cross-app provider contracts with local/remote adapters and delegated app tokens/grants",
+        "tenant-scoped app event outbox/inbox with deduplication",
         "scoped ticket/archive full-text search with recent defaults and bounded history queries",
         "core authorization policy registry, access grants and JSON security catalog",
         "route policy catalog and OpenAPI contract generation/check",
@@ -882,9 +900,24 @@
           "source": "src/Dto/AuthContextDTO.php"
         },
         {
-          "name": "JSON generation-2 data tree",
+          "name": "TenantDTO / tenant storage profile",
           "contractVersion": "2",
-          "source": "src/Data/Json/JsonFileStore.php"
+          "source": "src/Dto/TenantDTO.php"
+        },
+        {
+          "name": "TenantContextDTO / AppContextDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/AppContextDTO.php"
+        },
+        {
+          "name": "PlatformControlClientInterface",
+          "contractVersion": "1",
+          "source": "src/Contracts/PlatformControlClientInterface.php"
+        },
+        {
+          "name": "AppApiClientInterface / AppModuleInterface",
+          "contractVersion": "1",
+          "source": "src/Contracts/AppApiClientInterface.php"
         }
       ],
       "interfaces": [
@@ -918,6 +951,7 @@
       "dependsOn": [],
       "capabilities": [
         "tenant_isolation_and_rbac",
+        "tenant_storage_volumes_and_app_bindings",
         "core_object_authorization",
         "read_only_demo_mode",
         "data_driven_forms_and_modules",
@@ -2229,7 +2263,7 @@
       "label": "Tenant isolation, scoped RBAC and module registry",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Tenant-scoped repositories, additive scoped roles (tenant/queue/ci/project/drawer), deny-by-default core object authorization policy descriptors/standard access maps/JSON security catalog, access grants, CSRF, read-only mode, route/OpenAPI metadata and plug-in module/meta registries.",
+      "summary": "Platform control plane above physically isolated tenant volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with default volume, blob store and optional per-app storage/blob bindings; tenant-aware login/realms, duplicate emails, pre-auth branding and path-scoped sessions; additive scoped roles (platform/tenant/queue/ci/project/drawer), deny-by-default core object authorization policy descriptors/standard access maps/JSON security catalog, access grants, CSRF, read-only mode, route/OpenAPI metadata and plug-in module/meta registries.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2646,6 +2680,49 @@
       ]
     },
     {
+      "id": "tenant_storage_volumes_and_app_bindings",
+      "label": "Tenant-isolated storage volumes, app bindings and backup/restore",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Each tenant owns a default JSON/SQLite/PostgreSQL volume plus tenant blob store and optional per-app record/blob bindings; app data defaults to apps/<appId>/ and blobs to blobs/<appId>/. Tenant backup/restore/delete fans out across all bindings. Cross-app calls use provider contracts with local/remote adapters, delegated app tokens/grants and tenant-scoped app event outbox/inbox; platform control uses PlatformControlClientInterface (local JSON bootstrap, HA service later).",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Data/Tenant/TenantStorageRouter.php",
+        "src/Support/TenantStorageProfile.php",
+        "src/Services/TenantStorageService.php",
+        "src/Services/TenantBackupService.php",
+        "src/Services/AppContextService.php",
+        "src/Services/AppEventService.php",
+        "src/Contracts/PlatformControlClientInterface.php",
+        "src/Contracts/AppApiClientInterface.php",
+        "src/Contracts/AppModuleInterface.php",
+        "bin/tenant-backup",
+        "bin/tenant-restore"
+      ],
+      "issues": [
+        "#57",
+        "#58",
+        "#62",
+        "#63",
+        "#64",
+        "#66"
+      ],
+      "gapIds": [],
+      "docs": [
+        "docs/storage.md",
+        "docs/architecture-modules.md",
+        "docs/platform-shell.md"
+      ]
+    },
+    {
       "id": "service_sla_matrix",
       "label": "Tenant SLA level matrix",
       "status": "implemented",
@@ -2841,7 +2918,7 @@
       "label": "Tenant export, import, clone and cascade deletion",
       "status": "implemented",
       "componentId": "admin_governance",
-      "summary": "Integrity-checked blueprint/full bundles strip secrets, remap references, clone into new tenant with rollback, merge import dry-run and cascade tenant deletion.",
+      "summary": "Integrity-checked blueprint/full bundles strip secrets, remap references, clone into new tenant with rollback, merge import dry-run, portable whole-tenant backup/restore into fresh volumes across all app bindings, and cascade tenant deletion across volumes/blobs/cold archives/jobs.",
       "roles": [
         "portfolio_manager"
       ],
@@ -6914,7 +6991,7 @@
       "status": "accepted",
       "date": "2026-12-23",
       "context": "The shared multi-tenant SQLite/PostgreSQL design and global TINY_TICKETS_STORAGE switch did not give tenants a hard legal/storage boundary; blobs, archives and tenant jobs also needed to live inside the tenant volume, and backend changes needed a clean backup/restore story instead of migration scripts.",
-      "decision": "Introduce a local JSON platform control plane (tenants.json, secrets.json, rate_limits.json, platform jobs) above physically isolated tenant volumes. Each tenant storage profile selects json, sqlite or pgsql with encrypted write-only credentials, region/blobRegion and optional blob/cold paths; TenantStorageRouter routes control documents to the control store and all tenant documents, blobs, cold archives, jobs, outbox, mail queues and app namespaces to the tenant volume. Add explicit /api/control routes, TenantResolver (/t/<slug>/, domains/subdomains, tenant query/body), tenant-aware login with duplicate emails and pre-auth branding, path-scoped sessions, realm mismatch rejection, initial tenant administrator handover, tenant storage UI, and portable whole-tenant backup/restore into fresh volumes (bin/tenant-backup/bin/tenant-restore, API routes, checksum verification, optional target storage/admin). Remove global storage driver config, shared multi-tenant runtime paths and backend-to-backend migration tooling; upgrades/backend changes use backup/restore only.",
+      "decision": "Introduce a local JSON platform control plane (tenants.json, secrets.json, rate_limits.json, platform jobs) behind PlatformControlClientInterface above physically isolated tenant volumes. Each tenant storage profile has a default volume (json/sqlite/pgsql), tenant blob store and optional per-app storage/blob bindings (appBindings) with encrypted write-only credentials, region/blobRegion and optional blob/cold paths; app data defaults to apps/<appId>/ and blobs to blobs/<appId>/, while a binding may override to a separate file/database/region/blob store. TenantStorageRouter routes control documents to the control store and all tenant documents, blobs, cold archives, jobs, outbox, mail queues and app namespaces to the tenant volume; backup/restore/delete fan out across all bindings. Add explicit /api/control routes, TenantResolver (/t/<slug>/, domains/subdomains, tenant query/body), tenant-aware login with duplicate emails and pre-auth branding, path-scoped sessions, realm mismatch rejection, initial tenant administrator handover, tenant storage UI, and portable whole-tenant backup/restore into fresh volumes (bin/tenant-backup/bin/tenant-restore, API routes, checksum verification, optional target storage/admin). Define the app module contract (storage namespace/migrations, provider/consumer scopes, events, frontend/API mount metadata), generic provider contracts with local/remote adapters, tenant-scoped app event outbox/inbox, and the role model core:platform_administrator (platform scope) + core:tenant_administrator assignments over a tenant list/all_tenants grant (core:master_administrator remains a temporary compatibility composition). Remove global storage driver config, shared multi-tenant runtime paths and backend-to-backend migration tooling; upgrades/backend changes use backup/restore only.",
       "rationale": "Makes the tenant a hard physical and legal boundary, keeps control-plane data small and local, lets each tenant choose JSON/SQLite/PostgreSQL and blob/archive location independently, and makes upgrades/restores explicit and verifiable without runtime compatibility shims or migration scripts.",
       "alternatives": [
         "Keep one shared multi-tenant SQLite/PostgreSQL database with tenant_id filters",
@@ -6923,11 +7000,12 @@
         "Infer tenant from the signed-in user only after authentication"
       ],
       "consequences": [
-        "No shared multi-tenant SQLite/PostgreSQL database; each tenant has one isolated JSON directory, SQLite file or PostgreSQL database plus tenant-owned blobs/archives/jobs",
+        "No shared multi-tenant SQLite/PostgreSQL database; each tenant has one isolated default volume plus tenant-owned blobs/archives/jobs and optional per-app bindings; every binding belongs to exactly one tenant",
         "Tenant-aware login resolves tenant before auth via path/domain/subdomain/query/selector; duplicate emails are allowed across tenants and pre-auth branding is tenant-scoped",
-        "Platform control APIs live under /api/control and reject tenant realms; tenant admins manage own storage/LDAP/users while master admins provision/hand over tenants",
-        "Backend changes/upgrades require backup + restore into a fresh tenant volume; global storage config and bin/migrate-storage/StorageMigrationService are removed",
-        "Acceptance matrix covers mixed backends, realm boundaries, blob/cold archive isolation, tenant jobs, app namespaces, backup integrity/restore and deletion"
+        "Platform control APIs live under /api/control and reject tenant realms; platform principals live in the control plane and enter tenant data only through explicit tenant-administrator grants",
+        "App modules declare storage namespace/migrations, provider/consumer scopes, events and frontend/API mount metadata; cross-app calls use provider contracts with local/remote adapters and tenant-scoped event outbox/inbox",
+        "Backend changes/upgrades require backup + restore into a fresh tenant volume across all app bindings; global storage config and bin/migrate-storage/StorageMigrationService are removed",
+        "Acceptance matrix covers mixed backends, realm boundaries, blob/cold archive isolation, tenant jobs, app namespaces/bindings, backup integrity/restore and deletion"
       ],
       "components": [
         "platform_core",
