@@ -25,5 +25,6 @@ Incidents (volume, open/resolved, MTTA minutes, MTTR hours, first-response and r
 
 ## Scope limits and future work
 
+- Dedicated customer/contract dashboard views remain future work; KPI filters already support `customerOrganisationId` and `contractId`, and the service-owner report covers owned services.
 - Portfolio/product-area reports remain postponed until a portfolio/product-area data model exists.
-- Scheduled report delivery (outbox jobs) and additional chart libraries remain separate backlog items.
+- Scheduled report delivery via durable jobs and additional chart libraries remain separate backlog items; offline read-model rebuild/verify snapshots are implemented.

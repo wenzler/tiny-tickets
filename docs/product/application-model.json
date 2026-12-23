@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.22.1",
+  "modelVersion": "2026.12.23.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -73,6 +73,7 @@
           "app:tiny_tickets:service_request_manager"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "service_profile_and_ownership",
           "service_sla_matrix",
           "service_owner_report",
@@ -94,7 +95,6 @@
         ],
         "gapIds": [
           "gap_service_risk_register",
-          "gap_unified_sla_calendars",
           "gap_kpi_reporting_exports"
         ]
       },
@@ -117,6 +117,7 @@
           "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "operations_dashboard_capability",
           "incident_lifecycle_routing_sla",
           "change_approval_and_collision",
@@ -136,10 +137,8 @@
           "Raw individual performance data; aggregated workload is sufficient"
         ],
         "gapIds": [
-          "gap_major_incident_command",
           "gap_monitoring_ingestion",
           "gap_knowledge_quality_loop",
-          "gap_unified_sla_calendars",
           "gap_team_capacity_workload"
         ]
       },
@@ -161,6 +160,7 @@
           "app:tiny_tickets:knowledge_manager"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "product_goals_backlog_roadmap",
           "release_management",
           "service_catalogue_model",
@@ -178,9 +178,6 @@
         ],
         "gapIds": [
           "gap_product_goals_backlog_roadmap",
-          "gap_service_catalogue_model",
-          "gap_self_service_portal",
-          "gap_release_management",
           "gap_knowledge_quality_loop",
           "gap_shared_tasks_approvals",
           "gap_kpi_reporting_exports"
@@ -203,6 +200,7 @@
           "app:tiny_tickets:change_manager"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "product_area_inventory",
           "product_goals_backlog_roadmap",
           "service_profile_and_ownership",
@@ -240,6 +238,7 @@
           "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "portfolio_governance_capability",
           "kpi_reporting_exports",
           "strategy_traceability_outcomes",
@@ -257,8 +256,7 @@
           "gap_portfolio_inventory_finance",
           "gap_kpi_reporting_exports",
           "gap_strategy_traceability",
-          "gap_product_area_ownership",
-          "gap_service_catalogue_model"
+          "gap_product_area_ownership"
         ]
       },
       {
@@ -276,6 +274,7 @@
           "core:tenant_administrator"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "strategy_traceability_outcomes",
           "portfolio_governance_capability",
           "kpi_reporting_exports",
@@ -316,6 +315,7 @@
           "app:tiny_tickets:knowledge_coordinator"
         ],
         "capabilitiesNeeded": [
+          "core_object_authorization",
           "team_capacity_workload",
           "operations_dashboard_capability",
           "major_incident_comms",
@@ -332,7 +332,6 @@
         ],
         "gapIds": [
           "gap_team_capacity_workload",
-          "gap_major_incident_command",
           "gap_shared_tasks_approvals",
           "gap_knowledge_quality_loop"
         ]
@@ -852,20 +851,24 @@
       "name": "Platform core, API shell and storage",
       "specVersion": "1.0.0",
       "status": "implemented",
-      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, JSON storage backend and capabilities, shared permissions and utility support.",
+      "responsibility": "Composition root, auth/session/CSRF, router/module registry, MetaService/forms, JSON/SQLite storage backends and capabilities, core object authorization policy registry/decision service, route policy/OpenAPI contract, durable jobs worker and shared utility support.",
       "owns": [
         "App composition root",
         "module registry and routes",
         "request/response/exception envelope",
         "tenant/auth context",
-        "JSON storage generation 2",
+        "JSON generation-2 and SQLite/PDO storage backends",
+        "core authorization policy registry, access grants and JSON security catalog",
+        "route policy catalog and OpenAPI contract generation/check",
         "form/config registries",
-        "health/storage capabilities"
+        "health/storage capabilities",
+        "durable job queue and leased CLI worker",
+        "bounded reporting read-model snapshots"
       ],
       "doesNotOwn": [
         "domain workflow rules (owned by domain services)",
         "mail/SMTP/IMAP transport",
-        "future SQL/search/job backends"
+        "PostgreSQL application-store adapter and scoped full-text search backend (#18/#19)"
       ],
       "entities": [
         {
@@ -887,12 +890,14 @@
       "interfaces": [
         {
           "kind": "http",
-          "base": "/api/auth, /api/health, /api/meta/forms, /api/privacy"
+          "base": "/api/auth, /api/health, /api/meta/forms, /api/privacy, /api/data-admin"
         },
         {
           "kind": "contract",
           "names": [
-            "Repository interfaces in src/Contracts/*"
+            "Repository interfaces in src/Contracts/*",
+            "AuthorizationPolicyContributorInterface",
+            "JobRepositoryInterface/JobHandlerInterface"
           ]
         },
         {
@@ -900,20 +905,32 @@
           "commands": [
             "php tests/run.php",
             "php bin/migrate-json-layout",
-            "php bin/seed-demo"
+            "php bin/migrate-storage",
+            "php bin/seed-demo",
+            "php bin/job-worker",
+            "php bin/reporting-read-model",
+            "php bin/openapi.php"
           ]
         }
       ],
       "dependsOn": [],
       "capabilities": [
         "tenant_isolation_and_rbac",
+        "core_object_authorization",
         "read_only_demo_mode",
         "data_driven_forms_and_modules",
-        "offline_json_layout_migration"
+        "offline_json_layout_migration",
+        "durable_background_jobs",
+        "sql_scale_search_jobs"
       ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/storage.md",
+        "docs/jobs.md",
+        "docs/reporting.md",
+        "docs/roles-and-directory.md",
+        "docs/api-contract.md",
+        "docs/api/openapi.json",
         "README.md"
       ],
       "sourcePaths": [
@@ -921,7 +938,16 @@
         "src/Core",
         "src/Modules",
         "src/Data/Json",
-        "src/Support"
+        "src/Data/Sql",
+        "src/Support",
+        "src/Services/AuthorizationPolicyRegistry.php",
+        "src/Services/AuthorizationService.php",
+        "src/Services/AccessGrantService.php",
+        "src/Services/RoutePolicyCatalog.php",
+        "src/Services/JobService.php",
+        "bin/job-worker",
+        "bin/reporting-read-model",
+        "bin/openapi.php"
       ]
     },
     {
@@ -1082,8 +1108,8 @@
         "change audit events"
       ],
       "doesNotOwn": [
-        "release grouping/go-no-go/rollback orchestration (#5)",
-        "multi-step approval chains primitive (#3)"
+        "complex cross-parent workflow/BPMN orchestration (shared workflow gap #3)",
+        "release pipeline/environment automation and external monitoring connectors"
       ],
       "entities": [
         {
@@ -1201,17 +1227,18 @@
       "id": "service_requests",
       "name": "Service requests and catalogue",
       "specVersion": "1.0.0",
-      "status": "partial",
-      "responsibility": "Service request creation/approval/fulfilment, flat tenant catalogue option list, customer links and service request timeline.",
+      "status": "implemented",
+      "responsibility": "Tenant-configurable rich service catalogue items (forms, eligibility, pricing, approval metadata, fulfilment hooks) and service requests with queue ownership, approvals, fulfilment and Work Plaza portal exposure.",
       "owns": [
-        "ServiceRequestDTO",
-        "request approval/fulfilment/cancel/reopen actions",
-        "service catalogue option list consumption"
+        "ServiceCatalogItemDTO and tenant service catalogue CRUD under data approval",
+        "per-item FormRenderer request schemas and server-side validation",
+        "eligibility, visibility, pricing/billing metadata and catalogue snapshots",
+        "queue-bound service request lifecycle and fulfilment hooks",
+        "shared approval integration and Work Plaza portal API consumption contract"
       ],
       "doesNotOwn": [
-        "rich per-item catalogue forms/eligibility/cost/fulfilment definitions (#2)",
-        "multi-step/all-approvers approval chain (#3)",
-        "self-service portal client (#4)"
+        "complex cross-parent workflow/BPMN orchestration (shared workflow gap #3)",
+        "product goals/backlog/outcome roadmap (gap_product_goals_backlog_roadmap)"
       ],
       "entities": [
         {
@@ -1244,21 +1271,24 @@
       ],
       "capabilities": [
         "service_request_approval_fulfilment",
+        "service_catalogue_model",
         "data_management_option_lists"
       ],
       "docs": [
-        "docs/itsm-modules.md"
+        "docs/itsm-modules.md",
+        "docs/service-catalogue.md",
+        "docs/work-plaza.md"
       ],
       "sourcePaths": [
         "src/Services/ServiceRequestService.php",
-        "config/forms/service_request.json",
-        "public/assets/js/pages/service-requests.js"
+        "src/Services/ServiceCatalogService.php",
+        "src/Controllers/ServiceCatalogController.php",
+        "src/Services/WorkPlazaService.php",
+        "public/assets/js/pages/categories.js",
+        "public/assets/js/pages/service-requests.js",
+        "public/assets/js/pages/work-plaza.js"
       ],
-      "gapIds": [
-        "gap_service_catalogue_model",
-        "gap_self_service_portal",
-        "gap_shared_tasks_approvals"
-      ]
+      "gapIds": []
     },
     {
       "id": "knowledge",
@@ -1274,7 +1304,7 @@
       "doesNotOwn": [
         "article helpfulness feedback/versioning/review freshness (#11)",
         "external search index/AI embeddings",
-        "customer-facing KB portal UX (#4)"
+        "Work Plaza end-user Help presentation (owned by Work Plaza)"
       ],
       "entities": [
         {
@@ -1456,17 +1486,20 @@
       "name": "Service level management and owner reporting",
       "specVersion": "1.0.0",
       "status": "partial",
-      "responsibility": "Tenant SLA level matrix by criticality/environment, service-owner SLO/CSAT/vulnerability/CMDB/backlog report, and read-model aggregation across components.",
+      "responsibility": "Tenant SLA level matrix by criticality/environment, service-owner SLO/CSAT/vulnerability/CMDB/backlog report, bounded KPI reports/exports/snapshots and read-model aggregation across components.",
       "owns": [
         "SlaLevelDTO",
         "service-owner report read model",
         "SLO trend calculations",
-        "owned-scope/per-service CSAT aggregation"
+        "owned-scope/per-service CSAT aggregation",
+        "standard KPI definitions, bounded date/scope filters, metricFormats and CSV exports",
+        "offline checksummed per-tenant KPI read-model snapshots",
+        "service profile and cross-service operations read models"
       ],
       "doesNotOwn": [
         "incident SLA clocks (incidents)",
-        "full KPI suite/customer dashboards/scheduled exports (#12)",
-        "materialized read models in SQL (future scale slice)"
+        "dedicated customer/contract dashboards and scheduled report delivery (#12)",
+        "portfolio/product-area/investment reporting until those data models exist"
       ],
       "entities": [
         {
@@ -1505,6 +1538,7 @@
         "service_sla_matrix",
         "service_owner_report",
         "csat_service_reporting",
+        "kpi_reporting_exports",
         "service_profile_and_ownership",
         "operations_dashboard_capability"
       ],
@@ -1513,14 +1547,19 @@
         "docs/continual-improvement.md",
         "docs/vulnerabilities.md",
         "docs/service-profiles.md",
-        "docs/operations-dashboard.md"
+        "docs/operations-dashboard.md",
+        "docs/reporting.md"
       ],
       "sourcePaths": [
         "src/Services/SlaLevelService.php",
         "src/Services/ReportingService.php",
+        "src/Services/ReportingQueryService.php",
+        "src/Services/ReportingReadModelService.php",
+        "src/Controllers/ReportingController.php",
+        "bin/reporting-read-model",
+        "config/itsm/reports.json",
         "public/assets/js/pages/reports.js",
-        "src/Services/ServiceProfileService.php",
-        "src/Controllers/ServiceProfileController.php",
+        "public/assets/js/pages/report-kpis.js",
         "public/assets/js/pages/services.js",
         "public/assets/js/pages/operations.js"
       ],
@@ -1544,7 +1583,7 @@
       ],
       "doesNotOwn": [
         "service-owner report rendering (SLM)",
-        "product backlog/roadmap outcomes",
+        "product goals/backlog/outcome roadmap (gap_product_goals_backlog_roadmap)",
         "external survey tooling"
       ],
       "entities": [
@@ -1596,7 +1635,6 @@
         "public/assets/js/pages/improvement.js"
       ],
       "gapIds": [
-        "gap_shared_tasks_approvals",
         "gap_product_goals_backlog_roadmap"
       ]
     },
@@ -1673,7 +1711,7 @@
         "vulnerability findings summary"
       ],
       "doesNotOwn": [
-        "fetching/scheduling/API keys for external vulnerability feeds (external worker/#20)",
+        "external vulnerability feed fetching/scheduling/API key management (external worker/integration)",
         "remediation workflow/ticketing automation",
         "full vulnerability risk acceptance workflow"
       ],
@@ -1934,19 +1972,21 @@
       "name": "Integration seams and extensibility",
       "specVersion": "1.0.0",
       "status": "partial",
-      "responsibility": "Provider/plugin seams and API contracts for external systems: CI discovery CLI/plugins, vulnerability provider adapter, auth providers, future webhooks/jobs/events and external AI/automation bot clients.",
+      "responsibility": "Provider/plugin seams and API contracts for external systems: CI discovery CLI/plugins, vulnerability provider adapter, auth providers, durable job handlers, OpenAPI bot actor contract, delegated app/provider APIs and external AI/automation clients.",
       "owns": [
         "CI discovery runner/plugin contract",
         "VulnerabilityProviderInterface example",
         "AuthProviderInterface / UserDirectoryProviderInterface",
-        "external agent/CLI conventions"
+        "external agent/CLI conventions and OpenAPI bot actor contract",
+        "durable job handler/worker seam",
+        "delegated app token and provider HTTP API conventions"
       ],
       "doesNotOwn": [
-        "running external workers/daemons in core",
+        "running external feed/worker daemons inside HTTP core",
         "vendor-specific monitoring/alerting connectors or model hosting",
         "AI assistant sidecars, suggestion feeds or model calls in core",
-        "outbound webhooks (#7)",
-        "background job runner (#20)"
+        "outbound webhook subscriptions/signed event delivery (#7)",
+        "monitoring/alert ingestion connector (#8)"
       ],
       "entities": [],
       "interfaces": [
@@ -1955,14 +1995,21 @@
           "names": [
             "AuthProviderInterface",
             "UserDirectoryProviderInterface",
-            "VulnerabilityProviderInterface"
+            "VulnerabilityProviderInterface",
+            "JobHandlerInterface"
           ]
+        },
+        {
+          "kind": "http",
+          "base": "/api/tiny-tickets/v1/portal, /api/sale-sail/agent, /api/vulnerabilities"
         },
         {
           "kind": "cli",
           "commands": [
             "bin/ci-discovery",
-            "plugins/nmap_discover.py"
+            "plugins/nmap_discover.py",
+            "bin/job-worker",
+            "bin/openapi.php"
           ]
         }
       ],
@@ -1971,12 +2018,16 @@
       ],
       "capabilities": [
         "ci_discovery_plugin",
-        "external_integration_boundaries"
+        "external_integration_boundaries",
+        "ai_bot_api_spec",
+        "durable_background_jobs"
       ],
       "docs": [
         "docs/api-contract.md",
+        "docs/api/bot-actors.md",
         "docs/ci-discovery.md",
         "docs/vulnerabilities.md",
+        "docs/jobs.md",
         "docs/storage.md"
       ],
       "sourcePaths": [
@@ -1987,9 +2038,7 @@
       ],
       "gapIds": [
         "gap_webhooks_event_stream",
-        "gap_monitoring_ingestion",
-        "gap_ai_bot_api_spec",
-        "gap_sql_scale_search_jobs"
+        "gap_monitoring_ingestion"
       ]
     },
     {
@@ -2101,9 +2150,9 @@
         "restricted page approval rules"
       ],
       "doesNotOwn": [
-        "inline comments (later slice)",
-        "external connectors (backlog)",
-        "server-side PDF generation"
+        "in-browser draw.io editing (render-only embedded SVG implemented)",
+        "server-side PDF generation",
+        "Jira OAuth service-account flows and additional external connector/widget types"
       ],
       "entities": [
         {
@@ -2156,7 +2205,9 @@
         "public/assets/js/pages/drawer.js",
         "public/assets/js/pages/drawer-page.js",
         "public/assets/js/pages/drawer-editor.js",
-        "public/assets/js/pages/drawer-history.js"
+        "public/assets/js/pages/drawer-history.js",
+        "public/assets/js/pages/drawer-space.js",
+        "public/assets/js/pages/drawer-file.js"
       ]
     }
   ],
@@ -2166,7 +2217,7 @@
       "label": "Tenant isolation, scoped RBAC and module registry",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Tenant-scoped repositories, additive scoped roles (tenant/queue/ci), permission checks, CSRF, read-only mode and plug-in module/meta registries.",
+      "summary": "Tenant-scoped repositories, additive scoped roles (tenant/queue/ci/project/drawer), deny-by-default core object authorization policy descriptors/standard access maps/JSON security catalog, access grants, CSRF, read-only mode, route/OpenAPI metadata and plug-in module/meta registries.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2184,7 +2235,49 @@
         "src/App.php",
         "src/Modules",
         "src/Services/AuthService.php",
-        "config/itsm/permissions.json"
+        "config/itsm/permissions.json",
+        "src/Services/AuthorizationPolicyRegistry.php",
+        "src/Services/AuthorizationService.php",
+        "src/Services/AccessGrantService.php",
+        "src/Services/RoutePolicyCatalog.php",
+        "bin/openapi.php"
+      ]
+    },
+    {
+      "id": "core_object_authorization",
+      "label": "Core object authorization, security catalog and route contract",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Contributed module policy descriptors and deny-by-default AuthorizationService decisions with tenant/scope/ACL/ownership/constraint hooks, reusable access grants with principal matching and offline migrations, versioned JSON security catalog, standard object access maps consumed by all pages, route policy metadata/OpenAPI 3.1 contract with drift check, and API-only bot actor rules/recipes.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance",
+        "incidents"
+      ],
+      "sourcePaths": [
+        "src/Services/AuthorizationPolicyRegistry.php",
+        "src/Services/AuthorizationService.php",
+        "src/Services/RoutePolicyCatalog.php",
+        "src/Services/AccessGrantService.php",
+        "bin/openapi.php",
+        "docs/roles-and-directory.md",
+        "docs/api-contract.md",
+        "docs/api/openapi.json",
+        "docs/api/bot-actors.md"
+      ],
+      "docs": [
+        "docs/roles-and-directory.md",
+        "docs/architecture-modules.md",
+        "docs/api-contract.md",
+        "docs/api/bot-actors.md"
       ]
     },
     {
@@ -2376,9 +2469,9 @@
     {
       "id": "service_request_approval_fulfilment",
       "label": "Service request approval and fulfilment",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Service request create/approve/reject/start/fulfil/cancel/reopen with customer links and timeline; catalogue is a flat option list awaiting rich item model.",
+      "summary": "Queue-bound service request create/approve/reject/start/fulfil/cancel/reopen with customer links, timeline and shared approval chains over the rich service catalogue (per-item forms, eligibility, pricing/approval metadata, fulfilment hooks, versions) and Work Plaza portal consumption.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2389,10 +2482,17 @@
         "service_requests"
       ],
       "sourcePaths": [
-        "src/Services/ServiceRequestService.php"
+        "src/Services/ServiceRequestService.php",
+        "src/Services/ServiceCatalogService.php",
+        "src/Services/ApprovalService.php",
+        "src/Services/WorkPlazaService.php",
+        "src/Controllers/ServiceCatalogController.php",
+        "public/assets/js/pages/service-requests.js"
       ],
       "docs": [
-        "docs/itsm-modules.md"
+        "docs/itsm-modules.md",
+        "docs/service-catalogue.md",
+        "docs/work-plaza.md"
       ],
       "issues": [
         "#2",
@@ -2405,7 +2505,7 @@
       "label": "KCS knowledge lifecycle and coverage",
       "status": "partial",
       "componentId": "knowledge",
-      "summary": "Draft/review/published/archived articles linked to services/CIs with explicit internal (default agents-only) or end_user audience; only published end_user articles surface in Work Plaza Help; basic search, audience filtering and coverage gap reporting; no helpfulness/review freshness/versioning yet.",
+      "summary": "Draft/review/published/archived articles linked to services/CIs with explicit internal (default agents-only) or end_user audience; only published end_user articles surface in Work Plaza Help; category/audience/asset/mine filtering, audience badges and coverage gap reporting; no helpfulness feedback, review freshness/stale flags, article version retrieval or deterministic resolution suggestions yet.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2417,7 +2517,10 @@
         "knowledge"
       ],
       "sourcePaths": [
-        "src/Services/KnowledgeService.php"
+        "src/Services/KnowledgeService.php",
+        "src/Services/KnowledgePolicies.php",
+        "src/Controllers/KnowledgeController.php",
+        "public/assets/js/pages/knowledge.js"
       ],
       "docs": [
         "docs/itsm-modules.md"
@@ -2854,7 +2957,7 @@
       "label": "External integration boundaries and provider interfaces",
       "status": "partial",
       "componentId": "integrations_extensibility",
-      "summary": "Auth/provider/vulnerability/plugin seams keep external fetching, scheduling and vendor logic out of core; webhooks/jobs/events not implemented yet.",
+      "summary": "Auth/provider/vulnerability/plugin seams, durable leased background jobs/worker, OpenAPI 3.1 bot actor contract and delegated app/provider HTTP APIs keep external fetching, scheduling and vendor logic out of core; outbound webhooks/event streams and monitoring alert ingestion remain planned.",
       "roles": [
         "service_operations_manager"
       ],
@@ -2863,23 +2966,37 @@
       ],
       "sourcePaths": [
         "src/Contracts",
-        "src/Security"
+        "src/Security",
+        "src/Services/JobService.php",
+        "src/Services/JobHandlerRegistry.php",
+        "bin/job-worker",
+        "bin/openapi.php",
+        "docs/jobs.md",
+        "docs/api-contract.md",
+        "docs/api/bot-actors.md"
       ],
       "docs": [
         "docs/vulnerabilities.md",
-        "docs/storage.md"
+        "docs/storage.md",
+        "docs/jobs.md",
+        "docs/api-contract.md",
+        "docs/api/bot-actors.md"
       ],
       "issues": [
         "#7",
-        "#20"
+        "#8"
+      ],
+      "gapIds": [
+        "gap_webhooks_event_stream",
+        "gap_monitoring_ingestion"
       ]
     },
     {
       "id": "service_catalogue_model",
-      "label": "Rich service catalogue backend (forms, eligibility, SLA, cost, fulfilment)",
-      "status": "planned",
+      "label": "Rich service catalogue backend (forms, eligibility, pricing, approval and fulfilment)",
+      "status": "implemented",
       "componentId": "service_requests",
-      "summary": "Per-item request forms, visibility/eligibility, SLA/approval/cost metadata, fulfilment and linked standard-change templates.",
+      "summary": "Tenant-configurable catalogue items with versioned localized FormRenderer schemas, CI pickers, eligibility and visibility rules, approval metadata, cost/token/currency pricing, subscription/product hooks, removal mappings, fulfilment checklists/hooks, linked change/knowledge references, data-governed CRUD and immutable request snapshots; Work Plaza consumes the eligible catalogue.",
       "roles": [
         "service_manager",
         "product_owner",
@@ -2890,12 +3007,24 @@
         "service_requests",
         "self_service_portal"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Dto/ServiceCatalogItemDTO.php",
+        "src/Services/ServiceCatalogService.php",
+        "src/Controllers/ServiceCatalogController.php",
+        "public/assets/js/pages/categories.js",
+        "src/Services/WorkPlazaService.php",
+        "docs/service-catalogue.md"
+      ],
       "issues": [
         "#2"
       ],
       "gapIds": [
         "gap_service_catalogue_model"
+      ],
+      "docs": [
+        "docs/service-catalogue.md",
+        "docs/work-plaza.md",
+        "docs/itsm-modules.md"
       ]
     },
     {
@@ -3151,9 +3280,9 @@
     {
       "id": "kpi_reporting_exports",
       "label": "Reporting/KPI suite, customer/contract dashboards and scheduled exports",
-      "status": "planned",
+      "status": "partial",
       "componentId": "slm_reporting",
-      "summary": "Standard KPI definitions with date/scope filters, customer/contract dashboards, CSV exports and scheduled delivery foundation.",
+      "summary": "Standard KPI definitions with date-range/timezone/scope filters and metricFormats, incident/request/change/release/problem/knowledge/improvement/customer-contract KPIs, report definitions API, CSV export with formula-injection escaping, KPI report UI and offline checksummed per-tenant read-model snapshots are implemented; dedicated customer/contract dashboard views and scheduled report delivery remain.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3167,12 +3296,25 @@
         "kpi_reporting",
         "service_report"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/ReportingService.php",
+        "src/Services/ReportingQueryService.php",
+        "src/Services/ReportingReadModelService.php",
+        "src/Controllers/ReportingController.php",
+        "config/itsm/reports.json",
+        "bin/reporting-read-model",
+        "public/assets/js/pages/report-kpis.js",
+        "public/assets/js/pages/reports.js"
+      ],
       "issues": [
         "#12"
       ],
       "gapIds": [
         "gap_kpi_reporting_exports"
+      ],
+      "docs": [
+        "docs/reporting.md",
+        "docs/itsm-modules.md"
       ]
     },
     {
@@ -3180,7 +3322,7 @@
       "label": "Enterprise security and operations readiness",
       "status": "planned",
       "componentId": "directory_identity",
-      "summary": "OIDC/SAML SSO, MFA/session controls, SCIM/deprovisioning, retention/legal hold CLI, quotas and operational hardening.",
+      "summary": "OIDC/SAML SSO, MFA/session-policy hardening, SCIM/deprovisioning, service quotas and stateless multi-frontend/remote-hardening operations remain; tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance.",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -3194,14 +3336,20 @@
       ],
       "gapIds": [
         "gap_enterprise_security"
+      ],
+      "docs": [
+        "docs/governance.md",
+        "docs/privacy-requests.md",
+        "docs/archiving.md",
+        "docs/platform-shell.md"
       ]
     },
     {
       "id": "sql_scale_search_jobs",
-      "label": "SQL/PDO backend, tenant/time partitions, scoped search and background jobs",
+      "label": "SQL/PDO backend, PostgreSQL partitions, scoped search and background jobs",
       "status": "partial",
       "componentId": "platform_core",
-      "summary": "SQLite/PDO relational backend with schema migrations, dedicated tenant tables/indexes, transactions, sequence/outbox atomicity, offline JSON->SQLite migration tool and read-only mode implemented (#17). PostgreSQL/partitioning (#18), scoped search (#19), jobs (#20) and reporting read models (#21) remain planned.",
+      "summary": "SQLite/PDO relational backend and offline JSON->SQLite migration (#17), durable leased background jobs/CLI worker with real SLA/archive/lifecycle/governance handlers and PostgreSQL job repository DDL (#20), and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. PostgreSQL application-store wiring/partitioning (#18) and scoped full-text history search (#19) remain planned; scheduled report delivery is covered by gap_kpi_reporting_exports.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3215,23 +3363,35 @@
         "src/Data/Sql/SqlDocumentStore.php",
         "src/Data/Sql/SqlConnection.php",
         "src/Data/Sql/SqlSchema.php",
+        "src/Data/Sql/SqlJobRepository.php",
+        "src/Data/Sql/PostgresJobRepository.php",
+        "config/sql/postgres_jobs.sql",
         "src/Services/StorageMigrationService.php",
         "bin/migrate-storage",
-        "docs/storage.md"
+        "src/Services/JobService.php",
+        "src/Services/JobHandlerRegistry.php",
+        "bin/job-worker",
+        "src/Services/ReportingService.php",
+        "src/Services/ReportingQueryService.php",
+        "src/Services/ReportingReadModelService.php",
+        "bin/reporting-read-model",
+        "docs/storage.md",
+        "docs/jobs.md",
+        "docs/reporting.md"
       ],
       "issues": [
         "#15",
         "#16",
         "#18",
-        "#19",
-        "#20",
-        "#21"
+        "#19"
       ],
       "gapIds": [
         "gap_sql_scale_search_jobs"
       ],
       "docs": [
-        "docs/storage.md"
+        "docs/storage.md",
+        "docs/jobs.md",
+        "docs/reporting.md"
       ]
     },
     {
@@ -3303,7 +3463,7 @@
       "label": "Product goals, backlog, roadmap, releases and outcome measures",
       "status": "planned",
       "componentId": "service_requests",
-      "summary": "Link product goals/outcome measures, prioritised backlog/roadmap items, feedback and releases/changes so teams can see why work is planned and whether it worked.",
+      "summary": "Link product-level goals/outcome measures, prioritised product backlog and roadmap themes to feedback, releases/changes and outcome tracking so product owners can see why work is planned and whether it worked. Scope Crepe supplies project-local roadmaps, sprints, ceremonies, PRINCE2 and portfolio delivery rollups; no cross-product product-owner goals/outcome workspace exists yet.",
       "roles": [
         "product_owner",
         "product_area_owner",
@@ -3315,13 +3475,19 @@
         "product_delivery_workspace",
         "continual_improvement"
       ],
-      "sourcePaths": [],
-      "issues": [
-        "#5",
-        "#12"
+      "sourcePaths": [
+        "src/Services/ProjectService.php",
+        "src/Services/ReleaseService.php",
+        "docs/project-management.md",
+        "docs/release-management.md"
       ],
+      "issues": [],
       "gapIds": [
         "gap_product_goals_backlog_roadmap"
+      ],
+      "docs": [
+        "docs/project-management.md",
+        "docs/release-management.md"
       ]
     },
     {
@@ -3329,7 +3495,7 @@
       "label": "Product area hierarchy, cross-product map, shared risks and investment summaries",
       "status": "planned",
       "componentId": "assets_dcim",
-      "summary": "Group services/products into product areas with ownership, dependencies, shared risks, investment and outcome rollups.",
+      "summary": "Group services/products into product areas with ownership, dependencies, shared risks, investment and outcome rollups; existing service ownership, data-managed catalogue categories and Scope Crepe portfolio roadmap/report are foundations, but area hierarchy/cross-product rollups do not exist yet.",
       "roles": [
         "product_area_owner",
         "portfolio_manager",
@@ -3349,7 +3515,7 @@
       "label": "Portfolio inventory, lifecycle, costs, demand and prioritisation",
       "status": "planned",
       "componentId": "slm_reporting",
-      "summary": "Portfolio-level inventory/lifecycle, cost/chargeback, demand/capacity, risk, strategic alignment and prioritisation decisions.",
+      "summary": "Portfolio-level lifecycle inventory, cost/chargeback, demand/capacity scenarios, risk and prioritisation decisions; project cost forecasts/hourly rates/currencies, contract entitlements and catalogue pricing provide foundations, but no portfolio investment/demand/prioritisation model exists yet.",
       "roles": [
         "portfolio_manager",
         "strategic_product_manager",
@@ -3359,9 +3525,12 @@
         "portfolio_governance",
         "kpi_reporting"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/ProjectService.php",
+        "src/Services/ProjectInsightsService.php",
+        "docs/project-management.md"
+      ],
       "issues": [
-        "#2",
         "#12"
       ],
       "gapIds": [
@@ -3373,7 +3542,7 @@
       "label": "Strategy-to-product traceability, roadmap themes and outcome progress",
       "status": "planned",
       "componentId": "slm_reporting",
-      "summary": "Trace themes/outcomes to services/products/initiatives with assumptions and progress/outcome measures.",
+      "summary": "Trace strategic themes/outcomes to services/products/initiatives with assumptions, roadmap themes and progress/outcome measures; PRINCE2 project benefits/tolerances provide a project-level foundation, but no cross-portfolio strategy traceability model exists yet.",
       "roles": [
         "strategic_product_manager",
         "portfolio_manager",
@@ -3394,7 +3563,7 @@
       "label": "Team workload, queue distribution, ownership, skills and handoffs",
       "status": "planned",
       "componentId": "admin_governance",
-      "summary": "Team/queue workload, ownership map, capacity/skills signals, handoff and escalation visibility for team leads and operations managers.",
+      "summary": "Team-level workload/queue distribution, ownership map, capacity/skills signals, handoff and escalation visibility for team leads and operations managers; operations dashboard support-group/assignee workload and Scope Crepe sprint capacity/velocity are foundations, but no cross-team skills/handoff workspace exists yet.",
       "roles": [
         "service_operations_manager",
         "people_manager_team_lead",
@@ -3406,9 +3575,7 @@
         "operations_dashboard"
       ],
       "sourcePaths": [],
-      "issues": [
-        "#12"
-      ],
+      "issues": [],
       "gapIds": [
         "gap_team_capacity_workload"
       ]
@@ -3551,7 +3718,7 @@
       "label": "Durable background jobs and leased CLI worker",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Storage-backed durable job/outbox abstraction (jobs.json JSON backend or indexed SQLite jobs table migration 5) with redacted payloads, tenant/global scope, per-scope idempotency keys, atomic lease claims and visibility timeout/reclaim, retry/backoff/dead-lettering, results/errors inspection, leased CLI worker (inspect/enqueue/dry-run/once/concurrent/graceful shutdown), handler registry with real SLA alert and archival consumers, tenant purge and export exclusion. Includes PostgreSQL PostgresJobRepository and config/sql/postgres_jobs.sql DDL ready for the #18 PostgreSQL storage adapter (FOR UPDATE SKIP LOCKED claims/unique idempotency conflicts).",
+      "summary": "Storage-backed durable job/outbox abstraction (jobs.json JSON backend or indexed SQLite jobs table migration 5) with redacted payloads, tenant/global scope, per-scope idempotency keys, atomic lease claims and visibility timeout/reclaim, retry/backoff/dead-lettering, results/errors inspection, leased CLI worker (inspect/enqueue/dry-run/once/concurrent/graceful shutdown), handler registry with SLA alert, archival, Governance lifecycle and scheduled-assessment handlers, tenant purge and export exclusion. Includes PostgreSQL PostgresJobRepository and config/sql/postgres_jobs.sql DDL ready for the #18 PostgreSQL storage adapter (FOR UPDATE SKIP LOCKED claims/unique idempotency conflicts).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3562,7 +3729,8 @@
         "people_manager_team_lead"
       ],
       "views": [
-        "admin_governance"
+        "admin_governance",
+        "kpi_reporting"
       ],
       "sourcePaths": [
         "src/Dto/JobDTO.php",
@@ -4136,9 +4304,10 @@
       "componentIds": [
         "service_requests",
         "changes",
-        "continual_improvement"
+        "continual_improvement",
+        "project_delivery"
       ],
-      "description": "Product-owner workspace for goals, prioritised backlog, roadmap themes, linked releases/changes, feedback and outcome measures.",
+      "description": "Product-owner workspace for product-level goals/outcome measures, prioritised product backlog and roadmap themes linked to releases/changes, feedback and outcome measures; Scope Crepe already supplies project-local roadmaps, ceremonies and delivery rollups.",
       "contentSections": [
         "goals and outcome measures",
         "backlog/roadmap items",
@@ -4164,7 +4333,7 @@
         "slm_reporting",
         "continual_improvement"
       ],
-      "description": "Group products/services into areas with ownership, dependencies, shared risks, investment summary and outcome rollups.",
+      "description": "Group services/products into product areas with ownership, dependencies, shared risks, investment summary and outcome rollups; existing service profiles, catalogue categories and project portfolio rollups are foundations.",
       "contentSections": [
         "area inventory and ownership",
         "dependency/cross-product map",
@@ -4190,7 +4359,7 @@
         "customers_contracts",
         "slm_reporting"
       ],
-      "description": "Portfolio inventory, lifecycle, cost/chargeback, demand, risk and prioritisation view for investment and capacity decisions.",
+      "description": "Portfolio inventory, lifecycle, cost/chargeback, demand, risk and prioritisation view for investment and capacity decisions; project cost/currency forecasts, contracts and catalogue pricing are foundations.",
       "contentSections": [
         "inventory/lifecycle",
         "cost/chargeback",
@@ -4215,7 +4384,7 @@
       "componentIds": [
         "slm_reporting"
       ],
-      "description": "Strategic themes/outcomes traced to products/services, roadmap initiatives, assumptions and progress/outcome measures.",
+      "description": "Strategic themes/outcomes traced to products/services, roadmap initiatives, assumptions and progress/outcome measures; project-level PRINCE2 benefits/tolerances are foundations.",
       "contentSections": [
         "strategic themes/outcomes",
         "product/service traceability",
@@ -4243,7 +4412,7 @@
         "problems",
         "service_requests"
       ],
-      "description": "Team-level workload/queue distribution, ownership, skills/capacity signals, handoffs and escalation list.",
+      "description": "Team-level workload/queue distribution, ownership, skills/capacity signals, handoffs and escalation list; operations workload and project sprint capacity are foundations.",
       "contentSections": [
         "queue workload",
         "ownership/assignment map",
@@ -4263,17 +4432,16 @@
     {
       "id": "kpi_reporting",
       "label": "KPI suite & exportable reports",
-      "status": "planned",
+      "status": "partial",
       "componentIds": [
         "slm_reporting"
       ],
-      "description": "Standard KPI definitions, date-range/scope filters, customer/contract dashboards, CSV exports and scheduled report delivery foundation.",
+      "description": "Standard KPI definitions, date/timezone/scope filters, metricFormats and CSV exports with offline read-model snapshots are implemented in the Reports workspace; dedicated customer/contract dashboard views and scheduled report delivery remain backlog.",
       "contentSections": [
         "incident/request KPIs",
-        "change/release KPIs",
-        "service/customer KPIs",
-        "CSAT/vulnerability KPIs",
-        "CSV exports"
+        "change/release/problem/knowledge/improvement KPIs",
+        "service/customer/contract KPIs",
+        "CSV exports and offline checkpoints"
       ],
       "roleFit": {
         "service_manager": 4,
@@ -4283,7 +4451,8 @@
         "portfolio_manager": 4,
         "strategic_product_manager": 4,
         "people_manager_team_lead": 2
-      }
+      },
+      "route": "#/reports/kpis"
     },
     {
       "id": "self_service_portal",
@@ -4311,19 +4480,21 @@
         "portfolio_manager": 0,
         "strategic_product_manager": 0,
         "people_manager_team_lead": 1
-      }
+      },
+      "route": "#/plaza"
     },
     {
       "id": "approvals_tasks",
       "label": "Tasks, checklists & approval chains",
-      "status": "planned",
+      "status": "implemented",
       "componentIds": [
         "platform_core",
+        "incidents",
         "changes",
         "service_requests",
         "continual_improvement"
       ],
-      "description": "Reusable task/checklist and multi-step/all-approvers primitive attached to changes, service requests, PIRs, releases and other records.",
+      "description": "Reusable task/checklist and multi-step/all-any-ordered approval primitive attached to incidents, changes, problems, service requests, PIRs, Governance assessments/findings and other records through the shared Tasks & approvals panel.",
       "contentSections": [
         "my/team tasks",
         "checklists",
@@ -4431,7 +4602,7 @@
     {
       "id": "gap_service_catalogue_model",
       "title": "Service catalogue lacks per-item backend model",
-      "description": "Catalogue is a flat option list; no per-item forms, visibility/eligibility, SLA/cost/approval metadata or fulfillment definitions.",
+      "description": "Implemented tenant-configurable service catalogue items with per-item forms, eligibility/visibility, pricing/billing metadata, approval policies, fulfilment hooks/checklists, linked references, version snapshots, data-governed CRUD and Work Plaza portal consumption (#2).",
       "affectedRoles": [
         "service_manager",
         "product_owner",
@@ -4442,7 +4613,7 @@
         "service_requests"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#2"
       ]
@@ -4450,7 +4621,7 @@
     {
       "id": "gap_shared_tasks_approvals",
       "title": "Advanced cross-module workflow orchestration beyond shared tasks/approvals",
-      "description": "Shared tasks/checklists and declarative approval chains are implemented (#3); complex BPMN/workflow designer, conditional branching and cross-parent orchestration remain future work.",
+      "description": "Shared tasks/checklists and declarative single/all/any/ordered approval chains are implemented (#3) across incidents, changes, problems, service requests, PIRs and Governance records with delegation, expiry and self-approval policy. Visual workflow/BPMN authoring, conditional branching, SLA-driven escalation and cross-parent orchestration remain future work.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4472,7 +4643,7 @@
     {
       "id": "gap_self_service_portal",
       "title": "No Work Plaza self-service portal or manager approval inbox",
-      "description": "Requesters use simplified staff pages; no Work Plaza plugin/app catalogue browsing client, manager-approval inbox or customer-facing portal experience.",
+      "description": "Implemented Work Plaza plugin/app (#4) with category-first eligible catalogue browse/search, per-item request forms, own requests/incidents, subscriptions/product inventory/removal, shared approval inbox, feedback and published end-user help through delegated app grants/tokens and the portal API.",
       "affectedRoles": [
         "service_manager",
         "product_owner",
@@ -4490,7 +4661,7 @@
     {
       "id": "gap_release_management",
       "title": "No release/deployment management layer",
-      "description": "Changes are managed individually; release grouping, runbooks, go/no-go checks, rollout/rollback outcome metrics are absent.",
+      "description": "Implemented release grouping of approved changes with UTC windows, go/no-go checklists, freeze/collision/unapproved-change deployment gates, outcomes/rollback verification, linked incidents/PIR/improvement actions, calendar markers, KPIs and transfer/delete lifecycle (#5).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4509,7 +4680,7 @@
     {
       "id": "gap_unified_sla_calendars",
       "title": "SLA clocks are 24/7 and split from SLM matrix",
-      "description": "Incident SLA uses 24/7 priority policy while SLM is a separate CI criticality/environment matrix; no business calendars/holidays, breach alerts or SR/change clocks.",
+      "description": "Implemented tenant business calendars, unified SLA/SLM clocks for incidents/service requests/changes with contract->CI matrix->priority precedence, configurable pauses, near-breach/breach alerts via SLA service/durable jobs and unified KPI reporting (#6).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager"
@@ -4527,7 +4698,7 @@
     {
       "id": "gap_webhooks_event_stream",
       "title": "No outbound webhooks or event stream",
-      "description": "External systems cannot subscribe to versioned domain events with signed delivery, retries and replay.",
+      "description": "Durable leased jobs/queue and OpenAPI bot actor APIs are implemented, but there is no outbound webhook subscription/event stream with versioned event envelopes, signed delivery, retries and replay.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager"
@@ -4544,7 +4715,7 @@
     {
       "id": "gap_monitoring_ingestion",
       "title": "No monitoring/alert ingestion connector",
-      "description": "Monitoring tools cannot push deduplicated/grouped alerts for auto incident lifecycle and resolve.",
+      "description": "Vulnerability provider seams and durable jobs exist, but monitoring tools cannot yet push vendor-neutral deduplicated/grouped alerts for automatic incident lifecycle and resolve.",
       "affectedRoles": [
         "service_operations_manager",
         "people_manager_team_lead"
@@ -4562,7 +4733,7 @@
     {
       "id": "gap_ai_bot_api_spec",
       "title": "No maintained machine-readable API spec and bot actor recipes",
-      "description": "Routes are documented in prose but there is no versioned OpenAPI-level contract and validated actor recipes (auth, role/scoped permissions, resolver/dispatcher workflows) for external AI/automation bots. Sidecar AI assistants and suggestion feeds are explicitly rejected.",
+      "description": "Implemented OpenAPI 3.1 contract at docs/api/openapi.json with route coverage and core policy metadata checks, API-only bot actor guide/curl recipes at docs/api/bot-actors.md and resolver/dispatcher flow tests; sidecar assistants, suggestion feeds and model calls remain explicitly out of scope (#9).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4582,7 +4753,7 @@
     {
       "id": "gap_major_incident_command",
       "title": "Major incident flag lacks command/communications workflow",
-      "description": "Major incident boolean/priority and auto-draft PIR exist, but no commander/comms/scribe roles, structured updates, next-update tracking or incident-command workspace.",
+      "description": "Implemented major incident command panel/roles, structured public/stakeholder/internal updates with channels, next-update tracking, linked problems/known errors/changes/freeze/CIs/children and PIR linkage (#10).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4602,7 +4773,7 @@
     {
       "id": "gap_knowledge_quality_loop",
       "title": "Knowledge lacks quality feedback, versions and freshness loop",
-      "description": "No helpfulness feedback, review dates/stale flags, article version retrieval or deterministic resolution suggestions on incidents.",
+      "description": "Staff KCS lifecycle, internal/end_user audience and Work Plaza Help are implemented; helpfulness feedback, review dates/stale freshness flags, article version retrieval and deterministic resolution suggestions on incidents remain absent.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4621,8 +4792,8 @@
     },
     {
       "id": "gap_kpi_reporting_exports",
-      "title": "No standard KPI suite, customer dashboards or exports",
-      "description": "Reporting is mainly the service-owner report; no configurable standard KPI suite, customer/contract dashboards, CSV exports or scheduled delivery.",
+      "title": "No customer/contract dashboard views or scheduled report delivery",
+      "description": "Standard KPI definitions, bounded date/timezone/scope filters, metricFormats, CSV exports, KPI report UI and offline checksummed read-model snapshots are implemented (#12); dedicated customer/contract dashboard views and scheduled report delivery through durable jobs remain.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4635,7 +4806,7 @@
       "componentIds": [
         "slm_reporting"
       ],
-      "severity": "high",
+      "severity": "medium",
       "status": "open",
       "issues": [
         "#12"
@@ -4644,7 +4815,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "No SSO/OIDC/SAML, MFA/session policy, SCIM/deprovisioning, retention/legal hold tooling or service quotas yet.",
+      "description": "Retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SSO/OIDC/SAML, MFA/session-policy hardening, SCIM/deprovisioning, service quotas and stateless multi-frontend operational hardening remain.",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -4660,8 +4831,8 @@
     },
     {
       "id": "gap_sql_scale_search_jobs",
-      "title": "PostgreSQL, scoped search, durable jobs and reporting read models",
-      "description": "SQLite relational backend and migration are implemented (#17); PostgreSQL/partitioning (#18), scoped full-text search (#19), durable background jobs (#20) and materialized reporting read models (#21) remain.",
+      "title": "PostgreSQL partitioning and scoped full-text search",
+      "description": "SQLite/PDO relational backend and migration (#17), durable leased background jobs/CLI worker with PostgreSQL job repository DDL (#20), and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. PostgreSQL application-store wiring/partitioning (#18), scoped full-text history search (#19) and scheduled report delivery (gap_kpi_reporting_exports) remain.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4676,11 +4847,8 @@
       "issues": [
         "#15",
         "#16",
-        "#17",
         "#18",
-        "#19",
-        "#20",
-        "#21"
+        "#19"
       ]
     },
     {
@@ -4708,7 +4876,7 @@
     {
       "id": "gap_operations_dashboard",
       "title": "No cross-service operations dashboard",
-      "description": "Implemented cross-service operations dashboard at #/operations / GET /api/operations/dashboard with incident/SLA trend metrics, major/breach/unassigned escalation priorities, service health, risk rollup, support workload and active change pipeline. Major incident command (#10), monitoring ingestion (#8) and materialized SQL read models (#21) remain separate gaps.",
+      "description": "Implemented cross-service operations dashboard at #/operations / GET /api/operations/dashboard with incident/SLA trend metrics, major/breach/unassigned escalation priorities, service health, risk rollup, support workload and active change pipeline. Monitoring ingestion (#8) remains a separate gap; major incident command (#10) and reporting read models/KPI snapshots (#21) are implemented.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -4734,7 +4902,7 @@
     {
       "id": "gap_service_risk_register",
       "title": "No service/product risk register tied to governance roles",
-      "description": "Risk signals exist indirectly as CI compliance dates, vulnerabilities and problems; there is no formal risk register with owners, mitigation and portfolio rollup.",
+      "description": "Service profiles aggregate operational risk signals (CI compliance/EOL, vulnerabilities, problems) and Governance provides risk/control assessments, findings, treatment plans and board acceptance, but there is no unified service/product risk register with owners, mitigations and portfolio rollup.",
       "affectedRoles": [
         "service_manager",
         "product_area_owner",
@@ -4747,12 +4915,13 @@
         "vulnerabilities"
       ],
       "severity": "medium",
-      "status": "open"
+      "status": "open",
+      "issues": []
     },
     {
       "id": "gap_product_goals_backlog_roadmap",
       "title": "Product goals, backlog, roadmap and outcome tracking absent",
-      "description": "No product objective/outcome model, prioritised product backlog, roadmap themes or linkage from delivered changes/releases to outcomes; Product Owner perspective has no dedicated home.",
+      "description": "Scope Crepe supplies project-local roadmaps, sprints, ceremonies, PRINCE2 benefits/tolerances and portfolio delivery rollups, and releases/changes/improvement actions provide delivery inputs; there is no product objective/outcome model, prioritised product backlog, cross-product roadmap themes or linkage from delivered changes/releases to outcomes, and the Product Owner has no dedicated workspace.",
       "affectedRoles": [
         "product_owner",
         "product_area_owner",
@@ -4767,15 +4936,12 @@
       ],
       "severity": "high",
       "status": "open",
-      "issues": [
-        "#5",
-        "#12"
-      ]
+      "issues": []
     },
     {
       "id": "gap_product_area_ownership",
       "title": "No product area grouping or cross-product overview",
-      "description": "Services/products have owners but no area hierarchy, cross-product dependency/ownership map, shared risk or investment/outcome rollup.",
+      "description": "Service ownership, data-managed catalogue categories and Scope Crepe portfolio roadmap/report exist, but there is no product-area hierarchy with ownership, cross-product dependency/ownership map, shared risk or investment/outcome rollup.",
       "affectedRoles": [
         "product_area_owner",
         "portfolio_manager",
@@ -4786,12 +4952,13 @@
         "slm_reporting"
       ],
       "severity": "high",
-      "status": "open"
+      "status": "open",
+      "issues": []
     },
     {
       "id": "gap_portfolio_inventory_finance",
       "title": "No portfolio inventory, cost/chargeback, demand or prioritisation model",
-      "description": "No portfolio governance view over lifecycle inventory, costs, capacity demand, investment scenarios and prioritisation scoring.",
+      "description": "Project cost forecasting/hourly rates/currencies, customer contract entitlements/SLA and catalogue pricing exist, but there is no portfolio-level lifecycle inventory, cost/chargeback, demand/capacity scenarios or prioritisation scoring.",
       "affectedRoles": [
         "portfolio_manager",
         "strategic_product_manager",
@@ -4804,14 +4971,13 @@
       "severity": "high",
       "status": "open",
       "issues": [
-        "#2",
         "#12"
       ]
     },
     {
       "id": "gap_strategy_traceability",
       "title": "No strategy-to-product traceability or outcome measures",
-      "description": "No strategic themes, outcomes, assumptions, roadmap themes or progress measures traced to services/products.",
+      "description": "PRINCE2 project governance/benefits/tolerances and project roadmaps provide project-level foundations, but there is no cross-portfolio strategic themes/outcomes, assumptions, roadmap themes or progress/outcome measures traced to services/products.",
       "affectedRoles": [
         "strategic_product_manager",
         "portfolio_manager",
@@ -4822,12 +4988,13 @@
         "slm_reporting"
       ],
       "severity": "high",
-      "status": "open"
+      "status": "open",
+      "issues": []
     },
     {
       "id": "gap_team_capacity_workload",
       "title": "No team workload, skills/capacity or handoff view",
-      "description": "Assignments/groups exist, but there is no team-level capacity/skills/handoff/escalation workspace for people managers and team leads.",
+      "description": "Operations dashboard shows support-group/assignee workload and Scope Crepe planning shows sprint capacity/velocity/burndown, but there is no dedicated cross-team skills, capacity, handoff and escalation workspace across queues and projects.",
       "affectedRoles": [
         "service_operations_manager",
         "people_manager_team_lead",
@@ -4840,9 +5007,7 @@
       ],
       "severity": "high",
       "status": "open",
-      "issues": [
-        "#12"
-      ]
+      "issues": []
     }
   ],
   "decisions": [
@@ -4997,10 +5162,10 @@
         "AI assistant sidecar, suggestion cards or model calls inside core"
       ],
       "consequences": [
-        "External NVD/feed worker belongs to background jobs backlog",
+        "External NVD/feed worker is outside core and can use the durable job queue for schedules while feed fetching/API keys remain external",
         "AI bot actor API spec and resolver/dispatcher recipes are delivered as docs/api/openapi.json and docs/api/bot-actors.md (#9)",
         "Sidecar AI assistants, suggestion feeds and model hosting stay rejected/out of scope",
-        "Webhooks/jobs/search integrations are separate integration slices"
+        "Outbound webhooks and scoped full-text search integrations remain separate slices; durable jobs and the OpenAPI bot actor API contract are implemented"
       ],
       "components": [
         "integrations_extensibility",
@@ -5136,7 +5301,7 @@
       ],
       "consequences": [
         "Service profile view is implemented and service-owner report shares its aggregation",
-        "Risk register, operations dashboard and product/portfolio workspaces remain explicit follow-up gaps"
+        "Risk register and product/area/portfolio/strategy workspaces remain explicit follow-up gaps; operations dashboard was delivered in DEC-013"
       ],
       "components": [
         "slm_reporting",
@@ -5199,7 +5364,7 @@
       ],
       "consequences": [
         "Operations manager/team lead/service manager get an actionable cross-service dashboard now",
-        "Materialized read models and event-driven ingestion remain future scale/integration slices"
+        "Monitoring ingestion and event-driven alerting remain future integration slices; offline reporting read-model snapshots are implemented under DEC-027"
       ],
       "components": [
         "slm_reporting",
@@ -5297,9 +5462,9 @@
         "Raw Markdown-only editor"
       ],
       "consequences": [
-        "No server-side PDF renderer; PDF export uses browser print dialog",
+        "No server-side PDF renderer; PDF export uses browser print dialog unless an approved snapshot PDF is attached",
         "Old revisions and file versions remain immutable; saving creates a new revision",
-        "External connectors (Jira/HTTP/HTML), approval workflow, comments and draw.io editor stay on the backlog/later slices"
+        "External connectors (Jira/HTTP/HTML), approval workflow, comments, render-only draw.io embeds and signed manifests are implemented in later slices; in-browser draw.io editing and Jira OAuth service-account flows remain backlog"
       ],
       "components": [
         "doc_drawer"
@@ -5392,7 +5557,7 @@
         "Setting storage_driver=sqlite runs the full application on SQLite tables",
         "Migration is offline; no runtime dual-reader/compatibility shim",
         "Blob files remain protected on disk",
-        "PostgreSQL/partitioning, FTS search, durable jobs and read models remain backlog items"
+        "PostgreSQL application-store wiring/partitioning (#18) and scoped full-text search (#19) remain backlog; durable background jobs (#20) and bounded reporting read models/KPI snapshots (#21) are implemented"
       ],
       "components": [
         "platform_core"
@@ -5410,7 +5575,7 @@
       "status": "accepted",
       "date": "2026-12-18",
       "context": "Tiny Tickets, Scope Crepe and Doc Drawer share one shell; authentication configuration, plugin enablement and default landing app need a single top-level area as apps move toward independently deployable frontends over shared JSON APIs.",
-      "decision": "Load app/plugin metadata from config/plugins.json with core Tiny Tickets as an always-on app manifest. Always render the app rail with TT, enabled workspace plugins and a Setup sprocket route (/platform). Add Setup views for authentication handler summary, app/plugin manifests and enablement, and a per-user/tenant main-app preference persisted in platform_preferences.json and exposed in meta.platform.mainApp. Default post-login/root redirects use the selected main app with core fallback. Scope/requested-grant declarations are manifest metadata for future enforced service tokens.",
+      "decision": "Load app/plugin metadata from config/plugins.json with core Tiny Tickets as an always-on app manifest. Always render the app rail with TT, enabled workspace plugins and a Setup sprocket route (/platform). Add Setup views for authentication handler summary, app/plugin manifests and enablement, and a per-user/tenant main-app preference persisted in platform_preferences.json and exposed in meta.platform.mainApp. Default post-login/root redirects use the selected main app with core fallback. Scope/requested-grant declarations are manifest metadata (enforced later through DEC-037/DEC-038/DEC-039 service grants, tokens and credentials).",
       "rationale": "Establishes the shell, manifest and setup surfaces without prematurely splitting persistence or exposing unenforced remote credentials.",
       "alternatives": [
         "Keep plugin configuration only under Tenants",
@@ -5420,8 +5585,8 @@
       "consequences": [
         "Tiny Tickets core is represented as an app manifest alongside plugins",
         "Setup hub centralizes auth overview, plugin configuration and default app choice",
-        "Manifest scopes/grants are declarative until the service-token/grant chunk",
-        "Next chunks: expiring service credentials/grants, versioned domain APIs/remote frontends, stateless Postgres topology"
+        "Manifest scopes/grants are enforced through tenant grants, delegated app tokens and service-principal credentials (DEC-037/DEC-038/DEC-039)",
+        "Next chunks: versioned domain API/client SDK for remote frontend mode and stateless PostgreSQL topology; service grants/tokens/credentials are implemented"
       ],
       "components": [
         "platform_core"
@@ -5749,10 +5914,10 @@
         "Rename backend services and APIs to Work Plaza immediately"
       ],
       "consequences": [
-        "Work Plaza is the product name for backlog #4 self-service portal and manager approvals",
-        "Work Plaza will be a manifest-declared plugin/app with tenant enablement, its own frontend/backend ownership and rail/shell integration",
+        "Work Plaza is the product name for self-service portal and manager approvals",
+        "Work Plaza is implemented as a manifest-declared plugin/app with tenant enablement, its own frontend/backend ownership and rail/shell integration (DEC-032)",
         "Corporate-backend offering hooks belong to the Work Plaza app and granted integrations",
-        "Current ServiceCatalog backend/API naming remains stable until the Work Plaza app is built"
+        "ServiceCatalog backend/API naming remains stable and now backs the implemented Work Plaza offering experience"
       ],
       "components": [
         "service_requests",
@@ -5951,7 +6116,7 @@
         "Grant decisions and app calls are audited and visible in Administration",
         "Explicit grants travel with tenant export/clone and are deleted/migrated with tenant files",
         "Work Plaza does not depend on Tiny Tickets repositories/services and can swap in an HTTP API client later",
-        "Delegated short-lived app token exchange and the Tiny Tickets provider HTTP API complete the standalone Work Plaza HTTP client path; actorless client credentials/secret rotation remain future platform work"
+        "Delegated short-lived app token exchange and the Tiny Tickets provider HTTP API complete the standalone Work Plaza HTTP client path; service-principal credentials with rotation/revocation are implemented in DEC-039, while fully actorless non-user tokens remain future work"
       ],
       "components": [
         "platform_core",
@@ -6644,9 +6809,46 @@
       ],
       "consequences": [
         "API consumers receive raw values/units plus metadata and stable identifiers; legacy presentation label/color/icon fields and composite CI labels are removed, with stored snapshot/approval labels migrated offline by bin/migrate-remove-api-label-fields; server prose cleanup continues for events/errors",
-        "Templates/components/decorators are the presentation layer; 169 composite table formatters and remaining raw markup patterns are migration candidates",
-        "i18n catalogs are browser-cached static modules with a checker for UI copy (7,389 keys, 6,156 referenced) plus config catalogue ID coverage/unused-key checks; form copy lives as localized blocks in config/forms JSON; metadata lists and user data stay literal; all 64 page modules and shared UI/widgets are aligned; the admin translation editor edits UI catalogs and form blocks; API error/field codes, privacy/Work Plaza timeline events and acknowledgement/prompt states expose structured codes/meta with readable English fallback; outbound email templates and unmatched server prose remain separate/fallback concerns",
+        "Templates/components/decorators are the presentation layer; remaining raw markup patterns and bespoke page components remain incremental migration candidates",
+        "i18n catalogs are browser-cached static modules with a checker for UI copy (8,183 keys, 6,715 referenced) plus config catalogue ID coverage/unused-key checks; form copy lives as localized blocks in config/forms JSON; metadata lists and user data stay literal; all 68 page modules and shared UI/widgets are aligned; the admin translation editor edits UI catalogs and form blocks; API error/field codes, privacy/Work Plaza timeline events and acknowledgement/prompt states expose structured codes/meta with readable English fallback; outbound email templates and unmatched server prose remain separate/fallback concerns",
         "Page descriptors and detail/form controllers standardize repetitive screens; the visual request-form fields editor makes catalogue forms user-administrable, while bespoke workspaces remain modular JS components"
+      ]
+    },
+    {
+      "id": "DEC-058",
+      "title": "Reconcile product backlog, component boundaries and views with shipped authorization, catalogue, portal, jobs and reporting architecture",
+      "status": "accepted",
+      "date": "2026-12-23",
+      "context": "The application-model backlog had drifted from implementation after service catalogue/Work Plaza/release/SLA/major-incident/shared-workflow/durable-job/reporting-read-model/OpenAPI authorizations shipped: gaps still called the catalogue flat, KPI suite/CSV/read models absent, retention/legal holds absent, and durable jobs/reporting read models planned; component boundaries and role gap lists referenced completed work as future gaps, and docs backlog/known-limitation lists repeated the same stale items.",
+      "decision": "Reconcile docs/product/application-model.json and supporting docs against the current architecture: resolve gap_service_catalogue_model; mark service request/catalogue, shared approvals view and service-request approval capability implemented; mark KPI reporting, external integrations and SQL/scale capabilities partial with only the truly remaining work; refresh all open gap descriptions, component ownership boundaries, planned view descriptions, role gap lists, resolved gap descriptions, DEC-019/DEC-013/DEC-057 and related historical decision notes and add core_object_authorization capability; update design-guide, IT Service-management backlog, platform next-chunks, reporting limits and README known-limitations/backlog text.",
+      "rationale": "A role-serving product model is only useful if gaps describe current missing outcomes rather than already-delivered features; otherwise prioritisation, onboarding, AI context and role summaries become misleading. Preserve accepted historical decisions while recording factual status reconciliation in this decision.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "alternatives": [
+        "Leave the product model as a historical roadmap",
+        "Delete resolved gaps instead of keeping resolved history",
+        "Implement remaining backlog items instead of refining the model first"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance",
+        "service_requests",
+        "slm_reporting",
+        "integrations_extensibility",
+        "directory_identity"
+      ],
+      "consequences": [
+        "Resolved gaps remain in the model with implementation summaries for history; role and component gap lists point only to non-resolved gaps",
+        "Remaining open gaps are product goals/backlog/outcome workspace, product area hierarchy, portfolio inventory/finance/demand, strategy traceability, team capacity/skills/handoffs, unified service risk register, knowledge quality loop, customer/contract dashboards and scheduled reports, advanced workflow orchestration, monitoring ingestion and outbound webhooks",
+        "Enterprise IAM hardening (SSO/OIDC/SAML, MFA, SCIM, quotas) and PostgreSQL application-store/partitioning plus scoped full-text search remain open/in-progress",
+        "Product model now includes core object authorization/security catalog/OpenAPI route contract and durable job/reporting-read-model foundations; README, design guide and module/platform docs describe the same current state"
       ]
     }
   ]

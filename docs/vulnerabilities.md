@@ -29,7 +29,7 @@ Tiny Tickets stores a provider-neutral **vulnerability definition** (`vulnerabil
 
 ## External ingestion, provider adapter only
 
-Core does **not** fetch NVD, schedule imports, paginate, retry or retain API keys - that belongs to an external integration/background worker (see backlog #14). Core exposes:
+Core does **not** fetch NVD, schedule imports, paginate, retry or retain API keys - that belongs to an external integration/background worker (the core durable job queue/worker is available for scheduled work; feed fetching remains external). Core exposes:
 
 - `VulnerabilityProviderInterface` (`name()`, `parse(mixed $payload): array`) converting a vendor payload to generic vulnerability arrays.
 - `NistNvdProvider` (`src/Security/NistNvdProvider.php`, provider key `nist_nvd`) as an example adapter for NIST NVD API 2.0 JSON payloads (CVE description/severity/metrics/CPE `cpeMatch` version ranges). Fetching the feed is up to the caller.

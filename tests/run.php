@@ -6826,6 +6826,12 @@ test('application model JSON is internally consistent and aligned with role cata
     foreach (['service_manager','service_operations_manager','product_owner','product_area_owner','portfolio_manager','strategic_product_manager','people_manager_team_lead'] as $required) {
         ok(isset($roleIds[$required]), 'organization role missing: ' . $required);
     }
+    $gapStatus = [];
+    foreach ($model['gaps'] as $gapRow) {
+        if (isset($gapRow['id'])) {
+            $gapStatus[$gapRow['id']] = $gapRow['status'] ?? '';
+        }
+    }
     $componentIds = [];
     foreach ($model['components'] as $component) {
         ok(!isset($componentIds[$component['id']]), 'duplicate component id ' . $component['id']);
@@ -6834,6 +6840,9 @@ test('application model JSON is internally consistent and aligned with role cata
         foreach ($component['dependsOn'] as $dep) ok(isset($componentIds[$dep]) || in_array($dep, array_column($model['components'], 'id'), true), 'unknown component dependency ' . $dep);
         foreach ($component['entities'] as $entity) {
             same(1, preg_match('/^\d+$/', (string) $entity['contractVersion']), 'entity contractVersion missing/invalid for ' . $entity['name']);
+        }
+        foreach (($component['gapIds'] ?? []) as $componentGapId) {
+            ok(($gapStatus[$componentGapId] ?? '') !== 'resolved', 'component gap list must not retain resolved gap: ' . $component['id'] . ' -> ' . $componentGapId);
         }
     }
     $capIds = [];
@@ -6858,10 +6867,16 @@ test('application model JSON is internally consistent and aligned with role cata
         $gapIds[$gap['id']] = true;
         foreach ($gap['affectedRoles'] as $rid) ok(isset($roleIds[$rid]), 'gap role missing: ' . $gap['id']);
         foreach ($gap['componentIds'] as $cid) ok(isset($componentIds[$cid]), 'gap component missing: ' . $gap['id']);
+        if (($gap['status'] ?? '') === 'resolved') {
+            ok(str_starts_with((string) ($gap['description'] ?? ''), 'Implemented'), 'resolved gap description states implemented outcome: ' . $gap['id']);
+        }
     }
     foreach ($model['organizationModel']['roles'] as $role) {
         foreach ($role['capabilitiesNeeded'] as $capId) ok(isset($capIds[$capId]), 'role capability missing: ' . $role['id'] . ' -> ' . $capId);
-        foreach ($role['gapIds'] as $gapId) ok(isset($gapIds[$gapId]), 'role gap missing: ' . $role['id'] . ' -> ' . $gapId);
+        foreach ($role['gapIds'] as $gapId) {
+            ok(isset($gapIds[$gapId]), 'role gap missing: ' . $role['id'] . ' -> ' . $gapId);
+            ok(($gapStatus[$gapId] ?? '') !== 'resolved', 'role gap list must not retain resolved gap: ' . $role['id'] . ' -> ' . $gapId);
+        }
         foreach ($role['existingAppRoleHints'] as $sysRole) ok(in_array($sysRole, $app->itsm->roleIds(), true), 'role hint not in app role catalogue: ' . $sysRole);
     }
     $configRoleIds = $app->itsm->roleIds();

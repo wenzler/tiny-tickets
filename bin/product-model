@@ -91,7 +91,10 @@ if (isset($options['role'])) {
         $fit = (int) ($view['roleFit'][$id] ?? 0);
         if ($fit <= 0) continue;
         $level = $scale[(string) $fit];
-        echo sprintf("  %d %-10s %-18s %s%s\n", $fit, $level['label'], $level['detail'], $view['label'], isset($view['route']) ? ' (' . $view['route'] . ')' : ' [planned]');
+        $suffix = isset($view['route'])
+            ? ' (' . $view['route'] . ')'
+            : ($view['status'] === 'implemented' ? ' [embedded]' : ' [' . $view['status'] . ']');
+        echo sprintf("  %d %-10s %-18s %s%s\n", $fit, $level['label'], $level['detail'], $view['label'], $suffix);
     }
     echo "\nDetails not needed:\n";
     foreach ($role['detailsNotNeeded'] as $item) echo "  - {$item}\n";

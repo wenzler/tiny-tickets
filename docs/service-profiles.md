@@ -31,7 +31,7 @@ The **Service profile workspace** is the first role-oriented governance read vie
 - `ReportingService::serviceOwnerReport()` delegates per-service rows and backlog extraction to the same `ServiceProfileService` analysis, so profile and report calculations do not drift.
 - `src/Controllers/ServiceProfileController.php` and `src/Modules/SlaModule.php` expose the routes.
 - `public/assets/js/pages/services.js` renders both pages; `slm.js` registers routes/nav; `data-source.js` adds `listServiceProfiles()` / `getServiceProfile(id)`.
-- No new persisted files/format: the profile is computed live from current components. A future dedicated service risk register remains `gap_service_risk_register` in `docs/product/application-model.json`.
+- No new persisted files/format: the profile is computed live from current components. Operational risk signals here and Governance risk/control assessments/findings provide foundations; a unified service/product risk register with owners, mitigations and portfolio rollup remains `gap_service_risk_register` in `docs/product/application-model.json`.
 
 ## Role fit
 
