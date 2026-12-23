@@ -32,7 +32,7 @@ function formatWhen(iso) {
 
 export function createAttachmentsPanel({ entityType, entityId, canUpload = false, title = t('ui.attachments.title') }) {
   const panel = document.createElement('section');
-  panel.className = 'tt-card tt-attachments mb-4';
+  panel.className = 'tt-card tt-attachments mt-4 mb-4';
   panel.dataset.attachmentsPanel = '';
   panel.innerHTML = `
     <div class="tt-card-head">

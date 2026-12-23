@@ -950,23 +950,23 @@ export async function renderGovernanceCompliancePage(navCtx) {
 
     host.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-clipboard2-check', contentHtml: escapeHtml(t('pages.governanceCompliance.intro')) })}
       ${chips}${resultHtml}${myHtml}${myObligationsHtml}${queueHtml}${exceptionHtml}
-      <section class="tt-card mb-3" aria-labelledby="governance-assessments-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-assessments-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.assessmentsSubtitle')), headingId: 'governance-assessments-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-assessments-table" aria-label="${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-findings-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-findings-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.findingsSubtitle')), headingId: 'governance-findings-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-findings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-schedules-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-schedules-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-week" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.schedulesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.schedulesSubtitle')), headingId: 'governance-schedules-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-schedules-table" aria-label="${escapeHtml(t('pages.governanceCompliance.schedulesTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-dossiers-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossiers-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.dossiersSubtitle')), headingId: 'governance-dossiers-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossiers-table" aria-label="${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-obligations-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-obligations-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-card-checklist" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.obligationsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.obligationsSubtitle')), headingId: 'governance-obligations-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-obligations-table" aria-label="${escapeHtml(t('pages.governanceCompliance.obligationsTitle'))}"></table></div>
       </section>
@@ -979,7 +979,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
           <table id="governance-mappings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}"></table>
         </div>
       </section>
-      <section class="tt-card" aria-labelledby="governance-templates-title">
+      <section class="tt-card tt-table-card" aria-labelledby="governance-templates-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.templatesSubtitle')), headingId: 'governance-templates-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-templates-table" aria-label="${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}"></table></div>
       </section>`;

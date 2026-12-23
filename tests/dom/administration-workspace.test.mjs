@@ -18,6 +18,7 @@ const { renderServiceRequestsPage } = await import('../../public/assets/js/pages
 const { renderForbiddenPage } = await import('../../public/assets/js/pages/not-found.js');
 const { renderI18nPage } = await import('../../public/assets/js/pages/i18n.js');
 const { NAV_SECTIONS, resolveActiveNavItem } = await import('../../public/assets/js/config/navigation.js');
+const dataListForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/data_list_item.json', import.meta.url), 'utf8'));
 
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -287,15 +288,29 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
     { id: 'dch_2', summary: 'Routing rules: Update - Rule', method: 'PATCH', path: '/api/routing-rules/r1', status: 'approved', submittedByName: 'Data Admin', submittedAt: '2026-02-09T10:00:00Z', decidedByName: 'Data Manager' },
   ];
   const approved = [];
+  const createdEnvironments = [];
   stubDataSource({
     listSlaLevels: async () => ({ levels: [level] }),
     listDataChanges: async () => ({ changes, permissions: { canSubmit: true, canApprove: true } }),
     approveDataChange: async (id, payload) => { approved.push({ id, payload }); return { change: { ...changes[0], status: 'approved' } }; },
+    getForm: async (name) => { assert.equal(name, 'data_list_item'); return dataListForm; },
+    createDataListEntry: async (payload) => { createdEnvironments.push(payload); return { id: 'pre_prod', listKey: 'environments', label: payload.label }; },
   });
   await renderCategoriesPage({ query: { tab: 'sla' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('#cat-host [data-sla-id="sla_p1"]'));
   assert.ok(document.querySelector('#data-sla-table')?.closest('.bootstrap-table'), 'SLA levels use Bootstrap Table');
   assert.match(document.querySelector('#cat-host').textContent, /SLA levels/);
+  const addEnvironment = document.querySelector('[data-action="add-sla-environment"]');
+  assert.ok(addEnvironment, 'SLA levels expose the add custom environment action for permitted data managers');
+  addEnvironment.click();
+  const environmentModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(environmentModal.querySelector('select[name="listKey"]').value, 'environments');
+  environmentModal.querySelector('input[name="label"]').value = 'Pre-production';
+  environmentModal.querySelector('[data-modal-submit]').click();
+  await waitFor(() => createdEnvironments.length === 1);
+  assert.equal(createdEnvironments[0].listKey, 'environments');
+  assert.equal(createdEnvironments[0].label, 'Pre-production');
+  await waitFor(() => !document.querySelector('.modal.show'));
   assert.ok(document.querySelector('[data-data-tab="approvals"]'));
   document.querySelector('[data-data-tab="approvals"]').click();
   await waitFor(() => document.querySelector('[data-data-change="dch_1"]'));

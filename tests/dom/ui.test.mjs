@@ -405,7 +405,9 @@ test('knowledge cards open the article modal with attachments (regression)', asy
   assert.match(modal.querySelector('.modal-title').textContent, /KB-000001/);
   assert.match(modal.querySelector('.modal-body').textContent, /VPN troubleshooting|Detailed article body/);
   assert.match(modal.querySelector('.modal-body').textContent, /End user/, 'knowledge article modal shows audience');
-  assert.ok(modal.querySelector('[data-attachments-panel]'));
+  const attachmentPanel = modal.querySelector('[data-attachments-panel]');
+  assert.ok(attachmentPanel);
+  assert.ok(attachmentPanel.classList.contains('mt-4') && attachmentPanel.classList.contains('mb-4'), 'attachments panel separates itself from content above and below');
   await waitFor(() => listed > 0);
   assert.ok(listed > 0, 'attachments panel requested the knowledge attachments');
 });

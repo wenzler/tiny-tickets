@@ -272,9 +272,7 @@ export async function renderWorkPlazaPage(navCtx) {
   function renderHelpCards() {
     const host = shell.contentEl.querySelector('#plaza-help-list');
     if (!host) return;
-    const search = (shell.contentEl.querySelector('#plaza-help-search')?.value || '').trim().toLowerCase();
-    const filtered = helpArticles.filter((a) => !search || `${a.title} ${a.summary} ${a.category} ${(a.tags || []).join(' ')}`.toLowerCase().includes(search));
-    if (!filtered.length) {
+    if (!helpArticles.length) {
       host.innerHTML = renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.workPlaza.noHelpArticles')) });
       return;
     }
@@ -293,8 +291,9 @@ export async function renderWorkPlazaPage(navCtx) {
           <div class="tt-change-card-desc">${escapeHtml(article.summary || '')}</div>
         </article>`,
       }],
-      rows: filtered,
+      rows: helpArticles,
       entityLabel: t('pages.workPlaza.helpEntity'),
+      searchPlaceholder: t('pages.workPlaza.searchHelpPlaceholder'),
       rowAttributes: (row) => ({ 'data-plaza-help-row': row.id }),
     });
   }
@@ -664,7 +663,6 @@ export async function renderWorkPlazaPage(navCtx) {
     helpArticles = Array.isArray(data.items) ? data.items : [];
     shell.contentEl.innerHTML = `<div data-work-plaza-tab="help">
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2"><h2 class="tt-section-title mb-0"><i class="bi bi-question-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.helpArticlesHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(helpArticles.length))}` })}</h2></div>
-      <div class="mb-3"><label class="form-label small" for="plaza-help-search">${escapeHtml(t('pages.workPlaza.searchHelpLabel'))}</label><input class="form-control form-control-sm" id="plaza-help-search" type="search" placeholder="${escapeHtml(t('pages.workPlaza.searchHelpPlaceholder'))}"></div>
       <div id="plaza-help-list"></div>
     </div>`;
     renderHelpCards();
@@ -756,9 +754,6 @@ export async function renderWorkPlazaPage(navCtx) {
     const search = (form.querySelector('#plaza-offering-search')?.value || '').trim();
     const category = offeringState.category || String(navCtx.query?.category || '');
     window.location.hash = plazaHref({ category, search });
-  });
-  shell.contentEl.addEventListener('input', (event) => {
-    if (event.target.id === 'plaza-help-search') renderHelpCards();
   });
   shell.contentEl.addEventListener('keydown', (event) => {
     if (event.key !== 'Enter' && event.key !== ' ') return;

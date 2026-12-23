@@ -703,6 +703,10 @@ a:hover {
   padding: 0;
 }
 
+.tt-card .table.tt-table {
+  --bs-table-bg: transparent;
+}
+
 .tt-card-body-flush .bootstrap-table .fixed-table-toolbar {
   padding: 14px 16px 0;
 }

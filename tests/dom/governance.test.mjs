@@ -265,6 +265,8 @@ test('Governance page renders lifecycle policies, near-line drawer archives and 
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance"]'));
   assert.match(body.querySelector('[data-lifecycle-policy="drawers"]').textContent, /Doc Drawer spaces/);
   assert.match(body.querySelector('[data-lifecycle-policy="drawers"]').textContent, /After 90 days/);
+  assert.ok(body.querySelector('[aria-labelledby="governance-policies-title"]').classList.contains('tt-table-card'), 'governance table cards clip rounded corners');
+  assert.ok(body.querySelector('[aria-labelledby="governance-ledger-title"]').classList.contains('tt-table-card'));
   const archiveRow = body.querySelector('[data-governance-drawer-archive="drw_old"]');
   assert.ok(archiveRow);
   assert.match(archiveRow.textContent, /OLD/);

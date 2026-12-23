@@ -59,7 +59,7 @@ export async function renderGovernanceServiceDossiersPage(navCtx) {
   }) : '';
   shell.contentEl.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-diagram-3', contentHtml: escapeHtml(t('pages.governanceDossier.intro')) })}
     ${exceptionHtml}
-    <section class="tt-card" aria-labelledby="governance-service-dossiers-title">
+    <section class="tt-card tt-table-card" aria-labelledby="governance-service-dossiers-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.dossiersSubtitle')), headingId: 'governance-service-dossiers-title' })}
       <div class="tt-card-body tt-card-body-flush"><table id="governance-services-table" aria-label="${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}"></table></div>
     </section>`;
@@ -172,23 +172,23 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
 
     shell.contentEl.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-diagram-3', contentHtml: escapeHtml(t('pages.governanceDossier.detailIntro')) })}
       ${chips}${exceptionHtml}
-      <section class="tt-card mb-3" aria-labelledby="governance-dossier-frameworks-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossier-frameworks-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-bank" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.frameworksSubtitle')), headingId: 'governance-dossier-frameworks-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-frameworks-table" aria-label="${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-dossier-schedules-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossier-schedules-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-calendar2-week" aria-hidden="true"></i>${escapeHtml(t('pages.governanceDossier.schedulesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.schedulesSubtitle')), headingId: 'governance-dossier-schedules-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-schedules-table" aria-label="${escapeHtml(t('pages.governanceDossier.schedulesTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-dossier-assessments-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossier-assessments-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.assessmentsSubtitle')), headingId: 'governance-dossier-assessments-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-assessments-table" aria-label="${escapeHtml(t('pages.governanceCompliance.assessmentsTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-dossier-findings-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossier-findings-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.findingsSubtitle')), headingId: 'governance-dossier-findings-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-findings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.findingsTitle'))}"></table></div>
       </section>
-      <section class="tt-card mb-3" aria-labelledby="governance-dossier-evidence-title">
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-dossier-evidence-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.evidenceTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceDossier.evidenceSubtitle')), headingId: 'governance-dossier-evidence-title' })}
         <div class="tt-card-body tt-card-body-flush"><table id="governance-dossier-evidence-table" aria-label="${escapeHtml(t('pages.governanceCompliance.evidenceTitle'))}"></table></div>
       </section>

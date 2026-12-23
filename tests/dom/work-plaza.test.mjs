@@ -265,6 +265,8 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'help' }, params: {}, isCurrent: () => true });
   const helpCard = await waitFor(() => document.querySelector('[data-plaza-help-card="kb_1"]'));
   assert.ok(document.querySelector('#plaza-help-table')?.closest('.bootstrap-table'), 'Work Plaza help uses Bootstrap Table');
+  assert.equal(document.querySelector('#plaza-help-search'), null, 'Work Plaza help uses the Bootstrap Table search instead of a duplicate search form');
+  assert.ok(document.querySelector('[data-work-plaza-tab="help"] .bootstrap-table .fixed-table-toolbar input'), 'Bootstrap Table search remains available');
   assert.match(helpCard.textContent, /Reconnect VPN/);
   assert.equal(helpCard.tagName, 'ARTICLE');
   assert.ok(helpCard.classList.contains('tt-change-card'));
