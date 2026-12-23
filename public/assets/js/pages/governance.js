@@ -1,6 +1,7 @@
 /** Governance app: records and data lifecycle policies, archive stages, legal holds and audit ledger. */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
@@ -93,8 +94,8 @@ function approvalStatusMeta(status) {
 }
 
 export async function renderGovernancePage(navCtx) {
-  const canGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
-  if (!canGovernance && store.can('core:governance.privacy.manage')) {
+  const canGovernance = canOperation('governance_lifecycle', 'read', null, { capabilityFallback: ['core:governance.view', 'core:governance.manage', 'core:governance.audit'] });
+  if (!canGovernance && hasCapability('core:governance.privacy.manage')) {
     window.location.hash = '#/governance/privacy';
     return;
   }
@@ -119,7 +120,7 @@ export async function renderGovernancePage(navCtx) {
   let busy = false;
 
   const render = () => {
-    const canManage = Boolean(data.permissions?.canManage || store.can('core:governance.manage'));
+    const canManage = canOperation('governance_lifecycle', 'manage', data, { capabilityFallback: ['core:governance.manage'] });
     const policies = Array.isArray(data.policies) ? data.policies : [];
     const ledger = Array.isArray(data.ledger) ? data.ledger : [];
     const drawerArchives = Array.isArray(data.drawerArchives) ? data.drawerArchives : [];
@@ -128,7 +129,10 @@ export async function renderGovernancePage(navCtx) {
     const pendingDestruction = Array.isArray(data.pendingDestruction) ? data.pendingDestruction : [];
     const reviews = Array.isArray(data.reviews) ? data.reviews : [];
     const approvals = Array.isArray(data.approvals) ? data.approvals : [];
-    const canApprove = Boolean(data.permissions?.canApprove || store.can('core:governance.approve'));
+    const canApprove = canOperation('governance_lifecycle', 'approve', data, { capabilityFallback: ['core:governance.manage', 'core:governance.approve'] });
+    const rowAllows = (row, type, operation, fallback) => (row && (row.access || row.accessMap)
+      ? canOperation(type, operation, row)
+      : fallback);
     const currentUserId = String(store.state.user?.id || '');
     const holds = Array.isArray(data.holds) ? data.holds : [];
     const tombstones = Array.isArray(data.tombstones) ? data.tombstones : [];
@@ -179,7 +183,8 @@ export async function renderGovernancePage(navCtx) {
     const policyRows = policies.map((policy) => {
       const row = policy;
       const enabled = row.enabled !== false;
-      const edit = canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="edit-policy" data-object-type="${escapeHtml(row.objectType)}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governance.editPolicyAria', { object: objectLabel(row.objectType) }))}</span></button>` : '';
+      const canEditPolicy = rowAllows(row, 'governance_lifecycle_policy', 'update', canManage);
+      const edit = canEditPolicy ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="edit-policy" data-object-type="${escapeHtml(row.objectType)}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governance.editPolicyAria', { object: objectLabel(row.objectType) }))}</span></button>` : '';
       const stage1Days = row.stage1RetainDays ?? 365;
       const stage2Days = row.stage2RetainDays ?? 1825;
       return `<tr data-lifecycle-policy="${escapeHtml(row.objectType)}">
@@ -211,7 +216,7 @@ export async function renderGovernancePage(navCtx) {
         <td class="small">${escapeHtml(entry.provider || '')}</td>
         <td class="small">${escapeHtml(formatDateTime(entry.archivedAt || entry.stage1EnteredAt, store.timezone()))}</td>
         <td class="small">${escapeHtml(String(entry.archiveYear || ''))}</td>
-        <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-early-action" data-stage="stage1" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}${canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-action="restore-stage1" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.restoreStage1Action'))}</button>` : ''}</td>
+        <td class="text-end text-nowrap">${rowAllows(entry, 'governance_lifecycle_stage1', 'restore', canManage) ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-early-action" data-stage="stage1" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}${rowAllows(entry, 'governance_lifecycle_stage1', 'restore', canManage) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-action="restore-stage1" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.restoreStage1Action'))}</button>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="5" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noStage1Entries'))}</td></tr>`;
 
     const stage2Rows = stage2Entries.length ? stage2Entries.map((entry) => `<tr data-governance-stage2-entry="${escapeHtml(entry.id || '')}">
@@ -220,14 +225,14 @@ export async function renderGovernancePage(navCtx) {
         <td class="small">${destructionStatusBadge(entry)}</td>
         <td class="small tt-mono">${escapeHtml(entry.checksum || '')}</td>
         <td class="small">${escapeHtml(formatDateTime(entry.stage2EnteredAt, store.timezone()))}</td>
-        <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-early-action" data-stage="stage2" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}${canManage ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-action="restore-stage2" data-entry-id="${escapeHtml(entry.id || '')}"><i class="bi bi-arrow-up-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.restoreStage2Action'))}</button>` : ''}</td>
+        <td class="text-end text-nowrap">${rowAllows(entry, 'governance_lifecycle_stage2', 'restore', canManage) ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-early-action" data-stage="stage2" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}${rowAllows(entry, 'governance_lifecycle_stage2', 'restore', canManage) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-action="restore-stage2" data-entry-id="${escapeHtml(entry.id || '')}"><i class="bi bi-arrow-up-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.restoreStage2Action'))}</button>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noStage2Entries'))}</td></tr>`;
 
     const pendingRows = pendingDestruction.length ? pendingDestruction.map((entry) => `<tr data-governance-pending-destruction="${escapeHtml(entry.id || '')}">
         <td><strong>${escapeHtml(objectLabel(entry.objectType || ''))}</strong><div class="small text-body-secondary">${escapeHtml(entry.label || entry.objectId || '')}</div></td>
         <td>${destructionStatusBadge(entry)}${Array.isArray(entry.blockedByHolds) && entry.blockedByHolds.length ? `<div class="small text-body-secondary mt-1">${escapeHtml(entry.blockedByHolds.join(' - '))}</div>` : ''}</td>
         <td class="small">${escapeHtml(formatDateTime(entry.stage2EnteredAt, store.timezone()))}</td>
-        <td class="text-end">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="request-early-action" data-stage="stage2" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}</td>
+        <td class="text-end">${rowAllows(entry, 'governance_lifecycle_stage2', 'restore', canManage) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="request-early-action" data-stage="stage2" data-object-type="${escapeHtml(entry.objectType || '')}" data-entry-id="${escapeHtml(entry.id || '')}" data-object-id="${escapeHtml(entry.objectId || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="4" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noPendingDestruction'))}</td></tr>`;
 
     const reviewRows = reviews.length ? reviews.map((review) => {
@@ -247,11 +252,12 @@ export async function renderGovernancePage(navCtx) {
       const meta = approvalStatusMeta(status);
       const target = `${objectLabel(approval.objectType || 'all')} - ${approval.label || approval.objectId || approval.entryId || ''}`;
       const selfPending = status === 'pending' && String(approval.requestedBy || '') === currentUserId;
+      const canDecideRow = rowAllows(approval, 'governance_lifecycle_approval', 'decide', canApprove);
       let actions = '';
       if (status === 'pending') {
         if (selfPending) {
           actions = badge(t('pages.governance.approvalSelfWaiting'), 'secondary', 'bi-hourglass-split');
-        } else if (canApprove) {
+        } else if (canDecideRow) {
           actions = `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-action="approve-approval" data-approval-id="${escapeHtml(approval.id || '')}"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.approveAction'))}</button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-action="reject-approval" data-approval-id="${escapeHtml(approval.id || '')}"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.rejectAction'))}</button>`;
         }
       } else if (approval.approvedAt || approval.rejectedAt) {
@@ -272,7 +278,7 @@ export async function renderGovernancePage(navCtx) {
         <td class="small">${escapeHtml([hold.subjectName, hold.subjectEmail].filter(Boolean).join(' - '))}</td>
         <td class="small">${escapeHtml(hold.reason || '')}${hold.reference ? `<div class="text-body-secondary">${escapeHtml(hold.reference)}</div>` : ''}</td>
         <td class="small">${escapeHtml(formatDateTime(hold.createdAt, store.timezone()))}<div class="text-body-secondary">${escapeHtml(hold.createdByName || '')}</div></td>
-        <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-hold-release" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="release-hold" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-unlock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.releaseHoldAction'))}</button>` : ''}</td>
+        <td class="text-end text-nowrap">${rowAllows(hold, 'governance_lifecycle_hold', 'release', canManage) ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-action="request-hold-release" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.requestEarlyAction'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-governance-action="release-hold" data-hold-id="${escapeHtml(hold.id || '')}"><i class="bi bi-unlock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.releaseHoldAction'))}</button>` : ''}</td>
       </tr>`).join('') : `<tr><td colspan="5" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governance.noHolds'))}</td></tr>`;
 
     const tombstoneNote = tombstones.length

@@ -36,20 +36,27 @@ final class GovernanceLedgerService
         private readonly PrivacyRequestService $privacyRequests,
         private readonly GovernanceAuditSourceRegistry $auditSources,
         private readonly GovernanceEvidenceProviderRegistry $evidenceProviders,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    public function authorization(): AuthorizationService
+    {
+        if ($this->authorization === null) {
+            throw new \RuntimeException('Governance authorization service is not configured.');
+        }
+        return $this->authorization;
     }
 
     public function canView(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin()
-            || $ctx->canAny([
-                'core:governance.view',
-                'core:governance.manage',
-                'core:governance.risk.manage',
-                'core:governance.review',
-                'core:governance.approve',
-                'core:governance.audit',
-            ]);
+        return $this->authorization()->can($ctx, 'governance_audit_ledger', 'read');
+    }
+
+    /** @return array<string, bool> */
+    public function accessPayload(AuthContextDTO $ctx): array
+    {
+        return $this->authorization()->accessMap($ctx, 'governance_audit_ledger', GovernancePolicies::auditLedgerObject($ctx->tenant->id));
     }
 
     public function requireView(AuthContextDTO $ctx): void
@@ -150,13 +157,16 @@ final class GovernanceLedgerService
         }
 
         $sources = [];
+        $sourceAccess = $this->authorization()->accessMap($ctx, 'governance_audit_source', GovernancePolicies::auditLedgerObject($tenantId, 'sources'));
         foreach ($this->auditSources->metadata() as $source) {
             $source['eventCount'] = count(array_filter($allEvents, static fn (array $event): bool => $event['source'] === $source['id']));
+            $source['access'] = $sourceAccess;
             $sources[] = $source;
         }
         $evidenceSources = [];
         foreach ($this->evidenceProviders->metadata() as $provider) {
             $provider['evidenceCount'] = count(array_filter($allEvidence, static fn (array $item): bool => $item['source'] === $provider['id']));
+            $provider['access'] = $sourceAccess;
             $evidenceSources[] = $provider;
         }
 
@@ -205,6 +215,7 @@ final class GovernanceLedgerService
                 'canView' => true,
                 'canExport' => true,
             ],
+            'access' => $this->accessPayload($ctx),
         ];
     }
 

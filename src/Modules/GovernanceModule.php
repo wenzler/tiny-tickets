@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Modules;
 
 use TinyTickets\App;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\GovernanceController;
 use TinyTickets\Controllers\GovernancePrivacyController;
@@ -13,13 +14,19 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Services\GovernanceComplianceService;
+use TinyTickets\Services\GovernancePolicies;
 
 /** Built-in Governance app: cross-app records lifecycle, policies and archive operations. */
-final class GovernanceModule implements ModuleInterface, DataAdminContributorInterface
+final class GovernanceModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
         return 'governance';
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return GovernancePolicies::policy();
     }
 
     public function registerRoutes(Router $router, App $app): void
@@ -119,11 +126,17 @@ final class GovernanceModule implements ModuleInterface, DataAdminContributorInt
                 'canAudit' => $compliance->canAudit($ctx),
             ],
             'privacyPermissions' => [
-                'canManage' => $ctx->can('core:governance.privacy.manage'),
+                'canManage' => $app->privacyRequests->canManage($ctx),
             ],
             'auditPermissions' => [
                 'canView' => $app->governanceLedgerService->canView($ctx),
                 'canExport' => $app->governanceLedgerService->canView($ctx),
+            ],
+            'access' => [
+                'lifecycle' => $app->dataLifecycleService->accessPayload($ctx),
+                'compliance' => $compliance->accessPayload($ctx),
+                'privacy' => $app->privacyRequests->accessPayload($ctx),
+                'audit' => $app->governanceLedgerService->accessPayload($ctx),
             ],
         ];
         $meta['governancePrivacyProviders'] = $app->privacyRequests->providers();

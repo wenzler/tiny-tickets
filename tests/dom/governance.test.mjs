@@ -1316,3 +1316,117 @@ test('403 pages omit plugin sidebars (no leaked names) while other plugin error 
   assert.equal(document.querySelector('[data-error-page]')?.dataset.errorCode, '403');
   assert.match(document.querySelector('[data-error-page]').textContent, /Forbidden/);
 });
+
+test('Governance lifecycle controls consume standard access maps over legacy permissions', async () => {
+  const base = lifecyclePayload();
+  const payload = lifecyclePayload({
+    permissions: { canView: true, canManage: true, canApprove: true },
+    access: { read: true, manage: false, approve: false, preview: false, run: false, restore: false, create_hold: false, release_hold: false, request_approval: false, decide_approval: false },
+    policies: [{ ...base.policies[0], access: { read: true, update: false } }],
+    stage1Entries: [{ id: 'gle_s1', objectType: 'tickets', objectId: 'tkt_s1', label: 'INC-S1', provider: 'records', archivedAt: '2026-02-01T00:00:00Z', access: { read: true, restore: false, expire: false, anonymise: false, review: false } }],
+    stage2Entries: [{ id: 'gle_s2', objectType: 'tickets', objectId: 'tkt_s2', label: 'INC-S2', provider: 'local_cold_directory', storageKey: 'x', checksum: 'c'.repeat(64), stage2EnteredAt: '2026-01-01T00:00:00Z', access: { read: true, restore: false, expire: false, anonymise: false, review: false } }],
+    pendingDestruction: [{ id: 'gle_s2', objectType: 'tickets', objectId: 'tkt_s2', label: 'INC-S2', stage2EnteredAt: '2026-01-01T00:00:00Z', destructionStatus: 'blocked', blockedByHolds: ['CASE-1'], access: { read: true, restore: false, expire: false } }],
+    holds: [{ id: 'ahl_strict', objectType: 'all', subjectName: 'Strict Hold', reason: 'Litigation', reference: 'CASE-1', createdAt: '2026-02-01T00:00:00Z', createdByName: 'Greta Governance', access: { read: true, create: false, release: false } }],
+    approvals: [{ id: 'gla_strict', action: 'early_expire', objectType: 'tickets', label: 'INC-S2', status: 'pending', requestedBy: 'usr_1', requestedByName: 'Other User', requestedAt: '2026-02-01T00:00:00Z', reason: 'Early disposal', access: { read: true, request: false, decide: false } }],
+  });
+  payload.drawerArchives[0].access = { read: true, restore: false };
+  stubDataSource({ getGovernanceLifecycle: async () => payload });
+  await renderGovernancePage({ path: '/governance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-approval="gla_strict"]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-action="create-hold"]'), null, 'access manage=false hides hold creation');
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-action="dry-run"]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-action="run"]'), null);
+  assert.equal(body.querySelector('[data-governance-action="edit-policy"]'), null, 'policy row access update=false hides edit');
+  assert.equal(body.querySelector('[data-governance-action="request-early-action"][data-stage="stage1"]'), null, 'stage-1 access restore=false hides early action');
+  assert.equal(body.querySelector('[data-governance-action="restore-stage1"]'), null);
+  assert.equal(body.querySelector('[data-governance-stage2-entry] [data-governance-action="restore-stage2"]'), null, 'stage-2 access restore=false hides restore');
+  assert.equal(body.querySelector('[data-governance-hold="ahl_strict"] [data-governance-action="release-hold"]'), null, 'hold access release=false hides release');
+  assert.equal(body.querySelector('[data-governance-approval="gla_strict"] [data-governance-action="approve-approval"]'), null, 'approval access decide=false hides approve');
+  assert.equal(body.querySelector('[data-governance-approval="gla_strict"] [data-governance-action="reject-approval"]'), null);
+});
+
+test('Governance compliance pages consume object access maps over legacy capabilities', async () => {
+  const strictAssessment = {
+    id: 'gas_strict', reference: 'GAS-S', title: 'Strict assessment', status: 'draft', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy',
+    templateTitle: 'Strict template', templateVersion: 1, subject: { type: 'service', id: 'ast_1', name: 'Payments & Payroll' },
+    dueAt: '2026-12-01T00:00:00Z', overdue: false, evidence: {}, events: [], findings: [], linkedAssessmentIds: [], answers: {}, template: { sections: [] },
+    capabilities: { canEdit: true, canSubmit: true, canWithdraw: true, canReview: true, canApprove: true, canExtend: true, canManageFindings: true, canMigrate2022: true },
+    access: { read: true, update: false, submit: false, upload_evidence: false, withdraw: false, review: false, approve: false, extend: false, assign: false, migrate: false, manage_findings: false },
+  };
+  const strictFinding = {
+    id: 'gof_strict', reference: 'FND-S', title: 'Strict finding', status: 'open', severity: 'high', ownerName: 'Demo Service Owner',
+    dueDate: '2027-01-10', riskScore: 20, subject: { name: 'Payments & Payroll' },
+    capabilities: { canEdit: true, canAccept: true, canCreateImprovement: true, canCreateTask: true },
+    access: { read: true, update: false, accept: false, create_improvement: false, create_task: false },
+  };
+  const strictObligation = {
+    id: 'gob_strict', title: 'Strict obligation', reference: 'GDPR Art. 33', frameworkId: 'gdpr', frameworkLabel: 'GDPR & ePrivacy',
+    regulator: 'ICO', recurrence: 'event', evidenceOwnerId: 'usr_gov', evidenceOwnerName: 'Greta Governance',
+    evidenceStatus: 'pending', evidenceNotes: '', serviceIds: ['ast_1'], serviceNames: ['Payments & Payroll'], notificationClocks: [], active: true,
+    access: { read: true, clocks: true, create: false, update: false, delete: false, acknowledge: false },
+  };
+  stubDataSource({
+    getGovernanceCompliance: async () => compliancePayload({
+      permissions: { canView: true, canManage: true, canManageRisk: true, canRespond: true, canReview: true, canApprove: true, canAudit: true },
+      access: { read: true, manage: false, manage_risk: false, respond: false, review: false, approve: false, audit: false },
+      assessments: { total: 1, items: [strictAssessment] },
+      myAssessments: [], reviewQueue: [],
+      findings: { total: 1, items: [strictFinding] },
+      obligations: [strictObligation],
+      schedules: [{ id: 'gsc_strict', title: 'Strict schedule', templateTitle: 'Strict template', subject: { name: 'Payments & Payroll' }, interval: 'yearly', nextDueAt: '2027-01-01T00:00:00Z', active: true, access: { read: true, create: false, update: false, apply_preset: false, run: false } }],
+    }),
+    getGovernanceAssessment: async () => strictAssessment,
+  });
+  await renderGovernanceCompliancePage({ path: '/governance/compliance', params: {}, query: {}, isCurrent: () => true });
+  const body = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => body.querySelector('[data-governance-finding="gof_strict"]'));
+  await waitFor(() => body.querySelector('[data-governance-obligation="gob_strict"]'));
+  for (const action of ['new-assessment', 'new-finding', 'new-obligation', 'new-schedule', 'new-template', 'run-schedules', 'apply-schedule-preset', 'settings']) {
+    assert.equal(document.querySelector(`[data-page-actions] [data-governance-compliance-action="${action}"]`), null, `access map hides header action ${action}`);
+  }
+  const findingRow = body.querySelector('[data-governance-finding="gof_strict"]');
+  for (const action of ['edit-finding', 'accept-finding', 'finding-improvement', 'finding-task']) {
+    assert.equal(findingRow.querySelector(`[data-governance-compliance-action="${action}"]`), null, `finding access map hides ${action}`);
+  }
+  const obligationRow = body.querySelector('[data-governance-obligation="gob_strict"]');
+  for (const action of ['acknowledge-obligation', 'edit-obligation', 'delete-obligation']) {
+    assert.equal(obligationRow.querySelector(`[data-governance-compliance-action="${action}"]`), null, `obligation access map hides ${action}`);
+  }
+  assert.equal(body.querySelector('[data-governance-schedule="gsc_strict"] [data-governance-compliance-action="toggle-schedule"]'), null);
+  body.querySelector('[data-governance-compliance-action="open-assessment"][data-id="gas_strict"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-governance-assessment-detail="gas_strict"]'));
+  for (const action of ['save-answers', 'submit-assessment', 'withdraw-assessment', 'assign-assessment', 'extend-assessment', 'finding-from-assessment', 'migrate-2022', 'review-assessment', 'upload-evidence']) {
+    assert.equal(modal.querySelector(`[data-governance-compliance-action="${action}"]`), null, `assessment access map hides ${action}`);
+  }
+});
+
+test('Governance audit and dossier pages consume standard access maps over legacy permissions', async () => {
+  stubDataSource({
+    getGovernanceAuditLedger: async () => ({
+      schema: 'tiny-tickets-governance-audit-v1', generatedAt: '2026-02-03T09:00:00Z', tenant: { id: 'ten_demo', name: 'Northwind' },
+      filters: {}, sources: [], evidenceSources: [], kpis: {}, exceptions: [], exceptionCounts: {},
+      counts: { eventsTotal: 0, eventsFiltered: 0, evidenceTotal: 0, evidenceFiltered: 0 }, events: [], evidence: [],
+      permissions: { canView: true, canExport: true },
+      access: { read: true, export: false },
+    }),
+  });
+  await renderGovernanceAuditPage({ path: '/governance/audit', params: {}, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-body]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-audit-action="export-bundle"]'), null, 'audit access export=false hides bundle export');
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-audit-action="export-events-csv"]'), null);
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-audit-action="export-evidence-csv"]'), null);
+
+  const dossier = {
+    service: { id: 'ast_1', ciNumber: 'CI-001', name: 'Payments & Payroll', ownerId: 'usr_1', ownerName: 'Demo Service Owner', unowned: false },
+    operations: {}, frameworks: [], assessments: [], findings: [], schedules: [], evidence: [], exceptions: [], history: [],
+    permissions: { canView: true, canManage: true },
+    access: { read: true, manage: false, review_pack: false },
+  };
+  stubDataSource({ getGovernanceServiceDossier: async () => dossier });
+  await renderGovernanceServiceDossierPage({ path: '/governance/services/ast_1', params: { id: 'ast_1' }, query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-page-body]'));
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-dossier-action="apply-preset"]'), null, 'dossier access manage=false hides preset');
+  assert.equal(document.querySelector('[data-page-actions] [data-governance-dossier-action="download-review-pack"]'), null, 'dossier access review_pack=false hides review pack');
+});

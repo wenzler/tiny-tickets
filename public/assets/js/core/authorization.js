@@ -30,6 +30,25 @@ const LEGACY_KEYS = {
   major_manage: ['canManageMajor', 'canManage', 'majorManage'],
   create: ['canCreate', 'create'],
   manage: ['canManage', 'manage'],
+  manage_risk: ['canManageRisk', 'manageRisk'],
+  respond: ['canRespond', 'respond'],
+  audit: ['canAudit', 'audit'],
+  extend: ['canExtend', 'extend'],
+  upload_evidence: ['canUpload', 'canEdit', 'uploadEvidence'],
+  migrate: ['canMigrate2022', 'canMigrate', 'migrate'],
+  manage_findings: ['canManageFindings', 'manageFindings'],
+  accept: ['canAccept', 'accept'],
+  create_improvement: ['canCreateImprovement', 'createImprovement'],
+  create_task: ['canCreateTask', 'createTask'],
+  review_pack: ['canView', 'canManage', 'reviewPack'],
+  preview: ['canManage', 'preview'],
+  run: ['canManage', 'run'],
+  create_hold: ['canManage', 'createHold'],
+  release_hold: ['canManage', 'releaseHold'],
+  request_approval: ['canManage', 'requestApproval'],
+  decide_approval: ['canApprove', 'canDecide', 'decideApproval'],
+  acknowledge: ['canAcknowledge', 'canManageRisk', 'evidenceOwner', 'acknowledge'],
+  assign: ['canAssign', 'canExtend', 'assign'],
   work: ['canWork', 'work'],
   ceremony: ['canCeremonies', 'canCeremony', 'ceremony'],
   edit: ['canEdit', 'edit'],
@@ -217,12 +236,29 @@ export function operationAccess(objectType, operation, object = null, options = 
       }
       return { allowed: false, reason: 'access_missing_operation', source: 'accessMap' };
     }
+    if (options.legacySource && typeof options.legacySource === 'object' && !Array.isArray(options.legacySource)) {
+      const sourceAccess = isPlainObject(options.legacySource.access)
+        ? options.legacySource.access
+        : (isPlainObject(options.legacySource.accessMap) ? options.legacySource.accessMap : null);
+      if (sourceAccess) {
+        const decision = readAccessMapValue(sourceAccess, op);
+        if (decision !== undefined) {
+          return { allowed: decision, reason: decision ? 'access_allowed' : 'access_denied', source: 'access' };
+        }
+      }
+    }
     if (options.legacy !== false && isPlainObject(object.permissions)) {
       const decision = readLegacyPermission(object.permissions, op);
       if (decision !== undefined) {
         return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
       }
       return { allowed: false, reason: 'legacy_missing_operation', source: 'legacy' };
+    }
+    if (options.legacy !== false && isPlainObject(object.capabilities)) {
+      const decision = readLegacyPermission(object.capabilities, op);
+      if (decision !== undefined) {
+        return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
+      }
     }
     if (options.legacy !== false) {
       const directKeys = [...new Set([op, ...(LEGACY_KEYS[op] || [])])];
@@ -232,6 +268,17 @@ export function operationAccess(objectType, operation, object = null, options = 
           if (decision !== undefined) {
             return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
           }
+        }
+      }
+    }
+    if (options.legacy !== false && options.legacySource && typeof options.legacySource === 'object' && !Array.isArray(options.legacySource)) {
+      const sourcePermissions = isPlainObject(options.legacySource.permissions)
+        ? options.legacySource.permissions
+        : (isPlainObject(options.legacySource.capabilities) ? options.legacySource.capabilities : null);
+      if (sourcePermissions) {
+        const decision = readLegacyPermission(sourcePermissions, op);
+        if (decision !== undefined) {
+          return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
         }
       }
     }

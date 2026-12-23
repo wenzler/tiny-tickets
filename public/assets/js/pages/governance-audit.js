@@ -1,6 +1,7 @@
 /** Governance-wide audit/evidence ledger, retention KPIs and compliance exception dashboard. */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
@@ -86,7 +87,7 @@ export async function renderGovernanceAuditPage(navCtx) {
   };
 
   const render = () => {
-    const canExport = Boolean(data.permissions?.canExport ?? true);
+    const canExport = canOperation('governance_audit_ledger', 'export', data, { capabilityFallback: ['core:governance.view', 'core:governance.manage', 'core:governance.risk.manage', 'core:governance.review', 'core:governance.approve', 'core:governance.audit'] });
     const kpis = data.kpis || {};
     const sources = Array.isArray(data.sources) ? data.sources : [];
     const evidenceSources = Array.isArray(data.evidenceSources) ? data.evidenceSources : [];

@@ -1,6 +1,7 @@
 /** Governance service compliance dossiers: per-service accountability, obligations, assessments, findings and evidence. */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
@@ -112,11 +113,12 @@ export async function renderGovernanceServiceDossierPage(navCtx) {
     const frameworks = Array.isArray(dossier.frameworks) ? dossier.frameworks : [];
     const exceptions = Array.isArray(dossier.exceptions) ? dossier.exceptions : [];
     const history = Array.isArray(dossier.history) ? dossier.history : [];
-    const canManage = Boolean(dossier.permissions?.canManage || store.can('core:governance.manage'));
+    const canManage = canOperation('governance_service_dossier', 'manage', dossier, { capabilityFallback: ['core:governance.manage'] });
+    const canReviewPack = canOperation('governance_service_dossier', 'review_pack', dossier, { capabilityFallback: ['core:governance.view', 'core:governance.manage'] });
     shell.setHeader({
       title: s.name || t('pages.governanceDossier.detailTitle'),
       subtitle: t('pages.governanceDossier.detailSubtitle', { ci: s.ciNumber || '', owner: s.ownerName || t('pages.governanceCompliance.unassigned') }),
-      actionsHtml: `${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-governance-dossier-action="apply-preset" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> ` : ''}<button type="button" class="btn btn-outline-primary btn-sm" data-governance-dossier-action="download-review-pack" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.downloadReviewPackAction'))}</button> <a class="btn btn-outline-secondary btn-sm" href="#/governance/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}</a> <a class="btn btn-outline-secondary btn-sm" href="#/governance/compliance"><i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.tabCompliance'))}</a>`,
+      actionsHtml: `${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-governance-dossier-action="apply-preset" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-calendar2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.applyPresetAction'))}</button> ` : ''}${canReviewPack ? `<button type="button" class="btn btn-outline-primary btn-sm" data-governance-dossier-action="download-review-pack" data-service-id="${escapeHtml(s.id || id)}"><i class="bi bi-file-earmark-pdf me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.downloadReviewPackAction'))}</button> ` : ''}<a class="btn btn-outline-secondary btn-sm" href="#/governance/services"><i class="bi bi-arrow-left me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.dossiersTitle'))}</a> <a class="btn btn-outline-secondary btn-sm" href="#/governance/compliance"><i class="bi bi-clipboard2-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governance.tabCompliance'))}</a>`,
     });
     const chips = `<div class="d-flex flex-wrap gap-2 mb-3">
       ${renderChip({ contentHtml: `<i class="bi bi-person-badge" aria-hidden="true"></i>${escapeHtml(s.ownerName || t('pages.governanceCompliance.unassigned'))}` })}

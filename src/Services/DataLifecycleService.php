@@ -45,25 +45,37 @@ final class DataLifecycleService
         private readonly ArchiveHoldService $holds,
         private readonly ArchiveObjectProviderRegistry $providers,
         private readonly ItsmConfig $config,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    public function authorization(): AuthorizationService
+    {
+        if ($this->authorization === null) {
+            throw new \RuntimeException('Governance authorization service is not configured.');
+        }
+        return $this->authorization;
     }
 
     public function canView(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin()
-            || $ctx->can('core:governance.manage')
-            || $ctx->can('core:governance.view')
-            || $ctx->can('core:governance.audit');
+        return $this->authorization()->can($ctx, 'governance_lifecycle', 'read');
     }
 
     public function canManage(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->can('core:governance.manage');
+        return $this->authorization()->can($ctx, 'governance_lifecycle', 'manage');
     }
 
     public function canApprove(AuthContextDTO $ctx): bool
     {
-        return $ctx->isMasterAdmin() || $ctx->can('core:governance.manage') || $ctx->can('core:governance.approve');
+        return $this->authorization()->can($ctx, 'governance_lifecycle', 'approve');
+    }
+
+    /** @return array<string, bool> */
+    public function accessPayload(AuthContextDTO $ctx): array
+    {
+        return $this->authorization()->accessMap($ctx, 'governance_lifecycle', GovernancePolicies::lifecycleObject($ctx->tenant->id));
     }
 
     public function requireView(AuthContextDTO $ctx): void
@@ -252,8 +264,37 @@ final class DataLifecycleService
         ));
         $reviews = $this->reviews($tenantId);
         $approvals = $this->approvals($tenantId);
+        $authorization = $this->authorization();
+        $policies = array_map(static function (array $row) use ($authorization, $ctx, $tenantId): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_policy', GovernancePolicies::lifecyclePolicyObject($tenantId, (string) ($row['objectType'] ?? '')));
+            return $row;
+        }, $this->policyRows($tenantId));
+        $stage1Summaries = array_map(static function (array $row) use ($authorization, $ctx, $tenantId): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_stage1', GovernancePolicies::lifecycleStageObject($tenantId, (string) ($row['objectType'] ?? ''), (string) ($row['id'] ?? '')));
+            return $row;
+        }, $stage1Summaries);
+        $stage2Entries = array_map(static function (array $row) use ($authorization, $ctx, $tenantId): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_stage2', GovernancePolicies::lifecycleStageObject($tenantId, (string) ($row['objectType'] ?? ''), (string) ($row['id'] ?? '')));
+            return $row;
+        }, $stage2Entries);
+        $pendingDestruction = array_map(static function (array $row) use ($authorization, $ctx, $tenantId): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_stage2', GovernancePolicies::lifecycleStageObject($tenantId, (string) ($row['objectType'] ?? ''), (string) ($row['id'] ?? '')));
+            return $row;
+        }, $pendingDestruction);
+        $holds = array_map(static function (array $row) use ($authorization, $ctx): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_hold', GovernancePolicies::lifecycleHoldObject($row));
+            return $row;
+        }, $this->holds->activeFor($tenantId));
+        $releasedHolds = array_map(static function (array $row) use ($authorization, $ctx): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_hold', GovernancePolicies::lifecycleHoldObject($row));
+            return $row;
+        }, array_slice(array_values(array_filter($this->holds->all($tenantId), static fn (array $h): bool => ($h['releasedAt'] ?? null) !== null && $h['releasedAt'] !== '')), 0, 50));
+        $approvals = array_map(static function (array $row) use ($authorization, $ctx): array {
+            $row['access'] = $authorization->accessMap($ctx, 'governance_lifecycle_approval', GovernancePolicies::lifecycleApprovalObject($row));
+            return $row;
+        }, $approvals);
         return [
-            'policies' => $this->policyRows($tenantId),
+            'policies' => $policies,
             'policyRevision' => $this->policyRevision($tenantId),
             'ledger' => array_reverse($this->ledger($tenantId)),
             'stage1Entries' => $stage1Summaries,
@@ -261,8 +302,8 @@ final class DataLifecycleService
             'stage2Entries' => $stage2Entries,
             'pendingDestruction' => $pendingDestruction,
             'tombstones' => $tombstones,
-            'holds' => $this->holds->activeFor($tenantId),
-            'releasedHolds' => array_slice(array_values(array_filter($this->holds->all($tenantId), static fn (array $h): bool => ($h['releasedAt'] ?? null) !== null && $h['releasedAt'] !== '')), 0, 50),
+            'holds' => $holds,
+            'releasedHolds' => $releasedHolds,
             'reviews' => array_reverse($reviews),
             'approvals' => $approvals,
             'providers' => $this->providers->metadata(),
@@ -273,6 +314,7 @@ final class DataLifecycleService
                 'canManage' => $this->canManage($ctx),
                 'canApprove' => $this->canApprove($ctx),
             ],
+            'access' => $this->accessPayload($ctx),
             'permissionsNote' => 'Archive sweeps, expiry, holds, stage-2 restores and policy changes require governance.manage; manual early actions require a separate four-eyes approver (governance.manage or governance.approve).',
         ];
     }

@@ -8,6 +8,7 @@ import { renderDecoration } from '../ui/decoration.js';
 import { PRIVACY_REQUEST_STATUSES, privacyRequestStatusBadge, privacyRequestStatusLabel } from '../ui/decorators/privacy.js';
 import { dataSource, apiBaseUrl } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation, hasCapability } from '../core/authorization.js';
 import { renderShell, renderPublicLayout } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { emptyBlock } from '../ui/project-widgets.js';
@@ -205,6 +206,10 @@ function renderRequestFormHtml(options) {
 }
 
 function staffQueueHtml(data) {
+  const canManageQueue = canOperation('governance_privacy_request', 'manage', data, { capabilityFallback: ['core:governance.privacy.manage'] });
+  if (!canManageQueue) {
+    return renderAlert({ tone: 'danger', icon: null, role: 'alert', className: 'mb-0', contentHtml: escapeHtml(t('errors.code.forbidden')) });
+  }
   const rows = Array.isArray(data.requests) ? data.requests : [];
   const counts = data.counts || {};
   const filters = `${renderFilterBar({ ariaLabel: t('pages.privacy.filterAria'), filtersHtml: `      <div class="tt-filter"><label for="privacy-queue-status">${escapeHtml(t('pages.tickets.status'))}</label><select class="form-select" id="privacy-queue-status">
@@ -255,6 +260,7 @@ function privacyProviderCoverageHtml(providers) {
 }
 
 function privacyDetailHtml(request) {
+  const canManage = canOperation('governance_privacy_request', 'manage', request, { capabilityFallback: ['core:governance.privacy.manage'] });
   const events = Array.isArray(request.events) ? request.events : [];
   const linked = request.linked || {};
   const counts = linked.counts || {};
@@ -299,14 +305,14 @@ function privacyDetailHtml(request) {
         </div>
         <div class="small text-body-secondary">${escapeHtml(request.requesterName)} - ${escapeHtml(request.requesterEmail)} - ${escapeHtml(t('pages.privacy.submittedLower', { timestamp: formatDateTimeUtc(request.submittedAt) }))} - ${escapeHtml(t('pages.privacy.dueLower', { timestamp: formatDateTimeUtc(request.dueAt) }))}</div>
       </div>
-      ${!request.verified ? `<button type="button" class="btn btn-sm btn-primary" data-privacy-action="verify-manually"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.verifyManually'))}</button>` : ''}
+      ${canManage && !request.verified ? `<button type="button" class="btn btn-sm btn-primary" data-privacy-action="verify-manually"><i class="bi bi-person-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.verifyManually'))}</button>` : ''}
     </div>
     <div class="mb-3"><div class="small fw-semibold">${escapeHtml(t('pages.privacy.requesterDetails'))}</div><div class="small tt-prose">${escapeHtml(request.details || '')}</div>${(request.incidentReferences || []).length ? `<div class="small text-body-secondary mt-1">${escapeHtml(t('pages.privacy.references', { references: (request.incidentReferences || []).join(', ') }))}</div>` : ''}</div>
     <div class="row g-2 mb-3 small">
       <div class="col-md-6"><div class="border rounded p-2 h-100"><div class="fw-semibold mb-1">${escapeHtml(t('pages.privacy.linkedDataPreview'))}</div>${escapeHtml(t('pages.privacy.linkedCounts', { tickets: counts.tickets ?? 0, serviceRequests: counts.serviceRequests ?? 0, contacts: counts.contacts ?? 0, attachments: counts.attachments ?? 0, outbox: counts.outbox ?? 0, feedback: counts.feedback ?? 0 }))}${archiveCountsLine}<div class="mt-1" data-privacy-linked-providers>${privacyProviderRowsHtml(linked.providers)}</div></div></div>
       <div class="col-md-6"><div class="border rounded p-2 h-100"><div class="fw-semibold mb-1">${escapeHtml(t('pages.privacy.restrictionsTitle'))}</div>${isRestricted ? badge(t('pages.privacy.outboundRestricted'), 'warning', 'bi-slash-circle') : escapeHtml(t('pages.privacy.noActiveRestriction'))} ${(linked.legalHolds || []).length ? badge(t('pages.privacy.legalHoldCount', { count: linked.legalHolds.length }), 'danger', 'bi-lock') : escapeHtml(t('pages.privacy.noLegalHolds'))}</div></div>
     </div>
-    <div class="border rounded p-3 mb-3" data-privacy-status-update>
+    ${canManage ? `<div class="border rounded p-3 mb-3" data-privacy-status-update>
       <h3 class="h6 fw-bold">${escapeHtml(t('pages.privacy.statusUpdateTitle'))}</h3>
       <div class="row g-2">
         <div class="col-md-4"><label class="form-label small mb-0" for="privacy-update-status">${escapeHtml(t('pages.tickets.status'))}</label><select class="form-select form-select-sm" id="privacy-update-status" data-privacy-update-status>${statusOptions}</select></div>
@@ -327,10 +333,10 @@ function privacyDetailHtml(request) {
         ${exportData ? `<button type="button" class="btn btn-sm btn-success" data-privacy-action="release-export">${escapeHtml(t('pages.privacy.releaseExport'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-action="download-export"><i class="bi bi-download me-1" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.downloadForReview'))}</button>` : ''}
       </div>
       ${exportData ? `<div class="small text-body-secondary" data-privacy-export-meta>${escapeHtml(t('pages.privacy.exportMeta', { preparedAt: formatDateTimeUtc(exportData.preparedAt), preparedBy: exportData.preparedByName || t('pages.privacy.handlerFallback'), expiresAt: formatDateTimeUtc(exportData.expiresAt), downloads: exportData.downloadCount ?? 0, releaseStatus: exportReleaseStatus }))}</div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.privacy.noExportNote'))}</div>`}
-    </div>
-    ${restrictionUi}
-    ${rectificationUi}
-    ${erasureUi}
+    </div>` : ''}
+    ${canManage ? restrictionUi : ''}
+    ${canManage ? rectificationUi : ''}
+    ${canManage ? erasureUi : ''}
     <hr>
     <h3 class="h6 fw-bold">${escapeHtml(t('pages.privacy.auditHistoryTitle'))}</h3>
     <div class="small" data-privacy-detail-events>${events.length ? events.slice().reverse().map((event) => `<div class="border-bottom py-1"><span class="text-body-secondary">${escapeHtml(formatDateTimeUtc(event.at))}</span> ${badge(event.visibility === 'requester' ? t('pages.privacy.requesterVisible') : t('pages.privacy.internal'), event.visibility === 'requester' ? 'info' : 'secondary')} <strong>${escapeHtml(event.byName || t('pages.problemDetail.system'))}</strong> - ${escapeHtml(privacyEventMessage(event))}</div>`).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.privacy.noAuditEvents'))}</span>`}</div>
@@ -599,7 +605,7 @@ export async function renderGovernancePrivacyPage(navCtx) {
   });
   renderGovernanceSidebar(shell, 'privacy');
   const host = shell.contentEl;
-  const canManage = store.can('core:governance.privacy.manage');
+  const canManage = hasCapability('core:governance.privacy.manage');
   if (!canManage) {
     host.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: escapeHtml(t('errors.code.forbidden')) });
     return;
@@ -626,7 +632,7 @@ export function renderPrivacyPage() {
   const query = routeQuery();
   const token = query.get('token') || '';
   const tenantSlug = query.get('tenant') || (authenticated ? (store.state.tenant?.slug || '') : '');
-  const canManage = authenticated && store.can('core:governance.privacy.manage');
+  const canManage = authenticated && hasCapability('core:governance.privacy.manage');
   const statusCard = token
     ? `<section class="tt-card mb-4" aria-labelledby="privacy-status-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-check" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.statusCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.privacy.statusCardSubtitle')), headingId: "privacy-status-title" })}<div class="tt-card-body" data-privacy-status-host><div class="small text-body-secondary">${escapeHtml(t('pages.privacy.loadingStatus'))}</div></div></section>`
     : '';

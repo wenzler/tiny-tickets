@@ -1,6 +1,7 @@
 /** Governance compliance assessments, findings, schedules, frameworks and service dossiers. */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
@@ -522,16 +523,25 @@ function assessmentRowHtml(row) {
   </tr>`;
 }
 
-function findingRowHtml(row) {
+const FINDING_RISK_EDITOR_FALLBACK = ['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage'];
+
+function findingAction(row, operation, fallback = FINDING_RISK_EDITOR_FALLBACK, legacySource = null) {
+  return canOperation('governance_compliance_finding', operation, row, {
+    legacySource: legacySource || undefined,
+    capabilityFallback: fallback,
+  });
+}
+
+function findingRowHtml(row, legacySource = null) {
   const linked = row.linkedImprovementActionId ? ` ${badge(t('pages.governanceCompliance.improvementLinked'), 'info', 'bi-lightbulb')}` : '';
-  const improvement = row.capabilities?.canCreateImprovement
+  const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK, legacySource)
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>`
     : '';
-  const taskButton = row.capabilities?.canCreateTask
+  const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK, legacySource)
     ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>`
     : '';
   const taskCount = Array.isArray(row.linkedTaskIds) && row.linkedTaskIds.length ? ` ${badge(t('pages.governanceCompliance.taskLinkedCount', { count: String(row.linkedTaskIds.length) }), 'info', 'bi-list-task')}` : '';
-  const acceptButton = row.capabilities?.canAccept
+  const acceptButton = findingAction(row, 'accept', ['core:governance.approve'], legacySource)
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>`
     : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
@@ -540,13 +550,23 @@ function findingRowHtml(row) {
     <td class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></td>
     <td class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}</td>
     <td class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</td>
-    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${acceptButton ? `${acceptButton} ` : ''}${row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
+    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${acceptButton ? `${acceptButton} ` : ''}${findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK, legacySource) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
   </tr>`;
 }
 
 export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
   const assessment = await dataSource.getGovernanceAssessment(assessmentId);
-  const caps = assessment.capabilities || {};
+  const canAssessment = (operation, fallback) => canOperation('governance_compliance_assessment', operation, assessment, { capabilityFallback: fallback });
+  const caps = {
+    canEdit: canAssessment('update', ['core:governance.manage', 'core:governance.risk.manage', 'core:governance.respond', 'core:governance.respond.assigned']),
+    canWithdraw: canAssessment('withdraw', ['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned']),
+    canExtend: canAssessment('extend', ['core:governance.manage', 'core:governance.review']),
+    assign: canAssessment('assign', ['core:governance.manage', 'core:governance.review']),
+    canManageFindings: canAssessment('manage_findings', ['core:governance.manage', 'core:governance.review', 'core:governance.respond', 'core:governance.respond.assigned']),
+    canMigrate2022: canAssessment('migrate', ['core:governance.manage']),
+    canReview: canAssessment('review', ['core:governance.manage', 'core:governance.review']),
+    canApprove: canAssessment('approve', ['core:governance.manage', 'core:governance.review', 'core:governance.approve']),
+  };
   const template = assessment.template || {};
   const evidence = assessment.evidence || {};
   const files = Array.isArray(evidence.attachments) ? evidence.attachments : [];
@@ -582,7 +602,7 @@ export async function openGovernanceAssessmentModal(assessmentId, onChanged) {
   const footer = [
     `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('ui.modal.close'))}</button>`,
     caps.canWithdraw ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="withdraw-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.withdrawAction'))}</button>` : '',
-    caps.canExtend ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="assign-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.assignAction'))}</button>` : '',
+    caps.assign ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="assign-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.assignAction'))}</button>` : '',
     caps.canExtend ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="extend-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.extendAction'))}</button>` : '',
     caps.canManageFindings ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="finding-from-assessment" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.addFindingAction'))}</button>` : '',
     caps.canMigrate2022 ? `<button type="button" class="btn btn-outline-secondary" data-governance-compliance-action="migrate-2022" data-id="${escapeHtml(assessment.id)}">${escapeHtml(t('pages.governanceCompliance.migrate2022Action'))}</button>` : '',
@@ -828,12 +848,16 @@ export async function renderGovernanceCompliancePage(navCtx) {
   };
 
   const render = () => {
-    const permissions = data.permissions || {};
-    const canManage = Boolean(permissions.canManage || store.can('core:governance.manage'));
-    const canManageRisk = Boolean(permissions.canManageRisk || canManage || store.can('core:governance.risk.manage') || store.can('core:governance.manage'));
-    const canReview = Boolean(permissions.canReview || permissions.canApprove || store.can('core:governance.review') || store.can('core:governance.approve'));
-    const canRespond = Boolean(permissions.canRespond || canReview || canManage || canManageRisk);
+    const hasDomainAccess = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
+    const canManage = canOperation('governance_compliance', 'manage', data, { capabilityFallback: ['core:governance.manage'] });
+    const canManageRisk = canOperation('governance_compliance', 'manage_risk', data, { capabilityFallback: ['core:governance.manage', 'core:governance.risk.manage'] }) || (!hasDomainAccess && canManage);
+    const canReview = canOperation('governance_compliance', 'review', data, { capabilityFallback: ['core:governance.manage', 'core:governance.review'] }) || canOperation('governance_compliance', 'approve', data, { capabilityFallback: ['core:governance.approve'] });
+    const canRespond = canOperation('governance_compliance', 'respond', data, { capabilityFallback: ['core:governance.manage', 'core:governance.respond', 'core:governance.respond.assigned'] }) || (!hasDomainAccess && (canReview || canManage || canManageRisk));
     const currentUserId = String(store.state.user?.id || '');
+    const canAcknowledgeObligation = (ob) => {
+      if (ob && (ob.access || ob.accessMap)) return canOperation('governance_compliance_obligation', 'acknowledge', ob, { capabilityFallback: ['core:governance.risk.manage', 'core:governance.manage'] });
+      return canManageRisk || String(ob?.evidenceOwnerId || '') === currentUserId;
+    };
     const counts = data.counts || {};
     const findingCounts = data.findingCounts || {};
     const assessments = Array.isArray(data.assessments?.items) ? data.assessments.items : [];
@@ -876,7 +900,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     }) : '';
 
     const assessmentRows = assessments.length ? assessments.map(assessmentRowHtml).join('') : `<tr><td colspan="8" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noAssessments'))}</td></tr>`;
-    const findingRows = findings.length ? findings.map(findingRowHtml).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noFindings'))}</td></tr>`;
+    const findingRows = findings.length ? findings.map((row) => findingRowHtml(row, data)).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noFindings'))}</td></tr>`;
     const scheduleRows = schedules.length ? schedules.map((row) => `<tr data-governance-schedule="${escapeHtml(row.id || '')}">
       <td><strong>${escapeHtml(row.title || '')}</strong><div class="small text-body-secondary">${escapeHtml(row.templateTitle || '')}</div></td>
       <td class="small">${escapeHtml(row.subject?.name || row.subject?.id || '')}</td>
@@ -892,7 +916,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <td class="small">${escapeHtml(serviceScopeLabel(ob))}</td>
       <td class="small">${clocksSummaryHtml(ob.notificationClocks)}</td>
       <td>${ob.active !== false ? badge(t('pages.governanceCompliance.obligationActive'), 'success') : badge(t('pages.governanceCompliance.obligationInactive'), 'secondary')}</td>
-      <td class="text-end text-nowrap">${(canManageRisk || String(ob.evidenceOwnerId || '') === currentUserId) ? `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-compliance-action="acknowledge-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-check2-square" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.acknowledgeObligationAction'))}</span></button>` : ''}${canManageRisk ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</td>
+      <td class="text-end text-nowrap">${canAcknowledgeObligation(ob) ? `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-compliance-action="acknowledge-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-check2-square" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.acknowledgeObligationAction'))}</span></button>` : ''}${canManageRisk ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(ob.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</td>
     </tr>`).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noObligations'))}</td></tr>`;
     const frameworkCards = frameworks.map((fw) => `<div class="border rounded p-3 h-100" data-governance-framework="${escapeHtml(fw.id || '')}">
       <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(fw.label || '')}</strong> ${fw.active ? badge(t('pages.governanceCompliance.frameworkActive'), 'success') : badge(t('pages.governanceCompliance.frameworkOptionalInactive'), 'secondary')} ${fw.optional ? badge(t('pages.governanceCompliance.frameworkOptional'), 'info') : ''}</div>
@@ -990,7 +1014,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
         { field: 'ownerName', title: t('pages.governanceCompliance.colOwner'), formatter: (value, row) => `<span class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></span>` },
         { field: 'dueDate', title: t('pages.governanceCompliance.colDue'), sortable: true, formatter: (value) => `<span class="small">${value ? escapeHtml(String(value)) : ''}</span>` },
         { field: 'riskScore', title: t('pages.governanceCompliance.colRisk'), sortable: true, formatter: (value, row) => `<span class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</span>` },
-        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => { const improvement = row.capabilities?.canCreateImprovement ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>` : ''; const taskButton = row.capabilities?.canCreateTask ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>` : ''; const acceptButton = row.capabilities?.canAccept ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>` : ''; const edit = row.capabilities?.canEdit ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''; return [improvement, taskButton, acceptButton, edit].filter(Boolean).join(' '); } },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => { const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>` : ''; const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>` : ''; const acceptButton = findingAction(row, 'accept', ['core:governance.approve'], data) ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>` : ''; const edit = findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK, data) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''; return [improvement, taskButton, acceptButton, edit].filter(Boolean).join(' '); } },
       ],
     });
     initDataTable('#governance-schedules-table', {
@@ -1033,7 +1057,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
         { field: 'serviceIds', title: t('pages.governanceCompliance.colApplicability'), formatter: (value, row) => `<span class="small">${escapeHtml(serviceScopeLabel(row))}</span>` },
         { field: 'notificationClocks', title: t('pages.governanceCompliance.colClocks'), formatter: (value, row) => `<span class="small">${clocksSummaryHtml(row.notificationClocks)}</span>` },
         { field: 'active', title: t('pages.governanceCompliance.colStatus'), formatter: (value, row) => row.active !== false ? badge(t('pages.governanceCompliance.obligationActive'), 'success') : badge(t('pages.governanceCompliance.obligationInactive'), 'secondary') },
-        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<span class="text-nowrap">${(canManageRisk || String(row.evidenceOwnerId || '') === currentUserId) ? `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-compliance-action="acknowledge-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-check2-square" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.acknowledgeObligationAction'))}</span></button>` : ''}${canManageRisk ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</span>` },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<span class="text-nowrap">${canAcknowledgeObligation(row) ? `<button type="button" class="btn btn-sm btn-outline-success me-1" data-governance-compliance-action="acknowledge-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-check2-square" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.acknowledgeObligationAction'))}</span></button>` : ''}${canManageRisk ? `<button type="button" class="btn btn-sm btn-outline-secondary me-1" data-governance-compliance-action="edit-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-pencil" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.editObligationAction'))}</span></button><button type="button" class="btn btn-sm btn-outline-danger" data-governance-compliance-action="delete-obligation" data-id="${escapeHtml(row.id || '')}"><i class="bi bi-trash" aria-hidden="true"></i><span class="visually-hidden">${escapeHtml(t('pages.governanceCompliance.deleteObligationAction'))}</span></button>` : ''}</span>` },
       ],
     });
     initDataTable('#governance-mappings-table', {

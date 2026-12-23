@@ -300,3 +300,59 @@ test('authenticated privacy trust page links privacy handlers to the Governance 
   assert.match(document.querySelector('[data-public-brand]').textContent, /Northwind Technology Group/);
   assert.equal(document.querySelector('.tt-user-menu'), null, 'privacy page is sidebar-free rather than an app shell');
 });
+
+test('privacy staff queue honours access manage=false over legacy permissions', async () => {
+  let listCalls = 0;
+  stubDataSource({
+    getPrivacyRequestOptions: async () => requestOptions,
+    listPrivacyRequests: async () => {
+      listCalls += 1;
+      return {
+        requests: [{ id: 'prv_strict', reference: 'PRV-STRICT', type: 'access', status: 'verified', requesterName: 'Dana Demo', requesterEmail: 'dana@example.test', submittedAt: '2026-02-01T10:00:00.000Z', dueAt: '2026-03-03T10:00:00.000Z', overdue: false, exportReleased: false, hasExport: false, access: { read: true, manage: false } }],
+        total: 1, counts: { overdue: 0 }, policy: { responseTargetDays: 30 },
+        permissions: { canManage: true }, access: { read: true, manage: false }, providers: [],
+      };
+    },
+  });
+  await renderGovernancePrivacyPage({ path: '/governance/privacy', params: {}, query: {}, isCurrent: () => true });
+  await waitFor(() => listCalls === 1);
+  const host = await waitFor(() => document.querySelector('[data-privacy-staff-host] .alert-danger'));
+  assert.ok(host, 'access manage=false renders forbidden state');
+  assert.equal(document.querySelector('[data-privacy-staff-host] [data-privacy-queue]'), null);
+  assert.equal(document.querySelector('[data-privacy-open="prv_strict"]'), null);
+});
+
+test('privacy request detail hides management actions when access manage=false despite legacy permissions', async () => {
+  const row = {
+    id: 'prv_strict_detail', reference: 'PRV-STRICT-D', type: 'erasure', status: 'submitted', requesterName: 'Dana Demo', requesterEmail: 'dana@example.test',
+    submittedAt: '2026-02-01T10:00:00.000Z', dueAt: '2026-03-03T10:00:00.000Z', verified: false, verificationState: 'pending_verification', overdue: false,
+    handlerId: null, hasExport: false, exportReleased: false, restrictionAppliedAt: null, updatedAt: '2026-02-01T10:00:00.000Z',
+    access: { read: true, manage: true },
+  };
+  const detail = {
+    ...row,
+    details: 'Strict detail request', incidentReferences: [], outcomeMessage: null, events: [], export: null, restrictions: [],
+    linked: { counts: {}, providers: [], tickets: [], serviceRequests: [], contacts: [], legalHolds: [], blockedByLegalHold: false },
+    permissions: { canManage: true },
+    access: { read: true, manage: false, update: false, verify: false, export_prepare: false, export_release: false, erasure_preview: false, erasure_execute: false },
+  };
+  stubDataSource({
+    getPrivacyRequestOptions: async () => requestOptions,
+    listPrivacyRequests: async () => ({
+      requests: [row], total: 1, counts: { overdue: 0 }, policy: { responseTargetDays: 30 },
+      permissions: { canManage: true }, access: { read: true, manage: true }, providers: [],
+    }),
+    getPrivacyRequest: async (id) => { assert.equal(id, 'prv_strict_detail'); return detail; },
+  });
+  await renderGovernancePrivacyPage({ path: '/governance/privacy', params: {}, query: {}, isCurrent: () => true });
+  const open = await waitFor(() => document.querySelector('[data-privacy-open="prv_strict_detail"]'));
+  open.click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-privacy-detail-modal="prv_strict_detail"]'));
+  assert.match(modal.textContent, /Strict detail request/);
+  for (const action of ['verify-manually', 'update-status', 'prepare-export', 'erasure-preview', 'apply-restriction', 'clock-stop']) {
+    assert.equal(modal.querySelector(`[data-privacy-action="${action}"]`), null, `access manage=false hides ${action}`);
+  }
+  assert.equal(modal.querySelector('[data-privacy-status-update]'), null);
+  assert.equal(modal.querySelector('[data-privacy-export-panel]'), null);
+});

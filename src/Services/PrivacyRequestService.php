@@ -32,7 +32,6 @@ final class PrivacyRequestService
 {
     public const FILE = 'privacy_requests.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => [], 'rateLimits' => []];
-    private const PERMISSION = 'core:governance.privacy.manage';
     private const STATUSES = ['submitted', 'identity_pending', 'verified', 'in_progress', 'awaiting_requester', 'completed', 'rejected', 'withdrawn'];
     private const TRANSITIONS = [
         'submitted' => ['identity_pending', 'verified', 'rejected', 'withdrawn'],
@@ -54,7 +53,33 @@ final class PrivacyRequestService
         private readonly NotificationService $notifications,
         private readonly string $baseUrl,
         private readonly PrivacySubjectProviderRegistry $providers,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    public function authorization(): AuthorizationService
+    {
+        if ($this->authorization === null) {
+            throw new \RuntimeException('Governance authorization service is not configured.');
+        }
+        return $this->authorization;
+    }
+
+    public function canManage(AuthContextDTO $ctx): bool
+    {
+        return $this->authorization()->can($ctx, 'governance_privacy_request', 'manage');
+    }
+
+    /** @return array<string, bool> */
+    public function accessPayload(AuthContextDTO $ctx): array
+    {
+        return $this->authorization()->accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyScopeObject($ctx->tenant->id));
+    }
+
+    /** @param array<string, mixed> $request @return array<string, bool> */
+    private function requestAccessMap(AuthContextDTO $ctx, array $request): array
+    {
+        return $this->authorization()->accessMap($ctx, 'governance_privacy_request', GovernancePolicies::privacyRequestObject($request));
     }
 
     /** @return array<string, mixed> */
@@ -299,7 +324,9 @@ final class PrivacyRequestService
                 continue;
             }
             $counts[$request->status] = ($counts[$request->status] ?? 0) + 1;
-            $rows[] = $this->staffSummary($request, $isOverdue);
+            $summaryRow = $this->staffSummary($request, $isOverdue);
+            $summaryRow['access'] = $this->requestAccessMap($ctx, $request->toArray());
+            $rows[] = $summaryRow;
         }
         usort($rows, static fn (array $a, array $b): int => strcmp((string) $b['submittedAt'], (string) $a['submittedAt']));
         return [
@@ -309,6 +336,7 @@ final class PrivacyRequestService
             'policy' => $this->policy(),
             'providers' => $this->providers->metadata(),
             'permissions' => ['canManage' => true],
+            'access' => $this->accessPayload($ctx),
         ];
     }
 
@@ -320,7 +348,7 @@ final class PrivacyRequestService
         if ($request === null) {
             throw HttpException::notFound('Privacy request not found.', 'privacy_request_not_found');
         }
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     /** @return array<string, mixed> */
@@ -362,7 +390,7 @@ final class PrivacyRequestService
                 $this->statusUrl($tenant, $request, $token), 'Track privacy request',
             );
         }
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     /** @return array<string, mixed> */
@@ -429,7 +457,7 @@ final class PrivacyRequestService
         }
         $request->updatedAt = $now;
         $this->save($request);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     /** @return array{filename:string,content:string,request:PrivacyRequestDTO,bundle:array<string,mixed>} */
@@ -499,7 +527,7 @@ final class PrivacyRequestService
         $this->appendEvent($request, 'erasure_preview', $ctx, $ctx->user->name, 'internal', sprintf('Erasure preview prepared: %d ticket(s), %d service request(s), %d contact(s), %d attachment(s).', $preview['counts']['tickets'] ?? 0, $preview['counts']['serviceRequests'] ?? 0, $preview['counts']['contacts'] ?? 0, $preview['counts']['attachments'] ?? 0), ['legalHolds' => $preview['legalHolds'], 'counts' => $preview['counts'], 'providers' => $preview['providers']]);
         $request->updatedAt = $now;
         $this->save($request);
-        return ['preview' => $preview, 'request' => $this->staffDetail($ctx->tenant, $request)];
+        return ['preview' => $preview, 'request' => $this->staffDetail($ctx, $request)];
     }
 
     /** @return array<string, mixed> */
@@ -562,7 +590,7 @@ final class PrivacyRequestService
                 $this->statusUrl($tenant, $request, $this->statusToken($request)), 'View privacy request',
             );
         }
-        return ['counts' => $counts, 'request' => $this->staffDetail($ctx->tenant, $request)];
+        return ['counts' => $counts, 'request' => $this->staffDetail($ctx, $request)];
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -857,8 +885,9 @@ final class PrivacyRequestService
     }
 
     /** @return array<string, mixed> */
-    private function staffDetail(TenantDTO $tenant, PrivacyRequestDTO $request): array
+    private function staffDetail(AuthContextDTO $ctx, PrivacyRequestDTO $request): array
     {
+        $tenant = $ctx->tenant;
         $now = Dates::now();
         $overdue = !in_array($request->status, ['completed', 'rejected', 'withdrawn'], true) && $request->dueAt !== '' && Dates::isPast($request->dueAt, $now) && $request->clockStoppedAt === null;
         $row = $request->toArray();
@@ -872,6 +901,7 @@ final class PrivacyRequestService
         $preview = $this->previewSubject($this->subjectFor($tenant, $request->requesterEmail, $request->requesterName));
         $row['linked'] = $this->matchingSummary($preview);
         $row['permissions'] = ['canManage' => true];
+        $row['access'] = $this->requestAccessMap($ctx, $row);
         return $row;
     }
 
@@ -1049,7 +1079,7 @@ final class PrivacyRequestService
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function extend(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input): array
@@ -1070,7 +1100,7 @@ final class PrivacyRequestService
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function clockStop(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input): array
@@ -1088,7 +1118,7 @@ final class PrivacyRequestService
         $this->appendEvent($request, 'clock_stopped', $ctx, $ctx->user->name, 'internal', 'Response clock stopped: ' . $reason, ['reason' => $reason]);
         $request->updatedAt = $now;
         $this->save($request);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function clockResume(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input): array
@@ -1108,7 +1138,7 @@ final class PrivacyRequestService
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function addInternalNote(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input): array
@@ -1121,7 +1151,7 @@ final class PrivacyRequestService
         $this->appendEvent($request, 'handler_note', $ctx, $ctx->user->name, 'internal', $note);
         $request->updatedAt = $now;
         $this->save($request);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function applyRectification(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input): array
@@ -1179,7 +1209,7 @@ final class PrivacyRequestService
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function applyRestriction(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input = []): array
@@ -1203,7 +1233,7 @@ final class PrivacyRequestService
         $request->updatedAt = $now;
         $this->save($request);
         $this->notifyProgress($request, $ctx);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function liftRestriction(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input = []): array
@@ -1223,7 +1253,7 @@ final class PrivacyRequestService
         $this->appendEvent($request, 'restriction_lifted', $ctx, $ctx->user->name, 'requester', 'Processing restriction lifted.', ['note' => trim((string) ($input['note'] ?? ''))] + $counts);
         $request->updatedAt = $now;
         $this->save($request);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function withdrawConsent(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input = []): array
@@ -1243,7 +1273,7 @@ final class PrivacyRequestService
         $this->appendEvent($request, 'consent_withdrawn', $ctx, $ctx->user->name, 'requester', sprintf('Email updates withdrawn and outbound email suppressed for %d ticket(s).', $counts['tickets'] ?? 0), ['tickets' => $counts['tickets'] ?? 0] + $counts);
         $request->updatedAt = $now;
         $this->save($request);
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function releaseExport(AuthContextDTO $ctx, PrivacyRequestDTO $request, array $input = []): array
@@ -1276,7 +1306,7 @@ final class PrivacyRequestService
                 $link, 'Download privacy export',
             );
         }
-        return $this->staffDetail($ctx->tenant, $request);
+        return $this->staffDetail($ctx, $request);
     }
 
     private function notifyProgress(PrivacyRequestDTO $request, AuthContextDTO $ctx): void
@@ -1361,7 +1391,7 @@ final class PrivacyRequestService
 
     private function requireManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can(self::PERMISSION)) {
+        if (!$this->canManage($ctx)) {
             throw HttpException::forbidden('You do not have permission to manage privacy requests.');
         }
     }

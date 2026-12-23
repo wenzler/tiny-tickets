@@ -586,7 +586,8 @@ final class App
             $this->coldArchiveProvider,
             $this->archiveHoldService,
             $this->archiveObjectProviders,
-            $this->itsm
+            $this->itsm,
+            $this->authorization
         );
         $this->privacyProviders = new PrivacySubjectProviderRegistry();
         $this->privacyProviders->register(new TinyTicketsPrivacyProvider(
@@ -619,7 +620,8 @@ final class App
             $this->tenantsRepo,
             $this->notifications,
             $this->baseUrl,
-            $this->privacyProviders
+            $this->privacyProviders,
+            $this->authorization
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,
@@ -983,7 +985,8 @@ final class App
             $this->customerOrganisationsRepo,
             $this->contractsRepo,
             $this->projectsRepo,
-            $this->dataListService
+            $this->dataListService,
+            $this->authorization
         );
         $this->workflowParents->setGovernanceCompliance($this->governanceComplianceService);
         $this->approvalService->setGovernanceCompliance($this->governanceComplianceService);
@@ -1020,7 +1023,8 @@ final class App
             $this->governanceComplianceService,
             $this->privacyRequests,
             $this->governanceAuditSources,
-            $this->governanceEvidenceProviders
+            $this->governanceEvidenceProviders,
+            $this->authorization
         );
 
         // --- Routes: each management sub-system registers its own handlers ---
