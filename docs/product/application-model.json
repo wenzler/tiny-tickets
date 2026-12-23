@@ -1986,7 +1986,7 @@
         "vendor-specific monitoring/alerting connectors or model hosting",
         "AI assistant sidecars, suggestion feeds or model calls in core",
         "outbound webhook subscriptions/signed event delivery (#7)",
-        "monitoring/alert ingestion connector (#8)"
+        "monitoring/alert correlation, paging or a separate alert store (#8 is a least-privilege role/recipe over existing incident APIs)"
       ],
       "entities": [],
       "interfaces": [
@@ -3176,10 +3176,10 @@
     },
     {
       "id": "monitoring_ingestion",
-      "label": "Monitoring/alert ingestion connector",
-      "status": "planned",
+      "label": "Monitoring integration role and API recipe",
+      "status": "partial",
       "componentId": "integrations_extensibility",
-      "summary": "Vendor-neutral idempotent alert ingestion with dedupe/grouping, mapping rules and explicit auto-resolve policy.",
+      "summary": "External monitoring/alert tools can already feed incidents through API-only service accounts and the existing incident API; remaining work is a dedicated least-privilege integration role and documented recipe, with grouping/dedupe/paging and alert-to-ticket mapping staying external. No separate alert ingestion API or alert store is planned.",
       "roles": [
         "service_operations_manager",
         "people_manager_team_lead"
@@ -4714,8 +4714,8 @@
     },
     {
       "id": "gap_monitoring_ingestion",
-      "title": "No monitoring/alert ingestion connector",
-      "description": "Vulnerability provider seams and durable jobs exist, but monitoring tools cannot yet push vendor-neutral deduplicated/grouped alerts for automatic incident lifecycle and resolve.",
+      "title": "No dedicated monitoring integration role and recipe",
+      "description": "Existing API-only service accounts and incident routes can already create, update and resolve incidents from monitoring alerts, but there is no dedicated least-privilege monitoring role or documented integration recipe. External alert managers keep filtering/grouping/paging and alert-to-incident ID mapping.",
       "affectedRoles": [
         "service_operations_manager",
         "people_manager_team_lead"
@@ -4876,7 +4876,7 @@
     {
       "id": "gap_operations_dashboard",
       "title": "No cross-service operations dashboard",
-      "description": "Implemented cross-service operations dashboard at #/operations / GET /api/operations/dashboard with incident/SLA trend metrics, major/breach/unassigned escalation priorities, service health, risk rollup, support workload and active change pipeline. Monitoring ingestion (#8) remains a separate gap; major incident command (#10) and reporting read models/KPI snapshots (#21) are implemented.",
+      "description": "Implemented cross-service operations dashboard at #/operations / GET /api/operations/dashboard with incident/SLA trend metrics, major/breach/unassigned escalation priorities, service health, risk rollup, support workload and active change pipeline. Monitoring integration role/recipe (#8) remains a separate gap; major incident command (#10) and reporting read models/KPI snapshots (#21) are implemented.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5356,15 +5356,15 @@
       "date": "2026-12-17",
       "context": "Operations managers and team leads lacked one cross-service view of incident escalations, SLA risk, service health, support workload and active changes; service profile and service-owner data already expose the needed signals.",
       "decision": "Add the cross-service operations dashboard (#/operations, GET /api/operations/dashboard) composing visible services from ServiceProfileService, respecting existing asset/ticket visibility, with no new persisted format.",
-      "rationale": "High cross-role value from existing data; closes the operations-dashboard gap while major incident command and monitoring ingestion remain separate focused slices.",
+      "rationale": "High cross-role value from existing data; closes the operations-dashboard gap while major incident command and monitoring integration role/recipe remain separate focused slices.",
       "alternatives": [
         "Build major incident command first",
-        "Build monitoring ingestion first",
+        "Add a least-privilege monitoring integration role/recipe first",
         "Wait for SQL read models"
       ],
       "consequences": [
         "Operations manager/team lead/service manager get an actionable cross-service dashboard now",
-        "Monitoring ingestion and event-driven alerting remain future integration slices; offline reporting read-model snapshots are implemented under DEC-027"
+        "Monitoring integration role/recipe and outbound event-driven integrations remain future slices; offline reporting read-model snapshots are implemented under DEC-027"
       ],
       "components": [
         "slm_reporting",
@@ -6846,7 +6846,7 @@
       ],
       "consequences": [
         "Resolved gaps remain in the model with implementation summaries for history; role and component gap lists point only to non-resolved gaps",
-        "Remaining open gaps are product goals/backlog/outcome workspace, product area hierarchy, portfolio inventory/finance/demand, strategy traceability, team capacity/skills/handoffs, unified service risk register, knowledge quality loop, customer/contract dashboards and scheduled reports, advanced workflow orchestration, monitoring ingestion and outbound webhooks",
+        "Remaining open gaps are product goals/backlog/outcome workspace, product area hierarchy, portfolio inventory/finance/demand, strategy traceability, team capacity/skills/handoffs, unified service risk register, knowledge quality loop, customer/contract dashboards and scheduled reports, advanced workflow orchestration, monitoring integration role/recipe and outbound webhooks",
         "Enterprise IAM hardening (SSO/OIDC/SAML, MFA, SCIM, quotas) and PostgreSQL application-store/partitioning plus scoped full-text search remain open/in-progress",
         "Product model now includes core object authorization/security catalog/OpenAPI route contract and durable job/reporting-read-model foundations; README, design guide and module/platform docs describe the same current state"
       ]
