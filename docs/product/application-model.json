@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.23.2",
+  "modelVersion": "2026.12.24.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3243,6 +3243,33 @@
       ]
     },
     {
+      "id": "user_notification_inbox",
+      "label": "User notification inbox, unread feed and Work Plaza approval alerts",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Tenant-scoped per-user notification inbox (latest 10 topbar entries, unread badge/read state) fed by approvals, Work Plaza request/decision/follow-up events, incident updates and task assignments; theme switcher moves into the user dropdown as an app setting.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "approvals_tasks",
+        "self_service_portal"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/itsm-modules.md"
+      ],
+      "issues": [
+        "#67"
+      ],
+      "gapIds": [
+        "gap_user_notification_inbox"
+      ]
+    },
+    {
       "id": "webhooks_event_stream",
       "label": "Webhooks, outbound event stream and scoped integration API",
       "status": "planned",
@@ -4759,6 +4786,27 @@
       "status": "resolved",
       "issues": [
         "#4"
+      ]
+    },
+    {
+      "id": "gap_user_notification_inbox",
+      "title": "No in-app user notification inbox for approvals, requests and incident updates",
+      "description": "Email outbox/NotificationService and Work Plaza's manager approval tab exist, and Milestone 6 established tenant/app events with outbox/inbox plus shared approval chains/tasks. There is no per-user cross-app notification inbox with unread state and a topbar feed (latest 10 entries), so Work Plaza requesters/approvers and incident/change/task owners must hunt across app tabs or email. The topbar also keeps the theme toggle as a standalone button instead of an app setting in the user dropdown.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "service_requests",
+        "incidents"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#67"
       ]
     },
     {
