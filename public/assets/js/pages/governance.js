@@ -328,63 +328,63 @@ export async function renderGovernancePage(navCtx) {
       ${resultHtml}
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-policies-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-sliders" aria-hidden="true"></i>${escapeHtml(t('pages.governance.policiesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.policiesSubtitle')), headingId: 'governance-policies-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.policiesTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.policiesTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colStatus'))}</th><th>${escapeHtml(t('pages.governance.colAge'))}</th><th>${escapeHtml(t('pages.governance.colArchived'))}</th><th></th></tr></thead>
           <tbody>${policyRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-stage1-entries-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-archive" aria-hidden="true"></i>${escapeHtml(t('pages.governance.stage1EntriesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.stage1EntriesSubtitle')), headingId: 'governance-stage1-entries-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.stage1EntriesTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.stage1EntriesTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colEntry'))}</th><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colArchivedAt'))}</th><th>${escapeHtml(t('pages.governance.colYear'))}</th><th></th></tr></thead>
           <tbody>${stage1Rows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-drawer-archives-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-journal-richtext" aria-hidden="true"></i>${escapeHtml(t('pages.governance.drawerArchivesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.drawerArchivesSubtitle')), headingId: 'governance-drawer-archives-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.drawerArchivesTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.drawerArchivesTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colDrawer'))}</th><th>${escapeHtml(t('pages.governance.colContents'))}</th><th>${escapeHtml(t('pages.governance.colArchivedAt'))}</th><th>${escapeHtml(t('pages.governance.colYear'))}</th><th></th></tr></thead>
           <tbody>${archiveRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-pending-destruction-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-hourglass-split" aria-hidden="true"></i>${escapeHtml(t('pages.governance.pendingDestructionTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.pendingDestructionSubtitle')), headingId: 'governance-pending-destruction-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.pendingDestructionTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.pendingDestructionTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colStatus'))}</th><th>${escapeHtml(t('pages.governance.colStoredAt'))}</th><th></th></tr></thead>
           <tbody>${pendingRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-stage2-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-safe" aria-hidden="true"></i>${escapeHtml(t('pages.governance.stage2Title'))}`, subtitleHtml: escapeHtml(t('pages.governance.stage2Subtitle', { provider: data.storageProvider?.label || data.storageProvider?.id || '' })), headingId: 'governance-stage2-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.stage2Title'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.stage2Title'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colStorage'))}</th><th>${escapeHtml(t('pages.governance.colStatus'))}</th><th>${escapeHtml(t('pages.governance.colChecksum'))}</th><th>${escapeHtml(t('pages.governance.colStoredAt'))}</th><th></th></tr></thead>
           <tbody>${stage2Rows}</tbody>
         </table></div>${tombstoneNote ? `<div class="p-2">${tombstoneNote}</div>` : ''}</div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-reviews-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-search" aria-hidden="true"></i>${escapeHtml(t('pages.governance.reviewsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.reviewsSubtitle')), headingId: 'governance-reviews-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.reviewsTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.reviewsTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colEntry'))}</th><th>${escapeHtml(t('pages.governance.colStage'))}</th><th>${escapeHtml(t('pages.governance.colStatus'))}</th><th>${escapeHtml(t('pages.governance.colRequestedAt'))}</th></tr></thead>
           <tbody>${reviewRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-approvals-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-person-check" aria-hidden="true"></i>${escapeHtml(t('pages.governance.approvalsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.approvalsSubtitle')), headingId: 'governance-approvals-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.approvalsTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.approvalsTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colTarget'))}</th><th>${escapeHtml(t('pages.governance.colStatus'))}</th><th>${escapeHtml(t('pages.governance.colReason'))}</th><th>${escapeHtml(t('pages.governance.colRequestedBy'))}</th><th></th></tr></thead>
           <tbody>${approvalRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-holds-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.governance.holdsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.holdsSubtitle')), headingId: 'governance-holds-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.holdsTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.holdsTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colSubject'))}</th><th>${escapeHtml(t('pages.governance.colReason'))}</th><th>${escapeHtml(t('pages.governance.colCreatedAt'))}</th><th></th></tr></thead>
           <tbody>${holdRows}</tbody>
         </table></div></div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="governance-ledger-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.governance.ledgerTitle'))}`, subtitleHtml: escapeHtml(t('pages.governance.ledgerSubtitle')), headingId: 'governance-ledger-title' })}
-        <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.ledgerTitle'))}">
+        <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governance.ledgerTitle'))}">
           <thead><tr><th>${escapeHtml(t('pages.governance.colWhen'))}</th><th>${escapeHtml(t('pages.governance.colActor'))}</th><th>${escapeHtml(t('pages.governance.colAction'))}</th><th>${escapeHtml(t('pages.governance.colObject'))}</th><th>${escapeHtml(t('pages.governance.colDetails'))}</th></tr></thead>
           <tbody>${ledgerRows}</tbody>
         </table></div></div>

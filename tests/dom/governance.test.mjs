@@ -265,8 +265,18 @@ test('Governance page renders lifecycle policies, near-line drawer archives and 
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance"]'));
   assert.match(body.querySelector('[data-lifecycle-policy="drawers"]').textContent, /Doc Drawer spaces/);
   assert.match(body.querySelector('[data-lifecycle-policy="drawers"]').textContent, /After 90 days/);
-  assert.ok(body.querySelector('[aria-labelledby="governance-policies-title"]').classList.contains('tt-table-card'), 'governance table cards clip rounded corners');
-  assert.ok(body.querySelector('[aria-labelledby="governance-ledger-title"]').classList.contains('tt-table-card'));
+  const lifecycleCardIds = [
+    'governance-policies-title', 'governance-stage1-entries-title', 'governance-drawer-archives-title',
+    'governance-pending-destruction-title', 'governance-stage2-title', 'governance-reviews-title',
+    'governance-approvals-title', 'governance-holds-title', 'governance-ledger-title',
+  ];
+  for (const cardId of lifecycleCardIds) {
+    const card = body.querySelector(`[aria-labelledby="${cardId}"]`);
+    assert.ok(card, `governance card ${cardId} exists`);
+    assert.ok(card.classList.contains('tt-table-card'), `governance card ${cardId} clips rounded corners`);
+    assert.equal(card.querySelector('.tt-card-body-flush'), null, `governance card ${cardId} keeps table padding`);
+    assert.ok(card.querySelector('.tt-card-body .table-responsive table'));
+  }
   const archiveRow = body.querySelector('[data-governance-drawer-archive="drw_old"]');
   assert.ok(archiveRow);
   assert.match(archiveRow.textContent, /OLD/);
