@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\AssetController;
 use TinyTickets\Core\Request;
@@ -13,8 +14,10 @@ use TinyTickets\Transformers\AssetTransformer;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** CMDB and DCIM: configuration items, dependencies, rooms/racks/networks. */
-final class AssetModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class AssetModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'assets';

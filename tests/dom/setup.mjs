@@ -112,6 +112,8 @@ export function resetDomState(dom, store) {
       access: null,
       meta: { app: { name: 'Tiny Tickets', version: '1.5.0' }, roles: [], groups: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [] },
       serverOffsetMs: 0,
+      platformAdmin: false,
+      masterAdmin: false,
     });
   }
   return window;

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\CategoryController;
@@ -12,8 +13,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 
 /** Tenant category administration and the merged category option metadata. */
-final class CategoryModule implements ModuleInterface, DataAdminContributorInterface
+final class CategoryModule implements ModuleInterface, DataAdminContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'categories';

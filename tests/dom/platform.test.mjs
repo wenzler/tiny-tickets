@@ -705,7 +705,7 @@ test('Authentication page edits AD group to role mappings for the current tenant
   const firstRole = modal.querySelector('[data-mapping-row] [data-map-role]');
   assert.equal(firstGroup.value, 'TinyTickets-Agents');
   await waitFor(() => firstRole.value === 'app:tiny_tickets:incident_coordinator');
-  assert.ok(Array.from(firstRole.options).every((o) => !['core:master_administrator', 'core:tenant_administrator'].includes(o.value)));
+  assert.ok(Array.from(firstRole.options).every((o) => !['core:master_administrator', 'core:platform_administrator', 'core:tenant_administrator'].includes(o.value)));
   modal.querySelector('[data-add-mapping]').click();
   const rows = modal.querySelectorAll('[data-mapping-row]');
   rows[1].querySelector('[data-map-group]').value = 'CN=TinyTickets-ChangeManagers,OU=Groups';

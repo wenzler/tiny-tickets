@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\RoutingRuleController;
@@ -10,8 +11,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Transformers\RoutingRuleTransformer;
 
 /** Tiny Tickets incident-routing rules (owned by the tiny_tickets app). */
-final class RoutingRuleModule implements ModuleInterface, DataAdminContributorInterface
+final class RoutingRuleModule implements ModuleInterface, DataAdminContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

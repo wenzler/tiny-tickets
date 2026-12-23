@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\ServiceRequestController;
@@ -11,8 +12,10 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Service catalogue requests, approvals and fulfilment. */
-final class ServiceRequestModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ServiceRequestModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

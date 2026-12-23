@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\ReleaseController;
 use TinyTickets\Core\Request;
@@ -12,8 +13,10 @@ use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\TicketFilterDTO;
 
 /** Release grouping, deployment windows, go/no-go checks and outcome tracking. */
-final class ReleaseModule implements ModuleInterface
+final class ReleaseModule implements ModuleInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'releases';

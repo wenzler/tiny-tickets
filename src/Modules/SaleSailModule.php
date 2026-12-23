@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\SaleSailController;
 use TinyTickets\Core\Request;
@@ -18,8 +19,10 @@ use TinyTickets\Dto\SaleSailOpportunityDTO;
 use TinyTickets\Services\SaleSailPolicies;
 
 /** Sale Sail CRM app: leads, isolated companies/contacts, opportunities, activities, reports and inbound mail. */
-final class SaleSailModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class SaleSailModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'sale_sail';

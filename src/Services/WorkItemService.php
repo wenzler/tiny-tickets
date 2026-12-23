@@ -32,6 +32,7 @@ final class WorkItemService
         private readonly ItsmConfig $config,
         private readonly ProjectAccessService $access,
         private readonly ?ProjectInsightsService $insights = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -440,6 +441,7 @@ final class WorkItemService
         $this->event($item, 'work_item_created', $ctx, 'Work item created.', $now);
         $this->items->save($item);
         $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_created', null);
+        $this->emitCompletedEvent($ctx, $item, null);
         return $item;
     }
 
@@ -474,6 +476,7 @@ final class WorkItemService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $previousStatus = $item->status;
         $statusChanged = $clean['status'] !== $item->status;
         $item->type = $clean['type'];
         $item->title = $clean['title'];
@@ -503,6 +506,7 @@ final class WorkItemService
         $this->event($item, 'work_item_updated', $ctx, $statusChanged ? sprintf('Status changed to %s.', $this->catalog->workItemStatus($item->status)['label'] ?? $item->status) : 'Work item updated.', $now);
         $this->items->save($item);
         $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_updated', $previous);
+        $this->emitCompletedEvent($ctx, $item, $previousStatus);
         return $item;
     }
 
@@ -538,6 +542,7 @@ final class WorkItemService
         }
         $this->items->save($item);
         $this->insights?->recordWorkItemEvent($ctx, $item, 'work_item_moved', $previousItem);
+        $this->emitCompletedEvent($ctx, $item, $previous);
         return $item;
     }
 
@@ -1183,5 +1188,23 @@ final class WorkItemService
     private function event(WorkItemDTO $item, string $type, AuthContextDTO $ctx, string $msg, string $at): void
     {
         $item->events[] = new TimelineEventDTO(Ids::new('evt'), $type, $at, $ctx->user->id, $ctx->user->name, TimelineEventDTO::VISIBILITY_INTERNAL, $msg, []);
+    }
+
+    private function emitCompletedEvent(AuthContextDTO $ctx, WorkItemDTO $item, ?string $previousStatus): void
+    {
+        if ($this->events === null || !$this->catalog->isDoneStatus($item->status)) {
+            return;
+        }
+        if ($previousStatus !== null && $this->catalog->isDoneStatus($previousStatus)) {
+            return;
+        }
+        $stamp = $item->completedAt ?? $item->updatedAt;
+        $this->events->emit($ctx, 'scope_crepe', 'work_item.completed', [
+            'workItemId' => $item->id,
+            'reference' => $item->reference,
+            'projectId' => $item->projectId,
+            'status' => $item->status,
+            'storyPoints' => $item->storyPoints,
+        ], 'work_item.completed:' . $item->id . ':' . $stamp);
     }
 }

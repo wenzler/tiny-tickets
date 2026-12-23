@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\KnowledgeController;
 use TinyTickets\Core\Request;
@@ -11,8 +12,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Knowledge management / KCS articles and review lifecycle. */
-final class KnowledgeModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class KnowledgeModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

@@ -2,14 +2,17 @@
 declare(strict_types=1);
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\NotificationSettingsController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Tiny Tickets app-level notification bindings (default/per-queue mail account). */
-final class NotificationSettingsModule implements ModuleInterface
+final class NotificationSettingsModule implements ModuleInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

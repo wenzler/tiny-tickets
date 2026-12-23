@@ -385,15 +385,21 @@ final class AuthService
                 return null;
             }
             $resolvedTenant = $this->resolvedTenant();
-            if ($resolvedTenant !== null && (string) $user->tenantId !== $resolvedTenant->id) {
-                continue;
+            if ($resolvedTenant !== null) {
+                if (!$this->userCanAccessTenant($user, $resolvedTenant->id)) {
+                    continue;
+                }
+                $tokenTenantId = $resolvedTenant->id;
+            } elseif ($user->tenantId !== null) {
+                $tokenTenantId = $user->tenantId;
+            } else {
+                $tokenTenantId = $this->activeTenantIdFor($user, null);
             }
-            // API tokens are tenant-bound to their user (active tenant is their own tenant).
             if (!$this->readOnly && ($token->lastUsedAt === null || strtotime($token->lastUsedAt) < time() - 60)) {
                 $token->lastUsedAt = Dates::now();
                 $this->users->save($user);
             }
-            return $this->contextForUser($user, $user->tenantId, $token->abilities, $token->id);
+            return $this->contextForUser($user, $tokenTenantId, $token->abilities, $token->id);
         }
         return null;
     }

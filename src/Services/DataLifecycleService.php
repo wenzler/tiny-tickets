@@ -46,6 +46,7 @@ final class DataLifecycleService
         private readonly ArchiveObjectProviderRegistry $providers,
         private readonly ItsmConfig $config,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -601,6 +602,18 @@ final class DataLifecycleService
         sort($summary['archivedYears']);
         $this->advanceStage1($tenantId, $selected, $dryRun, $actorId, $actorName, $summary);
         $this->advanceStage2($tenantId, $selected, $dryRun, $actorId, $actorName, $summary);
+        if (!$dryRun && $this->events !== null) {
+            $archived = array_sum(array_map('intval', is_array($summary['moved']) ? $summary['moved'] : []));
+            if ($archived > 0 || $summary['stage2'] > 0 || $summary['expired'] > 0 || $summary['anonymized'] > 0) {
+                $this->events->emitForTenant($tenantId, 'governance', 'lifecycle.stage_changed', [
+                    'objectTypes' => array_keys(is_array($summary['moved']) ? $summary['moved'] : []),
+                    'archived' => $archived,
+                    'stage2' => (int) $summary['stage2'],
+                    'expired' => (int) $summary['expired'],
+                    'anonymized' => (int) $summary['anonymized'],
+                ], 'lifecycle.stage_changed:' . $tenantId . ':' . Dates::now(), null, $actorId);
+            }
+        }
         return $summary;
     }
 

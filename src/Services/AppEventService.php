@@ -70,6 +70,7 @@ final class AppEventService
                 'actorId' => $actorId,
                 'occurredAt' => $now,
                 'dispatchedAt' => null,
+                'deliveredTo' => [],
                 'lastError' => null,
             ];
             $items[] = $event;
@@ -87,40 +88,59 @@ final class AppEventService
     }
 
     /**
-     * Dispatch queued events to a handler with inbox deduplication.
+     * Dispatch queued events from a producer app's outbox to a consumer
+     * handler. The consumer inbox lives in the consumer app's namespace and
+     * deduplicates redeliveries by event id. When no consumer is supplied the
+     * producer consumes its own events (in-process monolith default).
      *
      * @param callable(array<string, mixed>):mixed $handler
      * @return array{dispatched:int,skipped:int,failed:int,events:array<int,array<string,mixed>>}
      */
-    public function dispatch(string $tenantId, string $appId, callable $handler, int $limit = 50): array
+    public function dispatch(string $tenantId, string $producerApp, callable $handler, int $limit = 50, ?string $consumerApp = null): array
     {
-        $this->assertAppId($appId);
+        $this->assertAppId($producerApp);
+        $consumer = $consumerApp === null || $consumerApp === '' ? $producerApp : $consumerApp;
+        $this->assertAppId($consumer);
         $limit = max(1, min(500, $limit));
-        $inboxDoc = $this->storage->readTenantApp($tenantId, $appId, self::INBOX_FILE, self::DEFAULT_DOC);
+        $inboxDoc = $this->storage->readTenantApp($tenantId, $consumer, self::INBOX_FILE, self::DEFAULT_DOC);
         $seen = [];
         foreach ((is_array($inboxDoc['items'] ?? null) ? $inboxDoc['items'] : []) as $row) {
             if (is_array($row) && is_string($row['eventId'] ?? null)) {
                 $seen[$row['eventId']] = true;
             }
         }
-        $events = $this->listForTenant($tenantId, $appId);
+        $events = $this->listForTenant($tenantId, $producerApp);
         $summary = ['dispatched' => 0, 'skipped' => 0, 'failed' => 0, 'events' => []];
         $processed = [];
+        $touched = false;
         foreach ($events as $index => $event) {
             if (count($processed) >= $limit) {
                 break;
-            }
-            if (($event['status'] ?? 'queued') !== 'queued') {
-                continue;
             }
             $eventId = (string) ($event['id'] ?? '');
             if ($eventId === '') {
                 continue;
             }
+            $deliveredTo = is_array($events[$index]['deliveredTo'] ?? null) ? $events[$index]['deliveredTo'] : [];
+            $status = (string) ($event['status'] ?? 'queued');
             if (isset($seen[$eventId])) {
+                if (in_array($consumer, $deliveredTo, true) && $status !== 'queued') {
+                    continue;
+                }
                 $events[$index]['status'] = 'dispatched';
                 $events[$index]['dispatchedAt'] = $events[$index]['dispatchedAt'] ?? Dates::now();
+                if (!in_array($consumer, $deliveredTo, true)) {
+                    $deliveredTo[] = $consumer;
+                }
+                $events[$index]['deliveredTo'] = array_values(array_unique($deliveredTo));
                 $summary['skipped']++;
+                $touched = true;
+                continue;
+            }
+            if (in_array($consumer, $deliveredTo, true)) {
+                continue;
+            }
+            if (!in_array($status, ['queued', 'dispatched'], true)) {
                 continue;
             }
             try {
@@ -129,25 +149,40 @@ final class AppEventService
                 $events[$index]['attempts'] = (int) ($events[$index]['attempts'] ?? 0) + 1;
                 $events[$index]['dispatchedAt'] = Dates::now();
                 $events[$index]['lastError'] = null;
+                if (!isset($events[$index]['deliveredTo'])) {
+                    $events[$index]['deliveredTo'] = [];
+                }
+                if (is_array($events[$index]['deliveredTo']) && !in_array($consumer, $events[$index]['deliveredTo'], true)) {
+                    $events[$index]['deliveredTo'][] = $consumer;
+                }
                 $seen[$eventId] = true;
-                $processed[] = ['eventId' => $eventId, 'processedAt' => Dates::now(), 'appId' => $appId];
+                $processed[] = [
+                    'eventId' => $eventId,
+                    'producerApp' => $producerApp,
+                    'consumerApp' => $consumer,
+                    'type' => (string) ($event['type'] ?? ''),
+                    'processedAt' => Dates::now(),
+                    'appId' => $producerApp,
+                ];
                 $summary['dispatched']++;
+                $touched = true;
             } catch (\Throwable $e) {
                 $events[$index]['status'] = 'failed';
                 $events[$index]['attempts'] = (int) ($events[$index]['attempts'] ?? 0) + 1;
                 $events[$index]['lastError'] = JobService::sanitizeError($e->getMessage() !== '' ? $e->getMessage() : get_class($e));
                 $summary['failed']++;
+                $touched = true;
             }
             $summary['events'][] = $events[$index];
         }
-        if ($summary['dispatched'] > 0 || $summary['failed'] > 0) {
-            $this->storage->mutateTenantApp($tenantId, $appId, self::EVENTS_FILE, static function (array &$doc) use ($events): void {
+        if ($touched) {
+            $this->storage->mutateTenantApp($tenantId, $producerApp, self::EVENTS_FILE, static function (array &$doc) use ($events): void {
                 $doc['version'] = 1;
                 $doc['items'] = array_values($events);
             }, self::DEFAULT_DOC);
         }
         if ($processed !== []) {
-            $this->storage->mutateTenantApp($tenantId, $appId, self::INBOX_FILE, static function (array &$doc) use ($processed): void {
+            $this->storage->mutateTenantApp($tenantId, $consumer, self::INBOX_FILE, static function (array &$doc) use ($processed): void {
                 $doc['version'] = 1;
                 $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
                 foreach ($processed as $row) {
@@ -157,6 +192,25 @@ final class AppEventService
             }, self::DEFAULT_DOC);
         }
         return $summary;
+    }
+
+    /**
+     * Deliver producer-app events into an explicit consumer app inbox.
+     *
+     * @param callable(array<string, mixed>):mixed $handler
+     * @return array{dispatched:int,skipped:int,failed:int,events:array<int,array<string,mixed>>}
+     */
+    public function dispatchTo(string $tenantId, string $producerApp, string $consumerApp, callable $handler, int $limit = 50): array
+    {
+        return $this->dispatch($tenantId, $producerApp, $handler, $limit, $consumerApp);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    public function listInbox(string $tenantId, string $consumerApp): array
+    {
+        $this->assertAppId($consumerApp);
+        $doc = $this->storage->readTenantApp($tenantId, $consumerApp, self::INBOX_FILE, self::DEFAULT_DOC);
+        return array_values(array_filter(is_array($doc['items'] ?? null) ? $doc['items'] : [], 'is_array'));
     }
 
     private function assertAppId(string $appId): void

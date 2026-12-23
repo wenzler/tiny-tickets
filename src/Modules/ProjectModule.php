@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\ProjectController;
 use TinyTickets\Controllers\Prince2Controller;
@@ -19,8 +20,10 @@ use TinyTickets\Support\ProjectCatalog;
  * items (epics, stories, tasks, bugs, sub-tasks), sprints, planning, review,
  * standups and roadmap.
  */
-final class ProjectModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ProjectModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'projects';

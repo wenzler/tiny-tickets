@@ -358,6 +358,16 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
                     $removed = true;
                 }
             }
+            $blob = is_array($config['blob'] ?? null) ? $config['blob'] : [];
+            $coldPath = isset($blob['coldPath']) && is_string($blob['coldPath']) ? trim($blob['coldPath']) : '';
+            if ($coldPath !== '') {
+                $coldDir = $this->resolvePath($coldPath);
+                if (is_dir($coldDir) && $this->isSafeRemovalPath($coldDir) && !isset($removedPaths[$coldDir])) {
+                    $this->removeDirectory($coldDir);
+                    $removedPaths[$coldDir] = true;
+                    $removed = true;
+                }
+            }
         }
         return $removed;
     }

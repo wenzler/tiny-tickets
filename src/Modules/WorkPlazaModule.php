@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\WorkPlazaController;
 use TinyTickets\Services\WorkPlazaPolicies;
@@ -12,8 +13,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Work Plaza self-service portal and manager-approval plugin app API. */
-final class WorkPlazaModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class WorkPlazaModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

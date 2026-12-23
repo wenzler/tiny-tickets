@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\ViewController;
 use TinyTickets\Core\Request;
@@ -11,8 +12,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Saved cross-entity views / search profiles. */
-final class ViewModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ViewModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

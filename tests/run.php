@@ -1521,6 +1521,7 @@ test('change roles, validation and full vs owner-basic visibility', function () 
     // Change manager approves
     $chgA = $app->changeService->approve($changeManagerCtx, $chgA->id, ['note' => 'Approved for the Sunday window.']);
     same('approved', $chgA->status);
+    ok(in_array('change.approved', array_column($app->appEvents->listForTenant($chgA->tenantId, 'tiny_tickets'), 'type'), true), 'change approval emits app event');
     same($changeManagerUser->id, $chgA->decidedById);
     same('Approved for the Sunday window.', $chgA->decisionNote);
     $detailA = $app->changeService->show($changeManagerCtx, $chgA->id);
@@ -2568,6 +2569,7 @@ test('service request lifecycle, approvals, fulfilment and scoped visibility', f
     same('SR-000001', $request->reference);
     same('new', $request->status);
     same('new-starter', $request->catalogItem);
+    ok(in_array('service_request.created', array_column($app->appEvents->listForTenant($request->tenantId, 'tiny_tickets'), 'type'), true), 'service request creation emits app event');
     $own = $app->serviceRequestService->overview($requesterCtx);
     ok(in_array($request->id, array_column($own['items'], 'id'), true));
     expectHttp(fn () => $app->serviceRequestService->action($requesterCtx, $request->id, ['action' => 'approve']), 403, 'forbidden');
@@ -5132,6 +5134,7 @@ test('Governance privacy centre covers core accounts, Doc Drawer, Scope Crepe, S
     $drawerFileId = (string) ($fileNode['file']['id'] ?? '');
     $drawerFileSha = (string) ($fileNode['file']['sha256'] ?? '');
     ok($drawerFileId !== '' && $app->drawerStorage->exists($tenantId, $drawerFileSha));
+    ok(in_array('drawer.file.uploaded', array_column($app->appEvents->listForTenant($tenantId, 'doc_drawer'), 'type'), true), 'drawer file upload emits app event');
 
     // Scope Crepe project + work item.
     $project = $app->projectService->create($ctx, [
@@ -6201,12 +6204,13 @@ test('tenant app bindings, app contexts, platform control client, app events and
     $tinyPath = $tmp . '/app-tiny-' . $tag;
     $tinyBlob = $tmp . '/app-tiny-blob-' . $tag;
     $drawerBlob = $tmp . '/app-drawer-blob-' . $tag;
+    $drawerCold = $tmp . '/app-drawer-cold-' . $tag;
     $summary = $app->tenantStorageService->configure($adminCtx, $tenant->id, [
         'driver' => 'json', 'region' => 'local', 'confirmStorageReset' => true,
         'appBindings' => [
             'tiny_tickets' => ['driver' => 'json', 'path' => $tinyPath, 'blobPath' => $tinyBlob, 'region' => 'eu-west', 'blobRegion' => 'eu-west'],
             'scope_crepe' => ['driver' => 'json'],
-            'doc_drawer' => ['blobPath' => $drawerBlob, 'blobRegion' => 'eu-west'],
+            'doc_drawer' => ['blobPath' => $drawerBlob, 'blobRegion' => 'eu-west', 'coldPath' => $drawerCold],
         ],
     ]);
     same('json', $summary['appBindings']['tiny_tickets']['driver'] ?? null);
@@ -6254,6 +6258,22 @@ test('tenant app bindings, app contexts, platform control client, app events and
         'name' => 'default.txt', 'type' => 'text/plain', 'tmp_name' => $defaultUpload, 'error' => UPLOAD_ERR_OK, 'size' => filesize($defaultUpload),
     ]);
     ok(is_file($defaultRoot . '/blobs/tiny_tickets/attachments/' . $defaultAttachment->id . '.bin'), 'default tenant attachment blob lives in blobs/tiny_tickets');
+    $defaultEvents = $app->store->readTenantApp($defaultTenant->id, 'tiny_tickets', 'events.json', ['version' => 1, 'items' => []]);
+    ok(in_array('ticket.created', array_column($defaultEvents['items'] ?? [], 'type'), true), 'ticket service emits ticket.created app event');
+    $updatedTicket = $app->ticketService->update($defaultCtx, $defaultTicket['id'], ['title' => 'Default namespace ticket updated ' . $tag]);
+    $defaultEvents = $app->store->readTenantApp($defaultTenant->id, 'tiny_tickets', 'events.json', ['version' => 1, 'items' => []]);
+    $updatedKeys = array_column(array_filter($defaultEvents['items'] ?? [], static fn (array $row): bool => ($row['type'] ?? '') === 'ticket.updated'), 'idempotencyKey');
+    ok(in_array('ticket.updated:' . $defaultTicket['id'] . ':' . (int) $updatedTicket['version'], $updatedKeys, true), 'ticket update emits ticket.updated with idempotency key');
+    $app->appEvents->emit($defaultCtx, 'tiny_tickets', 'ticket.updated', ['ticketId' => $defaultTicket['id']], 'cross-consume-' . $tag);
+    $consumerCalls = 0;
+    $consumerDispatch = $app->appEvents->dispatchTo($defaultTenant->id, 'tiny_tickets', 'doc_drawer', static function (array $row) use (&$consumerCalls): void { $consumerCalls++; });
+    ok($consumerDispatch['dispatched'] >= 2 && $consumerCalls >= 2, 'cross-app dispatch delivers producer events to consumer handler');
+    ok(is_file($defaultRoot . '/apps/doc_drawer/event_inbox.json'), 'consumer inbox lives in consumer app namespace');
+    $consumerInbox = $app->appEvents->listInbox($defaultTenant->id, 'doc_drawer');
+    ok(count($consumerInbox) >= 2 && in_array('ticket.updated', array_column($consumerInbox, 'type'), true), 'consumer inbox records producer metadata and event types');
+    ok(($consumerInbox[0]['producerApp'] ?? '') === 'tiny_tickets' && ($consumerInbox[0]['consumerApp'] ?? '') === 'doc_drawer', 'inbox rows record producer and consumer apps');
+    $consumerRepeat = $app->appEvents->dispatchTo($defaultTenant->id, 'tiny_tickets', 'doc_drawer', static function (array $row) use (&$consumerCalls): void { $consumerCalls++; });
+    same(0, $consumerRepeat['dispatched'], 'delivered consumer is not redelivered');
     $app->tenantService->delete($adminCtx, $defaultTenant->id, ['confirmSlug' => $defaultTenant->slug]);
     @unlink($defaultUpload);
 
@@ -6282,6 +6302,9 @@ test('tenant app bindings, app contexts, platform control client, app events and
     ], ['title' => 'Binding file ' . $tag]);
     same($drawerSha, $drawerFile['file']['sha256'] ?? null);
     ok(is_file($drawerBlob . '/blobs/doc_drawer/drawer_blobs/' . $drawerSha . '.bin'), 'drawer blob follows app blob binding');
+    same($drawerCold, $app->store->tenantColdArchiveDirectory($tenant->id, 'doc_drawer'), 'drawer app binding exposes custom cold path');
+    mkdir($drawerCold, 0770, true);
+    file_put_contents($drawerCold . '/cold.txt', 'cold binding fixture');
 
     // App contract/context metadata.
     $contract = $app->pluginCatalog->contract('work_plaza');
@@ -6307,8 +6330,8 @@ test('tenant app bindings, app contexts, platform control client, app events and
     ok(is_file($tinyPath . '/events.json'), 'app events live in the app binding volume');
     $handled = 0;
     $dispatch = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
-    same(1, $dispatch['dispatched']);
-    same(1, $handled);
+    same(2, $dispatch['dispatched'], 'ticket.created domain event and manual event are dispatched');
+    same(2, $handled);
     ok(is_file($tinyPath . '/event_inbox.json'));
     // Simulate a crash after inbox write but before event status save: inbox dedupe skips redelivery.
     $app->store->mutateTenantApp($tenant->id, 'tiny_tickets', 'events.json', static function (array &$doc) use ($event): void {
@@ -6319,7 +6342,7 @@ test('tenant app bindings, app contexts, platform control client, app events and
     $redelivery = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
     same(0, $redelivery['dispatched']);
     same(1, $redelivery['skipped']);
-    same(1, $handled, 'inbox dedupe prevents duplicate handler execution');
+    same(2, $handled, 'inbox dedupe prevents duplicate handler execution');
 
     // Generic local/remote app API adapters.
     $app->appProviders->register('binding_provider', static function (\TinyTickets\Dto\AuthContextDTO $callCtx, string $operation, array $params): array {
@@ -6373,7 +6396,7 @@ test('tenant app bindings, app contexts, platform control client, app events and
     $app->tenantService->delete($adminCtx, $restoredTenant->id, ['confirmSlug' => $restoredTenant->slug]);
     ok(!is_dir($restoredTinyPath) && !is_dir($restoredTinyBlob) && !is_dir($restoredDrawerBlob), 'tenant deletion removes all app binding volumes/blobs');
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
-    ok(!is_dir($tinyPath) && !is_dir($tinyBlob) && !is_dir($drawerBlob), 'source tenant deletion removes app bindings');
+    ok(!is_dir($tinyPath) && !is_dir($tinyBlob) && !is_dir($drawerBlob) && !is_dir($drawerCold), 'source tenant deletion removes app bindings including custom cold paths');
     @unlink($uploadPath);
     @unlink($drawerUpload);
 });
@@ -6402,6 +6425,22 @@ test('platform administrator role composes platform scope with explicit tenant a
     $switched = $app->auth->switchTenant($ctxA, $tenantA->id);
     same($tenantA->id, $switched->tenant->id);
     expectHttp(fn () => $app->auth->switchTenant($ctxA, $tenantB->id), 403, 'forbidden');
+    $platformToken = $app->userService->createApiToken($adminCtx, $platform->id, ['name' => 'platform-api', 'type' => 'full'])['token'];
+    $platformCall = static function (string $method, string $path, string $token) use ($app): \TinyTickets\Core\Response {
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, [], ['authorization' => 'Bearer ' . $token, 'accept' => 'application/json'], '', [], '10.55.0.2'));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+    $platformContext = $platformCall('GET', '/api/auth/context', $platformToken);
+    same(200, $platformContext->status, 'platform principal API token reads auth context');
+    same(true, $platformContext->data['data']['isPlatformAdmin'] ?? null);
+    same(true, $platformContext->data['data']['isMasterAdmin'] ?? null, 'granted platform principal gets tenant-admin compatibility flag for active tenant');
+    $contextTenantIds = array_column($platformContext->data['data']['tenants'] ?? [], 'id');
+    same([$tenantA->id], $contextTenantIds, 'platform context lists only granted tenants');
+    same(200, $platformCall('GET', '/t/' . $tenantA->slug . '/api/users', $platformToken)->status, 'platform token with tenant grant accesses assigned tenant API');
+    same(401, $platformCall('GET', '/t/' . $tenantB->slug . '/api/users', $platformToken)->status, 'platform token without tenant grant is rejected in other tenants');
 
     $noGrant = $app->userService->create($adminCtx, [
         'name' => 'Platform No Grant ' . $tag, 'email' => 'platform.nogrant.' . $tag . '@example.test',
@@ -6413,6 +6452,8 @@ test('platform administrator role composes platform scope with explicit tenant a
     ok(!$noGrantCtx->tenantCan('core:admin.users'));
     ok($app->tenantService->canRead($noGrantCtx), 'platform administrator can list tenants for platform control');
     expectHttp(fn () => $app->userService->list($noGrantCtx), 403, 'forbidden');
+    $noGrantToken = $app->userService->createApiToken($adminCtx, $noGrant->id, ['name' => 'platform-no-grant-api', 'type' => 'full'])['token'];
+    same(401, $platformCall('GET', '/t/' . $tenantA->slug . '/api/users', $noGrantToken)->status, 'platform token without tenant grants cannot enter tenant APIs');
     $createdByPlatform = $app->tenantService->create($noGrantCtx, ['name' => 'Platform Created ' . $tag, 'slug' => 'platform-created-' . $tag, 'timezone' => 'UTC']);
     ok($createdByPlatform->id !== '');
 
@@ -11797,6 +11838,8 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
         'catalogueItemId' => $offering->id,
         'formData' => ['title' => 'Plaza laptop request ' . $tag, 'description' => 'Please provide a standard laptop for the new starter.'],
     ]);
+    $plazaEvents = array_column($app->appEvents->listForTenant((string) ($submitted['tenantId'] ?? $requesterCtx->tenant->id), 'work_plaza'), 'type');
+    ok(in_array('request.submitted', $plazaEvents, true), 'Work Plaza request submission emits app event');
     same('new', $submitted['status']);
     same('new', $submitted['status']);
     ok(!array_key_exists('statusLabel', $submitted) && !array_key_exists('priorityLabel', $submitted), 'portal request returns raw status/priority codes');
@@ -12503,6 +12546,28 @@ test('platform shell manifests, auth handler summary and main-app preference wor
     }
     ok($app->modules->get('routing_rules') !== null, 'TT routing rules module registered separately from kernel admin');
     same('tiny_tickets', $app->pluginCatalog->appForModule('routing_rules'));
+    $appModuleContracts = $app->modules->appModules();
+    foreach ($app->modules->all() as $module) {
+        if ($app->pluginCatalog->appForModule($module->id()) !== null) {
+            ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'app module implements contract: ' . $module->id());
+        }
+    }
+    foreach ($app->pluginCatalog->contracts() as $appId => $contract) {
+        $module = $appModuleContracts[$appId] ?? null;
+        ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'app module contract registered: ' . $appId);
+        if ($module === null) {
+            continue;
+        }
+        same($appId, $module->appId());
+        same($contract['storage']['namespace'], $module->storageNamespace());
+        same($contract['storage']['migrations'], $module->migrations());
+        same($contract['provides'], $module->provides());
+        same($contract['requires'], $module->requires());
+        same($contract['events'], $module->events());
+        same($contract['frontend'], $module->frontend());
+        same($contract['api'], $module->api());
+        ok($module->events() !== [], 'app contract declares events: ' . $appId);
+    }
     $sharedIds = array_column($overview['sharedAdmin'], 'id');
     foreach (['users', 'auth', 'tenants', 'apps', 'mail', 'notifications', 'notification_settings'] as $sharedId) {
         ok(in_array($sharedId, $sharedIds, true), 'shared admin entry visible: ' . $sharedId);

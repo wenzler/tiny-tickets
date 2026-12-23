@@ -60,6 +60,7 @@ final class TicketService
         private readonly ?ProjectRepositoryInterface $projects = null,
         private readonly ?WorkItemRepositoryInterface $workItems = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -391,6 +392,13 @@ final class TicketService
         );
 
         $this->tickets->save($ticket);
+        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.created', [
+            'ticketId' => $ticket->id,
+            'reference' => $ticket->number,
+            'status' => $ticket->status,
+            'priority' => $ticket->priority,
+            'groupId' => $ticket->groupId,
+        ], 'ticket.created:' . $ticket->id);
         return $this->detailFor($ctx, $ticket->id);
     }
 
@@ -976,6 +984,14 @@ final class TicketService
         $ticket->version = $old->version + 1;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
+        $eventType = $statusChanged && $targetStatus === 'closed' ? 'ticket.closed' : 'ticket.updated';
+        $this->events?->emit($ctx, 'tiny_tickets', $eventType, [
+            'ticketId' => $ticket->id,
+            'reference' => $ticket->number,
+            'status' => $ticket->status,
+            'previousStatus' => $oldStatus,
+            'version' => $ticket->version,
+        ], $eventType . ':' . $ticket->id . ':' . $ticket->version);
 
         if ($statusChanged && in_array($targetStatus, ['resolved', 'closed'], true) && $this->pirs !== null) {
             $freshTicket = $this->tickets->find($ctx->tenant->id, $ticket->id);
@@ -1133,6 +1149,14 @@ final class TicketService
         $ticket->version++;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
+        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.updated', [
+            'ticketId' => $ticket->id,
+            'reference' => $ticket->number,
+            'status' => $ticket->status,
+            'version' => $ticket->version,
+            'commentId' => $comment->id,
+            'visibility' => $visibility,
+        ], 'ticket.comment:' . $comment->id);
 
         return $this->detailFor($ctx, $ticket->id);
     }

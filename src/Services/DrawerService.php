@@ -36,6 +36,7 @@ final class DrawerService
         private readonly ?StorageInterface $store = null,
         private readonly ?DrawerConnectorService $connectors = null,
         private readonly ?DrawerArchiveService $drawerArchive = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -2927,6 +2928,14 @@ final class DrawerService
         $this->repo->saveRevision($revision);
         $node->updatedAt = $now;
         $this->repo->saveNode($node);
+        if ($revision->status === 'published') {
+            $this->events?->emit($ctx, 'doc_drawer', 'drawer.page.published', [
+                'drawerId' => $drawer->id,
+                'nodeId' => $node->id,
+                'revisionId' => $revision->id,
+                'title' => $node->title,
+            ], 'drawer.page.published:' . $revision->id);
+        }
         return $this->nodeDetail($ctx, $node, $drawer);
     }
 
@@ -3030,6 +3039,13 @@ final class DrawerService
         $node->currentFileId = $fileDto->id;
         $node->updatedAt = Dates::now();
         $this->repo->saveNode($node);
+        $this->events?->emit($ctx, 'doc_drawer', 'drawer.file.uploaded', [
+            'drawerId' => $drawer->id,
+            'nodeId' => $node->id,
+            'fileId' => $fileDto->id,
+            'sha256' => $fileDto->sha256,
+            'version' => 1,
+        ], 'drawer.file.uploaded:' . $fileDto->id);
         return $this->nodeDetail($ctx, $node, $drawer);
     }
 
@@ -3051,6 +3067,12 @@ final class DrawerService
         $node->currentFileId = $fileDto->id;
         $node->updatedAt = Dates::now();
         $this->repo->saveNode($node);
+        $this->events?->emit($ctx, 'doc_drawer', 'drawer.file.uploaded', [
+            'drawerId' => $drawer->id,
+            'nodeId' => $node->id,
+            'fileId' => $fileDto->id,
+            'sha256' => $fileDto->sha256,
+        ], 'drawer.file.uploaded:' . $fileDto->id);
         return $this->nodeDetail($ctx, $node, $drawer);
     }
 

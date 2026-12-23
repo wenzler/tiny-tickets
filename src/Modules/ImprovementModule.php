@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\FeedbackController;
 use TinyTickets\Controllers\ImprovementActionController;
@@ -13,8 +14,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Post-closure feedback, post-incident reviews and continual improvement actions. */
-final class ImprovementModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ImprovementModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

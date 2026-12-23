@@ -4,14 +4,17 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\VulnerabilityController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** NIST NVD vulnerability imports, CI matching and findings API. */
-final class SecurityModule implements ModuleInterface
+final class SecurityModule implements ModuleInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

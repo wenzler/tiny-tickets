@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\SupportQueueController;
@@ -9,8 +10,10 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Tiny Tickets app-level support queue settings over shared kernel teams. */
-final class SupportQueueModule implements ModuleInterface, DataAdminContributorInterface
+final class SupportQueueModule implements ModuleInterface, DataAdminContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

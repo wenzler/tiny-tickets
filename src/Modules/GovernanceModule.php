@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Contracts\DataAdminContributorInterface;
@@ -17,8 +18,10 @@ use TinyTickets\Services\GovernanceComplianceService;
 use TinyTickets\Services\GovernancePolicies;
 
 /** Built-in Governance app: cross-app records lifecycle, policies and archive operations. */
-final class GovernanceModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
+final class GovernanceModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'governance';

@@ -45,6 +45,18 @@ final class ModuleRegistry
         return $this->modules[$id] ?? null;
     }
 
+    /** @return array<string, \TinyTickets\Contracts\AppModuleInterface> appId => module contract */
+    public function appModules(): array
+    {
+        $out = [];
+        foreach ($this->modules as $module) {
+            if ($module instanceof \TinyTickets\Contracts\AppModuleInterface) {
+                $out[$module->appId()] ??= $module;
+            }
+        }
+        return $out;
+    }
+
     public function registerRoutes(Router $router, App $app): void
     {
         foreach ($this->modules as $module) {

@@ -9,6 +9,7 @@ const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
 const { renderTenantStoragePage } = await import('../../public/assets/js/pages/tenant-storage.js');
+const { renderTenantsPage } = await import('../../public/assets/js/pages/tenants.js');
 
 const original = {};
 function stub(name, impl) {
@@ -110,4 +111,51 @@ test('tenant storage page tests and saves isolated tenant storage profile with r
   assert.equal(saveCalls[0].payload.dsn, 'pgsql:host=db.example;dbname=acme');
   assert.equal(saveCalls[0].payload.confirmStorageReset, true);
   assert.equal(saveCalls[0].payload.blobPath, '/srv/tenant-blobs/acme');
+});
+
+
+test('platform administrator tenant management UI distinguishes platform provisioning from tenant data grants', async () => {
+  const baseMeta = {
+    app: { name: 'Tiny Tickets', version: '1.5.0' },
+    roles: [
+      { id: 'core:platform_administrator', label: 'Platform Administrator' },
+      { id: 'core:tenant_administrator', label: 'Tenant Administrator' },
+      { id: 'app:tiny_tickets:support_agent', label: 'Support agent' },
+    ],
+    groups: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
+  };
+  const rows = [
+    { id: 'ten_a', name: 'Acme Support', slug: 'acme', isCurrent: true, supportEmail: 'help@acme.example', timezone: 'UTC', brandColor: '#4f8cff', createdAt: '2026-01-01T00:00:00Z' },
+    { id: 'ten_b', name: 'Globex', slug: 'globex', isCurrent: false, supportEmail: 'help@globex.example', timezone: 'UTC', brandColor: '#22aa66', createdAt: '2026-01-02T00:00:00Z' },
+  ];
+  store.state.authenticated = true;
+  store.state.user = { id: 'usr_platform', name: 'Pat Platform', email: 'pat@platform.example', roles: ['core:platform_administrator'], roleLabel: 'Platform Administrator' };
+  store.state.tenant = rows[0];
+  store.state.platformAdmin = true;
+  store.state.masterAdmin = false;
+  store.state.permissions = ['core:admin.platform', 'core:admin.tenants', 'core:admin.storage'];
+  store.state.meta = baseMeta;
+  assert.equal(store.isPlatformAdmin(), true);
+  assert.equal(store.isMasterAdmin(), false, 'platform principal without tenant grant is not a tenant-data admin');
+  stub('listTenants', async () => ({ total: rows.length, rows }));
+  stub('listWorkspacePlugins', async () => ({ canManage: false, plugins: [] }));
+  await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-action="add-tenant"]'));
+  assert.ok(document.querySelector('[data-action="add-tenant"]'), 'platform admin can provision tenants');
+  assert.ok(document.querySelector('[data-action="clone-bundle"]'), 'platform admin can clone bundles');
+  assert.ok(document.querySelector('[data-action="delete-tenant"][data-tenant-id="ten_b"]'), 'platform admin can delete another tenant');
+  assert.ok(document.querySelector('[data-action="import-tenant"][data-tenant-id="ten_b"]'), 'platform admin can import a bundle');
+  assert.equal(document.querySelector('[data-action="add-demo-tenant"]'), null, 'compatibility demo seeding stays master-only');
+  assert.equal(document.querySelector('[data-action="switch-tenant"]'), null, 'platform admin without grant cannot switch tenant context');
+  assert.equal(document.querySelector('[data-action="export-tenant"][data-mode="full"]'), null, 'platform admin without tenant grant cannot export tenant data');
+
+  // A platform principal with an explicit tenant-administrator grant gains tenant data actions.
+  store.state.user = { ...store.state.user, roles: ['core:platform_administrator', 'core:tenant_administrator'] };
+  store.state.masterAdmin = true;
+  assert.equal(store.isMasterAdmin(), true);
+  await renderTenantsPage({ query: {}, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-action="switch-tenant"]'));
+  assert.ok(document.querySelector('[data-action="switch-tenant"][data-tenant-id="ten_b"]'), 'granted platform principal can switch to assigned tenant');
+  assert.ok(document.querySelector('[data-action="export-tenant"][data-mode="full"]'), 'granted platform principal can export full tenant data');
+  assert.ok(document.querySelector('[data-action="add-demo-tenant"]'), 'compatibility master composition can seed the demo tenant');
 });

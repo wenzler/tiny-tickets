@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\ChangeCalendarWindowController;
@@ -13,8 +14,10 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 
 /** Change management, approvals and the nearby-change calendar feed. */
-final class ChangeModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ChangeModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

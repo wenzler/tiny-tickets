@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\CustomerController;
@@ -14,8 +15,10 @@ use TinyTickets\Services\CustomerPolicies;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Customer organisations, contacts, sites and contracts/entitlements. */
-final class CustomerModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface
+final class CustomerModule implements ModuleInterface, DataAdminContributorInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'customers';

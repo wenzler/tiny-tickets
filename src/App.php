@@ -501,6 +501,7 @@ final class App
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
         $this->projectAccess = new ProjectAccessService($this->projectsRepo, $this->store, $this->usersRepo, $this->groupsRepo, $this->authorization, $this->readOnly);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
+        $this->appEvents = new AppEventService($this->store);
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId(), $this->authorization);
         $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins, $this->authorization);
         $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly, $this->authorization);
@@ -591,7 +592,8 @@ final class App
             $this->archiveHoldService,
             $this->archiveObjectProviders,
             $this->itsm,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
         $this->privacyProviders = new PrivacySubjectProviderRegistry();
         $this->privacyProviders->register(new TinyTicketsPrivacyProvider(
@@ -625,7 +627,8 @@ final class App
             $this->notifications,
             $this->baseUrl,
             $this->privacyProviders,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
         $this->routingEngine = new RoutingEngine(
             $this->rulesRepo,
@@ -695,7 +698,6 @@ final class App
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
         $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization);
         $this->appContexts = new AppContextService($this->store, $this->pluginCatalog, $this->workspacePlugins, $this->appGrants);
-        $this->appEvents = new AppEventService($this->store);
         $this->appProviders = new AppProviderRegistry();
         $this->assetService = new AssetService(
             $this->assetsRepo,
@@ -727,7 +729,8 @@ final class App
             $this->releasesRepo,
             $this->sla,
             $this->approvalPolicyService,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
         $this->releaseService = new ReleaseService(
             $this->releasesRepo,
@@ -769,7 +772,8 @@ final class App
             $this->directoryProvisioning,
             $this->projectsRepo,
             $this->workItemsRepo,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
         $this->majorIncidentService = new MajorIncidentService(
             $this->ticketsRepo,
@@ -863,7 +867,7 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -892,6 +896,7 @@ final class App
         );
         $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi), $this->workPlazaInventory);
         $this->workPlazaService->setAuthorization($this->authorization);
+        $this->workPlazaService->setEvents($this->appEvents);
         // Sale Sail is an API consumer too: customer access goes through the
         // Sale Sail provider client and Tiny Tickets' grant/permission boundary.
         $this->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($this->customerService, $this->appGrants);
@@ -964,7 +969,8 @@ final class App
             $this->workspacePlugins,
             $this->attachmentService,
             $this->approvalPolicyService,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
         $this->demoSeeder = new DemoSeeder($this);
         $this->jobHandlers = new JobHandlerRegistry();
@@ -976,8 +982,8 @@ final class App
         $projectCatalog = new ProjectCatalog($this->itsm);
         $this->projectInsights = new ProjectInsightsService($this->projectsRepo, $this->sprintsRepo, $this->workItemsRepo, $this->projectHistoryRepo, $projectCatalog, $this->projectAccess);
         $this->prince2Service = new Prince2Service($this->store, $this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->ticketsRepo, $this->changesRepo, $this->releasesRepo, $this->usersRepo, $this->projectInsights, $this->projectAccess, $projectCatalog);
-        $this->projectService = new ProjectService($this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess, $this->ticketsRepo, $this->problemsRepo, $this->ceremonySessionsRepo, $this->prince2Service);
-        $this->workItemService = new WorkItemService($this->workItemsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->itsm, $this->projectAccess, $this->projectInsights);
+        $this->projectService = new ProjectService($this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess, $this->ticketsRepo, $this->problemsRepo, $this->ceremonySessionsRepo, $this->prince2Service, $this->appEvents);
+        $this->workItemService = new WorkItemService($this->workItemsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $projectCatalog, $this->itsm, $this->projectAccess, $this->projectInsights, $this->appEvents);
         $this->sprintService = new SprintService($this->sprintsRepo, $this->projectsRepo, $this->workItemsRepo, $this->workItemService, $projectCatalog, $this->projectAccess, $this->ceremonySessionsRepo, $this->projectInsights);
         $this->standupService = new StandupService($this->standupsRepo, $this->standupSessionsRepo, $this->projectsRepo, $this->usersRepo, $projectCatalog, $this->projectAccess);
         $this->ceremonyService = new CeremonyService($this->ceremonySessionsRepo, $this->projectsRepo, $this->sprintsRepo, $this->usersRepo, $this->workItemService, $projectCatalog, $this->projectAccess);
@@ -992,7 +998,7 @@ final class App
             is_array($config['drawer_connector_security'] ?? null) ? $config['drawer_connector_security'] : null,
             new DrawerBuiltinConnectorService($this->workItemService, $this->projectService)
         );
-        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors, $this->drawerArchiveService);
+        $this->drawerService = new DrawerService($this->drawersRepo, $this->drawerStorage, $this->usersRepo, $this->itsm, $this->drawerAccess, $this->groupsRepo, $this->store, $this->drawerConnectors, $this->drawerArchiveService, $this->appEvents);
         $this->governanceComplianceService = new GovernanceComplianceService(
             $this->store,
             $this->itsm,

@@ -21,6 +21,7 @@ use TinyTickets\Dto\WorkPlazaProductDTO;
 final class WorkPlazaService
 {
     private ?AuthorizationService $authorization = null;
+    private ?AppEventService $events = null;
 
     public function __construct(
         private readonly WorkPlazaApiClientInterface $api,
@@ -31,6 +32,11 @@ final class WorkPlazaService
     public function setAuthorization(AuthorizationService $authorization): void
     {
         $this->authorization = $authorization;
+    }
+
+    public function setEvents(AppEventService $events): void
+    {
+        $this->events = $events;
     }
 
     private function allows(AuthContextDTO $ctx, string $permission): bool
@@ -79,7 +85,20 @@ final class WorkPlazaService
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function submitRequest(AuthContextDTO $ctx, array $input): array
     {
-        return $this->api->submitRequest($ctx, $input);
+        $result = $this->api->submitRequest($ctx, $input);
+        $requestId = (string) ($result['id'] ?? $result['request']['id'] ?? '');
+        if ($requestId !== '' && $this->events !== null) {
+            $payload = [
+                'requestId' => $requestId,
+                'status' => (string) ($result['status'] ?? 'new'),
+                'catalogueItemId' => (string) ($input['catalogueItemId'] ?? ''),
+            ];
+            $this->events->emit($ctx, 'work_plaza', 'request.submitted', $payload, 'request.submitted:' . $requestId);
+            if (array_key_exists('productId', $input) || array_key_exists('productAction', $input)) {
+                $this->events->emit($ctx, 'work_plaza', 'product.requested', $payload + ['productId' => $input['productId'] ?? null, 'productAction' => $input['productAction'] ?? 'add'], 'product.requested:' . $requestId);
+            }
+        }
+        return $result;
     }
 
     /** @return array{items:array<int,array<string,mixed>>,counts:array<string,int>} */

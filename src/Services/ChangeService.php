@@ -75,6 +75,7 @@ final class ChangeService
         private readonly ?SlaService $sla = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -756,6 +757,12 @@ final class ChangeService
             $now
         );
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.approved', [
+            'changeId' => $change->id,
+            'reference' => $change->number,
+            'status' => $change->status,
+            'selfApproved' => $selfApproved,
+        ], 'change.approved:' . $change->id);
         return $change;
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Controllers\MajorIncidentController;
@@ -13,8 +14,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
 
 /** Incident management (tickets, comments, dashboard and major-incident command). */
-final class IncidentModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class IncidentModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     public function id(): string
     {
         return 'incidents';

@@ -54,6 +54,7 @@ final class PrivacyRequestService
         private readonly string $baseUrl,
         private readonly PrivacySubjectProviderRegistry $providers,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -581,6 +582,12 @@ final class PrivacyRequestService
         $request->erasurePreview = $preview;
         $request->updatedAt = $now;
         $this->save($request);
+        $this->events?->emit($ctx, 'governance', 'privacy.request.completed', [
+            'requestId' => $request->id,
+            'reference' => $request->reference,
+            'type' => $request->type,
+            'status' => $request->status,
+        ], 'privacy.request.completed:' . $request->id);
         $tenant = $this->tenants->find($ctx->tenant->id);
         if ($tenant !== null) {
             $this->notifications->queuePrivacyMessage(
@@ -1078,6 +1085,14 @@ final class PrivacyRequestService
         }
         $request->updatedAt = $now;
         $this->save($request);
+        if ($request->status === 'completed') {
+            $this->events?->emit($ctx, 'governance', 'privacy.request.completed', [
+                'requestId' => $request->id,
+                'reference' => $request->reference,
+                'type' => $request->type,
+                'status' => $request->status,
+            ], 'privacy.request.completed:' . $request->id);
+        }
         $this->notifyProgress($request, $ctx);
         return $this->staffDetail($ctx, $request);
     }

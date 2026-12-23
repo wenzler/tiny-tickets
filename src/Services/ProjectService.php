@@ -34,6 +34,7 @@ final class ProjectService
         private readonly ?ProblemRepositoryInterface $problems = null,
         private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
         private readonly ?Prince2Service $prince2 = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -388,6 +389,13 @@ final class ProjectService
             $clean['currency'],
         );
         $this->projects->save($project);
+        $this->events?->emit($ctx, 'scope_crepe', 'project.created', [
+            'projectId' => $project->id,
+            'key' => $project->key,
+            'name' => $project->name,
+            'type' => $project->type,
+            'status' => $project->status,
+        ], 'project.created:' . $project->id);
         return $project;
     }
 

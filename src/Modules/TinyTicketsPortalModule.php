@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\TinyTicketsPortalController;
 use TinyTickets\Core\Request;
@@ -13,8 +14,10 @@ use TinyTickets\Core\Router;
  * Tiny Tickets portal provider HTTP API consumed by granted apps (Work Plaza)
  * using short-lived delegated app tokens. Owned by the Tiny Tickets manifest.
  */
-final class TinyTicketsPortalModule implements ModuleInterface
+final class TinyTicketsPortalModule implements ModuleInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Modules;
 
+use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Controllers\ProblemController;
 use TinyTickets\Core\Request;
@@ -11,8 +12,10 @@ use TinyTickets\Core\Router;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** ITIL problem management: known errors, workarounds and root causes. */
-final class ProblemModule implements ModuleInterface, AuthorizationPolicyContributorInterface
+final class ProblemModule implements ModuleInterface, AuthorizationPolicyContributorInterface, AppModuleInterface
 {
+    use AppModuleContractTrait;
+
     use NullMetaTrait;
 
     public function id(): string

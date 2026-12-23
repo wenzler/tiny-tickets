@@ -42,6 +42,7 @@ final class SaleSailService
         private readonly ?AttachmentService $attachments = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -788,6 +789,12 @@ final class SaleSailService
             referredFromLeadId: $clean['referredFromLeadId'],
         );
         $this->repo->saveLead($lead);
+        $this->events?->emit($ctx, 'sale_sail', 'lead.created', [
+            'leadId' => $lead->id,
+            'status' => $lead->status,
+            'ownerId' => $lead->ownerId,
+            'source' => $lead->source,
+        ], 'lead.created:' . $lead->id);
         return $this->leadDetail($lead, $ctx);
     }
 
@@ -1086,6 +1093,15 @@ final class SaleSailService
             winReason: $clean['winReason'],
         );
         $this->repo->saveOpportunity($opportunity);
+        if ($opportunity->stage === 'won') {
+            $this->events?->emit($ctx, 'sale_sail', 'opportunity.won', [
+                'opportunityId' => $opportunity->id,
+                'stage' => $opportunity->stage,
+                'amount' => $opportunity->amount,
+                'currency' => $opportunity->currency,
+                'ownerId' => $opportunity->ownerId,
+            ], 'opportunity.won:' . $opportunity->id . ':' . ($opportunity->closedAt ?? $opportunity->updatedAt));
+        }
         return $this->opportunityDetail($opportunity, $ctx);
     }
 
@@ -1138,6 +1154,15 @@ final class SaleSailService
             winReason: $clean['winReason'],
         );
         $this->repo->saveOpportunity($opportunity);
+        if ($existing->stage !== 'won' && $opportunity->stage === 'won') {
+            $this->events?->emit($ctx, 'sale_sail', 'opportunity.won', [
+                'opportunityId' => $opportunity->id,
+                'stage' => $opportunity->stage,
+                'amount' => $opportunity->amount,
+                'currency' => $opportunity->currency,
+                'ownerId' => $opportunity->ownerId,
+            ], 'opportunity.won:' . $opportunity->id . ':' . ($opportunity->closedAt ?? $opportunity->updatedAt));
+        }
         return $this->opportunityDetail($opportunity, $ctx);
     }
 

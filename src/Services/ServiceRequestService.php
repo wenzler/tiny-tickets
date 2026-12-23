@@ -22,6 +22,7 @@ final class ServiceRequestService
         private readonly ?FulfilmentHookRegistry $fulfilmentHooks = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {}
     private function allows(AuthContextDTO $ctx, string $permission): bool { return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission); }
     /** @param string[] $permissions */
@@ -212,7 +213,15 @@ final class ServiceRequestService
             $this->createApprovalChain($ctx,$r,$catalogueItem->name,$catalogueItem->approverType,$catalogueItem->ownerId);
             $this->event($r,'service_request_approval_requested',$ctx,'Submitted for manager approval.');
         }
-        $this->requests->save($r); return $r;
+        $this->requests->save($r);
+        $this->events?->emit($ctx, 'tiny_tickets', 'service_request.created', [
+            'serviceRequestId' => $r->id,
+            'reference' => $r->reference,
+            'status' => $r->status,
+            'priority' => $r->priority,
+            'catalogueItemId' => $r->catalogueItemId,
+        ], 'service_request.created:' . $r->id);
+        return $r;
     }
     private function createApprovalChain(AuthContextDTO $ctx, ServiceRequestDTO $request, string $itemName, string $approverType, ?string $ownerId): void {
         if($this->approvals===null) return;
