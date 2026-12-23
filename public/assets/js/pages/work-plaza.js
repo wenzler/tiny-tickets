@@ -23,11 +23,21 @@ import { renderEmptyState, renderAlert, renderChip } from '../ui/components.js';
 import { initDataTable } from '../ui/table.js';
 import { t, tOptional } from '../i18n/messages.js';
 import { TABS, VISIBILITY_LABELS, pricingChipsHtml, productCardHtml, requestCardHtml, incidentCardHtml, feedbackCardHtml, timelineHtml, formDataRowsHtml } from '../ui/work-plaza-widgets.js';
+import { workPlazaPath, workPlazaTabFromPath } from '../modules/work-plaza.js';
 
 export async function renderWorkPlazaPage(navCtx) {
   const path = navCtx.path || '/plaza';
-  const requestedTab = String(navCtx.query?.tab || 'offerings');
-  const tab = TABS.includes(requestedTab) ? requestedTab : 'offerings';
+  const legacyTab = TABS.includes(String(navCtx.query?.tab || '')) ? String(navCtx.query.tab) : '';
+  if (path === '/plaza' && legacyTab && legacyTab !== 'offerings') {
+    const q = new URLSearchParams();
+    if (navCtx.query?.category) q.set('category', String(navCtx.query.category));
+    if (navCtx.query?.search) q.set('search', String(navCtx.query.search));
+    if (navCtx.query?.scope) q.set('scope', String(navCtx.query.scope));
+    const qs = q.toString();
+    window.location.hash = `#${workPlazaPath(legacyTab)}${qs ? '?' + qs : ''}`;
+    return;
+  }
+  const tab = workPlazaTabFromPath(path);
   const shell = renderShell({
     path,
     title: t('pages.workPlaza.title'),
@@ -48,21 +58,13 @@ export async function renderWorkPlazaPage(navCtx) {
   let productScope = 'own';
   const offeringState = { category: '', search: '', items: [], total: 0, offset: 0, limit: 12 };
 
-  function activeTabFromHash() {
-    const raw = window.location.hash || '';
-    const query = raw.includes('?') ? raw.slice(raw.indexOf('?') + 1) : '';
-    const match = /(?:^|&)tab=([^&]+)/.exec(query);
-    const value = match ? decodeURIComponent(match[1]) : 'offerings';
-    return TABS.includes(value) ? value : 'offerings';
-  }
-
-  function plazaHref({ tab = 'offerings', category = '', search = '' } = {}) {
+  function plazaHref({ tab = 'offerings', category = '', search = '', scope = '' } = {}) {
     const q = new URLSearchParams();
-    if (tab && tab !== 'offerings') q.set('tab', tab);
     if (category) q.set('category', category);
     if (search) q.set('search', search);
+    if (scope) q.set('scope', scope);
     const qs = q.toString();
-    return `#/plaza${qs ? '?' + qs : ''}`;
+    return `#${workPlazaPath(tab)}${qs ? '?' + qs : ''}`;
   }
 
   function renderListTable(selector, { columns, rows, entityLabel, rowAttributes = null, pagination = true, search = true, searchPlaceholder = undefined }) {
@@ -261,7 +263,7 @@ export async function renderWorkPlazaPage(navCtx) {
         const created = await dataSource.removePlazaProduct(product.id, { formData });
         modal.hide();
         toast(t('pages.workPlaza.removalRequestToast', { reference: created.request?.reference || t('pages.workPlaza.submittedFallback') }), { type: 'success', title: t('pages.workPlaza.removalRequestedTitle') });
-        window.location.hash = '#/plaza?tab=requests';
+        window.location.hash = plazaHref({ tab: 'requests' });
         return created;
       },
     });
@@ -378,7 +380,7 @@ export async function renderWorkPlazaPage(navCtx) {
         const created = await dataSource.createPlazaRequest({ catalogueItemId: item.id, formData: values });
         modal.hide();
         toast(t(created.approvalPending ? 'pages.workPlaza.requestSubmittedApprovalToast' : 'pages.workPlaza.requestSubmittedToast', { reference: created.reference || t('pages.workPlaza.requestLabel') }), { type: 'success', title: t('pages.workPlaza.requestSubmittedTitle') });
-        window.location.hash = '#/plaza?tab=requests';
+        window.location.hash = plazaHref({ tab: 'requests' });
         return created;
       },
     });
@@ -558,7 +560,7 @@ export async function renderWorkPlazaPage(navCtx) {
   async function reloadCurrent() {
     try {
       overview = await dataSource.getPlazaOverview();
-      renderWorkPlazaSidebar(shell, tab);
+      renderWorkPlazaSidebar(shell, tab, path);
       await renderTab(tab);
     } catch (error) {
       toast(error.message || t('pages.workPlaza.unableRefresh'), { type: 'danger' });
@@ -606,7 +608,7 @@ export async function renderWorkPlazaPage(navCtx) {
       shell.contentEl.innerHTML = `<div data-work-plaza-tab="products">
         <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
           <h2 class="tt-section-title mb-0"><i class="bi bi-box-seam me-1" aria-hidden="true"></i>${escapeHtml(t(productScope === 'all' ? 'pages.workPlaza.productInventoryHeading' : 'pages.workPlaza.myProductsHeading'))} ${renderChip({ contentHtml: `${escapeHtml(String(products.length))}` })}</h2>
-          ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(t('pages.workPlaza.inventoryScopeAria'))}"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="#/plaza?tab=products">${escapeHtml(t('pages.workPlaza.myProductsHeading'))}</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="#/plaza?tab=products&scope=all">${escapeHtml(t('pages.workPlaza.allProducts'))}</a></div>` : ''}
+          ${canManageProducts ? `<div class="btn-group btn-group-sm" role="group" aria-label="${escapeHtml(t('pages.workPlaza.inventoryScopeAria'))}"><a class="btn btn-outline-secondary${productScope === 'own' ? ' active' : ''}" href="${plazaHref({ tab: 'products' })}">${escapeHtml(t('pages.workPlaza.myProductsHeading'))}</a><a class="btn btn-outline-secondary${productScope === 'all' ? ' active' : ''}" href="${plazaHref({ tab: 'products', scope: 'all' })}">${escapeHtml(t('pages.workPlaza.allProducts'))}</a></div>` : ''}
         </div>
         <p class="small text-body-secondary">${escapeHtml(t('pages.workPlaza.productsIntro'))}</p>
         <div id="plaza-products-list"></div>
@@ -671,7 +673,7 @@ export async function renderWorkPlazaPage(navCtx) {
   try {
     overview = await dataSource.getPlazaOverview();
     if (!navCtx.isCurrent()) return;
-    renderWorkPlazaSidebar(shell, tab);
+    renderWorkPlazaSidebar(shell, tab, path);
     shell.setHeader({
       title: t('pages.workPlaza.title'),
       subtitle: t('pages.workPlaza.portalSubtitle', { tenant: overview.portal.tenantName }),

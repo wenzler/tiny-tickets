@@ -7,6 +7,8 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
+import { WORK_PLAZA_TAB_ROUTES, workPlazaPath } from '../modules/work-plaza.js';
+import { applyResolvedNavActive } from '../config/navigation.js';
 import { hasCapability, canOperation } from '../core/authorization.js';
 import { t, tOptional } from '../i18n/messages.js';
 
@@ -422,27 +424,33 @@ export function renderDrawerSidebar(shell, payload = {}) {
  * Populate a plugin sidebar for error pages so it never stays on the loading
  * placeholder. Uses cached metadata project/drawer lists for a complete tree.
  */
-function workPlazaSidebarBodyHtml({ active = 'offerings' } = {}) {
+function workPlazaSidebarBodyHtml({ active = 'offerings', path = '' } = {}) {
   const links = [
-    { key: 'offerings', href: '#/plaza', label: t('ui.pluginSidebar.offerings'), icon: 'bi-shop-window' },
-    { key: 'requests', href: '#/plaza?tab=requests', label: t('ui.pluginSidebar.myRequests'), icon: 'bi-cart-check' },
-    { key: 'products', href: '#/plaza?tab=products', label: t('ui.pluginSidebar.myProducts'), icon: 'bi-box-seam' },
-    { key: 'incidents', href: '#/plaza?tab=incidents', label: t('pages.tickets.titleMine'), icon: 'bi-ticket-perforated' },
-    { key: 'approvals', href: '#/plaza?tab=approvals', label: t('ui.pluginSidebar.approvals'), icon: 'bi-check2-square' },
-    { key: 'feedback', href: '#/plaza?tab=feedback', label: t('ui.pluginSidebar.feedback'), icon: 'bi-chat-heart' },
-    { key: 'help', href: '#/plaza?tab=help', label: t('ui.pluginSidebar.help'), icon: 'bi-question-circle' },
-  ];
+    { key: 'offerings', label: t('ui.pluginSidebar.offerings'), icon: 'bi-shop-window' },
+    { key: 'requests', label: t('ui.pluginSidebar.myRequests'), icon: 'bi-cart-check' },
+    { key: 'products', label: t('ui.pluginSidebar.myProducts'), icon: 'bi-box-seam' },
+    { key: 'incidents', label: t('pages.tickets.titleMine'), icon: 'bi-ticket-perforated' },
+    { key: 'approvals', label: t('ui.pluginSidebar.approvals'), icon: 'bi-check2-square' },
+    { key: 'feedback', label: t('ui.pluginSidebar.feedback'), icon: 'bi-chat-heart' },
+    { key: 'help', label: t('ui.pluginSidebar.help'), icon: 'bi-question-circle' },
+  ].map((link) => ({
+    ...link,
+    href: `#${workPlazaPath(link.key)}`,
+    match: workPlazaPath(link.key),
+  }));
+  const activePath = path || workPlazaPath(active);
+  const resolved = applyResolvedNavActive(links, activePath);
   return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.workPlazaNavigation'))}" data-work-plaza-sidebar>
     <div class="tt-tree-group">
       <div class="tt-tree-label"><i class="bi bi-compass" aria-hidden="true"></i>${escapeHtml(t('ui.pluginSidebar.selfService'))}</div>
-      <div class="tt-tree-links">${links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-work-plaza-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}</div>
+      <div class="tt-tree-links">${resolved.map((link) => `<a class="tt-tree-link${link.active ? ' active' : ''}" href="${link.href}"${link.active ? ' aria-current="page"' : ''} data-work-plaza-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('')}</div>
     </div>
   </nav>`;
 }
 
-export function renderWorkPlazaSidebar(shell, active = 'offerings') {
+export function renderWorkPlazaSidebar(shell, active = 'offerings', path = '') {
   if (!shell?.sidebarBodyEl) return;
-  shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active });
+  shell.sidebarBodyEl.innerHTML = workPlazaSidebarBodyHtml({ active, path });
 }
 
 /** Sale Sail CRM app navigation tree. */
@@ -547,7 +555,7 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
     return true;
   }
   if (id === 'work_plaza') {
-    renderWorkPlazaSidebar(shell, 'offerings');
+    renderWorkPlazaSidebar(shell, 'offerings', path);
     return true;
   }
   if (id === 'sale_sail') {

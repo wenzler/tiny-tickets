@@ -32,7 +32,7 @@ Work Plaza is a built-in, tenant-toggleable **plugin/app** (`work_plaza`) in the
 - Catalogue items support `billingModel` (`one_time` default or `subscription`), `pricing` lines (`{unit: token|currency, amount, cadence: one_time|monthly, perSeat, currency}` where token lines carry no currency), `quantityField` (numeric request field such as `seats`), `productKey`, `removalCatalogItemId` and declarative `hooks` (`activate`/`change`/`deactivate`). Subscription items default `activate`/`change` hooks to `work_plaza_inventory`. Legacy `cost`/`currency` remain for simple one-time pricing and compatibility.
 - Service requests snapshot pricing lines, billing model, computed quantity, product key and optional `productId`/`productAction` (`add`, `change`, `remove`) at creation. `ServiceRequestService` remains free of Work Plaza logic: on fulfilment it dispatches the configured hook through generic `FulfilmentHookRegistry`.
 - The built-in `work_plaza_inventory` handler materializes subscription requests as Work Plaza-owned `WorkPlazaProductDTO` lines (`work_plaza_products.json`) with active/removed status, quantity, pricing snapshot, offering/product key, source request reference, removal catalog mapping, timestamps and lifecycle events. One-time offerings stay in request history and do not create product lines.
-- **My products** (`#/plaza?tab=products`) lists own active/removed products with quantity and pricing (tokens/currency, per-seat and monthly/one-time labels). Unsubscribe/request removal opens the configured removal offering's form and submits a normal service request with `productAction: remove` and the product id; the product remains active until staff fulfilment, then the deactivation hook marks it removed and stores the removal request reference.
+- **My products** (`#/plaza/products`) lists own active/removed products with quantity and pricing (tokens/currency, per-seat and monthly/one-time labels). Unsubscribe/request removal opens the configured removal offering's form and submits a normal service request with `productAction: remove` and the product id; the product remains active until staff fulfilment, then the deactivation hook marks it removed and stores the removal request reference.
 - **Change quantity** hooks are supported for requests carrying `productAction: change` linked to an existing `productId`; the existing product quantity/pricing snapshot is updated on fulfilment.
 - **Ghost tolerance:** inventory is a convenience projection. Removal hooks are idempotent - already-removed or missing product lines are a no-op, and external deletion of a product without a removal request is tolerated. Product inventory managers can inspect `scope=all` and mark stale/ghost entries removed or correct quantities with a note; adjustments are appended to the product event list.
 - Cost/token totals are grouped by unit/currency and cadence only; core has no invoicing or token-to-money conversion.
@@ -68,12 +68,12 @@ Work Plaza is a built-in, tenant-toggleable **plugin/app** (`work_plaza`) in the
 Work Plaza uses the plugin shell/sidebar tree at `#/plaza`:
 
 - **Categories / Offerings** (`#/plaza`) - category tile landing page with icon/colour/description and search; selecting a category (`?category=`) or search (`?search=`) loads paginated offering cards with pricing, subscription/approval/duration chips and a dynamic per-item request form.
-- **My requests** (`#/plaza?tab=requests`) - own requests, safe detail modal with submitted fields (including CI reference labels), approval/status timeline, cancel/reopen and follow-up messages.
-- **My products** (`#/plaza?tab=products`) - own product/subscription inventory with quantity, token/currency pricing, activation/source request, subscribe/removal request action and removed history; product managers also get an **All products** scope with **Mark removed** reconciliation action.
-- **My incidents** (`#/plaza?tab=incidents`) - own incidents with public reply/event timeline, expected dates, feedback prompt where pending, and reply box that marks automatic reopen.
-- **Approvals** (`#/plaza?tab=approvals`) - pending approvals assigned to the signed-in manager with request summary/form data and approve/reject actions (reject requires a reason).
-- **Feedback** (`#/plaza?tab=feedback`) - own closure feedback invitations and submitted ratings/comments.
-- **Help** (`#/plaza?tab=help`) - searchable published `end_user` self-help articles.
+- **My requests** (`#/plaza/requests`) - own requests, safe detail modal with submitted fields (including CI reference labels), approval/status timeline, cancel/reopen and follow-up messages.
+- **My products** (`#/plaza/products`) - own product/subscription inventory with quantity, token/currency pricing, activation/source request, subscribe/removal request action and removed history; product managers also get an **All products** scope with **Mark removed** reconciliation action.
+- **My incidents** (`#/plaza/incidents`) - own incidents with public reply/event timeline, expected dates, feedback prompt where pending, and reply box that marks automatic reopen.
+- **Approvals** (`#/plaza/approvals`) - pending approvals assigned to the signed-in manager with request summary/form data and approve/reject actions (reject requires a reason).
+- **Feedback** (`#/plaza/feedback`) - own closure feedback invitations and submitted ratings/comments.
+- **Help** (`#/plaza/help`) - searchable published `end_user` self-help articles.
 
 ## Demo verification fixtures
 

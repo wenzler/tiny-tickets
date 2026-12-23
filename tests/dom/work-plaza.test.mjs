@@ -12,6 +12,7 @@ const { renderWorkPlazaPage } = await import('../../public/assets/js/pages/work-
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderWorkPlazaSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const workPlazaModule = (await import('../../public/assets/js/modules/work-plaza.js')).default;
+const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 
@@ -76,6 +77,8 @@ test('Work Plaza is a manifest plugin app with its own frontend module and sideb
   assert.equal(workPlazaModule.id, 'work_plaza');
   assert.equal(workPlazaModule.plugin, 'work_plaza');
   assert.ok(workPlazaModule.routes.some((route) => route.path === '/plaza'));
+  assert.ok(workPlazaModule.routes.some((route) => route.path === '/plaza/help'));
+  assert.equal(activePluginForPath('/plaza/help', baseMeta()), 'work_plaza');
   const shell = renderShell({ path: '/plaza', title: 'Work Plaza', subtitle: '', contentHtml: '' });
   assert.equal(document.querySelector('[data-context-brand]').textContent.trim(), 'Work Plaza');
   assert.ok(document.querySelector('.tt-app-rail a[href="#/plaza"]'));
@@ -83,7 +86,10 @@ test('Work Plaza is a manifest plugin app with its own frontend module and sideb
   const sidebar = document.querySelector('.tt-sidebar');
   assert.equal(sidebar.querySelector('[data-plugin-sidebar-loading]'), null);
   assert.ok(sidebar.querySelector('[data-work-plaza-nav="requests"].active'));
-  assert.ok(sidebar.querySelector('a[href="#/plaza?tab=approvals"]'));
+  assert.ok(sidebar.querySelector('a[href="#/plaza/approvals"]'));
+  renderWorkPlazaSidebar(shell, 'offerings', '/plaza/help');
+  assert.ok(sidebar.querySelector('[data-work-plaza-nav="help"].active'), 'plugin sidebar active state uses the central path resolver');
+  renderWorkPlazaSidebar(shell, 'requests');
 });
 
 test('Work Plaza starts with category tiles, fetches offerings only after a category/search and submits the dynamic request form', async () => {
@@ -144,7 +150,7 @@ test('Work Plaza starts with category tiles, fetches offerings only after a cate
   assert.equal(created[0].catalogueItemId, 'cat_laptop');
   assert.equal(created[0].formData.title, 'New starter laptop');
   assert.equal(created[0].formData.description, 'Please prepare a laptop for the new starter.');
-  assert.equal(window.location.hash, '#/plaza?tab=requests');
+  assert.equal(window.location.hash, '#/plaza/requests');
 
   await renderWorkPlazaPage({ path: '/plaza', query: { search: 'access' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-plaza-offering="cat_access"]'));
@@ -187,7 +193,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
       return { ...incident, status: 'in_progress', statusLabel: 'In progress', replyReopens: false, permissions: { canReply: true, replyReopens: false }, timeline: [...incident.timeline, { id: 'cmt_2', kind: 'reply', at: '2026-12-19T11:00:00Z', authorName: 'Dana Demo', body: payload.body, message: null }] };
     },
   });
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'requests' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/requests', query: {}, params: {}, isCurrent: () => true });
   const requestCard = await waitFor(() => document.querySelector('[data-plaza-request-card="srv_1"]'));
   assert.ok(document.querySelector('#plaza-requests-table')?.closest('.bootstrap-table'), 'Work Plaza requests use Bootstrap Table');
   assert.match(requestCard.textContent, /SR-000101/);
@@ -203,7 +209,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
   assert.equal(messages[0].payload.body, 'Please confirm delivery day.');
   await waitFor(() => !document.querySelector('.modal.show'));
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'incidents' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/incidents', query: {}, params: {}, isCurrent: () => true });
   const incidentCard = await waitFor(() => document.querySelector('[data-plaza-incident-card="tkt_1"]'));
   assert.ok(document.querySelector('#plaza-incidents-table')?.closest('.bootstrap-table'), 'Work Plaza incidents use Bootstrap Table');
   assert.match(incidentCard.textContent, /INC-000001/);
@@ -240,7 +246,7 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
     listPlazaHelp: async () => ({ items: [{ id: 'kb_1', reference: 'KB-000001', title: 'Reconnect VPN', summary: 'Steps to reconnect the VPN client.', category: 'howto', tags: ['vpn'] }], counts: { total: 1 } }),
     getPlazaHelp: async () => ({ id: 'kb_1', reference: 'KB-000001', title: 'Reconnect VPN', summary: 'Steps to reconnect the VPN client.', category: 'howto', body: 'Open the VPN client and choose the backup gateway.', tags: ['vpn'] }),
   });
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'approvals' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/approvals', query: {}, params: {}, isCurrent: () => true });
   const approvalCard = await waitFor(() => document.querySelector('[data-plaza-approval-card="apr_1"]'));
   assert.ok(document.querySelector('#plaza-approvals-table')?.closest('.bootstrap-table'), 'Work Plaza approvals use Bootstrap Table');
   assert.match(approvalCard.textContent, /New starter laptop/);
@@ -255,14 +261,14 @@ test('Work Plaza approval inbox rejects with a reason and calls decision API; fe
   assert.deepEqual(decisions[0], { id: 'apr_1', payload: { action: 'reject', note: 'Not approved this quarter.' } });
   await waitFor(() => !document.querySelector('.modal.show'));
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'feedback' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/feedback', query: {}, params: {}, isCurrent: () => true });
   const feedbackCards = await waitFor(() => document.querySelectorAll('[data-plaza-feedback-card]'));
   assert.ok(document.querySelector('#plaza-feedback-table')?.closest('.bootstrap-table'), 'Work Plaza feedback uses Bootstrap Table');
   assert.equal(feedbackCards.length, 2);
   assert.ok(document.querySelector('[data-plaza-feedback-card="fbk_1"] a[href="#/feedback?token=abc123"]'));
   assert.match(document.querySelector('[data-plaza-feedback-card="fbk_2"]').textContent, /5 \/ 5/);
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'help' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/help', query: {}, params: {}, isCurrent: () => true });
   const helpCard = await waitFor(() => document.querySelector('[data-plaza-help-card="kb_1"]'));
   assert.ok(document.querySelector('#plaza-help-table')?.closest('.bootstrap-table'), 'Work Plaza help uses Bootstrap Table');
   assert.equal(document.querySelector('#plaza-help-search'), null, 'Work Plaza help uses the Bootstrap Table search instead of a duplicate search form');
@@ -351,7 +357,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
       return { product, request: { id: 'srv_remove', reference: 'SR-000500', productAction: 'remove', productId: id } };
     },
   });
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/products', query: {}, params: {}, isCurrent: () => true });
   const card = await waitFor(() => document.querySelector('[data-plaza-product-card="prd_1"]'));
   assert.ok(document.querySelector('#plaza-products-table')?.closest('.bootstrap-table'), 'Work Plaza products use Bootstrap Table');
   assert.match(card.textContent, /Office license/);
@@ -370,7 +376,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
   await waitFor(() => removed.length === 1);
   assert.equal(removed[0].id, 'prd_1');
   assert.equal(removed[0].payload.formData.title, 'Remove Office license');
-  assert.equal(window.location.hash, '#/plaza?tab=requests');
+  assert.equal(window.location.hash, '#/plaza/requests');
 });
 
 test('Work Plaza product inventory managers can inspect all products and reconcile ghost entries', async () => {
@@ -395,7 +401,7 @@ test('Work Plaza product inventory managers can inspect all products and reconci
       return { product };
     },
   });
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products', scope: 'all' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/products', query: { scope: 'all' }, params: {}, isCurrent: () => true });
   const card = await waitFor(() => document.querySelector('[data-plaza-product-card="prd_ghost"]'));
   assert.equal(calls[0].scope, 'all');
   assert.match(card.textContent, /Emma Clarke/);
@@ -448,7 +454,7 @@ test('Work Plaza controls consume server access maps over legacy permissions', a
   const requestButton = await waitFor(() => document.querySelector('[data-plaza-request-offering="cat_strict"]'));
   assert.equal(requestButton.disabled, true, 'overview access submit_request=false disables request despite legacy canSubmitRequests=true');
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'requests' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/requests', query: {}, params: {}, isCurrent: () => true });
   const requestCard = await waitFor(() => document.querySelector('[data-plaza-request-card="srv_strict"]'));
   requestCard.querySelector('[data-plaza-open-request="srv_strict"]').click();
   const requestModal = await waitFor(() => document.querySelector('.modal.show'));
@@ -457,19 +463,19 @@ test('Work Plaza controls consume server access maps over legacy permissions', a
   assert.equal(requestModal.querySelector('[data-plaza-request-action="reopen"]'), null, 'request access reopen=false hides reopen');
   requestModal.querySelector('[data-bs-dismiss="modal"]')?.click();
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'incidents' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/incidents', query: {}, params: {}, isCurrent: () => true });
   const incidentCard = await waitFor(() => document.querySelector('[data-plaza-incident-card="tkt_strict"]'));
   incidentCard.querySelector('[data-plaza-open-incident="tkt_strict"]').click();
   const incidentModal = await waitFor(() => document.querySelector('.modal.show'));
   assert.equal(incidentModal.querySelector('[data-plaza-send-incident-reply]'), null, 'incident access reply=false hides reply composer despite legacy canReply=true');
   incidentModal.querySelector('[data-bs-dismiss="modal"]')?.click();
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'approvals' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/approvals', query: {}, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-plaza-approval-card="apr_strict"]'));
   assert.equal(document.querySelector('[data-plaza-approve="apr_strict"]').disabled, true, 'approval access decide=false disables approve despite legacy canDecide=true');
   assert.equal(document.querySelector('[data-plaza-reject="apr_strict"]').disabled, true, 'approval access decide=false disables reject');
 
-  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products' }, params: {}, isCurrent: () => true });
+  await renderWorkPlazaPage({ path: '/plaza/products', query: {}, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-plaza-product-card="prd_strict"]'));
   assert.equal(document.querySelector('[data-plaza-remove-product="prd_strict"]'), null, 'product access remove=false hides removal action despite legacy canRemove=true');
 });
