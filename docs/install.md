@@ -22,7 +22,7 @@ php bin/install \
   --group-description="First-line support"
 ```
 
-Install into a dedicated data directory with the SQLite backend:
+Install into a dedicated data directory with the SQLite backend (for PostgreSQL set `TINY_TICKETS_POSTGRES_DSN` or the `TINY_TICKETS_POSTGRES_*` variables and pass `--storage=pgsql`; see [`storage.md`](storage.md)):
 
 ```sh
 php bin/install \
@@ -83,7 +83,7 @@ Prefer `--admin-password-file` or the `TINY_TICKETS_ADMIN_PASSWORD` environment 
 | CLI option | Applies before config load |
 | --- | --- |
 | `--data-dir=DIR` | `TINY_TICKETS_DATA_DIR`; target data directory |
-| `--storage=json\|sqlite` | `TINY_TICKETS_STORAGE`; storage driver |
+| `--storage=json\|sqlite\|pgsql` | `TINY_TICKETS_STORAGE`; storage driver (`pgsql`/`postgres` uses `TINY_TICKETS_POSTGRES_*` connection env) |
 | `--sqlite-path=FILE` | `TINY_TICKETS_SQLITE_PATH`; SQLite database path |
 | `--app-url=URL` | `TINY_TICKETS_URL`; public base URL used in generated links |
 

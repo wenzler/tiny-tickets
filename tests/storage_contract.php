@@ -49,6 +49,12 @@ function registerStorageContractTests(string $label, callable $factory): void
             $page2 = $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', scope: 'all', sort: 'number', order: 'asc'), 2, 2);
             same(['INC-000003'], array_map(static fn (TicketDTO $t): string => $t->number, $page2->items));
             same(2, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', search: 'vpn'), 0, 10)->total);
+            same(2, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', search: 'VPN'), 0, 10)->total, 'term search is case-insensitive');
+            same(1, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', search: 'INC-000001', exactLookup: true), 0, 10)->total, 'exact reference lookup matches one incident');
+            same(1, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', search: 'inc-000001', exactLookup: true), 0, 10)->total, 'exact reference lookup is case-insensitive');
+            same(1, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', search: 'TKT_A1', exactLookup: true), 0, 10)->total, 'exact id lookup is case-insensitive');
+            same(2, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', dateFrom: '2026-01-02T00:00:00.000Z', dateTo: '2026-01-03T23:59:59.999Z'), 0, 10)->total, 'date bounds filter structured queries');
+            same(2, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', searchSince: '2026-01-02T00:00:00.000Z'), 0, 10)->total, 'recent search window bounds active results');
             same(2, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', filterGroupIds: ['grp_a'], status: 'new'), 0, 10)->total);
             same(1, $tickets->search(new TicketFilterDTO(tenantId: 'ten_a', statuses: ['assigned']), 0, 10)->total);
             same(1, $tickets->search(new TicketFilterDTO(tenantId: 'ten_b'), 0, 10)->total);

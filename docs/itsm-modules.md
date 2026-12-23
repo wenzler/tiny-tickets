@@ -83,7 +83,7 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 - **Incident-side cross-record context.** Problem/service-request/knowledge context cards on incident detail beyond major-incident linked problems/known errors/changes/CIs/PIR, plus automated problem creation from recurring incidents.
 - **CMDB/DCIM follow-ups.** Cable/patch-panel management, capacity/thermal heatmaps and decommissioning checks for linked upcoming changes; CMDB/CIs, dependencies, rooms/racks/networks, rack capacity/overlap and service profiles are implemented.
 - **Identity/operations hardening (#13).** OIDC/SAML SSO, MFA/session-policy hardening, SCIM/deprovisioning, service quotas and stateless multi-frontend rollout; tenant LDAP/AD JIT provisioning, AD/LDAP group-to-role mapping, admin-triggered group refresh, retention/legal holds and privacy workflows are implemented.
-- **Scale/search follow-ups (#18/#19).** PostgreSQL application-store wiring/partitioning and scoped full-text history search; SQLite/PDO storage, offline migration, durable background jobs and bounded reporting read models/KPI snapshots are implemented.
+- **Scale/search follow-ups (#18/#19 implemented).** PostgreSQL partitioned application store (`TINY_TICKETS_STORAGE=pgsql`) with monthly operational partitions, yearly archive partitions, offline migration/read-back verification, and scoped full-text search (recent active default, bounded historical/archive date ranges, exact reference/id lookup, SQLite FTS5/PostgreSQL tsvector+GIN) is implemented alongside SQLite/PDO, durable background jobs and bounded reporting read models/KPI snapshots. Optional external search/HA topology remains future deployment work.
 
 
 ## Contacts, requester autofill and opened-by views

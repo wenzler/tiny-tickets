@@ -95,6 +95,9 @@ use TinyTickets\Data\Json\JsonFeedbackRepository;
 use TinyTickets\Data\Json\JsonPirRepository;
 use TinyTickets\Data\Json\JsonImprovementActionRepository;
 use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\PostgresConnection;
+use TinyTickets\Data\Sql\PostgresDocumentStore;
+use TinyTickets\Data\Sql\PostgresJobRepository;
 use TinyTickets\Data\Sql\SqlDocumentStore;
 use TinyTickets\Data\Sql\SqlJobRepository;
 use TinyTickets\Contracts\ArchiveStorageProviderInterface;
@@ -439,8 +442,11 @@ final class App
         if ($storageDriver === '') {
             $storageDriver = 'json';
         }
-        if (!in_array($storageDriver, ['json', 'sqlite'], true)) {
-            throw new \RuntimeException('Unsupported storage driver: ' . $storageDriver . ' (expected json or sqlite).');
+        if ($storageDriver === 'postgres') {
+            $storageDriver = 'pgsql';
+        }
+        if (!in_array($storageDriver, ['json', 'sqlite', 'pgsql'], true)) {
+            throw new \RuntimeException('Unsupported storage driver: ' . $storageDriver . ' (expected json, sqlite or pgsql).');
         }
         if ($storageDriver === 'sqlite') {
             $sqlitePath = trim((string) ($config['sqlite_path'] ?? $storageConfig['sqlite_path'] ?? ''));
@@ -448,6 +454,9 @@ final class App
                 $sqlitePath = $dataDir . '/storage.sqlite';
             }
             $this->store = new SqlDocumentStore($dataDir, $sqlitePath, $this->readOnly);
+        } elseif ($storageDriver === 'pgsql') {
+            $connection = PostgresConnection::fromConfig(array_merge($config, ['storage' => $storageConfig]), $this->readOnly);
+            $this->store = new PostgresDocumentStore($dataDir, $connection);
         } else {
             $this->store = new JsonFileStore($dataDir, $this->readOnly);
         }
@@ -683,7 +692,11 @@ final class App
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
-        $this->jobRepository = $this->store instanceof SqlDocumentStore ? new SqlJobRepository($this->store) : new JsonJobRepository($this->store);
+        $this->jobRepository = match (true) {
+            $this->store instanceof SqlDocumentStore => new SqlJobRepository($this->store),
+            $this->store instanceof PostgresDocumentStore => new PostgresJobRepository($this->store->pdo()),
+            default => new JsonJobRepository($this->store),
+        };
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization);
         $this->assetService = new AssetService(

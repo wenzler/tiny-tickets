@@ -4,6 +4,8 @@ namespace TinyTickets\Services;
 
 use RuntimeException;
 use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\PostgresConnection;
+use TinyTickets\Data\Sql\PostgresDocumentStore;
 use TinyTickets\Data\Sql\SqlDocumentStore;
 
 /**
@@ -105,6 +107,61 @@ final class StorageMigrationService
             'verified' => true,
             'warnings' => $snapshot['warnings'],
         ];
+    }
+
+    /** @return array<string, mixed> */
+    public function applyPostgres(string $sourceDir, PostgresConnection $connection, bool $replace = false): array
+    {
+        $snapshot = $this->readSource($sourceDir);
+        if ($connection->readOnly) {
+            throw new RuntimeException('The PostgreSQL connection is read-only; migration cannot run.');
+        }
+        $writer = new PostgresDocumentStore($sourceDir, $connection);
+        if (!$replace && !$writer->isEmpty()) {
+            throw new RuntimeException('Target PostgreSQL database is not empty. Refusing unsafe cutover; use an empty database or pass --replace.');
+        }
+        return $connection->transaction(function () use ($sourceDir, $writer, $snapshot, $replace): array {
+            if ($replace) {
+                $writer->clearAll();
+            }
+            foreach ($snapshot['global'] as $file => $doc) {
+                $writer->mutate($file, static function (array &$current) use ($doc): void {
+                    $current = $doc;
+                }, $doc);
+            }
+            foreach ($snapshot['tenants'] as $tenantId => $files) {
+                foreach ($files as $rel => $doc) {
+                    $writer->mutateTenant($tenantId, $rel, static function (array &$current) use ($doc): void {
+                        $current = $doc;
+                    }, $doc);
+                }
+            }
+            $readGlobal = [];
+            foreach (array_keys($snapshot['global']) as $file) {
+                $readGlobal[$file] = $writer->read($file, $snapshot['global'][$file]);
+            }
+            $readTenants = [];
+            foreach ($snapshot['tenants'] as $tenantId => $files) {
+                foreach ($files as $rel => $doc) {
+                    $readTenants[$tenantId][$rel] = $writer->readTenant($tenantId, $rel, $doc);
+                }
+            }
+            $sourceHash = $this->canonicalHash(['global' => $snapshot['global'], 'tenants' => $snapshot['tenants']]);
+            $readHash = $this->canonicalHash(['global' => $readGlobal, 'tenants' => $readTenants]);
+            if (!hash_equals($sourceHash, $readHash) || $this->canonicalHash($readGlobal) !== $this->canonicalHash($snapshot['global']) || $this->canonicalHash($readTenants) !== $this->canonicalHash($snapshot['tenants'])) {
+                throw new RuntimeException('Migration verification failed: PostgreSQL read-back did not match the source JSON data.');
+            }
+            return [
+                'mode' => 'apply',
+                'source' => rtrim($sourceDir, '/'),
+                'target' => 'postgresql',
+                'documents' => $snapshot['documentCount'],
+                'counts' => $snapshot['counts'],
+                'checksum' => $snapshot['checksum'],
+                'verified' => true,
+                'warnings' => $snapshot['warnings'],
+            ];
+        });
     }
 
     /** @return array{global:array<string,array<string,mixed>>,tenants:array<string,array<string,array<string,mixed>>>,counts:array<string,int>,checksum:string,documentCount:int,warnings:string[]} */

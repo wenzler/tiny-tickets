@@ -596,6 +596,8 @@ export default {
   "pages.tickets.hideArchived": "Archivierte ausblenden",
   "pages.tickets.includeArchived": "Archivierte einbeziehen",
   "pages.tickets.archivedOnly": "Nur archivierte",
+  "pages.tickets.fromDate": "Von Datum",
+  "pages.tickets.toDate": "Bis Datum",
   "pages.tickets.clear": "Zurücksetzen",
   "pages.tickets.queueTitle": "Vorfallwarteschlange",
   "pages.tickets.queueSubtitleStaff": "Agenten sehen ihnen zugewiesene Vorfälle, an ihre Support-Gruppen geleitete oder von ihnen angefragte, sofern sie nicht alle sehen dürfen.",

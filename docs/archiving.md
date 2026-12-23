@@ -125,7 +125,8 @@ Holds block stage-1-to-stage-2 moves, stage-1/stage-2 expiry/anonymisation and p
 ## Behaviour after core record archiving
 
 - **Active lists/searches exclude archived records by default**, keeping current views fast and uncluttered.
-- **Incidents page** has an **Archived** selector: `Hide archived` (default), `Include archived`, `Archived only`. Archived rows carry an `Archived` badge.
+- **Incidents page** has an **Archived** selector: `Hide archived` (default), `Include archived`, `Archived only` plus From/To date inputs. Archived rows carry an `Archived` badge. Exact ticket reference/id lookups resolve active and archived partitions automatically; term searches with archived scope require bounded From and To dates (bounded history opt-in; unbounded archive/history text search returns `422 validation_failed`).
+- **Indexed archive search:** SQLite maintains `archive_fts` (FTS5) and `archive_records.reference`; PostgreSQL stores archive records in yearly `LIST (year)` partitions of `archive_records` with GIN `tsvector`, `reference`/`id` indexes and partition pruning for bounded archive queries. JSON archive files remain small-scale substring scans.
 - **Detail pages still resolve archived records by id** (old links, bookmarks, linked items from reports/attachments continue to open). Ticket detail shows an `Archived - read-only` badge; stage-2 records are indexed until restored to stage 1.
 - **Archived records are read-only:** update/comment/transition attempts return `409 record_archived`. Viewing, downloading attachments and following links still work.
 - **Reporting** includes archived incidents when computing prior-year SLO trends; active backlog queries remain current-only.
@@ -134,4 +135,4 @@ Holds block stage-1-to-stage-2 moves, stage-1/stage-2 expiry/anonymisation and p
 
 ## Notes for very large installations
 
-The stage-1 archive remains dependency-free: active files stay small, while core record lookups check active files first and fall back to yearly archive partitions. Stage 2 is behind `ArchiveStorageProviderInterface` so conforming remote/cold providers can be supplied without changing core lifecycle orchestration. For very large installations, move the same model behind partitioned historical tables/search indexes (see [`storage.md`](storage.md)). Further compliance assessment/playbook work is tracked in [backlog #42](https://github.com/wenzler/tiny-tickets/issues/42).
+The stage-1 archive remains dependency-free: active files stay small, while core record lookups check active files first and fall back to yearly archive partitions. Stage 2 is behind `ArchiveStorageProviderInterface` so conforming remote/cold providers can be supplied without changing core lifecycle orchestration. For very large installations, SQLite FTS5 archive indexing and PostgreSQL yearly `archive_records` partitions/GIN search implement the same archive model with indexed exact lookups and bounded archive term search (see [`storage.md`](storage.md)). Further compliance assessment/playbook work is tracked in [backlog #42](https://github.com/wenzler/tiny-tickets/issues/42).

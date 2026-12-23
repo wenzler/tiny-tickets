@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Data\Json;
 
+use TinyTickets\Contracts\RecordStoreInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\TicketDTO;
@@ -32,14 +33,31 @@ final class JsonTicketRepository implements TicketRepositoryInterface
 
     public function search(TicketFilterDTO $filter, int $offset = 0, int $limit = 25): TicketSearchResultDTO
     {
+        if ($this->store instanceof RecordStoreInterface) {
+            $result = $this->store->searchTickets(
+                $filter,
+                $offset,
+                $limit,
+                $this->config->statusIds(),
+                $this->config->priorityIds(),
+            );
+            $items = [];
+            foreach ($result['items'] as $raw) {
+                if (is_array($raw)) {
+                    $items[] = TicketDTO::fromArray($raw);
+                }
+            }
+            return new TicketSearchResultDTO($items, (int) $result['total']);
+        }
         $items = [];
         $sources = [];
-        if ($filter->archiveScope !== 'only') {
+        $archiveScope = ($filter->exactLookup && $filter->archiveScope === 'exclude') ? 'include' : $filter->archiveScope;
+        if ($archiveScope !== 'only') {
             foreach ($this->rawItems($filter->tenantId) as $raw) {
                 $sources[] = [$raw, false];
             }
         }
-        if ($filter->archiveScope !== 'exclude' && $this->archive !== null) {
+        if ($archiveScope !== 'exclude' && $this->archive !== null) {
             foreach ($this->archive->forType($filter->tenantId, 'tickets') as $raw) {
                 $sources[] = [$raw, true];
             }
@@ -73,6 +91,19 @@ final class JsonTicketRepository implements TicketRepositoryInterface
 
     public function find(string $tenantId, string $id): ?TicketDTO
     {
+        if ($this->store instanceof RecordStoreInterface) {
+            $row = $this->store->findCollectionRow($tenantId, self::FILE, $id);
+            if ($row !== null) {
+                return TicketDTO::fromArray($row);
+            }
+            $archived = $this->store->findArchivedRow($tenantId, 'tickets', $id);
+            if ($archived !== null) {
+                $ticket = TicketDTO::fromArray($archived);
+                $ticket->archived = true;
+                return $ticket;
+            }
+            return null;
+        }
         foreach ($this->rawItems($tenantId) as $raw) {
             if (is_array($raw) && ($raw['id'] ?? null) === $id && ($raw['tenantId'] ?? null) === $tenantId) {
                 return TicketDTO::fromArray($raw);
@@ -91,6 +122,10 @@ final class JsonTicketRepository implements TicketRepositoryInterface
 
     public function save(TicketDTO $ticket): void
     {
+        if ($this->store instanceof RecordStoreInterface) {
+            $this->store->saveCollectionRow($ticket->tenantId, self::FILE, $ticket->toArray());
+            return;
+        }
         $this->store->mutateTenant($ticket->tenantId, self::FILE, static function (array &$doc) use ($ticket): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;
@@ -213,22 +248,43 @@ final class JsonTicketRepository implements TicketRepositoryInterface
         if ($filter->majorIncident && !$ticket->majorIncident) {
             return false;
         }
+        if ($filter->dateFrom !== null && $ticket->createdAt < $filter->dateFrom) {
+            return false;
+        }
+        if ($filter->dateTo !== null && $ticket->createdAt > $filter->dateTo) {
+            return false;
+        }
+        if ($filter->searchSince !== null && $ticket->createdAt < $filter->searchSince) {
+            return false;
+        }
 
         $search = $filter->search !== null ? mb_strtolower(trim($filter->search)) : '';
         if ($search !== '') {
-            $haystack = mb_strtolower(implode(' ', [
-                $ticket->number,
-                $ticket->title,
-                $ticket->description,
-                $ticket->requester->name,
-                $ticket->requester->email,
-                $ticket->category,
-                $this->config->categoryLabel($ticket->category),
-                (string) $this->config->subcategoryLabel($ticket->category, $ticket->subcategory),
-                $ticket->resolutionNotes ?? '',
-            ]));
-            if (!str_contains($haystack, $search)) {
-                return false;
+            if ($filter->exactLookup) {
+                if (strtolower($ticket->number) !== $search && strtolower($ticket->id) !== strtolower(trim((string) $filter->search))) {
+                    return false;
+                }
+            } else {
+                $haystack = mb_strtolower(implode(' ', [
+                    $ticket->number,
+                    $ticket->title,
+                    $ticket->description,
+                    $ticket->requester->name,
+                    $ticket->requester->email,
+                    $ticket->category,
+                    $this->config->categoryLabel($ticket->category),
+                    (string) $this->config->subcategoryLabel($ticket->category, $ticket->subcategory),
+                    $ticket->resolutionNotes ?? '',
+                ]));
+                $tokens = preg_split('/[^\p{L}\p{N}_]+/u', $search, -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                if ($tokens === []) {
+                    return false;
+                }
+                foreach ($tokens as $token) {
+                    if (!str_contains($haystack, $token)) {
+                        return false;
+                    }
+                }
             }
         }
 

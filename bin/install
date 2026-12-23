@@ -148,7 +148,7 @@ Optional setup parameters:
 
 Runtime / configuration overrides:
   --data-dir=DIR                 Data directory (default: TINY_TICKETS_DATA_DIR or data/)
-  --storage=json|sqlite          Storage driver (default: json)
+  --storage=json|sqlite|pgsql    Storage driver (default: json; pgsql uses TINY_TICKETS_POSTGRES_* env)
   --sqlite-path=FILE             SQLite database path (default: <data-dir>/storage.sqlite)
   --app-url=URL                  Public base URL for generated links
   --help, -h                     Show this help
@@ -240,8 +240,11 @@ function readTenantDump(string $path): array
 try {
     if (array_key_exists('storage', $options)) {
         $driver = strtolower(trim((string) $options['storage']));
-        if (!in_array($driver, ['json', 'sqlite'], true)) {
-            throw new RuntimeException("Unsupported storage driver: {$options['storage']} (expected json or sqlite).");
+        if ($driver === 'postgres') {
+            $driver = 'pgsql';
+        }
+        if (!in_array($driver, ['json', 'sqlite', 'pgsql'], true)) {
+            throw new RuntimeException("Unsupported storage driver: {$options['storage']} (expected json, sqlite or pgsql).");
         }
         $options['storage'] = $driver;
     }

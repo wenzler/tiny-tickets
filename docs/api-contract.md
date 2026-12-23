@@ -14,6 +14,15 @@ The check runs in the PHP test suite and `npm run test:all` (via `npm run test:o
 
 Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a presentation layer. The browser (or any other client) owns localization, themes, badges, icons and value formatting.
 
+## Scoped incident search (`GET /api/tickets`)
+
+`GET /api/tickets` returns only incidents visible to the caller's tenant/permission scope. Query parameters: `search` (max 200 chars), `status`/`statuses`, `priority`, `category`, `groupId`/`groupIds`, `assigneeId`, `unassigned`, `assetId`, `openedBy`/`reportedById`, `majorIncident`, `archived=exclude|include|only` (default `exclude`), `from`/`to` (`YYYY-MM-DD` or ISO-8601 UTC), `sort`, `order`, `limit` (1-100) and `offset`. OpenAPI defines the `Search`, `Archived`, `From`, `To`, `Status`, `Limit`, `Offset`, `Sort` and `Order` parameters.
+
+- **Exact lookup:** a full reference matching the configured ticket prefix plus digits (e.g. `INC-000123`) or a ticket id (`tkt_...`) is an indexed lookup across active and archived records, bypassing the default recent window; `archived=only` still restricts to archive if explicitly requested.
+- **Default term search:** without date bounds, `search` covers active records created within `config/itsm/incidents.json` `searchRecentDays` (90 days). SQLite uses FTS5 and PostgreSQL uses tsvector/GIN token-prefix matching; JSON keeps bounded small-scale substring matching. Tokens are case-insensitive and all tokens must match.
+- **Historical/archive opt-in:** explicit `from`+`to` date bounds enable active historical term search; `archived=include|only` term search requires both dates. A one-sided date bound with `search`, unbounded archive term search, reversed/invalid dates, unknown `archived` values, ranges exceeding `searchMaxRangeDays` (default 3660) or overly long search text return `422 validation_failed` with `details.fields` (e.g. `from`, `to`, `archived`, `search`). Structured filters without `search` allow a single date bound.
+- **Determinism/capabilities:** results use stable tie-breakers and bounded pagination; exact date/structured/term paths rely on SQL indexes/partition pruning on SQL backends. `GET /api/auth/context`/`GET /api/health` expose `fullTextHistorySearch` (`false` JSON, `true` SQLite/PostgreSQL) and `archivePartitions` in `storage`. The Tickets UI exposes From/To date filters and the Archived selector. See [`storage.md`](storage.md) for the full storage/search contract.
+
 ## Rules
 
 1. **Raw values only** in payloads: numbers stay numbers (or `null`), dates remain ISO-8601 strings, money keeps `amount` + `currency`, measurements keep the numeric value plus `unit` code, percents use a numeric value plus `unit: "percent"`/`precision` metadata.

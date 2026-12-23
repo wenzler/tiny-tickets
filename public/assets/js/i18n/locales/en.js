@@ -596,6 +596,8 @@ export default {
   "pages.tickets.hideArchived": "Hide archived",
   "pages.tickets.includeArchived": "Include archived",
   "pages.tickets.archivedOnly": "Archived only",
+  "pages.tickets.fromDate": "From date",
+  "pages.tickets.toDate": "To date",
   "pages.tickets.clear": "Clear",
   "pages.tickets.queueTitle": "Incident queue",
   "pages.tickets.queueSubtitleStaff": "Agents see incidents assigned to them, routed to their support groups, or requested by them unless they can view all.",

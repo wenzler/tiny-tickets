@@ -1274,9 +1274,42 @@ final class TicketService
         }
         $assetId = is_string($params['assetId'] ?? null) ? trim((string) $params['assetId']) : '';
         $search = is_string($params['search'] ?? null) ? trim((string) $params['search']) : '';
+        if (mb_strlen($search) > 200) {
+            throw HttpException::validation(['search' => 'Search text must be 200 characters or fewer.']);
+        }
         $openedBy = is_string($params['openedBy'] ?? null) ? trim((string) $params['openedBy']) : '';
         $archivedParam = is_string($params['archived'] ?? null) ? strtolower(trim((string) $params['archived'])) : '';
+        if ($archivedParam !== '' && !in_array($archivedParam, ['exclude', 'include', 'only'], true)) {
+            throw HttpException::validation(['archived' => 'Archived scope must be exclude, include or only.']);
+        }
         $archiveScope = in_array($archivedParam, ['include', 'only'], true) ? $archivedParam : 'exclude';
+        $dateFrom = $this->searchDateBound($params['from'] ?? null, false);
+        $dateTo = $this->searchDateBound($params['to'] ?? null, true);
+        if ($dateFrom !== null && $dateTo !== null && $dateFrom > $dateTo) {
+            throw HttpException::validation(['from' => 'The from date must not be after the to date.']);
+        }
+        $exactLookup = $search !== '' && $this->isExactTicketLookup($search);
+        if ($exactLookup && $archiveScope === 'exclude') {
+            // Indexed reference/id lookup resolves active and archived partitions.
+            $archiveScope = 'include';
+        }
+        $searchSince = null;
+        if ($search !== '' && !$exactLookup) {
+            if ($archiveScope !== 'exclude' && ($dateFrom === null || $dateTo === null)) {
+                throw HttpException::validation(['from' => 'Archived text search requires bounded from and to dates.']);
+            }
+            if (($dateFrom === null) !== ($dateTo === null)) {
+                throw HttpException::validation(['from' => 'Historical text search requires both from and to dates.']);
+            }
+            if ($dateFrom !== null && $dateTo !== null) {
+                $maxRange = $this->config->searchMaxRangeDays() * 86400;
+                if (strtotime($dateTo) - strtotime($dateFrom) > $maxRange) {
+                    throw HttpException::validation(['from' => 'The search date range must not exceed ' . $this->config->searchMaxRangeDays() . ' days.']);
+                }
+            } else {
+                $searchSince = Dates::addSeconds(Dates::now(), -$this->config->searchRecentDays() * 86400);
+            }
+        }
         $sort = is_string($params['sort'] ?? null) && $params['sort'] !== '' ? (string) $params['sort'] : 'updatedAt';
         $order = is_string($params['order'] ?? null) && strtolower((string) $params['order']) === 'asc' ? 'asc' : 'desc';
 
@@ -1302,7 +1335,42 @@ final class TicketService
             archiveScope: $archiveScope,
             statuses: $statuses,
             filterGroupIds: $filterGroupIds,
+            dateFrom: $dateFrom,
+            dateTo: $dateTo,
+            searchSince: $searchSince,
+            exactLookup: $exactLookup,
         );
+    }
+
+    /** Exact ticket reference or id lookups use indexed active/archive paths across all boundaries. */
+    private function isExactTicketLookup(string $search): bool
+    {
+        $app = $this->config->get('app', []);
+        $prefix = is_array($app) ? (string) ($app['ticketPrefix'] ?? 'INC-') : 'INC-';
+        $pattern = '/^(?:' . preg_quote($prefix, '/') . '\d+|tkt_[A-Za-z0-9]+)$/i';
+        return preg_match($pattern, $search) === 1;
+    }
+
+    /** Parse an optional YYYY-MM-DD or ISO timestamp search bound into a UTC timestamp. */
+    private function searchDateBound(mixed $value, bool $endOfDay): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+        $raw = trim($value);
+        if ($raw === '') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $raw, $m) === 1) {
+            if (!checkdate((int) $m[2], (int) $m[3], (int) $m[1])) {
+                throw HttpException::validation([$endOfDay ? 'to' : 'from' => 'Enter a valid date in YYYY-MM-DD format.']);
+            }
+            return $raw . ($endOfDay ? 'T23:59:59.999Z' : 'T00:00:00.000Z');
+        }
+        if (Dates::isIso($raw)) {
+            return Dates::normalize($raw);
+        }
+        throw HttpException::validation([$endOfDay ? 'to' : 'from' => 'Enter a valid date in YYYY-MM-DD format.']);
     }
 
     /**

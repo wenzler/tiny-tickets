@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Data\Json;
 
+use TinyTickets\Contracts\RecordStoreInterface;
 use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\ChangeDTO;
@@ -33,6 +34,19 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
 
     public function find(string $tenantId, string $id): ?ChangeDTO
     {
+        if ($this->store instanceof RecordStoreInterface) {
+            $row = $this->store->findCollectionRow($tenantId, self::FILE, $id);
+            if ($row !== null) {
+                return ChangeDTO::fromArray($row);
+            }
+            $archived = $this->store->findArchivedRow($tenantId, 'changes', $id);
+            if ($archived !== null) {
+                $change = ChangeDTO::fromArray($archived);
+                $change->archived = true;
+                return $change;
+            }
+            return null;
+        }
         foreach ($this->forTenant($tenantId) as $change) {
             if ($change->id === $id) {
                 return $change;
@@ -51,6 +65,10 @@ final class JsonChangeRepository implements ChangeRepositoryInterface
 
     public function save(ChangeDTO $change): void
     {
+        if ($this->store instanceof RecordStoreInterface) {
+            $this->store->saveCollectionRow($change->tenantId, self::FILE, $change->toArray());
+            return;
+        }
         $this->store->mutateTenant($change->tenantId, self::FILE, static function (array &$doc) use ($change): void {
             $doc['items'] = $doc['items'] ?? [];
             $found = false;

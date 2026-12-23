@@ -80,6 +80,8 @@
     ],
     "cancelled": []
   },
+  "searchRecentDays": 90,
+  "searchMaxRangeDays": 3660,
   "activeStatuses": [
     "new",
     "assigned",

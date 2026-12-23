@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\RecordStoreInterface;
 use TinyTickets\Contracts\StorageInterface;
-use TinyTickets\Data\Sql\SqlDocumentStore;
 use TinyTickets\Dto\ReportQueryDTO;
 use TinyTickets\Support\ItsmConfig;
 
@@ -66,7 +66,7 @@ final class ReportingQueryService
             return ['rows' => [], 'total' => 0, 'truncated' => false, 'scanned' => 0, 'mode' => $this->driver()];
         }
         $limit = max(1, $limit);
-        if ($this->store instanceof SqlDocumentStore) {
+        if ($this->store instanceof RecordStoreInterface) {
             try {
                 $criteria = $this->criteria($collection, $query, $applyDate);
                 $rows = $this->store->reportingRows($file, $tenantId, $criteria, $limit, $filter);
@@ -74,9 +74,9 @@ final class ReportingQueryService
                 if ($truncated) {
                     $rows = array_slice($rows, 0, $limit);
                 }
-                return ['rows' => $rows, 'total' => count($rows), 'truncated' => $truncated, 'scanned' => count($rows), 'mode' => 'sqlite'];
+                return ['rows' => $rows, 'total' => count($rows), 'truncated' => $truncated, 'scanned' => count($rows), 'mode' => $this->driver()];
             } catch (\Throwable $e) {
-                // Older SQLite builds without JSON1 fall back to bounded PHP filtering below.
+                // Older SQL builds fall back to bounded PHP filtering below.
                 error_log('[tiny-tickets] reporting SQL window fallback: ' . $e->getMessage());
             }
         }

@@ -7,7 +7,7 @@ use PDO;
 /** Versioned SQLite schema and migrations for Tiny Tickets. */
 final class SqlSchema
 {
-    public const VERSION = 6;
+    public const VERSION = 7;
 
     /** @return array<int, string> */
     private static function baseStatements(): array
@@ -55,6 +55,15 @@ final class SqlSchema
             4 => ['name' => 'sla_calendars_and_policy_tables', 'statements' => $entityStatements],
             5 => ['name' => 'durable_jobs_table', 'statements' => self::jobStatements()],
             6 => ['name' => 'access_grants_table', 'statements' => $entityStatements],
+            7 => ['name' => 'ticket_search_archive_reference', 'statements' => [
+                'ALTER TABLE archive_records ADD COLUMN reference TEXT',
+                "UPDATE archive_records SET reference = LOWER(COALESCE(json_extract(payload, '$.number'), json_extract(payload, '$.reference'), '')) WHERE reference IS NULL",
+                'CREATE INDEX IF NOT EXISTS idx_archive_reference ON archive_records(tenant_id, type, reference)',
+                'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_number_lower ON tickets(tenant_id, number)',
+                'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_group_status_created ON tickets(tenant_id, group_id, status, created_at)',
+                'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_assignee_status ON tickets(tenant_id, assignee_id, status)',
+                'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_status_created ON tickets(tenant_id, status, created_at)',
+            ]],
         ];
         foreach ($migrations as $version => $migration) {
             if (isset($applied[$version])) {

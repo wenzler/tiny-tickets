@@ -3,10 +3,10 @@
 declare(strict_types=1);
 
 /**
- * Offline JSON -> SQLite migration for Tiny Tickets.
+ * Offline JSON -> SQLite/PostgreSQL migration for Tiny Tickets.
  *
  * Usage:
- *   php bin/migrate-storage [--source=DIR] [--target=FILE] [--apply] [--replace]
+ *   php bin/migrate-storage [--source=DIR] [--target=FILE] [--driver=sqlite|pgsql] [--apply] [--replace]
  *
  * Defaults are the configured data directory and <data_dir>/storage.sqlite.
  * Without --apply the tool performs a read-only dry-run and prints counts and
@@ -18,6 +18,8 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 require $root . '/src/Autoload.php';
 
+use TinyTickets\Data\Sql\PostgresConnection;
+use TinyTickets\Data\Sql\PostgresDocumentStore;
 use TinyTickets\Services\StorageMigrationService;
 
 $config = require $root . '/config/config.php';
@@ -34,24 +36,40 @@ foreach (array_slice($argv, 1) as $arg) {
     exit(1);
 }
 if ($help) {
-    echo "Usage: php bin/migrate-storage [--source=DIR] [--target=FILE] [--apply] [--replace]\n\n";
-    echo "Converts generation-2 JSON tenant data into a SQLite database.\n";
+    echo "Usage: php bin/migrate-storage [--source=DIR] [--target=FILE] [--driver=sqlite|pgsql] [--apply] [--replace]\n\n";
+    echo "Converts generation-2 JSON tenant data into a SQLite or PostgreSQL database.\n";
     echo "Without --apply this is a dry-run (no target files are created).\n";
-    echo "--apply writes to a temporary database, verifies counts and checksum read-back, then moves it into place.\n";
+    echo "--apply verifies counts and checksum read-back before committing (PostgreSQL rolls back on mismatch).\n";
     echo "--replace allows replacing an existing target database; without it cutover refuses unsafe overwrite.\n";
-    echo "Set TINY_TICKETS_DATA_DIR / TINY_TICKETS_SQLITE_PATH or use --source/--target.\n";
+    echo "SQLite: set TINY_TICKETS_DATA_DIR / TINY_TICKETS_SQLITE_PATH or use --source/--target.\n";
+    echo "PostgreSQL: set TINY_TICKETS_POSTGRES_DSN or TINY_TICKETS_POSTGRES_HOST/PORT/DBNAME/USER/PASSWORD.\n";
     exit(0);
 }
 $source = $opts['source'] ?? (string) $config['data_dir'];
+$driver = strtolower(trim((string) ($opts['driver'] ?? 'sqlite')));
+if ($driver === 'postgres') {
+    $driver = 'pgsql';
+}
+if (!in_array($driver, ['sqlite', 'pgsql'], true)) {
+    fwrite(STDERR, "Unsupported --driver value (expected sqlite or pgsql).\n");
+    exit(1);
+}
 $target = $opts['target'] ?? (string) ($config['sqlite_path'] ?? '');
-if (trim($target) === '') {
+if ($driver === 'sqlite' && trim($target) === '') {
     $target = rtrim($source, '/') . '/storage.sqlite';
 }
 $service = new StorageMigrationService();
 try {
-    $result = $apply ? $service->apply($source, $target, $replace) : $service->dryRun($source);
+    if (!$apply) {
+        $result = $service->dryRun($source);
+    } elseif ($driver === 'pgsql') {
+        $connection = PostgresConnection::fromConfig($config, false);
+        $result = $service->applyPostgres($source, $connection, $replace);
+    } else {
+        $result = $service->apply($source, $target, $replace);
+    }
 } catch (Throwable $e) {
-    fwrite(STDERR, 'Storage migration failed: ' . $e->getMessage() . "\n");
+    fwrite(STDERR, 'Storage migration failed: ' . PostgresConnection::sanitizeMessage($e->getMessage()) . "\n");
     exit(1);
 }
 echo ($result['mode'] === 'dry-run' ? "Dry run" : "Migration applied and verified") . ":\n";

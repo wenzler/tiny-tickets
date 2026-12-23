@@ -1,0 +1,179 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+/**
+ * Synthetic search-path smoke/benchmark for SQLite or PostgreSQL storage.
+ *
+ * Usage:
+ *   php bin/storage-benchmark --driver=sqlite --rows=100000
+ *   php bin/storage-benchmark --driver=pgsql --rows=100000
+ *
+ * Generates a synthetic tenant in a disposable SQLite database (temporary
+ * file) or configured PostgreSQL database (tenant-scoped rows removed after
+ * the run unless --keep), then measures exact reference lookup, structured
+ * date-bounded pagination, term search and bounded reporting-style paging.
+ * JSON is intentionally not benchmarked here (small/demo backend).
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Sql\PostgresConnection;
+use TinyTickets\Data\Sql\PostgresDocumentStore;
+use TinyTickets\Data\Sql\PostgresSchema;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Dto\TicketFilterDTO;
+
+$opts = [];
+$rows = 100000;
+$driver = 'sqlite';
+$keep = false;
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/storage-benchmark [--driver=sqlite|pgsql] [--rows=N] [--keep]\n";
+        echo "Runs exact lookup, date-bounded structured filter, term search and paged queries over synthetic tickets.\n";
+        echo "SQLite uses a temporary database; PostgreSQL uses TINY_TICKETS_POSTGRES_* and removes the benchmark tenant row set unless --keep.\n";
+        exit(0);
+    }
+    if ($arg === '--keep') { $keep = true; continue; }
+    if (preg_match('/^--([a-z-]+)=(.*)$/', $arg, $m) === 1) {
+        $opts[$m[1]] = $m[2];
+        continue;
+    }
+    fwrite(STDERR, "Unknown option: {$arg}\n");
+    exit(2);
+}
+$driver = strtolower(trim((string) ($opts['driver'] ?? 'sqlite')));
+if ($driver === 'postgres') { $driver = 'pgsql'; }
+if (!in_array($driver, ['sqlite', 'pgsql'], true)) {
+    fwrite(STDERR, "Unsupported --driver value (expected sqlite or pgsql).\n");
+    exit(2);
+}
+$rows = (int) ($opts['rows'] ?? 100000);
+if ($rows < 1 || $rows > 1000000) {
+    fwrite(STDERR, "--rows must be between 1 and 1000000.\n");
+    exit(2);
+}
+
+$config = require $root . '/config/config.php';
+$tenantId = 'bench_' . bin2hex(random_bytes(4));
+$workDir = sys_get_temp_dir() . '/tt-storage-benchmark-' . getmypid() . '-' . bin2hex(random_bytes(3));
+mkdir($workDir, 0770, true);
+$sqlitePath = $workDir . '/bench.sqlite';
+$ts = gmdate('Y-m-02T10:00:00.000Z');
+$monthFrom = gmdate('Y-m-01T00:00:00.000Z');
+$monthTo = gmdate('Y-m-t\T23:59:59.999Z');
+$targetTerm = 'needle' . min($rows, 12345);
+$exactNumber = 'INC-' . str_pad((string) (900000 + 1), 6, '0', STR_PAD_LEFT);
+
+$cleanup = static function () use (&$store, $driver, $workDir, $sqlitePath, $tenantId, $keep): void {
+    if ($driver === 'pgsql' && isset($store) && !$keep) {
+        try { $store->deleteTenantDirectory($tenantId); } catch (Throwable) {}
+    }
+    foreach (glob($workDir . '/{,.}*', GLOB_BRACE) ?: [] as $path) {
+        if (is_file($path)) { @unlink($path); }
+    }
+    $tenants = $workDir . '/tenants';
+    if (is_dir($tenants)) {
+        $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tenants, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+        foreach ($it as $file) {
+            $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+        }
+        @rmdir($tenants);
+    }
+    @rmdir($workDir);
+};
+
+try {
+    $start = microtime(true);
+    if ($driver === 'sqlite') {
+        $store = new SqlDocumentStore($workDir, $sqlitePath);
+        $pdo = $store->connection()->pdo;
+        $pdo->beginTransaction();
+        $insert = $pdo->prepare('INSERT INTO tickets (tenant_id, id, seq, archived, status, updated_at, number, title, description, priority, category, group_id, assignee_id, reported_by_id, requester_name, requester_email, resolution_notes, major_incident, created_at, resolved_at, closed_at, payload) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, NULL, NULL, ?)');
+        $fts = $pdo->prepare('INSERT INTO tickets_fts (tenant_id, ticket_id, number, title, description, requester_name, requester_email, category, resolution_notes) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)');
+        for ($i = 1; $i <= $rows; $i++) {
+            $id = 'bench_' . $i;
+            $number = 'INC-' . str_pad((string) (900000 + $i), 6, '0', STR_PAD_LEFT);
+            $title = 'Synthetic benchmark ticket ' . $i . ' needle' . $i;
+            $description = 'Benchmark fixture description for scoped search';
+            $payload = json_encode([
+                'id' => $id, 'tenantId' => $tenantId, 'number' => $number, 'title' => $title,
+                'description' => $description, 'status' => 'new', 'priority' => 'medium', 'category' => 'other',
+                'groupId' => 'grp_bench', 'assigneeId' => 'usr_bench', 'reportedById' => 'usr_bench',
+                'requester' => ['name' => 'Bench User', 'email' => 'bench@example.test'],
+                'createdAt' => $ts, 'updatedAt' => $ts,
+            ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            $insert->execute([$tenantId, $id, $i, 'new', $ts, $number, $title, $description, 'medium', 'other', 'grp_bench', 'usr_bench', 'usr_bench', 'Bench User', 'bench@example.test', $ts, $payload]);
+            $fts->execute([$tenantId, $id, $number, $title, $description, 'Bench User', 'bench@example.test', 'other', '']);
+        }
+        $pdo->commit();
+    } else {
+        $connection = PostgresConnection::fromConfig($config, false);
+        $store = new PostgresDocumentStore($workDir, $connection);
+        $pdo = $store->pdo();
+        PostgresSchema::ensureTimePartition($pdo, 'tickets', $ts);
+        $sql = <<<'SQL'
+INSERT INTO tickets (tenant_id, id, seq, archived, status, updated_at, number, title, description, priority, category, group_id, assignee_id, reported_by_id, requester_name, requester_email, resolution_notes, major_incident, created_at, search_vector, payload)
+SELECT ?::text, 'bench_' || g, g, FALSE, 'new', ?::timestamptz,
+       'INC-' || lpad((900000 + g)::text, 6, '0'),
+       'Synthetic benchmark ticket ' || g || ' needle' || g,
+       'Benchmark fixture description for scoped search',
+       'medium', 'other', 'grp_bench', 'usr_bench', 'usr_bench', 'Bench User', 'bench@example.test', NULL, FALSE,
+       ?::timestamptz,
+       to_tsvector('simple'::regconfig, 'INC-' || lpad((900000 + g)::text, 6, '0') || ' Synthetic benchmark ticket ' || g || ' needle' || g || ' Benchmark fixture description for scoped search'),
+       jsonb_build_object('id', 'bench_' || g, 'tenantId', ?::text, 'number', 'INC-' || lpad((900000 + g)::text, 6, '0'),
+           'title', 'Synthetic benchmark ticket ' || g || ' needle' || g,
+           'description', 'Benchmark fixture description for scoped search',
+           'status', 'new', 'priority', 'medium', 'category', 'other', 'groupId', 'grp_bench',
+           'assigneeId', 'usr_bench', 'reportedById', 'usr_bench',
+           'requester', jsonb_build_object('name', 'Bench User', 'email', 'bench@example.test'),
+           'createdAt', to_char(?::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+           'updatedAt', to_char(?::timestamptz AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+FROM generate_series(1, ?::int) AS g
+SQL;
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$tenantId, $ts, $ts, $tenantId, $ts, $ts, $rows]);
+    }
+    $insertMs = (microtime(true) - $start) * 1000;
+
+    $queries = [
+        'exact_reference' => new TicketFilterDTO(tenantId: $tenantId, scope: 'all', search: $exactNumber, exactLookup: true),
+        'date_structured_page' => new TicketFilterDTO(tenantId: $tenantId, scope: 'all', status: 'new', groupId: 'grp_bench', dateFrom: $monthFrom, dateTo: $monthTo, sort: 'updatedAt', order: 'desc'),
+        'term_search' => new TicketFilterDTO(tenantId: $tenantId, scope: 'all', search: $targetTerm, dateFrom: $monthFrom, dateTo: $monthTo, searchSince: $monthFrom),
+        'page_offset' => new TicketFilterDTO(tenantId: $tenantId, scope: 'all', dateFrom: $monthFrom, dateTo: $monthTo, sort: 'number', order: 'asc'),
+    ];
+    $results = [];
+    foreach ($queries as $name => $filter) {
+        $offset = $name === 'page_offset' ? min(1000, max(0, $rows - 1)) : 0;
+        $t0 = microtime(true);
+        $result = $store->searchTickets($filter, $offset, 25, ['new', 'assigned', 'in_progress', 'on_hold', 'resolved', 'closed', 'cancelled'], ['critical', 'high', 'medium', 'low']);
+        $results[$name] = [
+            'ms' => round((microtime(true) - $t0) * 1000, 2),
+            'total' => $result['total'],
+            'returned' => count($result['items']),
+        ];
+    }
+    $peakMb = round(memory_get_peak_usage(true) / 1048576, 2);
+    echo "Storage benchmark ({$driver}, {$rows} synthetic tickets)\n";
+    echo '  Insert/build: ' . round($insertMs, 1) . " ms\n";
+    foreach ($results as $name => $row) {
+        echo sprintf("  %-22s %8.2f ms  total=%d returned=%d\n", $name, $row['ms'], $row['total'], $row['returned']);
+    }
+    echo "  Peak PHP memory: {$peakMb} MiB\n";
+    if ($driver === 'sqlite' && !$keep) {
+        $store = null;
+        @unlink($sqlitePath);
+        @unlink($sqlitePath . '-wal');
+        @unlink($sqlitePath . '-shm');
+    }
+    echo "  Target: " . ($driver === 'pgsql' ? 'configured PostgreSQL (benchmark tenant rows ' . ($keep ? 'kept' : 'removed') . ')' : ($keep ? $sqlitePath : 'temporary SQLite database removed')) . "\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Storage benchmark failed: ' . PostgresConnection::sanitizeMessage($e->getMessage()) . "\n");
+    exit(1);
+} finally {
+    if (!($driver === 'sqlite' && $keep)) {
+        $cleanup();
+    }
+}

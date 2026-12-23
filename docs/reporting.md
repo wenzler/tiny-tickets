@@ -12,7 +12,7 @@
 - Dates are inclusive local calendar days in the selected timezone, converted to UTC ISO boundaries. When omitted, the range defaults to the last 30 days ending today in the selected timezone (tenant timezone by default). Invalid dates, reversed ranges, ranges over the configured maximum (`maxRangeDays`), invalid timezones and invalid limits return `422 validation_failed`.
 - Row limits default to 2000 and cap at 5000 (`config/itsm/reports.json` `reports.jsonModeLimits`). `scope.bounded`, `scope.rowLimit`, `scope.truncated` and per-dataset counts are returned with every KPI report.
 - KPI values are raw numbers (or `null`) and `metricFormats` is returned in `GET /api/reports/kpis`; the browser formats units/precision with `Intl` and CSV export derives its unit column from the same metadata.
-- SQLite storage pushes date, filter, service-membership and limit predicates into indexed tenant table queries (`SqlDocumentStore::reportingRows`). JSON storage applies the same filter semantics in PHP and returns identical aggregates for the same fixture data, with documented bounded row limits.
+- SQLite and PostgreSQL storage push date, filter, service-membership and limit predicates into indexed tenant table queries (`SqlDocumentStore::reportingRows` / `PostgresDocumentStore::reportingRows`; PostgreSQL date windows also prune time partitions). JSON storage applies the same filter semantics in PHP and returns identical aggregates for the same fixture data, with documented bounded row limits.
 - Filters apply to the entity types that support them (e.g. priority for incidents/problems/service requests; support group for incidents/problems/service requests; service membership via linked CI ids for incidents/changes/problems/service requests/knowledge).
 
 ## KPI sections
@@ -21,7 +21,7 @@ Incidents (volume, open/resolved, MTTA minutes, MTTR hours, first-response and r
 
 ## Offline read-model snapshots
 
-`bin/reporting-read-model --tenant=<slug|id> [--from=YYYY-MM-DD --to=YYYY-MM-DD --timezone=UTC] [--rebuild|--verify]` writes or checks a checksummed per-tenant KPI snapshot in `reporting_read_model.json` (stored per tenant in JSON or `tenant_documents` in SQLite). Snapshots are derived data, purged with tenant deletion, and intended for offline verification / future scheduled aggregation.
+`bin/reporting-read-model --tenant=<slug|id> [--from=YYYY-MM-DD --to=YYYY-MM-DD --timezone=UTC] [--rebuild|--verify]` writes or checks a checksummed per-tenant KPI snapshot in `reporting_read_model.json` (stored per tenant in JSON or `tenant_documents` in SQLite/PostgreSQL). Snapshots are derived data, purged with tenant deletion, and intended for offline verification / future scheduled aggregation. The same snapshot document is stored in `tenant_documents` on PostgreSQL.
 
 ## Scope limits and future work
 

@@ -36,6 +36,8 @@ export async function renderTicketsPage(navCtx) {
   const initialSearch = typeof query.search === 'string' ? query.search : '';
   const initialOpenedBy = isStaff && query.openedBy === 'me' ? 'me' : '';
   const initialArchived = ['include', 'only'].includes(query.archived) ? query.archived : '';
+  const initialFrom = /^\d{4}-\d{2}-\d{2}$/.test(String(query.from || '')) ? String(query.from) : '';
+  const initialTo = /^\d{4}-\d{2}-\d{2}$/.test(String(query.to || '')) ? String(query.to) : '';
 
   const shell = renderShell({
     path,
@@ -95,11 +97,19 @@ export async function renderTicketsPage(navCtx) {
             <option value="include"${initialArchived === 'include' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.includeArchived'))}</option>
             <option value="only"${initialArchived === 'only' ? ' selected' : ''}>${escapeHtml(t('pages.tickets.archivedOnly'))}</option>
           </select>
+        </div>
+        <div class="tt-filter">
+          <label for="filter-from">${escapeHtml(t('pages.tickets.fromDate'))}</label>
+          <input class="form-control" id="filter-from" type="date" value="${escapeHtml(initialFrom)}">
+        </div>
+        <div class="tt-filter">
+          <label for="filter-to">${escapeHtml(t('pages.tickets.toDate'))}</label>
+          <input class="form-control" id="filter-to" type="date" value="${escapeHtml(initialTo)}">
         </div>`,
         actionsHtml: `<button type="button" class="btn btn-outline-secondary" id="filter-clear"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.clear'))}</button>`,
       })}
       <section class="tt-card tt-table-card" aria-labelledby="queue-title">
-        ${renderCardHead({ titleHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.queueTitle'))}`, subtitleHtml: escapeHtml(isStaff ? t('pages.tickets.queueSubtitleStaff') : t('pages.tickets.queueSubtitleMine')), actionsHtml: `${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived ? badge(t('pages.tickets.filteredView'), 'info', 'bi-funnel-fill') : ''}`, headingId: "queue-title" })}
+        ${renderCardHead({ titleHtml: `<i class="bi bi-ticket-perforated" aria-hidden="true"></i>${escapeHtml(t('pages.tickets.queueTitle'))}`, subtitleHtml: escapeHtml(isStaff ? t('pages.tickets.queueSubtitleStaff') : t('pages.tickets.queueSubtitleMine')), actionsHtml: `${initialAssignee || initialStatus || initialPriority || initialGroup || initialSearch || initialOpenedBy || initialArchived || initialFrom || initialTo ? badge(t('pages.tickets.filteredView'), 'info', 'bi-funnel-fill') : ''}`, headingId: "queue-title" })}
         <div class="tt-card-body tt-card-body-flush">
           <table id="tickets-table" aria-label="${escapeHtml(t('pages.tickets.tableAria'))}"></table>
         </div>
@@ -109,6 +119,8 @@ export async function renderTicketsPage(navCtx) {
   const statusEl = shell.app.querySelector('#filter-status');
   const openedByEl = shell.app.querySelector('#filter-opened-by');
   const archivedEl = shell.app.querySelector('#filter-archived');
+  const fromEl = shell.app.querySelector('#filter-from');
+  const toEl = shell.app.querySelector('#filter-to');
   const priorityEl = shell.app.querySelector('#filter-priority');
   const groupEl = shell.app.querySelector('#filter-group');
   const assigneeEl = shell.app.querySelector('#filter-assignee');
@@ -119,6 +131,8 @@ export async function renderTicketsPage(navCtx) {
     if (statusEl && statusEl.value) filters.status = statusEl.value;
     if (openedByEl && openedByEl.value) filters.openedBy = openedByEl.value;
     if (archivedEl && archivedEl.value) filters.archived = archivedEl.value;
+    if (fromEl && fromEl.value) filters.from = fromEl.value;
+    if (toEl && toEl.value) filters.to = toEl.value;
     if (priorityEl && priorityEl.value) filters.priority = priorityEl.value;
     if (groupEl && groupEl.value) filters.groupId = groupEl.value;
     if (assigneeEl && assigneeEl.value) {
@@ -222,12 +236,12 @@ export async function renderTicketsPage(navCtx) {
     else $table.bootstrapTable('refresh');
   };
 
-  [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl].filter(Boolean).forEach((el) => {
+  [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl, fromEl, toEl].filter(Boolean).forEach((el) => {
     el.addEventListener('change', reload);
   });
 
   clearBtn.addEventListener('click', () => {
-    [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl].filter(Boolean).forEach((el) => { el.value = ''; });
+    [statusEl, priorityEl, groupEl, assigneeEl, openedByEl, archivedEl, fromEl, toEl].filter(Boolean).forEach((el) => { el.value = ''; });
     const $table = window.jQuery('#tickets-table');
     if ($table.data('bootstrap.table')) {
       const searchInput = $table.closest('.bootstrap-table').find('.fixed-table-toolbar input').first();

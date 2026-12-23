@@ -195,6 +195,20 @@ final class ItsmConfig
         return $this->data['activeStatuses'] ?? ['new', 'assigned', 'in_progress', 'on_hold'];
     }
 
+    /** Default active-term search recency window in days (configurable search policy). */
+    public function searchRecentDays(): int
+    {
+        $days = (int) ($this->data['searchRecentDays'] ?? 90);
+        return max(1, min(3650, $days));
+    }
+
+    /** Maximum allowed date range for explicit historical term searches. */
+    public function searchMaxRangeDays(): int
+    {
+        $days = (int) ($this->data['searchMaxRangeDays'] ?? 3660);
+        return max(1, min(36500, $days));
+    }
+
     /** @return array<string, string[]> */
     public function workflow(): array
     {

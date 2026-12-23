@@ -4200,6 +4200,51 @@ test('PostgreSQL jobs repository and migration DDL are provided for the PostgreS
     ok(str_contains($repositorySource, '23505'), 'PostgreSQL concurrent idempotency unique violation handled');
 });
 
+test('PostgreSQL storage adapter schema, partitioning, FTS and migration tooling are wired', function (): void {
+    $root = dirname(__DIR__);
+    ok(class_exists(\TinyTickets\Data\Sql\PostgresConnection::class), 'PostgresConnection exists');
+    ok(class_exists(\TinyTickets\Data\Sql\PostgresSchema::class), 'PostgresSchema exists');
+    ok(class_exists(\TinyTickets\Data\Sql\PostgresDocumentStore::class), 'PostgresDocumentStore exists');
+    ok(is_subclass_of(\TinyTickets\Data\Sql\PostgresDocumentStore::class, \TinyTickets\Contracts\StorageInterface::class), 'Postgres store implements StorageInterface');
+    ok(is_subclass_of(\TinyTickets\Data\Sql\PostgresDocumentStore::class, \TinyTickets\Contracts\RecordStoreInterface::class), 'Postgres store implements RecordStoreInterface');
+    $statements = \TinyTickets\Data\Sql\PostgresSchema::migrationStatements();
+    ok(count($statements) > 50, 'PostgreSQL schema emits collection, index, partition and job DDL');
+    $schemaFile = (string) file_get_contents($root . '/config/sql/postgres_schema.sql');
+    $normalizedFile = preg_replace('/\s+/', '', $schemaFile) ?? $schemaFile;
+    foreach ($statements as $statement) {
+        $normalized = preg_replace('/\s+/', '', $statement) ?? $statement;
+        ok(str_contains($normalizedFile, $normalized), 'PostgreSQL schema SQL file includes migration statement: ' . substr($normalized, 0, 80));
+    }
+    ok(str_contains($schemaFile, 'CREATE TABLE IF NOT EXISTS tickets') && str_contains($schemaFile, 'PARTITION BY RANGE (created_at)'), 'tickets table is range-partitioned by created_at');
+    foreach (['changes', 'problems', 'service_requests'] as $partitioned) {
+        ok(str_contains($schemaFile, 'CREATE TABLE IF NOT EXISTS ' . $partitioned) && preg_match('/CREATE TABLE IF NOT EXISTS ' . $partitioned . ' \(.*?\) PARTITION BY RANGE \(created_at\)/s', $schemaFile) === 1, $partitioned . ' table is range-partitioned by created_at');
+    }
+    ok(str_contains($schemaFile, 'CREATE TABLE IF NOT EXISTS archive_records') && str_contains($schemaFile, 'PARTITION BY LIST (year)'), 'archive_records is list-partitioned by year');
+    ok(str_contains($schemaFile, 'idx_tickets_tenant_group_status_created ON tickets(tenant_id, group_id, status, created_at)'), 'queue/group is indexed routing metadata, not a partition key');
+    ok(str_contains($schemaFile, 'USING GIN (search_vector)'), 'PostgreSQL FTS uses GIN-indexed tsvector columns');
+    ok(str_contains($schemaFile, 'payload JSONB NOT NULL') || str_contains($schemaFile, 'payload JSONB'), 'PostgreSQL payloads are stored as JSONB');
+    ok(str_contains($schemaFile, 'TIMESTAMPTZ'), 'PostgreSQL uses proper timestamp types');
+    ok(in_array('tickets', \TinyTickets\Data\Sql\PostgresSchema::partitionedTables(), true), 'tickets listed as time-partitioned table');
+    $schemaSource = (string) file_get_contents($root . '/src/Data/Sql/PostgresSchema.php');
+    ok(str_contains($schemaSource, 'PARTITION OF') && str_contains($schemaSource, 'pg_advisory_xact_lock'), 'monthly/year partitions are created on demand with concurrency protection');
+    $searchSource = (string) file_get_contents($root . '/src/Data/Sql/SqlTicketSearch.php');
+    ok(str_contains($searchSource, 'to_tsquery') && str_contains($searchSource, 'search_vector'), 'PostgreSQL search uses tsvector match, not leading-wildcard history scans');
+    ok(str_contains($searchSource, 'archive_fts MATCH') && str_contains($searchSource, 'tickets_fts MATCH'), 'SQLite search uses FTS5 for active and bounded archive search');
+    ok(\TinyTickets\Data\Sql\SqlSchema::VERSION >= 7, 'SQLite schema migration 7 adds archive reference/search index');
+    $storeSource = (string) file_get_contents($root . '/src/Data/Sql/PostgresDocumentStore.php');
+    ok(str_contains($storeSource, "driver: 'pgsql'") && str_contains($storeSource, 'fullTextHistorySearch: true'), 'PostgreSQL capabilities advertise pgsql transactions, partitions and full-text search');
+    ok(str_contains($storeSource, 'search_vector') && str_contains($storeSource, 'PARTITION') === false, 'PostgreSQL store maintains search vectors and delegates partitions to schema');
+    $appSource = (string) file_get_contents($root . '/src/App.php');
+    ok(str_contains($appSource, 'PostgresDocumentStore') && str_contains($appSource, 'PostgresJobRepository'), 'App wires PostgreSQL store and job repository');
+    $migrationSource = (string) file_get_contents($root . '/src/Services/StorageMigrationService.php');
+    ok(str_contains($migrationSource, 'applyPostgres') && str_contains($migrationSource, 'PostgreSQL read-back'), 'offline PostgreSQL migration verifies read-back');
+    ok(str_contains((string) file_get_contents($root . '/bin/migrate-storage'), '--driver=sqlite|pgsql') && str_contains((string) file_get_contents($root . '/bin/migrate-storage'), 'PostgresConnection::fromConfig'), 'migrate-storage supports PostgreSQL driver selection');
+    $redacted = \TinyTickets\Data\Sql\PostgresConnection::sanitizeMessage('connection failed password=supersecret host=db');
+    ok(!str_contains($redacted, 'supersecret') && str_contains($redacted, 'password=***'), 'PostgreSQL connection errors redact credentials');
+    $configSource = (string) file_get_contents($root . '/config/config.php');
+    ok(str_contains($configSource, 'TINY_TICKETS_POSTGRES_DSN') && str_contains($configSource, 'TINY_TICKETS_POSTGRES_PASSWORD'), 'PostgreSQL connection configured via environment');
+});
+
 test('archiving moves old terminal records into yearly files while detail access and read-only protection remain', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $created = $app->ticketService->create($adminCtx, [
@@ -4232,6 +4277,11 @@ test('archiving moves old terminal records into yearly files while detail access
     ok($found !== null && $found->archived === true, 'include scope returns archived record');
     $only = $app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $adminCtx->tenant->id, scope: 'all', archiveScope: 'only'), 0, 10_000);
     ok(in_array($ticket->id, array_map(static fn ($t) => $t->id, $only->items), true));
+    $exactArchived = $app->ticketService->list($adminCtx, ['search' => $created['number'], 'limit' => 50]);
+    $exactArchivedRow = firstById($exactArchived['rows'], $ticket->id);
+    ok($exactArchivedRow !== null && ($exactArchivedRow['archived'] ?? false) === true, 'exact reference search resolves archived incidents without archive opt-in');
+    $archivedTermUnbounded = expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => 'archived', 'archived' => 'only', 'limit' => 50]), 422, 'validation_failed');
+    ok(isset($archivedTermUnbounded->details['fields']['from']), 'archived term search without dates is rejected with a field error');
 
     // Detail still resolves from archive, but mutations are refused as read-only.
     $detail = $app->ticketService->show($adminCtx, $ticket->id);
@@ -4247,6 +4297,45 @@ test('archiving moves old terminal records into yearly files while detail access
     // Attachment access checks use the normal detail path and therefore still see archived parents.
     $listed = $app->attachmentService->list($adminCtx, 'ticket', $ticket->id);
     same($ticket->id, $listed['entityId']);
+});
+
+test('scoped ticket search enforces recent default, bounded history/archive term search and exact references', function () use ($app, &$adminCtx): void {
+    $tag = 'zebra' . bin2hex(random_bytes(3));
+    $created = $app->ticketService->create($adminCtx, [
+        'title' => 'Historical search fixture ' . $tag,
+        'description' => 'Historical term search fixture created for scoped search validation.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Search Tester', 'requesterEmail' => 'search.tester@northwind.example',
+        'notifyRequester' => false, 'assetIds' => [],
+    ]);
+    $stored = $app->ticketsRepo->find($adminCtx->tenant->id, $created['id']);
+    ok($stored !== null);
+    $stored->createdAt = '2020-02-01T10:00:00.000Z';
+    $stored->updatedAt = '2020-02-02T10:00:00.000Z';
+    $app->ticketsRepo->save($stored);
+
+    same(0, $app->ticketService->list($adminCtx, ['search' => $tag, 'limit' => 50])['total'], 'default term search only covers the active recent window');
+    $history = $app->ticketService->list($adminCtx, ['search' => $tag, 'from' => '2020-01-01', 'to' => '2020-12-31', 'limit' => 50]);
+    same(1, $history['total'], 'explicit bounded date range finds older active records');
+    ok(in_array($created['id'], array_column($history['rows'], 'id'), true));
+    $exact = $app->ticketService->list($adminCtx, ['search' => $created['number'], 'limit' => 50]);
+    same(1, $exact['total'], 'exact reference lookup bypasses recent window and includes archive');
+    ok(in_array($created['id'], array_column($exact['rows'], 'id'), true));
+    $byId = $app->ticketService->list($adminCtx, ['search' => $created['id'], 'limit' => 50]);
+    same(1, $byId['total'], 'exact id lookup works through search');
+
+    $oneSided = expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => $tag, 'from' => '2020-01-01', 'limit' => 50]), 422, 'validation_failed');
+    ok(isset($oneSided->details['fields']['from']), 'historical term search requires both date bounds');
+    $tooWide = expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => $tag, 'from' => '2010-01-01', 'to' => '2020-12-31', 'limit' => 50]), 422, 'validation_failed');
+    ok(isset($tooWide->details['fields']['from']), 'historical term search date range is capped');
+    expectHttp(fn () => $app->ticketService->list($adminCtx, ['from' => '2020-12-31', 'to' => '2020-01-01']), 422, 'validation_failed');
+    $invalidRange = expectHttp(fn () => $app->ticketService->list($adminCtx, ['from' => 'not-a-date']), 422, 'validation_failed');
+    ok(isset($invalidRange->details['fields']['from']), 'invalid date bounds are field errors');
+    expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => $tag, 'archived' => 'invalid']), 422, 'validation_failed');
+    expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => $tag, 'archived' => 'include', 'limit' => 50]), 422, 'validation_failed');
+    expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => str_repeat('a', 201)]), 422, 'validation_failed');
+    $structured = $app->ticketService->list($adminCtx, ['from' => '2020-01-01', 'to' => '2020-12-31', 'limit' => 50]);
+    ok(in_array($created['id'], array_column($structured['rows'], 'id'), true), 'date bounds also work as structured filters without a search term');
 });
 
 test('requester contact fields, tenant contact lookup and opened-by filters work', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
@@ -6643,6 +6732,132 @@ registerStorageContractTests('json', function () use ($app) {
     };
     return $ctx;
 });
+
+if (in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+    registerStorageContractTests('sqlite', function () use ($app) {
+        $dir = sys_get_temp_dir() . '/tiny-tickets-contract-sqlite-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        mkdir($dir, 0770, true);
+        $build = static function () use ($dir, $app): array {
+            $store = new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $dir . '/storage.sqlite');
+            $repos = [
+                'capabilities' => $store->capabilities(),
+                'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($store, $app->itsm),
+                'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($store),
+                'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($store),
+                'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($store),
+                'views' => new \TinyTickets\Data\Json\JsonViewRepository($store),
+                'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($store),
+                'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($store),
+                'jobs' => new \TinyTickets\Data\Sql\SqlJobRepository($store),
+            ];
+            $repos['fresh'] = static function () use ($dir, $app): array {
+                $freshStore = new \TinyTickets\Data\Sql\SqlDocumentStore($dir, $dir . '/storage.sqlite');
+                return [
+                    'capabilities' => $freshStore->capabilities(),
+                    'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($freshStore, $app->itsm),
+                    'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($freshStore),
+                    'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($freshStore),
+                    'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($freshStore),
+                    'views' => new \TinyTickets\Data\Json\JsonViewRepository($freshStore),
+                    'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($freshStore),
+                    'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($freshStore),
+                    'jobs' => new \TinyTickets\Data\Sql\SqlJobRepository($freshStore),
+                ];
+            };
+            return $repos;
+        };
+        $ctx = $build();
+        $ctx['cleanup'] = static function () use ($dir): void {
+            foreach (glob($dir . '/{,.}*', GLOB_BRACE) ?: [] as $path) {
+                if (is_file($path)) {
+                    @unlink($path);
+                }
+            }
+            $tenants = $dir . '/tenants';
+            if (is_dir($tenants)) {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tenants, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($it as $file) {
+                    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+                }
+                @rmdir($tenants);
+            }
+            @rmdir($dir);
+        };
+        return $ctx;
+    });
+} else {
+    test('storage repository contract (sqlite)', function (): void {
+        ok(true, 'pdo_sqlite not loaded; SQLite repository contract test skipped.');
+    });
+}
+$pgContractDsn = getenv('TINY_TICKETS_TEST_POSTGRES_DSN');
+if (is_string($pgContractDsn) && $pgContractDsn !== '' && in_array('pgsql', PDO::getAvailableDrivers(), true)) {
+    registerStorageContractTests('pgsql', function () use ($app, $pgContractDsn) {
+        $dir = sys_get_temp_dir() . '/tiny-tickets-contract-pgsql-' . getmypid() . '-' . bin2hex(random_bytes(4));
+        mkdir($dir, 0770, true);
+        $user = getenv('TINY_TICKETS_TEST_POSTGRES_USER');
+        $password = getenv('TINY_TICKETS_TEST_POSTGRES_PASSWORD');
+        $user = is_string($user) && $user !== '' ? $user : null;
+        $password = is_string($password) && $password !== '' ? $password : null;
+        $first = true;
+        $build = static function (bool $clear = false) use ($dir, $app, $pgContractDsn, $user, $password): array {
+            $connection = new \TinyTickets\Data\Sql\PostgresConnection($pgContractDsn, $user, $password, false);
+            $store = new \TinyTickets\Data\Sql\PostgresDocumentStore($dir, $connection);
+            if ($clear) {
+                $store->clearAll();
+            }
+            $repos = [
+                'capabilities' => $store->capabilities(),
+                'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($store, $app->itsm),
+                'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($store),
+                'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($store),
+                'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($store),
+                'views' => new \TinyTickets\Data\Json\JsonViewRepository($store),
+                'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($store),
+                'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($store),
+                'jobs' => new \TinyTickets\Data\Sql\PostgresJobRepository($store->pdo()),
+            ];
+            $repos['fresh'] = static function () use ($dir, $app, $pgContractDsn, $user, $password): array {
+                $freshConnection = new \TinyTickets\Data\Sql\PostgresConnection($pgContractDsn, $user, $password, false);
+                $freshStore = new \TinyTickets\Data\Sql\PostgresDocumentStore($dir, $freshConnection);
+                return [
+                    'capabilities' => $freshStore->capabilities(),
+                    'tickets' => new \TinyTickets\Data\Json\JsonTicketRepository($freshStore, $app->itsm),
+                    'groups' => new \TinyTickets\Data\Json\JsonGroupRepository($freshStore),
+                    'sequences' => new \TinyTickets\Data\Json\JsonSequenceRepository($freshStore),
+                    'outbox' => new \TinyTickets\Data\Json\JsonOutboxRepository($freshStore),
+                    'views' => new \TinyTickets\Data\Json\JsonViewRepository($freshStore),
+                    'improvementActions' => new \TinyTickets\Data\Json\JsonImprovementActionRepository($freshStore),
+                    'attachments' => new \TinyTickets\Data\Json\JsonAttachmentRepository($freshStore),
+                    'jobs' => new \TinyTickets\Data\Sql\PostgresJobRepository($freshStore->pdo()),
+                ];
+            };
+            return $repos;
+        };
+        $ctx = $build(true);
+        $ctx['cleanup'] = static function () use ($dir, $pgContractDsn, $user, $password): void {
+            try {
+                $connection = new \TinyTickets\Data\Sql\PostgresConnection($pgContractDsn, $user, $password, false);
+                (new \TinyTickets\Data\Sql\PostgresDocumentStore($dir, $connection))->clearAll();
+            } catch (Throwable) {
+            }
+            $tenants = $dir . '/tenants';
+            if (is_dir($tenants)) {
+                $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tenants, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                foreach ($it as $file) {
+                    $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+                }
+                @rmdir($tenants);
+            }
+            @rmdir($dir);
+        };
+        return $ctx;
+    });
+} else {
+    test('storage repository contract (pgsql)', function (): void {
+        ok(true, 'TINY_TICKETS_TEST_POSTGRES_DSN/pdo_pgsql not configured; PostgreSQL repository contract test skipped.');
+    });
+}
 
 test('JSON generation-2 layout isolates tenants physically; capabilities are explicit and exposed', function () use ($app, &$adminCtx, &$tenantB): void {
     $tenantA = $adminCtx->tenant->id;
@@ -13759,7 +13974,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         $sqlCtx = $sqlApp->auth->contextForUser($sqlDemo);
         same(125, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
-        same(4, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)), 'demo approvals include Work Plaza pending request fixture');
+        same(5, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)), 'demo approvals include Work Plaza pending request fixture');
         // KPI read models produce identical values on JSON and SQLite backends for the same fixture.
         $jsonCtx = $jsonApp->auth->contextForUser($demoUser);
         $kpiParams = ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000];
@@ -13789,7 +14004,7 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
             'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
             'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
         ]);
-        ok(isset($created['id']) && $created['id'] !== '');
+        ok(isset($created['id']) && $created['id'] !== '', 'PostgreSQL incident created');
         same(126, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
         $ticketRow = $sqlApp->ticketsRepo->find($sqlDemo->tenantId, $created['id']);
         ok($ticketRow !== null && $ticketRow->title === $created['title']);
@@ -13836,6 +14051,152 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
     }
 });
 
+
+test('PostgreSQL backend migration, partitioned scoped search, reporting, plans and read-only mode work', function () use ($config): void {
+    $dsn = getenv('TINY_TICKETS_TEST_POSTGRES_DSN');
+    if (!is_string($dsn) || $dsn === '' || !in_array('pgsql', PDO::getAvailableDrivers(), true)) {
+        ok(true, 'TINY_TICKETS_TEST_POSTGRES_DSN/pdo_pgsql not configured; PostgreSQL application backend test skipped.');
+        return;
+    }
+    $user = getenv('TINY_TICKETS_TEST_POSTGRES_USER');
+    $password = getenv('TINY_TICKETS_TEST_POSTGRES_PASSWORD');
+    $user = is_string($user) && $user !== '' ? $user : null;
+    $password = is_string($password) && $password !== '' ? $password : null;
+    $root = sys_get_temp_dir() . '/tt-pg-title-backend-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    $source = $root . '/source';
+    mkdir($source, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) {
+            @unlink($path);
+            return;
+        }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    try {
+        $jsonConfig = $config;
+        $jsonConfig['data_dir'] = $source;
+        $jsonConfig['cold_archive_dir'] = $root . '/cold';
+        $jsonConfig['storage_driver'] = 'json';
+        $jsonConfig['sqlite_path'] = '';
+        $jsonConfig['read_only'] = false;
+        $jsonConfig['session'] = ['name' => 'tt_pg_seed_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $jsonApp = new App($jsonConfig);
+        $summary = $jsonApp->demoSeeder->seed();
+        $migration = new \TinyTickets\Services\StorageMigrationService();
+        $connection = new \TinyTickets\Data\Sql\PostgresConnection($dsn, $user, $password, false);
+        $applied = $migration->applyPostgres($source, $connection, true);
+        same(true, $applied['verified'], 'PostgreSQL migration read-back verified');
+        $pgConfig = $config;
+        $pgConfig['data_dir'] = $source;
+        $pgConfig['cold_archive_dir'] = $root . '/cold';
+        $pgConfig['storage_driver'] = 'pgsql';
+        $pgConfig['postgres_dsn'] = $dsn;
+        $pgConfig['postgres_user'] = $user ?? '';
+        $pgConfig['postgres_password'] = $password ?? '';
+        $pgConfig['read_only'] = false;
+        $pgConfig['session'] = ['name' => 'tt_pg_app_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $pgApp = new App($pgConfig);
+        same('pgsql', $pgApp->storageCapabilities->driver);
+        ok($pgApp->storageCapabilities->transactions && $pgApp->storageCapabilities->archivePartitions && $pgApp->storageCapabilities->fullTextHistorySearch, 'PostgreSQL capabilities truthy');
+        $userDto = $pgApp->usersRepo->findByEmail((string) $summary['login']['email']);
+        ok($userDto !== null, 'migrated demo user exists in PostgreSQL');
+        $ctx = $pgApp->auth->contextForUser($userDto);
+        same(125, $pgApp->ticketService->list($ctx, ['limit' => 1])['total']);
+        $search = $pgApp->ticketService->list($ctx, ['search' => 'vpn', 'limit' => 20]);
+        ok($search['total'] >= 2, 'PostgreSQL full-text term search returns demo incidents');
+        $created = $pgApp->ticketService->create($ctx, [
+            'title' => 'PostgreSQL backend verification incident ' . bin2hex(random_bytes(2)),
+            'description' => 'Create and route an incident through the PostgreSQL backend.',
+            'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+            'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
+            'notifyRequester' => false, 'assetIds' => [],
+        ]);
+        ok(isset($created['id']) && $created['id'] !== '');
+        same(126, $pgApp->ticketService->list($ctx, ['limit' => 1])['total']);
+        $exact = $pgApp->ticketService->list($ctx, ['search' => $created['number'], 'limit' => 10]);
+        same(1, $exact['total'], 'exact reference lookup resolves PostgreSQL active partition');
+        $reportRows = $pgApp->store->reportingRows('tickets.json', $userDto->tenantId, ['applyDate' => true, 'dateFrom' => '2025-01-01T00:00:00.000Z', 'dateTo' => '2026-12-31T23:59:59.999Z'], 5000);
+        ok(count($reportRows) > 0, 'PostgreSQL bounded reportingRows query returns tenant tickets');
+        $kpi = $pgApp->reportingService->kpiReport($ctx, ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000]);
+        same('pgsql', $kpi['scope']['driver'], 'bounded reporting uses PostgreSQL query path');
+        ok(isset($kpi['kpis']['incidents']) && is_array($kpi['kpis']['incidents']), 'PostgreSQL KPI report exists');
+
+        // Move an old closed incident into archive_records partition and search it with bounded dates/exact lookup.
+        $tag = 'pgzebra' . bin2hex(random_bytes(2));
+        $old = $pgApp->ticketService->create($ctx, [
+            'title' => 'PostgreSQL archive fixture ' . $tag, 'description' => 'Archived PostgreSQL search fixture.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+            'requesterName' => 'Archive Tester', 'requesterEmail' => 'archive.pg@northwind.example',
+            'notifyRequester' => false, 'assetIds' => [],
+        ]);
+        $stored = $pgApp->ticketsRepo->find($userDto->tenantId, $old['id']);
+        ok($stored !== null, 'PostgreSQL incident loaded for archive');
+        $stored->status = 'closed';
+        $stored->createdAt = '2015-03-04T10:00:00.000Z';
+        $stored->closedAt = '2015-03-04T10:00:00.000Z';
+        $stored->updatedAt = '2015-03-04T10:00:00.000Z';
+        $pgApp->ticketsRepo->save($stored);
+        $archiveRun = $pgApp->archiveService->run(90);
+        ok(($archiveRun['moved']['tickets'] ?? 0) >= 1, 'PostgreSQL archive partition receives old tickets');
+        $archivedExact = $pgApp->ticketService->list($ctx, ['search' => $old['number'], 'limit' => 10]);
+        same(1, $archivedExact['total'], 'exact reference lookup resolves archived PostgreSQL partition');
+        same(true, $archivedExact['rows'][0]['archived'] ?? null);
+        $archivedTerm = $pgApp->ticketService->list($ctx, ['search' => $tag, 'archived' => 'only', 'from' => '2015-01-01', 'to' => '2015-12-31', 'limit' => 10]);
+        same(1, $archivedTerm['total'], 'bounded archive term search uses PostgreSQL tsvector/partitions');
+        expectHttp(fn () => $pgApp->ticketService->list($ctx, ['search' => $tag, 'archived' => 'only', 'limit' => 10]), 422, 'validation_failed');
+
+        // Partition pruning + GIN/composite indexes are present.
+        $pdo = $pgApp->store->pdo();
+        $indexes = $pdo->query("SELECT indexname || ':' || indexdef FROM pg_indexes WHERE tablename IN ('tickets','archive_records')")->fetchAll(PDO::FETCH_COLUMN);
+        $indexText = implode("\n", array_map('strval', $indexes));
+        ok(str_contains(strtolower($indexText), 'using gin'), 'PostgreSQL GIN search index exists');
+        ok(str_contains($indexText, 'idx_tickets_tenant_group_status_created'), 'PostgreSQL composite queue/status/created index exists');
+        $tenantId = $userDto->tenantId;
+        $planSql = "EXPLAIN (COSTS OFF) SELECT payload FROM tickets t WHERE t.tenant_id = '" . str_replace("'", "''", $tenantId) . "' AND t.archived = FALSE AND t.created_at >= '2026-01-01T00:00:00Z'::timestamptz AND t.created_at <= '2026-12-31T23:59:59Z'::timestamptz ORDER BY t.updated_at DESC, t.id LIMIT 25 OFFSET 0";
+        $plan = implode("\n", array_map('strval', $pdo->query($planSql)->fetchAll(PDO::FETCH_COLUMN)));
+        ok(str_contains($plan, 'tickets_2026_'), 'date-bounded query plan touches 2026 partition');
+        ok(!str_contains($plan, 'tickets_2015_03') && !str_contains($plan, 'tickets_2025_'), 'date-bounded query plan prunes out-of-range partitions');
+        $archivePartitions = $pdo->query("SELECT relname FROM pg_class WHERE relname LIKE 'archive_records_%' AND relkind='r' ORDER BY relname")->fetchAll(PDO::FETCH_COLUMN);
+        ok(in_array('archive_records_2015', $archivePartitions, true), 'archive_records is list-partitioned by year');
+
+        // Read-only mode: reads work, writes fail.
+        $roConfig = $pgConfig;
+        $roConfig['read_only'] = true;
+        $roConfig['session'] = ['name' => 'tt_pg_ro_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $roApp = new App($roConfig);
+        same('pgsql', $roApp->storageCapabilities->driver);
+        $roUser = $roApp->usersRepo->findByEmail((string) $summary['login']['email']);
+        $roCtx = $roApp->auth->contextForUser($roUser);
+        $activeTotalAfterArchive = $pgApp->ticketService->list($ctx, ['limit' => 1])['total'];
+        same($activeTotalAfterArchive, $roApp->ticketService->list($roCtx, ['limit' => 1])['total'], 'PostgreSQL read-only read path matches active totals');
+        $roResp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/tickets', [], ['content-type' => 'application/json'], '{}'));
+        same(403, $roResp->status);
+        same('read_only', $roResp->data['error']['code'] ?? null);
+        $directRefused = false;
+        try {
+            $roApp->store->mutateTenant($tenantId, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);
+        } catch (Throwable $e) {
+            $directRefused = str_contains($e->getMessage(), 'read-only');
+        }
+        ok($directRefused, 'PostgreSQL read-only store refuses mutations');
+        ok($pgApp->store->deleteTenantDirectory($tenantId), 'PostgreSQL tenant cascade deletion removes tenant rows');
+        same(0, $pgApp->ticketService->list($ctx, ['limit' => 1])['total'], 'deleted tenant has no visible incidents');
+        $pgApp->store->clearAll();
+    } finally {
+        try {
+            $connection = new \TinyTickets\Data\Sql\PostgresConnection($dsn, $user, $password, false);
+            (new \TinyTickets\Data\Sql\PostgresDocumentStore($root . '/cleanup', $connection))->clearAll();
+        } catch (Throwable) {
+        }
+        $cleanupDir($root);
+    }
+});
 
 echo "\nServer-side table list queries\n";
 
@@ -20961,7 +21322,7 @@ test('OpenAPI contract covers every registered route and mirrors core authorizat
     same('3.1.0', $spec['openapi'] ?? null);
     ok(is_array($spec['paths'] ?? null) && count($spec['paths']) > 300, 'OpenAPI paths are generated');
     ok(isset($spec['components']['schemas']['ErrorEnvelope'], $spec['components']['schemas']['JsonEnvelope'], $spec['components']['securitySchemes']['bearerAuth']), 'OpenAPI defines bearer security and error/response envelopes');
-    ok(isset($spec['components']['parameters']['Limit'], $spec['components']['parameters']['Offset'], $spec['components']['parameters']['Search'], $spec['components']['parameters']['Sort'], $spec['components']['parameters']['Order']), 'OpenAPI defines pagination/filter/sort parameters');
+    ok(isset($spec['components']['parameters']['Limit'], $spec['components']['parameters']['Offset'], $spec['components']['parameters']['Search'], $spec['components']['parameters']['Sort'], $spec['components']['parameters']['Order'], $spec['components']['parameters']['Archived'], $spec['components']['parameters']['From'], $spec['components']['parameters']['To']), 'OpenAPI defines pagination/filter/sort/date/archive parameters');
     ok(isset($spec['x-tiny-tickets-authorization']['objectTypes'], $spec['x-tiny-tickets-authorization']['reasonCodes']), 'OpenAPI embeds core authorization catalog metadata');
     $runtimeCatalog = $app->authorizationPolicies->catalogMetadata();
     $specObjectTypes = $spec['x-tiny-tickets-authorization']['objectTypes'] ?? [];

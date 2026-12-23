@@ -4,7 +4,9 @@ namespace TinyTickets\Data\Sql;
 
 use PDO;
 use RuntimeException;
+use TinyTickets\Contracts\RecordStoreInterface;
 use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Dto\TicketFilterDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 
 /**
@@ -16,14 +18,17 @@ use TinyTickets\Dto\StorageCapabilitiesDTO;
  * Mutations run in BEGIN IMMEDIATE transactions and replace a collection's
  * rows atomically so readers never observe partial updates.
  */
-final class SqlDocumentStore implements StorageInterface
+final class SqlDocumentStore implements StorageInterface, RecordStoreInterface
 {
+    use SqlStoreHelpers;
+
     private readonly SqlConnection $connection;
     private readonly PDO $pdo;
     /** @var array<string, array{table:string,columns:array<string,mixed>}>|null */
     private ?array $specs = null;
     /** @var array<string, \PDOStatement> */
     private array $statements = [];
+    private bool $ftsAvailable = true;
 
     public function __construct(private readonly string $dataDir, string $databasePath, bool $readOnly = false)
     {
@@ -33,17 +38,20 @@ final class SqlDocumentStore implements StorageInterface
         foreach ($this->collectionSpecs() as $spec) {
             $statements = array_merge($statements, $this->ddlFor($spec['table'], $spec['columns']));
         }
+        if (!$readOnly) {
+            $this->ensureColumns();
+        }
         SqlSchema::ensure($this->pdo, $statements, $readOnly);
+        if (!$readOnly) {
+            $this->ensureSearchSchema();
+        } else {
+            $this->detectSearchSchema();
+        }
     }
 
     public function connection(): SqlConnection
     {
         return $this->connection;
-    }
-
-    public function directory(): string
-    {
-        return $this->dataDir;
     }
 
     public function capabilities(): StorageCapabilitiesDTO
@@ -54,15 +62,10 @@ final class SqlDocumentStore implements StorageInterface
             archivePartitions: true,
             transactions: true,
             multiWriter: true,
-            fullTextHistorySearch: false,
+            fullTextHistorySearch: $this->ftsAvailable,
             materializedReadModels: false,
             legacyLayoutDetected: false,
         );
-    }
-
-    public function legacyLayoutDetected(): bool
-    {
-        return false;
     }
 
     public function isReadOnly(): bool
@@ -99,44 +102,11 @@ final class SqlDocumentStore implements StorageInterface
         });
     }
 
-    public function appendLine(string $file, string $line, int $mode = 0660): void
-    {
-        $this->assertWritable();
-        $this->assertFile($file);
-        $path = $this->dataDir . '/' . $file;
-        $dir = dirname($path);
-        if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) {
-            throw new RuntimeException('Unable to create data directory.');
-        }
-        $handle = @fopen($path, 'a+');
-        if ($handle === false) {
-            throw new RuntimeException('Unable to open log file: ' . $file);
-        }
-        try {
-            if (!flock($handle, LOCK_EX)) {
-                throw new RuntimeException('Unable to lock log file: ' . $file);
-            }
-            if (fwrite($handle, $line . "\n") === false) {
-                throw new RuntimeException('Unable to write log file: ' . $file);
-            }
-            @chmod($path, $mode);
-        } finally {
-            flock($handle, LOCK_UN);
-            fclose($handle);
-        }
-    }
-
     public function restrict(string $file, int $mode): void
     {
         if (!$this->isReadOnly() && $file === 'secrets.json') {
             @chmod($this->connection->path, $mode);
         }
-    }
-
-    public function tenantDirectory(string $tenantId): string
-    {
-        $this->assertTenantId($tenantId);
-        return $this->dataDir . '/tenants/' . $tenantId;
     }
 
     /** @return array<string, mixed> */
@@ -218,6 +188,68 @@ final class SqlDocumentStore implements StorageInterface
             $out[] = 'archive/' . $year . '/' . $type . '.json';
         }
         return $out;
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findCollectionRow(string $tenantId, string $file, string $id): ?array
+    {
+        $this->assertTenantId($tenantId);
+        $this->assertFile($file);
+        $spec = $this->specs()[$file] ?? null;
+        if ($spec === null || $id === '') {
+            return null;
+        }
+        $stmt = $this->stmt('SELECT payload FROM ' . $spec['table'] . ' WHERE tenant_id = ? AND id = ? LIMIT 1');
+        $stmt->execute([$tenantId, $id]);
+        $raw = $stmt->fetchColumn();
+        return $raw === false ? null : $this->decode((string) $raw, $file);
+    }
+
+    /** @return array<string, mixed>|null */
+    public function findArchivedRow(string $tenantId, string $type, string $id): ?array
+    {
+        $this->assertTenantId($tenantId);
+        if (preg_match('/^[a-z_]+$/', $type) !== 1 || $id === '') {
+            return null;
+        }
+        $stmt = $this->stmt('SELECT payload FROM archive_records WHERE tenant_id = ? AND type = ? AND id = ? ORDER BY year DESC LIMIT 1');
+        $stmt->execute([$tenantId, $type, $id]);
+        $raw = $stmt->fetchColumn();
+        return $raw === false ? null : $this->decode((string) $raw, 'archive');
+    }
+
+    /** @param array<string, mixed> $row */
+    public function saveCollectionRow(string $tenantId, string $file, array $row): void
+    {
+        $this->assertWritable();
+        $this->assertTenantId($tenantId);
+        $this->assertFile($file);
+        $spec = $this->specs()[$file] ?? null;
+        $id = (string) ($row['id'] ?? '');
+        if ($spec === null || $id === '') {
+            throw new RuntimeException('Invalid collection row save.');
+        }
+        $this->connection->transaction(function () use ($tenantId, $file, $spec, $id, $row): void {
+            $delete = $this->pdo->prepare('DELETE FROM ' . $spec['table'] . ' WHERE tenant_id = ? AND id = ?');
+            $delete->execute([$tenantId, $id]);
+            $seqStmt = $this->pdo->prepare('SELECT COALESCE(MAX(seq), -1) + 1 FROM ' . $spec['table'] . ' WHERE tenant_id = ?');
+            $seqStmt->execute([$tenantId]);
+            $seq = (int) $seqStmt->fetchColumn();
+            $this->insertCollectionRow($this->pdo, $spec, $tenantId, $row, $seq);
+            if ($file === 'tickets.json') {
+                $this->syncTicketSearchRow($tenantId, $id);
+            }
+        });
+    }
+
+    /**
+     * @param string[] $statusOrder
+     * @param string[] $priorityOrder
+     * @return array{items: array<int, array<string, mixed>>, total: int}
+     */
+    public function searchTickets(TicketFilterDTO $filter, int $offset, int $limit, array $statusOrder = [], array $priorityOrder = []): array
+    {
+        return SqlTicketSearch::search($this->pdo, 'sqlite', $filter, $offset, $limit, $statusOrder, $priorityOrder, $this->ftsAvailable);
     }
 
     /** @return string[] */
@@ -311,6 +343,15 @@ final class SqlDocumentStore implements StorageInterface
                 $stmt = $this->stmt($sql);
                 $stmt->execute([$tenantId]);
                 $changed = $changed || $stmt->rowCount() > 0;
+            }
+            if ($this->ftsAvailable) {
+                foreach (['DELETE FROM tickets_fts WHERE tenant_id = ?', 'DELETE FROM archive_fts WHERE tenant_id = ?'] as $sql) {
+                    try {
+                        $stmt = $this->pdo->prepare($sql);
+                        $stmt->execute([$tenantId]);
+                    } catch (\Throwable) {
+                    }
+                }
             }
         });
         $dir = $this->tenantDirectory($tenantId);
@@ -433,36 +474,44 @@ final class SqlDocumentStore implements StorageInterface
     /** @param array{table:string,columns:array<string,mixed>} $spec @param array<string, mixed> $doc */
     private function syncCollection(string $tenantId, array $spec, array $doc): void
     {
-        $table = $spec['table'];
-        $columns = array_merge(['tenant_id', 'id', 'seq', 'archived', 'status', 'updated_at'], array_keys($spec['columns']));
-        $stmt = $this->stmt('DELETE FROM ' . $table . ' WHERE tenant_id = ?');
-        $stmt->execute([$tenantId]);
-        $insertColumns = array_merge($columns, ['payload']);
-        $placeholders = implode(', ', array_fill(0, count($insertColumns), '?'));
-        $quotedColumns = implode(', ', array_map(static fn (string $c): string => '"' . str_replace('"', '""', $c) . '"', $insertColumns));
-        $insert = $this->stmt('INSERT INTO ' . $table . ' (' . $quotedColumns . ') VALUES (' . $placeholders . ')');
+        $delete = $this->pdo->prepare('DELETE FROM ' . $spec['table'] . ' WHERE tenant_id = ?');
+        $delete->execute([$tenantId]);
         foreach (array_values(is_array($doc['items'] ?? null) ? $doc['items'] : []) as $seq => $item) {
             if (!is_array($item)) {
                 continue;
             }
-            $id = (string) ($item['id'] ?? '');
-            if ($id === '') {
-                continue;
-            }
-            $values = [
-                $tenantId,
-                $id,
-                $seq,
-                (int) (bool) ($item['archived'] ?? false),
-                isset($item['status']) ? (string) $item['status'] : null,
-                isset($item['updatedAt']) ? (string) $item['updatedAt'] : (isset($item['updated_at']) ? (string) $item['updated_at'] : null),
-            ];
-            foreach ($spec['columns'] as $path) {
-                $values[] = $this->columnValue($item, $path);
-            }
-            $values[] = $this->encode($item);
-            $insert->execute($values);
+            $this->insertCollectionRow($this->pdo, $spec, $tenantId, $item, $seq);
         }
+        if ($spec['table'] === 'tickets') {
+            $this->rebuildTicketSearch($tenantId);
+        }
+    }
+
+    /** @param array{table:string,columns:array<string,mixed>} $spec @param array<string, mixed> $item */
+    private function insertCollectionRow(PDO $pdo, array $spec, string $tenantId, array $item, int $seq): void
+    {
+        $id = (string) ($item['id'] ?? '');
+        if ($id === '') {
+            return;
+        }
+        $columns = array_merge(['tenant_id', 'id', 'seq', 'archived', 'status', 'updated_at'], array_keys($spec['columns']));
+        $values = [
+            $tenantId,
+            $id,
+            $seq,
+            (int) (bool) ($item['archived'] ?? false),
+            isset($item['status']) ? (string) $item['status'] : null,
+            isset($item['updatedAt']) ? (string) $item['updatedAt'] : (isset($item['updated_at']) ? (string) $item['updated_at'] : null),
+        ];
+        foreach ($spec['columns'] as $path) {
+            $values[] = $this->columnValue($item, $path);
+        }
+        $values[] = $this->encode($item);
+        $insertColumns = array_merge($columns, ['payload']);
+        $placeholders = implode(', ', array_fill(0, count($insertColumns), '?'));
+        $quotedColumns = implode(', ', array_map(static fn (string $c): string => '"' . str_replace('"', '""', $c) . '"', $insertColumns));
+        $stmt = $pdo->prepare('INSERT INTO ' . $spec['table'] . ' (' . $quotedColumns . ') VALUES (' . $placeholders . ')');
+        $stmt->execute($values);
     }
 
     /** @return array<string, mixed> */
@@ -510,15 +559,6 @@ final class SqlDocumentStore implements StorageInterface
         }
     }
 
-    /** @return array{0:string,1:string}|null */
-    private function matchArchive(string $file): ?array
-    {
-        if (preg_match('#^archive/(\d{4})/([a-z_]+)\.json$#', $file, $m) === 1) {
-            return [$m[1], $m[2]];
-        }
-        return null;
-    }
-
     /** @return array<string, mixed> */
     private function readArchive(string $tenantId, string $year, string $type, array $default): array
     {
@@ -544,13 +584,15 @@ final class SqlDocumentStore implements StorageInterface
     {
         $delete = $this->stmt('DELETE FROM archive_records WHERE tenant_id = ? AND year = ? AND type = ?');
         $delete->execute([$tenantId, $year, $type]);
-        $insert = $this->stmt('INSERT INTO archive_records (tenant_id, year, type, id, seq, payload) VALUES (?, ?, ?, ?, ?, ?)');
+        $insert = $this->stmt('INSERT INTO archive_records (tenant_id, year, type, id, seq, reference, payload) VALUES (?, ?, ?, ?, ?, ?, ?)');
         foreach (array_values(is_array($doc['items'] ?? null) ? $doc['items'] : []) as $seq => $item) {
             if (!is_array($item) || !isset($item['id'])) {
                 continue;
             }
-            $insert->execute([$tenantId, $year, $type, (string) $item['id'], $seq, $this->encode($item)]);
+            $reference = strtolower(trim((string) ($item['number'] ?? $item['reference'] ?? '')));
+            $insert->execute([$tenantId, $year, $type, (string) $item['id'], $seq, $reference !== '' ? $reference : null, $this->encode($item)]);
         }
+        $this->rebuildArchiveSearch($tenantId, $year, $type);
     }
 
     /** @param array<string, mixed> $row */
@@ -563,6 +605,9 @@ final class SqlDocumentStore implements StorageInterface
             }
             $value = $value[$segment];
         }
+        if ($path === ['requester', 'email'] && is_string($value)) {
+            return strtolower(trim($value));
+        }
         if (is_bool($value)) {
             return $value ? 1 : 0;
         }
@@ -570,69 +615,6 @@ final class SqlDocumentStore implements StorageInterface
             return $this->encode($value);
         }
         return $value;
-    }
-
-    /** @return array<string, array{table:string,columns:array<string,mixed>}> */
-    private function collectionSpecs(): array
-    {
-        if ($this->specs !== null) {
-            return $this->specs;
-        }
-        $this->specs = [
-            'groups.json' => ['table' => 'groups', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']],
-            'access_grants.json' => ['table' => 'access_grants', 'columns' => ['app_id' => 'appId', 'object_type' => 'objectType', 'object_id' => 'objectId', 'principal_type' => 'principalType', 'principal_id' => 'principalId', 'role' => 'role']],
-            'assets.json' => ['table' => 'assets', 'columns' => ['ci_number' => 'ciNumber', 'type' => 'type', 'name' => 'name', 'lifecycle_status' => 'lifecycleStatus', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
-            'tickets.json' => ['table' => 'tickets', 'columns' => ['number' => 'number', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'group_id' => 'groupId', 'assignee_id' => 'assigneeId', 'reported_by_id' => 'reportedById', 'requester_email' => ['requester', 'email']]],
-            'changes.json' => ['table' => 'changes', 'columns' => ['reference' => 'reference', 'title' => 'title', 'type' => 'type', 'risk' => 'risk', 'impact' => 'impact', 'category' => 'category', 'created_by_id' => 'createdById']],
-            'problems.json' => ['table' => 'problems', 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId', 'created_by_id' => 'createdById']],
-            'service_requests.json' => ['table' => 'service_requests', 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'catalog_item' => 'catalogItem', 'requested_by_id' => 'requestedById', 'support_group_id' => 'supportGroupId', 'assignee_id' => 'assigneeId']],
-            'service_catalog_items.json' => ['table' => 'service_catalog_items', 'columns' => ['code' => 'code', 'name' => 'name', 'category' => 'category', 'visibility' => 'visibility', 'active' => 'active']],
-            'knowledge.json' => ['table' => 'knowledge_articles', 'columns' => ['reference' => 'reference', 'title' => 'title', 'category' => 'category']],
-            'attachments.json' => ['table' => 'attachments', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'filename' => 'filename', 'sha256' => 'sha256', 'size_bytes' => 'sizeBytes']],
-            'routing_rules.json' => ['table' => 'routing_rules', 'columns' => ['name' => 'name', 'order' => 'order', 'active' => 'active']],
-            'outbox.json' => ['table' => 'outbox_messages', 'columns' => ['queue_id' => 'queueId', 'ticket_number' => 'ticketNumber', 'created_at' => 'createdAt', 'lease_expires_at' => 'leaseExpiresAt']],
-            'mail_queues.json' => ['table' => 'mail_queues', 'columns' => ['email' => 'email', 'is_default' => 'isDefault', 'outbound_enabled' => 'outboundEnabled', 'inbound_enabled' => 'inboundEnabled']],
-            'tenant_directories.json' => ['table' => 'tenant_directories', 'columns' => ['enabled' => 'enabled']],
-            'tenant_categories.json' => ['table' => 'categories', 'columns' => ['object_type' => 'objectType', 'key' => 'key', 'name' => 'name', 'active' => 'active']],
-            'tenant_value_lists.json' => ['table' => 'data_list_entries', 'columns' => ['list_key' => 'listKey', 'key' => 'key', 'label' => 'label', 'active' => 'active']],
-            'sla_levels.json' => ['table' => 'sla_levels', 'columns' => ['criticality' => 'criticality', 'environment' => 'environment']],
-            'change_templates.json' => ['table' => 'change_templates', 'columns' => ['name' => 'name', 'active' => 'active', 'version' => 'version']],
-            'change_calendar_windows.json' => ['table' => 'change_calendar_windows', 'columns' => ['name' => 'name', 'type' => 'type', 'start_at' => 'start', 'end_at' => 'end', 'active' => 'active']],
-            'releases.json' => ['table' => 'releases', 'columns' => ['reference' => 'reference', 'name' => 'name', 'version' => 'version', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
-            'sla_calendars.json' => ['table' => 'sla_calendars', 'columns' => ['name' => 'name', 'timezone' => 'timezone', 'is_default' => 'isDefault', 'active' => 'active']],
-            'sla_policies.json' => ['table' => 'sla_policies', 'columns' => ['near_breach_percent' => 'nearBreachPercent']],
-            'sla_alerts.json' => ['table' => 'sla_alerts', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'reference' => 'reference', 'clock' => 'clock', 'threshold' => 'threshold', 'triggered_at' => 'triggeredAt']],
-            'feedback.json' => ['table' => 'feedback', 'columns' => ['ticket_id' => 'ticketId', 'score' => 'score', 'created_at' => 'createdAt']],
-            'pirs.json' => ['table' => 'pirs', 'columns' => ['ticket_id' => 'ticketId', 'title' => 'title']],
-            'improvement_actions.json' => ['table' => 'improvement_actions', 'columns' => ['priority' => 'priority', 'owner_id' => 'ownerId', 'source_type' => 'sourceType', 'source_id' => 'sourceId', 'due_date' => 'dueDate']],
-            'customer_organisations.json' => ['table' => 'customer_organisations', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']],
-            'customer_contacts.json' => ['table' => 'customer_contacts', 'columns' => ['name' => 'name', 'email' => 'email', 'organisation_id' => 'organisationId']],
-            'customer_sites.json' => ['table' => 'customer_sites', 'columns' => ['code' => 'code', 'name' => 'name', 'organisation_id' => 'organisationId']],
-            'customer_contracts.json' => ['table' => 'contracts', 'columns' => ['reference' => 'reference', 'name' => 'name', 'organisation_id' => 'organisationId']],
-            'vulnerabilities.json' => ['table' => 'vulnerabilities', 'columns' => ['cve_id' => 'cveId', 'severity' => 'severity']],
-            'views.json' => ['table' => 'views', 'columns' => ['name' => 'name', 'entity' => 'entity']],
-            'projects.json' => ['table' => 'projects', 'columns' => ['key' => 'key', 'name' => 'name', 'type' => 'type']],
-            'work_items.json' => ['table' => 'work_items', 'columns' => ['reference' => 'reference', 'project_id' => 'projectId', 'type' => 'type', 'priority' => 'priority', 'assignee_id' => 'assigneeId']],
-            'sprints.json' => ['table' => 'sprints', 'columns' => ['project_id' => 'projectId', 'name' => 'name']],
-            'standups.json' => ['table' => 'standups', 'columns' => ['project_id' => 'projectId', 'user_id' => 'userId', 'date' => 'date']],
-            'standup_sessions.json' => ['table' => 'standup_sessions', 'columns' => ['project_id' => 'projectId', 'date' => 'date']],
-            'ceremony_sessions.json' => ['table' => 'ceremony_sessions', 'columns' => ['project_id' => 'projectId', 'ceremony_id' => 'ceremonyId']],
-            'drawer_drawers.json' => ['table' => 'drawer_drawers', 'columns' => ['key' => 'key', 'name' => 'name', 'visibility' => 'visibility']],
-            'drawer_nodes.json' => ['table' => 'drawer_nodes', 'columns' => ['drawer_id' => 'drawerId', 'parent_id' => 'parentId', 'type' => 'type', 'title' => 'title', 'restricted' => 'restricted']],
-            'drawer_revisions.json' => ['table' => 'drawer_revisions', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'revision_number' => 'revisionNumber', 'hash' => 'hash', 'created_at' => 'createdAt']],
-            'drawer_files.json' => ['table' => 'drawer_files', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'filename' => 'filename', 'mime' => 'mime', 'sha256' => 'sha256', 'size_bytes' => 'sizeBytes']],
-            'mail_agents.json' => ['table' => 'mail_agents', 'columns' => ['email' => 'email', 'status' => 'status', 'last_seen_at' => 'lastSeenAt']],
-            'tasks.json' => ['table' => 'tasks', 'columns' => ['parent_type' => 'parentType', 'parent_id' => 'parentId', 'title' => 'title', 'assignee_id' => 'assigneeId', 'group_id' => 'groupId', 'due_at' => 'dueAt', 'completed_at' => 'completedAt', 'completed_by_id' => 'completedById']],
-            'approvals.json' => ['table' => 'approvals', 'columns' => ['parent_type' => 'parentType', 'parent_id' => 'parentId', 'title' => 'title', 'chain_name' => 'chainName', 'mode' => 'mode', 'requested_by_id' => 'requestedById', 'due_at' => 'dueAt']],
-            'major_incident_updates.json' => ['table' => 'major_incident_updates', 'columns' => ['ticket_id' => 'ticketId', 'visibility' => 'visibility', 'channel' => 'channel', 'author_id' => 'authorId', 'next_update_due_at' => 'nextUpdateDueAt', 'created_at' => 'createdAt']],
-        ];
-        return $this->specs;
-    }
-
-    /** @return array<string, array{table:string,columns:array<string,mixed>}> */
-    private function specs(): array
-    {
-        return $this->collectionSpecs();
     }
 
     /** @param array<string, mixed> $columns @return array<int, string> */
@@ -667,28 +649,127 @@ final class SqlDocumentStore implements StorageInterface
         return $out;
     }
 
+    private function ensureColumns(): void
+    {
+        foreach ($this->specs() as $spec) {
+            $table = $spec['table'];
+            $existing = [];
+            foreach ($this->pdo->query('PRAGMA table_info("' . str_replace('"', '""', $table) . '")')->fetchAll(PDO::FETCH_ASSOC) as $row) {
+                $existing[(string) $row['name']] = true;
+            }
+            if ($existing === []) {
+                continue;
+            }
+            foreach (['created_at', 'resolved_at', 'closed_at', 'fulfilled_at', 'actual_end_at', 'description', 'requester_name', 'resolution_notes', 'major_incident', 'requester_email'] as $column) {
+                if (isset($spec['columns'][$column]) && !isset($existing[$column])) {
+                    $this->pdo->exec('ALTER TABLE "' . str_replace('"', '""', $table) . '" ADD COLUMN "' . $column . '" TEXT');
+                }
+            }
+        }
+    }
+
+    private function ensureSearchSchema(): void
+    {
+        foreach ([
+            'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_group_status_created ON tickets(tenant_id, group_id, status, created_at)',
+            'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_assignee_status ON tickets(tenant_id, assignee_id, status)',
+            'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_status_created ON tickets(tenant_id, status, created_at)',
+            'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_number ON tickets(tenant_id, number)',
+            'CREATE INDEX IF NOT EXISTS idx_archive_id_lookup ON archive_records(tenant_id, type, id)',
+            'CREATE INDEX IF NOT EXISTS idx_archive_reference ON archive_records(tenant_id, type, reference)',
+        ] as $sql) {
+            $this->pdo->exec($sql);
+        }
+        $hasTicketsFts = $this->sqliteTableExists('tickets_fts');
+        $hasArchiveFts = $this->sqliteTableExists('archive_fts');
+        try {
+            $this->pdo->exec("CREATE VIRTUAL TABLE IF NOT EXISTS tickets_fts USING fts5(tenant_id UNINDEXED, ticket_id UNINDEXED, number, title, description, requester_name, requester_email, category, resolution_notes, tokenize='unicode61')");
+            $this->pdo->exec("CREATE VIRTUAL TABLE IF NOT EXISTS archive_fts USING fts5(tenant_id UNINDEXED, year UNINDEXED, type UNINDEXED, record_id UNINDEXED, number, title, description, requester_name, requester_email, category, resolution_notes, tokenize='unicode61')");
+            $this->ftsAvailable = true;
+        } catch (\Throwable $e) {
+            $this->ftsAvailable = false;
+            return;
+        }
+        if (!$hasTicketsFts) {
+            try {
+                $this->pdo->exec("INSERT INTO tickets_fts (tenant_id, ticket_id, number, title, description, requester_name, requester_email, category, resolution_notes) SELECT tenant_id, id, COALESCE(number,''), COALESCE(title,''), COALESCE(description,''), COALESCE(requester_name,''), COALESCE(requester_email,''), COALESCE(category,''), COALESCE(resolution_notes,'') FROM tickets WHERE archived = 0");
+            } catch (\Throwable) {
+                $this->ftsAvailable = false;
+            }
+        }
+        if (!$hasArchiveFts) {
+            try {
+                $this->pdo->exec("INSERT INTO archive_fts (tenant_id, year, type, record_id, number, title, description, requester_name, requester_email, category, resolution_notes) SELECT tenant_id, year, type, id, COALESCE(json_extract(payload, '$.number'), ''), COALESCE(json_extract(payload, '$.title'), ''), COALESCE(json_extract(payload, '$.description'), ''), COALESCE(json_extract(payload, '$.requester.name'), ''), COALESCE(json_extract(payload, '$.requester.email'), ''), COALESCE(json_extract(payload, '$.category'), ''), COALESCE(json_extract(payload, '$.resolutionNotes'), '') FROM archive_records");
+            } catch (\Throwable) {
+                $this->ftsAvailable = false;
+            }
+        }
+    }
+
+    private function sqliteTableExists(string $table): bool
+    {
+        $stmt = $this->pdo->prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1");
+        $stmt->execute([$table]);
+        return $stmt->fetchColumn() !== false;
+    }
+
+    private function detectSearchSchema(): void
+    {
+        try {
+            $this->ftsAvailable = $this->sqliteTableExists('tickets_fts') && $this->sqliteTableExists('archive_fts');
+        } catch (\Throwable $e) {
+            $this->ftsAvailable = false;
+        }
+    }
+
+    private function rebuildTicketSearch(string $tenantId): void
+    {
+        if (!$this->ftsAvailable) {
+            return;
+        }
+        try {
+            $delete = $this->pdo->prepare('DELETE FROM tickets_fts WHERE tenant_id = ?');
+            $delete->execute([$tenantId]);
+            $insert = $this->pdo->prepare("INSERT INTO tickets_fts (tenant_id, ticket_id, number, title, description, requester_name, requester_email, category, resolution_notes) SELECT tenant_id, id, COALESCE(number,''), COALESCE(title,''), COALESCE(description,''), COALESCE(requester_name,''), COALESCE(requester_email,''), COALESCE(category,''), COALESCE(resolution_notes,'') FROM tickets WHERE tenant_id = ? AND archived = 0");
+            $insert->execute([$tenantId]);
+        } catch (\Throwable $e) {
+            $this->ftsAvailable = false;
+        }
+    }
+
+    private function syncTicketSearchRow(string $tenantId, string $id): void
+    {
+        if (!$this->ftsAvailable) {
+            return;
+        }
+        try {
+            $delete = $this->pdo->prepare('DELETE FROM tickets_fts WHERE tenant_id = ? AND ticket_id = ?');
+            $delete->execute([$tenantId, $id]);
+            $insert = $this->pdo->prepare("INSERT INTO tickets_fts (tenant_id, ticket_id, number, title, description, requester_name, requester_email, category, resolution_notes) SELECT tenant_id, id, COALESCE(number,''), COALESCE(title,''), COALESCE(description,''), COALESCE(requester_name,''), COALESCE(requester_email,''), COALESCE(category,''), COALESCE(resolution_notes,'') FROM tickets WHERE tenant_id = ? AND id = ? AND archived = 0");
+            $insert->execute([$tenantId, $id]);
+        } catch (\Throwable $e) {
+            $this->ftsAvailable = false;
+        }
+    }
+
+    private function rebuildArchiveSearch(string $tenantId, string $year, string $type): void
+    {
+        if (!$this->ftsAvailable) {
+            return;
+        }
+        try {
+            $delete = $this->pdo->prepare('DELETE FROM archive_fts WHERE tenant_id = ? AND year = ? AND type = ?');
+            $delete->execute([$tenantId, $year, $type]);
+            $insert = $this->pdo->prepare("INSERT INTO archive_fts (tenant_id, year, type, record_id, number, title, description, requester_name, requester_email, category, resolution_notes) SELECT tenant_id, year, type, id, COALESCE(json_extract(payload, '$.number'), ''), COALESCE(json_extract(payload, '$.title'), ''), COALESCE(json_extract(payload, '$.description'), ''), COALESCE(json_extract(payload, '$.requester.name'), ''), COALESCE(json_extract(payload, '$.requester.email'), ''), COALESCE(json_extract(payload, '$.category'), ''), COALESCE(json_extract(payload, '$.resolutionNotes'), '') FROM archive_records WHERE tenant_id = ? AND year = ? AND type = ?");
+            $insert->execute([$tenantId, $year, $type]);
+        } catch (\Throwable) {
+            $this->ftsAvailable = false;
+        }
+    }
+
     private function hasTableRows(string $table): bool
     {
         return (bool) $this->pdo->query('SELECT 1 FROM ' . $table . ' LIMIT 1')->fetchColumn();
-    }
-
-    private function encode(mixed $value): string
-    {
-        return json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
-    }
-
-    /** @return array<string, mixed> */
-    private function decode(string $raw, string $context): array
-    {
-        try {
-            $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\JsonException $e) {
-            throw new RuntimeException('Stored SQLite JSON is invalid (' . $context . '): ' . $e->getMessage());
-        }
-        if (!is_array($decoded)) {
-            throw new RuntimeException('Stored SQLite JSON is not an object (' . $context . ').');
-        }
-        return $decoded;
     }
 
     private function stmt(string $sql): \PDOStatement
@@ -696,45 +777,4 @@ final class SqlDocumentStore implements StorageInterface
         return $this->statements[$sql] ??= $this->pdo->prepare($sql);
     }
 
-    private function assertWritable(): void
-    {
-        if ($this->isReadOnly()) {
-            throw new RuntimeException('The data store is read-only.');
-        }
-    }
-
-    private function assertTenantId(string $tenantId): void
-    {
-        if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $tenantId) !== 1) {
-            throw new RuntimeException('Invalid tenant identifier.');
-        }
-    }
-
-    private function assertFile(string $file): void
-    {
-        if (preg_match('#^[A-Za-z0-9._-]+(?:/[A-Za-z0-9._-]+)*$#', $file) !== 1) {
-            throw new RuntimeException('Invalid data file name.');
-        }
-        foreach (explode('/', $file) as $segment) {
-            if ($segment === '' || $segment === '.' || $segment === '..') {
-                throw new RuntimeException('Invalid data file name.');
-            }
-        }
-    }
-
-    private function deleteDirectory(string $dir): void
-    {
-        foreach (scandir($dir) ?: [] as $item) {
-            if ($item === '.' || $item === '..') {
-                continue;
-            }
-            $path = $dir . '/' . $item;
-            if (is_dir($path) && !is_link($path)) {
-                $this->deleteDirectory($path);
-            } else {
-                @unlink($path);
-            }
-        }
-        @rmdir($dir);
-    }
 }

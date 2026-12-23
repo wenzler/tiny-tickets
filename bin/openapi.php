@@ -147,7 +147,7 @@ function policyCatalog(string $root): array
 function botRouteDescription(string $method, string $path, string $module): ?string
 {
     if ($path === '/api/tickets' && $method === 'GET') {
-        return 'Search/list incidents visible to the acting bot or user within queue/CI scope; supports search, status, priority, assigneeId, groupId, offset, limit, sort and order.';
+        return 'Search/list incidents visible to the acting bot or user within queue/CI scope; supports search, status, priority, assigneeId, groupId, offset, limit, sort, order, archived, from and to. Exact reference/id lookups resolve active and archived partitions; default term search is active/recent and historical/archive term search requires bounded from/to dates.';
     }
     if ($path === '/api/tickets' && $method === 'POST') {
         return 'Create an incident as the acting actor with timeline attribution to the bot service account.';
@@ -303,7 +303,7 @@ function buildSpec(string $root): array
             }
         }
         if ($method === 'get' && !str_ends_with($path, '}') && !str_contains($path, '/export') && !str_contains($path, '/download') && !str_contains($path, '/pdf')) {
-            foreach (['limit', 'offset', 'search', 'sort', 'order', 'status'] as $paramName) {
+            foreach (['limit', 'offset', 'search', 'sort', 'order', 'status', 'archived', 'from', 'to'] as $paramName) {
                 $parameters[] = ['$ref' => '#/components/parameters/' . ucfirst($paramName)];
             }
         }
@@ -481,6 +481,9 @@ function buildSpec(string $root): array
                 'Sort' => ['name' => 'sort', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Field name to sort by (endpoint-specific allow-list).'],
                 'Order' => ['name' => 'order', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['asc', 'desc']], 'description' => 'Sort direction.'],
                 'Status' => ['name' => 'status', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Optional status filter (workflow status enum values are defined in module metadata and config; raw status codes only).'],
+                'Archived' => ['name' => 'archived', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string', 'enum' => ['exclude', 'include', 'only']], 'description' => 'Incident archive scope (default exclude). Archived term search requires bounded from and to dates.'],
+                'From' => ['name' => 'from', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Optional inclusive start date/timestamp bound (YYYY-MM-DD or ISO-8601 UTC). Term searches over history require both from and to.'],
+                'To' => ['name' => 'to', 'in' => 'query', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Optional inclusive end date/timestamp bound (YYYY-MM-DD or ISO-8601 UTC).'],
                 'CsrfToken' => ['name' => 'X-CSRF-Token', 'in' => 'header', 'required' => false, 'schema' => ['type' => 'string'], 'description' => 'Required for cookie-authenticated mutations from the browser; not required for Bearer API token requests.'],
             ],
             'schemas' => [
@@ -678,7 +681,7 @@ function validateSpec(array $spec, string $root): array
             $errors[] = 'missing raw enum values for ' . $enumName;
         }
     }
-    foreach (['Limit', 'Offset', 'Search', 'Sort', 'Order'] as $param) {
+    foreach (['Limit', 'Offset', 'Search', 'Sort', 'Order', 'Archived', 'From', 'To'] as $param) {
         if (!isset($spec['components']['parameters'][$param])) {
             $errors[] = 'missing parameter ' . $param;
         }

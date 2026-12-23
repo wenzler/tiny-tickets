@@ -174,6 +174,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -782,6 +791,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -1897,6 +1915,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -2014,6 +2041,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -2666,6 +2702,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -3456,6 +3501,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -3852,6 +3906,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -3949,6 +4012,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -4276,6 +4348,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -4504,6 +4585,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -4974,6 +5064,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -5451,6 +5550,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -5928,6 +6036,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -6196,6 +6313,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -7413,6 +7539,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -7786,6 +7921,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -8161,6 +8305,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -8534,6 +8687,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -8907,6 +9069,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -9021,6 +9192,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -9403,6 +9583,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -9527,6 +9716,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -10005,6 +10203,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -10250,6 +10457,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -10372,6 +10588,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -10973,6 +11198,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -11701,6 +11935,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -12372,6 +12615,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -12491,6 +12743,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -12711,6 +12972,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -13526,6 +13796,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -13980,6 +14259,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -14357,6 +14645,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -14891,6 +15188,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -15278,6 +15584,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -15766,6 +16081,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -16227,6 +16551,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -16585,6 +16918,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -16851,6 +17193,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -16979,6 +17330,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -18514,6 +18874,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -18770,6 +19139,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -18922,6 +19300,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -19585,6 +19972,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -19713,6 +20109,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -20349,6 +20754,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -20495,6 +20909,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -20746,6 +21169,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -21257,6 +21689,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -21513,6 +21954,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -21905,6 +22355,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -22165,6 +22624,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -22425,6 +22893,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -22547,6 +23024,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -23868,6 +24354,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -24783,6 +25278,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -25048,6 +25552,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -25586,6 +26099,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -25676,6 +26198,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -26159,6 +26690,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -26820,6 +27360,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -27330,6 +27879,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -27994,6 +28552,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -28109,6 +28676,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -28226,6 +28802,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -28971,6 +29556,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -29089,6 +29683,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -29462,6 +30065,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -29580,6 +30192,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -30907,6 +31528,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31130,6 +31760,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31244,6 +31883,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31504,6 +32152,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31723,6 +32380,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31837,6 +32503,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -31951,6 +32626,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -32065,6 +32749,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -32284,6 +32977,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -32639,6 +33341,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -32753,6 +33464,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -33149,6 +33869,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -33792,6 +34521,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -34112,6 +34850,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -34447,6 +35194,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -35100,6 +35856,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -35355,6 +36120,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -35475,6 +36249,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -35848,6 +36631,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -36244,6 +37036,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -36371,6 +37172,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -36498,6 +37308,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -36625,6 +37444,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -37015,6 +37843,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -37142,6 +37979,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -37269,6 +38115,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -37396,6 +38251,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -38874,6 +39738,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -39149,6 +40022,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -39809,6 +40691,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -40834,6 +41725,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -40952,6 +41852,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -41193,6 +42102,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -41311,6 +42229,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -41902,6 +42829,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -43053,6 +43989,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -43170,6 +44115,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -43684,6 +44638,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -43802,6 +44765,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -44434,6 +45406,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -44948,6 +45929,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -45462,6 +46452,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -45580,6 +46579,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -45824,6 +46832,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -45943,6 +46960,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -47709,6 +48735,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -47948,6 +48983,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -48187,6 +49231,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -49276,6 +50329,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -50494,6 +51556,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -50612,6 +51683,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -50730,6 +51810,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -51314,6 +52403,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -51904,6 +53002,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -52037,6 +53144,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -52275,6 +53391,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -52382,6 +53507,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -52496,6 +53630,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -52966,6 +54109,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -53211,6 +54363,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -53720,6 +54881,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -53983,6 +55153,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -54237,6 +55416,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -54482,6 +55670,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -55235,6 +56432,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -55988,6 +57194,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -57021,7 +58236,7 @@
                     "incidents"
                 ],
                 "summary": "GET /api/tickets",
-                "description": "Search/list incidents visible to the acting bot or user within queue/CI scope; supports search, status, priority, assigneeId, groupId, offset, limit, sort and order.",
+                "description": "Search/list incidents visible to the acting bot or user within queue/CI scope; supports search, status, priority, assigneeId, groupId, offset, limit, sort, order, archived, from and to. Exact reference/id lookups resolve active and archived partitions; default term search is active/recent and historical/archive term search requires bounded from/to dates.",
                 "parameters": [
                     {
                         "$ref": "#/components/parameters/Limit"
@@ -57040,6 +58255,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -57297,6 +58521,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -57846,6 +59079,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -58780,6 +60022,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59022,6 +60273,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59239,6 +60499,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59352,6 +60621,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59465,6 +60743,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59578,6 +60865,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -59795,6 +61091,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -60141,6 +61446,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -60252,6 +61566,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -60846,6 +62169,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -61100,6 +62432,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -61487,6 +62828,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -61614,6 +62964,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -62032,6 +63391,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -62801,6 +64169,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -62915,6 +64292,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -63162,6 +64548,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -63897,6 +65292,15 @@
                     },
                     {
                         "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
                     }
                 ],
                 "responses": {
@@ -64201,6 +65605,38 @@
                     "type": "string"
                 },
                 "description": "Optional status filter (workflow status enum values are defined in module metadata and config; raw status codes only)."
+            },
+            "Archived": {
+                "name": "archived",
+                "in": "query",
+                "required": false,
+                "schema": {
+                    "type": "string",
+                    "enum": [
+                        "exclude",
+                        "include",
+                        "only"
+                    ]
+                },
+                "description": "Incident archive scope (default exclude). Archived term search requires bounded from and to dates."
+            },
+            "From": {
+                "name": "from",
+                "in": "query",
+                "required": false,
+                "schema": {
+                    "type": "string"
+                },
+                "description": "Optional inclusive start date/timestamp bound (YYYY-MM-DD or ISO-8601 UTC). Term searches over history require both from and to."
+            },
+            "To": {
+                "name": "to",
+                "in": "query",
+                "required": false,
+                "schema": {
+                    "type": "string"
+                },
+                "description": "Optional inclusive end date/timestamp bound (YYYY-MM-DD or ISO-8601 UTC)."
             },
             "CsrfToken": {
                 "name": "X-CSRF-Token",

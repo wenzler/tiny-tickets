@@ -39,6 +39,13 @@ final class TicketFilterDTO
         public array $statuses = [],
         /** @var string[] */
         public array $filterGroupIds = [],
+        /** Normalized UTC lower/upper created-at bounds for scoped history/archive searches. */
+        public ?string $dateFrom = null,
+        public ?string $dateTo = null,
+        /** Default active-term recency lower bound (createdAt UTC) computed by the service. */
+        public ?string $searchSince = null,
+        /** True for exact reference/id lookups, which are indexed across active and archive records. */
+        public bool $exactLookup = false,
     ) {
     }
 }

@@ -81,7 +81,7 @@ curl -sS "$BASE/api/tickets/tkt_123" \
   -H "Accept: application/json"
 ```
 
-List and detail responses include standard `access` maps; hidden tickets in other queues/tenants are never returned, and a detail request outside the actor's visibility returns `404 ticket_not_found`.
+List and detail responses include standard `access` maps; hidden tickets in other queues/tenants are never returned, and a detail request outside the actor's visibility returns `404 ticket_not_found`. Exact reference/id searches (`search=INC-...` or `search=tkt_...`) resolve active and archived incidents within scope; default term search covers the recent 90-day active window, while historical/archive term search requires both `from` and `to` dates (and `archived=include|only` for archive). Unbounded historical/archive searches return `422 validation_failed`.
 
 ## 4. Assign/route and update status
 

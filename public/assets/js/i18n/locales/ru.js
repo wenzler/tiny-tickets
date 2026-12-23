@@ -596,6 +596,8 @@ export default {
   "pages.tickets.hideArchived": "Скрыть архивные",
   "pages.tickets.includeArchived": "Включить архивные",
   "pages.tickets.archivedOnly": "Только архивные",
+  "pages.tickets.fromDate": "С даты",
+  "pages.tickets.toDate": "По дату",
   "pages.tickets.clear": "Очистить",
   "pages.tickets.queueTitle": "Очередь инцидентов",
   "pages.tickets.queueSubtitleStaff": "Агенты видят назначенные им инциденты, направленные в их группы поддержки или запрошенные ими, если у них нет доступа ко всем.",
