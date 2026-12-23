@@ -8,15 +8,17 @@ use TinyTickets\App;
 use TinyTickets\Controllers\SaleSailController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SaleSailActivityDTO;
 use TinyTickets\Dto\SaleSailCompanyDTO;
 use TinyTickets\Dto\SaleSailContactDTO;
 use TinyTickets\Dto\SaleSailLeadDTO;
 use TinyTickets\Dto\SaleSailOpportunityDTO;
+use TinyTickets\Services\SaleSailPolicies;
 
 /** Sale Sail CRM app: leads, isolated companies/contacts, opportunities, activities, reports and inbound mail. */
-final class SaleSailModule implements ModuleInterface
+final class SaleSailModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -110,7 +112,7 @@ final class SaleSailModule implements ModuleInterface
         $meta['saleSailCurrencies'] = $app->saleSailService->currencyOptions();
         $meta['saleSailOfferTypes'] = $app->saleSailService->offerTypeOptions();
         $meta['saleSailDefaultOfferType'] = $app->saleSailService->defaultOfferType();
-        if (!$ctx->can('app:sale_sail:view')) {
+        if (!$app->saleSailService->canView($ctx)) {
             return $meta;
         }
         $tenantId = $ctx->tenant->id;
@@ -121,30 +123,45 @@ final class SaleSailModule implements ModuleInterface
             }
         }
         $meta['saleSailOwners'] = $owners;
+        $options = $app->saleSailService->metadataOptions($ctx);
         $meta['saleSailCompanies'] = array_map(
             static fn (SaleSailCompanyDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name],
-            $app->saleSailRepo->companiesForTenant($tenantId)
+            $options['companies']
         );
         $meta['saleSailContacts'] = array_map(
             static fn (SaleSailContactDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->email !== '' ? ' - ' . $c->email : '')],
-            $app->saleSailRepo->contactsForTenant($tenantId)
+            $options['contacts']
         );
         $meta['saleSailCampaigns'] = array_map(
             static fn (\TinyTickets\Dto\SaleSailCampaignDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name . ($c->product !== '' ? ' - ' . $c->product : '')],
-            $app->saleSailRepo->campaignsForTenant($tenantId)
+            $options['campaigns']
         );
         $meta['saleSailLeads'] = array_map(
             static fn (SaleSailLeadDTO $l): array => ['id' => $l->id, 'name' => $l->contactName, 'label' => $l->companyName . ' - ' . $l->contactName],
-            $app->saleSailRepo->leadsForTenant($tenantId)
+            $options['leads']
         );
         $meta['saleSailOpportunities'] = array_map(
             static fn (SaleSailOpportunityDTO $o): array => ['id' => $o->id, 'name' => $o->name, 'label' => $o->name],
-            $app->saleSailRepo->opportunitiesForTenant($tenantId)
+            $options['opportunities']
         );
         $meta['saleSailActivities'] = array_map(
             static fn (SaleSailActivityDTO $a): array => ['id' => $a->id, 'label' => $a->subject],
-            $app->saleSailRepo->activitiesForTenant($tenantId)
+            $options['activities']
         );
+        $meta['saleSailPermissions'] = [
+            'accessMap' => [
+                'view' => $app->saleSailService->canView($ctx),
+                'manage' => $ctx->can('app:sale_sail:manage'),
+                'transfer' => $ctx->can('app:sale_sail:transfer'),
+                'reports_read' => $ctx->can('app:sale_sail:reports.view'),
+                'approve' => $ctx->can('app:sale_sail:offers.approve'),
+            ],
+        ];
         return $meta;
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return SaleSailPolicies::policy();
     }
 }

@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
@@ -35,7 +36,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
   }
   if (navCtx && typeof navCtx.isCurrent === 'function' && !navCtx.isCurrent()) return;
 
-  const canManage = Boolean(settings.permissions?.canManage ?? store.can('app:sale_sail:mail.manage'));
+  const canManage = canOperation('sale_sail_mail_settings', 'manage', settings, { capabilityFallback: ['core:admin.tenant', 'app:sale_sail:mail.manage'] });
   const accounts = Array.isArray(settings.accounts) ? settings.accounts : [];
   const outbound = Array.isArray(settings.outboundAccounts) ? settings.outboundAccounts : [];
   const known = Array.isArray(settings.knownDomains) ? settings.knownDomains : [];

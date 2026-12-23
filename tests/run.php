@@ -20316,6 +20316,126 @@ test('offline Scope Crepe project grant migration normalizes project ACL documen
     }
 });
 
+test('Sale Sail policy descriptors, ownership access maps, claim/assign and metadata filtering align with core decisions', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $app->workspacePlugins->setEnabled($tessaCtx, 'sale_sail', true);
+    $registry = $app->authorizationPolicies;
+    foreach (['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_offer', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_campaign', 'sale_sail_mail_thread', 'sale_sail_mail_message', 'sale_sail_mail_attachment', 'sale_sail_report', 'sale_sail_cold_calling_queue', 'sale_sail_onboarding_task', 'lead', 'offer', 'mail_thread'] as $type) {
+        ok($registry->hasObjectType($type), 'missing Sale Sail policy object type ' . $type);
+    }
+    $leadPolicy = $registry->objectType('sale_sail_lead');
+    ok(isset($leadPolicy['roleGrants']['app:sale_sail:sales_rep'], $leadPolicy['roleGrants']['app:sale_sail:sales_manager']), 'Sale Sail role grants live in policy descriptors');
+    ok(in_array('claim', $leadPolicy['roleGrants']['app:sale_sail:sales_rep'], true));
+    ok(!in_array('transfer', $leadPolicy['roleGrants']['app:sale_sail:sales_rep'], true));
+    $offerPolicy = $registry->objectType('sale_sail_offer');
+    ok(isset($offerPolicy['operations']['approve'], $offerPolicy['operations']['send'], $offerPolicy['operations']['request_changes']), 'offer approval/send operations are described');
+
+    $mk = function (string $key, string $role) use ($app, $tessaCtx, $tag): \TinyTickets\Dto\AuthContextDTO {
+        $user = $app->userService->create($tessaCtx, [
+            'name' => ucfirst($key) . ' Sail ' . $tag,
+            'email' => strtolower($key) . '.sail.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'roles' => [$role],
+            'active' => true,
+        ]);
+        return $app->auth->contextForUser($app->usersRepo->findById($user->id));
+    };
+    $rep = $mk('rita', 'app:sale_sail:sales_rep');
+    $rep2 = $mk('ravi', 'app:sale_sail:sales_rep');
+    $manager = $mk('mika', 'app:sale_sail:sales_manager');
+    $repUser = $app->usersRepo->findById($rep->user->id);
+    $managerUser = $app->usersRepo->findById($manager->user->id);
+    $mkLead = fn (\TinyTickets\Dto\AuthContextDTO $ctx, string $company): array => $app->saleSailService->createLead($ctx, [
+        'companyName' => $company . ' ' . $tag, 'contactName' => 'Contact ' . $tag,
+        'email' => strtolower(str_replace(' ', '', $company)) . '.' . strtolower($tag) . '@northwind.example',
+        'source' => 'outbound_call', 'status' => 'new', 'rating' => 'warm',
+    ]);
+    $ownLead = $mkLead($rep, 'Own Lead');
+    $managerLead = $mkLead($manager, 'Manager Lead');
+    same(true, $ownLead['access']['read'] ?? null);
+    same(true, $ownLead['access']['manage'] ?? null);
+    same(false, $ownLead['access']['claim'] ?? true);
+    same(false, $ownLead['access']['transfer'] ?? true);
+    same(true, $ownLead['access']['update'] ?? null);
+    same($app->saleSailService->leadShow($rep, $ownLead['id'])['permissions']['canManage'], $ownLead['access']['manage']);
+    $managerOwnView = $app->saleSailService->leadShow($manager, $managerLead['id']);
+    same(true, $managerOwnView['access']['manage'] ?? null);
+    same(true, $managerOwnView['access']['transfer'] ?? null);
+    $repList = $app->saleSailService->leads($rep, []);
+    ok(in_array($ownLead['id'], array_column($repList['items'], 'id'), true), 'rep sees own lead');
+    ok(!in_array($managerLead['id'], array_column($repList['items'], 'id'), true), 'rep does not see another rep lead');
+    expectHttp(fn () => $app->saleSailService->leadShow($rep, $managerLead['id']), 404, 'sale_sail_lead_not_found');
+    $repMeta = $app->modules->get('sale_sail')->contributeMeta($rep, [], $app);
+    ok(in_array($ownLead['id'], array_column($repMeta['saleSailLeads'] ?? [], 'id'), true), 'visible lead appears in metadata lookups');
+    ok(!in_array($managerLead['id'], array_column($repMeta['saleSailLeads'] ?? [], 'id'), true), 'hidden manager lead never leaks into metadata lookups');
+    same(true, $repMeta['saleSailPermissions']['accessMap']['view'] ?? null);
+    same(true, $repMeta['saleSailPermissions']['accessMap']['manage'] ?? false);
+
+    // Unassigned inbound pool is visible/claimable to reps; claim changes ownership and hides it from others.
+    $unassigned = $app->saleSailService->assignLead($manager, $managerLead['id'], ['ownerId' => '']);
+    same(null, $unassigned['ownerId'] ?? null);
+    $repVisible = $app->saleSailService->leads($rep, []);
+    ok(in_array($managerLead['id'], array_column($repVisible['items'], 'id'), true), 'unassigned lead appears in rep visibility');
+    $unassignedView = $app->saleSailService->leadShow($rep, $managerLead['id']);
+    same(true, $unassignedView['access']['claim'] ?? null, 'unassigned lead exposes claim access');
+    same(false, $unassignedView['access']['manage'] ?? true, 'unassigned lead is not editable before claim');
+    expectHttp(fn () => $app->saleSailService->updateLead($rep, $managerLead['id'], ['notes' => 'Cannot edit before claim']), 403, 'sale_sail_claim_required');
+    $claimed = $app->saleSailService->claimLead($rep, $managerLead['id']);
+    same($repUser->id, $claimed['ownerId'] ?? null);
+    same(true, $claimed['access']['manage'] ?? null);
+    same(false, $claimed['access']['claim'] ?? true);
+    $rep2List = $app->saleSailService->leads($rep2, []);
+    ok(!in_array($managerLead['id'], array_column($rep2List['items'], 'id'), true), 'other rep cannot see claimed private lead');
+
+    // Offer approval/send ownership maps and permissions.
+    $opportunity = $app->saleSailService->createOpportunity($rep, [
+        'name' => 'Sail opportunity ' . $tag, 'leadId' => $ownLead['id'], 'companyName' => $ownLead['companyName'],
+        'contactName' => $ownLead['contactName'], 'email' => $ownLead['email'], 'stage' => 'proposal',
+        'amount' => 1000, 'currency' => 'GBP', 'expectedCloseDate' => '2030-06-30',
+        'ownerId' => $rep->user->id, 'nextStep' => 'Send proposal',
+    ]);
+    $offer = $app->saleSailService->createOffer($rep, [
+        'leadId' => $ownLead['id'], 'opportunityId' => $opportunity['id'], 'title' => 'Sail offer ' . $tag,
+        'amount' => 1000, 'currency' => 'GBP', 'offerType' => 'preliminary',
+        'bodyText' => 'Offer body for approval.', 'status' => 'draft',
+    ]);
+    same(true, $offer['access']['update'] ?? null);
+    same(true, $offer['access']['submit'] ?? null);
+    same(false, $offer['access']['approve'] ?? true);
+    $submitted = $app->saleSailService->submitOffer($rep, $offer['id']);
+    same('pending_approval', $submitted['status'] ?? null);
+    same(false, $submitted['access']['update'] ?? true);
+    $approved = $app->saleSailService->approveOffer($manager, $offer['id'], ['decisionNote' => 'Approved']);
+    same('prepared', $approved['status'] ?? null);
+    same(true, $approved['access']['send'] ?? null);
+    same(false, $approved['access']['approve'] ?? true);
+    same(false, $approved['access']['update'] ?? true);
+    expectHttp(fn () => $app->saleSailService->approveOffer($rep, $offer['id']), 403, 'sale_sail_offer_approval_forbidden');
+    $otherOfferList = $app->saleSailService->offers($rep2, []);
+    ok(!in_array($offer['id'], array_column($otherOfferList['items'], 'id'), true), 'hidden offers are filtered from other reps');
+
+    // Mail settings access map and report/queue access map parity.
+    $repSettings = $app->saleSailMailService->settings($rep);
+    same([true, false, true], [$repSettings['access']['read'] ?? false, $repSettings['access']['manage'] ?? true, $repSettings['access']['send'] ?? false]);
+    $managerSettings = $app->saleSailMailService->settings($manager);
+    same(true, $managerSettings['access']['manage'] ?? null);
+    same(false, $repSettings['permissions']['canManage']);
+    same(true, $managerSettings['permissions']['canManage']);
+    $queue = $app->saleSailService->coldCallingQueue($rep);
+    same([true, true], [$queue['access']['read'] ?? false, $queue['access']['manage'] ?? false]);
+    expectHttp(fn () => $app->saleSailService->reports($rep), 403, 'sale_sail_reports_forbidden');
+    $managerReport = $app->saleSailService->reports($manager, []);
+    same([true, true], [$managerReport['access']['read'] ?? false, $managerReport['access']['export'] ?? false]);
+    $overview = $app->saleSailService->overview($rep, []);
+    same(true, $overview['access']['manage'] ?? null);
+    same(false, $overview['access']['approve'] ?? true);
+    same(false, $overview['access']['transfer'] ?? true);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxB, 'sale_sail', true);
+    same(0, count($app->saleSailService->leads($ctxB, [])['items']), 'tenant isolation keeps Sale Sail leads private');
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

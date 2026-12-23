@@ -3,6 +3,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
 import { openModal, openFormModal } from '../ui/modal.js';
 import { renderEmptyState, renderAlert, renderChip, renderLoadingCard } from '../ui/components.js';
@@ -99,7 +100,7 @@ export async function renderColdCalling(shell) {
   let campaignsLoaded = false;
   let campaignFilter = '';
   const drafts = new Map();
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
 
   const clearWaitTimer = () => {
     if (waitTimer) {

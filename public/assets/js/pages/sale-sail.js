@@ -15,6 +15,7 @@ import {
   saleSailStageBadge,
 } from '../ui/decorators/sales.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, formatDate, formatDateTime, confirmDialog, browserTimeZone, toDateTimeLocalInput as toInputDateTime, dateTimeLocalInputToIso as localInputToIso } from '../core/dom.js';
@@ -88,14 +89,14 @@ function saleSailOwnerFieldHtml({
 // --- Overview ---------------------------------------------------------------
 
 async function renderOverview(shell, ctx) {
-  if (!store.can('app:sale_sail:manage') && !store.can('app:sale_sail:view')) {
+  if (!canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] }) && !canOperation('sale_sail', 'read', null, { capabilityFallback: ['app:sale_sail:view'] })) {
     shell.contentEl.innerHTML = pageErrorHtml({ message: t('pages.saleSail.noViewPermission') }, t('pages.saleSail.unavailableTitle'));
     return;
   }
   const overview = await dataSource.getSaleSailOverview();
   const counts = overview.counts || {};
   const pipeline = overview.pipeline || {};
-  const canManage = Boolean(overview.permissions?.canManage ?? store.can('app:sale_sail:manage'));
+  const canManage = canOperation('sale_sail', 'manage', overview, { capabilityFallback: ['app:sale_sail:manage'] });
   shell.setHeader({
     title: t('pages.saleSail.title'),
     subtitle: t('pages.saleSail.subtitle'),
@@ -162,7 +163,7 @@ async function renderOverview(shell, ctx) {
   </a>`).join('') || renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noLeadsYet')) });
   const unassignedLeads = Number(counts.unassignedLeads || 0);
   const pendingOfferApprovals = Number(counts.pendingOfferApprovals || 0);
-  const canApproveOffers = Boolean(overview.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
+  const canApproveOffers = canOperation('sale_sail', 'approve', overview, { capabilityFallback: ['app:sale_sail:offers.approve'] });
   const workflowNotice = (unassignedLeads > 0 || pendingOfferApprovals > 0)
     ? `<div class="tt-card mb-3" data-sale-sail-workflow-notice><div class="tt-card-body py-2 d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div class="d-flex flex-wrap gap-2 align-items-center">
@@ -235,7 +236,7 @@ async function renderOverview(shell, ctx) {
 
 async function renderLeads(shell, ctx = {}) {
   const state = { status: '', search: '', reminder: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || '') };
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const data = await dataSource.listSaleSailLeads(state);
     const counts = data.counts || {};
@@ -299,7 +300,7 @@ async function renderLeads(shell, ctx = {}) {
             field: 'checklistPercent', title: t('pages.saleSail.colChecklist'), sortable: false, width: 190,
             formatter: (value, lead) => `<div>${progressBar(lead.checklistPercent ?? 0, Boolean(lead.checklistComplete))}<div class="small text-body-secondary mt-1">${escapeHtml(t('pages.saleSail.checklistProgress', { done: String(lead.checklistDone ?? 0), total: String(lead.checklistTotal ?? 0) }))}${lead.status === 'converted' ? ` - ${escapeHtml(t('pages.saleSail.transferred'))}` : ''}</div></div>`,
           },
-          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 150, formatter: (value, lead) => `<span class="tt-row-actions">${lead.permissions?.canClaim || (lead.ownerId === null && canManage) ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-claim-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.claimUnassignedTitle'))}"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.claim'))}</button>` : ''}${(lead.permissions ? lead.permissions.canManage : canManage) && lead.status !== 'converted' ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.deleteLeadTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}</span>` }] : []),
+          ...(canManage ? [{ field: 'id', title: '', sortable: false, align: 'right', width: 150, formatter: (value, lead) => `<span class="tt-row-actions">${((lead.access || lead.permissions) ? canOperation('sale_sail_lead', 'claim', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : (lead.ownerId === null && canManage)) ? `<button type="button" class="btn btn-outline-warning btn-sm" data-sale-sail-claim-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.claimUnassignedTitle'))}"><i class="bi bi-person-plus me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.claim'))}</button>` : ''}${((lead.access || lead.permissions) ? canOperation('sale_sail_lead', 'manage', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : canManage) && lead.status !== 'converted' ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-lead="${escapeHtml(lead.id)}" title="${escapeHtml(t('pages.saleSail.deleteLeadTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}</span>` }] : []),
         ],
       });
     }
@@ -337,12 +338,13 @@ async function renderLeads(shell, ctx = {}) {
 
 async function renderLeadDetail(shell, id) {
   if (!id) { window.location.hash = '#/sale-sail/leads'; return; }
-  const canManageGlobal = store.can('app:sale_sail:manage');
+  const canManageGlobal = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const lead = await dataSource.getSaleSailLead(id);
-    const canManage = Boolean(lead.permissions?.canManage ?? canManageGlobal);
-    const canClaim = Boolean(lead.permissions?.canClaim ?? (canManageGlobal && lead.ownerId === null));
-    const canAssignLead = Boolean(lead.permissions?.canAssign ?? store.can('app:sale_sail:assign'));
+    const leadHasMeta = Boolean(lead.access || lead.permissions);
+    const canManage = leadHasMeta ? canOperation('sale_sail_lead', 'manage', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : canManageGlobal;
+    const canClaim = leadHasMeta ? canOperation('sale_sail_lead', 'claim', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : (canManageGlobal && lead.ownerId === null);
+    const canAssignLead = leadHasMeta ? canOperation('sale_sail_lead', 'assign', lead, { capabilityFallback: ['app:sale_sail:manage'] }) : canOperation('sale_sail', 'assign', null, { capabilityFallback: ['app:sale_sail:assign'] });
     renderSaleSailSidebar(shell, 'leads', lead.id || id, `${lead.companyName || ''} - ${lead.contactName || ''}`.replace(/^ - | - $/g, ''));
     const converted = lead.status === 'converted';
     shell.setHeader({
@@ -368,7 +370,7 @@ async function renderLeadDetail(shell, id) {
         ${opportunities ? `<div class="list-group list-group-flush">${opportunities}</div>` : `<div class="text-body-secondary small">${escapeHtml(t('pages.saleSail.noOpportunityYet', { opportunity: t('pages.saleSail.opportunityWord') }))}</div>`}
       </div>
     </div>`;
-    const canApproveOffers = Boolean(lead.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
+    const canApproveOffers = Boolean(lead.permissions?.canApproveOffers ?? canOperation('sale_sail', 'approve', null, { capabilityFallback: ['app:sale_sail:offers.approve'] }));
     const offersCard = offersCardHtml(lead.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: lead.id, showNew: false });
     const nextAction = nextActionCardHtml(lead, { canManage, converted });
     const onboarding = onboardingCardHtml(lead.onboarding);
@@ -443,7 +445,7 @@ async function renderLeadDetail(shell, id) {
       createPresets: offerPresetsFromLead(lead, defaultLeadOpportunity(lead)),
       opportunityIds: leadOpportunities.map((opportunity) => opportunity.id).filter(Boolean),
     });
-    void hydrateLeadMailCard(shell, lead, canManage && (store.can('app:sale_sail:mail.use') || store.can('app:sale_sail:mail.manage')));
+    void hydrateLeadMailCard(shell, lead, canManage && (canOperation('sale_sail', 'mail_use', null, { capabilityFallback: ['app:sale_sail:mail.use'] }) || canOperation('sale_sail', 'mail_manage', null, { capabilityFallback: ['app:sale_sail:mail.manage'] })));
     bindChecklistControls(shell, {
       update: (itemId, done, fields) => dataSource.updateSaleSailLeadChecklist(lead.id, itemId, done, fields),
       redraw: draw,
@@ -584,7 +586,7 @@ async function renderLeadDetail(shell, id) {
 
 async function renderPipelineList(shell, ctx = {}) {
   const state = { stage: '', search: '', ownerId: String(ctx?.query?.ownerId || ctx?.query?.owner || '') };
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const data = await dataSource.listSaleSailOpportunities(state);
     const counts = data.counts || {};
@@ -674,16 +676,17 @@ async function openOpportunityReasonModal(opp, outcome, onSaved) {
 }
 
 async function renderOpportunityDetail(shell, id) {
-  const canManageGlobal = store.can('app:sale_sail:manage');
+  const canManageGlobal = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const opp = await dataSource.getSaleSailOpportunity(id);
-    const canManage = Boolean(opp.permissions?.canManage ?? canManageGlobal);
-    const canClaim = Boolean(opp.permissions?.canClaim ?? (canManageGlobal && opp.ownerId === null));
-    const canAssignOpp = Boolean(opp.permissions?.canAssign ?? store.can('app:sale_sail:assign'));
+    const oppHasMeta = Boolean(opp.access || opp.permissions);
+    const canManage = oppHasMeta ? canOperation('sale_sail_opportunity', 'manage', opp, { capabilityFallback: ['app:sale_sail:manage'] }) : canManageGlobal;
+    const canClaim = oppHasMeta ? canOperation('sale_sail_opportunity', 'claim', opp, { capabilityFallback: ['app:sale_sail:manage'] }) : (canManageGlobal && opp.ownerId === null);
+    const canAssignOpp = oppHasMeta ? canOperation('sale_sail_opportunity', 'assign', opp, { capabilityFallback: ['app:sale_sail:manage'] }) : canOperation('sale_sail', 'assign', null, { capabilityFallback: ['app:sale_sail:assign'] });
     const converted = Boolean(opp.converted || opp.convertedOrganisationId);
     const won = opp.stage === 'won';
     const checklistComplete = Boolean(opp.checklistState?.complete ?? opp.checklistComplete);
-    const canConvert = (opp.permissions?.canTransfer ?? store.can('app:sale_sail:transfer')) && won && !converted && checklistComplete;
+    const canConvert = (oppHasMeta ? canOperation('sale_sail_opportunity', 'transfer', opp, { capabilityFallback: ['app:sale_sail:transfer'] }) : canOperation('sale_sail', 'transfer', null, { capabilityFallback: ['app:sale_sail:transfer'] })) && won && !converted && checklistComplete;
     shell.setHeader({
       title: opp.name,
       subtitle: t('pages.saleSail.opportunityDetailSubtitle'),
@@ -702,7 +705,7 @@ async function renderOpportunityDetail(shell, id) {
       : `${renderAlert({ tone: "info", icon: null, dataAttrs: {"data-sale-sail-opportunity-stage-hint": ""}, contentHtml: `<div><i class="bi bi-info-circle me-1" aria-hidden="true"></i>${t('pages.saleSail.finalStepHint', { finalStep: `<strong>${escapeHtml(t('pages.saleSail.finalStepHeading'))}</strong>`, won: `<strong>${escapeHtml(t('domain.saleSail.stage.won'))}</strong>` })}</div>
           ${canManage ? `<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-mark-opportunity-won><i class="bi bi-trophy me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.markWonOfferAccepted'))}</button><button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-mark-opportunity-lost><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.markLostSubmit'))}</button></div>` : ''}` })}`) : '';
     const onboarding = onboardingCardHtml(opp.onboarding);
-    const canApproveOffers = Boolean(opp.permissions?.canApproveOffers ?? store.can('app:sale_sail:offers.approve'));
+    const canApproveOffers = Boolean(opp.permissions?.canApproveOffers ?? canOperation('sale_sail', 'approve', null, { capabilityFallback: ['app:sale_sail:offers.approve'] }));
     const offersCard = offersCardHtml(opp.offers || [], { canManage: canManage && !converted, canApprove: canApproveOffers, leadId: opp.leadId || '', opportunityId: opp.id });
     const quickLead = { id: opp.leadId || '', companyName: opp.companyName, contactName: opp.contactName, email: opp.email, interest: opp.notes, estimatedValue: opp.amount, currency: opp.currency };
     shell.contentEl.innerHTML = `<div data-sale-sail-opportunity-detail="${escapeHtml(opp.id)}">
@@ -858,7 +861,7 @@ async function renderOpportunityDetail(shell, id) {
 // --- Companies, contacts & activities ---------------------------------------
 
 async function renderCompanies(shell) {
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const [companyData, contactData] = await Promise.all([dataSource.listSaleSailCompanies(), dataSource.listSaleSailContacts()]);
     const companyRows = Array.isArray(companyData.items) ? companyData.items : [];
@@ -1003,7 +1006,7 @@ function bindActivityButtons(shell, redraw) {
 }
 
 async function renderActivities(shell) {
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const draw = async () => {
     const data = await dataSource.listSaleSailActivities();
     const activities = Array.isArray(data.items) ? data.items : [];
@@ -1041,7 +1044,7 @@ async function renderActivities(shell) {
           },
           {
             field: 'id', title: '', sortable: false, align: 'right', width: 96,
-            formatter: (value, activity) => `<div class="d-flex justify-content-end gap-1">${!activity.done ? `<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-complete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('pages.saleSail.markCompleteTitle'))}"><i class="bi bi-check2" aria-hidden="true"></i></button>` : ''}${store.can('app:sale_sail:manage') ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('pages.saleSail.deleteActivityTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}</div>`,
+            formatter: (value, activity) => `<div class="d-flex justify-content-end gap-1">${!activity.done ? `<button type="button" class="btn btn-outline-success btn-sm" data-sale-sail-complete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('pages.saleSail.markCompleteTitle'))}"><i class="bi bi-check2" aria-hidden="true"></i></button>` : ''}${canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] }) ? `<button type="button" class="btn btn-outline-danger btn-sm" data-sale-sail-delete-activity="${escapeHtml(activity.id)}" title="${escapeHtml(t('pages.saleSail.deleteActivityTitle'))}"><i class="bi bi-trash3" aria-hidden="true"></i></button>` : ''}</div>`,
           },
         ],
       });
@@ -1063,7 +1066,7 @@ async function renderCustomers(shell) {
     shell.contentEl.innerHTML = renderAlert({ tone: "warning", icon: null, role: "alert", dataAttrs: { "data-sale-sail-customers-error": "" }, contentHtml: `<strong>${escapeHtml(t('pages.saleSail.ttCustomerDataUnavailable'))}</strong> ${escapeHtml(errorMessage(error))}` });
     return;
   }
-  const canManage = store.can('app:sale_sail:manage');
+  const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   shell.setHeader({
     title: t('pages.saleSail.ttCustomersTitle'),
     subtitle: t('pages.saleSail.ttCustomersReadOnlySubtitle'),
@@ -1339,7 +1342,7 @@ async function renderReports(shell, ctx = {}) {
 }
 
 async function renderApprovals(shell) {
-  const canApproveOffers = store.can('app:sale_sail:offers.approve');
+  const canApproveOffers = canOperation('sale_sail', 'approve', null, { capabilityFallback: ['app:sale_sail:offers.approve'] });
   shell.setHeader({
     title: t('pages.saleSail.approvalsTitle'),
     subtitle: t('pages.saleSail.approvalsSubtitle'),
@@ -1368,7 +1371,7 @@ async function renderApprovals(shell) {
 /** Single page entry used by every Sale Sail route. */
 export async function renderSaleSailPage(ctx = {}) {
   const route = resolveRoute(ctx);
-  if (!store.can('app:sale_sail:view')) {
+  if (!canOperation('sale_sail', 'read', null, { capabilityFallback: ['app:sale_sail:view'] })) {
     renderErrorPage({
       path: ctx.path || '/sale-sail',
       kind: 'forbidden',

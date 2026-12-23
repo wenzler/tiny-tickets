@@ -30,7 +30,7 @@ final class SaleSailController
     public function checklist(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        if (!$ctx->can('app:sale_sail:view')) {
+        if (!$this->saleSail->canView($ctx)) {
             throw HttpException::forbidden('You do not have permission to view Sale Sail records.', 'sale_sail_view_forbidden');
         }
         return Response::json(['data' => ['items' => $this->saleSail->checklistTemplate()]]);

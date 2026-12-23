@@ -41,7 +41,41 @@ final class SaleSailMailService
         private readonly ?StorageInterface $store = null,
         private readonly ?UserRepositoryInterface $users = null,
         private readonly ?PrivacyService $privacy = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    private function authAccessMap(AuthContextDTO $ctx, string $type, array $object, array $operations): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, $type, $object, $operations);
+        }
+        return array_fill_keys($operations, false);
+    }
+
+    private function threadPolicyObject(SaleSailMailThreadDTO $thread): array
+    {
+        $lead = $thread->leadId !== null ? $this->repo->findLead($thread->tenantId, $thread->leadId) : null;
+        $opportunity = $thread->opportunityId !== null ? $this->repo->findOpportunity($thread->tenantId, $thread->opportunityId) : null;
+        return SaleSailPolicies::mailThreadObject($thread, [
+            'leadExists' => $lead !== null,
+            'leadOwnerId' => $lead?->ownerId,
+            'opportunityExists' => $opportunity !== null,
+            'opportunityOwnerId' => $opportunity?->ownerId,
+        ]);
+    }
+
+    private function messagePolicyObject(SaleSailMailMessageDTO $message): array
+    {
+        $thread = $this->repo->findMailThread($message->tenantId, $message->threadId);
+        return SaleSailPolicies::mailMessageObject($message, [
+            'thread' => $thread !== null ? $this->threadPolicyObject($thread) : null,
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -107,7 +141,7 @@ final class SaleSailMailService
     /** @return array<string, mixed> */
     public function inboundPolicy(AuthContextDTO $ctx): array
     {
-        if (!$ctx->can('app:sale_sail:inbound.receive') && !$ctx->can('app:sale_sail:mail.agent') && !$ctx->can('core:mail.agent') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if (!$this->allows($ctx, 'app:sale_sail:inbound.receive') && !$this->allows($ctx, 'app:sale_sail:mail.agent') && !$this->allows($ctx, 'core:mail.agent') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             throw HttpException::forbidden('This endpoint requires a Sale Sail mail agent or inbound token.', 'sale_sail_inbound_forbidden');
         }
         $tenantId = $ctx->tenant->id;
@@ -865,9 +899,10 @@ final class SaleSailMailService
             'knownDomains' => $known,
             'agents' => $this->mailAgentsSafe($ctx),
             'permissions' => [
-                'canManage' => $ctx->isMasterAdmin() || $ctx->can('core:admin.tenant') || $ctx->can('app:sale_sail:mail.manage'),
-                'canSend' => $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
+                'canManage' => $ctx->isMasterAdmin() || $this->allows($ctx, 'core:admin.tenant') || $this->allows($ctx, 'app:sale_sail:mail.manage'),
+                'canSend' => $this->allows($ctx, 'app:sale_sail:mail.use') || $this->allows($ctx, 'app:sale_sail:manage') || $this->allows($ctx, 'app:sale_sail:mail.manage'),
             ],
+            'access' => $this->authAccessMap($ctx, 'sale_sail_mail_settings', SaleSailPolicies::mailSettingsObject($tenantId), SaleSailPolicies::MAIL_SETTINGS_OPERATIONS),
         ];
     }
 
@@ -880,14 +915,15 @@ final class SaleSailMailService
         return [
             'outboundAccounts' => array_map(static fn (MailQueueDTO $a): array => ['id' => $a->id, 'name' => $a->name, 'email' => $a->email, 'isDefault' => $a->isDefault], $accounts),
             'defaultAccountId' => $settings['defaultAccountId'],
-            'canSend' => $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage'),
+            'canSend' => $this->allows($ctx, 'app:sale_sail:mail.use') || $this->allows($ctx, 'app:sale_sail:manage') || $this->allows($ctx, 'app:sale_sail:mail.manage'),
+            'access' => $this->authAccessMap($ctx, 'sale_sail_mail_settings', SaleSailPolicies::mailSettingsObject($tenantId), SaleSailPolicies::MAIL_SETTINGS_OPERATIONS),
         ];
     }
 
     /** @return array<string, mixed> */
     private function mailAgentsSafe(AuthContextDTO $ctx): array
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if (!$ctx->isMasterAdmin() && !$this->allows($ctx, 'core:admin.tenant') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             return ['items' => []];
         }
         return ['items' => $this->mailAgents($ctx)];
@@ -1003,9 +1039,10 @@ final class SaleSailMailService
             'ownerName' => $thread->ownerId !== null ? ($this->userName($thread->ownerId, $thread->tenantId) ?? '') : '',
         ];
         $view['permissions'] = [
-            'canCompose' => $this->threadManageableBy($ctx, $thread) && $ctx->can('app:sale_sail:mail.use'),
+            'canCompose' => $this->threadManageableBy($ctx, $thread) && $this->allows($ctx, 'app:sale_sail:mail.use'),
             'canViewAll' => $this->canViewAllMail($ctx),
         ];
+        $view['access'] = $this->authAccessMap($ctx, 'sale_sail_mail_thread', $this->threadPolicyObject($thread), SaleSailPolicies::MAIL_THREAD_OPERATIONS);
         return $view;
     }
 
@@ -1014,6 +1051,7 @@ final class SaleSailMailService
     {
         $tenantId = $ctx->tenant->id;
         $attachments = [];
+        $messagePolicy = $this->messagePolicyObject($message);
         foreach ($this->attachments->itemsForEntity($tenantId, 'sale_sail_mail_message', $message->id) as $attachment) {
             $attachments[] = [
                 'id' => $attachment->id,
@@ -1025,6 +1063,7 @@ final class SaleSailMailService
                 'uploadedById' => $attachment->uploadedById,
                 'uploadedByName' => $attachment->uploadedByName,
                 'uploadedAt' => $attachment->uploadedAt,
+                'access' => $this->authAccessMap($ctx, 'sale_sail_mail_attachment', $messagePolicy + ['id' => $attachment->id], SaleSailPolicies::MAIL_ATTACHMENT_OPERATIONS),
             ];
         }
         $manageable = $this->messageManageableBy($ctx, $message);
@@ -1037,6 +1076,7 @@ final class SaleSailMailService
         return $message->toArray() + [
             'attachments' => $attachments,
             'permissions' => $permissions,
+            'access' => $this->authAccessMap($ctx, 'sale_sail_mail_message', $messagePolicy, SaleSailPolicies::MAIL_MESSAGE_OPERATIONS),
         ];
     }
 
@@ -1439,17 +1479,29 @@ final class SaleSailMailService
 
     private function canViewAllMail(AuthContextDTO $ctx): bool
     {
-        return $ctx->can('app:sale_sail:viewAll');
+        return $this->allows($ctx, 'app:sale_sail:viewAll');
     }
 
     private function recordVisibleTo(AuthContextDTO $ctx, ?string $ownerId): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'read', [
+                'id' => 'record', 'tenantId' => $ctx->tenant->id, 'ownerId' => $ownerId,
+                'leadExists' => false, 'opportunityExists' => false,
+            ]);
+        }
         return $this->canViewAllMail($ctx) || $ownerId === null || $ownerId === $ctx->user->id;
     }
 
     private function recordManageableBy(AuthContextDTO $ctx, ?string $ownerId): bool
     {
-        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'manage', [
+                'id' => 'record', 'tenantId' => $ctx->tenant->id, 'ownerId' => $ownerId,
+                'leadExists' => false, 'opportunityExists' => false,
+            ]);
+        }
+        if (!$this->allows($ctx, 'app:sale_sail:mail.use') && !$this->allows($ctx, 'app:sale_sail:manage') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             return false;
         }
         return $this->canViewAllMail($ctx) || ($ownerId !== null && $ownerId === $ctx->user->id);
@@ -1457,6 +1509,9 @@ final class SaleSailMailService
 
     private function threadVisibleTo(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'read', $this->threadPolicyObject($thread));
+        }
         if ($this->canViewAllMail($ctx)) {
             return true;
         }
@@ -1477,6 +1532,9 @@ final class SaleSailMailService
 
     private function threadManageableBy(AuthContextDTO $ctx, SaleSailMailThreadDTO $thread): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_thread', 'manage', $this->threadPolicyObject($thread));
+        }
         if ($this->canViewAllMail($ctx)) {
             return true;
         }
@@ -1497,6 +1555,9 @@ final class SaleSailMailService
 
     private function messageVisibleTo(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_message', 'read', $this->messagePolicyObject($message));
+        }
         if ($this->canViewAllMail($ctx)) {
             return true;
         }
@@ -1509,7 +1570,10 @@ final class SaleSailMailService
 
     private function messageManageableBy(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
-        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_mail_message', 'manage', $this->messagePolicyObject($message));
+        }
+        if (!$this->allows($ctx, 'app:sale_sail:mail.use') && !$this->allows($ctx, 'app:sale_sail:manage') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             return false;
         }
         return $this->canViewAllMail($ctx) || ($message->ownerId !== null && $message->ownerId === $ctx->user->id);
@@ -1538,35 +1602,35 @@ final class SaleSailMailService
 
     private function requireMailView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:sale_sail:view') && !$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if (!$this->allows($ctx, 'app:sale_sail:view') && !$this->allows($ctx, 'app:sale_sail:mail.use') && !$this->allows($ctx, 'app:sale_sail:manage') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             throw HttpException::forbidden('You do not have permission to view Sale Sail mail.', 'sale_sail_view_forbidden');
         }
     }
 
     private function requireMailUse(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if (!$this->allows($ctx, 'app:sale_sail:mail.use') && !$this->allows($ctx, 'app:sale_sail:manage') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             throw HttpException::forbidden('You do not have permission to compose Sale Sail mail.', 'sale_sail_mail_forbidden');
         }
     }
 
     private function requireMailManage(AuthContextDTO $ctx): void
     {
-        if (!$ctx->isMasterAdmin() && !$ctx->can('core:admin.tenant') && !$ctx->can('app:sale_sail:mail.manage')) {
+        if (!$ctx->isMasterAdmin() && !$this->allows($ctx, 'core:admin.tenant') && !$this->allows($ctx, 'app:sale_sail:mail.manage')) {
             throw HttpException::forbidden('You do not have permission to manage Sale Sail mail settings.', 'sale_sail_mail_manage_forbidden');
         }
     }
 
     private function requireInbound(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:sale_sail:inbound.receive') && !$ctx->can('app:sale_sail:mail.agent') && !$ctx->can('core:mail.agent')) {
+        if (!$this->allows($ctx, 'app:sale_sail:inbound.receive') && !$this->allows($ctx, 'app:sale_sail:mail.agent') && !$this->allows($ctx, 'core:mail.agent')) {
             throw HttpException::forbidden('This endpoint requires a Sale Sail inbound mail gateway token.', 'sale_sail_inbound_forbidden');
         }
     }
 
     private function requireAgent(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:sale_sail:mail.agent') && !$ctx->can('core:mail.agent')) {
+        if (!$this->allows($ctx, 'app:sale_sail:mail.agent') && !$this->allows($ctx, 'core:mail.agent')) {
             throw HttpException::forbidden('This endpoint requires a Sale Sail mail gateway token.', 'sale_sail_mail_agent_forbidden');
         }
     }

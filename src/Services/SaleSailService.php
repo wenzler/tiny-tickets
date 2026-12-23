@@ -41,7 +41,31 @@ final class SaleSailService
         private readonly ?WorkspacePluginService $plugins = null,
         private readonly ?AttachmentService $attachments = null,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    private function authCan(AuthContextDTO $ctx, string $type, string $operation, mixed $object = null): bool
+    {
+        return $this->authorization !== null && $this->authorization->can($ctx, $type, $operation, $object);
+    }
+
+    private function authAccessMap(AuthContextDTO $ctx, string $type, array $object, array $operations): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, $type, $object, $operations);
+        }
+        return array_fill_keys($operations, false);
+    }
+
+    public function canView(AuthContextDTO $ctx): bool
+    {
+        return $this->allows($ctx, 'app:sale_sail:view');
     }
 
     /** @param array<string, mixed> $params @return array<string, mixed> */
@@ -171,16 +195,53 @@ final class SaleSailService
                 'percent' => $checklistTotal > 0 ? (int) round($checklistDone * 100 / $checklistTotal) : 0,
             ],
             'recentLeads' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead, $ctx), array_slice($leads, 0, 5)),
-            'recentActivities' => array_map(fn (SaleSailActivityDTO $activity): array => $this->activityView($activity), array_slice($activities, 0, 8)),
+            'recentActivities' => array_map(fn (SaleSailActivityDTO $activity): array => $this->activityView($activity, $ctx), array_slice($activities, 0, 8)),
             'template' => $template,
             'permissions' => [
                 'canManage' => $this->canManage($ctx),
-                'canTransfer' => $ctx->can('app:sale_sail:transfer'),
-                'canViewReports' => $ctx->can('app:sale_sail:reports.view'),
+                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer'),
+                'canViewReports' => $this->allows($ctx, 'app:sale_sail:reports.view'),
                 'canViewAll' => $this->canViewAll($ctx),
                 'canAssign' => $this->canAssignRecords($ctx),
                 'canApproveOffers' => $this->canApproveOffers($ctx),
             ],
+            'access' => [
+                'read' => true,
+                'create' => $this->canManage($ctx),
+                'manage' => $this->canManage($ctx),
+                'transfer' => $this->allows($ctx, 'app:sale_sail:transfer'),
+                'reports_read' => $this->allows($ctx, 'app:sale_sail:reports.view'),
+                'view_all' => $this->canViewAll($ctx),
+                'assign' => $this->canAssignRecords($ctx),
+                'approve' => $this->canApproveOffers($ctx),
+            ],
+        ];
+    }
+
+    /**
+     * Visibility-filtered lookup options for Sale Sail metadata. Hidden leads,
+     * opportunities, activities, companies and contacts never enter tenant
+     * metadata outside the caller's ownership/view-all scope.
+     *
+     * @return array<string, array<int, array<string, mixed>>>
+     */
+    public function metadataOptions(AuthContextDTO $ctx): array
+    {
+        $tenantId = $ctx->tenant->id;
+        $leads = array_values(array_filter($this->repo->leadsForTenant($tenantId), fn (SaleSailLeadDTO $l): bool => $this->canViewRecord($ctx, $l->ownerId)));
+        $opportunities = array_values(array_filter($this->repo->opportunitiesForTenant($tenantId), fn (SaleSailOpportunityDTO $o): bool => $this->canViewRecord($ctx, $o->ownerId)));
+        $visibleCompanyIds = $this->visibleCompanyIds($ctx);
+        $visibleContactIds = $this->visibleContactIds($ctx);
+        $companies = array_values(array_filter($this->repo->companiesForTenant($tenantId), static fn (SaleSailCompanyDTO $c): bool => $visibleCompanyIds === null || in_array($c->id, $visibleCompanyIds, true)));
+        $contacts = array_values(array_filter($this->repo->contactsForTenant($tenantId), static fn (SaleSailContactDTO $c): bool => $visibleContactIds === null || in_array($c->id, $visibleContactIds, true)));
+        $activities = $this->filterVisibleActivities($ctx, $this->repo->activitiesForTenant($tenantId), $leads, $opportunities);
+        return [
+            'companies' => $companies,
+            'contacts' => $contacts,
+            'campaigns' => $this->repo->campaignsForTenant($tenantId),
+            'leads' => $leads,
+            'opportunities' => $opportunities,
+            'activities' => $activities,
         ];
     }
 
@@ -350,7 +411,7 @@ final class SaleSailService
             $items = array_values(array_filter($items, static fn (SaleSailCampaignDTO $c): bool => str_contains(mb_strtolower($c->name . ' ' . $c->product . ' ' . $c->context), $search)));
         }
         usort($items, static fn (SaleSailCampaignDTO $a, SaleSailCampaignDTO $b): int => strnatcasecmp($a->name, $b->name));
-        return ['items' => array_map(fn (SaleSailCampaignDTO $c): array => $this->campaignView($c), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailCampaignDTO $c): array => $this->campaignView($c, $ctx), $items), 'total' => count($items), 'access' => ['read' => true, 'create' => $this->canManage($ctx), 'update' => $this->canManage($ctx), 'delete' => $this->canManage($ctx), 'manage' => $this->canManage($ctx)]];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -369,7 +430,7 @@ final class SaleSailService
             $clean['infoPackageSubject'], $clean['infoPackageBody'], $now, $now
         );
         $this->repo->saveCampaign($campaign);
-        return $this->campaignView($campaign);
+        return $this->campaignView($campaign, $ctx);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -389,7 +450,7 @@ final class SaleSailService
             $clean['infoPackageSubject'], $clean['infoPackageBody'], $existing->createdAt, Dates::now()
         );
         $this->repo->saveCampaign($campaign);
-        return $this->campaignView($campaign);
+        return $this->campaignView($campaign, $ctx);
     }
 
     /** @return array<string, mixed> */
@@ -469,7 +530,7 @@ final class SaleSailService
     }
 
     /** @return array<string, mixed> */
-    private function campaignView(SaleSailCampaignDTO $campaign): array
+    private function campaignView(SaleSailCampaignDTO $campaign, ?AuthContextDTO $ctx = null): array
     {
         $total = 0;
         $open = 0;
@@ -481,7 +542,11 @@ final class SaleSailService
                 }
             }
         }
-        return $campaign->toArray() + ['leadCount' => $total, 'openLeadCount' => $open];
+        $row = $campaign->toArray() + ['leadCount' => $total, 'openLeadCount' => $open];
+        if ($ctx !== null) {
+            $row['access'] = $this->campaignAccessMap($ctx, $campaign);
+        }
+        return $row;
     }
 
     private function mergeScriptPlaceholders(string $text, ?SaleSailCampaignDTO $campaign, SaleSailLeadDTO $lead, ?SaleSailCompanyDTO $company, ?SaleSailContactDTO $contact): string
@@ -1606,7 +1671,7 @@ final class SaleSailService
                 $contactCounts[$contact->companyId] = ($contactCounts[$contact->companyId] ?? 0) + 1;
             }
         }
-        return ['items' => array_map(fn (SaleSailCompanyDTO $c): array => $this->companyView($c, $contactCounts[$c->id] ?? 0), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailCompanyDTO $c): array => $this->companyView($c, $contactCounts[$c->id] ?? 0, $ctx), $items), 'total' => count($items)];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1625,7 +1690,7 @@ final class SaleSailService
             null, null, $now, $now
         );
         $this->repo->saveCompany($company);
-        return $this->companyView($company);
+        return $this->companyView($company, null, $ctx);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1648,7 +1713,7 @@ final class SaleSailService
             $existing->convertedOrganisationId, $existing->convertedAt, $existing->createdAt, Dates::now()
         );
         $this->repo->saveCompany($company);
-        return $this->companyView($company);
+        return $this->companyView($company, null, $ctx);
     }
 
     /** @return array<string, mixed> */
@@ -1685,7 +1750,7 @@ final class SaleSailService
             $items = array_values(array_filter($items, static fn (SaleSailContactDTO $c): bool => str_contains(mb_strtolower($c->name . ' ' . $c->email . ' ' . $c->jobTitle), $search)));
         }
         usort($items, static fn (SaleSailContactDTO $a, SaleSailContactDTO $b): int => strnatcasecmp($a->name, $b->name));
-        return ['items' => array_map(fn (SaleSailContactDTO $c): array => $this->contactView($c, $companies), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailContactDTO $c): array => $this->contactView($c, $companies, $ctx), $items), 'total' => count($items)];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1703,7 +1768,7 @@ final class SaleSailService
             $clean['phone'], $clean['jobTitle'], $clean['notes'], 'manual', null, null, $now, $now
         );
         $this->repo->saveContact($contact);
-        return $this->contactView($contact, $this->companyNames($ctx->tenant->id));
+        return $this->contactView($contact, $this->companyNames($ctx->tenant->id), $ctx);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1726,7 +1791,7 @@ final class SaleSailService
             $existing->convertedContactId, $existing->convertedAt, $existing->createdAt, Dates::now()
         );
         $this->repo->saveContact($contact);
-        return $this->contactView($contact, $this->companyNames($ctx->tenant->id));
+        return $this->contactView($contact, $this->companyNames($ctx->tenant->id), $ctx);
     }
 
     /** @return array<string, mixed> */
@@ -1772,7 +1837,7 @@ final class SaleSailService
             $items = array_values(array_filter($items, static fn (SaleSailActivityDTO $a): bool => $a->type === $type));
         }
         usort($items, static fn (SaleSailActivityDTO $a, SaleSailActivityDTO $b): int => strcmp($b->createdAt, $a->createdAt));
-        return ['items' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $ctx), $items), 'total' => count($items)];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1818,7 +1883,7 @@ final class SaleSailService
                 $this->repo->saveLead($lead);
             }
         }
-        return $this->activityView($activity);
+        return $this->activityView($activity, $ctx);
     }
 
     /** @return array<string, mixed> */
@@ -1829,7 +1894,7 @@ final class SaleSailService
         $activity->completedAt = $activity->completedAt ?? Dates::now();
         $activity->updatedAt = Dates::now();
         $this->repo->saveActivity($activity);
-        return $this->activityView($activity);
+        return $this->activityView($activity, $ctx);
     }
 
     /** @return array<string, mixed> */
@@ -2006,6 +2071,7 @@ final class SaleSailService
             'ownerId' => $ctx->user->id,
             'contacts' => $searchContacts,
             'permissions' => ['canManage' => $this->canManage($ctx)],
+            'access' => $this->authAccessMap($ctx, 'sale_sail_cold_calling_queue', SaleSailPolicies::queueObject($ctx->tenant->id, $ctx->user->id), SaleSailPolicies::QUEUE_OPERATIONS),
         ];
     }
 
@@ -2604,7 +2670,7 @@ final class SaleSailService
     public function transferLead(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireManage($ctx);
-        if (!$ctx->can('app:sale_sail:transfer')) {
+        if (!$this->allows($ctx, 'app:sale_sail:transfer')) {
             throw HttpException::forbidden('Your role cannot transfer leads into Tiny Tickets.', 'sale_sail_transfer_forbidden');
         }
         $lead = $this->findVisibleLeadOrFail($ctx, $id);
@@ -2733,7 +2799,7 @@ final class SaleSailService
     public function transferOpportunity(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireManage($ctx);
-        if (!$ctx->can('app:sale_sail:transfer')) {
+        if (!$this->allows($ctx, 'app:sale_sail:transfer')) {
             throw HttpException::forbidden('Your role cannot convert opportunities into Tiny Tickets customers.', 'sale_sail_transfer_forbidden');
         }
         $tenantId = $ctx->tenant->id;
@@ -2925,7 +2991,7 @@ final class SaleSailService
     public function reports(AuthContextDTO $ctx, array $params = []): array
     {
         $this->requireView($ctx);
-        if (!$ctx->can('app:sale_sail:reports.view')) {
+        if (!$this->allows($ctx, 'app:sale_sail:reports.view')) {
             throw HttpException::forbidden('Your role cannot view Sale Sail reports.', 'sale_sail_reports_forbidden');
         }
         $tenantId = $ctx->tenant->id;
@@ -3125,6 +3191,7 @@ final class SaleSailService
             ],
             'ownerFilter' => $ownerFilter,
             'generatedAt' => Dates::now(),
+            'access' => $this->authAccessMap($ctx, 'sale_sail_report', SaleSailPolicies::reportObject($ctx->tenant->id), SaleSailPolicies::REPORT_OPERATIONS),
         ];
     }
 
@@ -4302,7 +4369,7 @@ final class SaleSailService
             static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
         ));
         $onboardingItems = array_map(
-            fn (SaleSailActivityDTO $a): array => $this->activityView($a),
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $ctx),
             array_reverse($onboardingActivities)
         );
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
@@ -4322,7 +4389,7 @@ final class SaleSailService
                 'missingFields' => $state['missingFields'],
                 'fieldsComplete' => $state['missingFields'] === [],
             ],
-            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $activities),
+            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $ctx), $activities),
             'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o, $ctx), $this->offersForLead($tenantId, $lead->id)),
             'opportunities' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o, $ctx), $opportunities),
             'onboarding' => [
@@ -4339,10 +4406,11 @@ final class SaleSailService
             $detail['permissions'] = [
                 'canManage' => $this->canManageRecord($ctx, $lead->ownerId),
                 'canAssign' => $this->canManageRecord($ctx, $lead->ownerId),
-                'canClaim' => $ctx->can('app:sale_sail:manage') && $lead->ownerId === null,
+                'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $lead->ownerId === null,
                 'canApproveOffers' => $this->canApproveOffers($ctx),
-                'canTransfer' => $ctx->can('app:sale_sail:transfer') && $this->canManageRecord($ctx, $lead->ownerId),
+                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $lead->ownerId),
             ];
+            $detail['access'] = $this->leadAccessMap($ctx, $lead);
         }
         return $detail;
     }
@@ -4365,9 +4433,10 @@ final class SaleSailService
         if ($ctx !== null) {
             $row['permissions'] = [
                 'canManage' => $this->canManageRecord($ctx, $lead->ownerId),
-                'canClaim' => $ctx->can('app:sale_sail:manage') && $lead->ownerId === null,
+                'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $lead->ownerId === null,
                 'canAssign' => $this->canManageRecord($ctx, $lead->ownerId),
             ];
+            $row['access'] = $this->leadAccessMap($ctx, $lead);
         }
         return $row;
     }
@@ -4413,7 +4482,7 @@ final class SaleSailService
             static fn (SaleSailActivityDTO $activity): bool => $activity->source === 'onboarding'
         ));
         $onboardingItems = array_map(
-            fn (SaleSailActivityDTO $a): array => $this->activityView($a),
+            fn (SaleSailActivityDTO $a): array => $this->activityView($a, $ctx),
             array_reverse($onboardingActivities)
         );
         $onboardingDone = count(array_filter($onboardingItems, static fn (array $a): bool => (bool) ($a['done'] ?? false)));
@@ -4445,7 +4514,7 @@ final class SaleSailService
                 'missing' => $progress['missing'],
                 'next' => $progress['next'],
             ],
-            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a), $activities),
+            'activities' => array_map(fn (SaleSailActivityDTO $a): array => $this->activityView($a, $ctx), $activities),
             'offers' => array_map(fn (SaleSailOfferDTO $o): array => $this->offerView($o, $ctx), $this->offersForOpportunity($opportunity)),
             'onboarding' => [
                 'items' => $onboardingItems,
@@ -4459,10 +4528,11 @@ final class SaleSailService
             $detail['permissions'] = [
                 'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId),
                 'canAssign' => $this->canManageRecord($ctx, $opportunity->ownerId),
-                'canClaim' => $ctx->can('app:sale_sail:manage') && $opportunity->ownerId === null,
+                'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $opportunity->ownerId === null,
                 'canApproveOffers' => $this->canApproveOffers($ctx),
-                'canTransfer' => $ctx->can('app:sale_sail:transfer') && $this->canManageRecord($ctx, $opportunity->ownerId),
+                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $opportunity->ownerId),
             ];
+            $detail['access'] = $this->opportunityAccessMap($ctx, $opportunity);
         }
         return $detail;
     }
@@ -4646,6 +4716,7 @@ final class SaleSailService
                 'canSupersede' => ($isApprover && in_array($offer->status, ['draft', 'prepared', 'sent', 'accepted', 'declined'], true))
                     || ($manageable && in_array($offer->status, ['prepared', 'sent', 'accepted', 'declined'], true)),
             ];
+            $row['access'] = $this->offerAccessMap($ctx, $offer, $selfBlocked);
         }
         return $row;
     }
@@ -4741,15 +4812,16 @@ final class SaleSailService
         if ($ctx !== null) {
             $row['permissions'] = [
                 'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId),
-                'canClaim' => $ctx->can('app:sale_sail:manage') && $opportunity->ownerId === null,
+                'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $opportunity->ownerId === null,
                 'canAssign' => $this->canManageRecord($ctx, $opportunity->ownerId),
             ];
+            $row['access'] = $this->opportunityAccessMap($ctx, $opportunity);
         }
         return $row;
     }
 
     /** @return array<string, mixed> */
-    private function companyView(SaleSailCompanyDTO $company, ?int $contactCount = null): array
+    private function companyView(SaleSailCompanyDTO $company, ?int $contactCount = null, ?AuthContextDTO $ctx = null): array
     {
         $row = $company->toArray();
         $row['contactCount'] = $contactCount ?? count(array_filter(
@@ -4757,23 +4829,32 @@ final class SaleSailService
             static fn (SaleSailContactDTO $c): bool => $c->companyId === $company->id
         ));
         $row['converted'] = $company->convertedOrganisationId !== null;
+        if ($ctx !== null) {
+            $row['access'] = $this->companyAccessMap($ctx, $company);
+        }
         return $row;
     }
 
     /** @param array<string, string> $companies @return array<string, mixed> */
-    private function contactView(SaleSailContactDTO $contact, array $companies): array
+    private function contactView(SaleSailContactDTO $contact, array $companies, ?AuthContextDTO $ctx = null): array
     {
         $row = $contact->toArray();
         $row['companyName'] = $contact->companyId !== null ? ($companies[$contact->companyId] ?? '') : '';
         $row['converted'] = $contact->convertedContactId !== null;
+        if ($ctx !== null) {
+            $row['access'] = $this->contactAccessMap($ctx, $contact);
+        }
         return $row;
     }
 
     /** @return array<string, mixed> */
-    private function activityView(SaleSailActivityDTO $activity): array
+    private function activityView(SaleSailActivityDTO $activity, ?AuthContextDTO $ctx = null): array
     {
         $row = $activity->toArray();
         $row['done'] = $activity->completedAt !== null;
+        if ($ctx !== null) {
+            $row['access'] = $this->activityAccessMap($ctx, $activity);
+        }
         return $row;
     }
 
@@ -5402,6 +5483,78 @@ final class SaleSailService
         return $out !== [] ? array_values(array_unique($out)) : ['outbound_call', 'inbound_email', 'referral', 'web', 'event', 'manual'];
     }
 
+    /** @return array<string, bool> */
+    private function leadAccessMap(AuthContextDTO $ctx, SaleSailLeadDTO $lead): array
+    {
+        return $this->authAccessMap($ctx, 'sale_sail_lead', SaleSailPolicies::leadObject($lead), SaleSailPolicies::LEAD_OPERATIONS);
+    }
+
+    /** @return array<string, bool> */
+    private function opportunityAccessMap(AuthContextDTO $ctx, SaleSailOpportunityDTO $opportunity): array
+    {
+        return $this->authAccessMap($ctx, 'sale_sail_opportunity', SaleSailPolicies::opportunityObject($opportunity), SaleSailPolicies::LEAD_OPERATIONS);
+    }
+
+    /** @return array<string, bool> */
+    private function offerAccessMap(AuthContextDTO $ctx, SaleSailOfferDTO $offer, bool $selfBlocked = false): array
+    {
+        $map = $this->authAccessMap($ctx, 'sale_sail_offer', $this->offerPolicyObject($offer), SaleSailPolicies::OFFER_OPERATIONS);
+        if ($selfBlocked) {
+            $map['approve'] = false;
+        }
+        return $map;
+    }
+
+    /** @return array<string, bool> */
+    private function companyAccessMap(AuthContextDTO $ctx, SaleSailCompanyDTO $company): array
+    {
+        $linked = false;
+        $owners = [];
+        foreach ($this->repo->leadsForTenant($company->tenantId) as $lead) {
+            if ($lead->companyId === $company->id) {
+                $linked = true;
+                $owners[] = $lead->ownerId;
+            }
+        }
+        $object = SaleSailPolicies::ownershipObject($company->id, $company->tenantId, $linked, $owners);
+        return $this->authAccessMap($ctx, 'sale_sail_company', $object, SaleSailPolicies::COMPANY_OPERATIONS);
+    }
+
+    /** @return array<string, bool> */
+    private function contactAccessMap(AuthContextDTO $ctx, SaleSailContactDTO $contact): array
+    {
+        $linked = false;
+        $owners = [];
+        foreach ($this->repo->leadsForTenant($contact->tenantId) as $lead) {
+            if ($lead->contactId === $contact->id) {
+                $linked = true;
+                $owners[] = $lead->ownerId;
+            }
+        }
+        $object = SaleSailPolicies::ownershipObject($contact->id, $contact->tenantId, $linked, $owners);
+        return $this->authAccessMap($ctx, 'sale_sail_contact', $object, SaleSailPolicies::CONTACT_OPERATIONS);
+    }
+
+    /** @return array<string, bool> */
+    private function activityAccessMap(AuthContextDTO $ctx, SaleSailActivityDTO $activity): array
+    {
+        $lead = $activity->leadId !== null ? $this->repo->findLead($activity->tenantId, $activity->leadId) : null;
+        $opportunity = $activity->opportunityId !== null ? $this->repo->findOpportunity($activity->tenantId, $activity->opportunityId) : null;
+        $object = SaleSailPolicies::activityObject($activity, [
+            'leadExists' => $lead !== null,
+            'leadOwnerId' => $lead?->ownerId,
+            'opportunityExists' => $opportunity !== null,
+            'opportunityOwnerId' => $opportunity?->ownerId,
+        ]);
+        return $this->authAccessMap($ctx, 'sale_sail_activity', $object, SaleSailPolicies::ACTIVITY_OPERATIONS);
+    }
+
+    /** @return array<string, bool> */
+    private function campaignAccessMap(AuthContextDTO $ctx, SaleSailCampaignDTO $campaign): array
+    {
+        return $this->authAccessMap($ctx, 'sale_sail_campaign', SaleSailPolicies::campaignObject($campaign), SaleSailPolicies::CAMPAIGN_OPERATIONS);
+    }
+
     private function findLeadOrFail(AuthContextDTO $ctx, string $id): SaleSailLeadDTO
     {
         $lead = $this->repo->findLead($ctx->tenant->id, $id);
@@ -5460,17 +5613,17 @@ final class SaleSailService
 
     private function canViewAll(AuthContextDTO $ctx): bool
     {
-        return $ctx->can('app:sale_sail:viewAll');
+        return $this->allows($ctx, 'app:sale_sail:viewAll');
     }
 
     private function canAssignRecords(AuthContextDTO $ctx): bool
     {
-        return $ctx->can('app:sale_sail:assign');
+        return $this->allows($ctx, 'app:sale_sail:assign');
     }
 
     private function canApproveOffers(AuthContextDTO $ctx): bool
     {
-        return $ctx->can('app:sale_sail:offers.approve');
+        return $this->allows($ctx, 'app:sale_sail:offers.approve');
     }
 
     /** @return array{self:bool,allowed:bool,blocked:bool,soleApprover:bool,strict:bool,peerCount:int} */
@@ -5507,11 +5660,25 @@ final class SaleSailService
 
     private function canViewRecord(AuthContextDTO $ctx, ?string $ownerId): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_lead', 'read', [
+                'id' => 'record',
+                'tenantId' => $ctx->tenant->id,
+                'ownerId' => $ownerId,
+            ]);
+        }
         return $this->canViewAll($ctx) || $ownerId === null || $ownerId === $ctx->user->id;
     }
 
     private function canManageRecord(AuthContextDTO $ctx, ?string $ownerId): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_lead', 'manage', [
+                'id' => 'record',
+                'tenantId' => $ctx->tenant->id,
+                'ownerId' => $ownerId,
+            ]);
+        }
         if (!$this->canManage($ctx)) {
             return false;
         }
@@ -5677,8 +5844,17 @@ final class SaleSailService
         return ['linked' => $linked, 'owners' => $owners];
     }
 
+    private function offerPolicyObject(SaleSailOfferDTO $offer): array
+    {
+        $info = $this->offerAccessInfo($offer);
+        return SaleSailPolicies::offerObject($offer, (bool) $info['linked'], $info['owners']);
+    }
+
     private function offerVisibleTo(AuthContextDTO $ctx, SaleSailOfferDTO $offer): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_offer', 'read', $this->offerPolicyObject($offer));
+        }
         if ($this->canViewAll($ctx)) {
             return true;
         }
@@ -5696,6 +5872,9 @@ final class SaleSailService
 
     private function offerManageableBy(AuthContextDTO $ctx, SaleSailOfferDTO $offer): bool
     {
+        if ($this->authorization !== null) {
+            return $this->authorization->can($ctx, 'sale_sail_offer', 'manage', $this->offerPolicyObject($offer));
+        }
         if (!$this->canManage($ctx)) {
             return false;
         }
@@ -5874,12 +6053,12 @@ final class SaleSailService
 
     private function canManage(AuthContextDTO $ctx): bool
     {
-        return $ctx->can('app:sale_sail:manage');
+        return $this->allows($ctx, 'app:sale_sail:manage');
     }
 
     private function requireView(AuthContextDTO $ctx): void
     {
-        if (!$ctx->can('app:sale_sail:view')) {
+        if (!$this->allows($ctx, 'app:sale_sail:view')) {
             throw HttpException::forbidden('You do not have permission to view Sale Sail records.', 'sale_sail_view_forbidden');
         }
     }

@@ -14,6 +14,7 @@ const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { renderSaleSailSidebar, hydratePluginSidebar } = await import('../../public/assets/js/ui/plugin-sidebar.js');
 const saleSailModule = (await import('../../public/assets/js/modules/sale-sail.js')).default;
 const { activePluginForPath } = await import('../../public/assets/js/modules/index.js');
+const { offersCardHtml, mailThreadsHtml } = await import('../../public/assets/js/ui/sale-sail-widgets.js');
 
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 const formNames = ['sale_sail_lead', 'sale_sail_opportunity', 'sale_sail_offer', 'sale_sail_company', 'sale_sail_contact', 'sale_sail_activity', 'sale_sail_transfer', 'sale_sail_reason', 'sale_sail_campaign', 'sale_sail_referral'];
@@ -2027,4 +2028,68 @@ test('Sale Sail mail admin settings page renders known prospect domains and save
   assert.equal(saved.defaultAccountId, 'mq_sales');
   assert.equal(saved.unknownSenderPolicy, 'create_lead');
   assert.match(saved.allowedDomains, /extra\.example/);
+});
+
+
+test('Sale Sail overview, detail, offer widgets and mail settings consume server access maps over legacy permissions', async () => {
+  stubDataSource({
+    getSaleSailOverview: async () => baseOverview({
+      counts: { openLeads: 1, openOpportunities: 0, companies: 1, activities: 0, pendingOfferApprovals: 1 },
+      permissions: { canManage: true, canTransfer: true, canViewReports: true, canApproveOffers: true, canAssign: true },
+      access: { read: true, create: false, manage: false, transfer: false, reports_read: false, view_all: false, assign: false, approve: false },
+    }),
+  });
+  store.state.meta = { ...baseMeta(), saleSailPermissions: { accessMap: { view: true, manage: false, transfer: false, reports_read: false, approve: false } } };
+  await renderSaleSailPage({ path: '/sale-sail', query: {}, params: {} });
+  const overviewEl = await waitFor(() => document.querySelector('[data-sale-sail-overview]'));
+  assert.equal(document.querySelector('[data-sale-sail-new-lead]'), null, 'overview access create/manage=false hides new lead despite legacy canManage=true');
+  assert.equal(document.querySelector('[data-sale-sail-import-vcard]'), null, 'overview access manage=false hides import');
+  assert.equal(overviewEl.querySelector('a[href="#/sale-sail/approvals"]'), null, 'overview access approve=false hides approvals link despite legacy canApproveOffers=true');
+
+  const lead = {
+    ...makeLead(false),
+    permissions: { canManage: true, canClaim: true, canAssign: true, canTransfer: true, canApproveOffers: true },
+    access: { read: true, create: false, manage: false, update: false, delete: false, claim: false, assign: false, transfer: false, checklist: false, approve: false },
+  };
+  stubDataSource({
+    getSaleSailLead: async () => lead,
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: { outboundAccounts: [], canSend: false } }),
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_1', query: {}, params: {} });
+  const detail = await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_1"]'));
+  assert.ok(detail);
+  assert.equal(document.querySelector('[data-sale-sail-claim-lead-detail]'), null, 'lead access claim=false hides claim despite legacy canClaim=true');
+  assert.equal(document.querySelector('[data-sale-sail-edit-lead]'), null, 'lead access manage=false hides edit');
+  assert.equal(document.querySelector('[data-sale-sail-delete-lead]'), null, 'lead access manage=false hides delete');
+
+  const strictOffer = {
+    id: 'ssf_strict', title: 'Strict offer', amount: 1000, currency: 'GBP', status: 'draft', offerType: 'preliminary',
+    permissions: { canEdit: true, canDelete: true, canSubmit: true, canApprove: true, canRequestChanges: true, canSendOffer: true, canMarkAccepted: true, canMarkDeclined: true, canSupersede: true },
+    access: { read: true, update: false, delete: false, submit: false, approve: false, request_changes: false, send: false, mark_accepted: false, mark_declined: false, supersede: false },
+  };
+  const offerHtml = offersCardHtml([strictOffer], { canManage: true, canApprove: true, leadId: 'ssl_1' });
+  const offerHost = document.createElement('div');
+  offerHost.innerHTML = offerHtml;
+  for (const selector of ['[data-sale-sail-submit-offer]', '[data-sale-sail-approve-offer]', '[data-sale-sail-request-changes-offer]', '[data-sale-sail-send-offer]', '[data-sale-sail-edit-offer]', '[data-sale-sail-delete-offer]']) {
+    assert.equal(offerHost.querySelector(selector), null, `offer access map hides ${selector} despite legacy permissions`);
+  }
+
+  const thread = {
+    id: 'sst_strict', subject: 'Strict thread', messages: [], permissions: { canCompose: true },
+    access: { read: true, compose: false, manage: false },
+  };
+  const threadsHost = document.createElement('div');
+  threadsHost.innerHTML = mailThreadsHtml([thread], { canSend: true });
+  assert.equal(threadsHost.querySelector('[data-sale-sail-mail-reply]'), null, 'mail thread access compose=false hides reply despite legacy canCompose=true');
+
+  const strictSettings = {
+    accounts: [], outboundAccounts: [], knownDomains: [], allowedDomains: [], unknownSenderPolicy: 'create_lead', agents: { items: [] },
+    permissions: { canManage: true, canSend: true },
+    access: { read: true, manage: false, send: true },
+  };
+  stubDataSource({ getSaleSailMailSettings: async () => strictSettings });
+  await renderSaleSailMailSettingsPage({ path: '/admin/sale-sail/mail', isCurrent: () => true });
+  const settingsHost = await waitFor(() => document.querySelector('[data-sale-sail-mail-settings]'));
+  assert.equal(settingsHost.querySelector('[data-sale-sail-mail-settings-save]'), null, 'mail settings access manage=false hides save despite legacy canManage=true');
+  assert.equal(settingsHost.querySelector('[data-sale-sail-mail-default-account]').disabled, true, 'mail settings access manage=false disables inputs');
 });

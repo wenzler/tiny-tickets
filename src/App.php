@@ -924,7 +924,8 @@ final class App
             $this->attachmentService,
             $this->store,
             $this->usersRepo,
-            $this->privacy
+            $this->privacy,
+            $this->authorization
         );
         $this->saleSailService = new SaleSailService(
             $this->saleSailRepo,
@@ -934,7 +935,8 @@ final class App
             $this->saleSailMailService,
             $this->workspacePlugins,
             $this->attachmentService,
-            $this->approvalPolicyService
+            $this->approvalPolicyService,
+            $this->authorization
         );
         $this->demoSeeder = new DemoSeeder($this);
         $this->jobHandlers = new JobHandlerRegistry();
