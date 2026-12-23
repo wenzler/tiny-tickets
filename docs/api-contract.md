@@ -1,5 +1,17 @@
 # JSON API presentation contract
 
+## Versioned OpenAPI contract and bot actors
+
+The maintained OpenAPI 3.1 contract lives at [`docs/api/openapi.json`](api/openapi.json). It covers every active `/api` route registered by modules, bearer/session authentication, request/response envelopes, error schema (`error.code`/`message`/`details`), pagination/filter/sort parameters, workflow status codes and `x-tiny-tickets-authorization` metadata generated from the same core policy registry used at runtime (`x-tiny-tickets.policy` per operation links routes to object types, operations and permissions). The generator and route-coverage check are dependency-free:
+
+```bash
+php bin/openapi.php --write   # regenerate docs/api/openapi.json after route/policy changes
+php bin/openapi.php --check   # fail on missing/extra routes, invalid structure or policy drift
+```
+
+The check runs in the PHP test suite and `npm run test:all` (via `npm run test:openapi`) using only PHP standard library code (no runtime or dev dependencies). Raw workflow/priority/impact/urgency/category/channel/resolution-code enums are generated from `config/itsm/incidents.json` into the spec components. API-only bot/service actor setup, least-privilege roles/queue scopes, bearer-token recipes for incident search/inspect/assign/route/status/comment/resolve, error handling and audit attribution are documented in [`docs/api/bot-actors.md`](bot-actors.md). Bots are ordinary API-only tenant users; sidecar AI assistants, model calls and suggestion feeds are explicitly out of scope. See [#9](https://github.com/wenzler/tiny-tickets/issues/9) for the bot actor API contract and the core authorization milestone for the policy model.
+
+
 Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a presentation layer. The browser (or any other client) owns localization, themes, badges, icons and value formatting.
 
 ## Rules

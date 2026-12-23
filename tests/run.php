@@ -20937,6 +20937,176 @@ test('core kernel, platform, data administration and app grant policies enforce 
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 
+test('OpenAPI contract covers every registered route and mirrors core authorization metadata', function () use ($app): void {
+    $root = dirname(__DIR__);
+    $specPath = $root . '/docs/api/openapi.json';
+    ok(is_file($specPath), 'OpenAPI spec exists');
+    $spec = json_decode((string) file_get_contents($specPath), true);
+    ok(is_array($spec), 'OpenAPI spec is valid JSON');
+    same('3.1.0', $spec['openapi'] ?? null);
+    ok(is_array($spec['paths'] ?? null) && count($spec['paths']) > 300, 'OpenAPI paths are generated');
+    ok(isset($spec['components']['schemas']['ErrorEnvelope'], $spec['components']['schemas']['JsonEnvelope'], $spec['components']['securitySchemes']['bearerAuth']), 'OpenAPI defines bearer security and error/response envelopes');
+    ok(isset($spec['components']['parameters']['Limit'], $spec['components']['parameters']['Offset'], $spec['components']['parameters']['Search'], $spec['components']['parameters']['Sort'], $spec['components']['parameters']['Order']), 'OpenAPI defines pagination/filter/sort parameters');
+    ok(isset($spec['x-tiny-tickets-authorization']['objectTypes'], $spec['x-tiny-tickets-authorization']['reasonCodes']), 'OpenAPI embeds core authorization catalog metadata');
+    $runtimeCatalog = $app->authorizationPolicies->catalogMetadata();
+    $specObjectTypes = $spec['x-tiny-tickets-authorization']['objectTypes'] ?? [];
+    ksort($specObjectTypes);
+    $runtimeObjectTypes = array_intersect_key($runtimeCatalog['objectTypes'] ?? [], $specObjectTypes);
+    ksort($runtimeObjectTypes);
+    same($runtimeObjectTypes, $specObjectTypes, 'OpenAPI policy object types match runtime registry');
+    $runtimePermissions = array_values(array_intersect($runtimeCatalog['permissions'] ?? [], $spec['x-tiny-tickets-authorization']['permissions'] ?? []));
+    sort($runtimePermissions);
+    $specPermissions = $spec['x-tiny-tickets-authorization']['permissions'] ?? [];
+    sort($specPermissions);
+    same($runtimePermissions, $specPermissions, 'OpenAPI permissions match runtime registry');
+    ok(isset($spec['paths']['/api/tickets']['get']['x-tiny-tickets']['policy']['operations']) && in_array('read', $spec['paths']['/api/tickets']['get']['x-tiny-tickets']['policy']['operations'], true), 'ticket search route maps to incident read policy');
+    $patchTicket = $spec['paths']['/api/tickets/{id}']['patch']['x-tiny-tickets']['policy'] ?? [];
+    ok(in_array('update', $patchTicket['operations'] ?? [], true) && in_array('assign', $patchTicket['operations'] ?? [], true), 'ticket update route maps to update/assign policies');
+    ok(in_array('app:tiny_tickets:tickets.update', $patchTicket['permissions'] ?? [], true) && in_array('app:tiny_tickets:tickets.assign', $patchTicket['permissions'] ?? [], true), 'ticket update route reflects required core capabilities');
+    $portal = $spec['paths']['/api/tiny-tickets/v1/portal/requests']['post'] ?? null;
+    ok(is_array($portal) && ($portal['x-tiny-tickets']['authMode'] ?? '') === 'delegated-app-bearer' && in_array('service_requests:write', $portal['x-tiny-tickets']['appScopes'] ?? [], true), 'portal route documents delegated app auth scopes');
+    ok(!str_contains((string) json_encode($spec), 'sidecar_assistant'), 'OpenAPI does not define a sidecar AI API');
+    $_SESSION = [];
+    $script = $root . '/bin/openapi.php';
+    $output = [];
+    $exit = 0;
+    exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg($script) . ' --check 2>&1', $output, $exit);
+    same(0, $exit, 'OpenAPI check passes: ' . implode("\n", $output));
+    ok(str_contains(implode("\n", $output), 'openapi-check: ok'), 'OpenAPI check reports success');
+});
+
+test('API-only bot accounts act as incident resolver and dispatcher over bearer HTTP routes with denials and tenant isolation', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Bot API Tenant ' . $tag, 'slug' => 'bot-api-' . strtolower($tag),
+        'supportEmail' => 'bot.api.' . strtolower($tag) . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantId = $tenant->id;
+    $masterTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    if (!$app->workspacePlugins->isEnabled($tenantId, 'tiny_tickets')) {
+        $app->workspacePlugins->setEnabled($masterTenantCtx, 'tiny_tickets', true);
+    }
+    $group = $app->groupService->create($masterTenantCtx, ['name' => 'Bot Queue ' . $tag, 'code' => 'BQ-' . $tag]);
+    $makeUser = static function (string $name, string $role, string $accountType = 'person') use ($app, $masterTenantCtx, $group, $tag): \TinyTickets\Dto\UserDTO {
+        $slug = strtolower($tag) . '.' . strtolower(preg_replace('/[^A-Za-z0-9]+/', '.', $name));
+        $input = [
+            'name' => $name . ' ' . $tag, 'email' => $slug . '@example.test', 'roles' => [$role],
+            'accountType' => $accountType, 'groupIds' => [$group->id], 'active' => true,
+        ];
+        if ($accountType !== 'service') {
+            $input['password'] = 'Str0ngPassword!123';
+        }
+        return $app->userService->create($masterTenantCtx, $input);
+    };
+    $resolver = $makeUser('Bot Resolver', 'app:tiny_tickets:incident_coordinator', 'service');
+    $dispatcher = $makeUser('Bot Dispatcher', 'app:tiny_tickets:incident_manager', 'service');
+    $limitedBot = $makeUser('Bot Requester', 'app:tiny_tickets:service_requester', 'service');
+    $targetAgent = $makeUser('Bot Target Agent', 'app:tiny_tickets:support_agent');
+    $requester = $makeUser('Bot Requester Human', 'app:tiny_tickets:service_requester');
+    $requesterCtx = $app->auth->contextForUser($app->usersRepo->findById($requester->id));
+    $resolverToken = $app->userService->createApiToken($masterTenantCtx, $resolver->id, ['name' => 'resolver-' . $tag, 'type' => 'full']);
+    $dispatcherToken = $app->userService->createApiToken($masterTenantCtx, $dispatcher->id, ['name' => 'dispatcher-' . $tag, 'type' => 'full']);
+    $limitedToken = $app->userService->createApiToken($masterTenantCtx, $limitedBot->id, ['name' => 'limited-' . $tag, 'type' => 'full']);
+    $requesterToken = $app->userService->createApiToken($masterTenantCtx, $requester->id, ['name' => 'requester-' . $tag, 'type' => 'full']);
+    $adminToken = $app->userService->createApiToken($masterTenantCtx, $adminCtx->user->id, ['name' => 'admin-bot-test-' . $tag, 'type' => 'full']);
+    ok($resolver->accountType === 'service' && $resolver->apiOnly && $resolver->passwordHash === '', 'bot account is API-only with no password');
+
+    $call = static function (string $method, string $path, string $token, ?array $body = null, array $query = []) use ($app): \TinyTickets\Core\Response {
+        $headers = ['authorization' => 'Bearer ' . $token, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '10.55.0.1'));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+
+    $ticket = $app->ticketService->create($requesterCtx, [
+        'title' => 'Bot API incident ' . $tag,
+        'description' => 'Incident created for API-only resolver and dispatcher verification.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $ticketId = (string) $ticket['id'];
+
+    $routed = $call('PATCH', '/api/tickets/' . rawurlencode($ticketId), $dispatcherToken['token'], ['groupId' => $group->id, 'assigneeId' => $resolver->id]);
+    same(200, $routed->status, 'dispatcher bot routes and assigns incident over HTTP');
+    same($group->id, $routed->data['data']['groupId'] ?? null);
+    same($resolver->id, $routed->data['data']['assigneeId'] ?? null);
+
+    $search = $call('GET', '/api/tickets', $resolverToken['token'], null, ['search' => 'Bot API incident ' . $tag, 'limit' => 10, 'offset' => 0, 'sort' => 'createdAt', 'order' => 'asc']);
+    same(200, $search->status, 'resolver bot lists incidents over bearer API');
+    same(true, in_array($ticketId, array_column($search->data['rows'] ?? [], 'id'), true), 'resolver bot sees incident within tenant/queue');
+    $detail = $call('GET', '/api/tickets/' . rawurlencode($ticketId), $resolverToken['token']);
+    same(200, $detail->status, 'resolver bot inspects incident');
+    same($ticketId, $detail->data['data']['id'] ?? null);
+    same(true, $detail->data['data']['access']['update'] ?? null, 'incident detail exposes standard access map to bot');
+    $inProgress = $call('PATCH', '/api/tickets/' . rawurlencode($ticketId), $resolverToken['token'], ['status' => 'in_progress']);
+    same(200, $inProgress->status, 'resolver bot moves incident in progress');
+    same('in_progress', $inProgress->data['data']['status'] ?? null);
+    $commented = $call('POST', '/api/tickets/' . rawurlencode($ticketId) . '/comments', $resolverToken['token'], ['body' => 'Internal bot diagnostic ' . $tag, 'visibility' => 'internal']);
+    same(201, $commented->status, 'resolver bot adds internal comment');
+    $resolved = $call('PATCH', '/api/tickets/' . rawurlencode($ticketId), $resolverToken['token'], ['status' => 'resolved', 'resolutionCode' => 'fixed', 'resolutionNotes' => 'Restored by bot ' . $tag]);
+    same(200, $resolved->status, 'resolver bot resolves incident with resolution code');
+    same('resolved', $resolved->data['data']['status'] ?? null);
+    same('fixed', $resolved->data['data']['resolutionCode'] ?? null);
+
+    $storedTicket = $app->ticketService->show($masterTenantCtx, $ticketId);
+    $events = is_array($storedTicket['events'] ?? null) ? $storedTicket['events'] : [];
+    $assignedEvent = null;
+    $statusEvent = null;
+    $commentEvent = null;
+    foreach ($events as $event) {
+        $type = (string) ($event['type'] ?? '');
+        if ($type === 'assigned' && ($event['actorId'] ?? null) === $dispatcher->id) {
+            $assignedEvent = $event;
+        }
+        if ($type === 'status_changed' && ($event['actorId'] ?? null) === $resolver->id) {
+            $statusEvent = $event;
+        }
+        if ($type === 'comment_added' && ($event['actorId'] ?? null) === $resolver->id) {
+            $commentEvent = $event;
+        }
+    }
+    ok($assignedEvent !== null && ($assignedEvent['actorName'] ?? '') === $dispatcher->name, 'dispatcher API assignment is attributed to bot account');
+    ok($statusEvent !== null && ($statusEvent['actorName'] ?? '') === $resolver->name, 'resolver API status change is attributed to bot account');
+    ok($commentEvent !== null && ($commentEvent['actorName'] ?? '') === $resolver->name, 'resolver API comment is attributed to bot account');
+    $requesterDetail = $call('GET', '/api/tickets/' . rawurlencode($ticketId), $requesterToken['token']);
+    same(200, $requesterDetail->status, 'requester can inspect own incident');
+    ok(!str_contains((string) json_encode($requesterDetail->data), 'Internal bot diagnostic ' . $tag), 'internal bot comment is not exposed to requester API');
+
+    // Permission/scope denials: limited requester bot cannot update its own incident or read admin token lists.
+    $limitedTicket = $call('POST', '/api/tickets', $limitedToken['token'], [
+        'title' => 'Limited bot incident ' . $tag, 'description' => 'Created by a requester-scoped bot.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    same(201, $limitedTicket->status, 'limited requester bot can create an incident');
+    $limitedId = (string) ($limitedTicket->data['data']['id'] ?? '');
+    $deniedUpdate = $call('PATCH', '/api/tickets/' . rawurlencode($limitedId), $limitedToken['token'], ['status' => 'closed']);
+    same(403, $deniedUpdate->status, 'limited requester bot cannot update incident');
+    same('forbidden', $deniedUpdate->data['error']['code'] ?? null);
+    $deniedAdmin = $call('GET', '/api/users/' . rawurlencode($resolver->id) . '/tokens', $limitedToken['token']);
+    same(403, $deniedAdmin->status, 'limited bot cannot read admin-only token metadata');
+
+    // Token metadata responses never expose hashes or plaintext.
+    $tokenRows = $call('GET', '/api/users/' . rawurlencode($resolver->id) . '/tokens', $adminToken['token']);
+    same(200, $tokenRows->status, 'admin token lists bot tokens');
+    $tokenJson = (string) json_encode($tokenRows->data);
+    ok(!str_contains($tokenJson, 'tokenHash') && !str_contains($tokenJson, (string) $resolverToken['token']), 'token listing never exposes token hash or plaintext');
+
+    // Tenant isolation: default-tenant incident is not visible to the bot in its own tenant.
+    $otherTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Other tenant incident ' . $tag, 'description' => 'Must not leak to bot tenant.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+    ]);
+    $crossTenant = $call('GET', '/api/tickets/' . rawurlencode((string) $otherTicket['id']), $resolverToken['token']);
+    same(404, $crossTenant->status, 'resolver bot cannot read incident from another tenant');
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

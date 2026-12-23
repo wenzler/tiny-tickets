@@ -3070,7 +3070,7 @@
     {
       "id": "ai_bot_api_spec",
       "label": "AI bot actor API specification and recipes",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "integrations_extensibility",
       "summary": "Versioned machine-readable API specification plus resolver/dispatcher recipes so external AI/automation bots act as API-only tenant users with normal roles, scoped assignments, permissions and audit; no sidecar assistant or suggestion workflow.",
       "roles": [
@@ -3083,7 +3083,10 @@
         "incidents"
       ],
       "sourcePaths": [
-        "docs/api-contract.md"
+        "docs/api-contract.md",
+        "docs/api/openapi.json",
+        "docs/api/bot-actors.md",
+        "bin/openapi.php"
       ],
       "issues": [
         "#9"
@@ -4571,7 +4574,7 @@
         "incidents"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#9"
       ]
@@ -4995,7 +4998,7 @@
       ],
       "consequences": [
         "External NVD/feed worker belongs to background jobs backlog",
-        "AI bot actor API spec and resolver/dispatcher recipes are tracked in #9",
+        "AI bot actor API spec and resolver/dispatcher recipes are delivered as docs/api/openapi.json and docs/api/bot-actors.md (#9)",
         "Sidecar AI assistants, suggestion feeds and model hosting stay rejected/out of scope",
         "Webhooks/jobs/search integrations are separate integration slices"
       ],
