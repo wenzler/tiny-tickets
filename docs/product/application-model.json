@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.1",
+  "modelVersion": "2026.12.24.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3270,6 +3270,60 @@
       ]
     },
     {
+      "id": "backend_app_runtime_ownership",
+      "label": "App-owned runtime wiring, storage metadata and tenant lifecycle providers",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Extract Tiny Tickets/built-in app service construction, storage collection/schema ownership, tenant export/import/clone and deletion/archive/privacy provider registration behind an app runtime provider contract; keep manifest metadata as the single source of truth.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/storage.md",
+        "docs/platform-shell.md"
+      ],
+      "issues": [
+        "#68"
+      ],
+      "gapIds": [
+        "gap_backend_app_ownership_extraction"
+      ]
+    },
+    {
+      "id": "actorless_provider_tokens_remote_execution",
+      "label": "Actorless provider credentials and hardened remote app execution",
+      "status": "planned",
+      "componentId": "integrations_extensibility",
+      "summary": "Least-privilege actorless app/provider credentials with explicit policy allowlists, audit and revocation; remote app endpoint configuration with SSRF/TLS/timeout/response/retry hardening; migrated cross-app provider pointers and safe app-secret rotation.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/platform-shell.md",
+        "docs/api/bot-actors.md",
+        "docs/roles-and-directory.md"
+      ],
+      "issues": [
+        "#69"
+      ],
+      "gapIds": [
+        "gap_actorless_provider_tokens"
+      ]
+    },
+    {
       "id": "webhooks_event_stream",
       "label": "Webhooks, outbound event stream and scoped integration API",
       "status": "planned",
@@ -4807,6 +4861,44 @@
       "status": "open",
       "issues": [
         "#67"
+      ]
+    },
+    {
+      "id": "gap_backend_app_ownership_extraction",
+      "title": "Tiny Tickets app runtime wiring and lifecycle ownership still hard-coded in kernel",
+      "description": "App manifests, AppModuleInterface and tenant app namespaces are implemented, but App.php still constructs app services/repositories directly; TenantStorageRouter/SQL schema catalogs, TenantDeletionService ITEM_FILES, TenantTransferService export/import/clone switchboards and archive/privacy/data-admin registrations still hard-code every app's ownership. Runtime app provider/lifecycle hooks are needed so adding an app does not require editing kernel composition and lifecycle files (#68).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#68"
+      ]
+    },
+    {
+      "id": "gap_actorless_provider_tokens",
+      "title": "Actorless provider credentials and hardened remote app execution missing",
+      "description": "Delegated app tokens and service-principal client credentials are implemented and work through local/HTTP adapters, but credentials currently require a user-bound service account actor; actorless provider/integration principals, per-tenant remote provider endpoint/SSRF/TLS/retry hardening, remaining cross-app pointer migration and safe app-secret rotation remain follow-up platform work (#69).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#69"
       ]
     },
     {
