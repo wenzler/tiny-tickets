@@ -208,7 +208,7 @@ export async function renderGovernanceAuditPage(navCtx) {
     }).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceAudit.noEvidence'))}</td></tr>`;
     const evidenceSection = `<section class="tt-card tt-table-card mb-3" aria-labelledby="governance-audit-evidence-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.evidenceSubtitle', { shown: String(evidence.length), total: String(counts.evidenceFiltered ?? evidence.length) })), headingId: 'governance-audit-evidence-title' })}
-      <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}">
+      <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}">
         <thead><tr><th>${escapeHtml(t('pages.governanceAudit.colWhen'))}</th><th>${escapeHtml(t('pages.governanceAudit.colEvidenceSource'))}</th><th>${escapeHtml(t('pages.governanceAudit.colEvidence'))}</th><th>${escapeHtml(t('pages.governanceAudit.colTarget'))}</th><th>${escapeHtml(t('pages.governanceAudit.colStatus'))}</th><th>${escapeHtml(t('pages.governanceAudit.colManifest'))}</th><th></th></tr></thead>
         <tbody>${evidenceRows}</tbody>
       </table></div></div>
@@ -230,7 +230,7 @@ export async function renderGovernanceAuditPage(navCtx) {
     }).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceAudit.noEvents'))}</td></tr>`;
     const eventsSection = `<section class="tt-card tt-table-card" aria-labelledby="governance-audit-events-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.eventsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.eventsSubtitle', { shown: String(events.length), total: String(counts.eventsFiltered ?? events.length) })), headingId: 'governance-audit-events-title' })}
-      <div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}">
+      <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}">
         <thead><tr><th>${escapeHtml(t('pages.governanceAudit.colWhen'))}</th><th>${escapeHtml(t('pages.governanceAudit.colSource'))}</th><th>${escapeHtml(t('pages.governanceAudit.colAction'))}</th><th>${escapeHtml(t('pages.governanceAudit.colActor'))}</th><th>${escapeHtml(t('pages.governanceAudit.colTarget'))}</th><th>${escapeHtml(t('pages.governanceAudit.colSummary'))}</th></tr></thead>
         <tbody>${eventRows}</tbody>
       </table></div></div>

@@ -1247,6 +1247,14 @@ test('Governance audit page renders unified events, KPIs, exceptions, evidence i
   assert.match(body.querySelector('[data-governance-exception="overdue_assessments"]').textContent, /Overdue assessment cycles/);
   assert.ok(body.querySelector('[data-governance-exception="overdue_assessments"] a[href="#/governance/compliance"]'));
   assert.match(body.querySelector('[data-governance-exception="active_legal_holds"]').textContent, /Active legal\/retention holds/);
+  const evidenceSection = body.querySelector('[aria-labelledby="governance-audit-evidence-title"]');
+  const eventsSection = body.querySelector('[aria-labelledby="governance-audit-events-title"]');
+  assert.ok(evidenceSection.classList.contains('tt-table-card'));
+  assert.ok(eventsSection.classList.contains('tt-table-card'));
+  assert.equal(evidenceSection.querySelector('.tt-card-body-flush'), null, 'evidence table keeps card body padding');
+  assert.equal(eventsSection.querySelector('.tt-card-body-flush'), null, 'audit ledger table keeps card body padding');
+  assert.ok(evidenceSection.querySelector('.tt-card-body .table-responsive table'));
+  assert.ok(eventsSection.querySelector('.tt-card-body .table-responsive table'));
   assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"]').textContent.includes('dman_1'));
   assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"] [href="#/drawer/pages/node_1"]'));
   assert.match(body.querySelector('[data-governance-evidence-item="privacy_exports:prvx_1"]').textContent, /Released/);
