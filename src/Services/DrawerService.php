@@ -3423,6 +3423,9 @@ final class DrawerService
             }
             $detail['file'] = $currentFile !== null ? $this->filePayload($currentFile) : null;
         }
+        foreach (['submit' => 'canSubmit', 'withdraw' => 'canWithdraw', 'approve' => 'canApprove', 'reject' => 'canReject', 'publish' => 'canPublish', 'manage' => 'canManage', 'edit' => 'canEdit', 'review' => 'canReview'] as $operation => $permissionKey) {
+            $detail['accessMap'][$operation] = (bool) ($detail['permissions'][$permissionKey] ?? false);
+        }
         $detail['workflow'] = $workflow;
         return $detail;
     }

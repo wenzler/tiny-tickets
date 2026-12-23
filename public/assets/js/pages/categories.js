@@ -170,7 +170,7 @@ export async function renderCategoriesPage(navCtx) {
     const groupNames = new Map((store.state.meta?.groups || []).map((g) => [g.id, g.name]));
     const categoryLabels = new Map((store.state.meta?.serviceCatalogCategories || []).map((c) => [String(c.id), c.label || c.id]));
     const pricingLabel = (i) => formatItemPricing(i);
-    const ownScope = catalogueData?.permissions?.canManage === false && catalogueData?.permissions?.canManageOwn;
+    const ownScope = catalogueData?.access?.manage === false && catalogueData?.access?.manage_own === true;
     host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<div class="tt-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-catalogue-table" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"></table></div></div>`;
     renderDataTable('#data-catalogue-table', {
       entityLabel: t('pages.categories.tabCatalogue'),

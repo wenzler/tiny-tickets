@@ -429,8 +429,7 @@ final class App
         $dataDir = (string) $config['data_dir'];
         $this->basePath = self::normalizeBasePath((string) ($config['base_path'] ?? ''));
         $this->readOnly = (bool) ($config['read_only'] ?? false);
-        $itsmPath = is_dir($configDir . '/itsm') ? $configDir . '/itsm' : $configDir . '/itsm.json';
-        $this->itsm = ItsmConfig::fromPath($itsmPath);
+        $this->itsm = ItsmConfig::fromDirectory($configDir . '/itsm');
         $this->authorizationPolicies = new AuthorizationPolicyRegistry($this->itsm);
         $this->authorization = new AuthorizationService($this->authorizationPolicies);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');

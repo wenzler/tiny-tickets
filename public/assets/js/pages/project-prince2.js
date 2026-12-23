@@ -77,12 +77,10 @@ export async function renderProjectPrince2Page(navCtx) {
 
   function renderPage() {
     const project = data.project;
-    const permissions = data.permissions || {};
-    const hasAccessMap = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
     const fallback = { capabilityFallback: ['app:scope_crepe:projects.view', 'app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] };
-    const canManage = hasAccessMap ? canOperation('prince2_governance', 'manage', data) : Boolean(permissions.canManage);
-    const canEdit = hasAccessMap ? canOperation('prince2_governance', 'edit', data) : Boolean(permissions.canEdit);
-    const canDecide = hasAccessMap ? canOperation('prince2_governance', 'decide', data) : Boolean(permissions.canDecide);
+    const canManage = canOperation('prince2_governance', 'manage', data, fallback);
+    const canEdit = canOperation('prince2_governance', 'edit', data, fallback);
+    const canDecide = canOperation('prince2_governance', 'decide', data, fallback);
     const decisionCanDecide = (decision) => !archived && (decision?.access ? canOperation('prince2_decision', 'decide', decision) : canDecide);
     const productCanEdit = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_product', 'update', row));
     const productCanDelete = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_product', 'delete', row));

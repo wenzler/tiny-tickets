@@ -49,12 +49,10 @@ export async function renderProjectCeremoniesPage(navCtx) {
   const users = data.users || [];
   const isRecord = Boolean(session.isRecord) || session.status === 'completed';
   const ceremonyFallback = { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.view', 'app:scope_crepe:projects.manage'] };
-  const hasAccessMap = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
-  const legacyFacilitate = typeof data.permissions?.canFacilitate === 'boolean' ? data.permissions.canFacilitate : canOperation('ceremony', 'facilitate', data, ceremonyFallback);
-  const canFacilitate = (hasAccessMap ? canOperation('ceremony', 'facilitate', data) : legacyFacilitate) && !project.archived;
-  const canEdit = (hasAccessMap ? canOperation('ceremony', 'edit', data) : (data.permissions?.canEdit ?? (legacyFacilitate && !isRecord))) && !project.archived;
-  const canRefine = (hasAccessMap ? canOperation('ceremony', 'refine_items', data) : (data.permissions?.canRefineItems ?? canEdit)) && !project.archived;
-  const canStartNew = (hasAccessMap ? canOperation('ceremony', 'start_new', data) : (data.permissions?.canStartNew ?? (legacyFacilitate && isRecord))) && !project.archived;
+  const canFacilitate = canOperation('ceremony', 'facilitate', data, ceremonyFallback) && !project.archived;
+  const canEdit = canOperation('ceremony', 'edit', data, ceremonyFallback) && !project.archived;
+  const canRefine = canOperation('ceremony', 'refine_items', data, ceremonyFallback) && !project.archived;
+  const canStartNew = canOperation('ceremony', 'start_new', data, ceremonyFallback) && !project.archived;
   const status = session.status || 'planned';
   const timerSeconds = Number(session.timerSeconds) || 300;
   const selectedSprint = sprints.find((s) => s.id === (data.sprintId || '')) || null;

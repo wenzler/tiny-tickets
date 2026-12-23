@@ -21107,6 +21107,69 @@ test('API-only bot accounts act as incident resolver and dispatcher over bearer 
 
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
+test('final authorization cutover audit verifies route coverage, standard frontend decisions and canonical ACL storage', function () use ($app): void {
+    $root = dirname(__DIR__);
+    $spec = json_decode((string) file_get_contents($root . '/docs/api/openapi.json'), true);
+    ok(is_array($spec), 'OpenAPI contract exists for cutover audit');
+    $coverage = $spec['x-tiny-tickets-authorization']['routeCoverage'] ?? [];
+    same([], $coverage['uncoveredRoutes'] ?? null, 'every registered module route has policy metadata or explicit public/auth/dynamic classification');
+    same([], $coverage['routesMissingOperations'] ?? null, 'every policy-mapped route resolves to at least one core operation');
+    ok((int) ($coverage['policyMappedRoutes'] ?? 0) >= 480, 'route coverage maps the module API surface to core policies');
+    $catalog = $app->authorizationPolicies->catalogMetadata();
+    foreach (($coverage['mappedObjectTypes'] ?? []) as $objectType) {
+        ok(isset($catalog['objectTypes'][$objectType]), 'route metadata references registered policy type ' . $objectType);
+    }
+    foreach (($catalog['objectTypes'] ?? []) as $objectType => $policy) {
+        ok(($policy['operations'] ?? []) !== [] && ($policy['operationPolicies'] ?? []) !== [], 'policy type exposes operations and operation policies: ' . $objectType);
+    }
+
+    $forbidden = [
+        'src/Services/DrawerAccessService.php' => ['ROLE_PERMISSIONS'],
+        'src/Services/ProjectAccessService.php' => ['ROLE_GRANTS', 'ROLE_LABELS', 'aclAllowsLegacy'],
+        'src/Services/KnowledgeService.php' => ['legacyCanManage'],
+        'src/Dto/AuthContextDTO.php' => ['function isStaff('],
+        'public/assets/js/core/authorization.js' => ['LEGACY_KEYS', 'readLegacyPermission', 'legacySource', 'options.legacy'],
+    ];
+    foreach ($forbidden as $relative => $tokens) {
+        $contents = (string) file_get_contents($root . '/' . $relative);
+        foreach ($tokens as $token) {
+            ok(!str_contains($contents, $token), $relative . ' no longer contains retired legacy marker ' . $token);
+        }
+    }
+    $jsFiles = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root . '/public/assets/js', FilesystemIterator::SKIP_DOTS));
+    foreach ($jsFiles as $file) {
+        if (!$file->isFile() || $file->getExtension() !== 'js') {
+            continue;
+        }
+        $contents = (string) file_get_contents($file->getPathname());
+        foreach (['DEFAULT_DRAWER_ROLES', 'legacySource', 'readLegacyPermission'] as $token) {
+            ok(!str_contains($contents, $token), $file->getPathname() . ' contains no retired frontend auth marker ' . $token);
+        }
+    }
+
+    $contractDoc = (string) file_get_contents($root . '/docs/api-contract.md');
+    ok(str_contains($contractDoc, 'docs/api/openapi.json') || str_contains($contractDoc, 'api/openapi.json'), 'API contract links the OpenAPI specification');
+    ok(str_contains($contractDoc, 'bin/openapi.php') && str_contains($contractDoc, 'bot-actors.md'), 'API contract documents OpenAPI check and bot actor guide');
+    $architectureDoc = (string) file_get_contents($root . '/docs/architecture-modules.md');
+    ok(str_contains($architectureDoc, 'Policy authoring') || str_contains($architectureDoc, 'policy authoring'), 'architecture docs describe app policy authoring workflow');
+    ok(!str_contains($architectureDoc, 'temporary migration fallback'), 'architecture docs describe final standard access maps, not a temporary fallback');
+    $rolesDoc = (string) file_get_contents($root . '/docs/roles-and-directory.md');
+    ok(!str_contains($rolesDoc, 'legacy fallback during migration'), 'role/security docs describe the final cutover model');
+    $product = json_decode((string) file_get_contents($root . '/docs/product/application-model.json'), true);
+    $gap = null;
+    foreach (($product['gaps'] ?? []) as $row) {
+        if (($row['id'] ?? '') === 'gap_ai_bot_api_spec') {
+            $gap = $row;
+            break;
+        }
+    }
+    ok(is_array($gap) && ($gap['status'] ?? '') === 'resolved', 'product model marks the bot API contract gap resolved');
+    foreach (['bin/migrate-access-grants', 'bin/migrate-drawer-grants', 'bin/migrate-project-grants'] as $script) {
+        ok(is_file($root . '/' . $script), 'offline migration command exists: ' . $script);
+    }
+    ok(str_contains((string) file_get_contents($root . '/docs/storage.md'), 'migrate-drawer-grants') && str_contains((string) file_get_contents($root . '/docs/storage.md'), 'migrate-project-grants'), 'storage docs document canonical ACL migrations');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

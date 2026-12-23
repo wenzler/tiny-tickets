@@ -123,11 +123,11 @@ function canUsePrimaryAction(action, meta) {
       return canOperation('project', 'create', projectPermissions, { capabilityFallback: ['app:scope_crepe:projects.manage'] });
     }
   }
-  if (action.id === 'new-document' && typeof meta?.drawerPermissions?.canEdit === 'boolean') {
-    return meta.drawerPermissions.canEdit;
+  if (action.id === 'new-document' && meta?.drawerPermissions) {
+    return canOperation('drawer', 'edit_any', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] });
   }
-  if (action.id === 'new-drawer' && typeof meta?.drawerPermissions?.canManage === 'boolean') {
-    return meta.drawerPermissions.canManage;
+  if (action.id === 'new-drawer' && meta?.drawerPermissions) {
+    return canOperation('drawer', 'manage_drawers', meta.drawerPermissions, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
   }
   return !action.permission || hasCapability(action.permission);
 }
@@ -387,7 +387,7 @@ export function drawerSidebarBodyHtml({ drawers = [], activeDrawerId = '', activ
     href: `#/drawer/drawers/${encodeURIComponent(drawer.id || '')}`,
     current: drawer.id === activeDrawerId,
   }));
-  const canEdit = (drawer) => Boolean(drawer && drawer.permissions?.canEdit && !drawer.archived && drawer.storageStage !== 'stage1');
+  const canEdit = (drawer) => Boolean(drawer && canOperation('drawer', 'edit', drawer, { capabilityFallback: ['app:doc_drawer:drawer.edit', 'app:doc_drawer:drawer.manage'] }) && !drawer.archived && drawer.storageStage !== 'stage1');
   if (!activeDrawer && !activeDrawerId) {
     const drawerLinks = mine.map((drawer) => `<a class="tt-tree-link" href="#/drawer/drawers/${encodeURIComponent(drawer.id || '')}" data-drawer-nav="drawer"><span class="tt-tree-mini-key">${escapeHtml(drawer.key || '')}</span><span>${escapeHtml(drawer.name || t('ui.pluginSidebar.untitledDrawer'))}</span></a>`).join('');
     return `<nav class="tt-plugin-tree tt-project-tree tt-drawer-tree" aria-label="${escapeHtml(t('ui.pluginSidebar.docDrawerNavigation'))}" data-drawer-sidebar>

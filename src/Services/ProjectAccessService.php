@@ -76,7 +76,7 @@ final class ProjectAccessService
 
     private function isValidRole(string $role): bool
     {
-        return array_key_exists($role, $this->roleGrants()) || array_key_exists($role, ProjectPolicies::ROLE_LABELS);
+        return array_key_exists($role, $this->roleGrants()) || in_array($role, ProjectPolicies::roleIds(), true);
     }
 
     private function roleAllowsPermission(AuthContextDTO $ctx, string $role, string $permission): bool
@@ -112,7 +112,7 @@ final class ProjectAccessService
         if ($ctx->allowsScoped($permission, RoleAssignmentDTO::SCOPE_PROJECT, [$projectId])) {
             return true;
         }
-        return $this->aclAllowsLegacy($ctx, $projectId, $permission);
+        return $this->aclAllowsPermission($ctx, $projectId, $permission);
     }
 
     private function decideProjectOperation(AuthContextDTO $ctx, string $operation, string|ProjectDTO|null $project): bool
@@ -287,7 +287,7 @@ final class ProjectAccessService
         return [];
     }
 
-    private function aclAllowsLegacy(AuthContextDTO $ctx, string $projectId, string $permission): bool
+    private function aclAllowsPermission(AuthContextDTO $ctx, string $projectId, string $permission): bool
     {
         foreach ($this->aclEntriesForProject($ctx->tenant->id, $projectId) as $entry) {
             if (!$this->principalMatches($ctx, $entry)) {

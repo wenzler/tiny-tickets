@@ -1,0 +1,734 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+/**
+ * Central description of route authentication mode and core authorization
+ * metadata. Module route registration remains the source of truth for active
+ * paths (bin/openapi.php scans it and fails on drift); this catalog maps each
+ * method/path pair to its owning policy object type and operations where the
+ * route delegates to a core policy, or records an explicit public/auth/dynamic
+ * classification so route coverage can be audited automatically.
+ */
+final class RoutePolicyCatalog
+{
+    private const PUBLIC_ROUTES = [
+        'GET /api/health',
+        'GET /api/setup/status',
+        'POST /api/setup/complete',
+        'GET /api/auth/session',
+        'POST /api/auth/login',
+        'GET /api/meta/forms/{name}',
+        'POST /api/platform/app-tokens/client-credentials',
+    ];
+
+    private const PUBLIC_PRIVACY_PREFIXES = [
+        '/api/privacy/unsubscribe',
+        '/api/privacy/request-options',
+        '/api/privacy/requests',
+        '/api/privacy/requests/status',
+        '/api/privacy/requests/verify',
+        '/api/privacy/requests/export',
+    ];
+
+    private const AUTH_ROUTES = [
+        'GET /api/auth/context',
+        'GET /api/auth/access',
+        'POST /api/auth/logout',
+    ];
+
+    public function __construct(private readonly AuthorizationPolicyRegistry $registry)
+    {
+    }
+
+    /**
+     * @return array{
+     *   mode:string, security:array<int, array<string, array<int, string>>>,
+     *   appScopes:string[], description:string, coverage:string, coverageNote:string
+     * }
+     */
+    public function auth(string $method, string $path): array
+    {
+        $method = strtoupper($method);
+        $key = $method . ' ' . $path;
+        if (in_array($key, self::PUBLIC_ROUTES, true)) {
+            return $this->authEntry('public', [], [], 'Public setup, health, login, form metadata or client-credentials endpoint.', 'public', 'Unauthenticated by contract.');
+        }
+        foreach (self::PUBLIC_PRIVACY_PREFIXES as $prefix) {
+            if ($path === $prefix || str_starts_with($path, $prefix . '/')) {
+                return $this->authEntry('public', [], [], 'Public trust-centre or signed-token privacy endpoint.', 'public', 'Signed-token or public intake route.');
+            }
+        }
+        if (preg_match('#^/api/feedback/\{[^/]+\}$#', $path) === 1 && $method === 'POST') {
+            return $this->authEntry('public', [], [], 'Public closure feedback link endpoint.', 'public', 'Signed feedback token route.');
+        }
+        if (in_array($key, self::AUTH_ROUTES, true)) {
+            return $this->authEntry('bearer-or-session', [['bearerAuth' => []], ['cookieAuth' => []]], [], 'Authentication bootstrap/context endpoint for interactive or bearer actors.', 'auth', 'Authenticated actor context; no object-level operation.');
+        }
+        if (str_starts_with($path, '/api/tiny-tickets/v1/portal')) {
+            $scopesByPath = [
+                '/overview' => [], '/categories' => ['service_catalog:read'], '/cis' => ['cmdb:reference'],
+                '/catalogue' => ['service_catalog:read'], '/requests' => ['service_requests:read'],
+                '/incidents' => ['incidents:read'], '/feedback' => ['feedback:read'], '/approvals' => ['approvals:read'],
+                '/help' => ['knowledge:read'],
+            ];
+            $scopes = [];
+            $tail = substr($path, strlen('/api/tiny-tickets/v1/portal'));
+            foreach ($scopesByPath as $prefix => $required) {
+                if ($tail === $prefix || str_starts_with($tail, $prefix . '/')) {
+                    $scopes = $required;
+                    break;
+                }
+            }
+            if ($method === 'POST' && str_starts_with($tail, '/requests')) {
+                $scopes = str_contains($tail, '/action') || str_contains($tail, '/messages')
+                    ? ['service_requests:write']
+                    : ['service_catalog:read', 'service_requests:write'];
+            } elseif ($method === 'POST' && str_starts_with($tail, '/incidents')) {
+                $scopes = ['incidents:write'];
+            } elseif ($method === 'POST' && str_starts_with($tail, '/approvals')) {
+                $scopes = ['approvals:write'];
+            }
+            return $this->authEntry(
+                'delegated-app-bearer',
+                [['bearerAuth' => []]],
+                $scopes,
+                'Delegated app token (ttapp_...) or API-only tenant actor bearer token with tenant grant scopes and actor permissions.',
+                'policy',
+                'Delegated app call checks core_app_call and then actor permissions.'
+            );
+        }
+        if (str_starts_with($path, '/api/agent/mail') || str_starts_with($path, '/api/mail-agents') || str_starts_with($path, '/api/mail-agent/setup')) {
+            return $this->authEntry('bearer', [['bearerAuth' => []]], [], 'Bearer API token for an API-only service account or admin token with the required mail-agent/admin role.', 'policy', 'API-only service actor bearer token.');
+        }
+        if (str_starts_with($path, '/api/sale-sail/agent') || str_starts_with($path, '/api/sale-sail/inbound')) {
+            return $this->authEntry('bearer', [['bearerAuth' => []]], [], 'Bearer API token for an API-only Sale Sail mail/inbound service account.', 'policy', 'API-only service actor bearer token.');
+        }
+        return $this->authEntry(
+            'bearer-or-session',
+            [['bearerAuth' => []], ['cookieAuth' => []]],
+            [],
+            'Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).',
+            'policy',
+            'Actor capability/scope/object policy decision in the service layer.'
+        );
+    }
+
+    /** @return array{mode:string,security:array<int, array<string, array<int, string>>>,appScopes:string[],description:string,coverage:string,coverageNote:string} */
+    private function authEntry(string $mode, array $security, array $scopes, string $description, string $coverage, string $note): array
+    {
+        return ['mode' => $mode, 'security' => $security, 'appScopes' => $scopes, 'description' => $description, 'coverage' => $coverage, 'coverageNote' => $note];
+    }
+
+    public function objectType(string $method, string $path): ?string
+    {
+        $method = strtoupper($method);
+        if (str_starts_with($path, '/api/attachments')) {
+            return null;
+        }
+        if ($path === '/api/health' || str_starts_with($path, '/api/meta/')) {
+            return null;
+        }
+        if (in_array($method . ' ' . $path, self::AUTH_ROUTES, true)) {
+            return null;
+        }
+
+        $types = $this->registry->objectTypes();
+        $has = static fn (string $type): bool => isset($types[$type]);
+        $pick = static function (array $candidates) use ($has): ?string {
+            foreach ($candidates as $candidate) {
+                if ($has($candidate)) {
+                    return $candidate;
+                }
+            }
+            return null;
+        };
+
+        $candidates = [];
+        if (str_starts_with($path, '/api/tickets')) {
+            $candidates = [str_contains($path, '/major-incident') ? 'major_incident' : 'incident'];
+        } elseif (str_starts_with($path, '/api/approvals')) {
+            $candidates = ['approval'];
+        } elseif (str_starts_with($path, '/api/tasks')) {
+            $candidates = ['task'];
+        } elseif (str_starts_with($path, '/api/service-requests')) {
+            $candidates = ['service_request'];
+        } elseif (str_starts_with($path, '/api/changes')) {
+            $candidates = ['change'];
+        } elseif (str_starts_with($path, '/api/change-templates')) {
+            $candidates = ['change_template'];
+        } elseif (str_starts_with($path, '/api/change-calendar')) {
+            $candidates = ['change_calendar_window'];
+        } elseif (str_starts_with($path, '/api/releases')) {
+            $candidates = ['release'];
+        } elseif (str_starts_with($path, '/api/problems')) {
+            $candidates = ['problem'];
+        } elseif (str_starts_with($path, '/api/knowledge')) {
+            $candidates = ['knowledge_article'];
+        } elseif (str_starts_with($path, '/api/customers/organisations')) {
+            $candidates = ['customer_organisation'];
+        } elseif (str_starts_with($path, '/api/customers/contacts')) {
+            $candidates = ['customer_contact'];
+        } elseif (str_starts_with($path, '/api/customers/sites')) {
+            $candidates = ['customer_site'];
+        } elseif (str_starts_with($path, '/api/customers/contracts')) {
+            $candidates = ['contract'];
+        } elseif (str_starts_with($path, '/api/customers')) {
+            $candidates = ['customer_organisation'];
+        } elseif (str_starts_with($path, '/api/assets') || str_starts_with($path, '/api/services')) {
+            $candidates = ['asset'];
+        } elseif (str_starts_with($path, '/api/feedback')) {
+            $candidates = ['feedback'];
+        } elseif (str_starts_with($path, '/api/pirs')) {
+            $candidates = ['pir'];
+        } elseif (str_starts_with($path, '/api/improvement-actions')) {
+            $candidates = ['improvement_action'];
+        } elseif (str_starts_with($path, '/api/views')) {
+            $candidates = ['saved_view'];
+        } elseif (str_starts_with($path, '/api/sprints')) {
+            $candidates = ['sprint'];
+        } elseif (str_starts_with($path, '/api/work-items')) {
+            $candidates = ['work_item'];
+        } elseif (str_starts_with($path, '/api/projects')) {
+            if (str_contains($path, '/prince2/products')) {
+                $candidates = ['prince2_product'];
+            } elseif (str_contains($path, '/prince2/registers')) {
+                $candidates = ['prince2_register'];
+            } elseif (str_contains($path, '/prince2/decisions')) {
+                $candidates = ['prince2_decision'];
+            } elseif (str_contains($path, '/prince2')) {
+                $candidates = ['prince2_governance'];
+            } elseif (str_contains($path, '/standup/order')) {
+                $candidates = ['standup'];
+            } elseif (str_contains($path, '/standup/session')) {
+                $candidates = ['standup_session', 'standup'];
+            } elseif (str_contains($path, '/standup')) {
+                $candidates = ['standup'];
+            } elseif (str_contains($path, '/ceremonies/records')) {
+                $candidates = ['ceremony_record', 'ceremony'];
+            } elseif (str_contains($path, '/ceremonies')) {
+                $candidates = ['ceremony'];
+            } elseif (str_contains($path, '/sprints')) {
+                $candidates = ['sprint'];
+            } elseif (str_contains($path, '/work-items')) {
+                $candidates = ['work_item'];
+            } elseif (str_contains($path, '/access')) {
+                $candidates = ['project_access_preview'];
+            } elseif (str_contains($path, '/roadmap')) {
+                $candidates = ['portfolio_roadmap', 'project'];
+            } elseif (str_contains($path, '/report')) {
+                $candidates = ['portfolio_report', 'project'];
+            } else {
+                $candidates = ['project'];
+            }
+        } elseif (str_starts_with($path, '/api/operations') || str_starts_with($path, '/api/reports')) {
+            $candidates = ['report'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/assessments')) {
+            $candidates = ['governance_compliance_assessment'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/findings')) {
+            $candidates = ['governance_compliance_finding'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/obligations')) {
+            $candidates = ['governance_compliance_obligation'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/schedules')) {
+            $candidates = ['governance_compliance_schedule'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/templates')) {
+            $candidates = ['governance_compliance_template'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/services')) {
+            $candidates = ['governance_service_dossier'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/evidence')) {
+            $candidates = ['governance_evidence'];
+        } elseif (str_starts_with($path, '/api/governance/compliance/audit')) {
+            $candidates = ['governance_compliance_audit'];
+        } elseif (str_starts_with($path, '/api/governance/compliance')) {
+            $candidates = ['governance_compliance'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/policies')) {
+            $candidates = ['governance_lifecycle_policy'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/approvals')) {
+            $candidates = ['governance_lifecycle_approval'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/holds')) {
+            $candidates = ['governance_lifecycle_hold'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/stage1')) {
+            $candidates = ['governance_lifecycle_stage1'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/stage2')) {
+            $candidates = ['governance_lifecycle_stage2'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle/run')) {
+            $candidates = ['governance_lifecycle_run'];
+        } elseif (str_starts_with($path, '/api/governance/lifecycle')) {
+            $candidates = ['governance_lifecycle'];
+        } elseif (str_starts_with($path, '/api/governance/privacy')) {
+            $candidates = ['governance_privacy_request'];
+        } elseif (str_starts_with($path, '/api/governance/audit')) {
+            $candidates = ['governance_audit_ledger'];
+        } elseif (str_starts_with($path, '/api/governance')) {
+            $candidates = ['governance_lifecycle'];
+        } elseif (str_starts_with($path, '/api/drawer')) {
+            if (str_contains($path, '/nodes')) {
+                $candidates = ['drawer_node'];
+            } elseif (str_contains($path, '/files')) {
+                $candidates = ['drawer_file'];
+            } elseif (str_contains($path, '/comments')) {
+                $candidates = ['drawer_comment'];
+            } elseif (str_contains($path, '/manifests')) {
+                $candidates = ['drawer_manifest'];
+            } elseif (str_contains($path, '/connectors')) {
+                $candidates = ['drawer_connector'];
+            } elseif (str_contains($path, '/archive')) {
+                $candidates = ['drawer_archive_package'];
+            } else {
+                $candidates = ['drawer'];
+            }
+        } elseif (str_starts_with($path, '/api/sale-sail')) {
+            $map = [
+                '/leads' => 'sale_sail_lead', '/opportunities' => 'sale_sail_opportunity', '/offers' => 'sale_sail_offer',
+                '/companies' => 'sale_sail_company', '/contacts' => 'sale_sail_contact', '/activities' => 'sale_sail_activity',
+                '/campaigns' => 'sale_sail_campaign', '/reports' => 'sale_sail_report', '/cold-calling' => 'sale_sail_cold_calling_queue',
+                '/onboarding' => 'sale_sail_onboarding_task', '/agent' => 'sale_sail_mail_agent', '/inbound' => 'sale_sail_inbound',
+            ];
+            $matched = false;
+            foreach ($map as $needle => $type) {
+                if (str_starts_with($path, '/api/sale-sail' . $needle)) {
+                    $candidates = [$type];
+                    $matched = true;
+                    break;
+                }
+            }
+            if (!$matched && str_starts_with($path, '/api/sale-sail/mail')) {
+                if (str_contains($path, '/messages')) {
+                    $candidates = ['sale_sail_mail_message'];
+                } elseif (str_contains($path, '/attachments')) {
+                    $candidates = ['sale_sail_mail_attachment'];
+                } elseif (str_contains($path, '/settings')) {
+                    $candidates = ['sale_sail_mail_settings'];
+                } else {
+                    $candidates = ['sale_sail_mail_thread'];
+                }
+            } elseif (!$matched) {
+                $candidates = ['sale_sail'];
+            }
+        } elseif (str_starts_with($path, '/api/plaza')) {
+            if (str_contains($path, '/products')) {
+                $candidates = ['work_plaza_product'];
+            } elseif (str_contains($path, '/requests')) {
+                $candidates = ['work_plaza_request'];
+            } elseif (str_contains($path, '/incidents')) {
+                $candidates = ['work_plaza_incident'];
+            } elseif (str_contains($path, '/approvals')) {
+                $candidates = ['work_plaza_approval'];
+            } elseif (str_contains($path, '/feedback')) {
+                $candidates = ['work_plaza_feedback'];
+            } elseif (str_contains($path, '/help')) {
+                $candidates = ['work_plaza_help'];
+            } elseif (str_contains($path, '/categories')) {
+                $candidates = ['work_plaza_category'];
+            } elseif (str_contains($path, '/admin')) {
+                $candidates = ['work_plaza_admin'];
+            } elseif (str_contains($path, '/catalogue') || str_contains($path, '/offerings')) {
+                $candidates = ['work_plaza_offering'];
+            } else {
+                $candidates = ['work_plaza_overview'];
+            }
+        } elseif (str_starts_with($path, '/api/data-admin')) {
+            $candidates = ['data_admin_catalog'];
+        } elseif (str_starts_with($path, '/api/data-changes')) {
+            $candidates = ['data_admin_change'];
+        } elseif (str_starts_with($path, '/api/data-management-log')) {
+            $candidates = ['data_admin_audit'];
+        } elseif (str_starts_with($path, '/api/lists')) {
+            $candidates = ['data_admin_option_list'];
+        } elseif (str_starts_with($path, '/api/access-grants')) {
+            $candidates = ['core_access_grant'];
+        } elseif (str_starts_with($path, '/api/admin/i18n')) {
+            $candidates = ['core_i18n'];
+        } elseif (str_starts_with($path, '/api/setup')) {
+            $candidates = ['core_setup'];
+        } elseif (str_starts_with($path, '/api/auth/switch-tenant')) {
+            $candidates = ['core_tenant'];
+        } elseif (str_starts_with($path, '/api/platform/apps/') && str_contains($path, '/grants')) {
+            $candidates = ['core_app_grant'];
+        } elseif (str_starts_with($path, '/api/platform/apps/') && str_contains($path, '/credentials')) {
+            $candidates = ['core_app_credential'];
+        } elseif (str_starts_with($path, '/api/platform/app-tokens')) {
+            $candidates = ['core_app_token'];
+        } elseif (str_starts_with($path, '/api/platform')) {
+            $candidates = ['core_platform'];
+        } elseif (str_starts_with($path, '/api/workspace/plugins')) {
+            $candidates = ['core_platform'];
+        } elseif (str_starts_with($path, '/api/mail-agent/setup')) {
+            $candidates = ['core_mail_agent_setup'];
+        } elseif (str_starts_with($path, '/api/mail-agent') || str_starts_with($path, '/api/mail-agents') || str_starts_with($path, '/api/agent/mail')) {
+            $candidates = ['core_mail_agent'];
+        } elseif (str_starts_with($path, '/api/mail-queues') || str_starts_with($path, '/api/mail-accounts')) {
+            $candidates = ['core_mail_account'];
+        } elseif (str_starts_with($path, '/api/notifications/settings')) {
+            $candidates = ['core_notification_settings'];
+        } elseif (str_starts_with($path, '/api/notifications')) {
+            $candidates = ['core_outbox'];
+        } elseif (str_starts_with($path, '/api/users')) {
+            $candidates = ['core_user'];
+        } elseif (str_starts_with($path, '/api/groups')) {
+            $candidates = ['core_group'];
+        } elseif (str_starts_with($path, '/api/tenants') && str_contains($path, '/directory')) {
+            $candidates = ['core_directory'];
+        } elseif (str_starts_with($path, '/api/tenants')) {
+            $candidates = ['core_tenant'];
+        } elseif (str_starts_with($path, '/api/directory')) {
+            $candidates = ['core_directory'];
+        } elseif (str_starts_with($path, '/api/privacy')) {
+            $candidates = ['governance_privacy_route'];
+        } elseif (str_starts_with($path, '/api/auth')) {
+            $candidates = ['core_platform'];
+        } elseif (str_starts_with($path, '/api/tiny-tickets/v1/portal')) {
+            $candidates = ['core_app_call'];
+        } elseif (str_starts_with($path, '/api/sla-alerts')) {
+            $candidates = ['data_admin_resource'];
+        } elseif (str_starts_with($path, '/api/vulnerabilities')) {
+            $candidates = ['data_admin_resource'];
+        } elseif (str_starts_with($path, '/api/sla-levels') || str_starts_with($path, '/api/sla-calendars') || str_starts_with($path, '/api/sla-policy')
+            || str_starts_with($path, '/api/routing-rules') || str_starts_with($path, '/api/support-queues') || str_starts_with($path, '/api/service-catalog')
+            || str_starts_with($path, '/api/categories')) {
+            $candidates = ['data_admin_resource', 'data_admin_option_list'];
+        }
+        return $pick($candidates);
+    }
+
+    /** @return string[] */
+    private function operationCandidates(string $method, string $path, string $objectType): array
+    {
+        $method = strtoupper($method);
+        if ($objectType === 'core_app_call') {
+            return ['invoke'];
+        }
+        $specific = [
+            'POST /api/approvals' => ['request'],
+            'POST /api/governance/lifecycle/approvals' => ['request'],
+            'POST /api/auth/switch-tenant' => ['switch'],
+            'POST /api/platform/app-tokens/client-credentials' => ['client_credentials'],
+            'GET /api/platform/overview' => ['overview'],
+            'GET /api/platform/main-app' => ['main_app'],
+            'PATCH /api/platform/main-app' => ['main_app'],
+            'GET /api/workspace/plugins' => ['overview', 'manage_plugins'],
+            'PATCH /api/workspace/plugins/{id}' => ['manage_plugins'],
+            'GET /api/notifications' => ['read'],
+            'POST /api/notifications/{id}/retry' => ['retry'],
+            'GET /api/data-changes' => ['list'],
+            'POST /api/tenants/{id}/delete' => ['delete'],
+            'POST /api/tenants/clone' => ['clone'],
+            'POST /api/tenants/demo' => ['create', 'import'],
+            'POST /api/tenants/{id}/import' => ['import'],
+            'GET /api/tenants/{id}/export' => ['export'],
+            'POST /api/releases/{id}/ready' => ['mark_ready'],
+            'POST /api/releases/{id}/outcome' => ['record_outcome'],
+            'POST /api/tickets/{id}/major-incident/updates' => ['post_update', 'post_internal'],
+            'POST /api/tickets/{id}/major-incident/declare' => ['manage'],
+            'POST /api/tickets/{id}/major-incident/undeclare' => ['manage'],
+            'PATCH /api/tickets/{id}/major-incident' => ['manage', 'post_update'],
+            'POST /api/tickets/{id}/major-incident/children' => ['manage'],
+            'DELETE /api/tickets/{id}/major-incident/children/{childId}' => ['manage'],
+            'PATCH /api/tickets/{id}' => ['update', 'assign'],
+            'POST /api/tickets/{id}/comments' => ['comment', 'comment_internal'],
+            'POST /api/tickets/{id}/major-incident/children' => ['manage'],
+            'POST /api/sale-sail/inbound' => ['receive'],
+            'GET /api/sale-sail/inbound-policy' => ['inbound_policy'],
+            'POST /api/sale-sail/agent/mail/bounce' => ['bounce'],
+            'POST /api/sale-sail/agent/mail/lease' => ['lease'],
+            'POST /api/sale-sail/agent/mail/heartbeat' => ['heartbeat'],
+            'GET /api/sale-sail/agent/mail/queues' => ['queue'],
+            'POST /api/sale-sail/agent/mail/messages/{id}/ack' => ['ack'],
+            'POST /api/sale-sail/agent/mail/messages/{id}/fail' => ['fail'],
+            'POST /api/plaza/incidents/{id}/replies' => ['reply'],
+            'POST /api/plaza/approvals/{id}/decision' => ['decide'],
+            'POST /api/plaza/requests/{id}/action' => ['cancel', 'reopen', 'create', 'message'],
+            'POST /api/plaza/requests/{id}/messages' => ['message'],
+            'POST /api/plaza/products/{id}/removal' => ['remove', 'manage'],
+            'PATCH /api/plaza/products/{id}' => ['update', 'manage'],
+            'POST /api/projects/{id}/standup' => ['prepare'],
+            'POST /api/projects/{id}/standup/order' => ['set_order'],
+            'POST /api/projects/{id}/standup/session' => ['moderate'],
+            'POST /api/projects/{id}/archive' => ['archive', 'manage'],
+            'POST /api/projects/{id}/restore' => ['restore', 'manage'],
+            'GET /api/projects/{id}/access' => ['read'],
+            'PATCH /api/projects/{id}/access' => ['manage'],
+            'GET /api/projects/{id}/powers' => ['manage'],
+            'GET /api/governance/compliance/obligations/{id}/clocks' => ['clocks', 'read'],
+            'POST /api/governance/compliance/obligations/{id}/acknowledge' => ['acknowledge'],
+            'POST /api/governance/compliance/assessments/{id}/upload-evidence' => ['upload_evidence', 'update', 'manage'],
+            'POST /api/governance/compliance/assessments/{id}/review' => ['review', 'approve'],
+            'POST /api/governance/compliance/assessments/{id}/submit' => ['submit'],
+            'POST /api/governance/compliance/assessments/{id}/withdraw' => ['withdraw'],
+            'POST /api/governance/compliance/schedules/{id}/run' => ['run'],
+            'POST /api/governance/compliance/schedules/run' => ['run'],
+            'POST /api/governance/lifecycle/holds/{id}/release' => ['release'],
+            'POST /api/governance/lifecycle/run' => ['run'],
+            'GET /api/governance/compliance/audit' => ['read'],
+            'GET /api/feedback/{token}' => ['read'],
+            'POST /api/feedback/{token}' => ['read'],
+            'GET /api/setup/status' => ['status'],
+            'POST /api/setup/complete' => ['complete'],
+            'GET /api/privacy/request-options' => ['public_intake'],
+            'GET /api/privacy/requests/status' => ['status'],
+            'POST /api/privacy/requests' => ['public_intake'],
+            'POST /api/privacy/requests/verify' => ['verify'],
+            'GET /api/privacy/requests/export' => ['download'],
+            'POST /api/privacy/unsubscribe' => ['public_intake'],
+            'GET /api/privacy/requests/{id}' => ['read'],
+            'POST /api/privacy/requests/{id}/verify' => ['verify'],
+            'POST /api/privacy/requests/{id}/export' => ['export_prepare'],
+            'GET /api/privacy/requests/{id}/export' => ['export_download'],
+            'POST /api/privacy/requests/{id}/export/release' => ['export_release'],
+            'POST /api/privacy/requests/{id}/erasure-preview' => ['erasure_preview'],
+            'POST /api/privacy/requests/{id}/erase' => ['erasure_execute'],
+            'GET /api/privacy/requests/{id}/links' => ['links'],
+            'POST /api/privacy/requests/{id}/rectification' => ['rectification_apply'],
+            'POST /api/privacy/requests/{id}/restriction' => ['restriction_apply'],
+            'POST /api/privacy/requests/{id}/restriction/lift' => ['restriction_lift'],
+            'POST /api/privacy/requests/{id}/consent-withdraw' => ['consent_withdraw'],
+            'POST /api/privacy/requests/{id}/notes' => ['note'],
+            'POST /api/privacy/requests/{id}/extend' => ['extend'],
+            'POST /api/privacy/requests/{id}/clock/stop' => ['clock_stop'],
+            'POST /api/privacy/requests/{id}/clock/resume' => ['clock_resume'],
+            'GET /api/sla-alerts' => ['read'],
+            'GET /api/vulnerabilities' => ['read'],
+            'POST /api/vulnerabilities/import' => ['manage'],
+        ];
+        $key = $method . ' ' . $path;
+        if (isset($specific[$key])) {
+            return $specific[$key];
+        }
+        if ($objectType === 'change' && $method === 'GET') {
+            return ['read_full', 'read_basic'];
+        }
+        if ($objectType === 'drawer_comment' && ($method === 'POST') && (str_ends_with($path, '/reopen') || str_ends_with($path, '/resolve'))) {
+            return ['resolve'];
+        }
+        if ($objectType === 'drawer_manifest' && str_contains($path, '/signatures')) {
+            return [str_ends_with($path, '/revoke') ? 'manifest_revoke' : 'manifest_sign', 'sign', 'revoke'];
+        }
+        if ($objectType === 'drawer_manifest' && str_ends_with($path, '/pdf')) {
+            return ['manifest_sign', 'download'];
+        }
+        if ($objectType === 'drawer_manifest' && str_ends_with($path, '/verify')) {
+            return ['manifest_verify', 'view'];
+        }
+        if ($objectType === 'governance_lifecycle_stage1' || $objectType === 'governance_lifecycle_stage2') {
+            $last = basename($path);
+            if (in_array($last, ['restore', 'expire', 'anonymise', 'review'], true)) {
+                return [$last];
+            }
+        }
+        if (preg_match('#^/api/service-requests/\{[^/]+\}/action$#', $path) === 1 && $method === 'POST') {
+            return ['approve', 'reject', 'start', 'fulfill', 'cancel', 'reopen', 'manage'];
+        }
+        if (preg_match('#^/api/data-changes/\{[^/]+\}/approve$#', $path) === 1) {
+            return ['approve'];
+        }
+        if (preg_match('#^/api/data-changes/\{[^/]+\}/reject$#', $path) === 1) {
+            return ['reject'];
+        }
+        if (preg_match('#^/api/governance/lifecycle/approvals/\{[^/]+\}/decision$#', $path) === 1) {
+            return ['decide'];
+        }
+        if (preg_match('#^/api/users/\{[^/]+\}/tokens(?:/\{[^/]+\})?$#', $path) === 1) {
+            return $method === 'GET' ? ['read', 'manage_tokens'] : ['manage_tokens', 'self_tokens'];
+        }
+        if (preg_match('#^/api/access-grants/\{[^/]+\}$#', $path) === 1 && $method === 'PATCH') {
+            return ['update', 'replace'];
+        }
+        if (str_contains($path, '/export')) {
+            return $method === 'GET' ? ['export', 'read', 'download'] : ['manage'];
+        }
+        if (str_contains($path, '/download') || str_contains($path, '/pdf') || str_contains($path, '/bundle')) {
+            return ['download', 'export', 'read', 'review_pack'];
+        }
+        if (str_contains($path, '/preview')) {
+            return ['preview', 'read', 'erasure_preview'];
+        }
+        if ($method === 'GET') {
+            return ['read', 'view', 'read_full', 'read_basic'];
+        }
+        if ($method === 'DELETE') {
+            return ['delete', 'deactivate', 'remove', 'manage'];
+        }
+        if ($method === 'PATCH' || $method === 'PUT') {
+            return ['update', 'edit', 'manage'];
+        }
+        if ($method === 'POST') {
+            $segments = array_values(array_filter(explode('/', $path)));
+            $last = (string) end($segments);
+            $last = preg_replace('/\{[^}]+\}/', '', $last) ?? $last;
+            $last = strtolower(trim($last));
+            $actionOps = [
+                'approve' => ['approve'], 'reject' => ['reject'], 'submit' => ['submit', 'create'],
+                'start' => ['start'], 'complete' => ['complete'], 'cancel' => ['cancel'], 'assign' => ['assign', 'update'],
+                'restore' => ['restore', 'manage'], 'run' => ['run', 'manage'], 'preview' => ['preview', 'read'],
+                'decide' => ['decide'], 'decision' => ['decide'], 'verify' => ['verify', 'read'],
+                'upload' => ['upload_evidence', 'update', 'manage'], 'evidence' => ['upload_evidence', 'update', 'manage'],
+                'resolve' => ['update', 'resolve', 'manage'], 'close' => ['close', 'complete', 'update', 'manage'],
+                'publish' => ['publish', 'manage'], 'archive' => ['archive', 'manage'],
+                'grant' => ['manage'], 'grants' => ['manage'], 'credentials' => ['create', 'manage'],
+                'rotate' => ['rotate', 'manage'], 'revoke' => ['revoke', 'delete', 'manage'],
+                'exchange' => ['exchange'], 'deploy' => ['update', 'manage'],
+                'ack' => ['ack', 'operate'], 'lease' => ['lease', 'operate'], 'fail' => ['fail', 'operate'], 'bounce' => ['bounce', 'operate'],
+                'heartbeat' => ['heartbeat', 'operate'], 'inbound' => ['receive', 'inbound', 'operate', 'manage'],
+                'decommission' => ['decommission'], 'reactivate' => ['reactivate'],
+                'declare' => ['manage'], 'undeclare' => ['manage'], 'updates' => ['post_update', 'post_internal'],
+                'comments' => ['comment', 'comment_internal'], 'replies' => ['reply'],
+                'messages' => ['message', 'create'], 'removal' => ['remove', 'manage'],
+                'inspect' => ['verify', 'read'], 'reopen' => ['reopen'], 'acknowledge' => ['acknowledge'],
+                'release' => ['release', 'manage'], 'order' => ['set_order'], 'session' => ['moderate', 'manage'],
+            ];
+            if (isset($actionOps[$last])) {
+                return $actionOps[$last];
+            }
+            foreach ($actionOps as $needle => $ops) {
+                if ($last !== '' && str_contains($last, $needle)) {
+                    return $ops;
+                }
+            }
+            return ['create', 'manage'];
+        }
+        return ['read'];
+    }
+
+    /** @return array<string, mixed> */
+    public function metadata(string $method, string $path): array
+    {
+        $method = strtoupper($method);
+        $auth = $this->auth($method, $path);
+        $objectType = $this->objectType($method, $path);
+        if ($objectType === 'data_admin_resource' && str_starts_with($path, '/api/vulnerabilities')) {
+            $objectType = 'data_admin_resource';
+        }
+        $operations = [];
+        $policies = [];
+        if ($objectType !== null) {
+            $policy = $this->registry->objectType($objectType);
+            if (is_array($policy)) {
+                $available = [];
+                foreach (($policy['operations'] ?? []) as $name => $definition) {
+                    $permission = $definition['permissions'] ?? [];
+                    $scopeTypes = $definition['scopeTypes'] ?? [];
+                    $available[(string) $name] = [
+                        'permissions' => array_values(array_map('strval', is_array($permission) ? $permission : [])),
+                        'scopeTypes' => array_values(array_map('strval', is_array($scopeTypes) ? $scopeTypes : [])),
+                        'capabilityOnly' => (bool) ($definition['capabilityOnly'] ?? false),
+                        'overrideRoles' => array_values(array_map('strval', is_array($definition['overrideRoles'] ?? null) ? $definition['overrideRoles'] : [])),
+                    ];
+                }
+                foreach ($this->operationCandidates($method, $path, $objectType) as $candidate) {
+                    if (isset($available[$candidate]) && !in_array($candidate, $operations, true)) {
+                        $operations[] = $candidate;
+                        $policies[$candidate] = $available[$candidate];
+                    }
+                }
+                if ($operations === [] && $available !== []) {
+                    $fallback = $this->fallbackOperation($method, $objectType, array_keys($available));
+                    if ($fallback !== null) {
+                        $operations[] = $fallback;
+                        $policies[$fallback] = $available[$fallback];
+                    }
+                }
+            }
+        }
+        $permissions = [];
+        $scopeTypes = [];
+        $capabilityOnly = false;
+        $overrideRoles = [];
+        foreach ($policies as $policy) {
+            foreach (($policy['permissions'] ?? []) as $permission) {
+                $permissions[] = (string) $permission;
+            }
+            foreach (($policy['scopeTypes'] ?? []) as $scope) {
+                $scopeTypes[] = (string) $scope;
+            }
+            $capabilityOnly = $capabilityOnly || (bool) ($policy['capabilityOnly'] ?? false);
+            foreach (($policy['overrideRoles'] ?? []) as $role) {
+                $overrideRoles[] = (string) $role;
+            }
+        }
+        $coverage = $auth['coverage'];
+        $coverageNote = $auth['coverageNote'];
+        if (str_starts_with($path, '/api/attachments')) {
+            $coverage = 'dynamic';
+            $coverageNote = 'AttachmentService evaluates the owning entity policy (incident/change/problem/request/knowledge/asset/Sale Sail/Work Plaza) before upload/download/delete.';
+        }
+        if ($objectType === null && in_array($coverage, ['policy', 'auth', 'public'], true) && !in_array($method . ' ' . $path, self::AUTH_ROUTES, true) && !in_array($method . ' ' . $path, self::PUBLIC_ROUTES, true) && $coverage !== 'public') {
+            $coverage = 'dynamic';
+            $coverageNote = 'Route uses domain/coarse authorization checks outside object policy metadata.';
+        }
+        return [
+            'objectType' => $objectType,
+            'operations' => array_values(array_unique($operations)),
+            'permissions' => array_values(array_unique($permissions)),
+            'operationPolicies' => $policies,
+            'scopeTypes' => array_values(array_unique($scopeTypes)),
+            'capabilityOnly' => $capabilityOnly,
+            'overrideRoles' => array_values(array_unique($overrideRoles)),
+            'authMode' => $auth['mode'],
+            'security' => $auth['security'],
+            'appScopes' => $auth['appScopes'],
+            'authNote' => $auth['description'],
+            'coverage' => $coverage,
+            'coverageNote' => $coverageNote,
+        ];
+    }
+
+    /** @param string[] $available @return string|null */
+    private function fallbackOperation(string $method, string $objectType, array $available): ?string
+    {
+        $preferences = match ($method) {
+            'GET' => ['read', 'view', 'read_full', 'read_basic', 'overview', 'list'],
+            'DELETE' => ['delete', 'deactivate', 'remove', 'manage', 'update'],
+            'PATCH', 'PUT' => ['update', 'edit', 'manage'],
+            'POST' => ['create', 'manage', 'update', 'request'],
+            default => ['read', 'view', 'manage'],
+        };
+        foreach ($preferences as $candidate) {
+            if (in_array($candidate, $available, true)) {
+                return $candidate;
+            }
+        }
+        return $available[0] ?? null;
+    }
+
+    /**
+     * @param array<int, array{method:string,path:string}> $routes
+     * @return array<string, mixed>
+     */
+    public function coverageReport(array $routes): array
+    {
+        $byCoverage = [];
+        $uncovered = [];
+        $missingOperations = [];
+        $mappedObjectTypes = [];
+        foreach ($routes as $route) {
+            $method = strtoupper((string) $route['method']);
+            $path = (string) $route['path'];
+            $meta = $this->metadata($method, $path);
+            $coverage = (string) $meta['coverage'];
+            $byCoverage[$coverage] = ($byCoverage[$coverage] ?? 0) + 1;
+            if ($meta['objectType'] !== null) {
+                $mappedObjectTypes[(string) $meta['objectType']] = true;
+                if ($meta['operations'] === [] && $coverage === 'policy') {
+                    $missingOperations[] = $method . ' ' . $path . ' (' . $meta['objectType'] . ')';
+                }
+            } elseif (!in_array($coverage, ['public', 'auth', 'dynamic'], true)) {
+                $uncovered[] = $method . ' ' . $path;
+            }
+            if ($coverage === 'policy' && !in_array($meta['authMode'], ['public', 'auth'], true) && $meta['objectType'] === null) {
+                $uncovered[] = $method . ' ' . $path;
+            }
+        }
+        ksort($byCoverage);
+        ksort($mappedObjectTypes);
+        return [
+            'totalRoutes' => count($routes),
+            'byCoverage' => $byCoverage,
+            'policyMappedRoutes' => array_sum(array_diff_key($byCoverage, ['public' => true, 'auth' => true, 'dynamic' => true])),
+            'mappedObjectTypes' => array_keys($mappedObjectTypes),
+            'uncoveredRoutes' => array_values(array_unique($uncovered)),
+            'routesMissingOperations' => array_values(array_unique($missingOperations)),
+        ];
+    }
+}

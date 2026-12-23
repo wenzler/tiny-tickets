@@ -62,6 +62,7 @@ function ticketPayload(overrides = {}) {
     resolutionCode: null, resolutionCodeLabel: null, resolutionNotes: null,
     requester: { name: 'Rita Requester', email: 'rita@example.test', userId: 'usr_rita', notifyRequester: true, emailPreferenceUpdatedAt: null, emailPreferenceSource: null },
     permissions: { canUpdate: true, canComment: true, canCommentInternal: true, canAssign: true },
+    access: { read: true, update: true, comment: true, comment_internal: true, assign: true, major_manage: true },
     ...overrides,
   };
 }
@@ -72,6 +73,7 @@ function undeclaredPanel() {
     majorIncident: false, majorStatus: null, majorStatusLabel: null, majorIncidentDeclaredAt: null, majorIncidentDeclaredById: null,
     majorticket: undefined, stakeholderSummary: '', nextUpdateDueAt: null, updates: [],
     permissions: { canManage: true, canPostUpdate: false, canPostInternal: false },
+    access: { read: true, manage: true, post_update: false, post_internal: false },
     links: { problems: [], knownErrors: [], changes: [], changeFreezes: [], cis: [], children: [] },
     availableChildIncidents: [], pir: null,
   };
@@ -87,6 +89,7 @@ function declaredPanel(updates = []) {
     stakeholderSummary: 'Portal unavailable; mitigation in progress.', nextUpdateDueAt: '2026-12-19T10:00:00.000Z',
     updates,
     permissions: { canManage: true, canPostUpdate: true, canPostInternal: true },
+    access: { read: true, manage: true, post_update: true, post_internal: true },
     links: {
       problems: [{ id: 'prb_1', reference: 'PRB-000001', title: 'Portal outage root cause', status: 'known_error', statusLabel: 'Known error', isKnownError: true, workaround: 'Use backup path.' }],
       knownErrors: [{ id: 'prb_1', reference: 'PRB-000001', title: 'Portal outage root cause', status: 'known_error', statusLabel: 'Known error', isKnownError: true, workaround: 'Use backup path.' }],

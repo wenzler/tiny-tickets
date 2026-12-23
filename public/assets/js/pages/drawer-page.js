@@ -157,13 +157,8 @@ export async function renderDrawerPagePage(navCtx) {
 
   let manifestState = {
     manifests: Array.isArray(data.manifests) ? data.manifests : [],
-    permissions: {
-      canCreate: Boolean(data.permissions?.canCreateManifest),
-      canSign: Boolean(data.permissions?.canCreateManifest),
-      canManage: Boolean(data.permissions?.canCreateManifest),
-    },
     accessMap: data.accessMap ? {
-      view: true,
+      view: Boolean(data.accessMap.view),
       manifest_create: Boolean(data.accessMap.manifest_create),
       manifest_sign: Boolean(data.accessMap.manifest_sign),
       manifest_revoke: Boolean(data.accessMap.manifest_revoke),
@@ -261,7 +256,6 @@ export async function renderDrawerPagePage(navCtx) {
       if (!navCtx.isCurrent()) return;
       manifestState = {
         manifests: Array.isArray(result?.manifests) ? result.manifests : [],
-        permissions: result?.permissions || manifestState.permissions,
         accessMap: result?.accessMap || manifestState.accessMap,
       };
       renderManifests();
@@ -340,7 +334,7 @@ export async function renderDrawerPagePage(navCtx) {
     });
   };
 
-  let commentsState = { comments: [], permissions: {}, accessMap: undefined, revisionId: revision?.id || '' };
+  let commentsState = { comments: [], accessMap: undefined, revisionId: revision?.id || '' };
   const commentsHost = shell.contentEl.querySelector('[data-drawer-comments]');
   const commentsToolbar = shell.contentEl.querySelector('[data-drawer-comment-toolbar]');
   const commentsCount = shell.contentEl.querySelector('[data-drawer-comment-count]');
@@ -434,7 +428,6 @@ export async function renderDrawerPagePage(navCtx) {
       if (!navCtx.isCurrent()) return;
       commentsState = {
         comments: Array.isArray(result?.comments) ? result.comments : [],
-        permissions: result?.permissions || {},
         accessMap: result?.accessMap || commentsState.accessMap,
         revisionId: result?.revisionId || revision?.id || '',
       };

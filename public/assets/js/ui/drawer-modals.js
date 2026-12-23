@@ -209,10 +209,7 @@ export function drawerEditAllowed(space) {
 }
 
 export function canManageDrawers(meta = store.state.meta) {
-  if (typeof meta?.drawerPermissions?.accessMap?.manage_drawers === 'boolean') {
-    return meta.drawerPermissions.accessMap.manage_drawers;
-  }
-  return Boolean(meta?.drawerPermissions?.canManage);
+  return canOperation('drawer', 'manage_drawers', meta?.drawerPermissions || null, { capabilityFallback: ['app:doc_drawer:drawer.manage'] });
 }
 
 const DRAWER_PERMISSION_KEYS = ['view', 'edit', 'review', 'publish', 'manage'];

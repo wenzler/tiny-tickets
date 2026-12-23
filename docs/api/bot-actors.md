@@ -81,7 +81,7 @@ curl -sS "$BASE/api/tickets/tkt_123" \
   -H "Accept: application/json"
 ```
 
-List and detail responses include standard `access` maps alongside legacy `permissions` hints. Hidden tickets in other queues/tenants are never returned; a detail request outside the actor's visibility returns `404 ticket_not_found`.
+List and detail responses include standard `access` maps; hidden tickets in other queues/tenants are never returned, and a detail request outside the actor's visibility returns `404 ticket_not_found`.
 
 ## 4. Assign/route and update status
 

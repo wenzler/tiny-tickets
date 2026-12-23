@@ -41,7 +41,7 @@ function baseMeta() {
       },
       enabled: ['doc_drawer'], canManage: true,
     },
-    drawerPermissions: { canManage: true, canEdit: true },
+    drawerPermissions: { canManage: true, canEdit: true, accessMap: { manage_drawers: true, edit_any: true } },
     drawerLimits: {
       maxBytes: 10485760, effectiveMaxBytes: 2097152,
       allowed: [
@@ -72,6 +72,7 @@ const drawerSummary = {
   id: 'drw_1', key: 'OPS', name: 'Service Docs', description: 'Operational documentation.', visibility: 'tenant', archived: false,
   counts: { pages: 2, folders: 1, files: 1 },
   permissions: { canEdit: true, canManage: true, canViewRestricted: true, canReview: true, canPublish: true },
+  accessMap: { view: true, edit: true, review: true, publish: true, manage: true, comment: true, resolve: true, upload: true, download: true, create: true, withdraw: true, approve: true, reject: true, archive: true, restore: true, manage_access: true, template_manage: true, connector_manage: true, connector_invoke: true, manifest_create: true, manifest_sign: true, manifest_revoke: true, manifest_verify: true, manage_drawers: true, edit_any: true },
   access: [{ principalType: 'user', principalId: 'usr_demo', principalLabel: 'Dana Demo', role: 'app:doc_drawer:drawer_admin', roleLabel: 'Admin' }],
   accessEvents: [{ id: 'dae_1', type: 'drawer_access_updated', at: '2026-02-10T09:00:00Z', byName: 'Dana Demo', summary: 'Drawer access updated with 1 entry.' }],
   warnings: ['Only one active drawer admin is mapped. Add a backup drawer admin; tenant administrators retain break-glass access.'],
@@ -94,7 +95,7 @@ const drawerSummary = {
 };
 
 function pageDetail(overrides = {}) {
-  return {
+  const detail = {
     node: {
       id: 'drn_page', drawerId: 'drw_1', parentId: 'drn_folder', type: 'page', title: 'VPN maintenance summary',
       position: 1, restricted: false, currentRevisionId: 'drev_2', publishedRevisionId: null,
@@ -121,6 +122,29 @@ function pageDetail(overrides = {}) {
     ],
     ...overrides,
   };
+  if (!Object.prototype.hasOwnProperty.call(overrides, 'accessMap')) {
+    const perms = detail.permissions || {};
+    detail.accessMap = {
+      view: true,
+      edit: Boolean(perms.canEdit),
+      manage: Boolean(perms.canManage),
+      review: Boolean(perms.canReview),
+      publish: Boolean(perms.canPublish),
+      submit: Boolean(perms.canSubmit),
+      withdraw: Boolean(perms.canWithdraw),
+      approve: Boolean(perms.canApprove),
+      reject: Boolean(perms.canReject),
+      comment: Boolean(perms.canComment ?? perms.canEdit),
+      resolve: Boolean(perms.canReview || perms.canManage),
+      archive: Boolean(perms.canManage),
+      manifest_create: Boolean(perms.canCreateManifest),
+      manifest_sign: Boolean(perms.canCreateManifest),
+      manifest_revoke: Boolean(perms.canCreateManifest),
+      manifest_verify: true,
+      download: true,
+    };
+  }
+  return detail;
 }
 
 beforeEach(() => {
@@ -236,13 +260,14 @@ test('Doc Drawer Library sidebar follows portfolio pattern, scopes Drawers to ow
 });
 
 test('Doc Drawer authors without manage permission cannot open New drawer but keep New document discoverable', async () => {
-  store.state.meta = { ...baseMeta(), drawerPermissions: { canManage: false, canEdit: false } };
+  store.state.meta = { ...baseMeta(), drawerPermissions: { canManage: false, canEdit: false, accessMap: { manage_drawers: false, edit_any: false } } };
   const authorDrawer = {
     ...drawerSummary,
     permissions: { canEdit: true, canManage: false, canViewRestricted: true, canReview: false, canPublish: false },
+    accessMap: { ...drawerSummary.accessMap, edit: true, manage: false, review: false, publish: false, archive: false, restore: false, manage_access: false, template_manage: false, connector_manage: false },
   };
   stubDataSource({
-    listDrawers: async () => ({ drawers: [authorDrawer], total: 1, permissions: { canManage: false, canEditAny: false }, limits: { effectiveMaxBytes: 1048576 } }),
+    listDrawers: async () => ({ drawers: [authorDrawer], total: 1, permissions: { canManage: false, canEditAny: false }, accessMap: { manage_drawers: false, edit_any: false }, limits: { effectiveMaxBytes: 1048576 } }),
   });
   await renderDrawerHomePage({ query: { new: '1' }, params: {}, isCurrent: () => true });
   await waitFor(() => document.querySelector('[data-drawer-id="drw_1"]'));
@@ -267,7 +292,7 @@ test('Doc Drawer page templates select a scaffold in New document and open the t
   stubDataSource({
     listDrawers: async () => ({ drawers: [drawerSummary], total: 1, permissions: { canManage: true, canEditAny: true }, limits: { effectiveMaxBytes: 1048576 } }),
     createDrawerNode: async (drawerId, payload) => { createdNodes.push({ drawerId, payload }); return { node: { id: 'drn_tpl' }, drawer: { id: drawerId } }; },
-    listDrawerTemplates: async () => ({ templates: [builtin, custom], permissions: { canManage: true } }),
+    listDrawerTemplates: async () => ({ templates: [builtin, custom], permissions: { canManage: true }, accessMap: { view: true, template_manage: true } }),
     createDrawerTemplate: async (payload) => { createdTemplates.push(payload); return { template: { id: 'dtpl_2', ...payload, builtIn: false, active: true } }; },
   });
   await renderDrawerHomePage({ query: {}, params: {}, isCurrent: () => true });
@@ -811,6 +836,7 @@ test('Doc Drawer signed snapshot manifests render PDF, audit and cryptographic s
     revision: publishedRevision,
     publishedRevision,
     permissions: { ...base.permissions, canCreateManifest: true, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: false },
+    accessMap: { ...base.accessMap, manifest_create: true, manifest_sign: true, manifest_revoke: true, manifest_verify: true, download: true, publish: false },
     workflow: { status: 'published' },
     revisions: [
       { ...base.revisions[0], id: 'drev_2', revisionNumber: 2, hash: 'd'.repeat(64), status: 'published', isCurrent: true },
@@ -925,6 +951,7 @@ test('Doc Drawer snapshot manifest without PDF distinguishes audit-only signatur
       revision: approvedRevision,
       publishedRevision: { ...base.revision, id: 'drev_2', status: 'published' },
       permissions: { ...base.permissions, canCreateManifest: true, canSubmit: false, canWithdraw: false, canApprove: false, canReject: false, canPublish: true },
+      accessMap: { ...base.accessMap, manifest_create: true, manifest_sign: true, manifest_revoke: true, manifest_verify: true, download: true, publish: true },
       workflow: { status: 'approved', canPublish: true },
       revisions: [{ ...base.revisions[0], id: 'drev_3', revisionNumber: 3, hash: 'f'.repeat(64), status: 'approved', isCurrent: true }],
       manifests: [],

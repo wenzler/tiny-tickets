@@ -4716,7 +4716,7 @@ final class SaleSailService
                 'canSupersede' => ($isApprover && in_array($offer->status, ['draft', 'prepared', 'sent', 'accepted', 'declined'], true))
                     || ($manageable && in_array($offer->status, ['prepared', 'sent', 'accepted', 'declined'], true)),
             ];
-            $row['access'] = $this->offerAccessMap($ctx, $offer, $selfBlocked);
+            $row['access'] = $this->offerAccessMap($ctx, $offer, $selfBlocked, $selfSole);
         }
         return $row;
     }
@@ -5496,12 +5496,14 @@ final class SaleSailService
     }
 
     /** @return array<string, bool> */
-    private function offerAccessMap(AuthContextDTO $ctx, SaleSailOfferDTO $offer, bool $selfBlocked = false): array
+    private function offerAccessMap(AuthContextDTO $ctx, SaleSailOfferDTO $offer, bool $selfBlocked = false, bool $selfSole = false): array
     {
         $map = $this->authAccessMap($ctx, 'sale_sail_offer', $this->offerPolicyObject($offer), SaleSailPolicies::OFFER_OPERATIONS);
         if ($selfBlocked) {
             $map['approve'] = false;
         }
+        $map['self_approval_sole'] = $selfSole;
+        $map['self_approval_blocked'] = $selfBlocked;
         return $map;
     }
 

@@ -134,6 +134,7 @@ function workRow(overrides = {}) {
     storyPoints: 5, estimateHours: 16, remainingHours: 8, startDate: '2026-02-01', dueDate: '2026-02-12',
     labels: ['portal', 'customer'], acceptanceCriteria: 'Status is visible on mobile.', description: 'Show the latest request state.',
     phase: null, phaseLabel: null, rank: 1, completedAt: null, commentCount: 1, archived: false,
+    access: { read: true, update: true, delete: true, comment: true, move: true, create: true },
     ...overrides,
   };
 }
@@ -1381,7 +1382,7 @@ test('work item detail renders planning fields, child links, comments and timeli
   await waitFor(() => window.location.hash === '#/projects/prj_1/backlog');
 
   // Read-only users see the item and comments/timeline without edit controls.
-  const readOnlyItem = { ...item, permissions: { canEdit: false, canDelete: false, canComment: false } };
+  const readOnlyItem = { ...item, permissions: { canEdit: false, canDelete: false, canComment: false }, access: { read: true, update: false, delete: false, comment: false, move: false } };
   stubDataSource({ getWorkItem: async () => readOnlyItem });
   await renderWorkItemDetailPage({ params: { id: 'wi_1' }, query: {}, isCurrent: () => true });
   const roBody = await waitFor(() => document.querySelector('[data-page-body]'));
@@ -1549,7 +1550,7 @@ test('Option B sidebar swaps context: TT route shows TT nav, plugin route shows 
   assert.equal(newProject.getAttribute('href'), '#/projects?new=1');
   assert.match(newProject.textContent, /New project/);
 
-  store.state.meta = { ...baseMeta(), projectPermissions: { canCreate: false } };
+  store.state.meta = { ...baseMeta(), projectPermissions: { canCreate: false, accessMap: { create: false } } };
   renderShell({ path: '/projects', title: 'Projects', contentHtml: '' });
   assert.equal(document.querySelector('#tt-sidebar [data-plugin-primary-action="new-project"]'), null, 'New project hidden when tenant-wide create permission is absent');
   store.state.meta = baseMeta();

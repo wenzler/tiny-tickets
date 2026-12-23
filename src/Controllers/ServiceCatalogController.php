@@ -23,12 +23,12 @@ final class ServiceCatalogController
         $manage = $request->queryString('manage', '') === '1';
         if ($manage) {
             if ($this->catalog->canManage($ctx)) {
-                return Response::json(['data' => ['items' => $this->catalog->listAll($ctx), 'permissions' => ['canManage' => true, 'canManageOwn' => $this->catalog->canManageOwn($ctx)]]]);
+                return Response::json(['data' => ['items' => $this->catalog->listAll($ctx), 'permissions' => ['canManage' => true, 'canManageOwn' => $this->catalog->canManageOwn($ctx)], 'access' => ['read' => true, 'manage' => true, 'manage_own' => $this->catalog->canManageOwn($ctx)]]]);
             }
             if ($this->catalog->canManageOwn($ctx)) {
-                return Response::json(['data' => ['items' => $this->catalog->listOwned($ctx), 'permissions' => ['canManage' => false, 'canManageOwn' => true]]]);
+                return Response::json(['data' => ['items' => $this->catalog->listOwned($ctx), 'permissions' => ['canManage' => false, 'canManageOwn' => true], 'access' => ['read' => true, 'manage' => false, 'manage_own' => true]]]);
             }
-            return Response::json(['data' => ['items' => $this->catalog->listForRequester($ctx, $this->context($request)), 'permissions' => ['canManage' => false, 'canManageOwn' => false]]]);
+            return Response::json(['data' => ['items' => $this->catalog->listForRequester($ctx, $this->context($request)), 'permissions' => ['canManage' => false, 'canManageOwn' => false], 'access' => ['read' => true, 'manage' => false, 'manage_own' => false]]]);
         }
         return Response::json(['data' => [
             'items' => $this->catalog->listForRequester($ctx, $this->context($request)),

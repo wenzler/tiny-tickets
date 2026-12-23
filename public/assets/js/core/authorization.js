@@ -3,10 +3,9 @@
  *
  * The backend resolver is authoritative. This module reads the versioned JSON
  * security catalog from /api/auth/context (stored on `store.state.access`) and
- * the standard per-object `access` map returned by server responses. It never
- * invents role or ACL rules. Legacy `permissions` maps are read only as a
- * temporary migration fallback; object-gated actions deny by default when
- * neither shape provides an explicit decision.
+ * the standard per-object `access`/`accessMap` returned by server responses. It
+ * never invents role or ACL rules; legacy `permissions` maps are ignored and
+ * object-gated actions deny by default when no standard decision exists.
  */
 import { store } from './store.js';
 import { appEnabled } from '../modules/index.js';
@@ -17,113 +16,6 @@ const OPERATION_ALIASES = {
   update: ['edit'],
   edit: ['update'],
   delete: ['remove'],
-};
-
-const LEGACY_KEYS = {
-  read: ['canView', 'canRead', 'view', 'read'],
-  view: ['canView', 'canRead', 'view', 'read'],
-  update: ['canEdit', 'canUpdate', 'canManage', 'edit', 'update'],
-  edit: ['canEdit', 'canUpdate', 'edit', 'update'],
-  delete: ['canDelete', 'canRemove', 'delete'],
-  comment: ['canComment', 'comment'],
-  comment_internal: ['canCommentInternal', 'commentInternal'],
-  major_manage: ['canManageMajor', 'canManage', 'majorManage'],
-  create: ['canCreate', 'create'],
-  manage: ['canManage', 'manage'],
-  manage_risk: ['canManageRisk', 'manageRisk'],
-  respond: ['canRespond', 'respond'],
-  audit: ['canAudit', 'audit'],
-  extend: ['canExtend', 'extend'],
-  upload_evidence: ['canUpload', 'canEdit', 'uploadEvidence'],
-  migrate: ['canMigrate2022', 'canMigrate', 'migrate'],
-  manage_findings: ['canManageFindings', 'manageFindings'],
-  accept: ['canAccept', 'accept'],
-  create_improvement: ['canCreateImprovement', 'createImprovement'],
-  create_task: ['canCreateTask', 'createTask'],
-  review_pack: ['canView', 'canManage', 'reviewPack'],
-  preview: ['canManage', 'preview'],
-  run: ['canManage', 'run'],
-  create_hold: ['canManage', 'createHold'],
-  release_hold: ['canManage', 'releaseHold'],
-  request_approval: ['canManage', 'requestApproval'],
-  decide_approval: ['canApprove', 'canDecide', 'decideApproval'],
-  acknowledge: ['canAcknowledge', 'canManageRisk', 'evidenceOwner', 'acknowledge'],
-  assign: ['canAssign', 'canExtend', 'assign'],
-  setup_access: ['canAccessSetup', 'setupAccess'],
-  manage_plugins: ['canManagePlugins', 'managePlugins', 'canManage'],
-  manage_directory: ['canManageDirectory', 'manageDirectory', 'canManage'],
-  manage_grants: ['canManageGrants', 'manageGrants', 'canManage'],
-  manage_credentials: ['canManageCredentials', 'manageCredentials', 'canManage'],
-  deactivate: ['canDeactivate', 'deactivate'],
-  work: ['canWork', 'work'],
-  ceremony: ['canCeremonies', 'canCeremony', 'ceremony'],
-  edit: ['canEdit', 'edit'],
-  facilitate: ['canFacilitate', 'facilitate'],
-  refine_items: ['canRefineItems', 'refineItems'],
-  start_new: ['canStartNew', 'startNew'],
-  prepare: ['canPrepare', 'prepare'],
-  moderate: ['canModerate', 'moderate'],
-  set_order: ['canSetOrder', 'setOrder'],
-  restore: ['canRestore', 'canManage', 'restore'],
-  access_manage: ['canManage', 'accessManage'],
-  approve: ['canApprove', 'canApproveOffers', 'approve'],
-  reject: ['canReject', 'reject'],
-  compose: ['canCompose', 'compose'],
-  send: ['canSend', 'canSendOffer', 'send'],
-  retry: ['canRetry', 'retry'],
-  request_changes: ['canRequestChanges', 'requestChanges'],
-  mark_accepted: ['canMarkAccepted', 'markAccepted'],
-  mark_declined: ['canMarkDeclined', 'markDeclined'],
-  supersede: ['canSupersede', 'supersede'],
-  checklist: ['canChecklist', 'checklist', 'canManage'],
-  reports_read: ['canViewReports', 'reportsRead'],
-  submit_request: ['canSubmitRequests', 'submitRequest'],
-  view_approvals: ['canViewApprovals', 'viewApprovals'],
-  decide_approvals: ['canDecideApprovals', 'decideApprovals'],
-  reply_incidents: ['canReplyIncidents', 'replyIncidents'],
-  manage_products: ['canManageProducts', 'manageProducts'],
-  view_all: ['canViewAll', 'viewAll'],
-  download: ['canDownload', 'download', 'canView'],
-  export: ['canExport', 'export'],
-  request: ['canRequest', 'request'],
-  submit: ['canSubmit', 'submit'],
-  start: ['canStart', 'start'],
-  complete: ['canComplete', 'complete'],
-  cancel: ['canCancel', 'cancel'],
-  decide: ['canDecide', 'decide'],
-  claim: ['canClaim', 'claim'],
-  assign: ['canAssign', 'assign'],
-  transfer: ['canTransfer', 'transfer'],
-  message: ['canMessage', 'message'],
-  reply: ['canReply', 'reply'],
-  fulfill: ['canFulfill', 'fulfill'],
-  reopen: ['canReopen', 'reopen'],
-  post_update: ['canPostUpdate', 'postUpdate'],
-  post_internal: ['canPostInternal', 'postInternal'],
-  mark_ready: ['canMarkReady', 'markReady'],
-  record_outcome: ['canRecordOutcome', 'recordOutcome'],
-  link_pir: ['canLinkPir', 'linkPir'],
-  link_improvement: ['canLinkImprovement', 'linkImprovement'],
-  submit_review: ['canSubmitReview', 'submitReview'],
-  publish: ['canPublish', 'publish'],
-  archive: ['canArchive', 'canManage', 'archive'],
-  decommission: ['canDecommission', 'decommission'],
-  reactivate: ['canReactivate', 'reactivate'],
-  upload_attachment: ['canUpload', 'upload'],
-  delete_attachment: ['canDelete', 'delete'],
-  close: ['canClose', 'close'],
-  review: ['canReview', 'review'],
-  resolve: ['canResolve', 'resolve'],
-  withdraw: ['canWithdraw', 'withdraw'],
-  manifest_create: ['canCreate', 'canCreateManifest', 'manifest_create'],
-  manifest_sign: ['canSign', 'canCreateManifest', 'manifest_sign'],
-  manifest_revoke: ['canRevoke', 'canManage', 'manifest_revoke'],
-  manifest_verify: ['canVerify', 'canView', 'manifest_verify'],
-  connector_invoke: ['canInvoke', 'connectorInvoke'],
-  manage_drawers: ['canManageDrawers', 'canManage', 'manage_drawers'],
-  edit_any: ['canEditAny', 'canEdit', 'edit_any'],
-  template_manage: ['canManage', 'templateManage'],
-  connector_manage: ['canManage', 'connectorManage'],
 };
 
 function normalizeOperation(operation) {
@@ -170,18 +62,6 @@ function readAccessMapValue(map, operation) {
   return undefined;
 }
 
-function readLegacyPermission(permissions, operation) {
-  if (!isPlainObject(permissions)) return undefined;
-  const keys = [operation, ...(LEGACY_KEYS[operation] || []), ...(OPERATION_ALIASES[operation] || [])];
-  for (const key of [...new Set(keys)]) {
-    if (Object.prototype.hasOwnProperty.call(permissions, key)) {
-      const decision = booleanDecision(permissions[key]);
-      if (decision !== undefined) return decision;
-    }
-  }
-  return undefined;
-}
-
 export function getAuthorizationCatalog() {
   return isPlainObject(store.state.access) ? store.state.access : null;
 }
@@ -216,7 +96,7 @@ function catalogCapability(objectType, operation) {
 
 /**
  * Resolve one object/type operation decision with provenance for diagnostics.
- * Object metadata wins; legacy permissions are a temporary migration fallback;
+ * Object metadata is authoritative; legacy permission maps are ignored and
  * missing object metadata denies by default. Without an object, the actor's
  * catalog capabilities are used for type-level checks.
  */
@@ -242,52 +122,6 @@ export function operationAccess(objectType, operation, object = null, options = 
       }
       return { allowed: false, reason: 'access_missing_operation', source: 'accessMap' };
     }
-    if (options.legacySource && typeof options.legacySource === 'object' && !Array.isArray(options.legacySource)) {
-      const sourceAccess = isPlainObject(options.legacySource.access)
-        ? options.legacySource.access
-        : (isPlainObject(options.legacySource.accessMap) ? options.legacySource.accessMap : null);
-      if (sourceAccess) {
-        const decision = readAccessMapValue(sourceAccess, op);
-        if (decision !== undefined) {
-          return { allowed: decision, reason: decision ? 'access_allowed' : 'access_denied', source: 'access' };
-        }
-      }
-    }
-    if (options.legacy !== false && isPlainObject(object.permissions)) {
-      const decision = readLegacyPermission(object.permissions, op);
-      if (decision !== undefined) {
-        return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
-      }
-      return { allowed: false, reason: 'legacy_missing_operation', source: 'legacy' };
-    }
-    if (options.legacy !== false && isPlainObject(object.capabilities)) {
-      const decision = readLegacyPermission(object.capabilities, op);
-      if (decision !== undefined) {
-        return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
-      }
-    }
-    if (options.legacy !== false) {
-      const directKeys = [...new Set([op, ...(LEGACY_KEYS[op] || [])])];
-      for (const key of directKeys) {
-        if (Object.prototype.hasOwnProperty.call(object, key)) {
-          const decision = booleanDecision(object[key]);
-          if (decision !== undefined) {
-            return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
-          }
-        }
-      }
-    }
-    if (options.legacy !== false && options.legacySource && typeof options.legacySource === 'object' && !Array.isArray(options.legacySource)) {
-      const sourcePermissions = isPlainObject(options.legacySource.permissions)
-        ? options.legacySource.permissions
-        : (isPlainObject(options.legacySource.capabilities) ? options.legacySource.capabilities : null);
-      if (sourcePermissions) {
-        const decision = readLegacyPermission(sourcePermissions, op);
-        if (decision !== undefined) {
-          return { allowed: decision, reason: decision ? 'legacy_allowed' : 'legacy_denied', source: 'legacy' };
-        }
-      }
-    }
     const fallback = permissionList(options.capabilityFallback);
     if (fallback.length) {
       const allowed = fallback.some((permission) => hasCapability(permission));
@@ -302,7 +136,7 @@ export function operationAccess(objectType, operation, object = null, options = 
   const fallback = permissionList(options.capabilityFallback);
   if (fallback.length) {
     const allowed = fallback.some((permission) => hasCapability(permission));
-    return { allowed, reason: allowed ? 'capability_fallback_allowed' : 'capability_fallback_denied', source: 'legacy' };
+    return { allowed, reason: allowed ? 'capability_fallback_allowed' : 'capability_fallback_denied', source: 'catalog' };
   }
   return { allowed: false, reason: 'missing_catalog_capability', source: 'catalog' };
 }
@@ -331,11 +165,6 @@ export function isVisible(object, options = {}) {
     return false;
   }
   if (object.visible === true) return true;
-  if (options.legacy !== false && isPlainObject(object.permissions)) {
-    const decision = readLegacyPermission(object.permissions, 'read');
-    if (decision !== undefined) return decision;
-    return false;
-  }
   return options.allowUnannotated === true;
 }
 

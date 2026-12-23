@@ -21,18 +21,6 @@ final class ItsmConfig
         $this->data = $data;
     }
 
-    public static function fromFile(string $path): self
-    {
-        if (!is_file($path)) {
-            throw new RuntimeException('ITSM configuration not found: ' . $path);
-        }
-        $data = json_decode((string) file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
-        if (!is_array($data)) {
-            throw new RuntimeException('ITSM configuration is invalid.');
-        }
-        return new self($data);
-    }
-
     /**
      * Load the ITSM definitions from a directory of per-domain JSON fragments
      * (config/itsm/*.json). Each file contributes top-level keys; keeping one
@@ -76,10 +64,10 @@ final class ItsmConfig
         return new self($data);
     }
 
-    /** Load either a directory of fragments or a legacy monolithic file. */
+    /** Load the fragmented ITSM configuration directory. */
     public static function fromPath(string $path): self
     {
-        return is_dir($path) ? self::fromDirectory($path) : self::fromFile($path);
+        return self::fromDirectory($path);
     }
 
     public function all(): array

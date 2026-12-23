@@ -93,12 +93,13 @@ function listItem(overrides = {}) {
     hasCollisions: false, collisionCount: 0, hasFreezeConflict: false, freezeCount: 0,
     outcome: null, outcomeLabel: null, verificationResult: null, verificationResultLabel: null, incidentCount: 0,
     createdAt: '2026-12-01T09:00:00.000Z', updatedAt: '2026-12-19T09:00:00.000Z',
+    access: { read: true, update: true, mark_ready: true, start: false, record_outcome: false, cancel: true, link_pir: true, link_improvement: true },
     ...overrides,
   };
 }
 
 function detailRelease(overrides = {}) {
-  return {
+  const detail = {
     ...listItem(),
     maintenanceWindowId: 'cw_mw',
     maintenanceWindow: { id: 'cw_mw', name: 'Sunday maintenance', start: '2030-06-10T09:00:00.000Z', end: '2030-06-10T18:00:00.000Z' },
@@ -114,6 +115,20 @@ function detailRelease(overrides = {}) {
     permissions: { canEdit: true, canMarkReady: true, canStart: false, canRecordOutcome: false, canCancel: true, canManage: true, canLinkPir: true, canLinkImprovement: true },
     ...overrides,
   };
+  if (!Object.prototype.hasOwnProperty.call(overrides, 'access')) {
+    const perms = detail.permissions || {};
+    detail.access = {
+      read: true,
+      update: Boolean(perms.canEdit),
+      mark_ready: Boolean(perms.canMarkReady),
+      start: Boolean(perms.canStart),
+      record_outcome: Boolean(perms.canRecordOutcome),
+      cancel: Boolean(perms.canCancel),
+      link_pir: Boolean(perms.canLinkPir),
+      link_improvement: Boolean(perms.canLinkImprovement),
+    };
+  }
+  return detail;
 }
 
 beforeEach(() => {

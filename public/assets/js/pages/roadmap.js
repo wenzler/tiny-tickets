@@ -157,7 +157,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
     }
   }
   const canWorkFor = (p) => Boolean(p) && canOperation('project', 'work', p, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] });
-  const hasScopedPermissions = projects.some((p) => p.access || (p.permissions && typeof p.permissions.canWork === 'boolean'));
+  const hasScopedPermissions = projects.some((p) => p.access);
   const canWork = hasScopedPermissions
     ? (selectedProject ? canWorkFor(selectedProject) : projects.some(canWorkFor))
     : canOperation('project', 'work', null, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] });

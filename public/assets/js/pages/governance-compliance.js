@@ -525,23 +525,20 @@ function assessmentRowHtml(row) {
 
 const FINDING_RISK_EDITOR_FALLBACK = ['core:governance.manage', 'core:governance.review', 'core:governance.risk.manage'];
 
-function findingAction(row, operation, fallback = FINDING_RISK_EDITOR_FALLBACK, legacySource = null) {
-  return canOperation('governance_compliance_finding', operation, row, {
-    legacySource: legacySource || undefined,
-    capabilityFallback: fallback,
-  });
+function findingAction(row, operation, fallback = FINDING_RISK_EDITOR_FALLBACK) {
+  return canOperation('governance_compliance_finding', operation, row, { capabilityFallback: fallback });
 }
 
-function findingRowHtml(row, legacySource = null) {
+function findingRowHtml(row) {
   const linked = row.linkedImprovementActionId ? ` ${badge(t('pages.governanceCompliance.improvementLinked'), 'info', 'bi-lightbulb')}` : '';
-  const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK, legacySource)
+  const improvement = findingAction(row, 'create_improvement', FINDING_RISK_EDITOR_FALLBACK)
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="finding-improvement" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createImprovementAction'))}</button>`
     : '';
-  const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK, legacySource)
+  const taskButton = findingAction(row, 'create_task', FINDING_RISK_EDITOR_FALLBACK)
     ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="finding-task" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.createTaskAction'))}</button>`
     : '';
   const taskCount = Array.isArray(row.linkedTaskIds) && row.linkedTaskIds.length ? ` ${badge(t('pages.governanceCompliance.taskLinkedCount', { count: String(row.linkedTaskIds.length) }), 'info', 'bi-list-task')}` : '';
-  const acceptButton = findingAction(row, 'accept', ['core:governance.approve'], legacySource)
+  const acceptButton = findingAction(row, 'accept', ['core:governance.approve'])
     ? `<button type="button" class="btn btn-sm btn-outline-primary" data-governance-compliance-action="accept-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.acceptFindingAction'))}</button>`
     : '';
   return `<tr data-governance-finding="${escapeHtml(row.id)}">
@@ -550,7 +547,7 @@ function findingRowHtml(row, legacySource = null) {
     <td class="small">${escapeHtml(row.ownerName || t('pages.governanceCompliance.unassigned'))}<div class="text-body-secondary">${escapeHtml(row.subject?.name || '')}</div></td>
     <td class="small">${row.dueDate ? escapeHtml(String(row.dueDate)) : ''}</td>
     <td class="small">${row.riskScore !== null && row.riskScore !== undefined ? escapeHtml(String(row.riskScore)) : '-'}</td>
-    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${acceptButton ? `${acceptButton} ` : ''}${findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK, legacySource) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
+    <td class="text-end">${improvement ? `${improvement} ` : ''}${taskButton ? `${taskButton} ` : ''}${acceptButton ? `${acceptButton} ` : ''}${findingAction(row, 'update', FINDING_RISK_EDITOR_FALLBACK) ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-governance-compliance-action="edit-finding" data-id="${escapeHtml(row.id)}">${escapeHtml(t('pages.governanceCompliance.editAction'))}</button>` : ''}</td>
   </tr>`;
 }
 
@@ -900,7 +897,7 @@ export async function renderGovernanceCompliancePage(navCtx) {
     }) : '';
 
     const assessmentRows = assessments.length ? assessments.map(assessmentRowHtml).join('') : `<tr><td colspan="8" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noAssessments'))}</td></tr>`;
-    const findingRows = findings.length ? findings.map((row) => findingRowHtml(row, data)).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noFindings'))}</td></tr>`;
+    const findingRows = findings.length ? findings.map((row) => findingRowHtml(row)).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceCompliance.noFindings'))}</td></tr>`;
     const scheduleRows = schedules.length ? schedules.map((row) => `<tr data-governance-schedule="${escapeHtml(row.id || '')}">
       <td><strong>${escapeHtml(row.title || '')}</strong><div class="small text-body-secondary">${escapeHtml(row.templateTitle || '')}</div></td>
       <td class="small">${escapeHtml(row.subject?.name || row.subject?.id || '')}</td>

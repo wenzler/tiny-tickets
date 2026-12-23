@@ -692,11 +692,10 @@ export function offerPermissions(offer, canManage = false) {
       canMarkAccepted: canOperation('sale_sail_offer', 'mark_accepted', offer),
       canMarkDeclined: canOperation('sale_sail_offer', 'mark_declined', offer),
       canSupersede: canOperation('sale_sail_offer', 'supersede', offer),
-      selfApprovalSole: Boolean(offer.access.self_approval_sole ?? offer.permissions?.selfApprovalSole),
-      selfApprovalBlocked: Boolean(offer.access.self_approval_blocked ?? offer.permissions?.selfApprovalBlocked),
+      selfApprovalSole: Boolean(offer.access.self_approval_sole),
+      selfApprovalBlocked: Boolean(offer.access.self_approval_blocked),
     };
   }
-  if (offer && offer.permissions && typeof offer.permissions === 'object') return offer.permissions;
   const status = String(offer?.status || 'draft');
   const editable = canManage && ['draft', 'changes_requested'].includes(status);
   return {
@@ -899,7 +898,6 @@ export function mailMessagePermissions(message, canSend = false) {
       canRetry: canOperation('sale_sail_mail_message', 'retry', message),
     };
   }
-  if (message && message.permissions && typeof message.permissions === 'object') return message.permissions;
   const status = String(message?.status || 'draft');
   return {
     canEdit: false,
@@ -942,7 +940,7 @@ export function mailThreadsHtml(threads, { canSend = false, showLinks = false } 
     const messages = Array.isArray(thread.messages) ? thread.messages : [];
     const canCompose = thread.access
       ? canOperation('sale_sail_mail_thread', 'compose', thread)
-      : (thread.permissions ? Boolean(thread.permissions.canCompose) : canSend);
+      : canSend;
     return `<section class="border rounded p-2" data-sale-sail-mail-thread="${escapeHtml(thread.id || '')}">
       <div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-2">
         <div>

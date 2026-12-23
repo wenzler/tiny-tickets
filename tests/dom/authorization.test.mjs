@@ -187,12 +187,12 @@ test('shared authorization helper consumes the security catalog and denies missi
   assert.equal(canOperation('policy_widget', 'read', { access: { decisions: { read: { allowed: false, reason: 'denied_default' } } } }), false);
   assert.equal(canOperation('drawer', 'update', { access: [{ principalType: 'user', principalId: 'usr_demo', role: 'reader' }] }), false, 'ACL arrays are not mistaken for a standard access map');
 
-  // Legacy permission maps remain a temporary migration fallback only when no access map exists.
-  assert.equal(canOperation('ticket', 'update', { permissions: { canEdit: true } }), true);
-  assert.equal(operationAccess('ticket', 'update', { permissions: { canEdit: true } }).source, 'legacy');
-  assert.equal(canOperation('ticket', 'update', { permissions: { canEdit: false }, access: { update: true } }), true, 'standard access map wins over legacy fallback');
+  // Legacy permission maps are ignored at runtime; only standard access decisions count.
+  assert.equal(canOperation('ticket', 'update', { permissions: { canEdit: true } }), false);
+  assert.equal(operationAccess('ticket', 'update', { permissions: { canEdit: true } }).reason, 'missing_object_access');
+  assert.equal(canOperation('ticket', 'update', { permissions: { canEdit: false }, access: { update: true } }), true, 'standard access map is authoritative');
   assert.equal(canOperation('ticket', 'update', { permissions: { canEdit: true }, access: { update: false } }), false);
-  assert.equal(canOperation('ticket', 'delete', { permissions: { canEdit: true } }), false, 'missing legacy operation denies');
+  assert.equal(canOperation('ticket', 'delete', { permissions: { canEdit: true } }), false, 'legacy shape never grants access');
 
   // Visibility is explicit and deny-by-default; hidden flags always win.
   assert.equal(isVisible(editable), true);
@@ -200,7 +200,7 @@ test('shared authorization helper consumes the security catalog and denies missi
   assert.equal(isVisible(hidden), false);
   assert.equal(isVisible({ access: { read: false } }), false);
   assert.equal(isVisible({ access: { view: true } }), true);
-  assert.equal(isVisible({ permissions: { canView: true } }), true);
+  assert.equal(isVisible({ permissions: { canView: true } }), false);
   assert.equal(isVisible({ permissions: { canView: false } }), false);
   assert.equal(isVisible({ permissions: { canEdit: true } }), false);
   assert.equal(isVisible({ id: 'unannotated' }), false);

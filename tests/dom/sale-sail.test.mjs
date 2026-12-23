@@ -589,8 +589,8 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     ...makeLead(false),
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
     offers: [
-      { ...offerBase, id: 'ssf_2', title: 'Revised managed desk offer', amount: 24500.5, status: 'pending_approval', notes: 'Adds out-of-hours cover.', attachments: [{ id: 'att_pdf_2', filename: 'revised-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], submittedByName: 'Dana Rep', submittedAt: '2026-12-20T08:00:00Z', permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true } },
-      { ...offerBase, id: 'ssf_1', title: 'Initial managed desk offer', amount: 22000, status: 'draft', notes: 'Earlier scope.', permissions: { canEdit: true, canDelete: true, canSubmit: true, canApprove: false, canRequestChanges: false } },
+      { ...offerBase, id: 'ssf_2', title: 'Revised managed desk offer', amount: 24500.5, status: 'pending_approval', notes: 'Adds out-of-hours cover.', attachments: [{ id: 'att_pdf_2', filename: 'revised-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], submittedByName: 'Dana Rep', submittedAt: '2026-12-20T08:00:00Z', permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true }, access: { read: true, update: false, delete: false, submit: false, approve: true, request_changes: true, send: false, mark_accepted: false, mark_declined: false, supersede: false } },
+      { ...offerBase, id: 'ssf_1', title: 'Initial managed desk offer', amount: 22000, status: 'draft', notes: 'Earlier scope.', permissions: { canEdit: true, canDelete: true, canSubmit: true, canApprove: false, canRequestChanges: false }, access: { read: true, update: true, delete: true, submit: true, approve: false, request_changes: false, send: false, mark_accepted: false, mark_declined: false, supersede: false } },
     ],
   };
   const createdOffers = [];
@@ -608,23 +608,23 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     deleteAttachment: async (id) => { deletedAttachments.push(id); return { deleted: true, id }; },
     createSaleSailOffer: async (payload) => {
       createdOffers.push(payload);
-      const offer = { ...offerBase, id: 'ssf_new', status: 'draft', ...payload, amount: Number(payload.amount), permissions: { canEdit: true, canDelete: true, canSubmit: true } };
+      const offer = { ...offerBase, id: 'ssf_new', status: 'draft', ...payload, amount: Number(payload.amount), permissions: { canEdit: true, canDelete: true, canSubmit: true }, access: { read: true, update: true, delete: true, submit: true, approve: false, request_changes: false, send: false, mark_accepted: false, mark_declined: false, supersede: false } };
       lead = { ...lead, offers: [offer, ...lead.offers] };
       return offer;
     },
     submitSaleSailOffer: async (id) => {
       submittedOffers.push(id);
-      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'pending_approval', submittedByName: 'Dana Rep', permissions: { canEdit: false, canDelete: false, canApprove: true, canRequestChanges: true } } : offer) };
+      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'pending_approval', submittedByName: 'Dana Rep', permissions: { canEdit: false, canDelete: false, canApprove: true, canRequestChanges: true }, access: { ...offer.access, update: false, delete: false, submit: false, approve: true, request_changes: true } } : offer) };
       return lead.offers.find((offer) => offer.id === id);
     },
     approveSaleSailOffer: async (id, payload) => {
       approvedOffers.push({ id, payload });
-      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', selfApproved: true, permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } } : offer) };
+      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'prepared', decisionNote: payload.decisionNote || '', decidedByName: 'Morgan Manager', selfApproved: true, permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false }, access: { ...offer.access, approve: false, request_changes: false, send: true, supersede: true } } : offer) };
       return lead.offers.find((offer) => offer.id === id);
     },
     requestChangesSaleSailOffer: async (id, payload) => {
       changeRequests.push({ id, payload });
-      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'changes_requested', decisionNote: payload.decisionNote, permissions: { canEdit: true, canDelete: true, canSubmit: true } } : offer) };
+      lead = { ...lead, offers: lead.offers.map((offer) => offer.id === id ? { ...offer, status: 'changes_requested', decisionNote: payload.decisionNote, permissions: { canEdit: true, canDelete: true, canSubmit: true }, access: { ...offer.access, update: true, delete: true, submit: true, approve: false, request_changes: false } } : offer) };
       return lead.offers.find((offer) => offer.id === id);
     },
     updateSaleSailOffer: async (id, payload) => {
@@ -728,8 +728,8 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     activities: [], converted: false,
     permissions: { canManage: true, canAssign: true, canClaim: false, canApproveOffers: true, canTransfer: true },
     offers: [
-      { ...offerBase, id: 'ssf_prepared', title: 'Approved managed desk offer', amount: 25250, status: 'prepared', notes: 'Approved scope.', permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false } },
-      { ...offerBase, id: 'ssf_draft', title: 'Draft managed desk offer', amount: 22000, status: 'draft', notes: 'Draft scope.', attachments: [{ id: 'att_draft_old', filename: 'draft-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], permissions: { canEdit: true, canDelete: true, canSubmit: true } },
+      { ...offerBase, id: 'ssf_prepared', title: 'Approved managed desk offer', amount: 25250, status: 'prepared', notes: 'Approved scope.', permissions: { canSendOffer: true, canSupersede: true, canEdit: false, canDelete: false }, access: { read: true, update: false, delete: false, submit: false, approve: false, request_changes: false, send: true, mark_accepted: false, mark_declined: false, supersede: true } },
+      { ...offerBase, id: 'ssf_draft', title: 'Draft managed desk offer', amount: 22000, status: 'draft', notes: 'Draft scope.', attachments: [{ id: 'att_draft_old', filename: 'draft-offer.pdf', mime: 'application/pdf', extension: 'pdf' }], permissions: { canEdit: true, canDelete: true, canSubmit: true }, access: { read: true, update: true, delete: true, submit: true, approve: false, request_changes: false, send: false, mark_accepted: false, mark_declined: false, supersede: false } },
     ],
   };
   const oppOfferUploads = [];
@@ -740,7 +740,7 @@ test('Sale Sail price offers show monetary history and approval workflow on lead
     uploadAttachment: async (entityType, entityId, file) => { oppOfferUploads.push({ entityType, entityId, file }); return { id: 'att_new', filename: file.name }; },
     sendSaleSailOffer: async (id) => {
       oppSentOffers.push(id);
-      opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, status: 'sent', sentAt: '2026-12-20T11:00:00Z', sentByName: 'Dana Rep', recipientEmail: 'priya@harbour.example', mailStatus: 'queued', permissions: { canMarkAccepted: true, canMarkDeclined: true, canSupersede: true } } : offer)) };
+      opp = { ...opp, offers: opp.offers.map((offer) => (offer.id === id ? { ...offer, status: 'sent', sentAt: '2026-12-20T11:00:00Z', sentByName: 'Dana Rep', recipientEmail: 'priya@harbour.example', mailStatus: 'queued', permissions: { canMarkAccepted: true, canMarkDeclined: true, canSupersede: true }, access: { ...offer.access, send: false, mark_accepted: true, mark_declined: true, supersede: true } } : offer)) };
       return opp.offers.find((offer) => offer.id === id);
     },
     updateSaleSailOffer: async (id, payload) => {
@@ -803,6 +803,7 @@ test('Sale Sail ownership scopes lists and detail, exposes unassigned claim/assi
     ...makeLead(false), id: 'ssl_unassigned', companyName: 'Unassigned Co', contactName: 'Uma Unclaimed',
     ownerId: null, ownerName: '',
     permissions: { canManage: false, canAssign: true, canClaim: true, canApproveOffers: false, canTransfer: false },
+    access: { read: true, manage: false, update: false, claim: true, assign: true, transfer: false },
     offers: [], opportunities: [],
   };
   const claimed = [];
@@ -814,11 +815,11 @@ test('Sale Sail ownership scopes lists and detail, exposes unassigned claim/assi
     getForm: async (name) => forms[name],
     listSaleSailLeads: async (params) => {
       listCalls.push(params);
-      return { items: [{ ...currentLead, permissions: currentLead.permissions }], total: 1, counts: { new: 1 }, reminderCounts: { overdue: 0, stale: 0 }, ownerFilter: params.ownerId || '' };
+      return { items: [{ ...currentLead, permissions: currentLead.permissions, access: currentLead.access }], total: 1, counts: { new: 1 }, reminderCounts: { overdue: 0, stale: 0 }, ownerFilter: params.ownerId || '' };
     },
     claimSaleSailLead: async (id) => {
       claimed.push(id);
-      currentLead = { ...currentLead, ownerId: 'usr_demo', ownerName: 'Dana Demo', permissions: { canManage: true, canAssign: true, canClaim: false } };
+      currentLead = { ...currentLead, ownerId: 'usr_demo', ownerName: 'Dana Demo', permissions: { canManage: true, canAssign: true, canClaim: false }, access: { read: true, manage: true, update: true, claim: false, assign: true, transfer: true } };
       return currentLead;
     },
     assignSaleSailLead: async (id, payload) => {
@@ -924,6 +925,7 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
     createdAt: '2026-12-20T10:00:00Z', updatedAt: '2026-12-20T10:00:00Z', submittedByName: 'Dana Rep', submittedAt: '2026-12-20T09:00:00Z',
     attachments: [{ id: 'att_pending', filename: 'pending-offer.pdf', mime: 'application/pdf', extension: 'pdf' }],
     permissions: { canEdit: false, canDelete: false, canSubmit: false, canApprove: true, canRequestChanges: true },
+    access: { read: true, update: false, delete: false, submit: false, approve: true, request_changes: true, send: false, mark_accepted: false, mark_declined: false, supersede: false },
   };
   const reportsPayload = {
     leads: { total: 4, converted: 2, conversionRate: 50, bySource: [{ source: 'outbound_call', total: 4, converted: 2 }] },
@@ -946,6 +948,7 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
       approvedOffers.push({ id, payload });
       pendingOffer.status = 'prepared';
       pendingOffer.permissions = { canSendOffer: true };
+      pendingOffer.access = { ...pendingOffer.access, approve: false, request_changes: false, send: true };
       return pendingOffer;
     },
     requestChangesSaleSailOffer: async () => pendingOffer,

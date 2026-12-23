@@ -24,21 +24,11 @@ final class KnowledgeService
         private readonly UserRepositoryInterface $users,
         private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
-        private readonly ?AuthorizationService $authorization = null,
+        private readonly AuthorizationService $authorization,
     ) {}
 
     private function allows(AuthContextDTO $ctx, string $operation, ?KnowledgeArticleDTO $article = null): bool
     {
-        if ($this->authorization === null) {
-            return match ($operation) {
-                'read' => $ctx->canAny(['app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:knowledge.viewPublished', 'app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage']),
-                'create' => $ctx->can('app:tiny_tickets:knowledge.create') || $ctx->can('app:tiny_tickets:knowledge.manage'),
-                'manage' => $article !== null && $this->legacyCanManage($ctx, $article),
-                'publish_capability' => $ctx->can('app:tiny_tickets:knowledge.publish'),
-                'archive_capability' => $ctx->can('app:tiny_tickets:knowledge.archive'),
-                default => false,
-            };
-        }
         return $this->authorization->can(
             $ctx,
             'knowledge_article',
@@ -47,23 +37,8 @@ final class KnowledgeService
         );
     }
 
-    private function legacyCanManage(AuthContextDTO $ctx, KnowledgeArticleDTO $article): bool
-    {
-        if ($ctx->can('app:tiny_tickets:knowledge.manage')) {
-            return true;
-        }
-        return $ctx->can('app:tiny_tickets:knowledge.create')
-            && $article->authorId === $ctx->user->id
-            && in_array($article->status, ['draft', 'in_review'], true);
-    }
-
     private function articleVisible(AuthContextDTO $ctx, KnowledgeArticleDTO $article): bool
     {
-        if ($this->authorization === null) {
-            return $ctx->can('app:tiny_tickets:knowledge.viewAll')
-                || $article->status === 'published'
-                || $article->authorId === $ctx->user->id;
-        }
         return $this->authorization->isVisible($ctx, 'knowledge_article', KnowledgePolicies::articleObject($article), 'read');
     }
 
@@ -315,9 +290,7 @@ final class KnowledgeService
                 $assets[] = ['id' => $x->id, 'ciNumber' => $x->ciNumber, 'name' => $x->name, 'type' => $x->type];
             }
         }
-        $access = $this->authorization !== null
-            ? $this->authorization->accessMap($ctx, 'knowledge_article', KnowledgePolicies::articleObject($a), KnowledgePolicies::ACCESS_OPERATIONS)
-            : ['read' => $this->articleVisible($ctx, $a), 'manage' => $this->legacyCanManage($ctx, $a), 'update' => $this->legacyCanManage($ctx, $a) && $a->status !== 'archived', 'submit_review' => false, 'publish' => false, 'archive' => false, 'reopen' => false, 'upload_attachment' => false, 'delete_attachment' => false];
+        $access = $this->authorization->accessMap($ctx, 'knowledge_article', KnowledgePolicies::articleObject($a), KnowledgePolicies::ACCESS_OPERATIONS);
         $d = [
             'id' => $a->id,
             'reference' => $a->reference,
@@ -339,10 +312,6 @@ final class KnowledgeService
         if ($detail) {
             $d['body'] = $a->body;
             $d['events'] = array_map(fn ($e) => $e->toArray(), $a->events);
-            $d['permissions'] = [
-                'canEdit' => (bool) ($access['update'] ?? false),
-                'canPublish' => (bool) ($access['publish'] ?? false),
-            ];
         }
         return $d;
     }

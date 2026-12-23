@@ -645,6 +645,7 @@ final class TinyTicketsPortalApi
             'closedAt' => $ticket->closedAt,
             'expectedResponseAt' => $ticket->sla->firstResponseAt === null ? $ticket->sla->responseDueAt : null,
             'expectedResolutionAt' => $ticket->resolvedAt === null ? $ticket->sla->resolutionDueAt : null,
+            'replyReopens' => $ticket->isReopenable(),
         ];
         if ($ctx !== null) {
             $row['access'] = $this->accessMap($ctx, 'work_plaza_incident', WorkPlazaPolicies::incidentObject($ticket), WorkPlazaPolicies::INCIDENT_OPERATIONS);
@@ -681,6 +682,7 @@ final class TinyTicketsPortalApi
         }
         usort($timeline, static fn (array $a, array $b): int => strcmp((string) ($a['at'] ?? ''), (string) ($b['at'] ?? '')));
         $row['timeline'] = $timeline;
+        $row['replyReopens'] = $ticket->isReopenable();
         $row['permissions'] = [
             'canReply' => !$ticket->archived && $ticket->status !== 'cancelled',
             'replyReopens' => $ticket->isReopenable(),

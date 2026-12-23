@@ -42,6 +42,7 @@ function overview(overrides = {}) {
   return {
     portal: { name: 'Work Plaza', tenantName: 'Northwind Demo', brandColor: '#4f8cff', userName: 'Dana Demo', userEmail: 'demo@example.test' },
     permissions: { canSubmitRequests: true, canViewApprovals: true, canDecideApprovals: true, canReplyIncidents: true },
+    access: { read: true, submit_request: true, view_approvals: true, decide_approvals: true, reply_incidents: true, manage_products: true },
     counts: { offerings: 1, myRequests: 1, openIncidents: 1, pendingApprovals: 1, feedback: 1, help: 1 },
     ...overrides,
   };
@@ -158,13 +159,14 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
     id: 'srv_1', reference: 'SR-000101', title: 'New starter laptop', description: 'Please prepare a laptop.', status: 'new', statusLabel: 'Awaiting approval', approvalPending: true,
     catalogueItemName: 'Standard laptop', estimatedCost: 900, currency: 'GBP', requesterName: 'Dana Demo', requesterEmail: 'demo@example.test',
     formData: { title: 'New starter laptop', equipment: 'laptop', accessories: ['dock'] }, events: [{ id: 'evt_1', type: 'service_request_created', at: '2026-12-19T09:00:00Z', actorName: 'Dana Demo', message: 'Service request created from catalogue item "Standard laptop".' }],
-    createdAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', permissions: { canCancel: true, canReopen: false, canMessage: true },
+    createdAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', permissions: { canCancel: true, canReopen: false, canMessage: true }, access: { read: true, message: true, cancel: true, reopen: false },
   }];
   const incident = {
     id: 'tkt_1', number: 'INC-000001', title: 'Printer jamming', description: 'The third-floor printer jams.', status: 'resolved', statusLabel: 'Resolved', statusIcon: 'bi-check-circle', priority: 'low', priorityLabel: 'Low',
     categoryLabel: 'Hardware', createdAt: '2026-12-18T09:00:00Z', updatedAt: '2026-12-18T12:00:00Z', resolvedAt: '2026-12-18T12:00:00Z', closedAt: null,
     expectedResolutionAt: null, requesterName: 'Dana Demo', requesterEmail: 'demo@example.test',
     timeline: [{ id: 'cmt_1', kind: 'reply', at: '2026-12-18T10:00:00Z', authorName: 'Alex Morgan', body: 'We cleared the paper jam.', message: null }],
+    replyReopens: true, access: { read: true, reply: true },
     permissions: { canReply: true, replyReopens: true }, feedback: { id: 'fbk_1', status: 'pending', url: '#/feedback?token=abc', expired: false },
   };
   let requestsData = requests;
@@ -182,7 +184,7 @@ test('Work Plaza renders my requests/incidents, sends a follow-up and replies to
     getPlazaIncident: async () => incident,
     replyPlazaIncident: async (id, payload) => {
       replies.push({ id, payload });
-      return { ...incident, status: 'in_progress', statusLabel: 'In progress', permissions: { canReply: true, replyReopens: false }, timeline: [...incident.timeline, { id: 'cmt_2', kind: 'reply', at: '2026-12-19T11:00:00Z', authorName: 'Dana Demo', body: payload.body, message: null }] };
+      return { ...incident, status: 'in_progress', statusLabel: 'In progress', replyReopens: false, permissions: { canReply: true, replyReopens: false }, timeline: [...incident.timeline, { id: 'cmt_2', kind: 'reply', at: '2026-12-19T11:00:00Z', authorName: 'Dana Demo', body: payload.body, message: null }] };
     },
   });
   await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'requests' }, params: {}, isCurrent: () => true });
@@ -340,7 +342,7 @@ test('Work Plaza My products lists subscriptions, formats token/currency pricing
     },
   };
   stubDataSource({
-    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: false } }),
+    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: false }, access: { read: true, submit_request: true, view_approvals: false, decide_approvals: false, reply_incidents: true, manage_products: false } }),
     listPlazaProducts: async () => ({ items: [product], counts: { total: 1, active: 1, removed: 0 }, scope: 'own', permissions: { canManageProducts: false } }),
     removePlazaProduct: async (id, payload) => {
       removed.push({ id, payload });
@@ -380,7 +382,7 @@ test('Work Plaza product inventory managers can inspect all products and reconci
     activatedAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z', canRemove: true, removalOffering: null,
   };
   stubDataSource({
-    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: true } }),
+    getPlazaOverview: async () => overview({ permissions: { canSubmitRequests: true, canViewApprovals: false, canDecideApprovals: false, canReplyIncidents: true, canManageProducts: true }, access: { read: true, submit_request: true, view_approvals: false, decide_approvals: false, reply_incidents: true, manage_products: true } }),
     listPlazaProducts: async (params) => {
       calls.push(params);
       return { items: [product], counts: { total: 1, active: product.status === 'active' ? 1 : 0, removed: product.status === 'active' ? 0 : 1 }, scope: 'all', permissions: { canManageProducts: true } };
@@ -426,7 +428,7 @@ test('Work Plaza controls consume server access maps over legacy permissions', a
   const incident = {
     id: 'tkt_strict', number: 'INC-STRICT', title: 'Strict incident', description: 'Guarded incident', status: 'resolved', priority: 'low',
     createdAt: '2026-12-18T09:00:00Z', updatedAt: '2026-12-18T12:00:00Z', resolvedAt: '2026-12-18T12:00:00Z', requesterName: 'Dana Demo', requesterEmail: 'demo@example.test',
-    timeline: [], permissions: { canReply: true, replyReopens: true }, access: { read: true, reply: false },
+    timeline: [], replyReopens: false, permissions: { canReply: true, replyReopens: true }, access: { read: true, reply: false },
   };
   stubDataSource({
     getPlazaOverview: async () => strictOverview,

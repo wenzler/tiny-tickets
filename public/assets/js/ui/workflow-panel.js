@@ -1,7 +1,7 @@
 /**
  * Shared tasks/checklists and approval-chain panel embedded on parent detail
  * pages (incidents, changes, problems, service requests and PIRs). The panel is
- * rendered from the server permissions and refreshes in place after actions.
+ * rendered from the server access maps and refreshes in place after actions.
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';

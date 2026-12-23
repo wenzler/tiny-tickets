@@ -93,6 +93,7 @@ function overviewPayload(overrides = {}) {
       { id: 'notifications', label: 'Outbox & email log', description: 'Queued outbox delivery attempts and retries.', href: '/admin/notifications', icon: 'bi-envelope-check-fill' },
     ],
     permissions: { canManagePlugins: true, canManageDirectory: true, canChooseMainApp: true },
+    access: { overview: true, setup_access: true, manage_plugins: true, manage_directory: true, manage_grants: true, manage_credentials: true, manage_roles: true, main_app: true },
     ...overrides,
   };
 }
@@ -562,7 +563,7 @@ test('Setup auth page hides backend and directory controls without core:admin.au
     directory: { configured: true, enabled: true, host: null, port: null, encryption: null, baseDn: null, userFilter: null, roleMappingsCount: null, updatedAt: '2026-02-10T10:00:00Z' },
     canManageDirectory: false, canViewDirectoryDetails: false,
   };
-  stubDataSource({ getPlatformOverview: async () => overviewPayload({ auth, permissions: { canManagePlugins: false, canManageDirectory: false, canChooseMainApp: true } }) });
+  stubDataSource({ getPlatformOverview: async () => overviewPayload({ auth, permissions: { canManagePlugins: false, canManageDirectory: false, canChooseMainApp: true }, access: { overview: true, setup_access: true, manage_plugins: false, manage_directory: false, manage_grants: false, manage_credentials: false, manage_roles: true, main_app: true } }) });
   await renderPlatformPage({ path: '/admin/auth', params: {}, query: {}, isCurrent: () => true });
   const body = await waitFor(() => document.querySelector('[data-page-body]'));
   await waitFor(() => body.textContent.includes('LDAP / Active Directory'));

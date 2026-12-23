@@ -32,6 +32,7 @@ function taskPayload(overrides = {}) {
     checklistTotal: 2, checklistDone: 1,
     events: [{ id: 'evt_1', type: 'task_created', message: 'Task created.' }],
     permissions: { canManage: true, canComplete: true },
+    access: { read: true, manage: true, update: true, complete: true },
     ...overrides,
   };
 }
@@ -44,10 +45,11 @@ function approvalPayload(overrides = {}) {
     preventSelfApproval: true, allowSelfApproval: false,
     steps: [{
       id: 'ast_1', name: 'Manager approval', order: 1, approverType: 'role', approverId: 'app:tiny_tickets:incident_manager',
-      approverLabel: 'Incident Manager', status: 'pending', canDecide: true, statusLabel: 'Pending',
+      approverLabel: 'Incident Manager', status: 'pending', canDecide: true, statusLabel: 'Pending', access: { read: true, decide: true },
       decidedById: null, decidedByName: null, decidedAt: null, decisionNote: '',
     }],
     events: [], permissions: { canDecide: true, canCancel: true, isRequester: false },
+    access: { read: true, request: true, cancel: true, decide: true },
     ...overrides,
   };
 }

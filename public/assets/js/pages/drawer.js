@@ -208,7 +208,7 @@ function openConnectorManager() {
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.routing.close'))}</button>`,
   });
   const host = modal.el.querySelector('[data-connector-manager]');
-  let payload = { connectors: [], permissions: { canManage: false }, security: {}, audit: [] };
+  let payload = { connectors: [], accessMap: undefined, security: {}, audit: [] };
   let editingId = null;
   let testResult = null;
   let busy = false;
@@ -447,7 +447,7 @@ function openTemplateManager() {
     footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.routing.close'))}</button>`,
   });
   const host = modal.el.querySelector('[data-template-manager]');
-  let payload = { templates: [], permissions: { canManage: false } };
+  let payload = { templates: [], accessMap: undefined };
   let editingId = null;
   let loaded = false;
 
@@ -479,7 +479,6 @@ function openTemplateManager() {
   const load = async () => {
     try {
       payload = await dataSource.listDrawerTemplates();
-      if (typeof payload?.permissions?.canManage !== 'boolean') payload.permissions = { canManage: canOperation('drawer', 'manage_drawers', store.state.meta || {}, { capabilityFallback: ['app:doc_drawer:drawer.manage'] }) };
       loaded = true;
       renderManager();
     } catch (error) {

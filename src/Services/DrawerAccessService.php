@@ -573,34 +573,6 @@ final class DrawerAccessService
         return ['authorized' => true, ...$verdict];
     }
 
-    /**
-     * Backwards-compatible drawer-level check (without node-specific ACLs).
-     */
-    public function canApprove(AuthContextDTO $ctx, DrawerDTO $drawer, bool $restricted, string $authorId): bool
-    {
-        $isSelf = $ctx->user->id === $authorId;
-        $perms = $this->drawerPermissions($ctx, $drawer);
-        $authorized = $restricted ? $perms['manage'] : ($perms['manage'] || $perms['publish']);
-        if (!$authorized) {
-            return false;
-        }
-        if (!$isSelf) {
-            return true;
-        }
-        if ($this->approvalPolicy === null || $this->users === null || $this->config === null) {
-            return $perms['manage'];
-        }
-        $rolePermissionsByRole = [];
-        foreach ($this->config->roleIds() as $roleId) {
-            $rolePermissionsByRole[$roleId] = $this->config->permissionsForRole($roleId);
-        }
-        $eligible = function (UserDTO $user) use ($drawer, $restricted, $rolePermissionsByRole): bool {
-            $candidate = $this->permissionsForUser($user, $drawer, $rolePermissionsByRole, null, true);
-            return $restricted ? $candidate['manage'] : ($candidate['manage'] || $candidate['publish']);
-        };
-        return $this->approvalPolicy->verdict($ctx, true, '', [], $eligible)['allowed'];
-    }
-
     public function requireView(AuthContextDTO $ctx, DrawerDTO $drawer): void
     {
         if (!$this->canView($ctx, $drawer)) {
