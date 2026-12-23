@@ -7,9 +7,11 @@ namespace TinyTickets\Modules;
 use TinyTickets\App;
 use TinyTickets\Controllers\ProjectController;
 use TinyTickets\Controllers\Prince2Controller;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Services\ProjectPolicies;
 use TinyTickets\Support\ProjectCatalog;
 
 /**
@@ -17,7 +19,7 @@ use TinyTickets\Support\ProjectCatalog;
  * items (epics, stories, tasks, bugs, sub-tasks), sprints, planning, review,
  * standups and roadmap.
  */
-final class ProjectModule implements ModuleInterface
+final class ProjectModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     public function id(): string
     {
@@ -245,11 +247,29 @@ final class ProjectModule implements ModuleInterface
             'label' => $p->key . ' - ' . $p->name,
             'key' => $p->key,
             'name' => $p->name,
+            'access' => $app->projectAccess->projectAccessMap($ctx, $p),
         ], $projects));
         $meta['projectWorkItems'] = $workItemOptions;
         $meta['projectCeremonyDefinitions'] = $catalog->ceremonyDefinitions();
-        $meta['projectPermissions'] = ['canCreate' => $app->projectAccess->canCreate($ctx)];
+        $canCreateProject = $app->projectAccess->canCreate($ctx);
+        $meta['projectPermissions'] = [
+            'canCreate' => $canCreateProject,
+            'accessMap' => ['create' => $canCreateProject],
+        ];
+        if ($canManageAnyProject || $canCreateProject) {
+            $meta['projectRoles'] = array_map(static fn (array $role): array => [
+                'id' => $role['value'],
+                'value' => $role['value'],
+                'label' => $role['label'],
+                'operations' => $role['operations'],
+            ], $app->projectAccess->roleOptions());
+        }
 
         return $meta;
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return ProjectPolicies::projectPolicy();
     }
 }

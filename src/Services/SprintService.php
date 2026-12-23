@@ -47,14 +47,15 @@ final class SprintService
             if ($sprint->archived) {
                 continue;
             }
-            $rows[] = $this->transform($sprint, $project->key);
+            $rows[] = $this->transform($sprint, $project->key, $ctx, $project);
         }
         usort($rows, static fn (array $a, array $b): int => strcmp($b['startDate'], $a['startDate']));
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
             'sprints' => $rows,
             'supportsSprints' => $this->catalog->supports($project->type, 'sprints'),
             'total' => count($rows),
+            'access' => $this->access->projectAccessMap($ctx, $project),
         ];
     }
 
@@ -88,16 +89,16 @@ final class SprintService
             : [];
         $plannedBySprint = [];
         foreach ($planned as $sprint) {
-            $plannedBySprint[] = $this->transform($sprint, $project->key) + [
+            $plannedBySprint[] = $this->transform($sprint, $project->key, $ctx, $project) + [
                 'items' => $this->workItems->list($ctx, ['projectId' => $project->id, 'sprintId' => $sprint->id])['rows'],
             ];
         }
         usort($completed, static fn (SprintDTO $a, SprintDTO $b): int => strcmp($b->endDate, $a->endDate));
         return [
-            'project' => $this->projectHeader($project),
-            'activeSprint' => $active !== null ? $this->transform($active, $project->key) + ['items' => $activeRows] : null,
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
+            'activeSprint' => $active !== null ? $this->transform($active, $project->key, $ctx, $project) + ['items' => $activeRows] : null,
             'plannedSprints' => $plannedBySprint,
-            'completedSprints' => array_map(fn (SprintDTO $s): array => $this->transform($s, $project->key), array_slice($completed, 0, 5)),
+            'completedSprints' => array_map(fn (SprintDTO $s): array => $this->transform($s, $project->key, $ctx, $project), array_slice($completed, 0, 5)),
             'backlog' => $backlog,
             'pushableStatuses' => $this->catalog->statusesFor($project->type),
             'planningTechniques' => $this->catalog->planningTechniques(),
@@ -108,6 +109,7 @@ final class SprintService
                 'canCeremony' => $this->access->canCeremony($ctx, $project->id) && !$project->archived,
                 'canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived,
             ],
+            'access' => $this->access->projectAccessMap($ctx, $project),
         ];
     }
 
@@ -338,7 +340,7 @@ final class SprintService
             ];
         }
         $checked = count(array_filter($definitions, static fn (array $i): bool => $i['checked']));
-        $out = $this->transform($sprint, $project->key);
+        $out = $this->transform($sprint, $project->key, $ctx, $project);
         $out['items'] = $items;
         $out['metrics'] = [
             'itemCount' => count($items),
@@ -353,6 +355,7 @@ final class SprintService
         $out['checklistTotal'] = count($definitions);
         $out['retrospectivePrompts'] = $this->catalog->retrospectivePrompts();
         $out['project'] = $this->projectHeader($project);
+        $out['project']['access'] = $this->access->projectAccessMap($ctx, $project);
         $carryover = [];
         foreach ($this->sprints->forProject($ctx->tenant->id, $project->id) as $candidate) {
             if ($candidate->id !== $sprint->id && $candidate->status === 'planned' && !$candidate->archived) {
@@ -360,8 +363,10 @@ final class SprintService
             }
         }
         $out['availableCarryoverSprints'] = $carryover;
+        $sprintAccess = $this->access->sprintAccessMap($ctx, $sprint, $project);
+        $out['access'] = $sprintAccess;
         $out['permissions'] = [
-            'canManage' => $this->access->canCeremony($ctx, $project->id) && $sprint->status === 'active',
+            'canManage' => (bool) ($sprintAccess['manage'] ?? false),
         ];
         $records = [];
         if ($this->ceremonySessions !== null) {
@@ -480,7 +485,7 @@ final class SprintService
     }
 
     /** @return array<string, mixed> */
-    private function transform(SprintDTO $sprint, string $projectKey): array
+    private function transform(SprintDTO $sprint, string $projectKey, ?AuthContextDTO $ctx = null, ?ProjectDTO $project = null): array
     {
         $statusDef = $this->catalog->sprintStatus($sprint->status) ?? [];
         $items = array_values(array_filter(
@@ -509,7 +514,7 @@ final class SprintService
                 $checkedCount++;
             }
         }
-        return [
+        $row = [
             'id' => $sprint->id,
             'projectId' => $sprint->projectId,
             'name' => $sprint->name,
@@ -531,6 +536,10 @@ final class SprintService
             'createdAt' => $sprint->createdAt,
             'updatedAt' => $sprint->updatedAt,
         ];
+        if ($ctx !== null) {
+            $row['access'] = $this->access->sprintAccessMap($ctx, $sprint, $project);
+        }
+        return $row;
     }
 
     /** @return array<string, mixed> */

@@ -7,7 +7,7 @@
 import { store } from '../core/store.js';
 import { escapeHtml, badge } from '../core/dom.js';
 import { activePluginForPath, appEnabled } from '../modules/index.js';
-import { hasCapability } from '../core/authorization.js';
+import { hasCapability, canOperation } from '../core/authorization.js';
 import { t, tOptional } from '../i18n/messages.js';
 
 const PRIMARY_ACTION_LABEL_KEYS = {
@@ -117,8 +117,11 @@ export function renderAppRail(path, meta = store.state.meta, forcedPluginId = ''
 
 function canUsePrimaryAction(action, meta) {
   if (!action) return false;
-  if (action.id === 'new-project' && typeof meta?.projectPermissions?.canCreate === 'boolean') {
-    return meta.projectPermissions.canCreate;
+  if (action.id === 'new-project') {
+    const projectPermissions = meta?.projectPermissions;
+    if (projectPermissions) {
+      return canOperation('project', 'create', projectPermissions, { capabilityFallback: ['app:scope_crepe:projects.manage'] });
+    }
   }
   if (action.id === 'new-document' && typeof meta?.drawerPermissions?.canEdit === 'boolean') {
     return meta.drawerPermissions.canEdit;

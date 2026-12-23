@@ -7,6 +7,7 @@
 import { dataSource } from '../data/index.js';
 import { formatClock } from '../ui/formatters.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
@@ -40,10 +41,11 @@ export async function renderProjectStandupPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const perms = data.permissions || {};
-  const canPrepare = Boolean(perms.canPrepare);
-  const canModerate = Boolean(perms.canModerate);
-  const canSetOrder = Boolean(perms.canSetOrder);
+  const accessSource = project?.access && !data.access ? project : data;
+  const standupFallback = { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] };
+  const canPrepare = canOperation('standup', 'prepare', accessSource, standupFallback) && !project.archived;
+  const canModerate = canOperation('standup', 'moderate', accessSource, standupFallback) && !project.archived;
+  const canSetOrder = canOperation('standup', 'set_order', accessSource, standupFallback) && !project.archived;
   const checklist = catalogProjectStandupChecklist(data.checklist || []);
   const own = data.own || null;
   const session = data.session || {};

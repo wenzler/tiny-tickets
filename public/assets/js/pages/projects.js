@@ -4,6 +4,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -71,9 +72,10 @@ function projectCard(p) {
 }
 
 export async function renderProjectsPage(navCtx) {
-  const canManage = typeof store.state.meta?.projectPermissions?.canCreate === 'boolean'
-    ? store.state.meta.projectPermissions.canCreate
-    : store.can('app:scope_crepe:projects.manage');
+  const projectPermissions = store.state.meta?.projectPermissions || null;
+  const canManage = canOperation('project', 'create', projectPermissions, {
+    capabilityFallback: ['app:scope_crepe:projects.manage'],
+  });
   const query = navCtx.query || {};
   const type = query.type || '';
   const status = query.status || '';

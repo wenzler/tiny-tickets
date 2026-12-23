@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -30,8 +31,9 @@ export async function renderProjectPlanningPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const canCeremony = data.permissions ? Boolean(data.permissions.canCeremony) : ((store.can('app:scope_crepe:projects.ceremonies') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
-  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
+  const accessSource = project?.access ? project : data;
+  const canCeremony = canOperation('project', 'ceremony', accessSource, { capabilityFallback: ['app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'] }) && !project.archived;
+  const canWork = canOperation('project', 'work', accessSource, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] }) && !project.archived;
   const active = data.activeSprint;
   const planned = data.plannedSprints || [];
   const completed = data.completedSprints || [];

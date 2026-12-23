@@ -4,6 +4,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
@@ -47,7 +48,8 @@ export async function renderProjectBoardPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
   const project = data.project;
-  const canWork = data.permissions ? Boolean(data.permissions.canWork) : ((store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage')) && !project.archived);
+  const accessSource = project?.access ? project : data;
+  const canWork = canOperation('project', 'work', accessSource, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] }) && !project.archived;
   const columns = data.columns || [];
   const allStatuses = data.statuses || [];
   const shell = renderShell({

@@ -74,9 +74,13 @@ final class StandupService
         if ($currentId !== null && isset($dayNotes[$currentId])) {
             $currentNotes = $this->transform($dayNotes[$currentId], $users);
         }
-        $canParticipate = $this->access->canWork($ctx, $project->id) && !$project->archived;
+        $standupAccess = $this->access->standupAccessMap($ctx, $project);
+        $sessionAccess = $this->access->standupSessionAccessMap($ctx, $project);
+        $sessionView['access'] = $sessionAccess;
+        $projectHeader = $this->projectHeader($project);
+        $projectHeader['access'] = $this->access->projectAccessMap($ctx, $project);
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $projectHeader,
             'date' => $date,
             'checklist' => $this->catalog->standupChecklist(),
             'own' => $own,
@@ -86,10 +90,11 @@ final class StandupService
             'totalPrepared' => $sessionView['preparedCount'],
             'recent' => array_slice($recent, 0, 10),
             'permissions' => [
-                'canPrepare' => $canParticipate,
-                'canModerate' => $canParticipate,
-                'canSetOrder' => $canParticipate,
+                'canPrepare' => (bool) ($standupAccess['prepare'] ?? false),
+                'canModerate' => (bool) ($standupAccess['moderate'] ?? false),
+                'canSetOrder' => (bool) ($standupAccess['set_order'] ?? false),
             ],
+            'access' => $standupAccess,
         ];
     }
 

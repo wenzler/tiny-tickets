@@ -4,6 +4,8 @@
  * preview, coverage warnings and audit history.
  */
 import { dataSource } from '../data/index.js';
+import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { t } from '../i18n/messages.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { openModal } from './modal.js';
@@ -33,15 +35,17 @@ export async function openProjectAccessModal(projectId) {
 
   const render = () => {
     if (!payload) return;
-    const canManage = Boolean(payload.permissions?.canManage) && !payload.project?.archived;
-    const roleLabelMap = Object.fromEntries((payload.roleOptions || []).map((role) => [String(role.value), role.label]));
+    const canManage = canOperation('project_access_preview', 'manage', payload, { capabilityFallback: ['app:scope_crepe:projects.manage'] }) && !payload.project?.archived;
+    const metaRoles = Array.isArray(store.state.meta?.projectRoles) ? store.state.meta.projectRoles : [];
+    const roleChoices = Array.isArray(payload.roleOptions) && payload.roleOptions.length ? payload.roleOptions : metaRoles.map((role) => ({ value: role.value ?? role.id, label: role.label }));
+    const roleLabelMap = Object.fromEntries(roleChoices.map((role) => [String(role.value ?? role.id), role.label]));
     const userNameMap = Object.fromEntries((payload.users || []).map((user) => [String(user.id), user.name]));
     const groupNameMap = Object.fromEntries((payload.groups || []).map((group) => [String(group.id), group.name]));
     const roleLabel = (role) => roleLabelMap[String(role)] || role;
     const principalName = (entry) => entry.principalType === 'user'
       ? (userNameMap[String(entry.principalId)] || entry.principalId)
       : entry.principalType === 'group' ? (groupNameMap[String(entry.principalId)] || entry.principalId) : entry.principalId;
-    const roleOptions = (payload.roleOptions || []).map((role) => `<option value="${escapeHtml(role.value)}">${escapeHtml(role.label)}</option>`).join('');
+    const roleOptions = roleChoices.map((role) => `<option value="${escapeHtml(role.value ?? role.id)}">${escapeHtml(role.label)}</option>`).join('');
     const userOptions = (payload.users || []).map((user) => `<option value="${escapeHtml(user.id)}">${escapeHtml(user.name)} (${escapeHtml(user.email || '')})</option>`).join('');
     const groupOptions = (payload.groups || []).map((group) => `<option value="${escapeHtml(group.id)}">${escapeHtml(group.name)}${group.code ? ` (${escapeHtml(group.code)})` : ''}</option>`).join('');
     const entriesHtml = (payload.entries || []).length

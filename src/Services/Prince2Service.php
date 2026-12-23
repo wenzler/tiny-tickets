@@ -60,21 +60,6 @@ final class Prince2Service
         $config = $this->catalog->prince2Config();
         $tolerances = $this->toleranceStatuses($ctx, $project, $doc);
         $escalations = array_values(array_filter($tolerances, static fn (array $t): bool => $t['status'] === 'exceeded'));
-        $products = [];
-        foreach ($doc['products'] as $product) {
-            $products[] = $this->decorateProduct($product, $userNames);
-        }
-        usort($products, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
-        $registers = [];
-        foreach ($doc['registers'] as $entry) {
-            $registers[] = $this->decorateRegister($entry, $userNames);
-        }
-        usort($registers, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
-        $decisions = [];
-        foreach ($doc['decisions'] as $decision) {
-            $decisions[] = $this->decorateDecision($decision, $userNames);
-        }
-        usort($decisions, static fn (array $a, array $b): int => strcmp((string) ($b['requestedAt'] ?? ''), (string) ($a['requestedAt'] ?? '')));
         $boardRoles = $this->boardRoleIds($config);
         $assignedBoardRoles = [];
         foreach ($boardRoles as $roleId) {
@@ -82,6 +67,30 @@ final class Prince2Service
                 $assignedBoardRoles[] = $roleId;
             }
         }
+        $workspaceAccess = $this->access->prince2WorkspaceAccessMap($ctx, $project, $assignedBoardRoles !== []);
+        $products = [];
+        foreach ($doc['products'] as $product) {
+            $product = $this->decorateProduct($product, $userNames);
+            $product['access'] = $this->access->prince2ItemAccessMap($ctx, $project, (string) ($product['id'] ?? ''), (string) ($product['status'] ?? 'draft'), 'prince2_product');
+            $products[] = $product;
+        }
+        usort($products, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
+        $registers = [];
+        foreach ($doc['registers'] as $entry) {
+            $entry = $this->decorateRegister($entry, $userNames);
+            $entry['access'] = $this->access->prince2ItemAccessMap($ctx, $project, (string) ($entry['id'] ?? ''), (string) ($entry['status'] ?? 'open'), 'prince2_register');
+            $registers[] = $entry;
+        }
+        usort($registers, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
+        $decisions = [];
+        foreach ($doc['decisions'] as $decision) {
+            $decision = $this->decorateDecision($decision, $userNames);
+            $isException = ($decision['type'] ?? '') === 'exception' || ($decision['toleranceStatus'] ?? '') === 'exceeded';
+            $canDecide = $assignedBoardRoles !== [] || (!$isException && $this->access->canManage($ctx, $project->id) && !$project->archived);
+            $decision['access'] = $this->access->prince2DecisionAccessMap($ctx, $project, (string) ($decision['id'] ?? ''), $isException, $canDecide);
+            $decisions[] = $decision;
+        }
+        usort($decisions, static fn (array $a, array $b): int => strcmp((string) ($b['requestedAt'] ?? ''), (string) ($a['requestedAt'] ?? '')));
         $roleRows = [];
         foreach (($config['roles'] ?? []) as $role) {
             if (!is_array($role)) {
@@ -120,8 +129,10 @@ final class Prince2Service
             $registerByType[$type] = ($registerByType[$type] ?? 0) + 1;
         }
         $pendingDecisions = count(array_filter($doc['decisions'], static fn (array $d): bool => ($d['status'] ?? '') === 'pending'));
+        $projectHeader = $this->projectHeader($project);
+        $projectHeader['access'] = $this->access->projectAccessMap($ctx, $project);
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $projectHeader,
             'framework' => 'prince2',
             'tailoring' => [
                 'size' => (string) ($doc['tailoring']['size'] ?? 'medium'),
@@ -182,12 +193,13 @@ final class Prince2Service
                 'openIssues' => count(array_filter($doc['registers'], static fn (array $r): bool => ($r['registerType'] ?? '') === 'issue' && !in_array($r['status'] ?? 'open', ['closed', 'realised'], true))),
             ],
             'permissions' => [
-                'canManage' => $this->access->canManage($ctx, $project->id) && !$project->archived,
-                'canEdit' => $this->access->canWork($ctx, $project->id) && !$project->archived,
-                'canDecide' => $assignedBoardRoles !== [] || ($this->access->canManage($ctx, $project->id) && !$project->archived),
+                'canManage' => (bool) ($workspaceAccess['manage'] ?? false),
+                'canEdit' => (bool) ($workspaceAccess['edit'] ?? false),
+                'canDecide' => (bool) ($workspaceAccess['decide'] ?? false),
                 'assignedBoardRoles' => $assignedBoardRoles,
                 'isBoardMember' => $assignedBoardRoles !== [],
             ],
+            'access' => $workspaceAccess,
         ];
     }
 
@@ -635,11 +647,12 @@ final class Prince2Service
         }
         $isException = ($decision['type'] ?? '') === 'exception' || ($decision['toleranceStatus'] ?? '') === 'exceeded';
         $isBoardMember = $this->assignedBoardRoles($ctx, $project, $doc) !== [];
+        $canDecide = $this->access->canPrince2Decision($ctx, $project, $isBoardMember, $isException);
         if ($isException) {
-            if (!$isBoardMember) {
+            if (!$canDecide) {
                 throw HttpException::forbidden('Exception and tolerance-exceeded decisions require an assigned PRINCE2 project board role.');
             }
-        } elseif (!$isBoardMember && !$this->access->canManage($ctx, $project->id)) {
+        } elseif (!$canDecide) {
             throw HttpException::forbidden('Only the project manager or an assigned PRINCE2 project board member can decide this item.');
         }
         $now = Dates::now();

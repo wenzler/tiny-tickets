@@ -4,6 +4,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, confirmDialog, badge } from '../core/dom.js';
@@ -232,18 +233,22 @@ export async function renderProjectOverviewPage(navCtx) {
   }
   if (!navCtx.isCurrent()) return;
 
-  const perms = project.permissions || {};
+  const fallback = { capabilityFallback: ['app:scope_crepe:projects.view', 'app:scope_crepe:projects.work', 'app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'] };
   const stats = project.stats || {};
   const forecast = project.forecast || {};
   const methods = project.methodology || {};
   const active = stats.activeSprint;
   const actions = [];
-  if ((perms.canWork || store.can('app:scope_crepe:projects.work')) && !project.archived) actions.push(`<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.newWorkItem'))}</button>`);
-  if (perms.canManage) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="project-access"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.access'))}</button>`);
-  if (perms.canManage) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-project"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.edit'))}</button>`);
-  if (perms.canManage) actions.push(project.archived
-    ? `<button type="button" class="btn btn-outline-success" data-action="restore-project"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.restore'))}</button>`
-    : `<button type="button" class="btn btn-outline-danger" data-action="archive-project"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.archive'))}</button>`);
+  const canWork = canOperation('project', 'work', project, fallback);
+  const canAccess = canOperation('project', 'access_manage', project, fallback);
+  const canEditProject = canOperation('project', 'update', project, fallback);
+  const canArchive = canOperation('project', 'archive', project, fallback);
+  const canRestore = canOperation('project', 'restore', project, fallback);
+  if (canWork && !project.archived) actions.push(`<button type="button" class="btn btn-primary" data-action="new-item"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.newWorkItem'))}</button>`);
+  if (canAccess && !project.archived) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="project-access"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.access'))}</button>`);
+  if (canEditProject && !project.archived) actions.push(`<button type="button" class="btn btn-outline-secondary" data-action="edit-project"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.edit'))}</button>`);
+  if (canArchive && !project.archived) actions.push(`<button type="button" class="btn btn-outline-danger" data-action="archive-project"><i class="bi bi-archive me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.archive'))}</button>`);
+  if (canRestore && project.archived) actions.push(`<button type="button" class="btn btn-outline-success" data-action="restore-project"><i class="bi bi-arrow-counterclockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectOverview.restore'))}</button>`);
 
   const shell = renderShell({
     path: '/projects',

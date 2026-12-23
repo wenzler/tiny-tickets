@@ -495,7 +495,7 @@ final class App
         $this->standupsRepo = new JsonStandupRepository($this->store);
         $this->standupSessionsRepo = new JsonStandupSessionRepository($this->store);
         $this->ceremonySessionsRepo = new JsonCeremonySessionRepository($this->store);
-        $this->projectAccess = new ProjectAccessService($this->projectsRepo, $this->store, $this->usersRepo, $this->groupsRepo);
+        $this->projectAccess = new ProjectAccessService($this->projectsRepo, $this->store, $this->usersRepo, $this->groupsRepo, $this->authorization, $this->readOnly);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
         $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId());
         $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins);

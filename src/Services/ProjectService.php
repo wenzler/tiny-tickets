@@ -131,7 +131,14 @@ final class ProjectService
             if ($available->archived) {
                 continue;
             }
-            $availableProjects[] = ['id' => $available->id, 'key' => $available->key, 'name' => $available->name, 'type' => $available->type, 'status' => $available->status];
+            $availableProjects[] = [
+                'id' => $available->id,
+                'key' => $available->key,
+                'name' => $available->name,
+                'type' => $available->type,
+                'status' => $available->status,
+                'access' => $this->access->projectAccessMap($ctx, $available),
+            ];
         }
         usort($availableProjects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
         $rows = [];
@@ -245,6 +252,7 @@ final class ProjectService
                 'pendingDecisions' => 0, 'approvedDecisions' => 0, 'rejectedDecisions' => 0,
                 'highRisks' => 0, 'openIssues' => 0,
             ];
+            $projectAccess = $this->access->projectAccessMap($ctx, $project);
             $rows[] = [
                 'project' => [
                     'id' => $project->id,
@@ -260,7 +268,9 @@ final class ProjectService
                     'targetDate' => $project->targetDate,
                     'leadId' => $project->leadId,
                     'leadName' => $detail['leadName'],
+                    'access' => $projectAccess,
                 ],
+                'access' => $projectAccess,
                 'stats' => $stats,
                 'forecast' => $forecast,
                 'ceremony' => $ceremony,
@@ -328,6 +338,7 @@ final class ProjectService
             'totals' => $totals,
             'currencyTotals' => array_values($currencyTotals),
             'filters' => ['projectId' => $projectId, 'type' => $type, 'status' => $status],
+            'access' => $this->access->portfolioAccessMap($ctx, 'portfolio_report'),
         ];
     }
 
@@ -499,6 +510,7 @@ final class ProjectService
                 'canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived,
                 'canCeremonies' => $this->access->canCeremony($ctx, $project->id) && !$project->archived,
             ],
+            'access' => $this->access->projectAccessMap($ctx, $project),
         ];
         if ($detail) {
             $capabilities = $this->catalog->capabilities($project->type);

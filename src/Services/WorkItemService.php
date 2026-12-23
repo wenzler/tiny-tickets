@@ -146,7 +146,7 @@ final class WorkItemService
         $columnIds = array_column($statusDefs, 'id');
         $unboarded = count(array_filter($boardItems, static fn (WorkItemDTO $i): bool => !in_array($i->status, $columnIds, true)));
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
             'capabilities' => $this->catalog->capabilities($project->type),
             'activeSprint' => $activeSprint !== null ? $this->sprintSummary($activeSprint) : null,
             'columns' => $columns,
@@ -155,6 +155,7 @@ final class WorkItemService
             'statuses' => $this->catalog->workItemStatuses(),
             'workItemTypes' => $this->catalog->workItemTypes(),
             'permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived],
+            'access' => $this->access->projectAccessMap($ctx, $project),
         ];
     }
 
@@ -183,13 +184,14 @@ final class WorkItemService
         $sprintRows = array_map(fn (SprintDTO $s): array => $this->sprintSummary($s) + ['itemCount' => count(array_filter($all, static fn (WorkItemDTO $i): bool => !$i->archived && $i->sprintId === $s->id))], $sprints);
         usort($sprintRows, static fn (array $a, array $b): int => strcmp($b['startDate'], $a['startDate']));
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
             'epics' => $epics,
             'items' => $rows,
             'sprints' => $sprintRows,
             'capabilities' => $this->catalog->capabilities($project->type),
             'total' => count($rows),
             'permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived],
+            'access' => $this->access->projectAccessMap($ctx, $project),
         ];
     }
 
@@ -279,12 +281,16 @@ final class WorkItemService
             $projects[] = $this->projectHeader($project) + [
                 'capabilities' => $this->catalog->capabilities($project->type),
                 'permissions' => ['canWork' => $this->access->canWork($ctx, $project->id) && !$project->archived],
+                'access' => $this->access->projectAccessMap($ctx, $project),
             ];
         }
         usort($projects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
         $availableProjects = [];
         foreach ($allProjects as $project) {
-            $availableProjects[] = $this->projectHeader($project) + ['status' => $project->status];
+            $availableProjects[] = $this->projectHeader($project) + [
+                'status' => $project->status,
+                'access' => $this->access->projectAccessMap($ctx, $project),
+            ];
         }
         usort($availableProjects, static fn (array $a, array $b): int => strnatcasecmp($a['key'], $b['key']));
         $epics = [];
@@ -364,6 +370,7 @@ final class WorkItemService
                 'projectStatus' => $projectStatus,
                 'status' => $epicStatus,
             ],
+            'access' => $this->access->portfolioAccessMap($ctx, 'portfolio_roadmap'),
         ];
     }
 
@@ -753,6 +760,10 @@ final class WorkItemService
             'updatedAt' => $item->updatedAt,
             'archived' => $item->archived,
         ];
+        $itemAccess = $ctx !== null ? $this->access->workItemAccessMap($ctx, $item, $project) : null;
+        if ($itemAccess !== null) {
+            $data['access'] = $itemAccess;
+        }
         if ($detail) {
             $children = [];
             foreach ($refs['items'] as $candidate) {
@@ -796,9 +807,10 @@ final class WorkItemService
             $data['events'] = array_map(static fn (TimelineEventDTO $e): array => $e->toArray(), $item->events);
             $data['project'] = $project !== null ? $this->projectHeader($project) : null;
             $data['sprint'] = $sprint !== null ? $this->sprintSummary($sprint) : null;
-            $canWork = $ctx !== null && $project !== null && $this->access->canWork($ctx, $project->id) && !$item->archived && !$project->archived;
-            $data['permissions'] = ['canEdit' => $canWork, 'canDelete' => $canWork, 'canComment' => $canWork];
-            $data['access'] = ['read' => true, 'update' => $canWork, 'delete' => $canWork, 'comment' => $canWork];
+            $canEdit = (bool) ($itemAccess['update'] ?? false);
+            $canDelete = (bool) ($itemAccess['delete'] ?? false);
+            $canComment = (bool) ($itemAccess['comment'] ?? false);
+            $data['permissions'] = ['canEdit' => $canEdit, 'canDelete' => $canDelete, 'canComment' => $canComment];
         }
         return $data;
     }

@@ -4,6 +4,7 @@
  * action items and refined work items, and can be printed or exported.
  */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
@@ -75,7 +76,7 @@ function artifactMarkdown(record) {
   return `${lines.join('\n')}\n`;
 }
 
-function artifactHtml(record) {
+function artifactHtml(record, canExportRecords = true) {
   const refinedById = {};
   for (const item of record.refinedItems || []) {
     if (item.itemId) refinedById[item.itemId] = item;
@@ -130,11 +131,11 @@ function artifactHtml(record) {
             <span><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.completedAt', { date: formatShortDateTimeUtc(record.completedAt) }))}</span>
             <span><i class="bi bi-person-badge me-1" aria-hidden="true"></i>${escapeHtml(record.facilitatorName || t('pages.projectCeremonyRecords.facilitatorNotRecorded'))}</span>
           </div>`,
-        actionsHtml: `<div class="d-flex flex-wrap gap-2 tt-record-actions">
+        actionsHtml: canExportRecords ? `<div class="d-flex flex-wrap gap-2 tt-record-actions">
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="print-record"><i class="bi bi-printer me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.print'))}</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="export-record-json"><i class="bi bi-filetype-json me-1" aria-hidden="true"></i>JSON</button>
           <button type="button" class="btn btn-sm btn-outline-secondary" data-action="export-record-md"><i class="bi bi-filetype-md me-1" aria-hidden="true"></i>Markdown</button>
-        </div>`,
+        </div>` : '',
       })}
       <div class="tt-card-body">
         <div class="tt-ceremony-summary mb-3">
@@ -182,6 +183,10 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
   const filterSprintId = query.sprintId || '';
   const selectedSprint = (data.sprints || []).find((sprint) => sprint.id === filterSprintId)
     || (selectedRecord?.sprintId ? { id: selectedRecord.sprintId, name: selectedRecord.sprintName || '' } : null);
+  const exportSource = selectedRecord?.access ? selectedRecord : (data.access ? data : null);
+  const canExportRecords = selectedRecord
+    ? canOperation('ceremony_record', 'export', exportSource, { capabilityFallback: ['app:scope_crepe:projects.view'] })
+    : false;
 
   const shell = renderShell({
     path: `/projects/${encodeURIComponent(project.id)}/ceremonies/records`,
@@ -223,7 +228,7 @@ export async function renderProjectCeremonyRecordsPage(navCtx) {
     ` })}
     ${records.length ? `<div class="tt-record-layout">
       <aside aria-label="${escapeHtml(t('pages.projectCeremonyRecords.recordListAria'))}"><section class="tt-card">${renderCardHead({ titleHtml: `<i class="bi bi-archive" aria-hidden="true"></i>${escapeHtml(t('pages.projectCeremonyRecords.recordsTitle'))} ${renderChip({ label: String(records.length) })}`, subtitleHtml: escapeHtml(t('pages.projectCeremonyRecords.recordsSubtitle')) })}<div class="tt-card-body">${listHtml}</div></section></aside>
-      <div class="tt-record-detail">${selectedRecord ? artifactHtml(selectedRecord) : emptyBlock('bi-archive', t('pages.projectCeremonyRecords.selectRecordTitle'), t('pages.projectCeremonyRecords.selectRecordMessage'))}</div>
+      <div class="tt-record-detail">${selectedRecord ? artifactHtml(selectedRecord, canExportRecords) : emptyBlock('bi-archive', t('pages.projectCeremonyRecords.selectRecordTitle'), t('pages.projectCeremonyRecords.selectRecordMessage'))}</div>
     </div>` : `<div class="tt-card"><div class="tt-card-body">${listHtml}</div></div>`}`;
 
   shell.contentEl.addEventListener('change', (event) => {

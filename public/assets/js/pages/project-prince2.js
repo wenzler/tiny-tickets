@@ -4,6 +4,7 @@
  * ceremonies and auditable board/stage/exception decisions.
  */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { openModal } from '../ui/modal.js';
@@ -77,6 +78,28 @@ export async function renderProjectPrince2Page(navCtx) {
   function renderPage() {
     const project = data.project;
     const permissions = data.permissions || {};
+    const hasAccessMap = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
+    const fallback = { capabilityFallback: ['app:scope_crepe:projects.view', 'app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] };
+    const canManage = hasAccessMap ? canOperation('prince2_governance', 'manage', data) : Boolean(permissions.canManage);
+    const canEdit = hasAccessMap ? canOperation('prince2_governance', 'edit', data) : Boolean(permissions.canEdit);
+    const canDecide = hasAccessMap ? canOperation('prince2_governance', 'decide', data) : Boolean(permissions.canDecide);
+    const decisionCanDecide = (decision) => !archived && (decision?.access ? canOperation('prince2_decision', 'decide', decision) : canDecide);
+    const productCanEdit = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_product', 'update', row));
+    const productCanDelete = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_product', 'delete', row));
+    const registerCanEdit = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_register', 'update', row));
+    const registerCanDelete = (row) => canEdit && !archived && (!row?.access || canOperation('prince2_register', 'delete', row));
+    const productActions = (row) => {
+      const edit = productCanEdit(row);
+      const del = productCanDelete(row);
+      if (!edit && !del) return '';
+      return `<span class="tt-row-actions">${edit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-prince2-product" data-product-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.editNamed', { name: row.title }))}" title="${escapeHtml(t('pages.projectPrince2.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}${del ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-prince2-product" data-product-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.deleteNamed', { name: row.title }))}" title="${escapeHtml(t('pages.projectPrince2.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}</span>`;
+    };
+    const registerActions = (row) => {
+      const edit = registerCanEdit(row);
+      const del = registerCanDelete(row);
+      if (!edit && !del) return '';
+      return `<span class="tt-row-actions">${edit ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-prince2-register" data-register-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.editNamed', { name: row.reference || row.title }))}" title="${escapeHtml(t('pages.projectPrince2.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>` : ''}${del ? `<button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-prince2-register" data-register-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.deleteNamed', { name: row.reference || row.title }))}" title="${escapeHtml(t('pages.projectPrince2.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button>` : ''}</span>`;
+    };
     const summary = data.summary || {};
     const config = data.config || {};
     const archived = Boolean(project.archived);
@@ -125,7 +148,7 @@ export async function renderProjectPrince2Page(navCtx) {
         <div class="small text-body-secondary mb-2">${escapeHtml(configLabel(config.processes, decision.type, label(decision.type)))}${decision.stage ? ` - ${escapeHtml(decision.stage)}` : ''} - ${escapeHtml(t('pages.projectPrince2.proposedBy', { name: decision.requestedByName || decision.requestedBy || t('pages.projectPrince2.unknown') }))}${decision.requestedAt ? ` ${escapeHtml(t('pages.projectPrince2.proposedOn', { date: String(decision.requestedAt).slice(0, 10) }))}` : ''}</div>
         ${decision.context ? `<p class="small mb-2">${escapeHtml(decision.context)}</p>` : ''}
         ${decision.decidedAt ? renderAlert({ tone: decision.status === 'approved' ? 'success' : decision.status === 'rejected' ? 'danger' : 'secondary', icon: null, className: 'mb-2', contentHtml: `<strong>${escapeHtml(label(decision.status))}</strong> ${escapeHtml(t('pages.projectPrince2.decidedBy', { name: decision.decidedByName || decision.decidedBy || t('pages.projectPrince2.unknown') }))} ${escapeHtml(t('pages.projectPrince2.decidedOn', { date: `${String(decision.decidedAt).replace('T', ' ').slice(0, 16)} UTC` }))}${decision.rationale ? ` - ${escapeHtml(decision.rationale)}` : ''}` }) : ''}
-        ${decision.status === 'pending' && !archived ? (permissions.canDecide
+        ${decision.status === 'pending' && !archived ? (decisionCanDecide(decision)
           ? `<div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-success" data-action="decide-prince2" data-decision-id="${escapeHtml(decision.id)}" data-decision-action="approve"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.approve'))}</button><button type="button" class="btn btn-sm btn-outline-danger" data-action="decide-prince2" data-decision-id="${escapeHtml(decision.id)}" data-decision-action="reject"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.reject'))}</button><button type="button" class="btn btn-sm btn-outline-secondary" data-action="decide-prince2" data-decision-id="${escapeHtml(decision.id)}" data-decision-action="defer"><i class="bi bi-pause-circle me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.defer'))}</button></div>`
           : `<div class="small text-body-secondary" data-prince2-awaiting-board><i class="bi bi-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.awaitingBoardDecision'))}</div>`)
           : ''}
@@ -145,7 +168,7 @@ export async function renderProjectPrince2Page(navCtx) {
         </div>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-tailoring-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.tailoringTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.tailoringSubtitle', { approach: metaLabel('projectTypes', project.type, project.type || '') })), actionsHtml: `${permissions.canManage && !archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-prince2-settings"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.editSettings'))}</button>` : ''}`, headingId: "prince2-tailoring-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.tailoringTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.tailoringSubtitle', { approach: metaLabel('projectTypes', project.type, project.type || '') })), actionsHtml: `${canManage && !archived ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-prince2-settings"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.editSettings'))}</button>` : ''}`, headingId: "prince2-tailoring-title" })}
           <div class="tt-card-body">
             <div class="d-flex flex-wrap gap-2 mb-3">
               ${badge(t('pages.projectPrince2.badgeApproach', { approach: metaLabel('projectTypes', project.type, project.type || '') }), 'primary', 'bi-kanban')}
@@ -179,21 +202,21 @@ export async function renderProjectPrince2Page(navCtx) {
         </div>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-products-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.productsTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.productsSubtitle')), actionsHtml: `${permissions.canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-product"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newProduct'))}</button>` : ''}`, headingId: "prince2-products-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.productsTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.productsSubtitle')), actionsHtml: `${canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-product"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newProduct'))}</button>` : ''}`, headingId: "prince2-products-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-products>
             ${products.length ? `<table id="prince2-products-table" aria-label="${escapeHtml(t('pages.projectPrince2.productsTableAria'))}"></table>` : emptyBlock('bi-file-earmark-plus', t('pages.projectPrince2.productsEmptyTitle'), t('pages.projectPrince2.productsEmptyMessage'))}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-registers-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.registersTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.registersSubtitle')), actionsHtml: `${permissions.canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-register"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newRegisterEntry'))}</button>` : ''}`, headingId: "prince2-registers-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-journal-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.registersTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.registersSubtitle')), actionsHtml: `${canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-register"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newRegisterEntry'))}</button>` : ''}`, headingId: "prince2-registers-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-registers>
             ${registers.length ? `<table id="prince2-registers-table" aria-label="${escapeHtml(t('pages.projectPrince2.registersTableAria'))}"></table>` : emptyBlock('bi-journal-plus', t('pages.projectPrince2.registersEmptyTitle'), t('pages.projectPrince2.registersEmptyMessage'))}
           </div>
         </section>
 
         <section class="tt-card mb-4" aria-labelledby="prince2-decisions-title">
-          ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.decisionsTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.decisionsSubtitle')), actionsHtml: `${permissions.canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-decision"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.proposeDecision'))}</button>` : ''}`, headingId: "prince2-decisions-title" })}
+          ${renderCardHead({ titleHtml: `<i class="bi bi-signpost-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.decisionsTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.decisionsSubtitle')), actionsHtml: `${canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-decision"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.proposeDecision'))}</button>` : ''}`, headingId: "prince2-decisions-title" })}
           <div class="tt-card-body" data-prince2-decisions>${decisionCards || emptyBlock('bi-signpost', t('pages.projectPrince2.decisionsEmptyTitle'), t('pages.projectPrince2.decisionsEmptyMessage'))}</div>
         </section>
 
@@ -211,7 +234,7 @@ export async function renderProjectPrince2Page(navCtx) {
         pagination: products.length > 10,
         sortName: null,
         rowAttributes: (row) => ({ 'data-prince2-product': row.id }),
-        onRowClick: permissions.canEdit && !archived ? (row) => openProductEditor(row) : null,
+        onRowClick: (row) => (productCanEdit(row) ? openProductEditor(row) : null),
         columns: [
           { field: 'type', title: t('pages.projectPrince2.type'), sortable: true, formatter: (v, p) => badge(configLabel(config.productTypes, p.type), 'info', 'bi-file-earmark-text') },
           {
@@ -226,7 +249,7 @@ export async function renderProjectPrince2Page(navCtx) {
           },
           {
             field: 'id', title: '', sortable: false, align: 'right',
-            formatter: (v, p) => permissions.canEdit && !archived ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-prince2-product" data-product-id="${escapeHtml(p.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.editNamed', { name: p.title }))}" title="${escapeHtml(t('pages.projectPrince2.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-prince2-product" data-product-id="${escapeHtml(p.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.deleteNamed', { name: p.title }))}" title="${escapeHtml(t('pages.projectPrince2.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : '',
+            formatter: (v, p) => productActions(p),
           },
         ],
       });
@@ -239,7 +262,7 @@ export async function renderProjectPrince2Page(navCtx) {
         pagination: registers.length > 10,
         sortName: null,
         rowAttributes: (row) => ({ 'data-prince2-register': row.id, ...(row.severity === 'high' || row.severity === 'critical' ? {} : {}) }),
-        onRowClick: permissions.canEdit && !archived ? (row) => openRegisterEditor(row) : null,
+        onRowClick: (row) => (registerCanEdit(row) ? openRegisterEditor(row) : null),
         columns: [
           { field: 'registerType', title: t('pages.projectPrince2.register'), sortable: true, formatter: (v, r) => badge(configLabel(config.registerTypes, r.registerType), 'info', 'bi-journal') },
           {
@@ -257,7 +280,7 @@ export async function renderProjectPrince2Page(navCtx) {
           },
           {
             field: 'id', title: '', sortable: false, align: 'right',
-            formatter: (v, r) => permissions.canEdit && !archived ? `<span class="tt-row-actions"><button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-prince2-register" data-register-id="${escapeHtml(r.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.editNamed', { name: r.reference || r.title }))}" title="${escapeHtml(t('pages.projectPrince2.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button><button type="button" class="btn btn-sm btn-outline-danger tt-icon-btn" data-action="delete-prince2-register" data-register-id="${escapeHtml(r.id)}" aria-label="${escapeHtml(t('pages.projectPrince2.deleteNamed', { name: r.reference || r.title }))}" title="${escapeHtml(t('pages.projectPrince2.deleteTitle'))}"><i class="bi bi-trash" aria-hidden="true"></i></button></span>` : '',
+            formatter: (v, r) => registerActions(r),
           },
         ],
       });

@@ -1,0 +1,86 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline idempotent normalizer for Scope Crepe project_access.json documents.
+ *
+ * Rewrites stored per-project ACL documents to the canonical v1 envelope and
+ * canonical principalType/principalId/role rows (trimmed, valid roles only,
+ * deduplicated, capped at 200 entries). Run offline; the runtime never reads a
+ * legacy fallback shape.
+ *
+ * Usage:
+ *   php bin/migrate-project-grants [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Services\ProjectGrantMigrationService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-project-grants [--data-dir=DIR] [--sqlite=FILE] [--tenant=ID] [--dry-run]\n";
+        echo "Normalizes Scope Crepe project_access.json documents to the canonical form (idempotent, offline).\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } elseif (preg_match('/^--tenant=(.*)$/', $arg, $m) === 1) {
+        $options['tenant'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+if ($driver === '') {
+    $driver = 'json';
+}
+if (!in_array($driver, ['json', 'sqlite'], true)) {
+    fwrite(STDERR, "Unsupported storage driver: {$driver} (expected json or sqlite).\n");
+    exit(1);
+}
+
+try {
+    if ($driver === 'sqlite') {
+        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        if (trim($sqlitePath) === '') {
+            $sqlitePath = $dataDir . '/storage.sqlite';
+        }
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+    } else {
+        $store = new JsonFileStore($dataDir, $dryRun);
+    }
+    $tenantIds = isset($options['tenant']) ? [(string) $options['tenant']] : null;
+    $summary = (new ProjectGrantMigrationService())->migrate($store, $dryRun, $tenantIds);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Scope Crepe grant migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+$mode = $dryRun ? 'DRY RUN' : 'APPLIED';
+echo "Scope Crepe grant migration ({$mode}) in {$dataDir}\n";
+echo "Tenants scanned: {$summary['tenantsScanned']}\n";
+echo "Tenants changed: {$summary['tenantsChanged']}\n";
+echo "Documents scanned: {$summary['documentsScanned']}\n";
+echo "Documents changed: {$summary['documentsChanged']}\n";
+echo "Access entries scanned: {$summary['entries']}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

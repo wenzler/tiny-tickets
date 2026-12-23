@@ -8,6 +8,7 @@
 import { dataSource } from '../data/index.js';
 import { formatClock } from '../ui/formatters.js';
 import { renderShell } from '../ui/shell.js';
+import { canOperation } from '../core/authorization.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import {
@@ -46,11 +47,14 @@ export async function renderProjectCeremoniesPage(navCtx) {
   const items = data.items || [];
   const sprints = data.sprints || [];
   const users = data.users || [];
-  const canFacilitate = Boolean(data.permissions?.canFacilitate) && !project.archived;
   const isRecord = Boolean(session.isRecord) || session.status === 'completed';
-  const canEdit = (data.permissions?.canEdit ?? (canFacilitate && !isRecord)) && !project.archived;
-  const canRefine = (data.permissions?.canRefineItems ?? canEdit) && !project.archived;
-  const canStartNew = (data.permissions?.canStartNew ?? (canFacilitate && isRecord)) && !project.archived;
+  const ceremonyFallback = { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.view', 'app:scope_crepe:projects.manage'] };
+  const hasAccessMap = Boolean(data.access && typeof data.access === 'object' && !Array.isArray(data.access));
+  const legacyFacilitate = typeof data.permissions?.canFacilitate === 'boolean' ? data.permissions.canFacilitate : canOperation('ceremony', 'facilitate', data, ceremonyFallback);
+  const canFacilitate = (hasAccessMap ? canOperation('ceremony', 'facilitate', data) : legacyFacilitate) && !project.archived;
+  const canEdit = (hasAccessMap ? canOperation('ceremony', 'edit', data) : (data.permissions?.canEdit ?? (legacyFacilitate && !isRecord))) && !project.archived;
+  const canRefine = (hasAccessMap ? canOperation('ceremony', 'refine_items', data) : (data.permissions?.canRefineItems ?? canEdit)) && !project.archived;
+  const canStartNew = (hasAccessMap ? canOperation('ceremony', 'start_new', data) : (data.permissions?.canStartNew ?? (legacyFacilitate && isRecord))) && !project.archived;
   const status = session.status || 'planned';
   const timerSeconds = Number(session.timerSeconds) || 300;
   const selectedSprint = sprints.find((s) => s.id === (data.sprintId || '')) || null;

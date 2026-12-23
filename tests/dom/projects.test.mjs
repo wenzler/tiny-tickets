@@ -24,6 +24,7 @@ const { renderProjectPrince2Page } = await import('../../public/assets/js/pages/
 const { renderShell } = await import('../../public/assets/js/ui/shell.js');
 const { brandForPath } = await import('../../public/assets/js/modules/index.js');
 const projectsModule = (await import('../../public/assets/js/modules/projects.js')).default;
+const { openProjectAccessModal } = await import('../../public/assets/js/ui/project-access-modal.js');
 
 const readForm = (name) => JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'));
 const projectsConfig = JSON.parse(fs.readFileSync(new URL('../../config/itsm/projects.json', import.meta.url), 'utf8'));
@@ -1656,4 +1657,196 @@ test('bad project URL renders a 404 page with hydrated Scope Crepe navigation an
   assert.equal(card.dataset.errorCode, '404');
   assert.equal(card.querySelector('[data-error-main-app]').getAttribute('href'), '#/dashboard');
   assert.equal(card.querySelector('[data-error-back]').getAttribute('href'), '#/projects');
+});
+
+
+test('Scope Crepe pages and project access modal consume server access maps over legacy permissions and catalog role metadata', async () => {
+  const strictAccess = { view: true, work: false, ceremony: false, manage: false, create: false, update: false, archive: false, restore: false, access_manage: false, preview: false };
+  const strictProject = {
+    ...projectHeader(), description: 'Restricted project.', leadName: 'Dana Demo',
+    stats: { total: 1, done: 0, inProgress: 0, todo: 1, progress: 0, pointsTotal: 0, pointsDone: 0, activeSprint: null },
+    forecast: { totalHours: 0, completedHours: 0, remainingHours: 0, forecastCost: 0, completedCost: 0, remainingCost: 0, hourlyRate: 75, currency: 'GBP', pointsToHours: 4, unestimatedItems: 0 },
+    ceremonies: [], methodology: { planningTechniques: [], definitionOfDone: [] }, members: [], linkedIncidents: [], linkedProblems: [],
+    recentCeremonyRecords: [], ceremonyRecordCount: 0, allowedStatuses: ['backlog', 'ready', 'in_progress', 'review', 'done'], phases: [],
+    capabilities: { roadmap: true, sprints: true },
+    permissions: { canManage: true, canWork: true, canCeremonies: true },
+    access: strictAccess,
+  };
+  stubDataSource({
+    getProject: async () => strictProject,
+    getProjectForecastSeries: async () => { throw new Error('not needed'); },
+  });
+  await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const overviewBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => overviewBody.textContent.includes('Restricted project'));
+  assert.equal(document.querySelector('[data-action="new-item"]'), null, 'project access work=false hides new work item despite legacy canWork=true');
+  assert.equal(document.querySelector('[data-action="project-access"]'), null, 'project access access_manage=false hides access settings');
+  assert.equal(document.querySelector('[data-action="edit-project"]'), null, 'project access update=false hides edit');
+  assert.equal(document.querySelector('[data-action="archive-project"]'), null, 'project access archive=false hides archive');
+
+  const archivedStrictProject = {
+    ...strictProject, archived: true, status: 'archived',
+    access: { ...strictAccess, restore: true },
+  };
+  stubDataSource({ getProject: async () => archivedStrictProject });
+  await renderProjectOverviewPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const archivedBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => archivedBody.textContent.includes('Restricted project'));
+  assert.ok(document.querySelector('[data-action="restore-project"]'), 'archived project restore access map keeps restore visible despite legacy canManage filtered state');
+  assert.equal(document.querySelector('[data-action="edit-project"]'), null);
+  assert.equal(document.querySelector('[data-action="new-item"]'), null);
+
+  // Backlog, board and planning hide work controls from the server access map.
+  const item = workRow();
+  stubDataSource({
+    getProjectBacklog: async () => ({ project: strictProject, epics: [], items: [item], permissions: { canWork: true }, access: strictAccess, capabilities: { workItemTypes: ['story'] } }),
+  });
+  await renderProjectBacklogPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const backlogBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => backlogBody.querySelector('[data-backlog-items]').textContent.includes('Customer sees request status'));
+  assert.equal(document.querySelector('[data-action="new-item"]'), null, 'backlog access work=false hides new work item');
+  assert.equal(document.querySelector('[data-edit-item]'), null, 'backlog access work=false hides edit buttons');
+
+  stubDataSource({
+    getProjectBoard: async () => ({
+      project: { ...strictProject, type: 'kanban' }, activeSprint: null, capabilities: { sprints: false },
+      total: 1, unboarded: 0, statuses: baseMeta().workItemStatuses, permissions: { canWork: true }, access: strictAccess,
+      columns: [{ id: 'in_progress', label: 'In progress', description: '', color: 'primary', count: 1, wipLimit: null, overLimit: false, points: 5, items: [item] }],
+    }),
+  });
+  await renderProjectBoardPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const boardEl = await waitFor(() => document.querySelector('[data-board]'));
+  assert.equal(document.querySelector('[data-action="new-item"]'), null, 'board access work=false hides new work item');
+  assert.equal(boardEl.querySelector('[data-move-item]'), null, 'board access work=false hides move controls');
+  assert.equal(boardEl.querySelector('[data-edit-item-btn]'), null, 'board access work=false hides item edit controls');
+
+  const backlogItem = workRow({ id: 'wi_b', reference: 'ATL-8', title: 'Backlog guarded item', sprintId: null, sprintName: null });
+  stubDataSource({
+    getPlanning: async () => ({
+      project: strictProject, activeSprint: null, plannedSprints: [], completedSprints: [], backlog: [backlogItem],
+      planningTechniques: [], definitionOfDone: [], sprintLengthDays: 10, totalBacklog: 1,
+      permissions: { canCeremony: true, canWork: true }, access: strictAccess,
+    }),
+  });
+  await renderProjectPlanningPage({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const planningBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => planningBody.textContent.includes('Backlog guarded item'));
+  assert.equal(document.querySelector('[data-action="new-sprint"]'), null, 'planning access ceremony=false hides new sprint');
+  assert.equal(document.querySelector('[data-push-item="wi_b"]').disabled, true, 'planning access work=false disables sprint assignment');
+
+  // Standup and ceremony controls consume their object access maps.
+  stubDataSource({
+    getStandupBoard: async () => ({
+      project: strictProject, date: '2026-04-15', checklist: [], own: null, currentNotes: null,
+      session: { id: null, projectId: 'prj_1', date: '2026-04-15', speakingOrder: [], suggestedOrder: [], spokenUserIds: [], currentSpeakerId: null, timerSeconds: 120, status: 'planned', preparedCount: 0, team: [] },
+      team: [], totalPrepared: 0, recent: [], permissions: { canPrepare: true, canModerate: true, canSetOrder: true },
+      access: { read: true, prepare: false, moderate: false, set_order: false },
+    }),
+  });
+  await renderProjectStandupPage({ params: { id: 'prj_1' }, query: { date: '2026-04-15' }, isCurrent: () => true });
+  const standupBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => standupBody.querySelector('[data-standup-session]'));
+  assert.equal(document.querySelector('[data-action="prepare-notes"]'), null, 'standup prepare=false hides prep notes despite legacy canPrepare=true');
+  assert.equal(document.querySelector('[data-session-action="start"]'), null, 'standup moderate=false hides session controls');
+
+  stubDataSource({
+    getCeremonies: async () => ({
+      project: strictProject, ceremonyId: 'sprint_planning',
+      definition: { id: 'sprint_planning', label: 'Sprint planning', description: 'Facilitate', defaultMinutes: 90, steps: [{ id: 'goal', label: 'Goal', kind: 'discussion', prompt: 'Prompt', notesLabel: 'Goal' }] },
+      definitions: [{ id: 'sprint_planning', label: 'Sprint planning', stepCount: 1, defaultMinutes: 90 }],
+      contextId: 'spr_1', sprintId: 'spr_1',
+      session: { id: 'cer_1', projectId: 'prj_1', ceremonyId: 'sprint_planning', contextId: 'spr_1', status: 'active', currentStepIndex: 0, stepStates: {}, decisionLog: [], actionItems: [], timerSeconds: 300 },
+      items: [], users: [], sprints: [], recordCount: 0,
+      permissions: { canFacilitate: true, canEdit: true, canRefineItems: true, canStartNew: true },
+      access: { read: true, facilitate: false, edit: false, refine_items: false, start_new: false, manage: false },
+    }),
+  });
+  await renderProjectCeremoniesPage({ params: { id: 'prj_1' }, query: { ceremonyId: 'sprint_planning', sprintId: 'spr_1' }, isCurrent: () => true });
+  const ceremonyBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => ceremonyBody.querySelector('[data-ceremony-current-step="goal"]'));
+  assert.equal(document.querySelector('[data-ceremony-save-step]'), null, 'ceremony edit=false hides save controls despite legacy canEdit=true');
+  assert.equal(document.querySelector('[data-ceremony-add-decision]'), null, 'ceremony edit=false hides decision entry');
+  assert.equal(ceremonyBody.querySelector('[data-ceremony-step]').disabled, true, 'ceremony edit=false disables step navigation');
+
+  stubDataSource({
+    getSprintReview: async () => ({
+      id: 'spr_1', projectId: 'prj_1', name: 'Sprint 1', goal: 'Guard controls', status: 'active', startDate: '2026-02-01', endDate: '2026-02-10', capacityPoints: 10,
+      metrics: { itemCount: 0, doneCount: 0, committedPoints: 0, completedPoints: 0, completionPercent: 0, capacityPoints: 10 },
+      items: [], checklist: [], checkedCount: 0, checklistTotal: 0, retrospectivePrompts: [], availableCarryoverSprints: [], ceremonyRecords: [],
+      project: strictProject, permissions: { canManage: true }, access: { read: true, manage: false, complete: false, update: false },
+    }),
+    getSprintBurndown: async () => ({ range: {}, summary: {}, cost: {}, series: [], scopeChanges: [], historyMode: 'derived', insufficientHistory: true }),
+  });
+  await renderSprintReviewPage({ params: { id: 'spr_1' }, query: {}, isCurrent: () => true });
+  const reviewBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => reviewBody.textContent.includes('Sprint 1'));
+  assert.equal(document.querySelector('[data-action="complete-sprint"]'), null, 'sprint access manage=false hides completion despite legacy canManage=true');
+
+  // PRINCE2 workspace controls consume the governance access map and row maps.
+  const princeDecision = { id: 'p2dec_1', type: 'stage_gate', title: 'Policy gate', context: 'Gate', stage: 'Stage 1', status: 'pending', toleranceStatus: 'within', requestedBy: 'usr_demo', requestedByName: 'Dana Demo', requestedAt: '2026-02-01T09:00:00.000Z', events: [], access: { read: true, create: false, decide: false } };
+  stubDataSource({
+    getPrince2Governance: async () => ({
+      project: { ...projectHeader({ governanceFramework: 'prince2' }), governanceFramework: 'prince2' }, framework: 'prince2',
+      tailoring: { size: 'small', environment: 'standard', principles: {}, notes: 'Tailored' }, principles: [], roles: [], tolerances: [], escalations: [],
+      products: [], registers: [], decisions: [princeDecision], events: [], processes: [],
+      config: { principles: [], tailoringSizes: [], environments: [], roles: [], productTypes: [], productStatuses: [], registerTypes: [], registerStatuses: [], priorities: [], decisionTypes: [], tolerances: [], processes: [], defaultTailoring: {} },
+      options: { users: [], workItems: [], sprints: [], products: [] },
+      summary: { products: 0, productsByStatus: {}, registers: 0, registersByType: {}, pendingDecisions: 1, exceededTolerances: 0, warningTolerances: 0, highRisks: 0, openIssues: 0 },
+      permissions: { canManage: true, canEdit: true, canDecide: true, assignedBoardRoles: [], isBoardMember: false },
+      access: { read: true, manage: false, edit: false, decide: false },
+    }),
+  });
+  await renderProjectPrince2Page({ params: { id: 'prj_1' }, query: {}, isCurrent: () => true });
+  const princeBody = await waitFor(() => document.querySelector('[data-prince2-workspace]'));
+  assert.equal(document.querySelector('[data-action="edit-prince2-settings"]'), null, 'PRINCE2 manage=false hides settings');
+  assert.equal(document.querySelector('[data-action="new-prince2-product"]'), null, 'PRINCE2 edit=false hides new product');
+  assert.equal(document.querySelector('[data-action="new-prince2-register"]'), null, 'PRINCE2 edit=false hides new register entry');
+  assert.equal(document.querySelector('[data-action="new-prince2-decision"]'), null, 'PRINCE2 edit=false hides new decision');
+  assert.equal(princeBody.querySelector('[data-action="decide-prince2"]'), null, 'PRINCE2 decision access decide=false hides board actions despite legacy canDecide=true');
+
+  // Roadmap hides epic creation when the selected project denies work.
+  const roadmapProject = { ...projectHeader(), permissions: { canWork: true }, access: { view: true, work: false } };
+  stubDataSource({
+    getRoadmap: async () => ({
+      projects: [roadmapProject], availableProjects: [roadmapProject], epics: [], dependencies: [], range: { from: null, to: null }, total: 0,
+      access: { read: true, create_epic: false },
+    }),
+  });
+  await renderRoadmapPage({ params: {}, query: {}, path: '/roadmap', isCurrent: () => true });
+  const roadmapBody = await waitFor(() => document.querySelector('[data-page-body]'));
+  await waitFor(() => roadmapBody.textContent.includes('Atlas Replatform'));
+  assert.equal(document.querySelector('[data-action="new-epic"]'), null, 'roadmap project access work=false hides new epic despite legacy canWork=true');
+
+  // Project access modal honors payload access map and metadata role catalog.
+  const modalProject = { id: 'prj_1', key: 'ATL', name: 'Atlas Replatform', archived: false };
+  let accessPayload = {
+    project: modalProject,
+    entries: [{ principalType: 'user', principalId: 'usr_milo', role: 'app:scope_crepe:project_member', effective: true }],
+    directAssignments: [], effectivePreview: [], roleOptions: [{ value: 'app:scope_crepe:project_manager', label: 'Legacy label' }],
+    users: [{ id: 'usr_milo', name: 'Milo Member', email: 'milo@example.test' }], groups: [],
+    warnings: [], adminCoverage: { activeProjectManagers: 1 }, events: [],
+    permissions: { canManage: true }, access: { read: true, manage: false },
+  };
+  stubDataSource({ getProjectAccess: async () => accessPayload });
+  await openProjectAccessModal('prj_1');
+  let modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-project-access-entry="0"]'));
+  assert.equal(modal.querySelector('[data-project-access-add]'), null, 'access preview manage=false hides add form despite legacy canManage=true');
+  assert.equal(modal.querySelector('[data-project-access-remove]'), null, 'access preview manage=false hides remove controls');
+  modal.querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('.modal.show'));
+  document.querySelectorAll('.modal-backdrop').forEach((el) => el.remove());
+
+  store.state.meta = { ...baseMeta(), projectRoles: [{ id: 'app:scope_crepe:project_manager', label: 'Catalog project manager', operations: ['manage'] }, { id: 'app:scope_crepe:project_member', label: 'Catalog project member', operations: ['view', 'work'] }] };
+  accessPayload = {
+    ...accessPayload, roleOptions: [], permissions: { canManage: false }, access: { read: true, manage: true },
+  };
+  await openProjectAccessModal('prj_1');
+  modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('[data-project-access-add]'));
+  assert.ok(modal.querySelector('[data-project-access-remove]'), 'access preview manage=true shows remove controls');
+  assert.deepEqual(Array.from(modal.querySelectorAll('[data-pa-role] option')).map((o) => [o.value, o.textContent.trim()]), [
+    ['app:scope_crepe:project_manager', 'Catalog project manager'],
+    ['app:scope_crepe:project_member', 'Catalog project member'],
+  ]);
 });

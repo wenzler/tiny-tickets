@@ -87,10 +87,13 @@ final class CeremonyService
         usort($users, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
         $sessionDef = $this->definitionForSession($project, $session);
         $recordCount = count(array_filter($this->sessions->forProject($ctx->tenant->id, $project->id), static fn (CeremonySessionDTO $s): bool => $s->status === 'completed'));
-        $canFacilitate = $this->access->canWork($ctx, $project->id) && !$project->archived;
         $isRecord = $session !== null && $session->status === 'completed';
+        $ceremonyAccess = $this->access->ceremonyAccessMap($ctx, $project, $ceremonyId, $isRecord);
+        $canFacilitate = (bool) ($ceremonyAccess['facilitate'] ?? false);
+        $projectHeader = $this->projectHeader($project);
+        $projectHeader['access'] = $this->access->projectAccessMap($ctx, $project);
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $projectHeader,
             'ceremonyId' => $ceremonyId,
             'definition' => $sessionDef ?? $definition,
             'definitions' => array_map(static fn (array $d): array => [
@@ -109,10 +112,11 @@ final class CeremonyService
             'recordCount' => $recordCount,
             'permissions' => [
                 'canFacilitate' => $canFacilitate,
-                'canEdit' => $canFacilitate && !$isRecord,
-                'canRefineItems' => $canFacilitate && !$isRecord,
-                'canStartNew' => $canFacilitate && $isRecord,
+                'canEdit' => (bool) ($ceremonyAccess['edit'] ?? false),
+                'canRefineItems' => (bool) ($ceremonyAccess['refine_items'] ?? false),
+                'canStartNew' => (bool) ($ceremonyAccess['start_new'] ?? false),
             ],
+            'access' => $ceremonyAccess,
         ];
     }
 
@@ -460,9 +464,13 @@ final class CeremonyService
             $id = (string) ($record['ceremonyId'] ?? '');
             $counts[$id] = ($counts[$id] ?? 0) + 1;
         }
-        $canFacilitate = $this->access->canWork($ctx, $project->id) && !$project->archived;
+        $recordAccess = $this->access->ceremonyRecordAccessMap($ctx, $project, 'records');
+        $ceremonyAccess = $this->access->ceremonyAccessMap($ctx, $project);
+        $canFacilitate = (bool) ($ceremonyAccess['facilitate'] ?? false);
+        $projectHeader = $this->projectHeader($project);
+        $projectHeader['access'] = $this->access->projectAccessMap($ctx, $project);
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $projectHeader,
             'records' => $records,
             'total' => count($records),
             'counts' => $counts,
@@ -471,6 +479,7 @@ final class CeremonyService
                 'id' => $s->id, 'name' => $s->name, 'status' => $s->status,
             ], array_values($sprintsById)),
             'permissions' => ['canFacilitate' => $canFacilitate],
+            'access' => $recordAccess,
         ];
     }
 
@@ -492,7 +501,13 @@ final class CeremonyService
             $sprintsById[$sprint->id] = $sprint;
         }
         $definition = $this->definitionForSession($project, $session) ?? [];
-        return ['project' => $this->projectHeader($project), 'record' => $this->artifactFrom($ctx, $project, $session, $definition, $sprintsById, $usersById)];
+        $projectHeader = $this->projectHeader($project);
+        $projectHeader['access'] = $this->access->projectAccessMap($ctx, $project);
+        return [
+            'project' => $projectHeader,
+            'record' => $this->artifactFrom($ctx, $project, $session, $definition, $sprintsById, $usersById),
+            'access' => $this->access->ceremonyRecordAccessMap($ctx, $project, $session->id),
+        ];
     }
 
     private function contextId(array $params): string
@@ -733,6 +748,7 @@ final class CeremonyService
                 'steps' => $steps,
             ],
             'permissions' => ['canView' => true, 'canEdit' => false],
+            'access' => $this->access->ceremonyRecordAccessMap($ctx, $project, $session->id),
         ];
     }
 

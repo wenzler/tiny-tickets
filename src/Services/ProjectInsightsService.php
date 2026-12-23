@@ -310,7 +310,7 @@ final class ProjectInsightsService
 
         $insufficient = (bool) $projection['insufficientHistory'];
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
             'generatedAt' => Dates::now(),
             'range' => [
                 'from' => $from,
@@ -399,7 +399,7 @@ final class ProjectInsightsService
         $effectiveCurrency = $project->currency ?? (string) $costCfg['currency'];
 
         return [
-            'project' => $this->projectHeader($project),
+            'project' => $this->projectHeader($project) + ['access' => $this->access->projectAccessMap($ctx, $project)],
             'sprint' => [
                 'id' => $sprint->id,
                 'projectId' => $sprint->projectId,

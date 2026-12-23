@@ -5,6 +5,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { openFormModal } from '../ui/modal.js';
 import { escapeHtml, toast, badge } from '../core/dom.js';
@@ -155,10 +156,11 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       dependencies = [];
     }
   }
-  const hasScopedPermissions = projects.some((p) => p.permissions && typeof p.permissions.canWork === 'boolean');
+  const canWorkFor = (p) => Boolean(p) && canOperation('project', 'work', p, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] });
+  const hasScopedPermissions = projects.some((p) => p.access || (p.permissions && typeof p.permissions.canWork === 'boolean'));
   const canWork = hasScopedPermissions
-    ? (selectedProject ? Boolean(selectedProject.permissions?.canWork) : projects.some((p) => p.permissions?.canWork))
-    : (store.can('app:scope_crepe:projects.work') || store.can('app:scope_crepe:projects.manage'));
+    ? (selectedProject ? canWorkFor(selectedProject) : projects.some(canWorkFor))
+    : canOperation('project', 'work', null, { capabilityFallback: ['app:scope_crepe:projects.work', 'app:scope_crepe:projects.manage'] });
   const span = timelineRange(epics, portfolio ? data.range : null);
 
   const actionHost = shell.actionsEl || shell.app.querySelector('[data-page-actions]');
@@ -319,7 +321,7 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
   shell.app.addEventListener('click', async (event) => {
     if (!event.target.closest('[data-action="new-epic"]')) return;
     const targetProject = portfolio
-      ? (projects.find((p) => p.id === projectFilter) || projects.find((p) => p.permissions?.canWork) || projects[0])
+      ? (projects.find((p) => p.id === projectFilter) || projects.find(canWorkFor) || projects[0])
       : selectedProject;
     if (!targetProject) { toast(t('pages.roadmap.createProjectFirst'), { type: 'warning' }); return; }
     try {

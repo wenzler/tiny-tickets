@@ -146,6 +146,7 @@ Stop Tiny Tickets and back up the complete data directory before any offline mig
    - `php bin/migrate-governance-compliance [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - adds obligation evidence acknowledgement fields (`evidenceStatus`, `evidenceNotes`, `lastAcknowledged*`) and assessment/finding shared-approval linkage fields (`approvalId`, `approvalStatus`).
    - `php bin/migrate-access-grants [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - normalizes tenant core access grant documents to the canonical v1 `{version, items}` shape (idempotent).
    - `php bin/migrate-drawer-grants [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - normalizes Doc Drawer drawer and node ACL entries to deduplicated valid `principalType`/`principalId`/`role` rows (idempotent).
+   - `php bin/migrate-project-grants [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` - normalizes Scope Crepe `project_access.json` documents to the canonical v1 envelope with deduplicated valid project role entries (idempotent).
 3. **SQLite cutover (if used):** run `php bin/migrate-storage --source=DIR --target=FILE` (dry-run) then add `--apply`; all JSON data migrations above must run before cutover so the SQLite database receives the migrated records. For an existing SQLite database, run `php bin/migrate-ci-option-lists --sqlite=FILE --dry-run` then without `--dry-run` while stopped (the other tools above target the generation-2 JSON tree).
 4. **Restart** the web server/workers and verify the installation.
 

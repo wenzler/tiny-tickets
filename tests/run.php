@@ -20018,6 +20018,304 @@ test('offline Doc Drawer grant migration normalizes drawer and node ACLs with dr
     }
 });
 
+test('Scope Crepe policy descriptors, access maps and previews align with enforcement across project domain objects and portfolio filtering', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB, $config): void {
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'scope_crepe', true);
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $registry = $app->authorizationPolicies;
+    foreach (['project', 'work_item', 'sprint', 'standup', 'standup_session', 'ceremony', 'ceremony_record', 'prince2_governance', 'prince2_product', 'prince2_register', 'prince2_decision', 'project_access_preview', 'portfolio_roadmap', 'portfolio_report'] as $type) {
+        ok($registry->hasObjectType($type), 'missing Scope Crepe policy object type ' . $type);
+    }
+    $projectPolicy = $registry->objectType('project');
+    foreach (['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner', 'app:scope_crepe:project_coordinator', 'app:scope_crepe:project_member'] as $role) {
+        ok(isset($projectPolicy['roleGrants'][$role]), 'project role grants live in the policy descriptor: ' . $role);
+    }
+    ok(in_array('manage', $projectPolicy['roleGrants']['app:scope_crepe:project_manager'], true));
+    ok(in_array('ceremony', $projectPolicy['roleGrants']['app:scope_crepe:project_coordinator'], true));
+    ok(!in_array('ceremony', $projectPolicy['roleGrants']['app:scope_crepe:project_member'], true));
+    ok(!in_array('manage', $projectPolicy['roleGrants']['app:scope_crepe:project_member'], true));
+    foreach (['manage', 'update', 'archive', 'restore', 'access_manage', 'preview', 'create'] as $operation) {
+        ok(isset($projectPolicy['operations'][$operation]), 'project policy operation missing: ' . $operation);
+    }
+
+    $project = $app->projectService->create($tessaCtx, [
+        'key' => 'P' . $tag, 'name' => 'Policy Project ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'leadId' => $tenantAdmin->id, 'memberIds' => [$tenantAdmin->id],
+    ]);
+    $otherProject = $app->projectService->create($tessaCtx, [
+        'key' => 'Q' . $tag, 'name' => 'Hidden Project ' . $tag, 'type' => 'kanban', 'status' => 'active',
+    ]);
+    $group = $app->groupService->create($tessaCtx, ['name' => 'Project Policy Group ' . $tag]);
+    $mkUser = function (string $key, array $assignments = [], array $extra = []) use ($app, $adminCtx, $tag): \TinyTickets\Dto\UserDTO {
+        $user = $app->userService->create($adminCtx, array_merge([
+            'name' => ucfirst($key) . ' Policy ' . $tag,
+            'email' => strtolower($key) . '.policy.' . strtolower($tag) . '@northwind.example',
+            'password' => 'Str0ngPassword!123',
+            'assignments' => array_merge([['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null]], $assignments),
+            'groupIds' => [],
+        ], $extra));
+        return $app->usersRepo->findById($user->id);
+    };
+    $pm = $mkUser('pia', [['role' => 'app:scope_crepe:project_manager', 'scopeType' => 'project', 'scopeId' => $project->id]]);
+    $member = $mkUser('milo', [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $project->id]]);
+    $groupUser = $mkUser('gina', [], ['groupIds' => [$group->id]]);
+    $dirUser = $mkUser('dina');
+    $aclManager = $mkUser('alex');
+    $outsider = $mkUser('olga', [['role' => 'app:scope_crepe:project_member', 'scopeType' => 'project', 'scopeId' => $otherProject->id]]);
+    $dirStored = $app->usersRepo->findById($dirUser->id);
+    $dirStored->directoryGroups = ['CN=PolicyBoard-' . $tag . ',OU=Groups,DC=northwind,DC=example'];
+    $app->usersRepo->save($dirStored);
+    $pmCtx = $app->auth->contextForUser($pm);
+    $memberCtx = $app->auth->contextForUser($member);
+    $groupCtx = $app->auth->contextForUser($groupUser);
+    $dirCtx = $app->auth->contextForUser($app->usersRepo->findById($dirUser->id));
+    $aclManagerCtx = $app->auth->contextForUser($aclManager);
+    $outsiderCtx = $app->auth->contextForUser($outsider);
+
+    $updated = $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => [
+        ['principalType' => 'user', 'principalId' => $aclManager->id, 'role' => 'app:scope_crepe:project_manager'],
+        ['principalType' => 'group', 'principalId' => $group->id, 'role' => 'app:scope_crepe:project_coordinator'],
+        ['principalType' => 'directory_group', 'principalId' => 'cn=policyboard-' . strtolower($tag) . ',ou=groups,dc=northwind,dc=example', 'role' => 'app:scope_crepe:project_product_owner'],
+    ]]);
+    same(3, count($updated['entries']));
+    same(true, $updated['access']['manage'] ?? null, 'project access preview exposes standard access map');
+    same(2, $updated['adminCoverage']['activeProjectManagers'], 'scoped + ACL project managers count toward coverage');
+    $roleOptionIds = array_column($updated['roleOptions'], 'value');
+    same(['app:scope_crepe:project_manager', 'app:scope_crepe:project_product_owner', 'app:scope_crepe:project_coordinator', 'app:scope_crepe:project_member'], $roleOptionIds);
+
+    $meta = $app->modules->get('projects')->contributeMeta($tessaCtx, [], $app);
+    ok(isset($meta['projectRoles']) && count($meta['projectRoles']) === 4, 'project metadata exposes policy role metadata');
+    same(true, $meta['projectPermissions']['accessMap']['create'] ?? null, 'project create capability is exposed as access metadata');
+    $pmMetaProject = firstById($meta['projects'], $project->id);
+    ok($pmMetaProject !== null && ($pmMetaProject['access']['manage'] ?? false) === true, 'project option metadata carries standard access map');
+    $memberMeta = $app->modules->get('projects')->contributeMeta($memberCtx, [], $app);
+    $memberMetaProject = firstById($memberMeta['projects'], $project->id);
+    ok($memberMetaProject !== null && ($memberMetaProject['access']['work'] ?? false) === true && ($memberMetaProject['access']['manage'] ?? null) === false, 'project option metadata reflects scoped member access');
+    ok(!array_key_exists('projectRoles', $memberMeta), 'non-managers do not receive project role metadata');
+
+    $pmView = $app->projectService->show($pmCtx, $project->id);
+    same(true, $pmView['access']['manage'] ?? null);
+    same(true, $pmView['access']['access_manage'] ?? null);
+    same(true, $pmView['access']['update'] ?? null);
+    $memberView = $app->projectService->show($memberCtx, $project->id);
+    same(true, $memberView['access']['work'] ?? null);
+    same(false, $memberView['access']['ceremony'] ?? null);
+    same(false, $memberView['access']['manage'] ?? null);
+    same(false, $memberView['access']['access_manage'] ?? null);
+    $groupView = $app->projectService->show($groupCtx, $project->id);
+    same([true, true, false], [$groupView['access']['work'] ?? false, $groupView['access']['ceremony'] ?? false, $groupView['access']['manage'] ?? false]);
+    $dirView = $app->projectService->show($dirCtx, $project->id);
+    same([true, true, false], [$dirView['access']['work'] ?? false, $dirView['access']['ceremony'] ?? false, $dirView['access']['manage'] ?? false], 'directory group DN matching grants product owner operations');
+    $aclManagerView = $app->projectService->show($aclManagerCtx, $project->id);
+    same(true, $aclManagerView['access']['manage'] ?? null, 'ACL manager receives manage access');
+    expectHttp(fn () => $app->projectService->show($outsiderCtx, $project->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectAccess->listAccess($outsiderCtx, $project->id), 403, 'forbidden');
+    expectHttp(fn () => $app->projectAccess->updateAccess($outsiderCtx, $project->id, ['entries' => []]), 403, 'forbidden');
+
+    $preview = [];
+    foreach ($updated['effectivePreview'] as $row) {
+        $preview[$row['userId']] = $row;
+    }
+    foreach ([[$pm, $pmCtx], [$member, $memberCtx], [$groupUser, $groupCtx], [$dirUser, $dirCtx], [$aclManager, $aclManagerCtx]] as [$user, $ctx]) {
+        $row = $preview[$user->id] ?? null;
+        ok($row !== null, 'effective preview includes policy project actor ' . $user->name);
+        same($app->projectAccess->canView($ctx, $project->id), $row['permissions']['view']);
+        same($app->projectAccess->canWork($ctx, $project->id), $row['permissions']['work']);
+        same($app->projectAccess->canCeremony($ctx, $project->id), $row['permissions']['ceremony']);
+        same($app->projectAccess->canManage($ctx, $project->id), $row['permissions']['manage']);
+        same($row['permissions']['view'], $row['access']['view'] ?? null);
+        same($row['permissions']['manage'], $row['access']['manage'] ?? null);
+    }
+    ok(!isset($preview[$outsider->id]), 'outsider absent from effective preview');
+    same(true, $preview[$aclManager->id]['permissions']['manage'] ?? false);
+    ok(in_array('project-acl', $preview[$aclManager->id]['sources'] ?? [], true));
+    ok(in_array('project-acl', $preview[$groupUser->id]['sources'] ?? [], true));
+    ok(in_array('project-acl', $preview[$dirUser->id]['sources'] ?? [], true));
+
+    // Work items, sprints, standups and ceremonies expose policy access maps that match enforcement.
+    $story = $app->workItemService->create($memberCtx, $project->id, [
+        'title' => 'Policy work item ' . $tag, 'type' => 'story', 'status' => 'backlog', 'priority' => 'medium',
+    ]);
+    $memberItem = $app->workItemService->show($memberCtx, $story->id);
+    same(true, $memberItem['access']['update'] ?? null);
+    same(true, $memberItem['access']['delete'] ?? null);
+    same(true, $memberItem['access']['comment'] ?? null);
+    same(true, $memberItem['permissions']['canEdit']);
+    $pmItem = $app->workItemService->show($pmCtx, $story->id);
+    same(true, $pmItem['access']['update'] ?? null);
+    expectHttp(fn () => $app->workItemService->show($outsiderCtx, $story->id), 403, 'forbidden');
+    $memberItems = $app->workItemService->list($memberCtx, []);
+    ok(isset($memberItems['rows'][0]['access']['update']) && $memberItems['rows'][0]['access']['update'] === true, 'work item rows include access map');
+
+    $sprint = $app->sprintService->create($pmCtx, $project->id, [
+        'name' => 'Policy Sprint ' . $tag, 'goal' => 'Verify policy maps', 'startDate' => '2026-03-01', 'endDate' => '2026-03-10', 'capacityPoints' => 12,
+    ]);
+    $memberPlanning = $app->sprintService->planning($memberCtx, $project->id);
+    same([true, false], [$memberPlanning['access']['work'] ?? false, $memberPlanning['access']['ceremony'] ?? false], 'planning access map matches project role');
+    same(false, $memberPlanning['permissions']['canCeremony']);
+    $pmPlanning = $app->sprintService->planning($pmCtx, $project->id);
+    same(true, $pmPlanning['access']['ceremony'] ?? null);
+    same(1, count($pmPlanning['plannedSprints'] ?? []));
+    $sprintList = $app->sprintService->listForProject($memberCtx, $project->id);
+    ok($sprintList['sprints'] !== [] && ($sprintList['sprints'][0]['access']['update'] ?? null) === false, 'sprint rows deny member update');
+    expectHttp(fn () => $app->sprintService->create($memberCtx, $project->id, [
+        'name' => 'Blocked sprint', 'startDate' => '2026-03-11', 'endDate' => '2026-03-20',
+    ]), 403, 'forbidden');
+    $app->sprintService->start($pmCtx, $sprint->id);
+    $sprintReview = $app->sprintService->review($pmCtx, $sprint->id);
+    same(true, $sprintReview['access']['manage'] ?? null);
+    $memberSprintReview = $app->sprintService->review($memberCtx, $sprint->id);
+    same(false, $memberSprintReview['access']['manage'] ?? null);
+    same(false, $memberSprintReview['permissions']['canManage']);
+
+    $standup = $app->standupService->board($memberCtx, $project->id, ['date' => '2026-03-02']);
+    same([true, true, true], [$standup['access']['prepare'] ?? false, $standup['access']['moderate'] ?? false, $standup['access']['set_order'] ?? false]);
+    same(true, $standup['session']['access']['manage'] ?? null);
+    same([true, true, true], [$standup['permissions']['canPrepare'], $standup['permissions']['canModerate'], $standup['permissions']['canSetOrder']]);
+    $app->standupService->save($memberCtx, $project->id, ['date' => '2026-03-02', 'today' => 'Policy standup note']);
+
+    $activeCeremony = $app->ceremonyService->overview($memberCtx, $project->id, ['ceremonyId' => 'sprint_planning', 'sprintId' => $sprint->id]);
+    same([true, true, true, false], [
+        $activeCeremony['access']['facilitate'] ?? false,
+        $activeCeremony['access']['edit'] ?? false,
+        $activeCeremony['access']['refine_items'] ?? false,
+        $activeCeremony['access']['start_new'] ?? true,
+    ]);
+    same(true, $activeCeremony['permissions']['canFacilitate']);
+    $app->ceremonyService->action($memberCtx, $project->id, 'sprint_planning', ['action' => 'start', 'sprintId' => $sprint->id]);
+    $app->ceremonyService->action($memberCtx, $project->id, 'sprint_planning', ['action' => 'addDecision', 'sprintId' => $sprint->id, 'text' => 'Policy ceremony decision']);
+    $app->ceremonyService->action($memberCtx, $project->id, 'sprint_planning', ['action' => 'complete', 'sprintId' => $sprint->id, 'summary' => 'Policy ceremony completed.']);
+    $recordOverview = $app->ceremonyService->overview($memberCtx, $project->id, ['ceremonyId' => 'sprint_planning', 'sprintId' => $sprint->id]);
+    same([false, true], [$recordOverview['access']['edit'] ?? null, $recordOverview['access']['start_new'] ?? null], 'completed ceremony record access map is read-only but can start a new session');
+    same(false, $recordOverview['permissions']['canEdit']);
+    same(true, $recordOverview['permissions']['canStartNew']);
+    $records = $app->ceremonyService->records($memberCtx, $project->id, []);
+    ok($records['total'] >= 1);
+    same(false, $records['records'][0]['access']['edit'] ?? null);
+    same(true, $records['records'][0]['access']['export'] ?? null);
+
+    // PRINCE2 policy descriptors and row access maps.
+    $princeProject = $app->projectService->create($tessaCtx, [
+        'key' => 'R' . $tag, 'name' => 'PRINCE2 Policy ' . $tag, 'type' => 'scrum', 'status' => 'active',
+        'governanceFramework' => 'prince2',
+    ]);
+    $prince = $app->prince2Service->workspace($tessaCtx, $princeProject->id);
+    same([true, true, true], [$prince['access']['manage'] ?? false, $prince['access']['edit'] ?? false, $prince['access']['decide'] ?? false]);
+    $product = $app->prince2Service->createProduct($tessaCtx, $princeProject->id, ['type' => 'pid', 'title' => 'Policy PID ' . $tag])['product'];
+    $register = $app->prince2Service->createRegisterEntry($tessaCtx, $princeProject->id, ['registerType' => 'risk', 'title' => 'Policy risk ' . $tag])['entry'];
+    $decision = $app->prince2Service->createDecision($tessaCtx, $princeProject->id, ['type' => 'stage_gate', 'title' => 'Policy gate ' . $tag])['decision'];
+    $prince = $app->prince2Service->workspace($tessaCtx, $princeProject->id);
+    $workspaceProduct = firstById($prince['products'], $product['id']);
+    $workspaceRegister = firstById($prince['registers'], $register['id']);
+    $workspaceDecision = firstById($prince['decisions'], $decision['id']);
+    ok($workspaceProduct !== null && ($workspaceProduct['access']['update'] ?? false) === true);
+    ok($workspaceRegister !== null && ($workspaceRegister['access']['delete'] ?? false) === true);
+    ok($workspaceDecision !== null && ($workspaceDecision['access']['decide'] ?? false) === true);
+    expectHttp(fn () => $app->prince2Service->workspace($outsiderCtx, $princeProject->id), 403, 'forbidden');
+
+    // Portfolio roadmap/report filter by core project access and expose access maps.
+    $roadmap = $app->workItemService->roadmap($memberCtx, []);
+    same([$project->id], array_column($roadmap['projects'], 'id'), 'member roadmap lists only accessible projects');
+    same([$project->id], array_column($roadmap['availableProjects'], 'id'));
+    same(true, $roadmap['access']['read'] ?? null);
+    same(true, $roadmap['projects'][0]['access']['work'] ?? null);
+    ok(!in_array($otherProject->id, array_column($app->workItemService->roadmap($memberCtx, [])['epics'], 'projectId'), true), 'hidden project epics never leak');
+    $report = $app->projectService->portfolioReport($memberCtx, []);
+    same([$project->id], array_column(array_column($report['projects'], 'project'), 'id'));
+    same(true, $report['access']['read'] ?? null);
+    same(true, $report['projects'][0]['project']['access']['work'] ?? null);
+    same(false, $report['projects'][0]['project']['access']['manage'] ?? null);
+    $memberOverview = $app->projectService->overview($memberCtx, []);
+    same([$project->id], array_column($memberOverview['projects'], 'id'));
+    same(true, $memberOverview['projects'][0]['access']['work'] ?? null);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    same([], $app->projectService->overview($ctxB, [])['projects'], 'tenant isolation hides project lists');
+    $otherReport = $app->projectService->portfolioReport($ctxB, []);
+    same(0, $otherReport['total'], 'tenant isolation hides portfolio report projects');
+
+    // Archived projects are read-only through maps; managers retain restore for tenant and ACL managers.
+    $app->projectService->archive($tessaCtx, $project->id);
+    $archivedAdmin = $app->projectService->show($tessaCtx, $project->id);
+    same([true, false, false, false, true], [
+        $archivedAdmin['access']['view'] ?? false,
+        $archivedAdmin['access']['work'] ?? false,
+        $archivedAdmin['access']['manage'] ?? false,
+        $archivedAdmin['access']['update'] ?? true,
+        $archivedAdmin['access']['restore'] ?? false,
+    ]);
+    same(false, $archivedAdmin['permissions']['canManage']);
+    same(false, $archivedAdmin['permissions']['canWork']);
+    $archivedAclManager = $app->projectService->show($aclManagerCtx, $project->id);
+    same(true, $app->projectAccess->canManage($aclManagerCtx, $project->id), 'legacy manage capability remains true for ACL manager on archived project');
+    same(false, $archivedAclManager['access']['manage'] ?? null, 'archived project access map is read-only');
+    same(true, $archivedAclManager['access']['restore'] ?? null, 'ACL manager retains restore access');
+    expectHttp(fn () => $app->projectAccess->updateAccess($tessaCtx, $project->id, ['entries' => []]), 409, 'project_archived');
+    expectHttp(fn () => $app->projectService->update($pmCtx, $project->id, ['name' => 'Archived edit attempt']), 409, 'project_archived');
+
+    // Direct service mutation on a read-only deployment refuses project ACL changes cleanly.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findById($tenantAdmin->id));
+    expectHttp(fn () => $roApp->projectAccess->updateAccess($roCtx, $otherProject->id, ['entries' => []]), 403, 'read_only');
+});
+
+test('offline Scope Crepe project grant migration normalizes project ACL documents with dry-run and idempotency', function () use ($root): void {
+    $dir = sys_get_temp_dir() . '/tiny-tickets-project-migrate-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($dir . '/tenants/ten_projects', 0770, true);
+    $path = $dir . '/tenants/ten_projects/project_access.json';
+    file_put_contents($path, json_encode(['version' => 1, 'items' => [[
+        'id' => 'pacl_legacy', 'tenantId' => 'ten_projects', 'projectId' => 'prj_legacy',
+        'entries' => [
+            ['principalType' => 'User', 'principalId' => ' usr_a ', 'role' => ' app:scope_crepe:project_manager ', 'id' => 'paclrow_a'],
+            ['principalType' => 'user', 'principalId' => 'USR_A', 'role' => 'app:scope_crepe:project_manager', 'id' => 'paclrow_dup'],
+            ['principalType' => 'directory_group', 'principalId' => ' CN=Board,OU=Groups,DC=example ', 'role' => 'app:scope_crepe:project_coordinator'],
+            ['principalType' => 'user', 'principalId' => 'usr_bad', 'role' => 'not_a_role'],
+            ['principalType' => 'group', 'principalId' => ' grp_a ', 'role' => 'app:scope_crepe:project_member'],
+        ],
+        'events' => [['id' => 'pace_1', 'type' => 'access_updated', 'at' => '2026-01-01T00:00:00Z', 'by' => 'usr_a', 'byName' => 'A', 'summary' => 'Updated.', 'entryCount' => 5]],
+        'updatedAt' => '2026-01-01T00:00:00Z', 'updatedBy' => 'usr_a',
+    ]]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+    $run = static function (array $args) use ($root): array {
+        $proc = proc_open(array_merge([PHP_BINARY, $root . '/bin/migrate-project-grants'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        fclose($pipes[0]);
+        $out = stream_get_contents($pipes[1]);
+        $err = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        return [proc_close($proc), (string) $out, (string) $err];
+    };
+    try {
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir, '--dry-run']);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'DRY RUN') && str_contains($out, 'Documents changed: 1'), $out);
+        $untouched = json_decode((string) file_get_contents($path), true);
+        same('User', $untouched['items'][0]['entries'][0]['principalType'] ?? null, 'dry run leaves legacy values untouched');
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        $doc = json_decode((string) file_get_contents($path), true);
+        same(3, count($doc['items'][0]['entries']));
+        same('user', $doc['items'][0]['entries'][0]['principalType']);
+        same('usr_a', $doc['items'][0]['entries'][0]['principalId']);
+        same('app:scope_crepe:project_manager', $doc['items'][0]['entries'][0]['role']);
+        same('paclrow_a', $doc['items'][0]['entries'][0]['id']);
+        same('directory_group', $doc['items'][0]['entries'][1]['principalType']);
+        same('CN=Board,OU=Groups,DC=example', $doc['items'][0]['entries'][1]['principalId']);
+        same('grp_a', $doc['items'][0]['entries'][2]['principalId']);
+        [$exit, $out, $err] = $run(['--data-dir=' . $dir]);
+        same(0, $exit, $err);
+        ok(str_contains($out, 'Documents changed: 0') && str_contains($out, 'Tenants changed: 0'), 'second migration run is idempotent: ' . $out);
+    } finally {
+        if (is_dir($dir)) {
+            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+            foreach ($it as $file) {
+                $file->isDir() ? @rmdir($file->getPathname()) : @unlink($file->getPathname());
+            }
+            @rmdir($dir);
+        }
+    }
+});
+
 test('project and drawer context metadata is scoped to actors with access and never broadcasts tenant user directories', function () use ($app, &$adminCtx, &$tenantAdmin): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $app->workspacePlugins->setEnabled($ctx, 'scope_crepe', true);

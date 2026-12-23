@@ -3,6 +3,7 @@
  * checklist, retrospective prompts, notes and carry-over handling on completion.
  */
 import { dataSource } from '../data/index.js';
+import { canOperation } from '../core/authorization.js';
 import { store } from '../core/store.js';
 import { renderShell } from '../ui/shell.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
@@ -113,7 +114,7 @@ export async function renderSprintReviewPage(navCtx) {
   const prompts = catalogProjectRetrospectivePrompts(review.retrospectivePrompts || []);
   const active = review.status === 'active';
   const completed = review.status === 'completed';
-  const canManage = Boolean(review.permissions?.canManage);
+  const canManage = canOperation('sprint', 'manage', review, { capabilityFallback: ['app:scope_crepe:projects.ceremonies', 'app:scope_crepe:projects.manage'] });
   const carryoverSprints = review.availableCarryoverSprints || [];
   const shell = renderShell({
     path: '/projects',
