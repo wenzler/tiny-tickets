@@ -304,6 +304,8 @@ test('Data management has SLA tab and approval queue for data_manager', async ()
   assert.ok(addEnvironment, 'SLA levels expose the add custom environment action for permitted data managers');
   addEnvironment.click();
   const environmentModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.match(environmentModal.querySelector('.modal-title').textContent, /Add custom environment/);
+  assert.match(environmentModal.querySelector('[data-modal-submit]').textContent, /Add custom environment/);
   assert.equal(environmentModal.querySelector('select[name="listKey"]').value, 'environments');
   environmentModal.querySelector('input[name="label"]').value = 'Pre-production';
   environmentModal.querySelector('[data-modal-submit]').click();

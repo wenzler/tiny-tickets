@@ -3981,7 +3981,7 @@ export default {
   "pages.categories.actionAddCategory": "Добавить пользовательскую категорию",
   "pages.categories.actionAddSlaEnvironment": "Добавить свою среду",
   "pages.categories.addSlaEnvironmentTitle": "Добавить свою среду",
-  "pages.categories.addSlaEnvironmentSubmit": "Добавить среду",
+  "pages.categories.addSlaEnvironmentSubmit": "Добавить свою среду",
   "pages.categories.createdSlaEnvironmentToast": "Среда \"{label}\" добавлена, матрица SLA расширена.",
   "pages.categories.actionAddListEntry": "Добавить элемент списка",
   "pages.categories.actionApprove": "Одобрить",

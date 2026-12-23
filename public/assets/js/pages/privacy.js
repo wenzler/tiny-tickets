@@ -16,6 +16,7 @@ import { openModal } from '../ui/modal.js';
 import { formatDateTimeUtc } from '../ui/formatters.js';
 import { renderFilterBar, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
+import { initDataTable } from '../ui/table.js';
 import { t, tOptional } from '../i18n/messages.js';
 
 function supportLabel(supportEmail, publicView) {
@@ -225,18 +226,26 @@ function staffQueueHtml(data) {
   if (!rows.length) {
     return filters + `<div data-privacy-queue>${emptyBlock('bi-shield-check', t('pages.privacy.queueEmptyTitle'), t('pages.privacy.queueEmptyMessage'))}</div>`;
   }
-  return filters + `<div class="table-responsive" data-privacy-queue><table class="table table-sm align-middle mb-0">
-    <thead><tr><th>${escapeHtml(t('pages.privacy.colReference'))}</th><th>${escapeHtml(t('pages.privacy.colRequester'))}</th><th>${escapeHtml(t('catalogue.fields.fieldType'))}</th><th>${escapeHtml(t('pages.tickets.status'))}</th><th>${escapeHtml(t('pages.privacy.colDue'))}</th><th>${escapeHtml(t('pages.privacy.colExport'))}</th><th></th></tr></thead>
-    <tbody>${rows.map((row) => `<tr data-privacy-request-id="${escapeHtml(row.id)}" data-privacy-status="${escapeHtml(row.status)}">
-      <td><span class="tt-mono fw-semibold">${escapeHtml(row.reference)}</span><div class="small text-body-secondary">${escapeHtml(formatDateTimeUtc(row.submittedAt))}</div></td>
-      <td>${escapeHtml(row.requesterName)}<div class="small text-body-secondary">${escapeHtml(row.requesterEmail)}</div></td>
-      <td>${escapeHtml(String(row.type || '').replace(/_/g, ' '))}</td>
-      <td>${renderDecoration(privacyRequestStatusBadge(row.status))} ${row.overdue ? badge(t('pages.privacy.overdue'), 'danger', 'bi-exclamation-octagon') : ''}</td>
-      <td class="small">${escapeHtml(formatDateTimeUtc(row.dueAt))}</td>
-      <td class="small">${row.exportReleased ? badge(t('pages.privacy.exportReleased'), 'success') : (row.hasExport ? badge(t('domain.saleSail.offerStatus.prepared'), 'info') : '<span class="text-body-secondary">-</span>')}</td>
-      <td class="text-end"><button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-open="${escapeHtml(row.id)}" data-privacy-action="open-request">${escapeHtml(t('domain.improvement.action.open'))}</button></td>
-    </tr>`).join('')}</tbody>
-  </table></div>`;
+  return filters + `<div data-privacy-queue><table id="privacy-requests-table" aria-label="${escapeHtml(t('pages.privacy.staffCardTitle'))}"></table></div>`;
+}
+
+function initPrivacyQueue(rows) {
+  if (!document.querySelector('#privacy-requests-table')) return;
+  initDataTable('#privacy-requests-table', {
+    entityLabel: t('pages.privacy.staffCardTitle'),
+    data: rows,
+    pagination: rows.length > 10,
+    rowAttributes: (row) => ({ 'data-privacy-request-id': row.id || '', 'data-privacy-status': row.status || '' }),
+    columns: [
+      { field: 'reference', title: t('pages.privacy.colReference'), sortable: true, formatter: (value, row) => `<span class="tt-mono fw-semibold">${escapeHtml(row.reference)}</span><div class="small text-body-secondary">${escapeHtml(formatDateTimeUtc(row.submittedAt))}</div>` },
+      { field: 'requesterName', title: t('pages.privacy.colRequester'), sortable: true, formatter: (value, row) => `${escapeHtml(row.requesterName)}<div class="small text-body-secondary">${escapeHtml(row.requesterEmail)}</div>` },
+      { field: 'type', title: t('catalogue.fields.fieldType'), sortable: true, formatter: (value) => escapeHtml(String(value || '').replace(/_/g, ' ')) },
+      { field: 'status', title: t('pages.tickets.status'), sortable: true, formatter: (value, row) => `${renderDecoration(privacyRequestStatusBadge(row.status))} ${row.overdue ? badge(t('pages.privacy.overdue'), 'danger', 'bi-exclamation-octagon') : ''}` },
+      { field: 'dueAt', title: t('pages.privacy.colDue'), sortable: true, formatter: (value) => `<span class="small">${escapeHtml(formatDateTimeUtc(value))}</span>` },
+      { field: 'exportReleased', title: t('pages.privacy.colExport'), formatter: (value, row) => row.exportReleased ? badge(t('pages.privacy.exportReleased'), 'success') : (row.hasExport ? badge(t('domain.saleSail.offerStatus.prepared'), 'info') : '<span class="text-body-secondary">-</span>') },
+      { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => `<button type="button" class="btn btn-sm btn-outline-secondary" data-privacy-open="${escapeHtml(row.id)}" data-privacy-action="open-request">${escapeHtml(t('domain.improvement.action.open'))}</button>` },
+    ],
+  });
 }
 
 function privacyProviderLabel(provider) {
@@ -428,6 +437,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
         providersHost.innerHTML = privacyProviderCoverageHtml(data.providers || []);
       }
       staffHost.innerHTML = staffQueueHtml(data);
+      if (staffState.requests.length) initPrivacyQueue(staffState.requests);
       const select = staffHost.querySelector('#privacy-queue-status');
       if (select) {
         select.value = staffState.status;

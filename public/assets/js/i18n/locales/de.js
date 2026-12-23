@@ -3981,7 +3981,7 @@ export default {
   "pages.categories.actionAddCategory": "Benutzerdefinierte Kategorie hinzufügen",
   "pages.categories.actionAddSlaEnvironment": "Eigene Umgebung hinzufügen",
   "pages.categories.addSlaEnvironmentTitle": "Eigene Umgebung hinzufügen",
-  "pages.categories.addSlaEnvironmentSubmit": "Umgebung hinzufügen",
+  "pages.categories.addSlaEnvironmentSubmit": "Eigene Umgebung hinzufügen",
   "pages.categories.createdSlaEnvironmentToast": "Umgebung \"{label}\" hinzugefügt und SLA-Matrix erweitert.",
   "pages.categories.actionAddListEntry": "Listeneintrag hinzufügen",
   "pages.categories.actionApprove": "Genehmigen",

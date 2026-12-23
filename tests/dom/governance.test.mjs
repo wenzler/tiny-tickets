@@ -1263,8 +1263,12 @@ test('Governance audit page renders unified events, KPIs, exceptions, evidence i
   assert.ok(eventsSection.classList.contains('tt-table-card'));
   assert.equal(evidenceSection.querySelector('.tt-card-body-flush'), null, 'evidence table keeps card body padding');
   assert.equal(eventsSection.querySelector('.tt-card-body-flush'), null, 'audit ledger table keeps card body padding');
-  assert.ok(evidenceSection.querySelector('.tt-card-body .table-responsive table'));
-  assert.ok(eventsSection.querySelector('.tt-card-body .table-responsive table'));
+  assert.ok(evidenceSection.querySelector('#governance-evidence-table')?.closest('.bootstrap-table'), 'evidence index uses Bootstrap Table');
+  assert.ok(eventsSection.querySelector('#governance-events-table')?.closest('.bootstrap-table'), 'audit ledger uses Bootstrap Table');
+  assert.ok(evidenceSection.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'evidence index is searchable');
+  assert.ok(eventsSection.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'audit ledger is searchable');
+  const exceptionsSection = body.querySelector('[aria-labelledby="governance-audit-exceptions-title"]');
+  assert.ok(exceptionsSection.querySelector('#governance-exceptions-table')?.closest('.bootstrap-table'), 'compliance exceptions use Bootstrap Table');
   assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"]').textContent.includes('dman_1'));
   assert.ok(body.querySelector('[data-governance-evidence-item="drawer_manifests:dman_1"] [href="#/drawer/pages/node_1"]'));
   assert.match(body.querySelector('[data-governance-evidence-item="privacy_exports:prvx_1"]').textContent, /Released/);

@@ -7,6 +7,7 @@ import { escapeHtml, badge, toast, formatDateTime } from '../core/dom.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { renderPluginLoadError } from '../ui/page-error.js';
 import { renderGovernanceSidebar } from '../ui/plugin-sidebar.js';
+import { initDataTable } from '../ui/table.js';
 import { t } from '../i18n/messages.js';
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low', 'info'];
@@ -164,80 +165,119 @@ export async function renderGovernanceAuditPage(navCtx) {
       ${renderChip({ contentHtml: `<i class="bi bi-exclamation-diamond" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.exceptionTotal', { count: String(exceptionCounts.total || 0) }))}` })}
       ${SEVERITIES.filter((severity) => Number(exceptionCounts[severity] || 0) > 0).map((severity) => renderChip({ contentHtml: `${escapeHtml(t(`pages.governanceAudit.severity.${severity}`))}: ${escapeHtml(String(exceptionCounts[severity]))}` })).join('')}
     </div>`;
-    const exceptionRows = exceptions.length ? exceptions.map((exception) => {
+    const exceptionTableRows = exceptions.map((exception) => {
       const severity = String(exception.severity || 'info');
       const items = Array.isArray(exception.items) ? exception.items : [];
       const label = translatedOr(`pages.governanceAudit.exception.${exception.code}`, exception.message || humanize(exception.code));
-      const details = items.length
-        ? `<details class="mt-1"><summary class="small">${escapeHtml(t('pages.governanceAudit.exceptionItems', { count: String(items.length) }))}</summary><ul class="small mb-0 mt-1">${items.map(renderExceptionItem).join('')}</ul></details>`
-        : '';
-      return `<tr data-governance-exception="${escapeHtml(exception.code || '')}" data-governance-exception-severity="${escapeHtml(severity)}">
-        <td>${badge(t(`pages.governanceAudit.severity.${severity}`), SEVERITY_TONES[severity] || 'secondary')}</td>
-        <td class="small">${escapeHtml(translatedOr(`pages.governanceAudit.category.${exception.category || ''}`, humanize(exception.category || '')))}</td>
-        <td><strong>${escapeHtml(label)}</strong> ${badge(String(exception.count || 0), SEVERITY_TONES[severity] || 'secondary')}<div class="small text-body-secondary">${escapeHtml(exception.message || '')}</div>${details}</td>
-        <td class="small">${escapeHtml(exception.source || '')}</td>
-      </tr>`;
-    }).join('') : `<tr><td colspan="4" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceAudit.noExceptions'))}</td></tr>`;
-    const exceptionSection = `<section class="tt-card mb-3" aria-labelledby="governance-audit-exceptions-title">
+      return {
+        id: String(exception.code || exception.message || ''),
+        code: String(exception.code || ''),
+        severity,
+        category: String(exception.category || ''),
+        label,
+        count: Number(exception.count || 0),
+        message: String(exception.message || ''),
+        source: String(exception.source || ''),
+        items,
+      };
+    });
+    const exceptionSection = `<section class="tt-card tt-table-card mb-3" aria-labelledby="governance-audit-exceptions-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.exceptionsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.exceptionsSubtitle')), headingId: 'governance-audit-exceptions-title' })}
       <div class="tt-card-body">
         ${exceptionChips}
-        <div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.exceptionsTitle'))}">
-          <thead><tr><th>${escapeHtml(t('pages.governanceAudit.colSeverity'))}</th><th>${escapeHtml(t('pages.governanceAudit.colCategory'))}</th><th>${escapeHtml(t('pages.governanceAudit.colException'))}</th><th>${escapeHtml(t('pages.governanceAudit.colSource'))}</th></tr></thead>
-          <tbody>${exceptionRows}</tbody>
-        </table></div>
+        <table id="governance-exceptions-table" aria-label="${escapeHtml(t('pages.governanceAudit.exceptionsTitle'))}"></table>
       </div>
     </section>`;
 
-    const evidenceRows = evidence.length ? evidence.map((item) => {
-      const sourceLabel = translatedOr(`pages.governanceAudit.evidenceSource.${item.source}`, item.sourceLabel || item.source || '');
-      const evidenceLabel = translatedOr(`pages.governanceAudit.evidenceType.${item.evidenceType}`, humanize(item.evidenceType || 'evidence'));
-      const statusLabel = translatedOr(`pages.governanceAudit.evidenceStatus.${item.status}`, humanize(item.status || 'unknown'));
-      const verifiedBadge = item.verified ? badge(t('pages.governanceAudit.verified'), 'success', 'bi-patch-check') : badge(t('pages.governanceAudit.unverified'), 'warning', 'bi-question-circle');
-      const link = item.link ? `<a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(item.link)}">${escapeHtml(t('pages.governanceAudit.openLink'))}</a>` : '';
-      const hash = item.hash ? `<div class="small tt-mono text-body-secondary" title="${escapeHtml(item.hash)}">${escapeHtml(String(item.hash).slice(0, 16))}...</div>` : '';
-      return `<tr data-governance-evidence-item="${escapeHtml(item.id || '')}" data-governance-evidence-source="${escapeHtml(item.source || '')}">
-        <td class="small text-nowrap">${escapeHtml(item.at ? formatDateTime(item.at, store.timezone()) : '-')}</td>
-        <td class="small"><strong>${escapeHtml(sourceLabel)}</strong><div class="text-body-secondary">${escapeHtml(evidenceLabel)} - ${escapeHtml(item.app || '')}</div></td>
-        <td class="small"><strong>${escapeHtml(item.reference || '')}</strong><div>${escapeHtml(item.title || '')}</div>${item.expiresAt ? `<div class="text-body-secondary">${escapeHtml(t('pages.governanceAudit.expiresAt', { at: formatDateTime(item.expiresAt, store.timezone()) }))}</div>` : ''}</td>
-        <td class="small">${escapeHtml(item.targetLabel || item.targetId || '')}</td>
-        <td class="small">${badge(statusLabel, statusTone(item.status))} ${verifiedBadge}</td>
-        <td class="small">${item.manifestId ? `<div class="tt-mono">${escapeHtml(item.manifestId)}</div>` : ''}${hash}</td>
-        <td class="text-end">${link}</td>
-      </tr>`;
-    }).join('') : `<tr><td colspan="7" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceAudit.noEvidence'))}</td></tr>`;
+    const evidenceTableRows = evidence.map((item, index) => ({
+      ...item,
+      id: String(item.id || `evidence-${index}`),
+      sourceText: translatedOr(`pages.governanceAudit.evidenceSource.${item.source}`, item.sourceLabel || item.source || ''),
+      evidenceTypeText: translatedOr(`pages.governanceAudit.evidenceType.${item.evidenceType}`, humanize(item.evidenceType || 'evidence')),
+      statusText: translatedOr(`pages.governanceAudit.evidenceStatus.${item.status}`, humanize(item.status || 'unknown')),
+    }));
     const evidenceSection = `<section class="tt-card tt-table-card mb-3" aria-labelledby="governance-audit-evidence-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.evidenceSubtitle', { shown: String(evidence.length), total: String(counts.evidenceFiltered ?? evidence.length) })), headingId: 'governance-audit-evidence-title' })}
-      <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}">
-        <thead><tr><th>${escapeHtml(t('pages.governanceAudit.colWhen'))}</th><th>${escapeHtml(t('pages.governanceAudit.colEvidenceSource'))}</th><th>${escapeHtml(t('pages.governanceAudit.colEvidence'))}</th><th>${escapeHtml(t('pages.governanceAudit.colTarget'))}</th><th>${escapeHtml(t('pages.governanceAudit.colStatus'))}</th><th>${escapeHtml(t('pages.governanceAudit.colManifest'))}</th><th></th></tr></thead>
-        <tbody>${evidenceRows}</tbody>
-      </table></div></div>
+      <div class="tt-card-body"><table id="governance-evidence-table" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}"></table></div>
     </section>`;
 
-    const eventRows = events.length ? events.map((event) => {
+    const eventTableRows = events.map((event, index) => {
       const outcome = String(event.outcome || 'info');
-      const sourceLabel = translatedOr(`pages.governanceAudit.source.${event.source}`, event.sourceLabel || event.source || '');
-      const actionLabel = translatedOr(`pages.governanceAudit.action.${event.action}`, humanize(String(event.action || '').replace(/^[^.]+\./, '')));
-      const detailsJson = event.details && Object.keys(event.details).length ? `<details class="small mt-1"><summary>${escapeHtml(t('pages.governanceAudit.details'))}</summary><pre class="small mb-0 mt-1 text-wrap">${escapeHtml(JSON.stringify(event.details, null, 2))}</pre></details>` : '';
-      return `<tr data-governance-event="${escapeHtml(event.id || '')}" data-governance-event-source="${escapeHtml(event.source || '')}" data-governance-event-outcome="${escapeHtml(outcome)}">
-        <td class="small text-nowrap">${escapeHtml(event.at ? formatDateTime(event.at, store.timezone()) : '-')}</td>
-        <td class="small"><strong>${escapeHtml(sourceLabel)}</strong><div class="text-body-secondary">${escapeHtml(translatedOr(`pages.governanceAudit.category.${event.category || ''}`, humanize(event.category || '')))}</div></td>
-        <td class="small">${badge(translatedOr(`pages.governanceAudit.outcome.${outcome}`, humanize(outcome)), OUTCOME_TONES[outcome] || 'secondary')} <span class="fw-semibold">${escapeHtml(actionLabel)}</span></td>
-        <td class="small">${escapeHtml(event.actorName || '')}</td>
-        <td class="small">${escapeHtml(event.targetLabel || event.targetId || '')}<div class="text-body-secondary tt-mono small">${escapeHtml(event.targetType || '')}</div></td>
-        <td class="small">${escapeHtml(event.summary || '')}${detailsJson}</td>
-      </tr>`;
-    }).join('') : `<tr><td colspan="6" class="text-center text-body-secondary py-3">${escapeHtml(t('pages.governanceAudit.noEvents'))}</td></tr>`;
+      return {
+        ...event,
+        id: String(event.id || `event-${index}`),
+        outcome,
+        sourceText: translatedOr(`pages.governanceAudit.source.${event.source}`, event.sourceLabel || event.source || ''),
+        categoryText: translatedOr(`pages.governanceAudit.category.${event.category || ''}`, humanize(event.category || '')),
+        actionText: translatedOr(`pages.governanceAudit.action.${event.action}`, humanize(String(event.action || '').replace(/^[^.]+\./, ''))),
+        outcomeText: translatedOr(`pages.governanceAudit.outcome.${outcome}`, humanize(outcome)),
+      };
+    });
     const eventsSection = `<section class="tt-card tt-table-card" aria-labelledby="governance-audit-events-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.eventsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.eventsSubtitle', { shown: String(events.length), total: String(counts.eventsFiltered ?? events.length) })), headingId: 'governance-audit-events-title' })}
-      <div class="tt-card-body"><div class="table-responsive"><table class="table table-sm tt-table mb-0" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}">
-        <thead><tr><th>${escapeHtml(t('pages.governanceAudit.colWhen'))}</th><th>${escapeHtml(t('pages.governanceAudit.colSource'))}</th><th>${escapeHtml(t('pages.governanceAudit.colAction'))}</th><th>${escapeHtml(t('pages.governanceAudit.colActor'))}</th><th>${escapeHtml(t('pages.governanceAudit.colTarget'))}</th><th>${escapeHtml(t('pages.governanceAudit.colSummary'))}</th></tr></thead>
-        <tbody>${eventRows}</tbody>
-      </table></div></div>
+      <div class="tt-card-body"><table id="governance-events-table" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}"></table></div>
     </section>`;
 
     shell.contentEl.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.governanceAudit.intro')) })}
       ${filtersHtml}${kpiSection}${exceptionSection}${evidenceSection}${eventsSection}`;
+
+    initDataTable('#governance-exceptions-table', {
+      entityLabel: t('pages.governanceAudit.exceptionsTitle'),
+      data: exceptionTableRows,
+      pagination: exceptionTableRows.length > 10,
+      noRecordsText: t('pages.governanceAudit.noExceptions'),
+      rowAttributes: (row) => ({ 'data-governance-exception': row.code, 'data-governance-exception-severity': row.severity }),
+      columns: [
+        { field: 'severity', title: t('pages.governanceAudit.colSeverity'), sortable: true, formatter: (value) => badge(t(`pages.governanceAudit.severity.${value}`), SEVERITY_TONES[value] || 'secondary') },
+        { field: 'category', title: t('pages.governanceAudit.colCategory'), sortable: true, formatter: (value) => `<span class="small">${escapeHtml(translatedOr(`pages.governanceAudit.category.${value || ''}`, humanize(value)))}</span>` },
+        { field: 'label', title: t('pages.governanceAudit.colException'), sortable: true, formatter: (value, row) => {
+          const details = row.items.length
+            ? `<details class="mt-1"><summary class="small">${escapeHtml(t('pages.governanceAudit.exceptionItems', { count: String(row.items.length) }))}</summary><ul class="small mb-0 mt-1">${row.items.map(renderExceptionItem).join('')}</ul></details>`
+            : '';
+          return `<strong>${escapeHtml(row.label)}</strong> ${badge(String(row.count || 0), SEVERITY_TONES[row.severity] || 'secondary')}<div class="small text-body-secondary">${escapeHtml(row.message || '')}</div>${details}`;
+        } },
+        { field: 'source', title: t('pages.governanceAudit.colSource'), sortable: true, formatter: (value) => `<span class="small">${escapeHtml(value || '')}</span>` },
+      ],
+    });
+
+    initDataTable('#governance-evidence-table', {
+      entityLabel: t('pages.governanceAudit.evidenceTitle'),
+      data: evidenceTableRows,
+      pagination: evidenceTableRows.length > 10,
+      noRecordsText: t('pages.governanceAudit.noEvidence'),
+      rowAttributes: (row) => ({ 'data-governance-evidence-item': row.id || '', 'data-governance-evidence-source': row.source || '' }),
+      columns: [
+        { field: 'at', title: t('pages.governanceAudit.colWhen'), sortable: true, formatter: (value) => `<span class="small text-nowrap">${escapeHtml(value ? formatDateTime(value, store.timezone()) : '-')}</span>` },
+        { field: 'sourceText', title: t('pages.governanceAudit.colEvidenceSource'), sortable: true, formatter: (value, row) => `<span class="small"><strong>${escapeHtml(value || '')}</strong><div class="text-body-secondary">${escapeHtml(row.evidenceTypeText || '')}${row.app ? ` - ${escapeHtml(row.app)}` : ''}</div></span>` },
+        { field: 'reference', title: t('pages.governanceAudit.colEvidence'), sortable: true, formatter: (value, row) => `<span class="small"><strong>${escapeHtml(row.reference || '')}</strong><div>${escapeHtml(row.title || '')}</div>${row.expiresAt ? `<div class="text-body-secondary">${escapeHtml(t('pages.governanceAudit.expiresAt', { at: formatDateTime(row.expiresAt, store.timezone()) }))}</div>` : ''}</span>` },
+        { field: 'targetLabel', title: t('pages.governanceAudit.colTarget'), sortable: true, formatter: (value, row) => `<span class="small">${escapeHtml(row.targetLabel || row.targetId || '')}</span>` },
+        { field: 'status', title: t('pages.governanceAudit.colStatus'), sortable: true, formatter: (value, row) => `<span class="small">${badge(row.statusText || translatedOr(`pages.governanceAudit.evidenceStatus.${value}`, humanize(value || 'unknown')), statusTone(value))} ${row.verified ? badge(t('pages.governanceAudit.verified'), 'success', 'bi-patch-check') : badge(t('pages.governanceAudit.unverified'), 'warning', 'bi-question-circle')}</span>` },
+        { field: 'manifestId', title: t('pages.governanceAudit.colManifest'), formatter: (value, row) => {
+          const hash = row.hash ? `<div class="small tt-mono text-body-secondary" title="${escapeHtml(row.hash)}">${escapeHtml(String(row.hash).slice(0, 16))}...</div>` : '';
+          return `<span class="small">${row.manifestId ? `<div class="tt-mono">${escapeHtml(row.manifestId)}</div>` : ''}${hash}</span>`;
+        } },
+        { field: 'id', title: '', sortable: false, align: 'right', formatter: (value, row) => row.link ? `<a class="btn btn-sm btn-outline-secondary" href="${escapeHtml(row.link)}">${escapeHtml(t('pages.governanceAudit.openLink'))}</a>` : '' },
+      ],
+    });
+
+    initDataTable('#governance-events-table', {
+      entityLabel: t('pages.governanceAudit.eventsTitle'),
+      data: eventTableRows,
+      pagination: eventTableRows.length > 10,
+      noRecordsText: t('pages.governanceAudit.noEvents'),
+      rowAttributes: (row) => ({ 'data-governance-event': row.id || '', 'data-governance-event-source': row.source || '', 'data-governance-event-outcome': row.outcome || 'info' }),
+      columns: [
+        { field: 'at', title: t('pages.governanceAudit.colWhen'), sortable: true, formatter: (value) => `<span class="small text-nowrap">${escapeHtml(value ? formatDateTime(value, store.timezone()) : '-')}</span>` },
+        { field: 'sourceText', title: t('pages.governanceAudit.colSource'), sortable: true, formatter: (value, row) => `<span class="small"><strong>${escapeHtml(value || '')}</strong><div class="text-body-secondary">${escapeHtml(row.categoryText || '')}</div></span>` },
+        { field: 'actionText', title: t('pages.governanceAudit.colAction'), sortable: true, formatter: (value, row) => `<span class="small">${badge(row.outcomeText || row.outcome || '', OUTCOME_TONES[row.outcome] || 'secondary')} <span class="fw-semibold">${escapeHtml(value || '')}</span></span>` },
+        { field: 'actorName', title: t('pages.governanceAudit.colActor'), sortable: true, formatter: (value) => `<span class="small">${escapeHtml(value || '')}</span>` },
+        { field: 'targetLabel', title: t('pages.governanceAudit.colTarget'), sortable: true, formatter: (value, row) => `<span class="small">${escapeHtml(row.targetLabel || row.targetId || '')}<div class="text-body-secondary tt-mono small">${escapeHtml(row.targetType || '')}</div></span>` },
+        { field: 'summary', title: t('pages.governanceAudit.colSummary'), formatter: (value, row) => {
+          const detailsJson = row.details && Object.keys(row.details).length ? `<details class="small mt-1"><summary>${escapeHtml(t('pages.governanceAudit.details'))}</summary><pre class="small mb-0 mt-1 text-wrap">${escapeHtml(JSON.stringify(row.details, null, 2))}</pre></details>` : '';
+          return `<span class="small">${escapeHtml(row.summary || '')}${detailsJson}</span>`;
+        } },
+      ],
+    });
   };
 
   const readFilters = () => {

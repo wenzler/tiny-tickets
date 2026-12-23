@@ -3981,7 +3981,7 @@ export default {
   "pages.categories.actionAddCategory": "Add custom category",
   "pages.categories.actionAddSlaEnvironment": "Add custom environment",
   "pages.categories.addSlaEnvironmentTitle": "Add custom environment",
-  "pages.categories.addSlaEnvironmentSubmit": "Add environment",
+  "pages.categories.addSlaEnvironmentSubmit": "Add custom environment",
   "pages.categories.createdSlaEnvironmentToast": "Environment \"{label}\" added and SLA matrix extended.",
   "pages.categories.actionAddListEntry": "Add list entry",
   "pages.categories.actionApprove": "Approve",

@@ -198,6 +198,8 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
   const staffHost = await waitFor(() => document.querySelector('[data-privacy-staff-host] [data-privacy-queue]'));
   assert.match(staffHost.textContent, /PRV-AAA11111/);
   assert.match(staffHost.textContent, /erasure/i);
+  assert.ok(document.querySelector('#privacy-requests-table')?.closest('.bootstrap-table'), 'privacy request queue uses Bootstrap Table');
+  assert.ok(staffHost.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'privacy request queue is searchable');
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/privacy"]') === null);
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance/privacy"]'));
   const providerChip = await waitFor(() => document.querySelector('[data-privacy-providers] [data-privacy-provider="doc_drawer"]'));
