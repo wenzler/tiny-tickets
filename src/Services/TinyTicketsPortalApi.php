@@ -53,7 +53,27 @@ final class TinyTicketsPortalApi
         private readonly NotificationService $notifications,
         private readonly ItsmConfig $config,
         private readonly AppGrantService $grants,
+        private readonly ?AuthorizationService $authorization = null,
     ) {
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    /** @param string[] $permissions */
+    private function allowsAny(AuthContextDTO $ctx, array $permissions): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsAnyCapability($ctx, $permissions) : $ctx->canAny($permissions);
+    }
+
+    private function accessMap(AuthContextDTO $ctx, string $type, array $object, array $operations): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, $type, $object, $operations);
+        }
+        return array_fill_keys($operations, false);
     }
 
     /** @return array<string, mixed> */
@@ -92,15 +112,23 @@ final class TinyTicketsPortalApi
                 'userName' => $ctx->user->name,
                 'userEmail' => $ctx->user->email,
             ],
-            'permissions' => [
+            'permissions' => $overviewPermissions = [
                 'canSubmitRequests' => $has('service_requests:write') && $has('service_catalog:read')
-                    && ($ctx->can('app:tiny_tickets:service_requests.create') || $ctx->can('app:tiny_tickets:service_requests.manage')),
+                    && $this->allowsAny($ctx, ['app:tiny_tickets:service_requests.create', 'app:tiny_tickets:service_requests.manage']),
                 'canViewApprovals' => $canViewApprovals,
                 'canDecideApprovals' => $has('approvals:write') && $canViewApprovals
-                    && $ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
+                    && $this->allowsAny($ctx, ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve']),
                 'canReplyIncidents' => $has('incidents:write')
-                    && ($ctx->can('app:tiny_tickets:tickets.create') || $ctx->can('app:tiny_tickets:tickets.update')),
-                'canManageProducts' => $ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin(),
+                    && $this->allowsAny($ctx, ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update']),
+                'canManageProducts' => $this->allows($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin(),
+            ],
+            'access' => [
+                'read' => true,
+                'submit_request' => $overviewPermissions['canSubmitRequests'],
+                'view_approvals' => $overviewPermissions['canViewApprovals'],
+                'decide_approvals' => $overviewPermissions['canDecideApprovals'],
+                'reply_incidents' => $overviewPermissions['canReplyIncidents'],
+                'manage_products' => $overviewPermissions['canManageProducts'],
             ],
             'counts' => [
                 'offerings' => count($catalogue),
@@ -165,7 +193,7 @@ final class TinyTicketsPortalApi
     {
         $items = [];
         foreach ($this->catalogue->listForRequester($ctx) as $item) {
-            $items[] = $this->safeCatalogueItem($item);
+            $items[] = $this->safeCatalogueItem($item, $ctx);
         }
         return $items;
     }
@@ -176,7 +204,7 @@ final class TinyTicketsPortalApi
         $this->authorize($ctx, $callingApp, ['service_catalog:read'], 'catalogue.show');
         foreach ($this->catalogue->listForRequester($ctx) as $item) {
             if (($item['id'] ?? '') === $id) {
-                return $this->safeCatalogueItem($item);
+                return $this->safeCatalogueItem($item, $ctx);
             }
         }
         throw HttpException::notFound('Offering not found or not available to you.', 'work_plaza_offering_not_found');
@@ -208,7 +236,7 @@ final class TinyTicketsPortalApi
     public function requestList(AuthContextDTO $ctx, string $callingApp): array
     {
         $this->authorize($ctx, $callingApp, ['service_requests:read'], 'request.list');
-        $rows = array_map(fn (ServiceRequestDTO $r): array => $this->safeRequestSummary($r), $this->ownRequests($ctx));
+        $rows = array_map(fn (ServiceRequestDTO $r): array => $this->safeRequestSummary($r, $ctx), $this->ownRequests($ctx));
         usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
         $counts = ['total' => count($rows)];
         foreach (['new', 'approved', 'in_progress', 'fulfilled', 'rejected', 'cancelled'] as $status) {
@@ -269,7 +297,7 @@ final class TinyTicketsPortalApi
     public function incidentList(AuthContextDTO $ctx, string $callingApp): array
     {
         $this->authorize($ctx, $callingApp, ['incidents:read'], 'incident.list');
-        $rows = array_map(fn (TicketDTO $ticket): array => $this->safeIncidentSummary($ticket), $this->ownTickets($ctx));
+        $rows = array_map(fn (TicketDTO $ticket): array => $this->safeIncidentSummary($ticket, $ctx), $this->ownTickets($ctx));
         usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
         $counts = ['total' => count($rows), 'open' => 0];
         $active = $this->config->activeStatuses();
@@ -285,14 +313,14 @@ final class TinyTicketsPortalApi
     public function incidentShow(AuthContextDTO $ctx, string $callingApp, string $id): array
     {
         $this->authorize($ctx, $callingApp, ['incidents:read'], 'incident.show');
-        return $this->safeIncidentDetail($this->ownTicketOrFail($ctx, $id));
+        return $this->safeIncidentDetail($this->ownTicketOrFail($ctx, $id), $ctx);
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function incidentReply(AuthContextDTO $ctx, string $callingApp, string $id, array $input): array
     {
         $this->authorize($ctx, $callingApp, ['incidents:write'], 'incident.reply');
-        if (!$ctx->can('app:tiny_tickets:tickets.create') && !$ctx->can('app:tiny_tickets:tickets.update')) {
+        if (!$this->allowsAny($ctx, ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update'])) {
             throw HttpException::forbidden('You do not have permission to reply to incidents.');
         }
         $ticket = $this->ownTicketOrFail($ctx, $id);
@@ -305,7 +333,7 @@ final class TinyTicketsPortalApi
         if ($fresh === null) {
             throw HttpException::notFound('Incident not found.', 'ticket_not_found');
         }
-        return $this->safeIncidentDetail($fresh);
+        return $this->safeIncidentDetail($fresh, $ctx);
     }
 
     /** @return array{items:array<int,array<string,mixed>>,counts:array<string,int>} */
@@ -331,9 +359,11 @@ final class TinyTicketsPortalApi
         foreach ($inbox['approvals'] as $approval) {
             $requestId = (string) ($approval['parentId'] ?? '');
             $request = $requestId !== '' ? $this->serviceRequestsRepo->find($ctx->tenant->id, $requestId) : null;
+            $approvalRow = $approval;
+            $approvalRow['access'] = $this->accessMap($ctx, 'work_plaza_approval', WorkPlazaPolicies::approvalObject($approval, $request?->toArray()), WorkPlazaPolicies::APPROVAL_OPERATIONS);
             $rows[] = [
-                'approval' => $approval,
-                'request' => $request !== null ? $this->safeRequestSummary($request) : null,
+                'approval' => $approvalRow,
+                'request' => $request !== null ? $this->safeRequestSummary($request, $ctx) : null,
             ];
         }
         return ['items' => $rows, 'counts' => ['total' => count($rows)]];
@@ -357,7 +387,7 @@ final class TinyTicketsPortalApi
         if (!in_array($action, ['approve', 'reject', 'delegate'], true)) {
             throw HttpException::validation(['action' => 'Select approve, reject or delegate.']);
         }
-        if (!in_array($action, ['delegate'], true) && !$ctx->canAny(['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve'])) {
+        if (!in_array($action, ['delegate'], true) && !$this->allowsAny($ctx, ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve'])) {
             throw HttpException::forbidden('You do not have permission to decide approvals.');
         }
         $parentRequest = null;
@@ -406,7 +436,7 @@ final class TinyTicketsPortalApi
         }
         return [
             'approval' => $approval,
-            'request' => $request !== null ? $this->safeRequestSummary($request) : null,
+            'request' => $request !== null ? $this->safeRequestSummary($request, $ctx) : null,
         ];
     }
 
@@ -426,13 +456,13 @@ final class TinyTicketsPortalApi
         if ($article === null || $article->status !== 'published' || $article->archivedAt !== null || $article->audience !== 'end_user') {
             throw HttpException::notFound('Help article not found.', 'work_plaza_help_not_found');
         }
-        return $this->safeHelpArticle($article, true);
+        return $this->safeHelpArticle($article, true, $ctx);
     }
 
     /** @return array<string, mixed> */
-    private function safeCatalogueItem(array $item): array
+    private function safeCatalogueItem(array $item, ?AuthContextDTO $ctx = null): array
     {
-        return [
+        $row = [
             'id' => (string) ($item['id'] ?? ''),
             'name' => (string) ($item['name'] ?? ''),
             'code' => (string) ($item['code'] ?? ''),
@@ -453,6 +483,10 @@ final class TinyTicketsPortalApi
             'approverType' => (string) ($item['approverType'] ?? 'none'),
             'fulfilmentDurationMinutes' => $item['fulfilmentDurationMinutes'] ?? null,
         ];
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_offering', WorkPlazaPolicies::offeringObject($item, true), WorkPlazaPolicies::OFFERING_OPERATIONS);
+        }
+        return $row;
     }
 
     /** @return ServiceRequestDTO[] */
@@ -527,7 +561,7 @@ final class TinyTicketsPortalApi
     }
 
     /** @return array<string, mixed> */
-    private function safeRequestSummary(ServiceRequestDTO $request): array
+    private function safeRequestSummary(ServiceRequestDTO $request, ?AuthContextDTO $ctx = null): array
     {
         [$approvalPending, $approvalStatus] = $this->approvalState($request);
         $row = [
@@ -559,13 +593,16 @@ final class TinyTicketsPortalApi
         if (in_array($request->status, ['rejected', 'cancelled'], true) && $request->decisionNote !== '') {
             $row['decisionNote'] = $request->decisionNote;
         }
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_request', WorkPlazaPolicies::requestObject($request), WorkPlazaPolicies::REQUEST_OPERATIONS);
+        }
         return $row;
     }
 
     /** @return array<string, mixed> */
     private function safeRequestDetail(AuthContextDTO $ctx, ServiceRequestDTO $request): array
     {
-        $row = $this->safeRequestSummary($request);
+        $row = $this->safeRequestSummary($request, $ctx);
         $row['formData'] = $request->formData;
         $row['approvalRequired'] = (bool) ($request->approvalPolicy['required'] ?? false);
         $events = [];
@@ -589,13 +626,14 @@ final class TinyTicketsPortalApi
             'canReopen' => !$request->archived && in_array($request->status, ['rejected', 'cancelled'], true),
             'canMessage' => !$request->archived,
         ];
+        $row['access'] = $this->accessMap($ctx, 'work_plaza_request', WorkPlazaPolicies::requestObject($request), WorkPlazaPolicies::REQUEST_OPERATIONS);
         return $row;
     }
 
     /** @return array<string, mixed> */
-    private function safeIncidentSummary(TicketDTO $ticket): array
+    private function safeIncidentSummary(TicketDTO $ticket, ?AuthContextDTO $ctx = null): array
     {
-        return [
+        $row = [
             'id' => $ticket->id,
             'number' => $ticket->number,
             'title' => $ticket->title,
@@ -608,12 +646,16 @@ final class TinyTicketsPortalApi
             'expectedResponseAt' => $ticket->sla->firstResponseAt === null ? $ticket->sla->responseDueAt : null,
             'expectedResolutionAt' => $ticket->resolvedAt === null ? $ticket->sla->resolutionDueAt : null,
         ];
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_incident', WorkPlazaPolicies::incidentObject($ticket), WorkPlazaPolicies::INCIDENT_OPERATIONS);
+        }
+        return $row;
     }
 
     /** @return array<string, mixed> */
-    private function safeIncidentDetail(TicketDTO $ticket): array
+    private function safeIncidentDetail(TicketDTO $ticket, ?AuthContextDTO $ctx = null): array
     {
-        $row = $this->safeIncidentSummary($ticket);
+        $row = $this->safeIncidentSummary($ticket, $ctx);
         $row['description'] = $ticket->description;
         $row['requesterName'] = $ticket->requester->name;
         $row['requesterEmail'] = $ticket->requester->email;
@@ -643,8 +685,11 @@ final class TinyTicketsPortalApi
             'canReply' => !$ticket->archived && $ticket->status !== 'cancelled',
             'replyReopens' => $ticket->isReopenable(),
         ];
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_incident', WorkPlazaPolicies::incidentObject($ticket), WorkPlazaPolicies::INCIDENT_OPERATIONS);
+        }
         $feedback = $this->feedbackService->forTicket($ticket->tenantId, $ticket->id);
-        $row['feedback'] = $feedback !== null ? $this->safeFeedback($feedback) : null;
+        $row['feedback'] = $feedback !== null ? $this->safeFeedback($feedback, $ctx) : null;
         return $row;
     }
 
@@ -658,20 +703,20 @@ final class TinyTicketsPortalApi
             if ($ticket === null || strtolower($ticket->requester->email) !== $email) {
                 continue;
             }
-            $rows[] = $this->safeFeedback($feedback);
+            $rows[] = $this->safeFeedback($feedback, $ctx);
         }
         return $rows;
     }
 
     /** @return array<string, mixed> */
-    private function safeFeedback(FeedbackDTO $feedback): array
+    private function safeFeedback(FeedbackDTO $feedback, ?AuthContextDTO $ctx = null): array
     {
         $expired = $feedback->status === 'pending' && $feedback->expiresAt !== '' && Dates::isPast($feedback->expiresAt);
         $url = null;
         if ($feedback->status === 'pending' && !$expired) {
             $url = '#/feedback?token=' . rawurlencode($this->feedbackService->tokenFor($feedback));
         }
-        return [
+        $row = [
             'id' => $feedback->id,
             'ticketId' => $feedback->ticketId,
             'ticketNumber' => $feedback->ticketNumber,
@@ -686,6 +731,10 @@ final class TinyTicketsPortalApi
             'url' => $url,
             'createdAt' => $feedback->createdAt,
         ];
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_feedback', WorkPlazaPolicies::feedbackObject($feedback) + ['requesterEmail' => strtolower((string) $ctx->user->email)], WorkPlazaPolicies::FEEDBACK_OPERATIONS);
+        }
+        return $row;
     }
 
     /** @return array<int, array<string, mixed>> */
@@ -700,14 +749,14 @@ final class TinyTicketsPortalApi
             if ($search !== '' && !str_contains(mb_strtolower($article->title . ' ' . $article->summary . ' ' . $article->body . ' ' . implode(' ', $article->tags)), $search)) {
                 continue;
             }
-            $rows[] = $this->safeHelpArticle($article, false);
+            $rows[] = $this->safeHelpArticle($article, false, $ctx);
         }
         usort($rows, static fn (array $a, array $b): int => strcmp((string) ($b['updatedAt'] ?? ''), (string) ($a['updatedAt'] ?? '')));
         return $rows;
     }
 
     /** @return array<string, mixed> */
-    private function safeHelpArticle(KnowledgeArticleDTO $article, bool $detail): array
+    private function safeHelpArticle(KnowledgeArticleDTO $article, bool $detail, ?AuthContextDTO $ctx = null): array
     {
         $row = [
             'id' => $article->id,
@@ -723,6 +772,9 @@ final class TinyTicketsPortalApi
         if ($detail) {
             $row['body'] = $article->body;
         }
+        if ($ctx !== null) {
+            $row['access'] = $this->accessMap($ctx, 'work_plaza_help', WorkPlazaPolicies::helpObject($article, $detail), WorkPlazaPolicies::HELP_OPERATIONS);
+        }
         return $row;
     }
 
@@ -734,7 +786,7 @@ final class TinyTicketsPortalApi
 
     private function canViewApprovals(AuthContextDTO $ctx): bool
     {
-        return $ctx->canAny([
+        return $this->allowsAny($ctx, [
             'app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage',
         ]);
     }

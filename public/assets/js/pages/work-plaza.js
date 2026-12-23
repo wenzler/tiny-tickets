@@ -6,6 +6,7 @@
 import { dataSource } from '../data/index.js';
 import { humanizeKey } from '../ui/formatters.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
 import { openModal } from '../ui/modal.js';
@@ -92,7 +93,7 @@ export async function renderWorkPlazaPage(navCtx) {
             ${item.approvalRequired ? renderChip({ contentHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.managerApproval'))}` }) : ''}
             ${item.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.fulfilmentMinutes', { minutes: item.fulfilmentDurationMinutes }))}` })}` : ''}
           </div>
-          <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
+          <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(item.id)}"${canOperation('work_plaza_overview', 'submit_request', overview) ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
         </div>
       </article>
     </div>`).join('');
@@ -123,7 +124,7 @@ export async function renderWorkPlazaPage(navCtx) {
               ${row.approvalRequired ? renderChip({ contentHtml: `<i class="bi bi-check2-square" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.managerApproval'))}` }) : ''}
               ${row.fulfilmentDurationMinutes ? `${renderChip({ contentHtml: `<i class="bi bi-hourglass" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.fulfilmentMinutes', { minutes: row.fulfilmentDurationMinutes }))}` })}` : ''}
             </div>
-            <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(row.id)}"${overview?.permissions?.canSubmitRequests ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
+            <button type="button" class="btn btn-primary btn-sm" data-plaza-request-offering="${escapeHtml(row.id)}"${canOperation('work_plaza_overview', 'submit_request', overview) ? '' : ' disabled'}><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.request'))}</button>
           </div>
         </div>` },
       ],
@@ -188,7 +189,7 @@ export async function renderWorkPlazaPage(navCtx) {
           <div class="col-md-8"><label class="form-label small" for="plaza-offering-search">${escapeHtml(t('pages.workPlaza.searchOfferings'))}</label><input class="form-control form-control-sm" id="plaza-offering-search" type="search" value="${escapeHtml(search)}" placeholder="${escapeHtml(t('pages.workPlaza.searchOfferingsPlaceholder'))}"></div>
           <div class="col-md-4"><button class="btn btn-primary btn-sm w-100" type="submit"><i class="bi bi-search me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.searchButton'))}</button></div>
         </form>
-        ${overview?.permissions?.canSubmitRequests ? '' : renderAlert({ tone: "warning", icon: null, className: "mt-3 mb-0", contentHtml: escapeHtml(t('pages.workPlaza.noSubmitPermission')) })}
+        ${canOperation('work_plaza_overview', 'submit_request', overview) ? '' : renderAlert({ tone: "warning", icon: null, className: "mt-3 mb-0", contentHtml: escapeHtml(t('pages.workPlaza.noSubmitPermission')) })}
       </div></div>
       <div id="plaza-offering-list"></div>
     </div>`;
@@ -209,7 +210,7 @@ export async function renderWorkPlazaPage(navCtx) {
         field: 'offeringName',
         title: t('pages.workPlaza.columns.product'),
         sortable: true,
-        formatter: (value, row) => productCardHtml(row, productScope === 'all', overview?.permissions?.canSubmitRequests !== false),
+        formatter: (value, row) => productCardHtml(row, productScope === 'all', canOperation('work_plaza_overview', 'submit_request', overview)),
       }],
       rows: products,
       entityLabel: t('pages.workPlaza.productsEntity'),
@@ -218,7 +219,7 @@ export async function renderWorkPlazaPage(navCtx) {
   }
 
   async function openProductRemoval(product) {
-    if (!overview?.permissions?.canSubmitRequests) {
+    if (!canOperation('work_plaza_overview', 'submit_request', overview)) {
       toast(t('pages.workPlaza.cannotSubmitRequests'), { type: 'warning' });
       return;
     }
@@ -328,8 +329,8 @@ export async function renderWorkPlazaPage(navCtx) {
               ${request.estimatedCost !== null && request.estimatedCost !== undefined ? `<div class="small mt-1">${escapeHtml(t('pages.workPlaza.estimatedCostLine', { amount: String(request.estimatedCost), currency: request.currency || '' }))}</div>` : ''}
             </div>
             <div class="d-flex flex-wrap gap-2">
-              <button type="button" class="btn btn-sm btn-success" data-plaza-approve="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.approve'))}</button>
-              <button type="button" class="btn btn-sm btn-outline-danger" data-plaza-reject="${escapeHtml(approval.id || '')}"${approval.permissions?.canDecide ? '' : ' disabled'}><i class="bi bi-x-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.reject'))}</button>
+              <button type="button" class="btn btn-sm btn-success" data-plaza-approve="${escapeHtml(approval.id || '')}"${canOperation('work_plaza_approval', 'decide', approval, { capabilityFallback: ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve'] }) ? '' : ' disabled'}><i class="bi bi-check2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.approve'))}</button>
+              <button type="button" class="btn btn-sm btn-outline-danger" data-plaza-reject="${escapeHtml(approval.id || '')}"${canOperation('work_plaza_approval', 'decide', approval, { capabilityFallback: ['app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage', 'app:tiny_tickets:service_requests.approve'] }) ? '' : ' disabled'}><i class="bi bi-x-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.reject'))}</button>
             </div>
           </div>
         </div>
@@ -343,7 +344,7 @@ export async function renderWorkPlazaPage(navCtx) {
   }
 
   async function openOfferingModal(item) {
-    if (!overview?.permissions?.canSubmitRequests) {
+    if (!canOperation('work_plaza_overview', 'submit_request', overview)) {
       toast(t('pages.workPlaza.cannotSubmitRequests'), { type: 'warning' });
       return;
     }
@@ -408,10 +409,10 @@ export async function renderWorkPlazaPage(navCtx) {
         </dl>
         ${formDataRowsHtml(request.formData)}
         <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.workPlaza.updatesTitle'))}</h3>${timelineHtml(request.events || [])}</div>
-        ${request.permissions?.canMessage ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-request-message">${escapeHtml(t('pages.workPlaza.addFollowUpMessage'))}</label><textarea class="form-control form-control-sm" id="plaza-request-message" rows="3" maxlength="2000" placeholder="${escapeHtml(t('pages.workPlaza.followUpPlaceholder'))}"></textarea><div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-request-message="${escapeHtml(request.id)}"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendMessage'))}</button></div>` : ''}
+        ${canOperation('work_plaza_request', 'message', request) ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-request-message">${escapeHtml(t('pages.workPlaza.addFollowUpMessage'))}</label><textarea class="form-control form-control-sm" id="plaza-request-message" rows="3" maxlength="2000" placeholder="${escapeHtml(t('pages.workPlaza.followUpPlaceholder'))}"></textarea><div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-request-message="${escapeHtml(request.id)}"><i class="bi bi-send me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendMessage'))}</button></div>` : ''}
         <div class="d-flex flex-wrap gap-2 mt-3">
-          ${request.permissions?.canCancel ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-request-action="cancel" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.cancelRequest'))}</button>` : ''}
-          ${request.permissions?.canReopen ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-request-action="reopen" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.reopenRequest'))}</button>` : ''}
+          ${canOperation('work_plaza_request', 'cancel', request) ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-request-action="cancel" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.cancelRequest'))}</button>` : ''}
+          ${canOperation('work_plaza_request', 'reopen', request) ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-request-action="reopen" data-request-id="${escapeHtml(request.id)}">${escapeHtml(t('pages.workPlaza.reopenRequest'))}</button>` : ''}
         </div>`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
@@ -478,7 +479,7 @@ export async function renderWorkPlazaPage(navCtx) {
         </dl>
         ${feedback?.url ? renderAlert({ tone: "info", icon: null, className: "justify-content-between mt-3", contentHtml: `<span>${escapeHtml(t('pages.workPlaza.feedbackPrompt'))}</span><a class="btn btn-sm btn-primary" href="${escapeHtml(feedback.url)}">${escapeHtml(t('pages.workPlaza.giveFeedback'))}</a>` }) : ''}
         <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.workPlaza.updatesPublicRepliesTitle'))}</h3>${timelineHtml(incident.timeline || [])}</div>
-        ${incident.permissions?.canReply ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-incident-reply">${escapeHtml(t('pages.workPlaza.replyToServiceDesk'))}</label><textarea class="form-control form-control-sm" id="plaza-incident-reply" rows="3" maxlength="5000" placeholder="${escapeHtml(t('pages.workPlaza.replyPlaceholder'))}"></textarea>${incident.permissions.replyReopens ? `<div class="form-text">${escapeHtml(t('pages.workPlaza.replyReopensNote'))}</div>` : ''}<div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-incident-reply="${escapeHtml(incident.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendReply'))}</button></div>` : ''}`,
+        ${canOperation('work_plaza_incident', 'reply', incident, { capabilityFallback: ['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update'] }) ? `<div class="mt-3"><label class="form-label small fw-semibold" for="plaza-incident-reply">${escapeHtml(t('pages.workPlaza.replyToServiceDesk'))}</label><textarea class="form-control form-control-sm" id="plaza-incident-reply" rows="3" maxlength="5000" placeholder="${escapeHtml(t('pages.workPlaza.replyPlaceholder'))}"></textarea>${incident.permissions.replyReopens ? `<div class="form-text">${escapeHtml(t('pages.workPlaza.replyReopensNote'))}</div>` : ''}<div class="alert alert-danger small d-none mt-2" data-plaza-modal-error role="alert"></div><button type="button" class="btn btn-primary btn-sm mt-2" data-plaza-send-incident-reply="${escapeHtml(incident.id)}"><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('pages.workPlaza.sendReply'))}</button></div>` : ''}`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.workPlaza.close'))}</button>`,
     });
     modal.el.addEventListener('click', async (event) => {
@@ -566,7 +567,7 @@ export async function renderWorkPlazaPage(navCtx) {
   }
 
   async function renderTab(activeTab) {
-    const canSubmit = overview?.permissions?.canSubmitRequests !== false;
+    const canSubmit = canOperation('work_plaza_overview', 'submit_request', overview);
     if (activeTab === 'offerings') {
       try {
         const data = await dataSource.listPlazaCategories();
@@ -599,7 +600,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     if (activeTab === 'products') {
-      const canManageProducts = Boolean(overview?.permissions?.canManageProducts);
+      const canManageProducts = canOperation('work_plaza_overview', 'manage_products', overview);
       productScope = canManageProducts && navCtx.query?.scope === 'all' ? 'all' : 'own';
       const data = await dataSource.listPlazaProducts(productScope === 'all' ? { scope: 'all' } : {});
       products = Array.isArray(data.items) ? data.items : [];
@@ -630,7 +631,7 @@ export async function renderWorkPlazaPage(navCtx) {
       return;
     }
     if (activeTab === 'approvals') {
-      if (!overview?.permissions?.canViewApprovals) {
+      if (!canOperation('work_plaza_overview', 'view_approvals', overview)) {
         shell.contentEl.innerHTML = `<div data-work-plaza-tab="approvals">${renderEmptyState({ title: t('pages.workPlaza.approvalsUnavailable') })}</div>`;
         return;
       }

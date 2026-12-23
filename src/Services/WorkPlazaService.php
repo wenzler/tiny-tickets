@@ -20,10 +20,30 @@ use TinyTickets\Dto\WorkPlazaProductDTO;
  */
 final class WorkPlazaService
 {
+    private ?AuthorizationService $authorization = null;
+
     public function __construct(
         private readonly WorkPlazaApiClientInterface $api,
         private readonly WorkPlazaInventoryService $inventory,
     ) {
+    }
+
+    public function setAuthorization(AuthorizationService $authorization): void
+    {
+        $this->authorization = $authorization;
+    }
+
+    private function allows(AuthContextDTO $ctx, string $permission): bool
+    {
+        return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission);
+    }
+
+    private function productAccessMap(AuthContextDTO $ctx, WorkPlazaProductDTO $product): array
+    {
+        if ($this->authorization !== null) {
+            return $this->authorization->accessMap($ctx, 'work_plaza_product', WorkPlazaPolicies::productObject($product), WorkPlazaPolicies::PRODUCT_OPERATIONS);
+        }
+        return ['read' => true, 'manage' => $this->allows($ctx, 'app:work_plaza:products.manage'), 'update' => $this->allows($ctx, 'app:work_plaza:products.manage'), 'remove' => false];
     }
 
     /** @return array<string, mixed> */
@@ -137,7 +157,7 @@ final class WorkPlazaService
     /** @param array<string, mixed> $params @return array<string, mixed> */
     public function productList(AuthContextDTO $ctx, array $params = []): array
     {
-        $canManage = $ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin();
+        $canManage = $this->allows($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin();
         $scopeAll = ($params['scope'] ?? '') === 'all' && $canManage;
         $products = $scopeAll ? $this->inventory->allForTenant($ctx->tenant->id) : $this->inventory->forUser($ctx);
         $removalCache = [];
@@ -145,6 +165,7 @@ final class WorkPlazaService
         foreach ($products as $product) {
             $row = $product->toArray();
             $row['canRemove'] = $product->status === 'active' && $product->removalCatalogItemId !== null && $product->removalCatalogItemId !== '';
+            $row['access'] = $this->productAccessMap($ctx, $product);
             $row['removalOffering'] = null;
             if ($product->status === 'active' && $product->removalCatalogItemId !== null && $product->removalCatalogItemId !== '') {
                 $rid = $product->removalCatalogItemId;
@@ -171,6 +192,7 @@ final class WorkPlazaService
             'counts' => ['total' => count($items), 'active' => $active, 'removed' => count($items) - $active],
             'scope' => $scopeAll ? 'all' : 'own',
             'permissions' => ['canManageProducts' => $canManage],
+            'access' => ['read' => true, 'create' => true, 'manage' => $canManage, 'scope_all' => $canManage],
         ];
     }
 
@@ -194,13 +216,17 @@ final class WorkPlazaService
             'productId' => $product->id,
             'productAction' => 'remove',
         ]);
-        return ['product' => $product->toArray(), 'request' => $request];
+        $row = $product->toArray();
+        $row['access'] = $this->productAccessMap($ctx, $product);
+        return ['product' => $row, 'request' => $request];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function managerUpdateProduct(AuthContextDTO $ctx, string $id, array $input): array
     {
         $product = $this->inventory->managerUpdate($ctx, $id, $input);
-        return ['product' => $product->toArray()];
+        $row = $product->toArray();
+        $row['access'] = $this->productAccessMap($ctx, $product);
+        return ['product' => $row];
     }
 }

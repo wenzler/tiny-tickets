@@ -6,11 +6,13 @@ namespace TinyTickets\Modules;
 
 use TinyTickets\App;
 use TinyTickets\Controllers\WorkPlazaController;
+use TinyTickets\Services\WorkPlazaPolicies;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
+use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 
 /** Work Plaza self-service portal and manager-approval plugin app API. */
-final class WorkPlazaModule implements ModuleInterface
+final class WorkPlazaModule implements ModuleInterface, AuthorizationPolicyContributorInterface
 {
     use NullMetaTrait;
 
@@ -43,5 +45,10 @@ final class WorkPlazaModule implements ModuleInterface
         $router->get('/api/plaza/feedback', fn (Request $r, array $p = []) => $controller->feedback($r));
         $router->get('/api/plaza/help', fn (Request $r, array $p = []) => $controller->help($r));
         $router->get('/api/plaza/help/{id}', fn (Request $r, array $p) => $controller->helpShow($r, $p));
+    }
+
+    public function authorizationPolicy(): array
+    {
+        return WorkPlazaPolicies::policy();
     }
 }

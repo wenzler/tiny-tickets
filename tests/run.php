@@ -11195,6 +11195,101 @@ test('Work Plaza plugin app provides scoped self-service offerings, requests, ap
     ok(in_array($submitted['id'], array_column($payload['data']['items'], 'id'), true), 'HTTP Work Plaza request list is own-scoped');
 });
 
+test('Work Plaza policy descriptors and access maps cover offering ownership, inventory, request actions and approval decisions', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 4));
+    $tenantId = $adminCtx->tenant->id;
+    $tessaCtx = $app->auth->contextForUser($tenantAdmin);
+    $app->workspacePlugins->setEnabled($tessaCtx, 'work_plaza', true);
+    $registry = $app->authorizationPolicies;
+    foreach (['work_plaza_offering', 'work_plaza_product', 'work_plaza_request', 'work_plaza_incident', 'work_plaza_approval', 'work_plaza_help', 'work_plaza_overview', 'offering', 'product'] as $type) {
+        ok($registry->hasObjectType($type), 'missing Work Plaza policy object type ' . $type);
+    }
+    $offeringPolicy = $registry->objectType('work_plaza_offering');
+    ok(isset($offeringPolicy['operations']['own_manage'], $offeringPolicy['roleGrants']['app:work_plaza:offering_owner']), 'offering owner scope lives in policy metadata');
+    $group = $app->groupsRepo->forTenant($tenantId)[0] ?? null;
+    $owner = $app->userService->create($adminCtx, [
+        'name' => 'Plaza Owner ' . $tag, 'email' => 'plaza.owner.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:work_plaza:offering_owner'], 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $ownerCtx = $app->auth->contextForUser($app->usersRepo->findById($owner->id));
+    $ownOffering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Owned Plaza offering ' . $tag, 'code' => 'plaza-own-' . strtolower($tag),
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'ownerId' => $owner->id,
+        'supportGroupId' => $group?->id, 'approvalRequired' => true, 'approverType' => 'manager',
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true, 'col' => 12]],
+    ]);
+    $otherOffering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Other Plaza offering ' . $tag, 'code' => 'plaza-other-' . strtolower($tag),
+        'category' => 'hardware', 'visibility' => 'public', 'active' => true, 'ownerId' => $tenantAdmin->id,
+        'supportGroupId' => $group?->id,
+        'formFields' => [['name' => 'title', 'label' => 'Summary', 'type' => 'text', 'required' => true, 'col' => 12]],
+    ]);
+    ok($app->authorization->can($ownerCtx, 'work_plaza_offering', 'own_manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($ownOffering, true)), 'offering owner can manage own offering');
+    ok(!$app->authorization->can($ownerCtx, 'work_plaza_offering', 'own_manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true)), 'offering owner cannot manage another offering');
+    ok($app->authorization->can($tessaCtx, 'work_plaza_offering', 'manage', \TinyTickets\Services\WorkPlazaPolicies::offeringObject($otherOffering, true)), 'catalogue manager can manage any offering');
+    $requesterCatalogue = $app->workPlazaService->catalogueList($requesterCtx);
+    $ownRow = firstById($requesterCatalogue['items'], $ownOffering->id);
+    ok($ownRow !== null && ($ownRow['access']['read'] ?? false) === true && ($ownRow['access']['own_manage'] ?? true) === false, 'catalogue responses expose standard offering access maps');
+
+    // Inventory visibility and product-manager corrections.
+    $product = new \TinyTickets\Dto\WorkPlazaProductDTO(
+        id: 'prd_policy_' . strtolower($tag), tenantId: $tenantId, userId: $requesterCtx->user->id,
+        userEmail: $requesterCtx->user->email, userName: $requesterCtx->user->name,
+        offeringId: $ownOffering->id, offeringName: $ownOffering->name, productKey: '', status: 'active', quantity: 1,
+        pricing: [], billingModel: 'subscription', sourceRequestId: 'srv_policy', sourceRequestReference: 'SR-POLICY',
+        activatedAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', removalCatalogItemId: null,
+    );
+    $app->workPlazaInventory->save($product);
+    $requesterProducts = $app->workPlazaService->productList($requesterCtx);
+    $productRow = firstById($requesterProducts['items'], $product->id);
+    ok($productRow !== null && ($productRow['access']['read'] ?? false) === true && ($productRow['access']['manage'] ?? true) === false, 'product rows expose standard inventory access maps');
+    expectHttp(fn () => $app->workPlazaService->managerUpdateProduct($requesterCtx, $product->id, ['quantity' => 3]), 403, 'forbidden');
+    $pm = $app->userService->create($adminCtx, [
+        'name' => 'Plaza Product Manager ' . $tag, 'email' => 'plaza.pm.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:work_plaza:product_manager'], 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $pmCtx = $app->auth->contextForUser($app->usersRepo->findById($pm->id));
+    $managerList = $app->workPlazaService->productList($pmCtx, ['scope' => 'all']);
+    $managerRow = firstById($managerList['items'], $product->id);
+    ok($managerRow !== null && ($managerRow['access']['manage'] ?? false) === true && ($managerList['access']['manage'] ?? false) === true, 'product manager sees inventory management access map');
+    $updatedProduct = $app->workPlazaService->managerUpdateProduct($pmCtx, $product->id, ['quantity' => 3]);
+    same(3, (int) ($updatedProduct['product']['quantity'] ?? 0));
+
+    // Own-scoped request actions and manager approval maps.
+    $submitted = $app->workPlazaService->submitRequest($requesterCtx, [
+        'catalogueItemId' => $ownOffering->id,
+        'formData' => ['title' => 'Policy Plaza request ' . $tag, 'description' => 'Request for Work Plaza access-map verification.'],
+    ]);
+    same([true, true, true, false], [
+        $submitted['access']['read'] ?? false,
+        $submitted['access']['message'] ?? false,
+        $submitted['access']['cancel'] ?? false,
+        $submitted['access']['reopen'] ?? true,
+    ]);
+    $manager = $app->userService->create($adminCtx, [
+        'name' => 'Plaza Policy Manager ' . $tag, 'email' => 'plaza.policy.' . strtolower($tag) . '@northwind.example',
+        'roles' => ['app:tiny_tickets:service_request_manager'], 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $inbox = $app->workPlazaService->approvalInbox($managerCtx)['items'];
+    $approvalRow = null;
+    foreach ($inbox as $candidate) {
+        if (($candidate['request']['id'] ?? null) === $submitted['id']) { $approvalRow = $candidate; break; }
+    }
+    ok($approvalRow !== null && ($approvalRow['approval']['access']['decide'] ?? false) === true, 'approval inbox rows expose policy decide access');
+    $app->workPlazaService->decideApproval($managerCtx, (string) $approvalRow['approval']['id'], ['action' => 'reject', 'note' => 'Policy verification rejection']);
+    $rejected = $app->workPlazaService->requestShow($requesterCtx, $submitted['id']);
+    same([true, true, false, true], [
+        $rejected['access']['read'] ?? false,
+        $rejected['access']['reopen'] ?? false,
+        $rejected['access']['cancel'] ?? true,
+        $rejected['access']['message'] ?? false,
+    ]);
+    $overview = $app->workPlazaService->overview($requesterCtx);
+    same(true, $overview['access']['read'] ?? null);
+    same($overview['permissions']['canSubmitRequests'], $overview['access']['submit_request'] ?? null);
+});
+
 test('cross-app grants govern Work Plaza API scopes through tenant consent, defaults, audit and export', function () use ($app, &$adminCtx, &$tenantAdmin, &$requesterCtx): void {
     $ctx = $app->auth->contextForUser($tenantAdmin);
     $tenantId = $ctx->tenant->id;

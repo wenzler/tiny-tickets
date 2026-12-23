@@ -25,8 +25,10 @@ final class WorkPlazaInventoryService
     public const HOOK_KEY = 'work_plaza_inventory';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
-    public function __construct(private readonly StorageInterface $store)
-    {
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ?AuthorizationService $authorization = null,
+    ) {
     }
 
     /** @return WorkPlazaProductDTO[] */
@@ -180,7 +182,10 @@ final class WorkPlazaInventoryService
     /** Product-manager correction for ghost entries/quantities. */
     public function managerUpdate(AuthContextDTO $ctx, string $id, array $input): WorkPlazaProductDTO
     {
-        if (!$ctx->can('app:work_plaza:products.manage') && !$ctx->isMasterAdmin()) {
+        $canManage = $this->authorization !== null
+            ? ($this->authorization->allowsCapability($ctx, 'app:work_plaza:products.manage') || $ctx->isMasterAdmin())
+            : ($ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin());
+        if (!$canManage) {
             throw HttpException::forbidden('You do not have permission to manage Work Plaza product inventory.');
         }
         $product = $this->find($ctx->tenant->id, $id);

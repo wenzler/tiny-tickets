@@ -453,7 +453,7 @@ final class App
             $this->store = new JsonFileStore($dataDir, $this->readOnly);
         }
         $this->storageCapabilities = $this->store->capabilities();
-        $this->workPlazaInventory = new WorkPlazaInventoryService($this->store);
+        $this->workPlazaInventory = new WorkPlazaInventoryService($this->store, $this->authorization);
         $this->fulfilmentHooks = new FulfilmentHookRegistry();
         $this->fulfilmentHooks->register(WorkPlazaInventoryService::HOOK_KEY, function (\TinyTickets\Dto\ServiceRequestDTO $request, \TinyTickets\Dto\ServiceCatalogItemDTO $item): void {
             $this->workPlazaInventory->onRequestFulfilled($request, $item);
@@ -871,9 +871,11 @@ final class App
             $this->knowledgeRepo,
             $this->notifications,
             $this->itsm,
-            $this->appGrants
+            $this->appGrants,
+            $this->authorization
         );
         $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi), $this->workPlazaInventory);
+        $this->workPlazaService->setAuthorization($this->authorization);
         // Sale Sail is an API consumer too: customer access goes through the
         // Sale Sail provider client and Tiny Tickets' grant/permission boundary.
         $this->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($this->customerService, $this->appGrants);

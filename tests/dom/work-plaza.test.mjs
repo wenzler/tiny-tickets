@@ -405,3 +405,67 @@ test('Work Plaza product inventory managers can inspect all products and reconci
   assert.equal(updates[0].payload.status, 'removed');
   assert.match(updates[0].payload.note, /product inventory manager/i);
 });
+
+test('Work Plaza controls consume server access maps over legacy permissions', async () => {
+  const strictOverview = overview({
+    permissions: { canSubmitRequests: true, canViewApprovals: true, canDecideApprovals: true, canReplyIncidents: true, canManageProducts: true },
+    access: { read: true, submit_request: false, view_approvals: true, decide_approvals: false, reply_incidents: false, manage_products: false },
+  });
+  const offering = {
+    id: 'cat_strict', code: 'strict', name: 'Strict offering', description: 'Restricted request', category: 'hardware', icon: 'bi-laptop', color: 'primary', version: 1,
+    cost: 100, currency: 'GBP', billingModel: 'one_time', pricing: [], approvalRequired: false, approverType: 'none', fulfilmentDurationMinutes: 30,
+    formFields: [{ name: 'title', label: 'Summary', type: 'text', required: true, col: 12 }],
+    permissions: { canRequest: true }, access: { read: true, create: false, manage: false },
+  };
+  const request = {
+    id: 'srv_strict', reference: 'SR-STRICT', title: 'Strict request', description: 'Guarded request', status: 'new', approvalPending: false,
+    catalogueItemName: 'Strict offering', formData: { title: 'Strict request' }, events: [], createdAt: '2026-12-19T09:00:00Z', updatedAt: '2026-12-19T09:00:00Z',
+    permissions: { canCancel: true, canReopen: true, canMessage: true },
+    access: { read: true, create: false, message: false, cancel: false, reopen: false },
+  };
+  const incident = {
+    id: 'tkt_strict', number: 'INC-STRICT', title: 'Strict incident', description: 'Guarded incident', status: 'resolved', priority: 'low',
+    createdAt: '2026-12-18T09:00:00Z', updatedAt: '2026-12-18T12:00:00Z', resolvedAt: '2026-12-18T12:00:00Z', requesterName: 'Dana Demo', requesterEmail: 'demo@example.test',
+    timeline: [], permissions: { canReply: true, replyReopens: true }, access: { read: true, reply: false },
+  };
+  stubDataSource({
+    getPlazaOverview: async () => strictOverview,
+    listPlazaCategories: async () => ({ items: [{ id: 'hardware', label: 'Hardware', description: '', icon: 'bi-pc-display', color: 'primary', sortOrder: 10 }], total: 1 }),
+    listPlazaCatalogue: async () => ({ items: [offering], total: 1 }),
+    listPlazaRequests: async () => ({ items: [request], counts: { total: 1 } }),
+    getPlazaRequest: async () => request,
+    listPlazaIncidents: async () => ({ items: [incident], counts: { total: 1, open: 0 } }),
+    getPlazaIncident: async () => incident,
+    listPlazaApprovals: async () => ({ items: [{ approval: { id: 'apr_strict', status: 'pending', permissions: { canDecide: true }, access: { read: true, decide: false, delegate: false } }, request: { id: 'srv_strict', reference: 'SR-STRICT', title: 'Strict request' } }], counts: { total: 1 } }),
+    listPlazaProducts: async () => ({ items: [{ id: 'prd_strict', offeringName: 'Strict product', status: 'active', quantity: 1, canRemove: true, removalCatalogItemId: 'cat_remove', removalOffering: null, permissions: { canRemove: true }, access: { read: true, manage: false, update: false, remove: false } }], permissions: { canManageProducts: true }, access: { read: true, manage: false } }),
+  });
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { category: 'hardware' }, params: {}, isCurrent: () => true });
+  const requestButton = await waitFor(() => document.querySelector('[data-plaza-request-offering="cat_strict"]'));
+  assert.equal(requestButton.disabled, true, 'overview access submit_request=false disables request despite legacy canSubmitRequests=true');
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'requests' }, params: {}, isCurrent: () => true });
+  const requestCard = await waitFor(() => document.querySelector('[data-plaza-request-card="srv_strict"]'));
+  requestCard.querySelector('[data-plaza-open-request="srv_strict"]').click();
+  const requestModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(requestModal.querySelector('[data-plaza-send-request-message]'), null, 'request access message=false hides follow-up composer despite legacy canMessage=true');
+  assert.equal(requestModal.querySelector('[data-plaza-request-action="cancel"]'), null, 'request access cancel=false hides cancel');
+  assert.equal(requestModal.querySelector('[data-plaza-request-action="reopen"]'), null, 'request access reopen=false hides reopen');
+  requestModal.querySelector('[data-bs-dismiss="modal"]')?.click();
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'incidents' }, params: {}, isCurrent: () => true });
+  const incidentCard = await waitFor(() => document.querySelector('[data-plaza-incident-card="tkt_strict"]'));
+  incidentCard.querySelector('[data-plaza-open-incident="tkt_strict"]').click();
+  const incidentModal = await waitFor(() => document.querySelector('.modal.show'));
+  assert.equal(incidentModal.querySelector('[data-plaza-send-incident-reply]'), null, 'incident access reply=false hides reply composer despite legacy canReply=true');
+  incidentModal.querySelector('[data-bs-dismiss="modal"]')?.click();
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'approvals' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-plaza-approval-card="apr_strict"]'));
+  assert.equal(document.querySelector('[data-plaza-approve="apr_strict"]').disabled, true, 'approval access decide=false disables approve despite legacy canDecide=true');
+  assert.equal(document.querySelector('[data-plaza-reject="apr_strict"]').disabled, true, 'approval access decide=false disables reject');
+
+  await renderWorkPlazaPage({ path: '/plaza', query: { tab: 'products' }, params: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-plaza-product-card="prd_strict"]'));
+  assert.equal(document.querySelector('[data-plaza-remove-product="prd_strict"]'), null, 'product access remove=false hides removal action despite legacy canRemove=true');
+});

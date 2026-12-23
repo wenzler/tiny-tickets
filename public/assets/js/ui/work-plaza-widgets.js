@@ -4,6 +4,7 @@
  */
 import { humanizeKey } from '../ui/formatters.js';
 import { store } from '../core/store.js';
+import { canOperation } from '../core/authorization.js';
 import { escapeHtml, badge, formatDateTime } from '../core/dom.js';
 import { renderDecoration } from '../ui/decoration.js';
 import { workPlazaRequestStatusBadge } from '../ui/decorators/work-plaza.js';
@@ -43,10 +44,12 @@ export function pricingChipsHtml(item, dataAttrs = '') {
 
 export function productCardHtml(product, scopeAll, canSubmit) {
   const active = product.status === 'active';
-  const action = active && product.canRemove && !scopeAll
+  const canRemove = product.access ? canOperation('work_plaza_product', 'remove', product) : product.canRemove;
+  const canManageProduct = product.access ? canOperation('work_plaza_product', 'manage', product) : true;
+  const action = active && canRemove && !scopeAll
     ? `<button type="button" class="btn btn-outline-danger btn-sm" data-plaza-remove-product="${escapeHtml(product.id)}"><i class="bi bi-x-circle me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workPlazaWidgets.requestRemoval'))}</button>`
     : '';
-  const managerAction = scopeAll && active
+  const managerAction = scopeAll && active && canManageProduct
     ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-plaza-dismiss-product="${escapeHtml(product.id)}"><i class="bi bi-trash3 me-1" aria-hidden="true"></i>${escapeHtml(t('ui.workPlazaWidgets.markRemoved'))}</button>`
     : '';
   return `<article class="tt-card mb-3" data-plaza-product-card="${escapeHtml(product.id)}" data-product-status="${escapeHtml(product.status)}">
