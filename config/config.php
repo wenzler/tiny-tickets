@@ -70,21 +70,6 @@ return [
     // non-essential login/token metadata writes. Combine with read-only data
     // directory permissions for defence in depth.
     'read_only' => $bool('TINY_TICKETS_READ_ONLY', false),
-    // Storage driver: json (default, dependency-free small/demo), sqlite
-    // (single-node PDO relational backend) or pgsql (PostgreSQL, partitioned
-    // multi-writer scale backend).
-    'storage_driver' => strtolower($str('TINY_TICKETS_STORAGE', 'json')),
-    // SQLite database path; defaults to <data_dir>/storage.sqlite when blank.
-    'sqlite_path' => $str('TINY_TICKETS_SQLITE_PATH', ''),
-    // PostgreSQL connection settings. Prefer TINY_TICKETS_POSTGRES_DSN or
-    // environment-provided credentials; never commit credentials or export them.
-    'postgres_dsn' => $str('TINY_TICKETS_POSTGRES_DSN', ''),
-    'postgres_host' => $str('TINY_TICKETS_POSTGRES_HOST', '127.0.0.1'),
-    'postgres_port' => (int) $str('TINY_TICKETS_POSTGRES_PORT', '5432'),
-    'postgres_dbname' => $str('TINY_TICKETS_POSTGRES_DBNAME', ''),
-    'postgres_user' => $str('TINY_TICKETS_POSTGRES_USER', ''),
-    'postgres_password' => $str('TINY_TICKETS_POSTGRES_PASSWORD', ''),
-    'postgres_sslmode' => $str('TINY_TICKETS_POSTGRES_SSLMODE', 'prefer'),
     'app_url' => rtrim($str('TINY_TICKETS_URL', ''), '/'),
     // Short-lived delegated app token lifetime (seconds, 1-3600) used when a
     // standalone app consumes another app's granted HTTP API on behalf of a user.

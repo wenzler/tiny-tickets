@@ -22,12 +22,11 @@ php bin/install \
   --group-description="First-line support"
 ```
 
-Install into a dedicated data directory with the SQLite backend (for PostgreSQL set `TINY_TICKETS_POSTGRES_DSN` or the `TINY_TICKETS_POSTGRES_*` variables and pass `--storage=pgsql`; see [`storage.md`](storage.md)):
+Install into a dedicated data directory (the first tenant starts on the default isolated JSON volume; configure a per-tenant SQLite/PostgreSQL volume later in **Administration -> Storage** or via `bin/tenant-restore --storage-driver=...`; see [`storage.md`](storage.md)):
 
 ```sh
 php bin/install \
   --data-dir=/srv/tiny-tickets-data \
-  --storage=sqlite \
   --tenant-name="Contoso" --tenant-slug=contoso \
   --admin-name="Dana Admin" --admin-email=dana@contoso.example \
   --admin-password-file=/run/secrets/tiny-tickets-master-password \
@@ -83,9 +82,11 @@ Prefer `--admin-password-file` or the `TINY_TICKETS_ADMIN_PASSWORD` environment 
 | CLI option | Applies before config load |
 | --- | --- |
 | `--data-dir=DIR` | `TINY_TICKETS_DATA_DIR`; target data directory |
-| `--storage=json\|sqlite\|pgsql` | `TINY_TICKETS_STORAGE`; storage driver (`pgsql`/`postgres` uses `TINY_TICKETS_POSTGRES_*` connection env) |
-| `--sqlite-path=FILE` | `TINY_TICKETS_SQLITE_PATH`; SQLite database path |
 | `--app-url=URL` | `TINY_TICKETS_URL`; public base URL used in generated links |
+
+## Tenant backup/restore on a fresh installation
+
+`bin/install` initializes the platform control plane and first tenant. To restore a portable whole-tenant backup (`tiny-tickets-tenant-backup` v1) into a fresh tenant volume on that installation, run `php bin/tenant-restore --file=/backups/tenant-backup.json --storage-driver=json|sqlite|pgsql [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME]` (admin password via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`). Restore verifies the package checksum, creates a fresh tenant, optionally configures its storage profile and initial tenant administrator, imports the bundle with remapped references and rolls back on failure. Backend changes/upgrades are backup/restore-only; there is no storage migration script.
 
 ## Tenant dump injection / restore semantics
 

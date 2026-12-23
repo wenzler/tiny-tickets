@@ -33,7 +33,7 @@ foreach (array_slice($argv, 1) as $arg) {
     if ($arg === '--help' || $arg === '-h') {
         echo "Usage: php bin/storage-benchmark [--driver=sqlite|pgsql] [--rows=N] [--keep]\n";
         echo "Runs exact lookup, date-bounded structured filter, term search and paged queries over synthetic tickets.\n";
-        echo "SQLite uses a temporary database; PostgreSQL uses TINY_TICKETS_POSTGRES_* and removes the benchmark tenant row set unless --keep.\n";
+        echo "SQLite uses a temporary database; PostgreSQL uses TINY_TICKETS_TEST_POSTGRES_DSN (or TINY_TICKETS_POSTGRES_DSN) and removes the benchmark tenant row set unless --keep.\n";
         exit(0);
     }
     if ($arg === '--keep') { $keep = true; continue; }
@@ -110,7 +110,13 @@ try {
         }
         $pdo->commit();
     } else {
-        $connection = PostgresConnection::fromConfig($config, false);
+        $dsn = getenv('TINY_TICKETS_TEST_POSTGRES_DSN') ?: getenv('TINY_TICKETS_POSTGRES_DSN') ?: '';
+        if (!is_string($dsn) || $dsn === '') {
+            throw new RuntimeException('Set TINY_TICKETS_TEST_POSTGRES_DSN (or TINY_TICKETS_POSTGRES_DSN) for the PostgreSQL benchmark.');
+        }
+        $user = getenv('TINY_TICKETS_TEST_POSTGRES_USER') ?: getenv('TINY_TICKETS_POSTGRES_USER') ?: null;
+        $password = getenv('TINY_TICKETS_TEST_POSTGRES_PASSWORD') ?: getenv('TINY_TICKETS_POSTGRES_PASSWORD') ?: null;
+        $connection = new PostgresConnection($dsn, is_string($user) && $user !== '' ? $user : null, is_string($password) && $password !== '' ? $password : null, false);
         $store = new PostgresDocumentStore($workDir, $connection);
         $pdo = $store->pdo();
         PostgresSchema::ensureTimePartition($pdo, 'tickets', $ts);

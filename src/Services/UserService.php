@@ -68,7 +68,7 @@ final class UserService
         $errors = [];
 
         $name = $this->validName($input, null, $errors);
-        $email = $this->validEmail($input, null, $errors);
+        $email = $this->validEmail($input, null, $errors, $ctx->tenant->id);
         $title = Input::str($input, 'title', '') ?? '';
         if (mb_strlen($title) > 100) {
             $errors['title'] = 'Job title must be 100 characters or fewer.';
@@ -199,7 +199,7 @@ final class UserService
 
         $errors = [];
         $name = $this->validName($input, $user, $errors);
-        $email = $this->validEmail($input, $user, $errors);
+        $email = $this->validEmail($input, $user, $errors, $user->tenantId ?? $ctx->tenant->id);
         $title = Input::has($input, 'title') ? (Input::str($input, 'title', '') ?? '') : $user->title;
         if (mb_strlen($title) > 100) {
             $errors['title'] = 'Job title must be 100 characters or fewer.';
@@ -639,7 +639,7 @@ final class UserService
         return $name;
     }
 
-    private function validEmail(array $input, ?UserDTO $existing, array &$errors): string
+    private function validEmail(array $input, ?UserDTO $existing, array &$errors, ?string $tenantId = null): string
     {
         $email = Input::has($input, 'email') || $existing === null
             ? strtolower(Input::str($input, 'email', '') ?? '')
@@ -648,9 +648,17 @@ final class UserService
             $errors['email'] = 'Enter a valid email address.';
             return $email;
         }
-        $owner = $this->users->findByEmail($email);
-        if ($owner !== null && $owner->id !== $existing?->id) {
-            $errors['email'] = 'This email address is already registered.';
+        foreach ($this->users->findAllByEmail($email) as $owner) {
+            if ($owner->id === $existing?->id) {
+                continue;
+            }
+            // Emails are unique inside a tenant only; duplicate emails across
+            // tenants are valid and resolved by tenant-aware login. Global
+            // master accounts still cannot share their email with any account.
+            if ($owner->tenantId === null || $tenantId === null || $owner->tenantId === $tenantId) {
+                $errors['email'] = 'This email address is already registered in this tenant.';
+                break;
+            }
         }
         return $email;
     }

@@ -145,7 +145,7 @@ final class PostgresJobRepository implements JobRepositoryInterface
         return ['items' => $items, 'total' => $total];
     }
 
-    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = []): array
+    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = [], ?string $tenantId = null): array
     {
         $limit = max(1, min(200, $limit));
         $leaseSeconds = max(1, min(86400, $leaseSeconds));
@@ -160,6 +160,10 @@ final class PostgresJobRepository implements JobRepositoryInterface
             if ($types !== []) {
                 $where .= ' AND type IN (' . implode(', ', array_fill(0, count($types), '?')) . ')';
                 $params = array_merge($params, $types);
+            }
+            if ($tenantId !== null && trim($tenantId) !== '') {
+                $where .= ' AND tenant_id = ?';
+                $params[] = trim($tenantId);
             }
             $select = $this->pdo->prepare('SELECT * FROM jobs WHERE ' . $where . ' ORDER BY available_at ASC, created_at ASC, id ASC LIMIT ' . $limit . ' FOR UPDATE SKIP LOCKED');
             $select->execute($params);

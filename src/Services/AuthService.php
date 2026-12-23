@@ -45,6 +45,7 @@ final class AuthService
         private readonly CredentialVerifier $credentials,
         private readonly bool $readOnly = false,
         private readonly ?AppTokenService $appTokens = null,
+        private readonly ?TenantResolver $tenantResolver = null,
     ) {
     }
 
@@ -64,7 +65,7 @@ final class AuthService
         return is_string($header) && preg_match('/^\s*Bearer\s+\S+/i', $header) === 1;
     }
 
-    public function login(string $email, string $password, string $ip): AuthContextDTO
+    public function login(string $email, string $password, string $ip, ?string $tenantId = null): AuthContextDTO
     {
         $email = Input::normalizeEmail($email);
         if ($email === '' || $password === '') {
@@ -75,7 +76,7 @@ final class AuthService
         }
 
         $this->throttle->assertAllowed($ip, $email);
-        $user = $this->credentials->verify($email, $password);
+        $user = $this->credentials->verify($email, $password, $tenantId);
         if ($user === null) {
             $this->throttle->recordFailure($ip, $email);
             throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
@@ -89,7 +90,10 @@ final class AuthService
             $this->users->save($user);
         }
 
-        return $this->establishSession($user, $this->activeTenantIdFor($user, null));
+        if ($tenantId !== null && !$user->hasRole(Roles::MASTER) && $user->tenantId !== $tenantId) {
+            throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
+        }
+        return $this->establishSession($user, $tenantId ?? $this->activeTenantIdFor($user, null));
     }
 
     /** Rotate the session and CSRF token, then sign the user in. */
@@ -170,9 +174,14 @@ final class AuthService
         }
         $user = $sessionUser;
 
+        $resolvedTenant = $this->resolvedTenant();
+        if ($resolvedTenant !== null && !$user->hasRole(Roles::MASTER) && (string) $user->tenantId !== $resolvedTenant->id) {
+            $this->clearAuth();
+            return null;
+        }
         $storedTenantId = $this->session->get('active_tenant_id');
         $storedTenantId = is_string($storedTenantId) && $storedTenantId !== '' ? $storedTenantId : null;
-        $activeTenantId = $this->activeTenantIdFor($user, $storedTenantId);
+        $activeTenantId = $this->activeTenantIdFor($user, $resolvedTenant?->id ?? $storedTenantId);
         if ($storedTenantId !== $activeTenantId) {
             $this->session->set('active_tenant_id', $activeTenantId);
         }
@@ -304,6 +313,10 @@ final class AuthService
             if ($this->tenants->find($tenantId) === null) {
                 return null;
             }
+            $resolvedTenant = $this->resolvedTenant();
+            if ($resolvedTenant !== null && $resolvedTenant->id !== $tenantId) {
+                return null;
+            }
             if (!$user->hasRole(Roles::MASTER) && (string) $user->tenantId !== $tenantId) {
                 return null;
             }
@@ -333,6 +346,10 @@ final class AuthService
             if (!$user->active) {
                 return null;
             }
+            $resolvedTenant = $this->resolvedTenant();
+            if ($resolvedTenant !== null && (string) $user->tenantId !== $resolvedTenant->id) {
+                continue;
+            }
             // API tokens are tenant-bound to their user (active tenant is their own tenant).
             if (!$this->readOnly && ($token->lastUsedAt === null || strtotime($token->lastUsedAt) < time() - 60)) {
                 $token->lastUsedAt = Dates::now();
@@ -352,6 +369,14 @@ final class AuthService
             $this->users->save($user);
         }
         return $this->establishSession($user, $this->activeTenantIdFor($user, null), $providerName, $fingerprint);
+    }
+
+    private function resolvedTenant(): ?\TinyTickets\Dto\TenantDTO
+    {
+        if ($this->tenantResolver === null || $this->request === null) {
+            return null;
+        }
+        return $this->tenantResolver->resolve($this->request);
     }
 
     private function clearAuth(): void

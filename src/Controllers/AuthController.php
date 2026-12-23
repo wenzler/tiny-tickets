@@ -11,6 +11,8 @@ use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
 use TinyTickets\Dto\TenantDTO;
+use TinyTickets\Data\Tenant\TenantStorageRouter;
+use TinyTickets\Services\TenantResolver;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\MetaService;
@@ -37,6 +39,8 @@ final class AuthController
         private readonly ?WorkspacePluginService $workspacePlugins = null,
         private readonly ?PluginCatalog $pluginCatalog = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?TenantResolver $tenantResolver = null,
+        private readonly ?TenantStorageRouter $tenantStorage = null,
     ) {
     }
 
@@ -53,26 +57,46 @@ final class AuthController
                 throw $e;
             }
         }
+        $tenant = $this->resolveTenant($request);
         return Response::json([
             'data' => [
                 'initialized' => $this->setup->isInitialized(),
                 'authenticated' => $ctx !== null,
                 'csrfToken' => $this->session->get('csrf_token'),
-                'loginContext' => $this->setup->isInitialized() ? $this->loginContext() : null,
+                'loginContext' => $this->setup->isInitialized() ? $this->loginContext($tenant) : null,
             ],
         ]);
     }
 
-    /** @return array{companyName:string,modules:array<int,array{id:string,label:string,description:string,icon:string}>} */
-    private function loginContext(): array
+    public function publicTenants(Request $request): Response
+    {
+        $rows = [];
+        foreach ($this->tenantService->all() as $tenant) {
+            if (($tenant->storage['state'] ?? 'active') !== 'active') {
+                continue;
+            }
+            $rows[] = [
+                'slug' => $tenant->slug,
+                'name' => $tenant->name,
+                'brandColor' => $tenant->brandColor,
+                'logoUrl' => $tenant->logoUrl,
+                'domains' => array_values($tenant->domains),
+            ];
+        }
+        usort($rows, static fn (array $a, array $b): int => strcasecmp($a['name'], $b['name']));
+        return Response::json(['data' => ['tenants' => $rows]]);
+    }
+
+    /** @return array{companyName:string,modules:array<int,array{id:string,label:string,description:string,icon:string}>,tenant:?array<string,mixed>,tenants:array<int,array<string,mixed>>} */
+    private function loginContext(?TenantDTO $resolvedTenant = null): array
     {
         $tenants = $this->tenantService->all();
         usort($tenants, static fn (TenantDTO $a, TenantDTO $b): int => [($a->createdAt !== '' ? $a->createdAt : '9999'), $a->id] <=> [($b->createdAt !== '' ? $b->createdAt : '9999'), $b->id]);
-        $tenant = $tenants[0] ?? null;
-        $companyName = trim($tenant?->name ?? '');
-        if ($companyName === '') {
-            $companyName = trim($this->setup->appName());
+        $tenant = $resolvedTenant;
+        if ($tenant === null && count($tenants) === 1) {
+            $tenant = $tenants[0];
         }
+        $companyName = trim($tenant?->name ?? $this->setup->appName());
         if ($companyName === '') {
             $companyName = 'ITSM';
         }
@@ -97,7 +121,30 @@ final class AuthController
                 'icon' => $copy['icon'] ?? (string) ($app['railIcon'] ?? 'bi-grid'),
             ];
         }
-        return ['companyName' => $companyName, 'modules' => $modules];
+        $publicTenant = $tenant === null ? null : [
+            'slug' => $tenant->slug,
+            'name' => $tenant->name,
+            'brandColor' => $tenant->brandColor,
+            'logoUrl' => $tenant->logoUrl,
+            'loginMessage' => $tenant->loginMessage,
+            'domains' => array_values($tenant->domains),
+        ];
+        $tenantList = array_map(static fn (TenantDTO $t): array => [
+            'slug' => $t->slug,
+            'name' => $t->name,
+            'brandColor' => $t->brandColor,
+        ], $tenants);
+        return [
+            'companyName' => $companyName,
+            'modules' => $modules,
+            'tenant' => $publicTenant,
+            'tenants' => $resolvedTenant === null ? $tenantList : [],
+        ];
+    }
+
+    private function resolveTenant(Request $request, ?string $explicitSlug = null): ?TenantDTO
+    {
+        return $this->tenantResolver?->resolve($request, $explicitSlug);
     }
 
     public function login(Request $request): Response
@@ -105,7 +152,12 @@ final class AuthController
         $input = $request->json();
         $email = Input::str($input, 'email', '') ?? '';
         $password = is_string($input['password'] ?? null) ? $input['password'] : '';
-        $ctx = $this->auth->login($email, $password, $request->ip);
+        $explicit = Input::str($input, 'tenant', null) ?? Input::str($input, 'tenantSlug', null);
+        if ($explicit !== null && trim($explicit) !== '' && $this->resolveTenant($request, trim($explicit)) === null) {
+            throw HttpException::validation(['tenant' => 'Select a valid tenant workspace.']);
+        }
+        $tenant = $this->resolveTenant($request, $explicit !== null ? trim($explicit) : null);
+        $ctx = $this->auth->login($email, $password, $request->ip, $tenant?->id);
         return Response::json(['data' => $this->contextData($ctx)]);
     }
 
@@ -159,7 +211,7 @@ final class AuthController
             'meta' => $this->meta->build($ctx),
             'serverTime' => Dates::now(),
             'csrfToken' => $this->session->get('csrf_token'),
-            'storage' => $this->storage?->toArray(),
+            'storage' => ($this->tenantStorage !== null ? $this->tenantStorage->capabilitiesForTenant($ctx->tenant->id) : $this->storage)?->toArray(),
         ];
         if ($this->authorization !== null) {
             $data['access'] = $this->authorization->catalog($ctx);

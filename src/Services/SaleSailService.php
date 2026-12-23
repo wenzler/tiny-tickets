@@ -3759,7 +3759,7 @@ final class SaleSailService
             return $ctx->user->id;
         }
         if ($ownerEmail !== '') {
-            $user = $this->users->findByEmail($ownerEmail);
+            $user = $this->users->findByTenantEmail($ctx->tenant->id, $ownerEmail);
             if ($user !== null && $user->tenantId === $ctx->tenant->id && $user->active && $this->isSalesUser($user)) {
                 return $user->id;
             }

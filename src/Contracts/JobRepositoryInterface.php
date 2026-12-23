@@ -28,9 +28,10 @@ interface JobRepositoryInterface
      * Atomically claim due queued jobs (or expired leases) up to limit.
      *
      * @param string[] $types optional type filter
+     * @param string|null $tenantId optional tenant runtime scope (null claims tenant + platform scopes)
      * @return JobDTO[]
      */
-    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = []): array;
+    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = [], ?string $tenantId = null): array;
 
     public function purgeTenant(string $tenantId): int;
 }

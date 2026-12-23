@@ -45,14 +45,17 @@ final class DirectoryProvisioningService
      * Authenticate a login (existing LDAP user or lazy JIT provisioning).
      * Returns the synced/provisioned user on success, null otherwise.
      */
-    public function authenticate(string $email, string $password): ?UserDTO
+    public function authenticate(string $email, string $password, ?string $tenantId = null): ?UserDTO
     {
         $email = strtolower(trim($email));
         if ($email === '' || $password === '') {
             return null;
         }
-        $existing = $this->users->findByEmail($email);
+        $existing = $tenantId !== null ? $this->users->findByTenantEmail($tenantId, $email) : $this->users->findByEmail($email);
         if ($existing !== null) {
+            if ($tenantId !== null && $existing->tenantId !== $tenantId) {
+                return null;
+            }
             if (!$existing->active || $existing->apiOnly || $existing->accountType === 'service') {
                 return null;
             }
@@ -77,6 +80,9 @@ final class DirectoryProvisioningService
             return null;
         }
         foreach ($this->directories->enabledDirectories() as $directory) {
+            if ($tenantId !== null && $directory->tenantId !== $tenantId) {
+                continue;
+            }
             if (!$directory->autoProvision) {
                 continue;
             }
@@ -88,7 +94,7 @@ final class DirectoryProvisioningService
             if ($resolvedEmail === '' || !filter_var($resolvedEmail, FILTER_VALIDATE_EMAIL)) {
                 $resolvedEmail = $email;
             }
-            $already = $this->users->findByEmail($resolvedEmail);
+            $already = $this->users->findByTenantEmail($directory->tenantId, $resolvedEmail);
             if ($already !== null) {
                 if ($already->tenantId === $directory->tenantId && $already->authSource === 'ldap' && $already->active) {
                     return $this->syncExisting($already, $directory, $entry);
@@ -114,11 +120,8 @@ final class DirectoryProvisioningService
         if ($email === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
             return null;
         }
-        $existing = $this->users->findByEmail($email);
+        $existing = $this->users->findByTenantEmail($ctx->tenant->id, $email);
         if ($existing !== null) {
-            if ($existing->tenantId !== $ctx->tenant->id) {
-                return null;
-            }
             return $existing;
         }
         $directory = $this->directoryRepo->find($ctx->tenant->id);
@@ -133,9 +136,9 @@ final class DirectoryProvisioningService
         if ($resolvedEmail === '' || !filter_var($resolvedEmail, FILTER_VALIDATE_EMAIL)) {
             $resolvedEmail = $email;
         }
-        $existing = $this->users->findByEmail($resolvedEmail);
+        $existing = $this->users->findByTenantEmail($ctx->tenant->id, $resolvedEmail);
         if ($existing !== null) {
-            return $existing->tenantId === $ctx->tenant->id ? $existing : null;
+            return $existing;
         }
         if ($this->readOnly) {
             return null;

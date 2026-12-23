@@ -19,6 +19,7 @@ final class RoutePolicyCatalog
         'GET /api/setup/status',
         'POST /api/setup/complete',
         'GET /api/auth/session',
+        'GET /api/auth/tenants',
         'POST /api/auth/login',
         'GET /api/meta/forms/{name}',
         'POST /api/platform/app-tokens/client-credentials',
@@ -341,6 +342,8 @@ final class RoutePolicyCatalog
             $candidates = ['core_access_grant'];
         } elseif (str_starts_with($path, '/api/admin/i18n')) {
             $candidates = ['core_i18n'];
+        } elseif (str_starts_with($path, '/api/control')) {
+            $candidates = ['core_tenant'];
         } elseif (str_starts_with($path, '/api/setup')) {
             $candidates = ['core_setup'];
         } elseif (str_starts_with($path, '/api/auth/switch-tenant')) {
@@ -414,6 +417,16 @@ final class RoutePolicyCatalog
             'POST /api/notifications/{id}/retry' => ['retry'],
             'GET /api/data-changes' => ['list'],
             'POST /api/tenants/{id}/delete' => ['delete'],
+            'POST /api/control/tenants/{id}/delete' => ['delete'],
+            'POST /api/control/tenants/{id}/backup' => ['export'],
+            'POST /api/tenants/{id}/backup' => ['export'],
+            'POST /api/control/tenants/restore' => ['create', 'import'],
+            'GET /api/control/tenants/{id}/storage' => ['read'],
+            'PUT /api/control/tenants/{id}/storage' => ['update'],
+            'POST /api/control/tenants/{id}/storage/test' => ['update'],
+            'GET /api/tenants/{id}/storage' => ['read'],
+            'PUT /api/tenants/{id}/storage' => ['update'],
+            'POST /api/tenants/{id}/storage/test' => ['update'],
             'POST /api/tenants/clone' => ['clone'],
             'POST /api/tenants/demo' => ['create', 'import'],
             'POST /api/tenants/{id}/import' => ['import'],

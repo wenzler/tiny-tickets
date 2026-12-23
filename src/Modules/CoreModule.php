@@ -39,7 +39,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
@@ -49,6 +49,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $router->get('/api/setup/status', fn (Request $r, array $p = []) => $setupController->status($r));
         $router->post('/api/setup/complete', fn (Request $r, array $p = []) => $setupController->complete($r));
         $router->get('/api/auth/session', fn (Request $r, array $p = []) => $authController->session($r));
+        $router->get('/api/auth/tenants', fn (Request $r, array $p = []) => $authController->publicTenants($r));
         $router->post('/api/auth/login', fn (Request $r, array $p = []) => $authController->login($r));
         $router->post('/api/auth/logout', fn (Request $r, array $p = []) => $authController->logout($r));
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));

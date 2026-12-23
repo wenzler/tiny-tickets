@@ -83,7 +83,8 @@
       "core:governance.approve",
       "core:governance.audit",
       "core:governance.risk.manage",
-      "core:data.manage"
+      "core:data.manage",
+      "core:admin.storage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",

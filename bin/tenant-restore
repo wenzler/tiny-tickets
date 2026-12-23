@@ -1,0 +1,76 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+/**
+ * Restore a tenant backup package into a fresh tenant volume on this install.
+ * No storage-format migration: backups created by this app generation only.
+ *
+ * Usage: php bin/tenant-restore --file=FILE [--slug=SLUG] [--name=NAME]
+ *          [--storage-driver=json|sqlite|pgsql] [--storage-config=JSON]
+ *          [--data-dir=DIR] [--admin-email=EMAIL --admin-name=NAME]
+ */
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+use TinyTickets\App;
+
+$opts = [];
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/tenant-restore --file=FILE [--slug=SLUG] [--name=NAME] [--storage-driver=json|sqlite|pgsql] [--storage-config=JSON] [--data-dir=DIR] [--admin-email=EMAIL --admin-name=NAME]\n";
+        echo "Restores into a fresh tenant volume; changing backend/upgrade requires backup + restore, not migration.\n";
+        exit(0);
+    }
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $arg, $m) === 1) { $opts[$m[1]] = $m[2]; continue; }
+    fwrite(STDERR, "Unknown option: {$arg}\n"); exit(2);
+}
+$file = trim((string) ($opts['file'] ?? ''));
+if ($file === '' || !is_file($file) || !is_readable($file)) {
+    fwrite(STDERR, "--file is required and must be readable.\n"); exit(2);
+}
+if (isset($opts['data-dir'])) { putenv('TINY_TICKETS_DATA_DIR=' . $opts['data-dir']); }
+$config = require $root . '/config/config.php';
+try {
+    $package = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
+    if (!is_array($package)) { throw new RuntimeException('Backup file must contain a JSON object.'); }
+    $app = new App($config);
+    $master = null;
+    foreach ($app->usersRepo->all() as $user) {
+        if ($user->active && $user->hasRole('core:master_administrator')) { $master = $user; break; }
+    }
+    if ($master === null) { throw new RuntimeException('Initialize the target installation with a platform administrator first.'); }
+    $existingTenants = $app->tenantsRepo->all();
+    if ($existingTenants === []) { throw new RuntimeException('Target installation has no tenant context; run bin/install first.'); }
+    $ctx = $app->auth->contextForUser($master, $existingTenants[0]->id);
+    $options = [];
+    if (isset($opts['slug']) && $opts['slug'] !== '') { $options['slug'] = $opts['slug']; }
+    if (isset($opts['name']) && $opts['name'] !== '') { $options['name'] = $opts['name']; }
+    if (isset($opts['storage-driver']) && $opts['storage-driver'] !== '') {
+        $storage = [];
+        if (isset($opts['storage-config']) && $opts['storage-config'] !== '') {
+            $decoded = json_decode($opts['storage-config'], true);
+            if (!is_array($decoded)) { throw new RuntimeException('--storage-config must be a JSON object.'); }
+            $storage = $decoded;
+        }
+        $storage['driver'] = $opts['storage-driver'];
+        $options['storage'] = $storage;
+    }
+    if (isset($opts['admin-email']) && $opts['admin-email'] !== '') {
+        $password = getenv('TINY_TICKETS_TENANT_ADMIN_PASSWORD');
+        $options['admin'] = [
+            'name' => (string) ($opts['admin-name'] ?? 'Tenant Administrator'),
+            'email' => (string) $opts['admin-email'],
+            'password' => is_string($password) ? $password : '',
+        ];
+    }
+    $result = $app->tenantBackupService->restore($ctx, $package, $options);
+    echo "Tenant restored:\n";
+    echo '  Tenant: ' . $result['tenant']['slug'] . ' (' . $result['tenant']['id'] . ")\n";
+    echo '  Imported sections: ' . implode(', ', array_keys($result['import']['counts'] ?? [])) . "\n";
+    if (!empty($result['import']['warnings'])) {
+        foreach ($result['import']['warnings'] as $warning) { echo '  Warning: ' . $warning . "\n"; }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Tenant restore failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}

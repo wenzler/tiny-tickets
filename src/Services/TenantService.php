@@ -6,14 +6,18 @@ namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\TenantRepositoryInterface;
+use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\MailQueueDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\TenantDTO;
+use TinyTickets\Dto\UserDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\Input;
 use TinyTickets\Support\ItsmConfig;
+use TinyTickets\Support\Roles;
 
 final class TenantService
 {
@@ -23,6 +27,7 @@ final class TenantService
         private readonly ?MailQueueRepositoryInterface $mailQueues = null,
         private readonly ?TenantDeletionService $deletion = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?UserRepositoryInterface $users = null,
     ) {
     }
 
@@ -54,8 +59,26 @@ final class TenantService
             throw HttpException::forbidden('Only master administrators can create tenants.');
         }
         $now = Dates::now();
+        $initialAdmin = $this->initialAdminInput($input);
         $tenant = $this->persist($input, null, $now);
         $this->tenants->save($tenant);
+        if ($initialAdmin !== null && $this->users !== null) {
+            $this->users->save(new UserDTO(
+                id: Ids::new('usr'),
+                tenantId: $tenant->id,
+                name: $initialAdmin['name'],
+                email: $initialAdmin['email'],
+                title: 'Tenant Administrator',
+                passwordHash: password_hash($initialAdmin['password'], PASSWORD_DEFAULT),
+                roles: [Roles::TENANT_ADMIN],
+                groupIds: [],
+                active: true,
+                createdAt: $now,
+                updatedAt: $now,
+                lastLoginAt: null,
+                assignments: [new RoleAssignmentDTO(Roles::TENANT_ADMIN, RoleAssignmentDTO::SCOPE_TENANT, null)],
+            ));
+        }
         if ($this->mailQueues !== null && $this->mailQueues->forTenant($tenant->id) === []) {
             $this->mailQueues->save(new MailQueueDTO(
                 id: Ids::new('mq'),
@@ -128,6 +151,40 @@ final class TenantService
         return ['id' => $id, 'name' => $existing->name, 'slug' => $existing->slug, 'removed' => $removed];
     }
 
+    /** @return array{name:string,email:string,password:string}|null */
+    private function initialAdminInput(array $input): ?array
+    {
+        $admin = is_array($input['admin'] ?? null) ? $input['admin'] : [];
+        $name = trim((string) ($admin['name'] ?? $input['adminName'] ?? ''));
+        $email = strtolower(trim((string) ($admin['email'] ?? $input['adminEmail'] ?? '')));
+        $password = (string) ($admin['password'] ?? $input['adminPassword'] ?? '');
+        if ($name === '' && $email === '' && $password === '') {
+            return null;
+        }
+        $errors = [];
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 100) {
+            $errors['adminName'] = 'Tenant administrator name must be between 2 and 100 characters.';
+        }
+        if (!Input::isEmail($email)) {
+            $errors['adminEmail'] = 'Enter a valid tenant administrator email address.';
+        } elseif ($this->users !== null) {
+            foreach ($this->users->findAllByEmail($email) as $owner) {
+                if ($owner->tenantId === null) {
+                    $errors['adminEmail'] = 'This email address belongs to a platform administrator.';
+                    break;
+                }
+            }
+        }
+        $problem = Input::passwordProblem($password);
+        if ($problem !== null) {
+            $errors['adminPassword'] = $problem;
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        return ['name' => $name, 'email' => $email, 'password' => $password];
+    }
+
     private function persist(array $input, ?TenantDTO $existing, string $now): TenantDTO
     {
         $isCreate = $existing === null;
@@ -193,6 +250,57 @@ final class TenantService
             $strictFourEyes = Input::bool($input['strictFourEyes'], false);
         }
 
+        $domains = $existing?->domains ?? [];
+        if (Input::has($input, 'domains')) {
+            $rawDomains = is_array($input['domains']) ? $input['domains'] : preg_split('/[\s,]+/', (string) $input['domains']);
+            $domains = [];
+            foreach ($rawDomains ?: [] as $candidate) {
+                $host = strtolower(trim((string) $candidate));
+                if ($host === '') {
+                    continue;
+                }
+                if (preg_match('/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/', $host) !== 1) {
+                    $errors['domains'] = 'Enter valid host names such as support.example.com.';
+                    break;
+                }
+                if (!in_array($host, $domains, true)) {
+                    $domains[] = $host;
+                }
+            }
+        }
+        if (!isset($errors['domains']) && $domains !== []) {
+            foreach ($this->tenants->all() as $other) {
+                if ($other->id === $existing?->id) {
+                    continue;
+                }
+                foreach ($domains as $host) {
+                    if (in_array($host, $other->domains, true)) {
+                        $errors['domains'] = 'Domain ' . $host . ' is already assigned to another tenant.';
+                        break 2;
+                    }
+                }
+            }
+        }
+        $logoUrl = $existing?->logoUrl;
+        if (Input::has($input, 'logoUrl')) {
+            $candidate = trim((string) ($input['logoUrl'] ?? ''));
+            if ($candidate === '') {
+                $logoUrl = null;
+            } elseif (mb_strlen($candidate) > 500 || preg_match('#^(https?://|/)#i', $candidate) !== 1) {
+                $errors['logoUrl'] = 'Enter an https URL or an absolute site path for the logo.';
+            } else {
+                $logoUrl = $candidate;
+            }
+        }
+        $loginMessage = $existing?->loginMessage;
+        if (Input::has($input, 'loginMessage')) {
+            $candidate = trim((string) ($input['loginMessage'] ?? ''));
+            if (mb_strlen($candidate) > 500) {
+                $errors['loginMessage'] = 'Login message must be 500 characters or fewer.';
+            } else {
+                $loginMessage = $candidate !== '' ? $candidate : null;
+            }
+        }
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -207,6 +315,10 @@ final class TenantService
             createdAt: $existing?->createdAt ?? $now,
             updatedAt: $now,
             strictFourEyes: $strictFourEyes,
+            domains: $domains,
+            logoUrl: $logoUrl,
+            loginMessage: $loginMessage,
+            storage: $existing?->storage ?? [],
         );
     }
 }

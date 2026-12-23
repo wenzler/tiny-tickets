@@ -171,7 +171,7 @@ final class JobService
      * @param string[] $types
      * @return array{worker:string,claimed:int,succeeded:int,retried:int,deadLettered:int,jobs:array<int,array<string,mixed>>}
      */
-    public function dispatchOnce(string $workerId, int $limit = 10, ?int $leaseSeconds = null, array $types = []): array
+    public function dispatchOnce(string $workerId, int $limit = 10, ?int $leaseSeconds = null, array $types = [], ?string $tenantId = null): array
     {
         $workerId = trim($workerId);
         if ($workerId === '' || preg_match('/^[A-Za-z0-9_.:@-]{1,100}$/', $workerId) !== 1) {
@@ -180,7 +180,7 @@ final class JobService
         $limit = max(1, min(200, $limit));
         $lease = max(1, min(86400, $leaseSeconds ?? $this->defaultLeaseSeconds));
         $types = array_values(array_filter(array_map(static fn (string $t): string => strtolower(trim($t)), $types), static fn (string $t): bool => $t !== ''));
-        $claimed = $this->repo->claim($workerId, $limit, $lease, $types);
+        $claimed = $this->repo->claim($workerId, $limit, $lease, $types, $tenantId);
         $summary = ['worker' => $workerId, 'claimed' => count($claimed), 'succeeded' => 0, 'retried' => 0, 'deadLettered' => 0, 'jobs' => []];
         foreach ($claimed as $job) {
             $updated = $this->processClaimed($job, $workerId);

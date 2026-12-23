@@ -234,11 +234,11 @@ final class AttachmentService
             uploadedAt: $now,
         );
 
-        $this->storage->write($id, $bytes);
+        $this->storage->write($id, $bytes, $ctx->tenant->id);
         try {
             $this->attachments->save($attachment);
         } catch (\Throwable $e) {
-            $this->storage->delete($id);
+            $this->storage->delete($id, $ctx->tenant->id);
             throw $e;
         }
         return $attachment;
@@ -311,11 +311,11 @@ final class AttachmentService
             uploadedByName: $ctx->user->name,
             uploadedAt: Dates::now(),
         );
-        $this->storage->write($id, $bytes);
+        $this->storage->write($id, $bytes, $ctx->tenant->id);
         try {
             $this->attachments->save($attachment);
         } catch (\Throwable $e) {
-            $this->storage->delete($id);
+            $this->storage->delete($id, $ctx->tenant->id);
             throw $e;
         }
         return $attachment;
@@ -332,7 +332,7 @@ final class AttachmentService
     {
         $rows = [];
         foreach ($this->attachments->forEntity($tenantId, $entityType, $entityId) as $attachment) {
-            $bytes = $this->storage->read($attachment->id);
+            $bytes = $this->storage->read($attachment->id, $attachment->tenantId);
             if ($bytes === null || strlen($bytes) !== $attachment->sizeBytes || !hash_equals($attachment->sha256, hash('sha256', $bytes))) {
                 throw new HttpException(500, 'attachment_integrity_failed', 'This attachment failed its integrity check and was not served.');
             }
@@ -353,7 +353,7 @@ final class AttachmentService
     {
         $attachment = $this->findOrFail($ctx, $id);
         $this->assertCanViewEntity($ctx, $attachment->entityType, $attachment->entityId);
-        $bytes = $this->storage->read($attachment->id);
+        $bytes = $this->storage->read($attachment->id, $attachment->tenantId);
         if ($bytes === null) {
             throw new HttpException(500, 'attachment_integrity_failed', 'This attachment is missing from storage and cannot be served.');
         }
@@ -392,7 +392,7 @@ final class AttachmentService
             }
         }
         $this->attachments->delete($ctx->tenant->id, $attachment->id);
-        $this->storage->delete($attachment->id);
+        $this->storage->delete($attachment->id, $attachment->tenantId);
     }
 
     /** Remove every attachment metadata row and stored blob for an entity (e.g. cascade deletion). */
@@ -401,7 +401,7 @@ final class AttachmentService
         $removed = 0;
         foreach ($this->attachments->forEntity($tenantId, $entityType, $entityId) as $attachment) {
             $this->attachments->delete($tenantId, $attachment->id);
-            $this->storage->delete($attachment->id);
+            $this->storage->delete($attachment->id, $attachment->tenantId);
             $removed++;
         }
         return $removed;

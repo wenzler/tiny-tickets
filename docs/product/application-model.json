@@ -905,7 +905,8 @@
           "commands": [
             "php tests/run.php",
             "php bin/migrate-json-layout",
-            "php bin/migrate-storage",
+            "php bin/tenant-backup",
+            "php bin/tenant-restore",
             "php bin/seed-demo",
             "php bin/job-worker",
             "php bin/reporting-read-model",
@@ -3360,7 +3361,7 @@
       "label": "SQL/PDO backend, PostgreSQL partitions, scoped search and background jobs",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "SQLite/PDO relational backend and offline JSON->SQLite migration (#17), PostgreSQL PDO application store with monthly time partitions for high-volume records and yearly archive_records partitions (#18), scoped full-text search using SQLite FTS5 and PostgreSQL tsvector/GIN with recent-by-default term search, bounded history/archive date ranges and indexed exact reference/id lookup (#19), durable leased background jobs/CLI worker including PostgresJobRepository (#20), and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. Scheduled report delivery is covered by gap_kpi_reporting_exports.",
+      "summary": "Per-tenant isolated storage volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with monthly time partitions for high-volume records and yearly archive_records partitions (#18), scoped full-text search using SQLite FTS5 and PostgreSQL tsvector/GIN with recent-by-default term search, bounded history/archive date ranges and indexed exact reference/id lookup (#19), tenant-runtime durable leased background jobs/CLI worker (#20), tenant blob/cold-archive storage, portable backup/restore into fresh volumes, and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. Global shared storage drivers and backend-to-backend migration scripts were removed by DEC-060. Scheduled report delivery is covered by gap_kpi_reporting_exports.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3377,8 +3378,12 @@
         "src/Data/Sql/SqlJobRepository.php",
         "src/Data/Sql/PostgresJobRepository.php",
         "config/sql/postgres_jobs.sql",
-        "src/Services/StorageMigrationService.php",
-        "bin/migrate-storage",
+        "src/Data/Tenant/TenantStorageRouter.php",
+        "src/Data/Tenant/TenantJsonVolumeStore.php",
+        "src/Services/TenantStorageService.php",
+        "src/Services/TenantBackupService.php",
+        "bin/tenant-backup",
+        "bin/tenant-restore",
         "src/Services/JobService.php",
         "src/Services/JobHandlerRegistry.php",
         "bin/job-worker",
@@ -5567,7 +5572,7 @@
       "status": "accepted",
       "date": "2026-12-18",
       "context": "JSON files are suitable for small/demo installs but need whole-document rewrites and lack transactions or indexed filtering for larger deployments. The roadmap chose SQL/PDO as the primary scale path.",
-      "decision": "Add a PDO SQLite storage driver selected via TINY_TICKETS_STORAGE=sqlite (default json), with dedicated relational tables per entity, indexed core/filter columns, tenant keys, schema migrations, immediate transactions, WAL/busy handling, atomic sequences/outbox leases, read-only mode and an offline JSON->SQLite migration CLI with dry-run, checksum/count verification and unsafe-cutover refusal.",
+      "decision": "Add a PDO SQLite storage driver selected via TINY_TICKETS_STORAGE=sqlite (default json), with dedicated relational tables per entity, indexed core/filter columns, tenant keys, schema migrations, immediate transactions, WAL/busy handling, atomic sequences/outbox leases, read-only mode and an offline JSON->SQLite migration CLI with dry-run, checksum/count verification and unsafe-cutover refusal. (Superseded by DEC-060: SQLite is now a per-tenant volume selected in the tenant storage profile, with no global driver switch or migration CLI.)",
       "rationale": "Delivers transactional relational persistence and indexed tables without Composer dependencies or a database server, while keeping JSON tests and demo deployment zero-dependency.",
       "alternatives": [
         "Keep JSON only",
@@ -6878,7 +6883,7 @@
       "status": "accepted",
       "date": "2026-12-23",
       "context": "SQLite was a single-node relational upgrade path; production scale requires multi-writer PostgreSQL with time-partitioned high-volume records, compact yearly archive partitions, indexed exact lookups and search that does not run unbounded leading-wildcard/all-history scans across tenants.",
-      "decision": "Add PostgresConnection/PostgresDocumentStore/PostgresSchema implementing the shared storage and record-store contracts with JSONB payloads, proper timestamp/boolean types, monthly RANGE partitions for tickets/changes/problems/service_requests, yearly LIST partitions for archive_records, on-demand partition creation with advisory locks, and GIN-indexed tsvector search (plus composite queue/status/created indexes). Add SQLite FTS5 ticket/archive indexes and shared SqlTicketSearch semantics: exact reference/id lookup across active+archive, structured filters, term search defaulting to the recent active window (90-day configurable searchRecentDays), explicit bounded from/to dates for historical/archive term search with validation and searchMaxRangeDays cap, and clear field-error responses for unbounded requests. Wire storage_driver=pgsql/postgres via env/DSN credentials, PostgresJobRepository, read-only mode and offline bin/migrate-storage --driver=pgsql with transactional read-back verification and unsafe-cutover refusal. Update Tickets UI with from/to date filters, OpenAPI/docs/capability metadata and shared JSON/SQLite/PostgreSQL tests/plans.",
+      "decision": "Add PostgresConnection/PostgresDocumentStore/PostgresSchema implementing the storage and record-store contracts with JSONB payloads, proper timestamp/boolean types, monthly RANGE partitions for tickets/changes/problems/service_requests, yearly LIST partitions for archive_records, on-demand partition creation with advisory locks, and GIN-indexed tsvector search (plus composite queue/status/created indexes). Add SQLite FTS5 ticket/archive indexes and shared SqlTicketSearch semantics: exact reference/id lookup across active+archive, structured filters, term search defaulting to the recent active window (90-day configurable searchRecentDays), explicit bounded from/to dates for historical/archive term search with validation and searchMaxRangeDays cap, and clear field-error responses for unbounded requests. Update Tickets UI with from/to date filters, OpenAPI/docs/capability metadata and shared JSON/SQLite/PostgreSQL tests/plans. (Superseded by DEC-060: PostgreSQL is now a dedicated per-tenant database configured in the tenant storage profile; global TINY_TICKETS_STORAGE and bin/migrate-storage were removed.)",
       "rationale": "Preserves tenant isolation and repository contracts while pushing structured/date/term queries to indexed, partition-pruned SQLite/PostgreSQL paths; JSON remains an explicit small/demo backend with the same bounded search contract and no fake SQL/FTS claims.",
       "alternatives": [
         "Keep whole-document JSON scans for all deployments",
@@ -6895,6 +6900,39 @@
       "components": [
         "platform_core",
         "admin_governance"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ]
+    },
+    {
+      "id": "DEC-060",
+      "title": "Isolate tenants into dedicated storage volumes with platform control plane and backup/restore-only upgrades",
+      "status": "accepted",
+      "date": "2026-12-23",
+      "context": "The shared multi-tenant SQLite/PostgreSQL design and global TINY_TICKETS_STORAGE switch did not give tenants a hard legal/storage boundary; blobs, archives and tenant jobs also needed to live inside the tenant volume, and backend changes needed a clean backup/restore story instead of migration scripts.",
+      "decision": "Introduce a local JSON platform control plane (tenants.json, secrets.json, rate_limits.json, platform jobs) above physically isolated tenant volumes. Each tenant storage profile selects json, sqlite or pgsql with encrypted write-only credentials, region/blobRegion and optional blob/cold paths; TenantStorageRouter routes control documents to the control store and all tenant documents, blobs, cold archives, jobs, outbox, mail queues and app namespaces to the tenant volume. Add explicit /api/control routes, TenantResolver (/t/<slug>/, domains/subdomains, tenant query/body), tenant-aware login with duplicate emails and pre-auth branding, path-scoped sessions, realm mismatch rejection, initial tenant administrator handover, tenant storage UI, and portable whole-tenant backup/restore into fresh volumes (bin/tenant-backup/bin/tenant-restore, API routes, checksum verification, optional target storage/admin). Remove global storage driver config, shared multi-tenant runtime paths and backend-to-backend migration tooling; upgrades/backend changes use backup/restore only.",
+      "rationale": "Makes the tenant a hard physical and legal boundary, keeps control-plane data small and local, lets each tenant choose JSON/SQLite/PostgreSQL and blob/archive location independently, and makes upgrades/restores explicit and verifiable without runtime compatibility shims or migration scripts.",
+      "alternatives": [
+        "Keep one shared multi-tenant SQLite/PostgreSQL database with tenant_id filters",
+        "Keep global TINY_TICKETS_STORAGE and backend migration scripts",
+        "Store tenant blobs and archives in a shared global directory",
+        "Infer tenant from the signed-in user only after authentication"
+      ],
+      "consequences": [
+        "No shared multi-tenant SQLite/PostgreSQL database; each tenant has one isolated JSON directory, SQLite file or PostgreSQL database plus tenant-owned blobs/archives/jobs",
+        "Tenant-aware login resolves tenant before auth via path/domain/subdomain/query/selector; duplicate emails are allowed across tenants and pre-auth branding is tenant-scoped",
+        "Platform control APIs live under /api/control and reject tenant realms; tenant admins manage own storage/LDAP/users while master admins provision/hand over tenants",
+        "Backend changes/upgrades require backup + restore into a fresh tenant volume; global storage config and bin/migrate-storage/StorageMigrationService are removed",
+        "Acceptance matrix covers mixed backends, realm boundaries, blob/cold archive isolation, tenant jobs, app namespaces, backup integrity/restore and deletion"
+      ],
+      "components": [
+        "platform_core",
+        "admin_governance",
+        "directory_identity"
       ],
       "roles": [
         "service_manager",

@@ -66,7 +66,8 @@ final class ReportingQueryService
             return ['rows' => [], 'total' => 0, 'truncated' => false, 'scanned' => 0, 'mode' => $this->driver()];
         }
         $limit = max(1, $limit);
-        if ($this->store instanceof RecordStoreInterface) {
+        if ($this->store instanceof RecordStoreInterface
+            && (!method_exists($this->store, 'supportsRecordStoreForTenant') || $this->store->supportsRecordStoreForTenant($tenantId))) {
             try {
                 $criteria = $this->criteria($collection, $query, $applyDate);
                 $rows = $this->store->reportingRows($file, $tenantId, $criteria, $limit, $filter);

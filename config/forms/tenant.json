@@ -107,6 +107,119 @@
       }
     },
     {
+      "name": "domains",
+      "label": {
+        "en": "Custom domains / hostnames",
+        "de": "Eigene Domains / Hostnamen",
+        "ru": "Пользовательские домены / хосты"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "placeholder": "support.example.com\nitsm.example.org",
+      "help": {
+        "en": "One host name per line. The platform resolves the tenant before sign-in from these domains (or a tenant slug subdomain).",
+        "de": "Ein Hostname pro Zeile. Die Plattform löst den Mandanten vor der Anmeldung über diese Domains (oder eine Mandanten-Slug-Subdomain) auf.",
+        "ru": "По одному имени хоста в строке. Платформа определяет арендатора до входа по этим доменам (или поддомену slug арендатора)."
+      }
+    },
+    {
+      "name": "logoUrl",
+      "label": {
+        "en": "Logo URL",
+        "de": "Logo-URL",
+        "ru": "URL логотипа"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 500,
+      "placeholder": "https://example.com/logo.png",
+      "help": {
+        "en": "Optional public logo shown during tenant-aware sign-in.",
+        "de": "Optionales öffentliches Logo für die mandantenabhängige Anmeldung.",
+        "ru": "Необязательный публичный логотип на странице входа арендатора."
+      }
+    },
+    {
+      "name": "loginMessage",
+      "label": {
+        "en": "Sign-in message",
+        "de": "Anmeldehinweis",
+        "ru": "Сообщение для входа"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "help": {
+        "en": "Optional message shown below the tenant sign-in heading.",
+        "de": "Optionaler Hinweis unter der Anmeldeüberschrift des Mandanten.",
+        "ru": "Необязательное сообщение под заголовком входа арендатора."
+      }
+    },
+    {
+      "name": "adminName",
+      "label": {
+        "en": "Initial tenant administrator name",
+        "de": "Name des ersten Mandantenadministrators",
+        "ru": "Имя первого администратора арендатора"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 100,
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": true
+      },
+      "help": {
+        "en": "Creates a local tenant administrator and hands the tenant over. Leave all admin fields blank to provision identities later.",
+        "de": "Erstellt einen lokalen Mandantenadministrator und übergibt den Mandanten. Lassen Sie alle Admin-Felder leer, um Konten später anzulegen.",
+        "ru": "Создаёт локального администратора арендатора и передаёт ему рабочее пространство. Оставьте поля пустыми, чтобы создать учётные записи позже."
+      }
+    },
+    {
+      "name": "adminEmail",
+      "label": {
+        "en": "Initial administrator email",
+        "de": "E-Mail des ersten Administrators",
+        "ru": "Email первого администратора"
+      },
+      "type": "email",
+      "col": 4,
+      "required": false,
+      "maxLength": 190,
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": true
+      }
+    },
+    {
+      "name": "adminPassword",
+      "label": {
+        "en": "Initial administrator password",
+        "de": "Passwort des ersten Administrators",
+        "ru": "Пароль первого администратора"
+      },
+      "type": "password",
+      "col": 4,
+      "required": false,
+      "minLength": 12,
+      "maxLength": 200,
+      "autocomplete": "new-password",
+      "visibleIf": {
+        "context": "isCreate",
+        "equals": true
+      },
+      "help": {
+        "en": "At least 12 characters including a letter and a number. Required when name and email are provided.",
+        "de": "Mindestens 12 Zeichen inklusive Buchstabe und Zahl. Erforderlich, wenn Name und E-Mail angegeben sind.",
+        "ru": "Не менее 12 символов, включая букву и цифру. Требуется, если указаны имя и email."
+      }
+    },
+    {
       "name": "strictFourEyes",
       "label": {
         "en": "Strict four-eyes approvals",

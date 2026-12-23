@@ -147,7 +147,7 @@ export async function renderTenantsPage(navCtx) {
       const created = await openFormModal({
         title: t('pages.tenants.addTenant'),
         formName: 'tenant',
-        values: { supportEmail: '', timezone: 'UTC', brandColor: '#4f8cff', strictFourEyes: false },
+        values: { supportEmail: '', timezone: 'UTC', brandColor: '#4f8cff', strictFourEyes: false, domains: '', logoUrl: '', loginMessage: '', adminName: '', adminEmail: '', adminPassword: '' },
         context: { isCreate: true },
         submitLabel: t('pages.tenants.createTenant'),
         busyLabel: t('pages.tenants.creatingTenant'),
@@ -175,6 +175,9 @@ export async function renderTenantsPage(navCtx) {
           timezone: tenant.timezone,
           brandColor: tenant.brandColor || '#4f8cff',
           strictFourEyes: Boolean(tenant.strictFourEyes),
+          domains: Array.isArray(tenant.domains) ? tenant.domains.join('\n') : '',
+          logoUrl: tenant.logoUrl || '',
+          loginMessage: tenant.loginMessage || '',
         },
         context: { isCreate: false },
         submitLabel: t('pages.tenants.saveTenant'),

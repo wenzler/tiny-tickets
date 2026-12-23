@@ -38,15 +38,15 @@ final class CredentialVerifier
     ) {
     }
 
-    public function verify(string $email, string $password): ?UserDTO
+    public function verify(string $email, string $password, ?string $tenantId = null): ?UserDTO
     {
         $email = Input::normalizeEmail($email);
         if ($email === '' || $password === '') {
             return null;
         }
-        $user = $this->resolveDemoAlias($email);
+        $user = $this->resolveDemoAlias($email, $tenantId);
         if ($user === null) {
-            return $this->provisioning?->authenticate($email, $password);
+            return $this->provisioning?->authenticate($email, $password, $tenantId);
         }
         if (!$user->active) {
             return null;
@@ -55,7 +55,7 @@ final class CredentialVerifier
             return null;
         }
         if ($user->authSource === 'ldap' && $this->provisioning !== null) {
-            return $this->provisioning->authenticate($email, $password);
+            return $this->provisioning->authenticate($email, $password, $tenantId ?? $user->tenantId);
         }
         if (!$this->directories->authenticate($user, $password)) {
             return null;
@@ -63,20 +63,26 @@ final class CredentialVerifier
         return $this->repairLegacyDemoEmail($user, $password);
     }
 
-    private function resolveDemoAlias(string $email): ?UserDTO
+    private function resolveDemoAlias(string $email, ?string $tenantId = null): ?UserDTO
     {
-        $user = $this->users->findByEmail($email);
-        if ($user !== null) {
-            return $user;
+        $candidates = $tenantId !== null
+            ? array_filter([$this->users->findByTenantEmail($tenantId, $email)])
+            : $this->users->findAllByEmail($email);
+        if (count($candidates) === 1) {
+            return array_values($candidates)[0];
+        }
+        if (count($candidates) > 1) {
+            return null; // ambiguous on shared host; tenant must be resolved first
         }
         if (!str_contains($email, '@')) {
-            return $this->users->findByEmail($email . '@' . self::DEMO_EMAIL_DOMAIN);
+            $alias = $email . '@' . self::DEMO_EMAIL_DOMAIN;
+            return $tenantId !== null ? $this->users->findByTenantEmail($tenantId, $alias) : $this->singleByEmail($alias);
         }
         $suffix = '@' . self::DEMO_EMAIL_DOMAIN;
         if (str_ends_with($email, $suffix)) {
             $local = substr($email, 0, -strlen($suffix));
             if (in_array($local, self::LEGACY_DEMO_LOGINS, true)) {
-                return $this->users->findByEmail($local);
+                return $tenantId !== null ? $this->users->findByTenantEmail($tenantId, $local) : $this->singleByEmail($local);
             }
         }
         return null;
@@ -89,10 +95,18 @@ final class CredentialVerifier
             return $user;
         }
         $target = $user->email . '@' . self::DEMO_EMAIL_DOMAIN;
-        $existing = $this->users->findByEmail($target);
+        $existing = $user->tenantId !== null
+            ? $this->users->findByTenantEmail($user->tenantId, $target)
+            : $this->singleByEmail($target);
         if ($existing === null || $existing->id === $user->id) {
             $user->email = $target;
         }
         return $user;
+    }
+
+    private function singleByEmail(string $email): ?UserDTO
+    {
+        $matches = $this->users->findAllByEmail($email);
+        return count($matches) === 1 ? $matches[0] : null;
     }
 }

@@ -14,6 +14,11 @@ export function renderLoginPage() {
   const loginContext = store.state.loginContext || {};
   const companyName = String(loginContext.companyName || '').trim();
   const modules = Array.isArray(loginContext.modules) ? loginContext.modules : [];
+  const tenant = loginContext.tenant && typeof loginContext.tenant === 'object' ? loginContext.tenant : null;
+  const tenants = Array.isArray(loginContext.tenants) ? loginContext.tenants : [];
+  const brandColor = tenant && /^#[0-9a-fA-F]{6}$/.test(tenant.brandColor || '') ? tenant.brandColor : '';
+  const loginMessage = tenant && typeof tenant.loginMessage === 'string' ? tenant.loginMessage : '';
+  if (brandColor) document.documentElement.style.setProperty('--tt-accent', brandColor);
   const headingText = companyName ? `${companyName} - ITSM` : 'ITSM';
 
   const app = renderPublicLayout({
@@ -25,6 +30,7 @@ export function renderLoginPage() {
           <span class="tt-eyebrow"><i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.welcome'))}</span>
           <h1 data-login-heading>${companyName ? `${escapeHtml(companyName)} - <span>ITSM</span>` : '<span>ITSM</span>'}</h1>
           <p>${escapeHtml(t('pages.login.welcomeTo', { company: companyName || t('pages.login.thisWorkspace') }))}</p>
+          ${loginMessage ? `<p class="tt-auth-tenant-message" data-login-message>${escapeHtml(loginMessage)}</p>` : ''}
           ${modules.length ? `<div class="tt-hero-points" data-login-modules aria-label="${escapeHtml(t('pages.login.enabledModules'))}">
             ${modules.map((module) => `
               <div class="tt-hero-point" data-login-module="${escapeHtml(module.id || '')}">
@@ -38,6 +44,13 @@ export function renderLoginPage() {
           <p class="tt-auth-lead">${escapeHtml(t('pages.login.lead'))}</p>
           <div class="alert alert-danger d-none" id="login-error" role="alert"></div>
           <form id="login-form" novalidate>
+            ${!tenant && tenants.length > 1 ? `<div class="mb-3">
+              <label class="form-label" for="login-tenant">${escapeHtml(t('pages.login.tenant'))}</label>
+              <select class="form-select" id="login-tenant" name="tenant" required>
+                <option value="">${escapeHtml(t('pages.login.selectTenant'))}</option>
+                ${tenants.map((item) => `<option value="${escapeHtml(item.slug || '')}">${escapeHtml(item.name || item.slug || '')}</option>`).join('')}
+              </select>
+            </div>` : ''}
             <div class="mb-3">
               <label class="form-label" for="login-email">${escapeHtml(t('pages.login.workEmail'))}</label>
               <div class="input-group">
@@ -70,6 +83,7 @@ export function renderLoginPage() {
   const submitBtn = app.querySelector('#login-submit');
   const emailInput = app.querySelector('#login-email');
   const passwordInput = app.querySelector('#login-password');
+  const tenantInput = app.querySelector('#login-tenant');
 
   const showError = (message) => {
     errorEl.textContent = message;
@@ -90,6 +104,12 @@ export function renderLoginPage() {
     errorEl.classList.add('d-none');
     const email = emailInput.value.trim();
     const password = passwordInput.value;
+    const selectedTenant = tenantInput ? tenantInput.value : (tenant?.slug || '');
+    if (tenantInput && !selectedTenant) {
+      showError(t('pages.login.selectTenantRequired'));
+      tenantInput.focus();
+      return;
+    }
     if (!email || !password) {
       showError(t('pages.login.credentialsRequired'));
       if (!email) emailInput.focus(); else passwordInput.focus();
@@ -97,7 +117,7 @@ export function renderLoginPage() {
     }
     setButtonLoading(submitBtn, true, t('pages.login.signingIn'));
     try {
-      const context = await dataSource.login(email, password);
+      const context = await dataSource.login(email, password, selectedTenant);
       store.applyContext(context);
       dataSource.clearFormCache();
       let next = mainAppHash();

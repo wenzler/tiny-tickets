@@ -45,7 +45,7 @@ data/tenants/<tenantId>/
       work_plaza_products.json
 ```
 
-Stage 1 packages stay inside the platform-managed tenant boundary. Stage 2 uses a storage provider boundary: the dependency-free reference adapter `LocalColdArchiveProvider` writes checksummed packages to the configured cold directory (`TINY_TICKETS_COLD_ARCHIVE_DIR`, default `<data parent>/data-cold-archive`), outside the tenant tree. Remote/tape/object-storage adapters implement `ArchiveStorageProviderInterface` in external workers/providers; core never performs network I/O.
+Stage 1 packages stay inside the platform-managed tenant boundary. Stage 2 uses a storage provider boundary: the dependency-free reference adapter `LocalColdArchiveProvider` writes checksummed packages to the tenant's cold archive directory inside its blob/storage area (`<tenant blob directory>/cold_archive` by default, or `blob.coldPath` when configured; `TINY_TICKETS_COLD_ARCHIVE_DIR` remains an optional provider root override). Remote/tape/object-storage adapters implement `ArchiveStorageProviderInterface` in external workers/providers; core never performs network I/O.
 
 ## Policies
 
@@ -85,7 +85,7 @@ Defaults and the controlled action/mode vocabularies live in `config/itsm/govern
 - **Governance UI:** **Preview archive** (dry run) shows eligible counts and stage outcomes, **Run archive now** applies enabled policies and records the result in the lifecycle ledger. Cross-app near-line stage-1 entries and Doc Drawer packages can be restored from the Governance page; stage-2 packages have **Restore to stage 1**; pending destruction/review items, review-required entries and four-eyes approval requests each have dedicated workflow sections. Legal holds can be created and released with reasons, or requested through the four-eyes approval workflow.
 - **API:** `GET /api/governance/lifecycle`, `PATCH /api/governance/lifecycle/policies/{objectType}`, `POST /api/governance/lifecycle/run` (`{dryRun, objectTypes?}`), `POST /api/governance/lifecycle/drawers/{id}/restore`, `POST /api/governance/lifecycle/stage1/{objectType}/{id}/restore` (`{dryRun?}`), `POST /api/governance/lifecycle/stage2/{id}/restore` (`{dryRun?}`), `GET/POST /api/governance/lifecycle/approvals`, `POST /api/governance/lifecycle/approvals/{id}/decision` (`{decision: approve|reject, note}`), `POST /api/governance/lifecycle/holds`, `POST /api/governance/lifecycle/holds/{id}/release` (`{reason}`).
 - **Durable worker:** enqueue job type `data_lifecycle` (payload `{dryRun?, objectTypes?}`, tenant-scoped or global) and process it through the existing leased CLI worker (`bin/job-worker --once --type=data_lifecycle`). The same sweep performs stage-1 moves, stage-2 cold storage moves and retention-snapshot expiry. The existing `archive_records` job remains available for legacy core-record-only sweeps.
-- **Legacy CLI:** `php bin/archive-records [--days=90] [--dry-run]` continues to archive the four core record types directly.
+- **Legacy CLI:** `php bin/archive-records [--days=90] [--tenant=<slug|id>] [--dry-run]` continues to archive the four core record types directly (all tenants or one tenant runtime).
 - **Offline migration:** `php bin/migrate-governance-lifecycle [--data-dir=DIR] [--sqlite=FILE] [--dry-run]` normalises existing policy documents to include all provider object types, stage settings/revision and the review/anonymize actions/modes, adds `tombstones` to existing stage-2 documents and normalises hold documents. It is idempotent.
 
 ## Stage 2 long-term storage

@@ -14,6 +14,14 @@ The check runs in the PHP test suite and `npm run test:all` (via `npm run test:o
 
 Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a presentation layer. The browser (or any other client) owns localization, themes, badges, icons and value formatting.
 
+## Tenant realms, login and control plane
+
+- **Tenant resolution before auth:** `/t/<slug>/...` path prefix, configured host/domain/subdomain (`tenants.json` `domains` or `<slug>.<host>`), `tenant`/`tenantSlug` query parameter, or login body `tenant`. `GET /api/auth/session` returns pre-auth `loginContext` (tenant branding/logo/login message/domains and enabled modules) without tenant business data; `GET /api/auth/tenants` lists public workspaces for shared-host selectors.
+- **Duplicate emails and tenant-scoped sessions:** the same email may exist in multiple tenants; login resolves the account inside the selected tenant (ambiguous shared-host login returns `401 invalid_credentials`). Sessions are path-scoped for `/t/<slug>/` realms and reject cross-tenant session use; master administrators can switch tenants explicitly.
+- **Realm split:** platform control-plane routes live under `/api/control/...` (tenant registry, provisioning, backup/restore, storage profiles) and return `403 realm_mismatch` when called under a tenant path or tenant query realm. Tenant APIs remain under `/api/...` in the resolved tenant realm.
+- **Tenant storage APIs:** `GET/PUT /api/tenants/{id}/storage`, `POST /api/tenants/{id}/storage/test` (own tenant with `core:admin.storage` or master) and `/api/control/tenants/{id}/storage*` (master). Responses expose only public profile summaries; credentials/DSNs are write-only, encrypted at rest and never returned. Changing backend/volume path requires `confirmStorageReset: true` and starts a fresh volume (`409 storage_reset_confirmation_required` otherwise).
+- **Backup/restore:** `POST /api/control/tenants/{id}/backup` / `POST /api/tenants/{id}/backup` returns a `tiny-tickets-tenant-backup` v1 package with SHA-256 checksum; `POST /api/control/tenants/restore` (master only) restores into a fresh tenant volume with optional storage profile and initial tenant administrator handover. See [`storage.md`](storage.md).
+
 ## Scoped incident search (`GET /api/tickets`)
 
 `GET /api/tickets` returns only incidents visible to the caller's tenant/permission scope. Query parameters: `search` (max 200 chars), `status`/`statuses`, `priority`, `category`, `groupId`/`groupIds`, `assigneeId`, `unassigned`, `assetId`, `openedBy`/`reportedById`, `majorIncident`, `archived=exclude|include|only` (default `exclude`), `from`/`to` (`YYYY-MM-DD` or ISO-8601 UTC), `sort`, `order`, `limit` (1-100) and `offset`. OpenAPI defines the `Search`, `Archived`, `From`, `To`, `Status`, `Limit`, `Offset`, `Sort` and `Order` parameters.

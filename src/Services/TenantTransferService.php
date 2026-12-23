@@ -125,6 +125,9 @@ final class TenantTransferService
                 'timezone' => $tenant->timezone,
                 'brandColor' => $tenant->brandColor,
                 'strictFourEyes' => $tenant->strictFourEyes,
+                'domains' => array_values($tenant->domains),
+                'logoUrl' => $tenant->logoUrl,
+                'loginMessage' => $tenant->loginMessage,
             ],
             'users' => $users,
             'groups' => array_map(static fn (GroupDTO $g): array => $g->toArray(), $this->app->groupsRepo->forTenant($tenantId)),
@@ -286,7 +289,7 @@ final class TenantTransferService
             $attachments = [];
             if ($includeAttachments) {
                 foreach ($this->app->attachmentsRepo->forTenant($tenantId) as $attachment) {
-                    $bytes = $this->app->attachmentStorage->read($attachment->id);
+                    $bytes = $this->app->attachmentStorage->read($attachment->id, $tenantId);
                     if ($bytes === null) {
                         $warnings[] = sprintf('Attachment %s (%s) is missing from storage and was skipped.', $attachment->id, $attachment->filename);
                         continue;
@@ -371,6 +374,9 @@ final class TenantTransferService
             'timezone' => $sourceTenant['timezone'] ?? 'UTC',
             'brandColor' => $sourceTenant['brandColor'] ?? '#4f8cff',
             'strictFourEyes' => (bool) ($sourceTenant['strictFourEyes'] ?? false),
+            'domains' => is_array($sourceTenant['domains'] ?? null) ? $sourceTenant['domains'] : [],
+            'logoUrl' => $sourceTenant['logoUrl'] ?? null,
+            'loginMessage' => $sourceTenant['loginMessage'] ?? null,
         ];
 
         if ($dryRun) {
@@ -609,10 +615,16 @@ final class TenantTransferService
                     $warnings[] = 'Skipped a user without an email address.';
                     continue;
                 }
-                $existing = $this->app->usersRepo->findByEmail($email);
-                if ($existing !== null && (!$isDryPlaceholder) && $existing->tenantId !== $realTarget) {
-                    $warnings[] = sprintf('Skipped user %s: this email already belongs to another tenant.', $email);
-                    continue;
+                $existing = $this->app->usersRepo->findByTenantEmail($realTarget, $email);
+                if ($existing === null) {
+                    $globalOwners = array_values(array_filter(
+                        $this->app->usersRepo->findAllByEmail($email),
+                        static fn ($owner): bool => $owner->tenantId === null
+                    ));
+                    if ($globalOwners !== []) {
+                        $warnings[] = sprintf('Skipped user %s: this email belongs to a platform administrator.', $email);
+                        continue;
+                    }
                 }
                 $newId = $existing !== null && !$isDryPlaceholder ? $existing->id : Ids::new('usr');
                 $userMap[$oldId] = $newId;
@@ -2543,7 +2555,7 @@ final class TenantTransferService
             unset($raw['contentBase64']);
             $counts['attachments']++;
             if (!$dry) {
-                $this->app->attachmentStorage->write($newAttachmentId, $bytes);
+                $this->app->attachmentStorage->write($newAttachmentId, $bytes, $realTarget);
                 $this->app->attachmentsRepo->save(AttachmentDTO::fromArray($raw));
             }
         }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Transformers;
 
 use TinyTickets\Dto\TenantDTO;
+use TinyTickets\Support\TenantStorageProfile;
 
 final class TenantTransformer
 {
@@ -18,6 +19,10 @@ final class TenantTransformer
             'supportEmail' => $tenant->supportEmail,
             'timezone' => $tenant->timezone,
             'brandColor' => $tenant->brandColor,
+            'domains' => array_values($tenant->domains),
+            'logoUrl' => $tenant->logoUrl,
+            'loginMessage' => $tenant->loginMessage,
+            'storage' => TenantStorageProfile::publicSummary($tenant->storage),
             'strictFourEyes' => $tenant->strictFourEyes,
             'isCurrent' => $isCurrent,
             'createdAt' => $tenant->createdAt,

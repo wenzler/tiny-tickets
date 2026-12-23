@@ -24,6 +24,7 @@ use TinyTickets\Modules\AttachmentModule;
 use TinyTickets\Modules\CategoryModule;
 use TinyTickets\Modules\ChangeModule;
 use TinyTickets\Modules\ReleaseModule;
+use TinyTickets\Modules\ControlModule;
 use TinyTickets\Modules\CoreModule;
 use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
@@ -95,11 +96,10 @@ use TinyTickets\Data\Json\JsonFeedbackRepository;
 use TinyTickets\Data\Json\JsonPirRepository;
 use TinyTickets\Data\Json\JsonImprovementActionRepository;
 use TinyTickets\Data\Json\JsonFileStore;
-use TinyTickets\Data\Sql\PostgresConnection;
-use TinyTickets\Data\Sql\PostgresDocumentStore;
-use TinyTickets\Data\Sql\PostgresJobRepository;
-use TinyTickets\Data\Sql\SqlDocumentStore;
-use TinyTickets\Data\Sql\SqlJobRepository;
+use TinyTickets\Data\Tenant\TenantStorageRouter;
+use TinyTickets\Services\TenantBackupService;
+use TinyTickets\Services\TenantStorageService;
+use TinyTickets\Services\TenantResolver;
 use TinyTickets\Contracts\ArchiveStorageProviderInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonGroupRepository;
@@ -378,6 +378,10 @@ final class App
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
     public readonly StorageCapabilitiesDTO $storageCapabilities;
+    public readonly TenantStorageRouter $platformStore;
+    public readonly TenantStorageService $tenantStorageService;
+    public readonly TenantBackupService $tenantBackupService;
+    public readonly TenantResolver $tenantResolver;
     public readonly JsonDrawerRepository $drawersRepo;
     public readonly DrawerStorage $drawerStorage;
     public readonly DrawerAccessService $drawerAccess;
@@ -437,29 +441,11 @@ final class App
         $this->authorization = new AuthorizationService($this->authorizationPolicies);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
-        $storageConfig = is_array($config['storage'] ?? null) ? $config['storage'] : [];
-        $storageDriver = strtolower(trim((string) ($config['storage_driver'] ?? $storageConfig['driver'] ?? 'json')));
-        if ($storageDriver === '') {
-            $storageDriver = 'json';
-        }
-        if ($storageDriver === 'postgres') {
-            $storageDriver = 'pgsql';
-        }
-        if (!in_array($storageDriver, ['json', 'sqlite', 'pgsql'], true)) {
-            throw new \RuntimeException('Unsupported storage driver: ' . $storageDriver . ' (expected json, sqlite or pgsql).');
-        }
-        if ($storageDriver === 'sqlite') {
-            $sqlitePath = trim((string) ($config['sqlite_path'] ?? $storageConfig['sqlite_path'] ?? ''));
-            if ($sqlitePath === '') {
-                $sqlitePath = $dataDir . '/storage.sqlite';
-            }
-            $this->store = new SqlDocumentStore($dataDir, $sqlitePath, $this->readOnly);
-        } elseif ($storageDriver === 'pgsql') {
-            $connection = PostgresConnection::fromConfig(array_merge($config, ['storage' => $storageConfig]), $this->readOnly);
-            $this->store = new PostgresDocumentStore($dataDir, $connection);
-        } else {
-            $this->store = new JsonFileStore($dataDir, $this->readOnly);
-        }
+        // Local JSON control plane: tenants, identities, throttles and control jobs.
+        // Tenant business data is routed to each tenant's isolated storage volume.
+        $controlStore = new JsonFileStore($dataDir, $this->readOnly);
+        $this->store = new TenantStorageRouter($dataDir, $controlStore, $config, $this->readOnly);
+        $this->platformStore = $this->store;
         $this->storageCapabilities = $this->store->capabilities();
         $this->workPlazaInventory = new WorkPlazaInventoryService($this->store, $this->authorization);
         $this->fulfilmentHooks = new FulfilmentHookRegistry();
@@ -471,9 +457,10 @@ final class App
         $this->usersRepo = new JsonUserRepository($this->store);
         $this->assetsRepo = new JsonAssetRepository($this->store);
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
-        $this->attachmentStorage = new AttachmentStorage($this->store->directory());
+        $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store);
         $this->archiveStore = new JsonArchiveStore($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
+        $this->tenantResolver = new TenantResolver($this->tenantsRepo);
         $this->groupsRepo = new JsonGroupRepository($this->store);
         $this->rulesRepo = new JsonRoutingRuleRepository($this->store);
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
@@ -564,7 +551,7 @@ final class App
         if ($coldArchiveDir === '') {
             $coldArchiveDir = dirname($dataDir) . '/' . basename($dataDir) . '-cold-archive';
         }
-        $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir);
+        $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir, fn (string $tenantId): ?string => $this->store->tenantColdArchiveDirectory($tenantId));
         $this->archiveHoldService = new ArchiveHoldService($this->store);
         $this->archiveObjectProviders = new ArchiveObjectProviderRegistry();
         $packageStore = new Stage1PackageStore($this->store);
@@ -682,7 +669,8 @@ final class App
             $this->authManager,
             $this->credentialVerifier,
             $this->readOnly,
-            $this->appTokens
+            $this->appTokens,
+            $this->tenantResolver
         );
         $this->approvalPolicyService = new ApprovalPolicyService($this->usersRepo, $this->itsm);
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo, $this->authorization);
@@ -692,13 +680,11 @@ final class App
         $this->categoryService = new CategoryService($this->categoriesRepo, $this->itsm);
         $this->slaLevelService = new SlaLevelService($this->slaLevelsRepo, $this->itsm, $this->dataListService);
         $this->sla = new SlaService($this->itsm, $this->slaCalendarService, $this->slaPolicyService, $this->slaLevelService, $this->assetsRepo);
-        $this->jobRepository = match (true) {
-            $this->store instanceof SqlDocumentStore => new SqlJobRepository($this->store),
-            $this->store instanceof PostgresDocumentStore => new PostgresJobRepository($this->store->pdo()),
-            default => new JsonJobRepository($this->store),
-        };
+        // Tenant-runtime jobs are stored inside each tenant volume; platform jobs stay in the control store.
+        $this->jobRepository = new JsonJobRepository($this->store);
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider);
-        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization);
+        $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
+        $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization);
         $this->assetService = new AssetService(
             $this->assetsRepo,
             $this->sequenceRepo,
@@ -802,6 +788,7 @@ final class App
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
+        $this->modules->register(new ControlModule());
         $this->modules->register(new IncidentModule());
         $this->modules->register(new ChangeModule());
         $this->modules->register(new ReleaseModule());
@@ -963,6 +950,7 @@ final class App
         $this->jobHandlers->register(new ArchiveRecordsJobHandler($this->archiveService));
         $this->jobService = new JobService($this->jobRepository, $this->jobHandlers, $this->tenantsRepo);
         $this->tenantTransferService = new TenantTransferService($this);
+        $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);
         $projectCatalog = new ProjectCatalog($this->itsm);
         $this->projectInsights = new ProjectInsightsService($this->projectsRepo, $this->sprintsRepo, $this->workItemsRepo, $this->projectHistoryRepo, $projectCatalog, $this->projectAccess);
         $this->prince2Service = new Prince2Service($this->store, $this->projectsRepo, $this->workItemsRepo, $this->sprintsRepo, $this->ticketsRepo, $this->changesRepo, $this->releasesRepo, $this->usersRepo, $this->projectInsights, $this->projectAccess, $projectCatalog);
@@ -1052,6 +1040,17 @@ final class App
     public function handle(Request $request): Response
     {
         try {
+            $pathTenant = $this->tenantResolver->pathTenant($request);
+            if ($pathTenant !== null) {
+                $request = $request->withPath($pathTenant['path'], $pathTenant['slug']);
+            }
+            // Explicit realm split: platform control-plane routes are never reachable
+            // under a tenant path realm or a tenant query parameter.
+            if (str_starts_with($request->path, '/api/control')) {
+                if ($request->resolvedTenantSlug !== null || trim((string) ($request->queryString('tenant') ?? '')) !== '') {
+                    throw new HttpException(403, 'realm_mismatch', 'Platform control-plane APIs must be called from the platform realm.');
+                }
+            }
             if ($this->readOnly && in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
                 $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant', '/api/platform/app-tokens/client-credentials'];
                 if (!in_array($request->path, $readOnlyAllowed, true)) {

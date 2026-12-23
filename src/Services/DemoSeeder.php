@@ -316,14 +316,14 @@ final class DemoSeeder
     /** Match both the valid demo address and the legacy bare-identifier seed. */
     private function demoAccountExists(string $email): bool
     {
-        if ($this->app->usersRepo->findByEmail($email) !== null) {
+        if ($this->app->usersRepo->findByTenantEmail($this->tenantId, $email) !== null) {
             return true;
         }
         $domain = '@northwind.example';
         if (str_ends_with($email, $domain)) {
             $local = substr($email, 0, -strlen($domain));
             if (str_starts_with($local, 'demo')) {
-                return $this->app->usersRepo->findByEmail($local) !== null;
+                return $this->app->usersRepo->findByTenantEmail($this->tenantId, $local) !== null;
             }
         }
         return false;
@@ -2344,7 +2344,7 @@ final class DemoSeeder
                 return;
             }
             $email = $this->uniqueEmail('svc-work-plaza@northwind.example');
-            $serviceUser = $this->app->usersRepo->findByEmail($email);
+            $serviceUser = $this->app->usersRepo->findByTenantEmail($this->tenantId, $email);
             if ($serviceUser === null) {
                 $serviceUser = $this->app->userService->create($this->ctx, [
                     'name' => 'Work Plaza Service Principal',
@@ -2444,14 +2444,14 @@ final class DemoSeeder
             $candidates[] = $preferred . '+' . $slug . '@northwind.example';
         }
         foreach ($candidates as $candidate) {
-            if ($this->app->usersRepo->findByEmail($candidate) === null) {
+            if ($this->app->usersRepo->findByTenantEmail($this->tenantId, $candidate) === null) {
                 return $candidate;
             }
         }
         $base = $candidates[count($candidates) - 1];
         [$local, $domain] = explode('@', $base, 2);
         $n = 2;
-        while ($this->app->usersRepo->findByEmail($local . $n . '@' . $domain) !== null) {
+        while ($this->app->usersRepo->findByTenantEmail($this->tenantId, $local . $n . '@' . $domain) !== null) {
             $n++;
         }
         return $local . $n . '@' . $domain;

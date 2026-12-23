@@ -33,6 +33,8 @@ final class Request
         public readonly array $form = [],
         /** Normalised single-file uploads from $_FILES keyed by field name. */
         public readonly array $files = [],
+        /** Tenant slug extracted from an explicit /t/<slug>/ path prefix, if any. */
+        public readonly ?string $resolvedTenantSlug = null,
     ) {
     }
 
@@ -142,6 +144,26 @@ final class Request
             $basePath,
             $form,
             $files,
+        );
+    }
+
+    public function withPath(string $path, ?string $resolvedTenantSlug = null): self
+    {
+        return new self(
+            $this->method,
+            $path,
+            $this->query,
+            $this->headers,
+            $this->rawBody,
+            $this->cookies,
+            $this->ip,
+            $this->remoteUser,
+            $this->phpAuthUser,
+            $this->phpAuthPassword,
+            $this->basePath,
+            $this->form,
+            $this->files,
+            $resolvedTenantSlug ?? $this->resolvedTenantSlug,
         );
     }
 

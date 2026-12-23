@@ -16,6 +16,12 @@ final class TenantDTO
         public string $createdAt,
         public string $updatedAt,
         public bool $strictFourEyes = false,
+        /** @var string[] public host/domain bindings for tenant resolution */
+        public array $domains = [],
+        public ?string $logoUrl = null,
+        public ?string $loginMessage = null,
+        /** @var array<string, mixed> encrypted tenant storage profile (control plane only) */
+        public array $storage = [],
     ) {
     }
 
@@ -31,6 +37,10 @@ final class TenantDTO
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
             (bool) ($data['strictFourEyes'] ?? false),
+            array_values(array_map('strval', is_array($data['domains'] ?? null) ? $data['domains'] : [])),
+            isset($data['logoUrl']) && $data['logoUrl'] !== '' ? (string) $data['logoUrl'] : null,
+            isset($data['loginMessage']) && $data['loginMessage'] !== '' ? (string) $data['loginMessage'] : null,
+            is_array($data['storage'] ?? null) ? $data['storage'] : [],
         );
     }
 
@@ -46,6 +56,10 @@ final class TenantDTO
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
             'strictFourEyes' => $this->strictFourEyes,
+            'domains' => array_values($this->domains),
+            'logoUrl' => $this->logoUrl,
+            'loginMessage' => $this->loginMessage,
+            'storage' => $this->storage,
         ];
     }
 }

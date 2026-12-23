@@ -1,6 +1,6 @@
 # Roles, scopes and per-tenant directories
 
-Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user.
+Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user. Tenant-aware login resolves the tenant before authentication (`/t/<slug>/`, host/domain/subdomain, `tenant` query/body or shared selector); duplicate email addresses are allowed across tenants and resolved inside the selected tenant, while global master accounts remain above tenants.
 
 ## Role catalog
 

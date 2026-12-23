@@ -18,8 +18,11 @@ final class LocalColdArchiveProvider implements ArchiveStorageProviderInterface
     public const ID = 'local_cold_directory';
     private const FORMAT = 'tiny-tickets-cold-archive-v1';
 
-    public function __construct(private readonly string $root)
-    {
+    /** @param (callable(string):?string)|null $tenantRootResolver */
+    public function __construct(
+        private readonly string $root,
+        private readonly mixed $tenantRootResolver = null,
+    ) {
     }
 
     public function id(): string
@@ -205,6 +208,12 @@ final class LocalColdArchiveProvider implements ArchiveStorageProviderInterface
 
     private function tenantDirectory(string $tenantId): string
     {
+        if (is_callable($this->tenantRootResolver)) {
+            $override = ($this->tenantRootResolver)($tenantId);
+            if (is_string($override) && trim($override) !== '') {
+                return rtrim(trim($override), '/');
+            }
+        }
         return rtrim($this->root, '/') . '/' . $tenantId;
     }
 

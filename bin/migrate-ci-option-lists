@@ -34,7 +34,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
     if ($arg === '--help' || $arg === '-h') {
         echo "Usage: php bin/migrate-ci-option-lists [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
         echo "Creates tenant asset_locations/asset_operating_systems entries for legacy values referenced by CI assets.\n";
-        echo "Use --sqlite=FILE (or TINY_TICKETS_STORAGE=sqlite) to migrate an existing SQLite database.\n";
+        echo "Use --sqlite=FILE to migrate an existing tenant SQLite database.\n";
         exit(0);
     }
     if ($arg === '--dry-run') {
@@ -52,7 +52,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
 $config = require $root . '/config/config.php';
 $dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
 $dryRun = (bool) ($options['dry-run'] ?? false);
-$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+$driver = isset($options['sqlite']) ? 'sqlite' : 'json';
 if ($driver === '') {
     $driver = 'json';
 }
@@ -72,7 +72,7 @@ $optionLists = $listsDoc['optionLists'];
 
 try {
     if ($driver === 'sqlite') {
-        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        $sqlitePath = (string) ($options['sqlite'] ?? '');
         if (trim($sqlitePath) === '') {
             $sqlitePath = $dataDir . '/storage.sqlite';
         }

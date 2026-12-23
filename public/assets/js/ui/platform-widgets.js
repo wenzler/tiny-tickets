@@ -24,6 +24,10 @@ export const SECTIONS = {
     get heading() { return t('shell.appsPlugins'); },
     get subtitle() { return t('ui.platformWidgets.appsSubtitle'); },
   },
+  '/admin/storage': {
+    get heading() { return t('pages.storage.setupTitle'); },
+    get subtitle() { return t('pages.storage.setupSubtitle'); },
+  },
 };
 
 export function authSummaryHtml(overview) {

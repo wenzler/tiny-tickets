@@ -28,6 +28,11 @@ interface UserRepositoryInterface
 
     public function findByEmail(string $email): ?UserDTO;
 
+    public function findByTenantEmail(string $tenantId, string $email): ?UserDTO;
+
+    /** @return UserDTO[] */
+    public function findAllByEmail(string $email): array;
+
     /** @return UserDTO[] */
     public function all(): array;
 

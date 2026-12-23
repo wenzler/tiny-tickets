@@ -107,12 +107,12 @@ final class SqlJobRepository implements JobRepositoryInterface
         return ['items' => $items, 'total' => $total];
     }
 
-    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = []): array
+    public function claim(string $workerId, int $limit, int $leaseSeconds, array $types = [], ?string $tenantId = null): array
     {
         $limit = max(1, min(200, $limit));
         $leaseSeconds = max(1, min(86400, $leaseSeconds));
         $types = array_values(array_filter(array_map('strval', $types), static fn (string $type): bool => $type !== ''));
-        return $this->connection()->transaction(function (PDO $pdo) use ($workerId, $limit, $leaseSeconds, $types): array {
+        return $this->connection()->transaction(function (PDO $pdo) use ($workerId, $limit, $leaseSeconds, $types, $tenantId): array {
             $now = Dates::now();
             $expireStmt = $pdo->prepare("UPDATE jobs SET status = ?, leased_by = NULL, leased_until = NULL, last_error = ?, updated_at = ?, finished_at = ? WHERE status = ? AND leased_until IS NOT NULL AND leased_until <= ? AND attempts >= max_attempts");
             $expireStmt->execute([JobDTO::STATUS_DEAD_LETTER, 'Lease expired after maximum attempts.', $now, $now, JobDTO::STATUS_LEASED, $now]);
@@ -121,6 +121,10 @@ final class SqlJobRepository implements JobRepositoryInterface
             if ($types !== []) {
                 $where .= ' AND type IN (' . implode(', ', array_fill(0, count($types), '?')) . ')';
                 $params = array_merge($params, $types);
+            }
+            if ($tenantId !== null && trim($tenantId) !== '') {
+                $where .= ' AND tenant_id = ?';
+                $params[] = trim($tenantId);
             }
             $select = $pdo->prepare('SELECT * FROM jobs WHERE ' . $where . ' ORDER BY available_at ASC, created_at ASC, id ASC LIMIT ' . $limit);
             $select->execute($params);

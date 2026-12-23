@@ -87,6 +87,32 @@ final class JsonUserRepository implements UserRepositoryInterface
         return null;
     }
 
+    public function findByTenantEmail(string $tenantId, string $email): ?UserDTO
+    {
+        $email = strtolower(trim($email));
+        foreach ($this->rawUsers() as $user) {
+            if (is_array($user)
+                && ($user['tenantId'] ?? null) === $tenantId
+                && strtolower((string) ($user['email'] ?? '')) === $email) {
+                return UserDTO::fromArray($user);
+            }
+        }
+        return null;
+    }
+
+    /** @return UserDTO[] */
+    public function findAllByEmail(string $email): array
+    {
+        $email = strtolower(trim($email));
+        $out = [];
+        foreach ($this->rawUsers() as $user) {
+            if (is_array($user) && strtolower((string) ($user['email'] ?? '')) === $email) {
+                $out[] = UserDTO::fromArray($user);
+            }
+        }
+        return $out;
+    }
+
     public function all(): array
     {
         $out = [];

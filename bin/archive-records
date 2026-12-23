@@ -9,7 +9,7 @@ declare(strict_types=1);
  * so normal list/search requests do not decode years of closed history.
  *
  * Usage:
- *   php bin/archive-records [--days=90] [--dry-run]
+ *   php bin/archive-records [--days=90] [--tenant=<slug|id>] [--dry-run]
  */
 
 $root = dirname(__DIR__);
@@ -20,25 +20,36 @@ use TinyTickets\Services\ArchiveService;
 
 $days = 90;
 $dryRun = false;
+$tenantFilter = '';
 $help = false;
 foreach (array_slice($argv ?? [], 1) as $arg) {
     if ($arg === '--dry-run') {
         $dryRun = true;
     } elseif (str_starts_with($arg, '--days=')) {
         $days = (int) substr($arg, 7);
+    } elseif (str_starts_with($arg, '--tenant=')) {
+        $tenantFilter = trim(substr($arg, 9));
     } elseif ($arg === '--help' || $arg === '-h') {
         $help = true;
     }
 }
 if ($help) {
-    echo "Usage: php bin/archive-records [--days=90] [--dry-run]\n";
+    echo "Usage: php bin/archive-records [--days=90] [--tenant=<slug|id>] [--dry-run]\n";
     echo "Moves closed/cancelled/completed items older than N days into data/tenants/<tenantId>/archive/<year>/.\n";
     exit(0);
 }
 $config = require $root . '/config/config.php';
 $app = new App($config);
 try {
-    $summary = (new ArchiveService($app->store))->run($days, $dryRun);
+    $tenantId = null;
+    if ($tenantFilter !== '') {
+        $tenant = $app->tenantsRepo->find($tenantFilter) ?? $app->tenantsRepo->findBySlug($tenantFilter);
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantFilter);
+        }
+        $tenantId = $tenant->id;
+    }
+    $summary = (new ArchiveService($app->store))->run($days, $dryRun, $tenantId);
 } catch (Throwable $e) {
     fwrite(STDERR, 'Archive failed: ' . $e->getMessage() . "\n");
     exit(1);

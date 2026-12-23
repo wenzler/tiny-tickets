@@ -3,32 +3,33 @@ declare(strict_types=1);
 namespace TinyTickets\Support;
 
 use RuntimeException;
+use TinyTickets\Contracts\StorageInterface;
 
 /**
- * Content-addressed-agnostic binary store for attachments under the data
- * directory (outside public/). Files are stored under random attachment ids
- * with no user-controlled path component or extension; metadata lives in
- * attachments.json. Access is only possible through authenticated service
- * methods.
+ * Binary attachment store. Blobs always live under the owning tenant's blob
+ * directory (`tenantStore->tenantBlobDirectory($tenantId)/attachments`); there
+ * is no shared/global attachment directory in the tenant-isolated architecture.
  */
 final class AttachmentStorage
 {
-    private string $directory;
-
-    public function __construct(string $dataDirectory)
-    {
-        $this->directory = rtrim($dataDirectory, '/') . '/attachments';
+    public function __construct(
+        private readonly string $dataDirectory,
+        private readonly StorageInterface $tenantStore,
+    ) {
     }
 
-    public function directory(): string
+    public function directory(string $tenantId): string
     {
-        return $this->directory;
+        if (!method_exists($this->tenantStore, 'tenantBlobDirectory')) {
+            throw new RuntimeException('Tenant blob directory provider is not configured.');
+        }
+        return rtrim((string) $this->tenantStore->tenantBlobDirectory($tenantId), '/') . '/attachments';
     }
 
-    public function write(string $id, string $bytes): void
+    public function write(string $id, string $bytes, string $tenantId): void
     {
-        $path = $this->pathFor($id);
-        $this->ensureDirectory();
+        $path = $this->pathFor($id, $tenantId);
+        $this->ensureDirectory(dirname($path));
         $tmp = $path . '.tmp-' . bin2hex(random_bytes(6));
         $written = @file_put_contents($tmp, $bytes, LOCK_EX);
         if ($written === false || $written !== strlen($bytes)) {
@@ -43,9 +44,9 @@ final class AttachmentStorage
         @chmod($path, 0660);
     }
 
-    public function read(string $id): ?string
+    public function read(string $id, string $tenantId): ?string
     {
-        $path = $this->pathFor($id);
+        $path = $this->pathFor($id, $tenantId);
         if (!is_file($path)) {
             return null;
         }
@@ -53,33 +54,36 @@ final class AttachmentStorage
         return $bytes === false ? null : $bytes;
     }
 
-    public function exists(string $id): bool
+    public function exists(string $id, string $tenantId): bool
     {
-        return is_file($this->pathFor($id));
+        return is_file($this->pathFor($id, $tenantId));
     }
 
-    public function delete(string $id): void
+    public function delete(string $id, string $tenantId): void
     {
-        $path = $this->pathFor($id);
+        $path = $this->pathFor($id, $tenantId);
         if (is_file($path)) {
             @unlink($path);
         }
     }
 
-    private function pathFor(string $id): string
+    private function pathFor(string $id, string $tenantId): string
     {
         if (preg_match('/^att_[a-f0-9]{16,64}$/', $id) !== 1) {
             throw new RuntimeException('Invalid attachment identifier.');
         }
-        return rtrim($this->directory, '/') . '/' . $id . '.bin';
+        if (preg_match('/^[A-Za-z0-9_-]{1,80}$/', $tenantId) !== 1) {
+            throw new RuntimeException('Invalid tenant identifier.');
+        }
+        return $this->directory($tenantId) . '/' . $id . '.bin';
     }
 
-    private function ensureDirectory(): void
+    private function ensureDirectory(string $directory): void
     {
-        if (!is_dir($this->directory) && !mkdir($this->directory, 0770, true) && !is_dir($this->directory)) {
+        if (!is_dir($directory) && !mkdir($directory, 0770, true) && !is_dir($directory)) {
             throw new RuntimeException('Unable to create attachment storage directory.');
         }
-        $htaccess = $this->directory . '/.htaccess';
+        $htaccess = $directory . '/.htaccess';
         if (!is_file($htaccess)) {
             @file_put_contents($htaccess, "# Deny all web access to stored attachments.\n<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n");
             @chmod($htaccess, 0660);

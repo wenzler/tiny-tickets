@@ -41,7 +41,7 @@ On import:
 
 - A `master_administrator` role assignment is stripped from imported tenant users. If no tenant role remains, the user is imported as `service_requester`.
 - New local users receive a random unguessable password hash (their old password hash is never exported). An administrator must set a new password before they can sign in; the result lists this warning.
-- Users are matched globally by email. When importing into an existing tenant where the email already belongs to that tenant, the account is updated in place (password hash, API tokens, ID and timestamps preserved). If the email belongs to **another tenant**, the user is skipped with a warning and references to that user become `null` rather than crossing tenants.
+- Users are matched by email **inside the target tenant**. When importing into an existing tenant where the email already belongs to that tenant, the account is updated in place (password hash, API tokens, ID and timestamps preserved). Duplicate emails in **other tenants** are allowed and do not block import; an email belonging to a global platform administrator is skipped with a warning and references to that user become `null` rather than crossing tenants.
 - Option flags: `includeUsers` (default `true`) and `includeTransactions` (default `true`). Blueprint bundles never add transactions.
 
 ## Clone vs merge import
@@ -61,6 +61,25 @@ On import:
 `GET /api/tenants/{id}/export?mode=blueprint|full&attachments=1` returns `{data: bundle}`. Full export skips missing or integrity-failed attachment blobs with warnings rather than exporting corrupt bytes. Full exports include transactional workspace data such as Work Plaza product inventory and Sale Sail CRM records (`saleSailCompanies`, `saleSailContacts`, `saleSailLeads`, `saleSailOpportunities`, `saleSailOffers`, `saleSailActivities`), which are omitted from blueprint exports and receive fresh remapped ids on import/clone; `includeTransactions=false` skips importing those transactional CRM records.
 
 All transfer operations are authenticated, tenant-isolated and blocked in read-only deployments (mutations return `403 read_only`; export is read-only).
+
+## Whole-tenant backup and restore (upgrade/backend-change path)
+
+`TenantBackupService` wraps a full tenant export in a portable `tiny-tickets-tenant-backup` v1 package:
+
+```json
+{
+  "format": "tiny-tickets-tenant-backup",
+  "version": 1,
+  "createdAt": "2026-12-23T10:00:00.000Z",
+  "tenant": {"name": "Contoso", "slug": "contoso"},
+  "bundle": {"format": "tiny-tickets-tenant", "schemaVersion": 1, "mode": "full", "sections": {}},
+  "checksum": "sha256-of-canonical-bundle"
+}
+```
+
+- **Backup:** `POST /api/control/tenants/{id}/backup` or `POST /api/tenants/{id}/backup` (master or own tenant admin) returns the package; CLI `php bin/tenant-backup --tenant=SLUG --output=FILE [--data-dir=DIR]` writes it with mode `0600`. The full bundle includes tenant configuration, users (without password hashes/tokens), assets, transactions, attachments and Doc Drawer blobs; runtime jobs/outbox bodies and secrets are excluded.
+- **Restore:** `POST /api/control/tenants/restore` (master only) accepts `{package, options}`; CLI `php bin/tenant-restore --file=FILE [--slug=SLUG] [--name=NAME] [--storage-driver=json|sqlite|pgsql] [--storage-config=JSON] [--admin-email=EMAIL --admin-name=NAME] [--data-dir=DIR]` (admin password via `TINY_TICKETS_TENANT_ADMIN_PASSWORD`). Restore verifies format/version/checksum and bundle integrity, creates a **fresh tenant** (optionally configuring its storage profile and initial local tenant administrator), imports all sections with ID/reference remapping, and deletes the new tenant on failure. It never migrates an existing volume or backend.
+- **Upgrade/backend switch:** take a backup, restore into a fresh tenant volume/install (optionally with a different storage driver), verify, then delete the old tenant. There is no live/offline storage migration tool.
 
 ## Restoring into a new installation
 

@@ -1,0 +1,55 @@
+#!/usr/bin/env php
+<?php
+declare(strict_types=1);
+
+/**
+ * Offline whole-tenant backup (portable JSON package) using the current install.
+ *
+ * Usage: php bin/tenant-backup --tenant=SLUG --output=FILE [--data-dir=DIR]
+ */
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+use TinyTickets\App;
+use TinyTickets\Services\TenantBackupService;
+
+$opts = [];
+foreach (array_slice($argv, 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/tenant-backup --tenant=SLUG --output=FILE [--data-dir=DIR]\n";
+        exit(0);
+    }
+    if (preg_match('/^--([a-z-]+)=(.*)$/s', $arg, $m) === 1) { $opts[$m[1]] = $m[2]; continue; }
+    fwrite(STDERR, "Unknown option: {$arg}\n"); exit(2);
+}
+$tenantSlug = trim((string) ($opts['tenant'] ?? ''));
+$output = trim((string) ($opts['output'] ?? ''));
+if ($tenantSlug === '' || $output === '') {
+    fwrite(STDERR, "--tenant and --output are required.\n"); exit(2);
+}
+if (isset($opts['data-dir'])) { putenv('TINY_TICKETS_DATA_DIR=' . $opts['data-dir']); }
+$config = require $root . '/config/config.php';
+try {
+    $app = new App($config);
+    $master = null;
+    foreach ($app->usersRepo->all() as $user) {
+        if ($user->active && $user->hasRole('core:master_administrator')) { $master = $user; break; }
+    }
+    if ($master === null) { throw new RuntimeException('No active platform administrator found.'); }
+    $tenant = $app->tenantsRepo->findBySlug($tenantSlug);
+    if ($tenant === null) { throw new RuntimeException('Tenant not found: ' . $tenantSlug); }
+    $ctx = $app->auth->contextForUser($master, $tenant->id);
+    $package = $app->tenantBackupService->backup($ctx, $tenant->id);
+    $json = json_encode($package, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+    $dir = dirname($output);
+    if (!is_dir($dir) && !@mkdir($dir, 0770, true) && !is_dir($dir)) { throw new RuntimeException('Unable to create output directory.'); }
+    $tmp = $output . '.tmp-' . bin2hex(random_bytes(4));
+    if (file_put_contents($tmp, $json, LOCK_EX) === false || !@rename($tmp, $output)) { @unlink($tmp); throw new RuntimeException('Unable to write backup file.'); }
+    @chmod($output, 0600);
+    echo "Tenant backup written: {$output}\n";
+    echo "  Tenant:   {$tenant->slug}\n";
+    echo "  Format:   " . TenantBackupService::FORMAT . " v" . TenantBackupService::VERSION . "\n";
+    echo "  Checksum: " . $package['checksum'] . "\n";
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Tenant backup failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}

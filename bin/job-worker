@@ -37,8 +37,8 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
 }
 if (isset($options['help'])) {
     echo "Usage:\n";
-    echo "  php bin/job-worker --once [--limit=10] [--lease=60] [--type=type1,type2] [--worker=name] [--json]\n";
-    echo "  php bin/job-worker [--limit=10] [--lease=60] [--type=...] [--json]\n";
+    echo "  php bin/job-worker --once [--limit=10] [--lease=60] [--type=type1,type2] [--tenant=slug|id] [--worker=name] [--json]\n";
+    echo "  php bin/job-worker [--limit=10] [--lease=60] [--type=...] [--tenant=slug|id] [--json]\n";
     echo "  php bin/job-worker --inspect [--status=queued|leased|succeeded|dead_letter] [--type=] [--tenant=slug|id] [--limit=50] [--json]\n";
     echo "  php bin/job-worker --dry-run [--type=] [--limit=50] [--json]\n";
     echo "  php bin/job-worker --enqueue=<type> [--tenant=slug|id] [--payload='{\"dryRun\":true}'] [--idempotency-key=key] [--max-attempts=5] [--available-at=ISO] [--json]\n";
@@ -157,6 +157,10 @@ try {
         exit(0);
     }
 
+    $dispatchTenantId = null;
+    if (($options['tenant'] ?? '') !== '') {
+        $dispatchTenantId = $resolveTenantId((string) $options['tenant']);
+    }
     $typeFilter = [];
     if (($options['type'] ?? '') !== '') {
         $typeFilter = array_values(array_filter(array_map('trim', explode(',', (string) $options['type'])), static fn (string $type): bool => $type !== ''));
@@ -165,7 +169,7 @@ try {
     $lease = max(1, min(86400, (int) ($options['lease'] ?? 60)));
 
     if (isset($options['dry-run'])) {
-        $all = $app->jobService->listJobs(['limit' => 500]);
+        $all = $app->jobService->listJobs(['limit' => 500] + ($dispatchTenantId !== null ? ['tenantId' => $dispatchTenantId] : []));
         $now = Dates::now();
         $due = [];
         foreach ($all['items'] as $job) {
@@ -216,7 +220,7 @@ try {
     $batchLimit = $once ? max(1, min(200, (int) ($options['limit'] ?? 20))) : $limit;
     $total = ['claimed' => 0, 'succeeded' => 0, 'retried' => 0, 'deadLettered' => 0];
     do {
-        $summary = $app->jobService->dispatchOnce($workerId, $batchLimit, $lease, $typeFilter);
+        $summary = $app->jobService->dispatchOnce($workerId, $batchLimit, $lease, $typeFilter, $dispatchTenantId);
         foreach (['claimed', 'succeeded', 'retried', 'deadLettered'] as $key) {
             $total[$key] += (int) $summary[$key];
         }

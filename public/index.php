@@ -18,6 +18,7 @@ $config = require $root . '/config/config.php';
 $basePath = (string) ($config['base_path'] ?? '');
 $esc = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 $assetBase = $basePath . '/assets';
+$apiBasePath = $basePath . $tenantPrefix;
 
 // Security headers for both the API and the HTML shell.
 header('X-Content-Type-Options: nosniff');
@@ -28,10 +29,39 @@ header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-sr
 
 $request = \TinyTickets\Core\Request::capture($basePath);
 
-if (str_starts_with($request->path, '/api/') || $request->path === '/api') {
+// Tenant realm path prefix /t/<slug>/...: API requests are dispatched to the
+// app (which resolves and strips the prefix); shell requests keep the prefix
+// in the API base meta so the SPA always talks to the same tenant realm.
+$tenantPrefix = '';
+$tenantRemainder = $request->path;
+if (preg_match('#^/t/([A-Za-z0-9][A-Za-z0-9-]{0,31})(/.*)?$#', $request->path, $tenantMatch) === 1) {
+    $tenantPrefix = '/t/' . strtolower($tenantMatch[1]);
+    $tenantRemainder = isset($tenantMatch[2]) && $tenantMatch[2] !== '' ? $tenantMatch[2] : '/';
+}
+
+if (str_starts_with($request->path, '/api/') || $request->path === '/api' || str_starts_with($tenantRemainder, '/api/') || $tenantRemainder === '/api') {
     $app = new \TinyTickets\App($config);
     $app->handle($request)->send();
     return;
+}
+
+if ($tenantPrefix !== '') {
+    $request = new \TinyTickets\Core\Request(
+        $request->method,
+        '/',
+        $request->query,
+        $request->headers,
+        $request->rawBody,
+        $request->cookies,
+        $request->ip,
+        $request->remoteUser,
+        $request->phpAuthUser,
+        $request->phpAuthPassword,
+        $request->basePath,
+        $request->form,
+        $request->files,
+        strtolower(substr($tenantPrefix, 3))
+    );
 }
 
 // Unknown non-API files should be a plain 404, not the SPA shell.
@@ -61,7 +91,7 @@ header('Cache-Control: no-cache');
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="color-scheme" content="dark light">
     <meta name="description" content="Tiny Tickets - a small, data-driven IT service management incident desk.">
-    <meta name="tiny-tickets-base-path" content="<?= $esc($basePath) ?>">
+    <meta name="tiny-tickets-base-path" content="<?= $esc($apiBasePath) ?>">
     <title>Tiny Tickets</title>
     <script src="<?= $esc($assetBase) ?>/js/theme-init.js?v=<?= $version ?>"></script>
     <link rel="icon" href="<?= $esc($assetBase) ?>/favicon.svg" type="image/svg+xml">

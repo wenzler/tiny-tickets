@@ -146,7 +146,16 @@ async function boot() {
     console.warn('Message catalogs could not be loaded; using English fallback.', error);
   });
   try {
-    const session = await dataSource.session();
+    let requestedTenant = '';
+    try {
+      const pathMatch = String(window.location.pathname || '').match(/\/t\/([a-z0-9][a-z0-9-]{0,31})(?:\/|$)/i);
+      if (pathMatch) requestedTenant = pathMatch[1].toLowerCase();
+      if (!requestedTenant) requestedTenant = new URLSearchParams(window.location.search).get('tenant') || '';
+      if (!requestedTenant && window.location.hash.includes('?')) {
+        requestedTenant = new URLSearchParams(window.location.hash.split('?')[1] || '').get('tenant') || '';
+      }
+    } catch (error) { /* ignore */ }
+    const session = await dataSource.session(requestedTenant);
     store.setSessionInfo(session);
     store.set({
       initialized: Boolean(session.initialized),

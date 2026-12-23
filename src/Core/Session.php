@@ -24,10 +24,16 @@ final class Session
         }
 
         $https = $this->isHttps($request);
+        $devicePath = '/' . trim($request->basePath, '/');
+        $devicePath = $devicePath === '/' ? '' : $devicePath;
+        $cookiePath = $devicePath . '/';
+        if ($request->resolvedTenantSlug !== null && $request->resolvedTenantSlug !== '') {
+            $cookiePath = $devicePath . '/t/' . rawurlencode($request->resolvedTenantSlug);
+        }
         session_name((string) ($this->config['name'] ?? 'tiny_tickets_sid'));
         session_set_cookie_params([
             'lifetime' => 0,
-            'path' => '/',
+            'path' => $cookiePath,
             'secure' => $https,
             'httponly' => true,
             'samesite' => 'Lax',

@@ -71,7 +71,8 @@ final class DrawerStorage
 
     private function directory(string $tenantId): string
     {
-        return $this->store->tenantDirectory($tenantId) . '/drawer_blobs';
+        $base = method_exists($this->store, 'tenantBlobDirectory') ? $this->store->tenantBlobDirectory($tenantId) : $this->store->tenantDirectory($tenantId);
+        return rtrim($base, '/') . '/drawer_blobs';
     }
 
     private function ensureDirectory(string $dir): void

@@ -181,9 +181,18 @@ final class WorkspacePluginService
         $canManage = $this->authorization !== null
             ? $this->authorization->can($ctx, 'core_platform', 'manage_plugins', CorePolicies::tenantObject($ctx->tenant->id))
             : ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant'));
+        $doc = $this->store->readTenant($ctx->tenant->id, self::FILE, ['version' => 1, 'enabled' => []]);
+        $lifecycle = is_array($doc['lifecycle'] ?? null) ? $doc['lifecycle'] : [];
         $rows = [];
         foreach ($this->catalog as $id => $plugin) {
-            $rows[] = $plugin + ['enabled' => in_array($id, $enabled, true)];
+            $state = is_array($lifecycle[$id] ?? null) ? $lifecycle[$id] : [];
+            $rows[] = $plugin + [
+                'enabled' => in_array($id, $enabled, true),
+                'namespace' => 'tenant:' . $ctx->tenant->id . ':app:' . $id,
+                'version' => (string) ($plugin['version'] ?? '1.0.0'),
+                'enabledAt' => $state['enabledAt'] ?? null,
+                'disabledAt' => $state['disabledAt'] ?? null,
+            ];
         }
         return ['plugins' => $rows, 'enabled' => $enabled, 'canManage' => $canManage];
     }
@@ -211,13 +220,28 @@ final class WorkspacePluginService
         }
         // Keep catalogue order deterministic.
         $ids = array_values(array_intersect(array_keys($this->catalog), $ids));
-        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($ids): void {
+        $now = \TinyTickets\Support\Dates::now();
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($ids, $appId, $enabled, $now): void {
             $doc['version'] = 1;
             $doc['appsVersion'] = 2;
             $doc['enabled'] = array_values(array_unique($ids));
-            $doc['updatedAt'] = \TinyTickets\Support\Dates::now();
+            $lifecycle = is_array($doc['lifecycle'] ?? null) ? $doc['lifecycle'] : [];
+            $state = is_array($lifecycle[$appId] ?? null) ? $lifecycle[$appId] : [];
+            $state['enabled'] = $enabled;
+            if ($enabled) {
+                $state['enabledAt'] = $now;
+            } else {
+                $state['disabledAt'] = $now;
+            }
+            $lifecycle[$appId] = $state;
+            $doc['lifecycle'] = $lifecycle;
+            $doc['updatedAt'] = $now;
         }, ['version' => 1, 'enabled' => []]);
-        return ['plugin' => $this->catalog[$appId] + ['enabled' => $enabled], 'enabled' => $ids];
+        return ['plugin' => $this->catalog[$appId] + [
+            'enabled' => $enabled,
+            'namespace' => 'tenant:' . $tenantId . ':app:' . $appId,
+            'version' => (string) ($this->catalog[$appId]['version'] ?? '1.0.0'),
+        ], 'enabled' => $ids];
     }
 
     /** @param array<string, mixed> $meta @return array<string, mixed> */

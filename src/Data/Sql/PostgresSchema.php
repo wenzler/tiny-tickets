@@ -79,7 +79,7 @@ final class PostgresSchema
             $stmt = $pdo->query('SELECT COUNT(*) FROM schema_migrations');
             $count = $stmt === false ? 0 : (int) $stmt->fetchColumn();
         } catch (\Throwable $e) {
-            throw new RuntimeException('PostgreSQL schema is not initialised. Run bin/migrate-storage --driver=pgsql (or start once in read-write mode) before using read-only mode.');
+            throw new RuntimeException('PostgreSQL schema is not initialised. Start the tenant volume once in read-write mode to initialise the schema before using read-only mode.');
         }
         if ($count < self::VERSION) {
             throw new RuntimeException('PostgreSQL schema is not up to date; run the offline migration/startup migration before read-only mode.');

@@ -129,7 +129,7 @@ function runBinInstall(array $args, array $extraEnv = [], ?string $stdin = null)
         $env = [];
     }
     foreach ([
-        'TINY_TICKETS_DATA_DIR', 'TINY_TICKETS_STORAGE', 'TINY_TICKETS_SQLITE_PATH',
+        'TINY_TICKETS_DATA_DIR',
         'TINY_TICKETS_READ_ONLY', 'TINY_TICKETS_URL',
         'TINY_TICKETS_ADMIN_PASSWORD', 'TINY_TICKETS_LDAP_BIND_PASSWORD',
     ] as $key) {
@@ -278,8 +278,6 @@ test('bin/install supports scriptable local setup with password file and optiona
         $localConfig = $config;
         $localConfig['data_dir'] = $installDir . '/data';
         $localConfig['cold_archive_dir'] = $installDir . '/cold-archive';
-        $localConfig['storage_driver'] = 'json';
-        $localConfig['sqlite_path'] = '';
         $localConfig['read_only'] = false;
         $localConfig['debug'] = true;
         $localConfig['session'] = ['name' => 'tt_install_cli_' . $tag, 'lifetime' => 3600];
@@ -360,8 +358,6 @@ test('bin/install passes LDAP setup parameters, group code and environment secre
         $localConfig = $config;
         $localConfig['data_dir'] = $installDir . '/data';
         $localConfig['cold_archive_dir'] = $installDir . '/cold-archive';
-        $localConfig['storage_driver'] = 'json';
-        $localConfig['sqlite_path'] = '';
         $localConfig['read_only'] = false;
         $localConfig['debug'] = true;
         $localConfig['session'] = ['name' => 'tt_install_ldap_' . $tag, 'lifetime' => 3600];
@@ -3015,9 +3011,9 @@ test('attachments support all workspace entities and defend against manipulation
     @unlink($binaryPath);
 
     // Tampering with the stored blob fails the integrity check and never serves bytes.
-    $app->attachmentStorage->write($assetFile->id, $pdf . 'tampered');
+    $app->attachmentStorage->write($assetFile->id, $pdf . 'tampered', $adminCtx->tenant->id);
     expectHttp(fn () => $app->attachmentService->download($adminCtx, $assetFile->id), 500, 'attachment_integrity_failed');
-    $app->attachmentStorage->write($assetFile->id, $pdf);
+    $app->attachmentStorage->write($assetFile->id, $pdf, $adminCtx->tenant->id);
     same($pdf, $app->attachmentService->download($adminCtx, $assetFile->id)['bytes']);
 
     // All workspace entity types accept attachments (with appropriate permissions).
@@ -3061,7 +3057,7 @@ test('attachments support all workspace entities and defend against manipulation
     ok(in_array($own->id, array_column($app->attachmentService->list($requesterCtx, 'ticket', $firstTicket['id'])['items'], 'id'), true));
     $app->attachmentService->delete($requesterCtx, $own->id);
     ok(!in_array($own->id, array_column($app->attachmentService->list($adminCtx, 'ticket', $firstTicket['id'])['items'], 'id'), true));
-    ok($app->attachmentStorage->read($own->id) === null, 'deleted attachment blob removed');
+    ok($app->attachmentStorage->read($own->id, $adminCtx->tenant->id) === null, 'deleted attachment blob removed');
 
     // ...but a requester cannot remove the admin/agent upload on the same incident.
     $ticketAdminUpload = null;
@@ -3073,7 +3069,7 @@ test('attachments support all workspace entities and defend against manipulation
 
     // Deleting leaves metadata and blob clean.
     $app->attachmentService->delete($adminCtx, $assetFile->id);
-    ok($app->attachmentStorage->read($assetFile->id) === null);
+    ok($app->attachmentStorage->read($assetFile->id, $adminCtx->tenant->id) === null);
     expectHttp(fn () => $app->attachmentService->download($adminCtx, $assetFile->id), 404, 'attachment_not_found');
 
     @unlink($pdfPath);
@@ -3815,7 +3811,7 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok($app->usersRepo->findByEmail((string) $summary['login']['email']) === null, 'tenant users removed');
     same([], $app->attachmentsRepo->forTenant($tenant->id));
     foreach ($blobIds as $blobId) {
-        ok($app->attachmentStorage->read($blobId) === null, 'attachment blob removed');
+        ok($app->attachmentStorage->read($blobId, $tenant->id) === null, 'attachment blob removed');
     }
     same([], $app->assetsRepo->forTenant($tenant->id));
     same(0, count($app->ticketsRepo->search(new \TinyTickets\Dto\TicketFilterDTO(tenantId: $tenant->id, scope: 'all'), 0, 10)->items));
@@ -4002,7 +3998,6 @@ test('job worker CLI inspects, enqueues idempotently, dry-runs, processes batche
         $env = getenv();
         if (!is_array($env)) { $env = []; }
         $env['TINY_TICKETS_DATA_DIR'] = $tmp;
-        $env['TINY_TICKETS_STORAGE'] = (string) ($config['storage_driver'] ?? 'json');
         unset($env['TINY_TICKETS_READ_ONLY']);
         $env = array_merge($env, $extraEnv);
         $proc = proc_open(array_merge([PHP_BINARY, __DIR__ . '/../bin/job-worker'], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
@@ -4069,7 +4064,6 @@ test('job worker CLI inspects, enqueues idempotently, dry-runs, processes batche
         $env = getenv();
         if (!is_array($env)) { $env = []; }
         $env['TINY_TICKETS_DATA_DIR'] = $tmp;
-        $env['TINY_TICKETS_STORAGE'] = (string) ($config['storage_driver'] ?? 'json');
         unset($env['TINY_TICKETS_READ_ONLY']);
         $proc = proc_open([PHP_BINARY, __DIR__ . '/../bin/job-worker', '--once', '--type=sla_check', '--limit=10', '--worker=' . $worker, '--json'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
         if (!is_resource($proc)) { throw new RuntimeException('Unable to start concurrent worker.'); }
@@ -4234,15 +4228,13 @@ test('PostgreSQL storage adapter schema, partitioning, FTS and migration tooling
     $storeSource = (string) file_get_contents($root . '/src/Data/Sql/PostgresDocumentStore.php');
     ok(str_contains($storeSource, "driver: 'pgsql'") && str_contains($storeSource, 'fullTextHistorySearch: true'), 'PostgreSQL capabilities advertise pgsql transactions, partitions and full-text search');
     ok(str_contains($storeSource, 'search_vector') && str_contains($storeSource, 'PARTITION') === false, 'PostgreSQL store maintains search vectors and delegates partitions to schema');
-    $appSource = (string) file_get_contents($root . '/src/App.php');
-    ok(str_contains($appSource, 'PostgresDocumentStore') && str_contains($appSource, 'PostgresJobRepository'), 'App wires PostgreSQL store and job repository');
-    $migrationSource = (string) file_get_contents($root . '/src/Services/StorageMigrationService.php');
-    ok(str_contains($migrationSource, 'applyPostgres') && str_contains($migrationSource, 'PostgreSQL read-back'), 'offline PostgreSQL migration verifies read-back');
-    ok(str_contains((string) file_get_contents($root . '/bin/migrate-storage'), '--driver=sqlite|pgsql') && str_contains((string) file_get_contents($root . '/bin/migrate-storage'), 'PostgresConnection::fromConfig'), 'migrate-storage supports PostgreSQL driver selection');
+    $routerSource = (string) file_get_contents($root . '/src/Data/Tenant/TenantStorageRouter.php');
+    ok(str_contains($routerSource, 'PostgresDocumentStore') && str_contains($routerSource, 'new SqlDocumentStore'), 'tenant storage router wires per-tenant SQLite and PostgreSQL volumes');
+    ok(!is_file($root . '/bin/migrate-storage') && !is_file($root . '/src/Services/StorageMigrationService.php'), 'backend-to-backend storage migration tooling is removed');
     $redacted = \TinyTickets\Data\Sql\PostgresConnection::sanitizeMessage('connection failed password=supersecret host=db');
     ok(!str_contains($redacted, 'supersecret') && str_contains($redacted, 'password=***'), 'PostgreSQL connection errors redact credentials');
     $configSource = (string) file_get_contents($root . '/config/config.php');
-    ok(str_contains($configSource, 'TINY_TICKETS_POSTGRES_DSN') && str_contains($configSource, 'TINY_TICKETS_POSTGRES_PASSWORD'), 'PostgreSQL connection configured via environment');
+    ok(!str_contains($configSource, 'TINY_TICKETS_STORAGE') && !str_contains($configSource, 'TINY_TICKETS_POSTGRES_DSN'), 'global tenant storage driver config is removed');
 });
 
 test('archiving moves old terminal records into yearly files while detail access and read-only protection remain', function () use ($app, &$adminCtx): void {
@@ -4336,6 +4328,245 @@ test('scoped ticket search enforces recent default, bounded history/archive term
     expectHttp(fn () => $app->ticketService->list($adminCtx, ['search' => str_repeat('a', 201)]), 422, 'validation_failed');
     $structured = $app->ticketService->list($adminCtx, ['from' => '2020-01-01', 'to' => '2020-12-31', 'limit' => 50]);
     ok(in_array($created['id'], array_column($structured['rows'], 'id'), true), 'date bounds also work as structured filters without a search term');
+});
+
+test('tenant-isolated storage profiles, tenant-aware login, duplicate emails, domains and backup restore work', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $slugA = 'iso-a-' . $tag;
+    $slugB = 'iso-b-' . $tag;
+    $domainB = 'support-' . $tag . '.example.test';
+    $sharedEmail = 'shared.admin.' . $tag . '@example.test';
+    $password = 'Str0ngPassword!123';
+
+    $tenantA = $app->tenantService->create($adminCtx, [
+        'name' => 'Isolated A ' . $tag, 'slug' => $slugA, 'timezone' => 'UTC',
+        'admin' => ['name' => 'Shared Admin A', 'email' => $sharedEmail, 'password' => $password],
+    ]);
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Isolated B ' . $tag, 'slug' => $slugB, 'timezone' => 'UTC',
+        'domains' => [$domainB], 'logoUrl' => 'https://cdn.example.test/logo.png', 'loginMessage' => 'Tenant B sign in',
+        'admin' => ['name' => 'Shared Admin B', 'email' => $sharedEmail, 'password' => $password],
+    ]);
+    same([$domainB], $tenantB->domains);
+    $dupErr = expectHttp(fn () => $app->tenantService->create($adminCtx, ['name' => 'Duplicate Domain ' . $tag, 'slug' => 'dup-' . $tag, 'domains' => [$domainB]]), 422, 'validation_failed');
+    ok(isset($dupErr->details['fields']['domains']), 'duplicate tenant domain is rejected');
+
+    // Duplicate email addresses resolve only inside the selected tenant.
+    $ctxA = $app->auth->login($sharedEmail, $password, '198.51.100.10', $tenantA->id);
+    $ctxB = $app->auth->login($sharedEmail, $password, '198.51.100.11', $tenantB->id);
+    same($tenantA->id, $ctxA->tenant->id);
+    same($tenantB->id, $ctxB->tenant->id);
+    same('Shared Admin A', $ctxA->user->name);
+    same('Shared Admin B', $ctxB->user->name);
+    $ambiguous = false;
+    try { $app->auth->login($sharedEmail, $password, '198.51.100.12'); } catch (\TinyTickets\Core\HttpException $e) { $ambiguous = $e->status === 401; }
+    ok($ambiguous, 'shared-host login without tenant resolution is rejected when email is ambiguous');
+
+    // Pre-auth tenant resolution by domain/path/query returns public branding only.
+    $sessionResponse = $app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/session', [], ['host' => $domainB]));
+    same(200, $sessionResponse->status);
+    $loginCtx = $sessionResponse->data['data']['loginContext'] ?? [];
+    same('Isolated B ' . $tag, $loginCtx['companyName'] ?? null, 'domain maps pre-auth login branding');
+    same($slugB, $loginCtx['tenant']['slug'] ?? null);
+    same('Tenant B sign in', $loginCtx['tenant']['loginMessage'] ?? null);
+    $pathTenants = $app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/tenants'));
+    same(200, $pathTenants->status);
+    ok(in_array($slugA, array_column($pathTenants->data['data']['tenants'], 'slug'), true), 'public tenant directory lists workspaces');
+
+    // Per-tenant JSON volume data is isolated per tenant directory.
+    $ticketA = $app->ticketService->create($ctxA, [
+        'title' => 'Tenant A isolated ticket ' . $tag, 'description' => 'Only in tenant A.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Shared Admin A', 'requesterEmail' => $sharedEmail, 'notifyRequester' => false,
+    ]);
+    same(1, $app->ticketService->list($ctxA, ['limit' => 10])['total']);
+    same(0, $app->ticketService->list($ctxB, ['limit' => 10])['total']);
+    ok(str_contains((string) file_get_contents($app->store->tenantDirectory($tenantA->id) . '/tickets.json'), 'Tenant A isolated ticket ' . $tag));
+    ok(!is_file($app->store->tenantDirectory($tenantB->id) . '/tickets.json') || !str_contains((string) file_get_contents($app->store->tenantDirectory($tenantB->id) . '/tickets.json'), 'Tenant A isolated ticket ' . $tag), 'tenant B storage does not contain tenant A data');
+
+    // Storage profile summary/configuration keeps credentials write-only and supports per-tenant JSON settings.
+    $summary = $app->tenantStorageService->configure($adminCtx, $tenantB->id, ['driver' => 'json', 'region' => 'eu-west']);
+    same('json', $summary['driver']);
+    same('eu-west', $summary['region']);
+    ok($summary['configured'] === true);
+    ok(!str_contains((string) json_encode($summary), 'configEncrypted'), 'storage summary hides credentials/config secret');
+    $testResult = $app->tenantStorageService->test($adminCtx, $tenantB->id, ['driver' => 'json', 'region' => 'eu-west']);
+    same(true, $testResult['ok']);
+
+    // Backup and restore into a fresh tenant volume (the only upgrade/backend-switch path).
+    $backup = $app->tenantBackupService->backup($ctxA, $tenantA->id);
+    same(\TinyTickets\Services\TenantBackupService::FORMAT, $backup['format']);
+    $restoredSlug = 'iso-restored-' . $tag;
+    $restored = $app->tenantBackupService->restore($adminCtx, $backup, [
+        'slug' => $restoredSlug,
+        'name' => 'Isolated Restored ' . $tag,
+        'admin' => ['name' => 'Restored Admin', 'email' => 'restored.' . $tag . '@example.test', 'password' => $password],
+        'storage' => ['driver' => 'json', 'region' => 'eu-west'],
+    ]);
+    $restoredTenant = $app->tenantsRepo->find((string) $restored['tenant']['id']);
+    ok($restoredTenant !== null && $restoredTenant->slug === $restoredSlug);
+    $restoredAdmin = $app->usersRepo->findByTenantEmail($restoredTenant->id, 'restored.' . $tag . '@example.test');
+    ok($restoredAdmin !== null && $restoredAdmin->hasRole('core:tenant_administrator'));
+    $restoredCtx = $app->auth->contextForUser($restoredAdmin, $restoredTenant->id);
+    same(1, $app->ticketService->list($restoredCtx, ['limit' => 10])['total'], 'restored tenant owns its restored data');
+    same(0, $app->ticketService->list($ctxB, ['limit' => 10])['total'], 'restore did not leak data into tenant B');
+
+    // Deleting a tenant removes its control record, volume directory and users; other tenants remain intact.
+    $app->tenantService->delete($adminCtx, $restoredTenant->id, ['confirmSlug' => $restoredSlug]);
+    ok($app->tenantsRepo->find($restoredTenant->id) === null);
+    ok(!is_dir($app->store->tenantDirectory($restoredTenant->id)));
+    ok($app->usersRepo->findByTenantEmail($restoredTenant->id, 'restored.' . $tag . '@example.test') === null);
+    same(1, $app->ticketService->list($ctxA, ['limit' => 10])['total'], 'deleting restored tenant leaves source tenant intact');
+});
+
+test('tenant isolation acceptance matrix covers realms, blobs, cold archives, tenant jobs, app namespaces and backup integrity', function () use ($app, &$adminCtx, $tmp): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $password = 'Str0ngPassword!123';
+    $slugC = 'matrix-c-' . $tag;
+    $slugD = 'matrix-d-' . $tag;
+    $tenantC = $app->tenantService->create($adminCtx, [
+        'name' => 'Matrix C ' . $tag, 'slug' => $slugC, 'timezone' => 'UTC',
+        'admin' => ['name' => 'Matrix Admin C', 'email' => 'matrix.c.' . $tag . '@example.test', 'password' => $password],
+    ]);
+    $tenantD = $app->tenantService->create($adminCtx, [
+        'name' => 'Matrix D ' . $tag, 'slug' => $slugD, 'timezone' => 'UTC',
+        'admin' => ['name' => 'Matrix Admin D', 'email' => 'matrix.d.' . $tag . '@example.test', 'password' => $password],
+    ]);
+    $ctxC = $app->auth->login('matrix.c.' . $tag . '@example.test', $password, '198.51.100.31', $tenantC->id);
+    $ctxD = $app->auth->login('matrix.d.' . $tag . '@example.test', $password, '198.51.100.32', $tenantD->id);
+
+    // Explicit tenant realm path, query and subdomain resolution; control plane is platform-only.
+    $pathSession = $app->handle(new \TinyTickets\Core\Request('GET', '/t/' . $slugC . '/api/auth/session'));
+    same(200, $pathSession->status);
+    same($slugC, $pathSession->data['data']['loginContext']['tenant']['slug'] ?? null, '/t/<slug>/ resolves pre-auth tenant branding');
+    $querySession = $app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/session', ['tenant' => $slugD]));
+    same($slugD, $querySession->data['data']['loginContext']['tenant']['slug'] ?? null, 'tenant query resolves pre-auth branding');
+    $subdomainSession = $app->handle(new \TinyTickets\Core\Request('GET', '/api/auth/session', [], ['host' => $slugC . '.example.test']));
+    same($slugC, $subdomainSession->data['data']['loginContext']['tenant']['slug'] ?? null, 'tenant slug subdomain resolves pre-auth branding');
+    $realmResponse = $app->handle(new \TinyTickets\Core\Request('GET', '/t/' . $slugC . '/api/control/tenants'));
+    same(403, $realmResponse->status);
+    same('realm_mismatch', $realmResponse->data['error']['code'] ?? null, 'control-plane API rejects tenant path realm');
+    $queryRealmResponse = $app->handle(new \TinyTickets\Core\Request('GET', '/api/control/tenants', ['tenant' => $slugC]));
+    same(403, $queryRealmResponse->status);
+    same('realm_mismatch', $queryRealmResponse->data['error']['code'] ?? null, 'control-plane API rejects tenant query realm');
+
+    // Blob storage follows the tenant profile and stays isolated per tenant.
+    $blobD = $tmp . '/matrix-blob-d-' . $tag;
+    $blobSummary = $app->tenantStorageService->configure($adminCtx, $tenantD->id, ['driver' => 'json', 'region' => 'eu-west', 'blobRegion' => 'eu-west', 'blobPath' => $blobD]);
+    same('eu-west', $blobSummary['blobRegion']);
+    ok($blobSummary['blobConfigured'] === true);
+    $ticketC = $app->ticketService->create($ctxC, [
+        'title' => 'Matrix C ticket ' . $tag, 'description' => 'Tenant C attachment and backup fixture.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Matrix Admin C', 'requesterEmail' => 'matrix.c.' . $tag . '@example.test', 'notifyRequester' => false,
+    ]);
+    $ticketD = $app->ticketService->create($ctxD, [
+        'title' => 'Matrix D ticket ' . $tag, 'description' => 'Tenant D attachment fixture.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+        'requesterName' => 'Matrix Admin D', 'requesterEmail' => 'matrix.d.' . $tag . '@example.test', 'notifyRequester' => false,
+    ]);
+    $uploadPath = $tmp . '/matrix-upload-' . $tag . '.txt';
+    file_put_contents($uploadPath, 'tenant matrix attachment ' . $tag);
+    $attC = $app->attachmentService->upload($ctxC, 'ticket', $ticketC['id'], [
+        'name' => 'matrix-c.txt', 'type' => 'text/plain', 'tmp_name' => $uploadPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($uploadPath),
+    ]);
+    $attD = $app->attachmentService->upload($ctxD, 'ticket', $ticketD['id'], [
+        'name' => 'matrix-d.txt', 'type' => 'text/plain', 'tmp_name' => $uploadPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($uploadPath),
+    ]);
+    $pathC = $app->attachmentStorage->directory($tenantC->id) . '/' . $attC->id . '.bin';
+    $pathD = $app->attachmentStorage->directory($tenantD->id) . '/' . $attD->id . '.bin';
+    ok(is_file($pathC) && str_starts_with($pathC, $app->store->tenantDirectory($tenantC->id)), 'tenant C attachment stored in tenant volume');
+    ok(is_file($pathD) && str_starts_with($pathD, $blobD), 'configured tenant blob path stores attachment blobs');
+    same(null, $app->attachmentStorage->read($attC->id, $tenantD->id), 'tenant D blob storage cannot read tenant C attachment');
+    same(null, $app->attachmentStorage->read($attD->id, $tenantC->id), 'tenant C blob storage cannot read tenant D attachment');
+    $drawerBytes = 'drawer blob ' . $tag;
+    $drawerSha = hash('sha256', $drawerBytes);
+    $app->drawerStorage->write($tenantC->id, $drawerSha, $drawerBytes);
+    $app->drawerStorage->write($tenantD->id, $drawerSha, $drawerBytes);
+    ok(is_file($app->store->tenantBlobDirectory($tenantC->id) . '/drawer_blobs/' . $drawerSha . '.bin'), 'tenant C drawer blob stored in tenant blob dir');
+    ok(is_file($blobD . '/drawer_blobs/' . $drawerSha . '.bin'), 'tenant D drawer blob stored in configured blob dir');
+    same(null, $app->drawerStorage->read($tenantC->id, hash('sha256', 'missing')));
+
+    // Cold archive packages live inside the tenant storage area by default.
+    $coldC = $app->coldArchiveProvider->seal($tenantC->id, 'pkg_matrix_' . $tag, ['tenantId' => $tenantC->id, 'payload' => 'c']);
+    $coldD = $app->coldArchiveProvider->seal($tenantD->id, 'pkg_matrix_' . $tag, ['tenantId' => $tenantD->id, 'payload' => 'd']);
+    $coldPathC = rtrim((string) $app->store->tenantColdArchiveDirectory($tenantC->id), '/') . '/' . basename((string) $coldC['storageKey']);
+    $coldPathD = rtrim((string) $app->store->tenantColdArchiveDirectory($tenantD->id), '/') . '/' . basename((string) $coldD['storageKey']);
+    ok(is_file($coldPathC) && str_starts_with($coldPathC, $app->store->tenantDirectory($tenantC->id)), 'tenant C cold archive stored in tenant volume');
+    ok(is_file($coldPathD) && str_starts_with($coldPathD, $blobD), 'tenant D cold archive stored in configured blob dir');
+    ok($app->coldArchiveProvider->verify($tenantC->id, (string) $coldC['storageKey']), 'tenant C cold archive verifies');
+    ok(!$app->coldArchiveProvider->verify($tenantD->id, (string) $coldC['storageKey']), 'cold archive storage keys are tenant-bound');
+
+    // Tenant-runtime jobs live inside the tenant volume; platform jobs stay in the control store.
+    $matrixRegistry = new \TinyTickets\Services\JobHandlerRegistry();
+    $matrixRegistry->register(new class implements \TinyTickets\Contracts\JobHandlerInterface {
+        public function type(): string { return 'matrix.tenant'; }
+        public function handle(\TinyTickets\Dto\JobDTO $job): array { return ['ok' => true, 'scope' => 'tenant']; }
+    });
+    $matrixRegistry->register(new class implements \TinyTickets\Contracts\JobHandlerInterface {
+        public function type(): string { return 'matrix.global'; }
+        public function handle(\TinyTickets\Dto\JobDTO $job): array { return ['ok' => true, 'scope' => 'platform']; }
+    });
+    $matrixJobs = new \TinyTickets\Services\JobService($app->jobRepository, $matrixRegistry, $app->tenantsRepo);
+    $tenantJob = $matrixJobs->enqueueJob('matrix.tenant', ['marker' => 'TENANT_JOB_' . $tag], $tenantC->id, 'matrix-tenant-' . $tag);
+    $globalJob = $matrixJobs->enqueueJob('matrix.global', ['marker' => 'GLOBAL_JOB_' . $tag], null, 'matrix-global-' . $tag);
+    $tenantJobsFile = $app->store->tenantDirectory($tenantC->id) . '/jobs.json';
+    ok(is_file($tenantJobsFile) && str_contains((string) file_get_contents($tenantJobsFile), $tenantJob->id), 'tenant job stored in tenant volume');
+    $controlJobs = (string) @file_get_contents($app->store->directory() . '/jobs.json');
+    ok(!str_contains($controlJobs, $tenantJob->id) && str_contains($controlJobs, $globalJob->id), 'control jobs document contains only platform jobs');
+    $tenantDispatch = $matrixJobs->dispatchOnce('matrix-worker-tenant', 10, 60, ['matrix.tenant'], $tenantC->id);
+    same(1, $tenantDispatch['claimed']);
+    same('succeeded', $app->jobRepository->find($tenantJob->id)->status);
+    same('queued', $app->jobRepository->find($globalJob->id)->status, 'tenant-scoped worker does not claim platform jobs');
+    $globalDispatch = $matrixJobs->dispatchOnce('matrix-worker-global', 10, 60, ['matrix.global']);
+    same(1, $globalDispatch['claimed']);
+    same('succeeded', $app->jobRepository->find($globalJob->id)->status);
+    ok($app->store->tenantFileExists($tenantC->id, 'mail_queues.json'), 'tenant mail queues live in tenant volume');
+    ok(!is_file($app->store->directory() . '/outbox.json') && !is_file($app->store->directory() . '/mail_queues.json'), 'no shared outbox or mail queues in control store');
+
+    // App namespaces live inside the tenant and lifecycle toggles preserve tenant data.
+    $appNamespace = $app->store->tenantAppDirectory($tenantC->id, 'sale_sail');
+    ok(str_starts_with($appNamespace, $app->store->tenantDirectory($tenantC->id) . '/apps/sale_sail'));
+    $pluginList = $app->workspacePlugins->listFor($ctxC);
+    $salePlugin = array_values(array_filter($pluginList['plugins'], static fn (array $p): bool => ($p['id'] ?? '') === 'sale_sail'))[0] ?? null;
+    ok($salePlugin !== null && ($salePlugin['namespace'] ?? '') === 'tenant:' . $tenantC->id . ':app:sale_sail');
+    $app->workspacePlugins->setEnabled($ctxC, 'sale_sail', false);
+    $disabled = $app->workspacePlugins->listFor($ctxC);
+    $saleDisabled = array_values(array_filter($disabled['plugins'], static fn (array $p): bool => ($p['id'] ?? '') === 'sale_sail'))[0] ?? null;
+    ok($saleDisabled !== null && $saleDisabled['enabled'] === false && $saleDisabled['disabledAt'] !== null);
+    same(1, $app->ticketService->list($ctxC, ['limit' => 10])['total'], 'disabling an app preserves tenant data');
+    $app->workspacePlugins->setEnabled($ctxC, 'sale_sail', true);
+
+    // Backup checksum tampering is rejected; restore into a fresh volume preserves attachments.
+    $backup = $app->tenantBackupService->backup($ctxC, $tenantC->id);
+    $tampered = $backup;
+    $tampered['checksum'] = str_repeat('0', 64);
+    $beforeTenants = count($app->tenantsRepo->all());
+    expectHttp(fn () => $app->tenantBackupService->restore($adminCtx, $tampered, ['slug' => 'matrix-bad-' . $tag]), 422, 'validation_failed');
+    same($beforeTenants, count($app->tenantsRepo->all()), 'rejected backup does not create a tenant');
+    $restoredBlob = $tmp . '/matrix-restored-blob-' . $tag;
+    $restored = $app->tenantBackupService->restore($adminCtx, $backup, [
+        'slug' => 'matrix-restored-' . $tag,
+        'name' => 'Matrix Restored ' . $tag,
+        'admin' => ['name' => 'Matrix Restored Admin', 'email' => 'matrix.restored.' . $tag . '@example.test', 'password' => $password],
+        'storage' => ['driver' => 'json', 'region' => 'eu-west', 'blobPath' => $restoredBlob],
+    ]);
+    $restoredTenant = $app->tenantsRepo->find((string) $restored['tenant']['id']);
+    ok($restoredTenant !== null, 'restored tenant exists');
+    $restoredAdmin = $app->usersRepo->findByTenantEmail($restoredTenant->id, 'matrix.restored.' . $tag . '@example.test');
+    $restoredCtx = $app->auth->contextForUser($restoredAdmin, $restoredTenant->id);
+    $restoredTickets = $app->ticketService->list($restoredCtx, ['limit' => 10]);
+    same(1, $restoredTickets['total']);
+    $restoredTicketId = (string) $restoredTickets['rows'][0]['id'];
+    $restoredAttachments = $app->attachmentService->list($restoredCtx, 'ticket', $restoredTicketId);
+    same(1, count($restoredAttachments['items']));
+    $restoredAttachmentId = (string) $restoredAttachments['items'][0]['id'];
+    $downloaded = $app->attachmentService->download($restoredCtx, $restoredAttachmentId);
+    same('tenant matrix attachment ' . $tag, $downloaded['bytes']);
+    ok(is_file($restoredBlob . '/attachments/' . $restoredAttachmentId . '.bin'), 'restored attachment blob stored in restored tenant blob path');
+    $app->tenantService->delete($adminCtx, $restoredTenant->id, ['confirmSlug' => $restoredTenant->slug]);
+    ok(!is_dir($restoredBlob), 'tenant deletion removes configured tenant blob directory');
+    @unlink($uploadPath);
 });
 
 test('requester contact fields, tenant contact lookup and opened-by filters work', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin): void {
@@ -4454,7 +4685,7 @@ test('privacy request centre supports public intake, verification, exports, eras
     $app->ticketsRepo->save($ticketDto);
     $attachmentId = 'att_' . bin2hex(random_bytes(8));
     $attachmentBytes = 'subject supplied attachment ' . $tag;
-    $app->attachmentStorage->write($attachmentId, $attachmentBytes);
+    $app->attachmentStorage->write($attachmentId, $attachmentBytes, $tenantId);
     $app->attachmentsRepo->save(new \TinyTickets\Dto\AttachmentDTO(
         $attachmentId, $tenantId, 'ticket', $ticketId, 'subject-file.txt', 'text/plain', 'txt', strlen($attachmentBytes),
         hash('sha256', $attachmentBytes), 'Subject supplied file', $subjectUser->id, $subjectName, '2026-02-01T10:12:00.000Z'
@@ -4744,7 +4975,7 @@ test('privacy request centre supports public intake, verification, exports, eras
     $eraseTicketDto->comments[] = new \TinyTickets\Dto\CommentDTO('cmt_erase_' . $tag, '', $eraseName, 'requester', 'Public comment from ' . $eraseName . ' ' . $eraseEmail, 'public', '2026-02-02T10:00:00.000Z');
     $app->ticketsRepo->save($eraseTicketDto);
     $eraseAttachmentId = 'att_' . bin2hex(random_bytes(8));
-    $app->attachmentStorage->write($eraseAttachmentId, 'erase attachment bytes');
+    $app->attachmentStorage->write($eraseAttachmentId, 'erase attachment bytes', $tenantId);
     $app->attachmentsRepo->save(new \TinyTickets\Dto\AttachmentDTO(
         $eraseAttachmentId, $tenantId, 'ticket', $eraseTicket['id'], 'erase.txt', 'text/plain', 'txt', 21, hash('sha256', 'erase attachment bytes'),
         'Erase attachment', $eraseUser->id, $eraseName, '2026-02-02T10:01:00.000Z'
@@ -4788,7 +5019,7 @@ test('privacy request centre supports public intake, verification, exports, eras
     same('', $erasedUser->passwordHash);
     ok(str_contains($erasedUser->email, '@redacted.invalid') && $erasedUser->apiTokens === []);
     same(null, $app->attachmentsRepo->find($tenantId, $eraseAttachmentId));
-    same(null, $app->attachmentStorage->read($eraseAttachmentId));
+    same(null, $app->attachmentStorage->read($eraseAttachmentId, $tenantId));
     same(null, $app->feedbackRepo->find($tenantId, $eraseFeedback->id)->comment);
     $eraseOutbox = $app->outboxRepo->search($tenantId, null, 'createdAt', 'desc', 0, 100)['items'];
     foreach ($eraseOutbox as $msg) {
@@ -5739,9 +5970,8 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     ok(($dry['counts']['attachments'] ?? 0) === 1);
     ok(($dry['counts']['majorIncidentUpdates'] ?? 0) === 1);
 
-    // Direct clone into the same installation: existing user emails belong to
-    // another tenant, so users are skipped with a warning, while groups, CIs
-    // and transactions are still cloned with remapped references.
+    // Direct clone into the same installation: duplicate emails are allowed across
+    // tenants, so users are cloned with fresh ids and references are remapped.
     $clone = $app->tenantTransferService->cloneTenant($adminCtx, $full, ['name' => 'Contoso Clone', 'slug' => 'contoso-clone']);
     same(false, $clone['dryRun']);
     $newTenantId = $clone['tenant']['id'];
@@ -5752,8 +5982,10 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     same(1, $clone['counts']['tickets']);
     same(1, $clone['counts']['attachments']);
     same(1, $clone['counts']['majorIncidentUpdates']);
-    same(0, $clone['counts']['users']);
-    ok(count($clone['warnings']) >= 1 && str_contains(implode(' ', $clone['warnings']), 'another tenant'));
+    ok(($clone['counts']['users'] ?? 0) >= 1, 'users are cloned into the new tenant even when emails exist in another tenant');
+    ok(count($clone['warnings']) >= 1 && str_contains(implode(' ', $clone['warnings']), 'unguessable passwords'));
+    $clonedCarla = $app->usersRepo->findByTenantEmail($newTenantId, 'carla@contoso.example');
+    ok($clonedCarla !== null && $clonedCarla->id !== $contosoUser->id, 'cloned user has a fresh id');
     $clonedGroups = $app->groupsRepo->forTenant($newTenantId);
     same(1, count($clonedGroups));
     ok($clonedGroups[0]->id !== $app->groupsRepo->forTenant($tenantB->id)[0]->id, 'group ids are remapped');
@@ -5765,12 +5997,12 @@ test('tenant bundles strip secrets, verify integrity, clone with remapped refere
     $clonedMajorUpdates = $app->majorIncidentUpdatesRepo->forTenant($newTenantId);
     same(1, count($clonedMajorUpdates));
     same($clonedTickets[0]->id, $clonedMajorUpdates[0]->ticketId, 'major update ticket reference remapped');
-    ok($clonedTickets[0]->incidentCommanderId === null, 'skipped foreign-tenant major role reference cleared');
+    same($clonedCarla->id, $clonedTickets[0]->incidentCommanderId, 'major role reference remapped to cloned user');
     $clonedAssets = $app->assetsRepo->forTenant($newTenantId);
     same(1, count($clonedAssets));
     ok($clonedAssets[0]->id !== $app->assetsRepo->forTenant($tenantB->id)[0]->id, 'asset ids remapped');
-    ok($clonedTickets[0]->assigneeId === null, 'skipped foreign-tenant assignee reference is cleared');
-    ok($clonedAssets[0]->ownerId === null, 'skipped foreign-tenant user reference is cleared');
+    same($clonedCarla->id, $clonedTickets[0]->assigneeId, 'assignee reference remapped to cloned user');
+    same($clonedCarla->id, $clonedAssets[0]->ownerId, 'CI owner reference remapped to cloned user');
     $clonedAttachments = $app->attachmentsRepo->forTenant($newTenantId);
     same(1, count($clonedAttachments));
     ok($clonedAttachments[0]->id !== $upload->id, 'attachment id remapped');
@@ -5903,8 +6135,6 @@ test('bin/install injects a full tenant dump into a fresh installation for resto
         $restoreConfig = $config;
         $restoreConfig['data_dir'] = $installDir . '/data';
         $restoreConfig['cold_archive_dir'] = $installDir . '/cold-archive';
-        $restoreConfig['storage_driver'] = 'json';
-        $restoreConfig['sqlite_path'] = '';
         $restoreConfig['read_only'] = false;
         $restoreConfig['debug'] = true;
         $restoreConfig['session'] = ['name' => 'tt_install_restore_' . $tag, 'lifetime' => 3600];
@@ -13906,14 +14136,13 @@ test('SLA business calendars calculate working time across DST and holidays, res
     same([], $app->slaAlertsRepo->forTenant($cloneId), 'SLA alerts purged with tenant');
 });
 
-test('SQLite PDO backend, dedicated relational tables, migration and read-only mode work', function () use ($app, $config): void {
+test('SQLite tenant volumes, per-tenant tables and read-only mode work', function () use ($config): void {
     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
-        ok(true, 'pdo_sqlite is not available in this PHP runtime; SQLite backend test skipped.');
+        ok(true, 'pdo_sqlite is not available in this PHP runtime; tenant SQLite backend test skipped.');
         return;
     }
-    $root = sys_get_temp_dir() . '/tt-sql-test-' . getmypid() . '-' . bin2hex(random_bytes(4));
-    $source = $root . '/source';
-    mkdir($source, 0770, true);
+    $root = sys_get_temp_dir() . '/tt-sqlite-tenant-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($root, 0770, true);
     $cleanup = static function (string $path) use (&$cleanup): void {
         if (!is_dir($path)) { @unlink($path); return; }
         foreach (scandir($path) ?: [] as $e) {
@@ -13922,137 +14151,89 @@ test('SQLite PDO backend, dedicated relational tables, migration and read-only m
         }
         @rmdir($path);
     };
-
     try {
-        // Generate a rich JSON generation-2 source tenant.
-        $jsonConfig = $config;
-        $jsonConfig['data_dir'] = $source;
-        $jsonConfig['storage_driver'] = 'json';
-        $jsonConfig['sqlite_path'] = '';
-        $jsonConfig['read_only'] = false;
-        $jsonConfig['session'] = ['name' => 'tt_sql_test_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
-        $jsonApp = new App($jsonConfig);
-        $summary = $jsonApp->demoSeeder->seed();
-        $demoUser = $jsonApp->usersRepo->findByEmail((string) $summary['login']['email']);
-        ok($demoUser !== null, 'source demo user exists');
-
-        // Migration dry-run, apply, verification, checksums and unsafe overwrite refusal.
-        $migration = new \TinyTickets\Services\StorageMigrationService();
-        $dry = $migration->dryRun($source);
-        same('dry-run', $dry['mode']);
-        ok($dry['documents'] >= 35 && isset($dry['counts']['tickets.json']));
-        same(125, $dry['counts']['tickets.json']);
-        ok(strlen((string) $dry['checksum']) === 64);
-        $target = $source . '/storage.sqlite';
-        ok(!file_exists($target), 'dry-run must not create target');
-        $applied = $migration->apply($source, $target, false);
-        same('apply', $applied['mode']);
-        ok($applied['verified'] === true);
-        ok(is_file($target));
-        $beforeHash = hash_file('sha256', $target);
-        try {
-            $migration->apply($source, $target, false);
-            ok(false, 'existing target must be refused');
-        } catch (RuntimeException $e) {
-            ok(str_contains($e->getMessage(), 'Refusing unsafe cutover'));
-        }
-        same($beforeHash, hash_file('sha256', $target), 'refused cutover leaves target untouched');
-
-        // App works end-to-end with TINY_TICKETS_STORAGE=sqlite config.
-        $sqlConfig = $config;
-        $sqlConfig['data_dir'] = $source;
-        $sqlConfig['storage_driver'] = 'sqlite';
-        $sqlConfig['sqlite_path'] = $target;
-        $sqlConfig['read_only'] = false;
-        $sqlConfig['session'] = ['name' => 'tt_sql_app_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
-        $sqlApp = new App($sqlConfig);
-        same('sqlite', $sqlApp->storageCapabilities->driver);
-        ok($sqlApp->storageCapabilities->transactions && $sqlApp->storageCapabilities->multiWriter);
-        ok($sqlApp->setup->isInitialized());
-        $sqlDemo = $sqlApp->usersRepo->findByEmail((string) $summary['login']['email']);
-        ok($sqlDemo !== null, 'migrated demo user exists in SQLite');
-        $sqlCtx = $sqlApp->auth->contextForUser($sqlDemo);
-        same(125, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
-        same(7, count($sqlApp->tasksRepo->forTenant($sqlDemo->tenantId)));
-        same(5, count($sqlApp->approvalsRepo->forTenant($sqlDemo->tenantId)), 'demo approvals include Work Plaza pending request fixture');
-        // KPI read models produce identical values on JSON and SQLite backends for the same fixture.
-        $jsonCtx = $jsonApp->auth->contextForUser($demoUser);
-        $kpiParams = ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000];
-        $jsonKpi = $jsonApp->reportingService->kpiReport($jsonCtx, $kpiParams);
-        $sqlKpi = $sqlApp->reportingService->kpiReport($sqlCtx, $kpiParams);
-        same('json', $jsonKpi['scope']['driver']);
-        same('sqlite', $sqlKpi['scope']['driver']);
-        same($jsonKpi['kpis'], $sqlKpi['kpis'], 'JSON and SQLite KPI aggregates match');
-
-        // Dedicated relational tables and indexed core columns exist.
-        $pdo = new PDO('sqlite:' . $target);
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_sqlite_tenant_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $app = new App($cfg);
+        $app->demoSeeder->seed();
+        $master = null;
+        foreach ($app->usersRepo->all() as $user) { if ($user->hasRole('core:master_administrator')) { $master = $user; break; } }
+        ok($master !== null);
+        $tenant = $app->tenantsRepo->findBySlug('northwind-tech') ?? $app->tenantsRepo->all()[0];
+        $masterCtx = $app->auth->contextForUser($master, $tenant->id);
+        $configured = $app->tenantStorageService->configure($masterCtx, $tenant->id, ['driver' => 'sqlite', 'region' => 'local', 'confirmStorageReset' => true]);
+        same('sqlite', $configured['driver']);
+        same('sqlite', $app->store->capabilitiesForTenant($tenant->id)->driver);
+        $tenantAdmin = null;
+        foreach ($app->usersRepo->forTenant($tenant->id) as $user) { if ($user->hasRole('core:tenant_administrator')) { $tenantAdmin = $user; break; } }
+        ok($tenantAdmin !== null);
+        $ctx = $app->auth->contextForUser($tenantAdmin, $tenant->id);
+        $sqlitePath = $root . '/data/tenants/' . $tenant->id . '/storage.sqlite';
+        ok(is_file($sqlitePath), 'tenant SQLite database exists in the tenant volume');
+        ok(!is_file($root . '/data/storage.sqlite'));
+        $pdo = new PDO('sqlite:' . $sqlitePath);
         $tables = $pdo->query("SELECT name FROM sqlite_master WHERE type='table'")->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['tickets', 'changes', 'releases', 'sla_calendars', 'sla_policies', 'sla_alerts', 'problems', 'service_requests', 'knowledge_articles', 'assets', 'users', 'groups', 'tasks', 'approvals', 'outbox_messages', 'drawer_revisions', 'schema_migrations'] as $table) {
-            ok(in_array($table, $tables, true), 'SQLite table missing: ' . $table);
-        }
-        $columns = array_column($pdo->query('PRAGMA table_info(tickets)')->fetchAll(PDO::FETCH_ASSOC), 'name');
-        foreach (['tenant_id', 'id', 'number', 'status', 'priority', 'group_id', 'assignee_id', 'requester_email', 'archived', 'payload'] as $col) {
-            ok(in_array($col, $columns, true), 'tickets table column missing: ' . $col);
-        }
-        $versions = array_map('intval', $pdo->query('SELECT version FROM schema_migrations ORDER BY version')->fetchAll(PDO::FETCH_COLUMN));
-        ok(in_array(1, $versions, true) && in_array(2, $versions, true) && in_array(3, $versions, true) && in_array(4, $versions, true));
-
-        // Core mutations through services work on SQLite: create incident, route, outbox and sequences.
-        $created = $sqlApp->ticketService->create($sqlCtx, [
-            'title' => 'SQLite backend verification incident ' . bin2hex(random_bytes(2)),
-            'description' => 'Create and route an incident through the PDO SQLite backend.',
+        foreach (['tickets', 'groups', 'assets', 'tasks', 'approvals', 'outbox_messages', 'schema_migrations'] as $table) ok(in_array($table, $tables, true), 'tenant SQLite missing table ' . $table);
+        $ticket = $app->ticketService->create($ctx, [
+            'title' => 'Tenant SQLite incident ' . bin2hex(random_bytes(2)), 'description' => 'Created in isolated tenant SQLite volume.',
             'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
-            'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
+            'requesterName' => 'SQLite User', 'requesterEmail' => 'sqlite.user@example.test', 'notifyRequester' => false,
         ]);
-        ok(isset($created['id']) && $created['id'] !== '', 'PostgreSQL incident created');
-        same(126, $sqlApp->ticketService->list($sqlCtx, ['limit' => 1])['total']);
-        $ticketRow = $sqlApp->ticketsRepo->find($sqlDemo->tenantId, $created['id']);
-        ok($ticketRow !== null && $ticketRow->title === $created['title']);
-        $seqA = $sqlApp->sequenceRepo->nextTicketNumber($sqlDemo->tenantId);
-        $seqB = $sqlApp->sequenceRepo->nextTicketNumber($sqlDemo->tenantId);
-        ok($seqA !== $seqB && str_starts_with($seqA, 'INC-'), 'per-tenant sequence increments atomically');
+        same(1, $app->ticketService->list($ctx, ['limit' => 5])['total']);
+        $found = $app->ticketsRepo->find($tenant->id, $ticket['id']);
+        ok($found !== null && $found->title === $ticket['title']);
+        $search = $app->ticketService->list($ctx, ['search' => 'SQLite incident', 'limit' => 5]);
+        same(1, $search['total']);
+        $seqA = $app->sequenceRepo->nextTicketNumber($tenant->id);
+        $seqB = $app->sequenceRepo->nextTicketNumber($tenant->id);
+        ok($seqA !== $seqB && str_starts_with($seqA, 'INC-'), 'per-tenant SQLite sequence increments');
+        $pdo = null;
 
-        // Outbox claim and group round-robin remain persisted in dedicated tables.
-        $outbox = $sqlApp->outboxRepo;
-        $leased = $outbox->lease($sqlDemo->tenantId, array_column($sqlApp->mailQueuesRepo->forTenant($sqlDemo->tenantId), 'id'), 1, 300);
-        ok(count($leased) <= 1);
+        // Backup/restore into a fresh SQLite tenant volume (backend-switch/upgrade path).
+        $tag = strtolower(bin2hex(random_bytes(3)));
+        $backup = $app->tenantBackupService->backup($ctx, $tenant->id);
+        $restored = $app->tenantBackupService->restore($masterCtx, $backup, [
+            'slug' => 'sqlite-restored-' . $tag,
+            'name' => 'SQLite Restored ' . $tag,
+            'storage' => ['driver' => 'sqlite', 'region' => 'local'],
+            'admin' => ['name' => 'SQLite Restored Admin', 'email' => 'sqlite.restored.' . $tag . '@example.test', 'password' => 'Str0ngPassword!123'],
+        ]);
+        $restoredTenant = $app->tenantsRepo->find((string) $restored['tenant']['id']);
+        ok($restoredTenant !== null);
+        $restoredSqlite = $root . '/data/tenants/' . $restoredTenant->id . '/storage.sqlite';
+        ok(is_file($restoredSqlite), 'restored tenant SQLite database exists in fresh tenant volume');
+        $restoredAdmin = $app->usersRepo->findByTenantEmail($restoredTenant->id, 'sqlite.restored.' . $tag . '@example.test');
+        ok($restoredAdmin !== null && $restoredAdmin->hasRole('core:tenant_administrator'));
+        $restoredCtx = $app->auth->contextForUser($restoredAdmin, $restoredTenant->id);
+        same(1, $app->ticketService->list($restoredCtx, ['limit' => 5])['total'], 'restored SQLite tenant owns restored ticket');
+        $app->tenantService->delete($masterCtx, $restoredTenant->id, ['confirmSlug' => $restoredTenant->slug]);
+        ok(!is_file($restoredSqlite), 'deleting restored tenant removes its SQLite volume');
 
-        // Read-only App on SQLite refuses mutations while reads work.
-        $roConfig = $sqlConfig;
-        $roConfig['read_only'] = true;
-        $roApp = new App($roConfig);
-        same('sqlite', $roApp->storageCapabilities->driver);
+        // Read-only app opens the SQLite tenant volume read-only.
+        $roCfg = $cfg;
+        $roCfg['read_only'] = true;
+        $roCfg['session'] = ['name' => 'tt_sqlite_ro_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
+        $roApp = new App($roCfg);
+        $roUser = $roApp->usersRepo->findById($tenantAdmin->id);
+        $roCtx = $roApp->auth->contextForUser($roUser, $tenant->id);
+        same(1, $roApp->ticketService->list($roCtx, ['limit' => 5])['total']);
         $roResp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/tickets', [], ['content-type' => 'application/json'], '{}'));
         same(403, $roResp->status);
         same('read_only', $roResp->data['error']['code'] ?? null);
-        $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findByEmail((string) $summary['login']['email']));
-        same(126, $roApp->ticketService->list($roCtx, ['limit' => 1])['total']);
         $refused = false;
         try {
-            $roApp->store->mutateTenant($sqlDemo->tenantId, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);
-        } catch (Throwable $e) {
-            $refused = str_contains($e->getMessage(), 'read-only');
-        }
-        ok($refused, 'SQLite read-only store refuses mutations directly');
-
-        // Legacy gen-1 source refusal (no tenants.json / flat root data files).
-        $legacy = $root . '/legacy';
-        mkdir($legacy, 0770, true);
-        file_put_contents($legacy . '/tickets.json', '{"version":1,"items":[]}');
-        try {
-            $migration->dryRun($legacy);
-            ok(false, 'legacy source must be refused');
-        } catch (RuntimeException $e) {
-            ok(str_contains($e->getMessage(), 'legacy') || str_contains($e->getMessage(), 'generation-1') || str_contains($e->getMessage(), 'initialised'));
-        }
-        $pdo = null;
+            $roApp->store->mutateTenant($tenant->id, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);
+        } catch (Throwable $e) { $refused = str_contains($e->getMessage(), 'read-only'); }
+        ok($refused, 'SQLite read-only tenant volume refuses mutations');
     } finally {
         $cleanup($root);
     }
 });
 
-
-test('PostgreSQL backend migration, partitioned scoped search, reporting, plans and read-only mode work', function () use ($config): void {
+test('PostgreSQL per-tenant database volumes, scoped search, reporting and read-only mode work', function () use ($config): void {
     $dsn = getenv('TINY_TICKETS_TEST_POSTGRES_DSN');
     if (!is_string($dsn) || $dsn === '' || !in_array('pgsql', PDO::getAvailableDrivers(), true)) {
         ok(true, 'TINY_TICKETS_TEST_POSTGRES_DSN/pdo_pgsql not configured; PostgreSQL application backend test skipped.');
@@ -14062,138 +14243,109 @@ test('PostgreSQL backend migration, partitioned scoped search, reporting, plans 
     $password = getenv('TINY_TICKETS_TEST_POSTGRES_PASSWORD');
     $user = is_string($user) && $user !== '' ? $user : null;
     $password = is_string($password) && $password !== '' ? $password : null;
-    $root = sys_get_temp_dir() . '/tt-pg-title-backend-' . getmypid() . '-' . bin2hex(random_bytes(4));
-    $source = $root . '/source';
-    mkdir($source, 0770, true);
+    $root = sys_get_temp_dir() . '/tt-pg-tenant-' . getmypid() . '-' . bin2hex(random_bytes(4));
+    mkdir($root, 0770, true);
     $cleanupDir = static function (string $path) use (&$cleanupDir): void {
-        if (!is_dir($path)) {
-            @unlink($path);
-            return;
-        }
+        if (!is_dir($path)) { @unlink($path); return; }
         foreach (scandir($path) ?: [] as $entry) {
-            if ($entry === '.' || $entry === '..') {
-                continue;
-            }
+            if ($entry === '.' || $entry === '..') continue;
             $cleanupDir($path . '/' . $entry);
         }
         @rmdir($path);
     };
+    $replaceDb = static function (string $dsn, string $dbname): string {
+        if (preg_match('/dbname=[^;]+/', $dsn) === 1) {
+            return preg_replace('/dbname=[^;]+/', 'dbname=' . $dbname, $dsn) ?? $dsn;
+        }
+        return rtrim($dsn, ';') . ';dbname=' . $dbname;
+    };
+    $createdDbs = [];
     try {
-        $jsonConfig = $config;
-        $jsonConfig['data_dir'] = $source;
-        $jsonConfig['cold_archive_dir'] = $root . '/cold';
-        $jsonConfig['storage_driver'] = 'json';
-        $jsonConfig['sqlite_path'] = '';
-        $jsonConfig['read_only'] = false;
-        $jsonConfig['session'] = ['name' => 'tt_pg_seed_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
-        $jsonApp = new App($jsonConfig);
-        $summary = $jsonApp->demoSeeder->seed();
-        $migration = new \TinyTickets\Services\StorageMigrationService();
-        $connection = new \TinyTickets\Data\Sql\PostgresConnection($dsn, $user, $password, false);
-        $applied = $migration->applyPostgres($source, $connection, true);
-        same(true, $applied['verified'], 'PostgreSQL migration read-back verified');
-        $pgConfig = $config;
-        $pgConfig['data_dir'] = $source;
-        $pgConfig['cold_archive_dir'] = $root . '/cold';
-        $pgConfig['storage_driver'] = 'pgsql';
-        $pgConfig['postgres_dsn'] = $dsn;
-        $pgConfig['postgres_user'] = $user ?? '';
-        $pgConfig['postgres_password'] = $password ?? '';
-        $pgConfig['read_only'] = false;
-        $pgConfig['session'] = ['name' => 'tt_pg_app_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
-        $pgApp = new App($pgConfig);
-        same('pgsql', $pgApp->storageCapabilities->driver);
-        ok($pgApp->storageCapabilities->transactions && $pgApp->storageCapabilities->archivePartitions && $pgApp->storageCapabilities->fullTextHistorySearch, 'PostgreSQL capabilities truthy');
-        $userDto = $pgApp->usersRepo->findByEmail((string) $summary['login']['email']);
-        ok($userDto !== null, 'migrated demo user exists in PostgreSQL');
-        $ctx = $pgApp->auth->contextForUser($userDto);
-        same(125, $pgApp->ticketService->list($ctx, ['limit' => 1])['total']);
-        $search = $pgApp->ticketService->list($ctx, ['search' => 'vpn', 'limit' => 20]);
-        ok($search['total'] >= 2, 'PostgreSQL full-text term search returns demo incidents');
-        $created = $pgApp->ticketService->create($ctx, [
-            'title' => 'PostgreSQL backend verification incident ' . bin2hex(random_bytes(2)),
-            'description' => 'Create and route an incident through the PostgreSQL backend.',
+        $baseDb = 'postgres';
+        if (preg_match('/dbname=([^;]+)/', $dsn, $m) === 1) { $baseDb = $m[1]; }
+        $adminDsn = $replaceDb($dsn, 'postgres');
+        try {
+            $admin = new PDO($adminDsn, $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+        } catch (Throwable $e) {
+            ok(true, 'PostgreSQL test role cannot connect to maintenance database; per-tenant PG test skipped: ' . $e->getMessage());
+            return;
+        }
+        $suffix = strtolower(bin2hex(random_bytes(5)));
+        $dbA = 'tt_tenant_a_' . $suffix;
+        $dbB = 'tt_tenant_b_' . $suffix;
+        foreach ([$dbA, $dbB] as $db) {
+            $admin->exec('CREATE DATABASE "' . $db . '"');
+            $createdDbs[] = $db;
+        }
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_pg_tenant_' . $suffix, 'lifetime' => 3600];
+        $app = new App($cfg);
+        $app->demoSeeder->seed();
+        $master = null;
+        foreach ($app->usersRepo->all() as $userDto) { if ($userDto->hasRole('core:master_administrator')) { $master = $userDto; break; } }
+        ok($master !== null);
+        $tenants = $app->tenantsRepo->all();
+        $tenantA = $tenants[0];
+        $tenantB = $tenants[1] ?? $app->tenantService->create($app->auth->contextForUser($master, $tenantA->id), [
+            'name' => 'PG Tenant B ' . $suffix, 'slug' => 'pg-b-' . $suffix, 'timezone' => 'UTC',
+            'admin' => ['name' => 'PG Admin B', 'email' => 'pg.b.' . $suffix . '@example.test', 'password' => 'Str0ngPassword!123'],
+        ]);
+        $masterCtx = $app->auth->contextForUser($master, $tenantA->id);
+        $app->tenantStorageService->configure($masterCtx, $tenantA->id, ['driver' => 'pgsql', 'region' => 'eu', 'confirmStorageReset' => true, 'dsn' => $replaceDb($dsn, $dbA), 'user' => $user ?? '', 'password' => $password ?? '']);
+        $app->tenantStorageService->configure($masterCtx, $tenantB->id, ['driver' => 'pgsql', 'region' => 'eu', 'confirmStorageReset' => true, 'dsn' => $replaceDb($dsn, $dbB), 'user' => $user ?? '', 'password' => $password ?? '']);
+        same('pgsql', $app->store->capabilitiesForTenant($tenantA->id)->driver);
+        same('pgsql', $app->store->capabilitiesForTenant($tenantB->id)->driver);
+        $adminA = null;
+        foreach ($app->usersRepo->forTenant($tenantA->id) as $u) { if ($u->hasRole('core:tenant_administrator')) { $adminA = $u; break; } }
+        ok($adminA !== null);
+        $ctxA = $app->auth->contextForUser($adminA, $tenantA->id);
+        $createdA = $app->ticketService->create($ctxA, [
+            'title' => 'PG Tenant A incident ' . $suffix, 'description' => 'Isolated PG database A.',
             'category' => 'other', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
-            'requesterName' => 'Dana Demo', 'requesterEmail' => 'demo.verification@northwind.example',
-            'notifyRequester' => false, 'assetIds' => [],
+            'requesterName' => 'PG A User', 'requesterEmail' => 'pg.a.' . $suffix . '@example.test', 'notifyRequester' => false,
         ]);
-        ok(isset($created['id']) && $created['id'] !== '');
-        same(126, $pgApp->ticketService->list($ctx, ['limit' => 1])['total']);
-        $exact = $pgApp->ticketService->list($ctx, ['search' => $created['number'], 'limit' => 10]);
-        same(1, $exact['total'], 'exact reference lookup resolves PostgreSQL active partition');
-        $reportRows = $pgApp->store->reportingRows('tickets.json', $userDto->tenantId, ['applyDate' => true, 'dateFrom' => '2025-01-01T00:00:00.000Z', 'dateTo' => '2026-12-31T23:59:59.999Z'], 5000);
-        ok(count($reportRows) > 0, 'PostgreSQL bounded reportingRows query returns tenant tickets');
-        $kpi = $pgApp->reportingService->kpiReport($ctx, ['from' => '2025-01-01', 'to' => '2026-12-31', 'timezone' => 'UTC', 'limit' => 5000]);
-        same('pgsql', $kpi['scope']['driver'], 'bounded reporting uses PostgreSQL query path');
-        ok(isset($kpi['kpis']['incidents']) && is_array($kpi['kpis']['incidents']), 'PostgreSQL KPI report exists');
-
-        // Move an old closed incident into archive_records partition and search it with bounded dates/exact lookup.
-        $tag = 'pgzebra' . bin2hex(random_bytes(2));
-        $old = $pgApp->ticketService->create($ctx, [
-            'title' => 'PostgreSQL archive fixture ' . $tag, 'description' => 'Archived PostgreSQL search fixture.',
-            'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
-            'requesterName' => 'Archive Tester', 'requesterEmail' => 'archive.pg@northwind.example',
-            'notifyRequester' => false, 'assetIds' => [],
-        ]);
-        $stored = $pgApp->ticketsRepo->find($userDto->tenantId, $old['id']);
-        ok($stored !== null, 'PostgreSQL incident loaded for archive');
-        $stored->status = 'closed';
-        $stored->createdAt = '2015-03-04T10:00:00.000Z';
-        $stored->closedAt = '2015-03-04T10:00:00.000Z';
-        $stored->updatedAt = '2015-03-04T10:00:00.000Z';
-        $pgApp->ticketsRepo->save($stored);
-        $archiveRun = $pgApp->archiveService->run(90);
-        ok(($archiveRun['moved']['tickets'] ?? 0) >= 1, 'PostgreSQL archive partition receives old tickets');
-        $archivedExact = $pgApp->ticketService->list($ctx, ['search' => $old['number'], 'limit' => 10]);
-        same(1, $archivedExact['total'], 'exact reference lookup resolves archived PostgreSQL partition');
-        same(true, $archivedExact['rows'][0]['archived'] ?? null);
-        $archivedTerm = $pgApp->ticketService->list($ctx, ['search' => $tag, 'archived' => 'only', 'from' => '2015-01-01', 'to' => '2015-12-31', 'limit' => 10]);
-        same(1, $archivedTerm['total'], 'bounded archive term search uses PostgreSQL tsvector/partitions');
-        expectHttp(fn () => $pgApp->ticketService->list($ctx, ['search' => $tag, 'archived' => 'only', 'limit' => 10]), 422, 'validation_failed');
-
-        // Partition pruning + GIN/composite indexes are present.
-        $pdo = $pgApp->store->pdo();
-        $indexes = $pdo->query("SELECT indexname || ':' || indexdef FROM pg_indexes WHERE tablename IN ('tickets','archive_records')")->fetchAll(PDO::FETCH_COLUMN);
-        $indexText = implode("\n", array_map('strval', $indexes));
-        ok(str_contains(strtolower($indexText), 'using gin'), 'PostgreSQL GIN search index exists');
-        ok(str_contains($indexText, 'idx_tickets_tenant_group_status_created'), 'PostgreSQL composite queue/status/created index exists');
-        $tenantId = $userDto->tenantId;
-        $planSql = "EXPLAIN (COSTS OFF) SELECT payload FROM tickets t WHERE t.tenant_id = '" . str_replace("'", "''", $tenantId) . "' AND t.archived = FALSE AND t.created_at >= '2026-01-01T00:00:00Z'::timestamptz AND t.created_at <= '2026-12-31T23:59:59Z'::timestamptz ORDER BY t.updated_at DESC, t.id LIMIT 25 OFFSET 0";
-        $plan = implode("\n", array_map('strval', $pdo->query($planSql)->fetchAll(PDO::FETCH_COLUMN)));
-        ok(str_contains($plan, 'tickets_2026_'), 'date-bounded query plan touches 2026 partition');
-        ok(!str_contains($plan, 'tickets_2015_03') && !str_contains($plan, 'tickets_2025_'), 'date-bounded query plan prunes out-of-range partitions');
-        $archivePartitions = $pdo->query("SELECT relname FROM pg_class WHERE relname LIKE 'archive_records_%' AND relkind='r' ORDER BY relname")->fetchAll(PDO::FETCH_COLUMN);
-        ok(in_array('archive_records_2015', $archivePartitions, true), 'archive_records is list-partitioned by year');
-
-        // Read-only mode: reads work, writes fail.
-        $roConfig = $pgConfig;
-        $roConfig['read_only'] = true;
-        $roConfig['session'] = ['name' => 'tt_pg_ro_' . bin2hex(random_bytes(3)), 'lifetime' => 3600];
-        $roApp = new App($roConfig);
-        same('pgsql', $roApp->storageCapabilities->driver);
-        $roUser = $roApp->usersRepo->findByEmail((string) $summary['login']['email']);
-        $roCtx = $roApp->auth->contextForUser($roUser);
-        $activeTotalAfterArchive = $pgApp->ticketService->list($ctx, ['limit' => 1])['total'];
-        same($activeTotalAfterArchive, $roApp->ticketService->list($roCtx, ['limit' => 1])['total'], 'PostgreSQL read-only read path matches active totals');
+        same(1, $app->ticketService->list($ctxA, ['limit' => 5])['total']);
+        $searchA = $app->ticketService->list($ctxA, ['search' => 'PG Tenant A incident', 'limit' => 5]);
+        same(1, $searchA['total']);
+        $ctxBAdmin = null;
+        foreach ($app->usersRepo->forTenant($tenantB->id) as $u) { if ($u->hasRole('core:tenant_administrator')) { $ctxBAdmin = $u; break; } }
+        $ctxB = $app->auth->contextForUser($ctxBAdmin, $tenantB->id);
+        same(0, $app->ticketService->list($ctxB, ['limit' => 5])['total'], 'PG tenant B database is isolated from tenant A');
+        // Verify physical database separation and schema/tables/partitions in each database.
+        $pdoA = new PDO($replaceDb($dsn, $dbA), $user, $password);
+        $pdoB = new PDO($replaceDb($dsn, $dbB), $user, $password);
+        same(1, (int) $pdoA->query('SELECT COUNT(*) FROM tickets')->fetchColumn());
+        same(0, (int) $pdoB->query('SELECT COUNT(*) FROM tickets')->fetchColumn());
+        $partitionRows = $pdoA->query("SELECT relname FROM pg_class WHERE relname LIKE 'tickets_%' AND relkind='r'")->fetchAll(PDO::FETCH_COLUMN);
+        ok(count($partitionRows) >= 1, 'tenant PG database has monthly ticket partition');
+        // Reporting pushdown and KPI work per tenant.
+        $reportRows = $app->store->reportingRows('tickets.json', $tenantA->id, ['applyDate' => true, 'dateFrom' => '2025-01-01T00:00:00.000Z', 'dateTo' => '2030-12-31T23:59:59.999Z'], 100);
+        ok(count($reportRows) >= 1);
+        // Read-only App: reads from tenant PG volume; writes fail.
+        $roCfg = $cfg;
+        $roCfg['read_only'] = true;
+        $roCfg['session'] = ['name' => 'tt_pg_ro_' . $suffix, 'lifetime' => 3600];
+        $roApp = new App($roCfg);
+        $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findById($adminA->id), $tenantA->id);
+        same(1, $roApp->ticketService->list($roCtx, ['limit' => 5])['total']);
         $roResp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/tickets', [], ['content-type' => 'application/json'], '{}'));
         same(403, $roResp->status);
         same('read_only', $roResp->data['error']['code'] ?? null);
-        $directRefused = false;
-        try {
-            $roApp->store->mutateTenant($tenantId, 'workspace_plugins.json', static function (array &$doc): void { $doc['enabled'] = []; }, ['version' => 1, 'enabled' => []]);
-        } catch (Throwable $e) {
-            $directRefused = str_contains($e->getMessage(), 'read-only');
-        }
-        ok($directRefused, 'PostgreSQL read-only store refuses mutations');
-        ok($pgApp->store->deleteTenantDirectory($tenantId), 'PostgreSQL tenant cascade deletion removes tenant rows');
-        same(0, $pgApp->ticketService->list($ctx, ['limit' => 1])['total'], 'deleted tenant has no visible incidents');
-        $pgApp->store->clearAll();
+        // Tenant deletion removes tenant PG rows (database volume cleanup) while leaving other tenant database intact.
+        $app->tenantService->delete($masterCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+        same(0, (int) $pdoB->query('SELECT COUNT(*) FROM tickets')->fetchColumn());
+        same(1, (int) $pdoA->query('SELECT COUNT(*) FROM tickets')->fetchColumn());
+        $pdoA = null; $pdoB = null;
     } finally {
         try {
-            $connection = new \TinyTickets\Data\Sql\PostgresConnection($dsn, $user, $password, false);
-            (new \TinyTickets\Data\Sql\PostgresDocumentStore($root . '/cleanup', $connection))->clearAll();
-        } catch (Throwable) {
-        }
+            $admin = new PDO($replaceDb($dsn, 'postgres'), $user, $password, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+            foreach ($createdDbs as $db) {
+                try { $admin->exec('DROP DATABASE IF EXISTS "' . $db . '" WITH (FORCE)'); } catch (Throwable) {}
+            }
+        } catch (Throwable) {}
         $cleanupDir($root);
     }
 });
@@ -17037,7 +17189,7 @@ test('Governance lifecycle stage 2 long-term archive, expiry, legal holds and cr
     // Tampered cold package fails without changing stage-2 entry state.
     $provider = $app->coldArchiveProvider;
     ok($provider instanceof \TinyTickets\Services\LocalColdArchiveProvider);
-    $coldPath = $provider->root() . '/' . $drawerEntry['storageKey'];
+    $coldPath = rtrim((string) $app->store->tenantColdArchiveDirectory($tenantId), '/') . '/' . basename((string) $drawerEntry['storageKey']);
     $originalCold = (string) file_get_contents($coldPath);
     file_put_contents($coldPath, str_replace('Stage2 Drawer', 'Tampered Drawer', $originalCold));
     expectHttp(fn () => $app->dataLifecycleService->restoreStage2($managerCtx, (string) $drawerEntry['id']), 409, 'archive_stage2_integrity_failed');

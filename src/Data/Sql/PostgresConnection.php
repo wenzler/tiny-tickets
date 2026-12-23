@@ -89,7 +89,7 @@ final class PostgresConnection
                 $dbname = $pick('postgres_dbname', 'dbname');
             }
             if ($dbname === '') {
-                throw new RuntimeException('PostgreSQL connection is not configured: set TINY_TICKETS_POSTGRES_DSN or TINY_TICKETS_POSTGRES_DBNAME.');
+                throw new RuntimeException('PostgreSQL connection is not configured for this tenant storage profile: set a DSN or host and database name.');
             }
             $sslmode = $pick('postgres_sslmode', 'postgres_sslmode');
             if ($sslmode === '') {

@@ -28,12 +28,19 @@ export class HttpDataSource {
     return (await this.http.post('/setup/complete', payload)).data;
   }
 
-  async session() {
-    return (await this.http.get('/auth/session')).data;
+  async session(tenant = '') {
+    const query = tenant ? { tenant } : undefined;
+    return (await this.http.get('/auth/session', query)).data;
   }
 
-  async login(email, password) {
-    return (await this.http.post('/auth/login', { email, password })).data;
+  async publicTenants() {
+    return (await this.http.get('/auth/tenants')).data;
+  }
+
+  async login(email, password, tenant = '') {
+    const payload = { email, password };
+    if (tenant) payload.tenant = tenant;
+    return (await this.http.post('/auth/login', payload)).data;
   }
 
   async logout() {
@@ -51,6 +58,10 @@ export class HttpDataSource {
   async switchTenant(tenantId) {
     return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
   }
+
+  async getTenantStorage(tenantId) { return (await this.http.get(`/tenants/${encodeURIComponent(tenantId)}/storage`)).data; }
+  async saveTenantStorage(tenantId, payload) { return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/storage`, payload)).data; }
+  async testTenantStorage(tenantId, payload) { return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/storage/test`, payload)).data; }
 
   // --- Platform shell / setup hub -----------------------------------------
   async getPlatformOverview() { return (await this.http.get('/platform/overview')).data; }
@@ -481,6 +492,12 @@ export class HttpDataSource {
   }
   async cloneTenant(payload) {
     return (await this.http.post('/tenants/clone', payload)).data;
+  }
+  async backupTenant(id) {
+    return (await this.http.post(`/tenants/${encodeURIComponent(id)}/backup`, {})).data;
+  }
+  async restoreTenant(packageData, options = {}) {
+    return (await this.http.post('/control/tenants/restore', { package: packageData, options })).data;
   }
 
   // --- Email outbox --------------------------------------------------------

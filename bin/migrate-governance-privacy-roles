@@ -45,7 +45,7 @@ foreach (array_slice($argv ?? [], 1) as $arg) {
 $config = require $root . '/config/config.php';
 $dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
 $dryRun = (bool) ($options['dry-run'] ?? false);
-$driver = isset($options['sqlite']) ? 'sqlite' : strtolower(trim((string) ($config['storage_driver'] ?? 'json')));
+$driver = isset($options['sqlite']) ? 'sqlite' : 'json';
 if ($driver === '') {
     $driver = 'json';
 }
@@ -67,7 +67,7 @@ $permissionMap = [
 
 try {
     if ($driver === 'sqlite') {
-        $sqlitePath = (string) ($options['sqlite'] ?? trim((string) ($config['sqlite_path'] ?? '')));
+        $sqlitePath = (string) ($options['sqlite'] ?? '');
         if (trim($sqlitePath) === '') {
             $sqlitePath = $dataDir . '/storage.sqlite';
         }
