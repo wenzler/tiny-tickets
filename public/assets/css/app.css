@@ -708,9 +708,14 @@ a:hover {
 }
 
 /* Canonical table cards: Bootstrap Table cards use a flush body; small plain
-   tables keep the padded card body. The toolbar needs its own bottom spacing. */
+   tables keep the padded card body. Card heads already provide top spacing;
+   only headless table cards need a small top offset for the toolbar. */
 .tt-card-body-flush .bootstrap-table .fixed-table-toolbar {
-  padding: 14px 16px 12px;
+  padding: 0 16px 12px;
+}
+
+.tt-table-card > .tt-card-body-flush:first-child .bootstrap-table .fixed-table-toolbar {
+  padding-top: 12px;
 }
 
 .tt-hover-card {

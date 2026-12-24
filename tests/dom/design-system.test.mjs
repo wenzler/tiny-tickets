@@ -138,7 +138,8 @@ test('bootstrap-table columns support declarative cell renderers', async () => {
 test('table presentation follows the approved Bootstrap Table and plain-table card patterns', () => {
   const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
   const css = fs.readFileSync(path.join(root, 'public/assets/css/app.css'), 'utf8');
-  assert.match(css, /\.tt-card-body-flush \.bootstrap-table \.fixed-table-toolbar\s*\{[^}]*padding:\s*14px 16px 12px;/s, 'flush Bootstrap Table toolbars keep top/side/bottom padding');
+  assert.match(css, /\.tt-card-body-flush \.bootstrap-table \.fixed-table-toolbar\s*\{[^}]*padding:\s*0 16px 12px;/s, 'flush Bootstrap Table toolbars rely on card head top spacing and keep side/bottom padding');
+  assert.match(css, /\.tt-table-card > \.tt-card-body-flush:first-child \.bootstrap-table \.fixed-table-toolbar\s*\{[^}]*padding-top:\s*12px;/s, 'headless table cards keep a small toolbar top offset');
   assert.match(css, /\.tt-card \.table\s*\{[^}]*--bs-table-bg:\s*transparent;/s, 'card tables cannot inherit the default Bootstrap background');
   const card = renderTableCard({ title: 'Queues', contentHtml: '<table id="queue-table"></table>' });
   assert.ok(card.includes('tt-card tt-table-card'));
