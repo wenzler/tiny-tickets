@@ -182,7 +182,7 @@
       },
       "help": {
         "en": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
-        "de": "Kurzweg für mandantenweite Rollen. Verwenden Sie das Feld für bereichsbezogene Zuweisungen unten für Warteschlangen-/CI-Bereiche. In LDAP-Mandanten müssen alle Nicht-Master-Konten (einschließlich Service-Konten) aus dem Verzeichnis bereitgestellt werden. Nur Master-Administratoren können Mandanten- oder Master-Administratorrollen vergeben.",
+        "de": "Abkürzung für mandantenweite Rollen. Verwenden Sie das Feld für bereichsbezogene Zuweisungen unten für Warteschlangen-/CI-Bereiche. In LDAP-Mandanten müssen alle Nicht-Master-Konten (einschließlich Service-Konten) aus dem Verzeichnis bereitgestellt werden. Nur Master-Administratoren können Mandanten- oder Master-Administratorrollen vergeben.",
         "ru": "Ярлык для ролей уровня тенанта. Используйте поле назначений с областями ниже для областей очередей/CI. В тенантах LDAP все учётные записи, кроме главного администратора (включая служебные), должны создаваться из каталога. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
       }
     },
