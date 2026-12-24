@@ -8,6 +8,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderLoginPage } = await import('../../public/assets/js/pages/login.js');
+const { renderSetupPage } = await import('../../public/assets/js/pages/setup.js');
 const { loadCatalog, setLocale, hasCatalog } = await import('../../public/assets/js/i18n/messages.js');
 
 const originalSetupStatus = dataSource.setupStatus;
@@ -78,4 +79,43 @@ test('login page renders translated copy and labels in German', async () => {
   assert.match(document.querySelector('#login-submit').textContent, /Anmelden/);
   assert.match(document.querySelector('.tt-auth-switch').textContent, /Probleme bei der Anmeldung/);
   setLocale('en', { persist: false });
+});
+
+
+test('first-run setup renders localized step titles, descriptions and submit labels without [object Object]', async () => {
+  const originalGetForm = dataSource.getForm;
+  dataSource.setupStatus = async () => ({ initialized: false, timezones: ['UTC'], appName: 'Tiny Tickets' });
+  dataSource.getForm = async (name) => {
+    if (name !== 'setup') throw new Error('unexpected form ' + name);
+    return {
+      id: 'setup',
+      title: { en: 'Set up your workspace' },
+      description: { en: 'Create the first tenant.' },
+      submitLabel: { en: 'Create workspace' },
+      fields: [],
+      sections: [
+        { id: 'organisation', title: { en: 'Organisation', de: 'Organisation', ru: 'Организация' }, description: { en: 'Organisation details', de: 'Organisationsdetails', ru: 'Данные организации' }, fields: [] },
+        { id: 'administrator', title: { en: 'Master administrator', de: 'Master-Administrator', ru: 'Главный администратор' }, description: { en: 'Administrator details', de: 'Administratordetails', ru: 'Данные администратора' }, fields: [] },
+      ],
+    };
+  };
+  try {
+    await renderSetupPage();
+    const head = await waitFor(() => document.querySelector('[data-step-head] h2'));
+    assert.equal(head.textContent, 'Organisation');
+    assert.equal(document.querySelector('[data-step-head] p').textContent, 'Organisation details');
+    const steps = document.querySelectorAll('[data-steps] .tt-step');
+    assert.equal(steps.length, 2);
+    assert.match(steps[0].textContent, /Organisation/);
+    assert.match(steps[1].textContent, /Master administrator/);
+    assert.doesNotMatch(document.querySelector('.tt-setup-card').textContent, /\[object Object\]/);
+    assert.equal(document.querySelector('[data-next-label]').textContent, 'Continue');
+    document.querySelector('[data-action="next"]').click();
+    await waitFor(() => document.querySelector('[data-step-head] h2').textContent === 'Master administrator');
+    assert.equal(document.querySelector('[data-step-head] p').textContent, 'Administrator details');
+    assert.equal(document.querySelector('[data-next-label]').textContent, 'Create workspace');
+    assert.doesNotMatch(document.querySelector('.tt-setup-card').textContent, /\[object Object\]/);
+  } finally {
+    dataSource.getForm = originalGetForm;
+  }
 });

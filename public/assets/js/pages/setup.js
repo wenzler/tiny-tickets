@@ -7,6 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { renderPublicLayout } from '../ui/shell.js';
 import { FormRenderer } from '../ui/form-renderer.js';
+import { localizedText } from '../ui/i18n-text.js';
 import { escapeHtml, setButtonLoading } from '../core/dom.js';
 import { t } from '../i18n/messages.js';
 
@@ -106,7 +107,7 @@ export async function renderSetupPage() {
       const num = index < stepIndex ? '<i class="bi bi-check-lg" aria-hidden="true"></i>' : String(index + 1);
       return `${index > 0 ? '<span class="tt-step-sep" aria-hidden="true"></span>' : ''}
         <span class="tt-step ${stateClass}"${index === stepIndex ? ' aria-current="step"' : ''}>
-          <span class="tt-step-num">${num}</span>${escapeHtml(section.title || t('pages.setup.stepFallback', { number: index + 1 }))}
+          <span class="tt-step-num">${num}</span>${escapeHtml(localizedText(section.title, t('pages.setup.stepFallback', { number: index + 1 })))}
         </span>`;
     }).join('');
   }
@@ -126,7 +127,7 @@ export async function renderSetupPage() {
   }
 
   function nextLabelText() {
-    return stepIndex === sections.length - 1 ? (template.submitLabel || t('pages.setup.createWorkspaceFallback')) : t('pages.setup.continue');
+    return stepIndex === sections.length - 1 ? localizedText(template.submitLabel, t('pages.setup.createWorkspaceFallback')) : t('pages.setup.continue');
   }
 
   function updateNextLabel() {
@@ -149,8 +150,8 @@ export async function renderSetupPage() {
     renderSteps();
     stepHeadEl.innerHTML = `
       <span class="tt-eyebrow">${escapeHtml(t('pages.setup.stepOf', { current: stepIndex + 1, total: sections.length }))}</span>
-      <h2>${escapeHtml(section.title || '')}</h2>
-      <p>${escapeHtml(section.description || '')}</p>`;
+      <h2>${escapeHtml(localizedText(section.title, ''))}</h2>
+      <p>${escapeHtml(localizedText(section.description, ''))}</p>`;
     backBtn.hidden = stepIndex === 0;
     backBtn.disabled = false;
     setButtonLoading(nextBtn, false);
