@@ -759,7 +759,7 @@ final class ChangeService
         $this->changes->save($change);
         $this->events?->emit($ctx, 'tiny_tickets', 'change.approved', [
             'changeId' => $change->id,
-            'reference' => $change->number,
+            'reference' => $change->reference,
             'status' => $change->status,
             'selfApproved' => $selfApproved,
         ], 'change.approved:' . $change->id);

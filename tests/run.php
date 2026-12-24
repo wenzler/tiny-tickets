@@ -1521,7 +1521,10 @@ test('change roles, validation and full vs owner-basic visibility', function () 
     // Change manager approves
     $chgA = $app->changeService->approve($changeManagerCtx, $chgA->id, ['note' => 'Approved for the Sunday window.']);
     same('approved', $chgA->status);
-    ok(in_array('change.approved', array_column($app->appEvents->listForTenant($chgA->tenantId, 'tiny_tickets'), 'type'), true), 'change approval emits app event');
+    $changeApprovedEvents = array_values(array_filter($app->appEvents->listForTenant($chgA->tenantId, 'tiny_tickets'), static fn (array $e): bool => ($e['type'] ?? '') === 'change.approved'));
+    ok($changeApprovedEvents !== [], 'change approval emits app event');
+    same($chgA->reference, $changeApprovedEvents[0]['payload']['reference'] ?? null, 'change approval event carries the change reference');
+    same($chgA->id, $changeApprovedEvents[0]['payload']['changeId'] ?? null, 'change approval event carries the change id');
     same($changeManagerUser->id, $chgA->decidedById);
     same('Approved for the Sunday window.', $chgA->decisionNote);
     $detailA = $app->changeService->show($changeManagerCtx, $chgA->id);
