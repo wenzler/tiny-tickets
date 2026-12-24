@@ -145,6 +145,9 @@ export class HttpDataSource {
   async createPlatformAppCredential(appId, payload) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials`, payload)).data; }
   async rotatePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/rotate`, {})).data; }
   async revokePlatformAppCredential(appId, credentialId) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/credentials/${encodeURIComponent(credentialId)}/revoke`, {})).data; }
+  async createPlatformProviderEndpoint(appId, payload) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints`, payload)).data; }
+  async updatePlatformProviderEndpoint(appId, endpointId, payload) { return (await this.http.patch(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints/${encodeURIComponent(endpointId)}`, payload)).data; }
+  async deletePlatformProviderEndpoint(appId, endpointId) { return (await this.http.delete(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints/${encodeURIComponent(endpointId)}`)).data; }
   async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }

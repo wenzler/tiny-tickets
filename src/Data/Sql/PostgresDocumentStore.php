@@ -504,7 +504,7 @@ final class PostgresDocumentStore implements StorageInterface, RecordStoreInterf
             return;
         }
         $table = $spec['table'];
-        $partitioned = in_array($table, SqlCollectionCatalog::HIGH_VOLUME_TABLES, true);
+        $partitioned = in_array($table, SqlCollectionCatalog::highVolumeTables(), true);
         $createdAt = $this->partitionTimestamp($item);
         if ($partitioned) {
             PostgresSchema::ensureTimePartition($this->pdo, $table, $createdAt);

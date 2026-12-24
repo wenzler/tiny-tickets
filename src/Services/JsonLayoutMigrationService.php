@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use RuntimeException;
+use TinyTickets\Apps\AppRuntimeRegistry;
 
 /**
  * Offline migration from JSON layout generation 1 (flat all-tenant files in
@@ -15,16 +16,13 @@ use RuntimeException;
  */
 final class JsonLayoutMigrationService
 {
-    /** Legacy tenant-scoped item files and their generation-2 location inside tenants/<tenantId>/. */
-    public const TENANT_FILES = [
-        'groups.json', 'assets.json', 'tickets.json', 'changes.json', 'problems.json',
-        'service_requests.json', 'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'attachments.json', 'routing_rules.json',
-        'outbox.json', 'mail_queues.json', 'tenant_directories.json', 'tenant_categories.json',
-        'tenant_value_lists.json', 'sla_levels.json', 'sla_calendars.json', 'sla_policies.json', 'sla_alerts.json', 'mail_agents.json', 'change_templates.json',
-        'change_calendar_windows.json', 'releases.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',
-        'customer_organisations.json', 'customer_contacts.json', 'customer_sites.json',
-        'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'view_preferences.json', 'platform_preferences.json', 'notification_settings.json', 'data_changes.json', 'data_management_log.json', 'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json', 'governance_obligations.json', 'service_catalog_items.json', 'work_plaza_products.json', 'reporting_read_model.json', 'major_incident_updates.json', 'app_grants.json', 'app_grant_audit.json', 'app_credentials.json', 'sale_sail_campaigns.json', 'sale_sail_companies.json', 'sale_sail_contacts.json', 'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_offers.json', 'sale_sail_activities.json', 'sale_sail_mail_threads.json', 'sale_sail_mail_messages.json', 'sale_sail_mail_settings.json', 'sale_sail_mail_agents.json',
-    ];
+    /** @var string[] */
+    private readonly array $tenantFiles;
+
+    public function __construct(?AppRuntimeRegistry $runtime = null)
+    {
+        $this->tenantFiles = ($runtime ?? AppRuntimeRegistry::builtIn())->layoutMigrationFiles();
+    }
 
     /** Files kept at the installation root (global metadata/users). */
     public const GLOBAL_FILES = ['tenants.json', 'secrets.json', 'rate_limits.json'];
@@ -50,7 +48,7 @@ final class JsonLayoutMigrationService
         }
 
         $legacyFiles = [];
-        foreach (self::TENANT_FILES as $file) {
+        foreach ($this->tenantFiles as $file) {
             if (is_file($source . '/' . $file)) {
                 $legacyFiles[] = $file;
             }

@@ -114,7 +114,7 @@ final class PostgresSchema
         foreach (SqlCollectionCatalog::specs() as $spec) {
             $table = $spec['table'];
             $columns = $spec['columns'];
-            $partitioned = in_array($table, SqlCollectionCatalog::HIGH_VOLUME_TABLES, true);
+            $partitioned = in_array($table, SqlCollectionCatalog::highVolumeTables(), true);
             $defs = [
                 'tenant_id TEXT NOT NULL',
                 'id TEXT NOT NULL',
@@ -190,12 +190,12 @@ final class PostgresSchema
     /** @return string[] */
     public static function partitionedTables(): array
     {
-        return SqlCollectionCatalog::HIGH_VOLUME_TABLES;
+        return SqlCollectionCatalog::highVolumeTables();
     }
 
     public static function ensureTimePartition(PDO $pdo, string $table, string $timestamp): string
     {
-        if (!in_array($table, SqlCollectionCatalog::HIGH_VOLUME_TABLES, true)) {
+        if (!in_array($table, SqlCollectionCatalog::highVolumeTables(), true)) {
             throw new RuntimeException('Table is not time-partitioned: ' . $table);
         }
         $year = '1970';

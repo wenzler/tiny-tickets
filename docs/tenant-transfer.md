@@ -37,6 +37,7 @@ Exports deliberately **never** include:
 - LDAP bind passwords (directory credentials are not exported);
 - outbox bodies or rate-limit data;
 - webhook signing secrets, operational webhook event outbox and delivery log (safe subscription configuration is exported without secrets and cloned/imported subscriptions start inactive until a new signing secret is entered);
+- encrypted app credentials/provider endpoints (`app_credentials.json`, `app_provider_endpoints.json`) — recreate credentials and remote endpoints after import/clone;
 - scheduled report run history (`report_runs.json`); safe scheduled report subscription configuration (`report_subscriptions.json`) is exported and cloned/imported with scheduler/outbox delivery state reset and filter references remapped;
 - OIDC client secrets and runtime authentication state (`auth_tokens.json`, `auth_sessions.json`, `auth_events.json`, `auth_mfa.json`, `auth_mfa_challenges.json`, `auth_oidc_states.json`). Sanitized `authConfig` (session/MFA policy and OIDC metadata) is exported with OIDC disabled; clone/import keeps OIDC disabled without a secret and warns administrators to re-enter it;
 - personal operational notification inbox state (`user_notifications.json`) — like outbox bodies/runtime jobs it is not part of blueprint/full export, clone, import or backup, and stays local to each user's active tenant;
@@ -62,6 +63,8 @@ On import:
 - attachments have their content SHA-256 checked before storage and receive new ids;
 - `dryRun: true` returns counts and warnings without writing anything;
 - custom value-list entries colliding with immutable base ids are skipped with a warning.
+
+Tenant section export/import/clone handlers live in registered `AppRuntimeProviderInterface` providers (orchestrated by `TenantTransferService` through `AppTransferContext` id maps/phases): Tiny Tickets, Scope Crepe, Doc Drawer, Work Plaza, Sale Sail and Governance each own their blueprint/full/deferred sections, while kernel core handles identity, mail/admin settings, workflow primitives, attachments and access grants. The bundle format and integrity checks are unchanged.
 
 `GET /api/tenants/{id}/export?mode=blueprint|full&attachments=1` returns `{data: bundle}`. Full export skips missing or integrity-failed attachment blobs with warnings rather than exporting corrupt bytes. Full exports include transactional workspace data such as Work Plaza product inventory and Sale Sail CRM records (`saleSailCompanies`, `saleSailContacts`, `saleSailLeads`, `saleSailOpportunities`, `saleSailOffers`, `saleSailActivities`), which are omitted from blueprint exports and receive fresh remapped ids on import/clone; `includeTransactions=false` skips importing those transactional CRM records.
 

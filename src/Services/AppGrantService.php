@@ -30,6 +30,7 @@ final class AppGrantService
     public const PROVIDER_TINY_TICKETS = 'tiny_tickets';
     public const APP_WORK_PLAZA = 'work_plaza';
     public const APP_SALE_SAIL = 'sale_sail';
+    public const APP_DOC_DRAWER = 'doc_drawer';
     public const DEFAULT_DOC = ['version' => 1, 'grants' => []];
     public const AUDIT_DOC = ['version' => 1, 'entries' => []];
     private const AUDIT_MAX = 250;
@@ -61,6 +62,7 @@ final class AppGrantService
         private readonly UserRepositoryInterface $users,
         private readonly bool $readOnly = false,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?WorkspacePluginService $plugins = null,
     ) {
     }
 
@@ -261,7 +263,32 @@ final class AppGrantService
         $missingToken = $ctx->isAppToken() ? array_values(array_diff($required, $tokenScopes)) : [];
         $missing = array_values(array_unique(array_merge($missingGrant, $missingToken)));
         $reason = null;
-        if ($this->authorization !== null) {
+        $actualCalling = $ctx->isAppToken() ? (string) $ctx->callingApp : $callingAppId;
+        $actualProvider = $ctx->isAppToken() ? (string) $ctx->appProvider : $providerAppId;
+        if ($this->plugins !== null) {
+            foreach (array_unique([$actualCalling, $actualProvider, $callingAppId, $providerAppId]) as $pluginApp) {
+                if ($pluginApp !== '' && !$this->plugins->isEnabled($ctx->tenant->id, $pluginApp)) {
+                    $actorFields = $this->auditActorFields($ctx);
+                    $this->appendAudit($ctx->tenant->id, array_merge([
+                        'type' => 'app_call',
+                        'outcome' => 'denied',
+                        'app' => $actualCalling,
+                        'provider' => $actualProvider,
+                        'action' => $action,
+                        'scopes' => $required,
+                        'missingScopes' => $required,
+                        'reason' => 'plugin_disabled',
+                        'at' => Dates::now(),
+                    ], $actorFields));
+                    $label = (string) ($this->catalog->find($pluginApp)['brand'] ?? $pluginApp);
+                    throw HttpException::forbidden($label . ' is disabled for this tenant.', 'plugin_disabled');
+                }
+            }
+        }
+        if ($ctx->isActorless() && !$this->catalog->allowsActorlessOperation($providerAppId, $action)) {
+            $reason = 'actorless_forbidden';
+        }
+        if ($reason === null && $this->authorization !== null) {
             $decision = $this->authorization->decide($ctx, 'core_app_call', 'invoke', CorePolicies::appCallObject(
                 $callingAppId,
                 $providerAppId,
@@ -283,26 +310,24 @@ final class AppGrantService
                     $reason = 'app_token_audience';
                 }
             }
-        } elseif ($ctx->isAppToken() && ($ctx->callingApp !== $callingAppId || $ctx->appProvider !== $providerAppId)) {
+        } elseif ($reason === null && $ctx->isAppToken() && ($ctx->callingApp !== $callingAppId || $ctx->appProvider !== $providerAppId)) {
             $reason = 'app_token_audience';
-        } elseif ($missing !== []) {
+        } elseif ($reason === null && $missing !== []) {
             $reason = $missingGrant !== [] ? 'app_grant_missing' : 'app_token_scope_missing';
         }
         if ($reason !== null) {
             $missingForAudit = $reason === 'app_token_audience' ? $required : ($missing !== [] ? $missing : $required);
-            $this->appendAudit($ctx->tenant->id, [
+            $this->appendAudit($ctx->tenant->id, array_merge([
                 'type' => 'app_call',
                 'outcome' => 'denied',
                 'app' => $ctx->isAppToken() ? $ctx->callingApp : $callingAppId,
                 'provider' => $ctx->isAppToken() ? $ctx->appProvider : $providerAppId,
-                'actorId' => $ctx->user->id,
-                'actorName' => $ctx->user->name,
                 'action' => $action,
                 'scopes' => $required,
                 'missingScopes' => $missingForAudit,
                 'reason' => $reason,
                 'at' => Dates::now(),
-            ]);
+            ], $this->auditActorFields($ctx)));
             $label = (string) ($this->catalog->find($callingAppId)['brand'] ?? $callingAppId);
             if ($reason === 'app_token_audience') {
                 throw new HttpException(403, 'app_token_audience', 'The delegated app token audience does not match this provider API.', [
@@ -310,6 +335,13 @@ final class AppGrantService
                     'provider' => $ctx->appProvider,
                     'requiredApp' => $callingAppId,
                     'requiredProvider' => $providerAppId,
+                ]);
+            }
+            if ($reason === 'actorless_forbidden') {
+                throw new HttpException(403, 'actorless_forbidden', 'This provider operation does not allow actorless principals.', [
+                    'app' => $actualCalling,
+                    'provider' => $actualProvider,
+                    'operation' => $action,
                 ]);
             }
             if ($reason === 'app_token_scope_missing') {
@@ -341,17 +373,15 @@ final class AppGrantService
                 'missingScopes' => $missingScopes,
             ]);
         }
-        $this->appendAudit($ctx->tenant->id, [
+        $this->appendAudit($ctx->tenant->id, array_merge([
             'type' => 'app_call',
             'outcome' => 'allowed',
-            'app' => $callingAppId,
-            'provider' => $providerAppId,
-            'actorId' => $ctx->user->id,
-            'actorName' => $ctx->user->name,
+            'app' => $ctx->isAppToken() ? $ctx->callingApp : $callingAppId,
+            'provider' => $ctx->isAppToken() ? $ctx->appProvider : $providerAppId,
             'action' => $action,
             'scopes' => $required,
             'at' => Dates::now(),
-        ]);
+        ], $this->auditActorFields($ctx)));
     }
 
     /**
@@ -553,5 +583,24 @@ final class AppGrantService
             }
             $doc['entries'] = $entries;
         }, self::AUDIT_DOC);
+    }
+
+    /** @return array<string,mixed> actor fields for grant/app-call audit */
+    private function auditActorFields(AuthContextDTO $ctx): array
+    {
+        if ($ctx->isActorless()) {
+            return [
+                'actorType' => 'app',
+                'actorless' => true,
+                'actorName' => $ctx->actorName(),
+                'credentialId' => $ctx->credentialId,
+            ];
+        }
+        return [
+            'actorId' => $ctx->actorId(),
+            'actorName' => $ctx->actorName(),
+            'actorType' => $ctx->actorKind(),
+            'credentialId' => $ctx->credentialId,
+        ];
     }
 }

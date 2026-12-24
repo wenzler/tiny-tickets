@@ -24263,6 +24263,276 @@ test('knowledge quality loop covers feedback, versions, review flags, suggestion
     }
 });
 
+
+echo "\nPlatform ownership, actorless provider credentials and remote hardening\n";
+
+test('app runtime providers own storage, schema, deletion, migration and transfer concerns for every manifest app', function () use ($app): void {
+    $missing = $app->appRuntime->missingManifestProviders($app->pluginCatalog);
+    same([], $missing, 'every manifest app has a registered runtime provider');
+    $expected = ['tiny_tickets', 'scope_crepe', 'doc_drawer', 'work_plaza', 'sale_sail', 'governance'];
+    foreach ($expected as $appId) {
+        ok($app->appRuntime->has($appId), 'runtime provider registered: ' . $appId);
+    }
+    ok($app->appRuntime->has('core'), 'core lifecycle provider registered');
+    $tt = $app->appRuntime->get('tiny_tickets');
+    ok($tt !== null);
+    ok(in_array('tickets.json', $tt->storageFiles(), true));
+    ok(isset($app->appRuntime->storageCollections()['tickets.json']));
+    ok(in_array('tickets', $app->appRuntime->highVolumeTables(), true));
+    same('tiny_tickets', $app->appRuntime->appForFile('tickets.json'));
+    same('scope_crepe', $app->appRuntime->appForFile('projects.json'));
+    same('doc_drawer', $app->appRuntime->appForFile('drawer_nodes.json'));
+    same('sale_sail', $app->appRuntime->appForFile('sale_sail_leads.json'));
+    same('work_plaza', $app->appRuntime->archiveTypeApp('work_plaza_products'));
+    $deletion = $app->appRuntime->deletionFiles();
+    foreach (['tickets.json', 'projects.json', 'drawer_drawers.json', 'sale_sail_leads.json', 'work_plaza_products.json', 'governance_lifecycle_policies.json', 'privacy_requests.json', 'user_notifications.json', 'app_provider_endpoints.json'] as $file) {
+        ok(in_array($file, $deletion, true), 'deletion ownership includes ' . $file);
+    }
+    $migration = $app->appRuntime->layoutMigrationFiles();
+    ok(in_array('tickets.json', $migration, true) && in_array('sale_sail_leads.json', $migration, true), 'layout migration file ownership comes from providers');
+    // A test provider can be registered without editing any kernel switchboard.
+    $registry = new \TinyTickets\Apps\AppRuntimeRegistry([new \TinyTickets\Apps\CoreAppRuntimeProvider()]);
+    $registry->register(new class extends \TinyTickets\Apps\AbstractAppRuntimeProvider {
+        public function appId(): string { return 'probe_app'; }
+        public function storageFiles(): array { return ['probe_document.json']; }
+        public function deletionFiles(): array { return ['probe_document.json']; }
+    });
+    same('probe_app', $registry->appForFile('probe_document.json'));
+    ok(in_array('probe_document.json', $registry->deletionFiles(), true), 'test provider deletion contribution registered generically');
+    // Core kernel lifecycle code no longer embeds per-app maps/file lists.
+    $routerSource = (string) file_get_contents(dirname(__DIR__) . '/src/Data/Tenant/TenantStorageRouter.php');
+    $deletionSource = (string) file_get_contents(dirname(__DIR__) . '/src/Services/TenantDeletionService.php');
+    ok(!str_contains($routerSource, 'APP_FILE_MAP') && !str_contains($routerSource, 'ARCHIVE_TYPE_APP'), 'storage router delegates app mapping to runtime registry');
+    ok(!str_contains($deletionSource, 'ITEM_FILES'), 'tenant deletion delegates file lists to runtime providers');
+});
+
+test('actorless provider credentials are scoped, audited and limited to manifest actorless operations', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user);
+    $tenantId = $ctx->tenant->id;
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    $usersBefore = count($app->usersRepo->all());
+    $created = $app->platformService->createAppCredential($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets',
+        'name' => 'Actorless catalogue reader ' . $tag,
+        'actorless' => true,
+        'scopes' => ['service_catalog:read', 'knowledge:read'],
+    ]);
+    $credentialId = (string) ($created['clientId'] ?? '');
+    $secret = (string) ($created['clientSecret'] ?? '');
+    ok($credentialId !== '' && str_starts_with($secret, 'ttcred_'));
+    same($usersBefore, count($app->usersRepo->all()), 'actorless credential creates no tenant user row');
+    ok(($created['credential']['actorless'] ?? false) === true, 'credential metadata marks actorless principal');
+    same('app', $created['credential']['actorType'] ?? null);
+    ok(array_key_exists('serviceUserId', $created['credential'] ?? []) && $created['credential']['serviceUserId'] === null, 'actorless credential has no service user id');
+    ok(!array_key_exists('secretHash', $created['credential'] ?? []), 'public credential metadata hides secret hash');
+
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $secret]);
+    ok(str_starts_with((string) ($issued['token'] ?? ''), 'ttapp_'));
+    same('app', $issued['subjectType'] ?? null);
+    ok(($issued['actorless'] ?? false) === true, 'token response exposes actorless flag');
+    ok(!isset($issued['actor']['email']) && !isset($issued['actor']['id']), 'actorless token response contains no user actor row');
+    $claims = $app->appTokens->verify((string) $issued['token']);
+    ok(is_array($claims));
+    ok(!array_key_exists('sub', $claims), 'actorless token has no sub claim');
+    same('app', $claims['actorType'] ?? null);
+    same($credentialId, $claims['credId'] ?? null);
+    same('work_plaza', $claims['iss'] ?? null);
+    same('tiny_tickets', $claims['aud'] ?? null);
+    $audit = $app->appGrants->auditEntries($tenantId, 200);
+    $actorlessAudit = array_values(array_filter($audit, static fn (array $e): bool => ($e['action'] ?? '') === 'app_token.client_credentials' && ($e['credentialId'] ?? '') === $credentialId && ($e['outcome'] ?? '') === 'allowed'));
+    ok($actorlessAudit !== [] && ($actorlessAudit[0]['actorType'] ?? '') === 'app' && !isset($actorlessAudit[0]['actorId']), 'actorless issuance audited with app identity and no user row');
+
+    $rawCall = function (string $method, string $path, ?string $bearer = null, ?array $body = null) use ($app): array {
+        $_SESSION = [];
+        $headers = $bearer !== null ? ['authorization' => 'Bearer ' . $bearer] : [];
+        $request = new \TinyTickets\Core\Request($method, $path, [], $headers, $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        return [$response->status, $response->data];
+    };
+    [$status, $catalogue] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', (string) $issued['token']);
+    same(200, $status, 'actorless token reads declared catalogue operation: ' . json_encode($catalogue));
+    ok(isset($catalogue['data']['items']));
+    [$status, $help] = $rawCall('GET', '/api/tiny-tickets/v1/portal/help', (string) $issued['token']);
+    same(200, $status, 'actorless token reads declared help operation');
+    ok(isset($help['data']['items']));
+    [$status, $denied] = $rawCall('GET', '/api/tiny-tickets/v1/portal/overview', (string) $issued['token']);
+    same(403, $status);
+    same('actorless_forbidden', $denied['error']['code'] ?? null, 'undeclared actorless operation is denied');
+    [$status, $requestDenied] = $rawCall('GET', '/api/tiny-tickets/v1/portal/requests', (string) $issued['token']);
+    same(403, $status);
+    same('actorless_forbidden', $requestDenied['error']['code'] ?? null, 'user-owned actorless operation is denied');
+
+    $narrow = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $secret, 'scopes' => ['knowledge:read']]);
+    [$status, $scopeDenied] = $rawCall('GET', '/api/tiny-tickets/v1/portal/catalogue', (string) $narrow['token']);
+    same(403, $status);
+    same('app_token_scope_missing', $scopeDenied['error']['code'] ?? null, 'actorless token obeys narrower scope subset');
+    expectHttp(fn () => $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $secret, 'scopes' => ['service_requests:write']]), 403, 'app_grant_missing');
+
+    $app->platformService->revokeAppCredential($ctx, 'work_plaza', $credentialId);
+    [$status, $revokedCall] = $rawCall('GET', '/api/tiny-tickets/v1/portal/help', (string) $issued['token']);
+    same(401, $status, 'revoked actorless credential invalidates its outstanding tokens');
+});
+
+test('remote provider endpoint configuration and hardened HTTP execution enforce SSRF, TLS, allowlist, size, redirect, retry and correlation rules', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user);
+    $tenantId = $ctx->tenant->id;
+    $endpoint = $app->platformService->createProviderEndpoint($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets',
+        'baseUrl' => 'https://provider.example',
+        'allowedHosts' => ['provider.example'],
+        'timeoutSeconds' => 5,
+        'maxResponseBytes' => 32768,
+        'maxRetries' => 2,
+        'retryBackoffMs' => 1,
+        'credentials' => ['apiKey' => 'remote-secret-' . $tag, 'apiKeyHeader' => 'X-API-Key'],
+    ]);
+    $endpointId = (string) ($endpoint['endpoint']['id'] ?? '');
+    ok($endpointId !== '' && ($endpoint['endpoint']['hasCredentials'] ?? false) === true, 'remote endpoint created with encrypted credential metadata');
+    ok(!array_key_exists('credentialsEncrypted', $endpoint['endpoint'] ?? []) && !str_contains(json_encode($endpoint), 'remote-secret-' . $tag), 'endpoint responses never expose credentials');
+    $resolved = $app->providerEndpoints->resolveForTenant($tenantId, 'work_plaza', 'tiny_tickets');
+    ok($resolved !== null && in_array('X-API-Key: remote-secret-' . $tag, $resolved['headers'], true), 'server-side resolution decrypts endpoint credential');
+    $overview = $app->platformService->overview($ctx);
+    $workPlaza = null;
+    foreach ($overview['apps'] as $row) { if (($row['id'] ?? '') === 'work_plaza') { $workPlaza = $row; break; } }
+    ok($workPlaza !== null && count($workPlaza['providerEndpoints'] ?? []) >= 1, 'platform overview lists sanitized provider endpoints');
+    ok(!str_contains(json_encode($workPlaza['providerEndpoints']), 'remote-secret-' . $tag));
+
+    $badHost = expectHttp(fn () => $app->platformService->createProviderEndpoint($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'baseUrl' => 'https://evil.example', 'allowedHosts' => ['provider.example'],
+    ]), 422, 'validation_failed');
+    ok(isset($badHost->details['fields']['baseUrl']));
+    expectHttp(fn () => $app->platformService->createProviderEndpoint($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'baseUrl' => 'http://provider.example', 'allowedHosts' => ['provider.example'],
+    ]), 422, 'validation_failed');
+    expectHttp(fn () => $app->platformService->createProviderEndpoint($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'baseUrl' => 'https://169.254.169.254', 'allowedHosts' => ['169.254.169.254'],
+    ]), 422, 'validation_failed');
+
+    // Executor policy/retry tests use fake transports only (no live network).
+    $okTransport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array { return ['status' => 200, 'body' => '{"data":{}}']; }
+    };
+    $ssrf = expectHttp(fn () => \TinyTickets\Support\ProviderHttpExecutor::request($okTransport, 'GET', 'https://127.0.0.1/api'), 502, 'provider_ssrf_blocked');
+    $hostDenied = expectHttp(fn () => \TinyTickets\Support\ProviderHttpExecutor::request($okTransport, 'GET', 'https://other.example/x', [], null, ['allowedHosts' => ['provider.example']]), 502, 'provider_host_not_allowed');
+    $httpsDenied = expectHttp(fn () => \TinyTickets\Support\ProviderHttpExecutor::request($okTransport, 'GET', 'http://provider.example/x'), 502, 'provider_https_required');
+    $redirectTransport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array { return ['status' => 302, 'body' => '']; }
+    };
+    expectHttp(fn () => \TinyTickets\Support\ProviderHttpExecutor::request($redirectTransport, 'GET', 'https://provider.example/x'), 502, 'provider_redirect_blocked');
+    $largeTransport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array { return ['status' => 200, 'body' => str_repeat('x', 5000)]; }
+    };
+    expectHttp(fn () => \TinyTickets\Support\ProviderHttpExecutor::request($largeTransport, 'GET', 'https://provider.example/x', [], null, ['maxResponseBytes' => 1024]), 502, 'provider_response_too_large');
+
+    $attempts = 0;
+    $capturedHeaders = [];
+    $delays = [];
+    $retryTransport = new class($attempts, $capturedHeaders) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function __construct(private int &$attempts, private array &$headers) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array {
+            $this->attempts++;
+            $this->headers[] = $headers;
+            return $this->attempts === 1 ? ['status' => 503, 'body' => 'unavailable'] : ['status' => 200, 'body' => '{"data":{"ok":true}}'];
+        }
+    };
+    $retried = \TinyTickets\Support\ProviderHttpExecutor::request($retryTransport, 'GET', 'https://provider.example/x', [], null, [
+        'allowedHosts' => ['provider.example'], 'maxRetries' => 2, 'retryBackoffMs' => 25,
+        'correlationId' => 'corr-test', 'idempotencyKey' => 'idem-test',
+        'sleeper' => static function (int $ms) use (&$delays): void { $delays[] = $ms; },
+    ]);
+    same(200, $retried['status']);
+    same(2, $attempts, 'idempotent GET retries bounded 503 responses');
+    $correlationValues = array_values(array_unique(array_filter(array_map(static function (array $headers): string {
+        foreach ($headers as $h) { if (stripos($h, 'X-Correlation-Id:') === 0) return trim(substr($h, 17)); }
+        return '';
+    }, $capturedHeaders))));
+    same(['corr-test'], $correlationValues, 'correlation id propagated on every attempt');
+    ok($delays !== [] && $delays[0] === 25, 'bounded retry backoff invoked');
+
+    // Client integration through the endpoint config service uses the provider executor.
+    $client = $app->providerEndpoints->createHttpAppClient($tenantId, 'work_plaza', 'tiny_tickets', static fn () => 'ttapp_fake', $okTransport);
+    ok($client instanceof \TinyTickets\Services\HttpAppApiClient, 'endpoint config builds a configured remote app client');
+    $deleted = $app->platformService->deleteProviderEndpoint($ctx, 'work_plaza', $endpointId);
+    same(true, $deleted['deleted'] ?? null);
+    ok($app->providerEndpoints->resolveForTenant($tenantId, 'work_plaza', 'tiny_tickets') === null, 'deleted endpoint no longer resolves');
+});
+
+test('offline app-secret rotation re-encrypts stored secrets, preserves service credential hashes and invalidates old tokens', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user);
+    $tenantId = $ctx->tenant->id;
+    $oldSecret = $app->usersRepo->appSecret();
+    $newSecret = bin2hex(random_bytes(32));
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    foreach ($app->providerEndpoints->endpointsForTenant($tenantId, 'work_plaza') as $existingEndpoint) {
+        if (($existingEndpoint['provider'] ?? '') === 'tiny_tickets' && ($existingEndpoint['active'] ?? true) === true) {
+            $app->providerEndpoints->delete($ctx, 'work_plaza', (string) $existingEndpoint['id']);
+        }
+    }
+
+    $credential = $app->platformService->createAppCredential($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'name' => 'Rotation credential ' . $tag,
+        'actorless' => true, 'scopes' => ['knowledge:read'],
+    ]);
+    $credentialId = (string) $credential['clientId'];
+    $credentialSecret = (string) $credential['clientSecret'];
+    $tokenBefore = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $credentialSecret])['token'];
+    ok(is_array($app->appTokens->verify((string) $tokenBefore)));
+
+    $bindPlain = 'ldap-bind-' . $tag;
+    $app->store->mutateTenant($tenantId, 'tenant_directories.json', static function (array &$doc) use ($bindPlain, $oldSecret, $tenantId): void {
+        $doc['version'] = 1;
+        $doc['items'] = [[
+            'id' => 'dir_rotation', 'tenantId' => $tenantId, 'enabled' => false,
+            'bindPasswordEncrypted' => \TinyTickets\Support\Crypto::encrypt($bindPlain, $oldSecret),
+        ]];
+    }, ['version' => 1, 'items' => []]);
+    $connectorPlain = json_encode(['token' => 'connector-token-' . $tag]);
+    $app->store->mutateTenant($tenantId, 'drawer_connectors.json', static function (array &$doc) use ($connectorPlain, $oldSecret, $tenantId): void {
+        $doc['version'] = 1;
+        $doc['items'] = [[
+            'id' => 'dcon_rotation', 'tenantId' => $tenantId, 'name' => 'Rotation connector',
+            'credentialCiphertext' => \TinyTickets\Support\Crypto::encrypt((string) $connectorPlain, $oldSecret),
+        ]];
+    }, ['version' => 1, 'items' => []]);
+    $endpoint = $app->platformService->createProviderEndpoint($ctx, 'work_plaza', [
+        'providerApp' => 'tiny_tickets', 'baseUrl' => 'https://provider.example',
+        'allowedHosts' => ['provider.example'], 'credentials' => ['apiKey' => 'endpoint-key-' . $tag],
+    ]);
+
+    $rotation = new \TinyTickets\Services\AppSecretRotationService($app);
+    $dry = $rotation->rotate($newSecret, true);
+    same(true, $dry['dryRun']);
+    same($oldSecret, $app->usersRepo->appSecret(), 'dry-run leaves app secret unchanged');
+    $stillOld = $app->store->readTenant($tenantId, 'tenant_directories.json', ['version' => 1, 'items' => []]);
+    ok(\TinyTickets\Support\Crypto::decrypt((string) ($stillOld['items'][0]['bindPasswordEncrypted'] ?? ''), $oldSecret) === $bindPlain, 'dry-run leaves encrypted values intact');
+
+    $result = $rotation->rotate($newSecret, false);
+    same(false, $result['dryRun']);
+    ok($result['fields'] >= 3, 'rotation re-encrypted stored secret fields');
+    same($newSecret, $app->usersRepo->appSecret(), 'installation app secret rotated');
+    $dirDoc = $app->store->readTenant($tenantId, 'tenant_directories.json', ['version' => 1, 'items' => []]);
+    $bindCipher = (string) ($dirDoc['items'][0]['bindPasswordEncrypted'] ?? '');
+    same($bindPlain, \TinyTickets\Support\Crypto::decrypt($bindCipher, $newSecret), 'directory bind password readable with new secret');
+    same('', \TinyTickets\Support\Crypto::decrypt($bindCipher, $oldSecret), 'directory bind password not readable with old secret');
+    $connDoc = $app->store->readTenant($tenantId, 'drawer_connectors.json', ['version' => 1, 'items' => []]);
+    same($connectorPlain, \TinyTickets\Support\Crypto::decrypt((string) ($connDoc['items'][0]['credentialCiphertext'] ?? ''), $newSecret), 'connector credentials readable with new secret');
+    $resolved = $app->providerEndpoints->resolveForTenant($tenantId, 'work_plaza', 'tiny_tickets');
+    ok($resolved !== null && in_array('X-API-Key: endpoint-key-' . $tag, $resolved['headers'], true), 'remote provider credentials readable with new secret after rotation');
+    same(null, $app->appTokens->verify((string) $tokenBefore), 'pre-rotation ttapp token immediately invalid');
+    $newToken = $app->appTokens->issueClientCredentials(['clientId' => $credentialId, 'clientSecret' => $credentialSecret]);
+    ok(is_array($app->appTokens->verify((string) $newToken['token'])), 'existing app credential secret still authenticates after rotation via stable credential hash key');
+    $service = new \TinyTickets\Services\AppSecretRotationService($app);
+    $failed = false;
+    try { $service->rotate($newSecret, false); } catch (Throwable $e) { $failed = str_contains($e->getMessage(), 'must differ'); }
+    ok($failed, 'rotating to the same secret is rejected');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

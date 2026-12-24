@@ -260,6 +260,10 @@ final class ServiceCatalogService
         if ($rules === []) {
             return true;
         }
+        if ($ctx->isActorless()) {
+            // Actorless provider principals have no user/group/contact profile; eligibility-scoped offerings stay deny-by-default.
+            return false;
+        }
         $groups = ['roles', 'groups', 'organisations', 'contracts', 'locations', 'ciIds'];
         $results = [];
         $location = strtolower(trim((string) ($context['requesterLocation'] ?? $ctx->user->location ?? '')));

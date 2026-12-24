@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Data\Tenant;
 
 use RuntimeException;
+use TinyTickets\Apps\AppRuntimeRegistry;
 use TinyTickets\Contracts\RecordStoreInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonFileStore;
@@ -27,74 +28,8 @@ use TinyTickets\Support\TenantStorageProfile;
  */
 final class TenantStorageRouter implements StorageInterface, RecordStoreInterface
 {
-    private const APP_FILE_MAP = [
-        'tickets.json' => 'tiny_tickets',
-        'changes.json' => 'tiny_tickets',
-        'releases.json' => 'tiny_tickets',
-        'problems.json' => 'tiny_tickets',
-        'service_requests.json' => 'tiny_tickets',
-        'knowledge.json' => 'tiny_tickets',
-        'knowledge_feedback.json' => 'tiny_tickets',
-        'knowledge_versions.json' => 'tiny_tickets',
-        'feedback.json' => 'tiny_tickets',
-        'pirs.json' => 'tiny_tickets',
-        'improvement_actions.json' => 'tiny_tickets',
-        'assets.json' => 'tiny_tickets',
-        'customer_organisations.json' => 'tiny_tickets',
-        'customer_contacts.json' => 'tiny_tickets',
-        'customer_sites.json' => 'tiny_tickets',
-        'customer_contracts.json' => 'tiny_tickets',
-        'vulnerabilities.json' => 'tiny_tickets',
-        'sla_levels.json' => 'tiny_tickets',
-        'sla_calendars.json' => 'tiny_tickets',
-        'sla_policies.json' => 'tiny_tickets',
-        'sla_alerts.json' => 'tiny_tickets',
-        'change_templates.json' => 'tiny_tickets',
-        'change_calendar_windows.json' => 'tiny_tickets',
-        'service_catalog_items.json' => 'tiny_tickets',
-        'major_incident_updates.json' => 'tiny_tickets',
-        'projects.json' => 'scope_crepe',
-        'work_items.json' => 'scope_crepe',
-        'sprints.json' => 'scope_crepe',
-        'project_history.json' => 'scope_crepe',
-        'project_access.json' => 'scope_crepe',
-        'prince2_governance.json' => 'scope_crepe',
-        'standups.json' => 'scope_crepe',
-        'standup_sessions.json' => 'scope_crepe',
-        'ceremony_sessions.json' => 'scope_crepe',
-        'work_plaza_products.json' => 'work_plaza',
-    ];
-
-    private const APP_PREFIX_MAP = [
-        'drawer_' => 'doc_drawer',
-        'sale_sail_' => 'sale_sail',
-        'governance_' => 'governance',
-        'privacy_' => 'governance',
-    ];
-
-    private const ARCHIVE_TYPE_APP = [
-        'tickets' => 'tiny_tickets',
-        'changes' => 'tiny_tickets',
-        'problems' => 'tiny_tickets',
-        'service_requests' => 'tiny_tickets',
-        'customers' => 'tiny_tickets',
-        'customer_organisations' => 'tiny_tickets',
-        'customer_contacts' => 'tiny_tickets',
-        'customer_sites' => 'tiny_tickets',
-        'customer_contracts' => 'tiny_tickets',
-        'contracts' => 'tiny_tickets',
-        'drawer_drawers' => 'doc_drawer',
-        'projects' => 'scope_crepe',
-        'work_items' => 'scope_crepe',
-        'sprints' => 'scope_crepe',
-        'standups' => 'scope_crepe',
-        'standup_sessions' => 'scope_crepe',
-        'ceremony_sessions' => 'scope_crepe',
-        'prince2_governance' => 'scope_crepe',
-        'work_plaza_products' => 'work_plaza',
-    ];
-
     private readonly JsonFileStore $controlStore;
+    private readonly AppRuntimeRegistry $runtime;
     /** @var array<string, StorageInterface> */
     private array $tenantStores = [];
 
@@ -104,8 +39,10 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         JsonFileStore $controlStore,
         private readonly array $config,
         private readonly bool $readOnly = false,
+        ?AppRuntimeRegistry $runtime = null,
     ) {
         $this->controlStore = $controlStore;
+        $this->runtime = $runtime ?? AppRuntimeRegistry::builtIn();
     }
 
     public function controlStore(): JsonFileStore
@@ -418,7 +355,7 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
      */
     public function searchTickets(TicketFilterDTO $filter, int $offset, int $limit, array $statusOrder = [], array $priorityOrder = []): array
     {
-        $store = $this->storeForApp($filter->tenantId, 'tiny_tickets');
+        $store = $this->storeForApp($filter->tenantId, $this->appForFile('tickets.json'));
         if ($store instanceof RecordStoreInterface) {
             return $store->searchTickets($filter, $offset, $limit, $statusOrder, $priorityOrder);
         }
@@ -670,43 +607,12 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
 
     private function appForFile(string $file): ?string
     {
-        $file = ltrim(str_replace('\\', '/', $file), '/');
-        if (str_starts_with($file, 'apps/')) {
-            $parts = explode('/', $file);
-            return isset($parts[1]) && preg_match(TenantStorageProfile::APP_ID_PATTERN, $parts[1]) === 1 ? $parts[1] : null;
-        }
-        if (str_starts_with($file, 'archive/')) {
-            if (preg_match('#^archive/\d{4}/([a-z0-9_]+)\.json$#', $file, $m) === 1) {
-                return $this->archiveTypeApp($m[1]);
-            }
-            return null;
-        }
-        if (isset(self::APP_FILE_MAP[$file])) {
-            return self::APP_FILE_MAP[$file];
-        }
-        foreach (self::APP_PREFIX_MAP as $prefix => $appId) {
-            if (str_starts_with($file, $prefix)) {
-                return $appId;
-            }
-        }
-        return null;
+        return $this->runtime->appForFile($file);
     }
 
     private function archiveTypeApp(string $type): ?string
     {
-        if (isset(self::ARCHIVE_TYPE_APP[$type])) {
-            return self::ARCHIVE_TYPE_APP[$type];
-        }
-        if (str_starts_with($type, 'sale_sail_')) {
-            return 'sale_sail';
-        }
-        if (str_starts_with($type, 'governance_') || str_starts_with($type, 'privacy_')) {
-            return 'governance';
-        }
-        if (str_starts_with($type, 'drawer_')) {
-            return 'doc_drawer';
-        }
-        return null;
+        return $this->runtime->archiveTypeApp($type);
     }
 
     /** @param array<string, mixed> $config */

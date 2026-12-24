@@ -171,7 +171,7 @@ function appCredentialsHtml(app, overview) {
       <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
         <div class="min-w-0">
           <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(cred.name || t('ui.platformWidgets.serviceCredential'))}</strong>${status}${renderChip({ contentHtml: `${escapeHtml(providerLabel(cred.provider || app.id))}` })}</div>
-          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.clientId'))} <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> - ${escapeHtml(t('ui.platformWidgets.actor'))} <strong>${escapeHtml(cred.serviceUserName || cred.serviceUserId || '-')}</strong>${cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
+          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.clientId'))} <span class="tt-mono">${escapeHtml(cred.clientId || cred.id || '')}</span> - ${escapeHtml(t('ui.platformWidgets.actor'))} <strong>${cred.actorless ? escapeHtml(t('ui.platformWidgets.actorlessPrincipal')) : escapeHtml(cred.serviceUserName || cred.serviceUserId || '-')}</strong>${!cred.actorless && cred.serviceUserEmail ? ` (${escapeHtml(cred.serviceUserEmail)})` : ''}</div>
           <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.scopes'))} <span class="tt-mono">${escapeHtml(scopes || '-')}</span></div>
           <div class="text-body-secondary">${escapeHtml(`${createdLabel}${lastUsedLabel}${revokedLabel}`)}</div>
         </div>
@@ -191,6 +191,19 @@ function appCredentialsHtml(app, overview) {
   </div>`;
 }
 
+
+function appProviderEndpointsHtml(app) {
+  const endpoints = Array.isArray(app.providerEndpoints) ? app.providerEndpoints : [];
+  if (!endpoints.length) return '';
+  const rows = endpoints.map((endpoint) => `<div class="border rounded p-2 mt-2 small" data-app-provider-endpoint="${escapeHtml(endpoint.id)}">
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(providerLabel(endpoint.provider || ''))}</strong>${badge(endpoint.active === false ? t('ui.platformWidgets.disabled') : t('ui.platformWidgets.enabled'), endpoint.active === false ? 'secondary' : 'success')}${renderChip({ contentHtml: `<span class="tt-mono">${escapeHtml(endpoint.baseUrl || '')}</span>` })}</div>
+      <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.providerEndpointHosts'))} <span class="tt-mono">${escapeHtml((endpoint.allowedHosts || []).join(', ') || '-')}</span> - HTTP ${Number(endpoint.timeoutSeconds || 0)}s / ${Number(endpoint.maxResponseBytes || 0)} B / ${Number(endpoint.maxRetries || 0)} retries - TLS ${endpoint.verifyTls === false ? 'off' : 'on'}${endpoint.hasCredentials ? ` - ${escapeHtml(t('ui.platformWidgets.providerEndpointHasCredentials'))}` : ''}</div>
+    </div>`).join('');
+  return `<div class="mt-3 border-top pt-2" data-app-provider-endpoints data-endpoints-app="${escapeHtml(app.id)}">
+    <div class="small"><strong>${escapeHtml(t('ui.platformWidgets.providerEndpointsTitle'))}</strong> <span class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.providerEndpointsSubtitle'))}</span></div>
+    ${rows}
+  </div>`;
+}
 export function grantAuditHtml(overview) {
   const entries = Array.isArray(overview.grantAudit) ? overview.grantAudit : [];
   if (!entries.length) return '';
@@ -234,6 +247,7 @@ export function appsCardsHtml(overview) {
       ${manifestHtml(app)}
       ${appGrantsHtml(app)}
       ${appCredentialsHtml(app, overview)}
+      ${appProviderEndpointsHtml(app)}
     </div>`;
   }).join('')}</div>`;
 }

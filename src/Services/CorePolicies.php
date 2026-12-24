@@ -59,7 +59,7 @@ final class CorePolicies
         if (!$ctx->tokenAllows($permission)) {
             return false;
         }
-        foreach ($ctx->user->assignments as $assignment) {
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
             if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_ADMIN_AREA || $assignment->scopeId !== $area) {
                 continue;
             }
@@ -305,7 +305,7 @@ final class CorePolicies
                 return false;
             }
             $userId = (string) ($obj['userId'] ?? '');
-            if ($userId !== '' && $userId === (string) $ctx->user->id) {
+            if ($userId !== '' && $userId === (string) ($ctx->user?->id ?? '')) {
                 return true;
             }
             return false;
@@ -537,6 +537,7 @@ final class CorePolicies
                         'manage_directory' => $cap([], true),
                         'manage_grants' => $cap(['core:admin.tenant']),
                         'manage_credentials' => $cap(['core:admin.tenant']),
+                        'manage_endpoints' => $cap(['core:admin.tenant']),
                         'main_app' => $free,
                     ],
                     'constraints' => [

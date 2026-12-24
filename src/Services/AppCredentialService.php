@@ -90,11 +90,17 @@ final class AppCredentialService
         if (mb_strlen($name) < 2 || mb_strlen($name) > 100) {
             $errors['name'] = 'Credential name must be between 2 and 100 characters.';
         }
-        $serviceUserId = trim((string) ($input['serviceUserId'] ?? ''));
-        $serviceUser = $serviceUserId !== '' ? $this->users->findById($serviceUserId) : null;
-        if ($serviceUser === null || $serviceUser->tenantId !== $ctx->tenant->id || !$serviceUser->active || $serviceUser->accountType !== 'service' || !$serviceUser->apiOnly) {
-            $errors['serviceUserId'] = 'Select an active API-only service account in this tenant.';
-            $serviceUser = null;
+        $actorless = (bool) ($input['actorless'] ?? false)
+            || in_array(strtolower(trim((string) ($input['actorType'] ?? ''))), ['app', 'actorless', 'provider'], true);
+        $serviceUser = null;
+        $serviceUserId = '';
+        if (!$actorless) {
+            $serviceUserId = trim((string) ($input['serviceUserId'] ?? ''));
+            $serviceUser = $serviceUserId !== '' ? $this->users->findById($serviceUserId) : null;
+            if ($serviceUser === null || $serviceUser->tenantId !== $ctx->tenant->id || !$serviceUser->active || $serviceUser->accountType !== 'service' || !$serviceUser->apiOnly) {
+                $errors['serviceUserId'] = 'Select an active API-only service account in this tenant.';
+                $serviceUser = null;
+            }
         }
         if ($errors !== []) {
             throw HttpException::validation($errors);
@@ -138,7 +144,9 @@ final class AppCredentialService
             'name' => $name,
             'secretHash' => $this->hashSecret($secret),
             'scopes' => $scopes,
-            'serviceUserId' => $serviceUser->id,
+            'actorType' => $actorless ? 'app' : 'service_principal',
+            'actorless' => $actorless,
+            'serviceUserId' => $actorless ? null : $serviceUser->id,
             'active' => true,
             'tokenVersion' => 1,
             'createdAt' => $now,
@@ -165,8 +173,10 @@ final class AppCredentialService
             'actorName' => $ctx->user->name,
             'credentialId' => $id,
             'clientId' => $id,
-            'serviceUserId' => $serviceUser->id,
-            'serviceUserName' => $serviceUser->name,
+            'actorType' => $actorless ? 'app' : 'service_principal',
+            'actorless' => $actorless,
+            'serviceUserId' => $actorless ? null : $serviceUser->id,
+            'serviceUserName' => $actorless ? null : $serviceUser->name,
             'scopes' => $scopes,
             'at' => $now,
         ]);
@@ -220,6 +230,8 @@ final class AppCredentialService
             'actorName' => $ctx->user->name,
             'credentialId' => $credentialId,
             'clientId' => $credentialId,
+            'actorType' => ($updated['actorless'] ?? false) === true ? 'app' : 'service_principal',
+            'actorless' => ($updated['actorless'] ?? false) === true,
             'scopes' => is_array($updated['scopes'] ?? null) ? array_values($updated['scopes']) : [],
             'at' => $now,
         ]);
@@ -274,6 +286,8 @@ final class AppCredentialService
                 'actorName' => $ctx->user->name,
                 'credentialId' => $credentialId,
                 'clientId' => $credentialId,
+                'actorType' => ($updated['actorless'] ?? false) === true ? 'app' : 'service_principal',
+                'actorless' => ($updated['actorless'] ?? false) === true,
                 'scopes' => is_array($updated['scopes'] ?? null) ? array_values($updated['scopes']) : [],
                 'at' => $now,
             ]);
@@ -285,7 +299,7 @@ final class AppCredentialService
      * Resolve a client credential by id/secret across tenant files for token
      * issuance. Wrong/revoked credentials return the same generic 401.
      *
-     * @return array{tenantId:string,credential:array<string,mixed>,user:UserDTO}
+     * @return array{tenantId:string,credential:array<string,mixed>,user:?UserDTO}
      */
     public function authenticate(string $clientId, string $clientSecret): array
     {
@@ -299,17 +313,20 @@ final class AppCredentialService
                 if (($row['id'] ?? '') !== $clientId) {
                     continue;
                 }
-                $user = $this->users->findById((string) ($row['serviceUserId'] ?? ''));
                 if (
                     ($row['active'] ?? false) !== true
                     || !is_string($row['secretHash'] ?? null)
                     || !hash_equals($row['secretHash'], $this->hashSecret($clientSecret))
-                    || $user === null
-                    || !$user->active
-                    || $user->tenantId !== $tenantId
-                    || $user->accountType !== 'service'
                 ) {
                     throw new HttpException(401, 'invalid_client', 'Invalid app client credentials.');
+                }
+                $actorless = $this->isActorlessRow($row);
+                $user = null;
+                if (!$actorless) {
+                    $user = $this->users->findById((string) ($row['serviceUserId'] ?? ''));
+                    if ($user === null || !$user->active || $user->tenantId !== $tenantId || $user->accountType !== 'service') {
+                        throw new HttpException(401, 'invalid_client', 'Invalid app client credentials.');
+                    }
                 }
                 return ['tenantId' => $tenantId, 'credential' => $row, 'user' => $user];
             }
@@ -319,13 +336,27 @@ final class AppCredentialService
 
     public function verifyToken(string $tenantId, string $credentialId, int $tokenVersion): bool
     {
+        return $this->credentialForToken($tenantId, $credentialId, $tokenVersion) !== null;
+    }
+
+    /** @return array<string,mixed>|null */
+    public function credentialForToken(string $tenantId, string $credentialId, int $tokenVersion): ?array
+    {
         foreach ($this->rows($tenantId) as $row) {
             if (($row['id'] ?? '') !== $credentialId) {
                 continue;
             }
-            return ($row['active'] ?? false) === true && (int) ($row['tokenVersion'] ?? 0) === $tokenVersion;
+            if (($row['active'] ?? false) !== true || (int) ($row['tokenVersion'] ?? 0) !== $tokenVersion) {
+                return null;
+            }
+            return $row;
         }
-        return false;
+        return null;
+    }
+
+    public static function isActorlessRow(array $row): bool
+    {
+        return ($row['actorless'] ?? false) === true || (string) ($row['actorType'] ?? '') === 'app';
     }
 
     public function markUsed(string $tenantId, string $credentialId): void
@@ -363,7 +394,8 @@ final class AppCredentialService
     /** @param array<string, mixed> $row @return array<string, mixed> */
     private function publicRow(array $row): array
     {
-        $user = $this->users->findById((string) ($row['serviceUserId'] ?? ''));
+        $actorless = self::isActorlessRow($row);
+        $user = $actorless ? null : $this->users->findById((string) ($row['serviceUserId'] ?? ''));
         $provider = (string) ($row['provider'] ?? '');
         return [
             'id' => (string) ($row['id'] ?? ''),
@@ -372,9 +404,11 @@ final class AppCredentialService
             'provider' => $provider,
             'name' => (string) ($row['name'] ?? ''),
             'scopes' => array_values(array_map('strval', is_array($row['scopes'] ?? null) ? $row['scopes'] : [])),
-            'serviceUserId' => (string) ($row['serviceUserId'] ?? ''),
-            'serviceUserName' => $user?->name,
-            'serviceUserEmail' => $user?->email,
+            'actorType' => $actorless ? 'app' : 'service_principal',
+            'actorless' => $actorless,
+            'serviceUserId' => $actorless ? null : (string) ($row['serviceUserId'] ?? ''),
+            'serviceUserName' => $actorless ? null : $user?->name,
+            'serviceUserEmail' => $actorless ? null : $user?->email,
             'active' => ($row['active'] ?? false) === true,
             'hasSecret' => is_string($row['secretHash'] ?? null) && $row['secretHash'] !== '',
             'createdAt' => $row['createdAt'] ?? null,
@@ -389,7 +423,7 @@ final class AppCredentialService
 
     private function hashSecret(string $secret): string
     {
-        return hash_hmac('sha256', $secret, $this->users->appSecret());
+        return hash_hmac('sha256', $secret, $this->users->credentialHashSecret());
     }
 
     private function requireAdmin(AuthContextDTO $ctx): void

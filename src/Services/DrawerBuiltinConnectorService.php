@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
+use TinyTickets\Contracts\ScopeCrepeProviderClientInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Support\Dates;
@@ -19,8 +20,7 @@ final class DrawerBuiltinConnectorService
     public const BACKLOG = 'scope_crepe.backlog';
 
     public function __construct(
-        private readonly WorkItemService $workItems,
-        private readonly ProjectService $projects,
+        private readonly ScopeCrepeProviderClientInterface $scopeCrepe,
     ) {
     }
 
@@ -135,7 +135,7 @@ final class DrawerBuiltinConnectorService
     {
         $clean = $this->validateParams($connectorId, $params);
         $projectId = $clean['projectId'];
-        $project = $this->projects->findOrFail($ctx, $projectId);
+        $project = $this->scopeCrepe->projectShow($ctx, $projectId);
         $listParams = [
             'projectId' => $projectId,
             'sprintId' => $clean['sprintId'] ?? '',
@@ -145,7 +145,7 @@ final class DrawerBuiltinConnectorService
             'search' => $clean['search'] ?? '',
         ];
         // WorkItemService::list enforces ProjectAccessService visibility and filters.
-        $result = $this->workItems->list($ctx, $listParams);
+        $result = $this->scopeCrepe->workItemList($ctx, $listParams);
         $rows = $result['rows'];
         if ($connectorId === self::BACKLOG) {
             $order = $clean['order'] ?? 'rank';
@@ -215,7 +215,7 @@ final class DrawerBuiltinConnectorService
             'rows' => $projected,
             'total' => $total,
             'truncated' => $total > count($projected),
-            'title' => $label . ' - ' . $project->key . ' ' . $project->name,
+            'title' => $label . ' - ' . (string) ($project['key'] ?? '') . ' ' . (string) ($project['name'] ?? ''),
             'generatedAt' => Dates::now(),
         ];
     }

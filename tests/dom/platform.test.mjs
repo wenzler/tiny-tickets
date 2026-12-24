@@ -343,6 +343,66 @@ test('Setup apps page creates, rotates and revokes service-principal client cred
   assert.equal(document.querySelector('[data-app-credential="appcred_2"] [data-platform-action="rotate-app-credential"]'), null, 'revoked credential hides rotate action');
 });
 
+test('Setup apps page creates actorless provider credentials and shows sanitized remote endpoints', async () => {
+  const createCalls = [];
+  let credentials = [];
+  const overview = () => {
+    const base = overviewPayload();
+    base.apps[1].grants = [{
+      app: 'tiny_tickets', provider: 'tiny_tickets', providerLabel: 'Tiny Tickets',
+      requested: ['incidents:read', 'problems:read'], exposed: ['incidents:read', 'problems:read'],
+      granted: ['incidents:read', 'problems:read'], explicit: true, source: 'explicit',
+      scopes: ['incidents:read', 'problems:read'].map((id) => ({ id, label: id, description: '', available: true, granted: true })),
+      updatedAt: '2026-12-19T09:00:00Z', updatedBy: 'usr_demo', updatedByName: 'Dana Demo',
+    }];
+    base.apps[1].credentials = credentials.map((row) => ({ ...row }));
+    base.apps[1].providerEndpoints = [{
+      id: 'pendpoint_1', app: 'scope_crepe', provider: 'tiny_tickets', baseUrl: 'https://provider.example',
+      allowedHosts: ['provider.example'], requireHttps: true, verifyTls: true, timeoutSeconds: 5,
+      maxResponseBytes: 32768, maxRetries: 2, hasCredentials: true, active: true,
+    }];
+    base.serviceAccounts = [];
+    base.grantAudit = [];
+    return base;
+  };
+  stubDataSource({
+    getPlatformOverview: async () => overview(),
+    getContext: async () => contextPayload(null),
+    createPlatformAppCredential: async (appId, payload) => {
+      createCalls.push({ appId, payload });
+      const row = {
+        id: 'appcred_actorless', clientId: 'appcred_actorless', app: appId, provider: payload.providerApp,
+        providerLabel: 'Tiny Tickets', name: payload.name, scopes: payload.scopes, actorless: true,
+        actorType: 'app', serviceUserId: null, serviceUserName: null, active: true, hasSecret: true,
+        createdAt: '2026-12-19T10:00:00Z', rotatedAt: null, revokedAt: null, lastUsedAt: null,
+      };
+      credentials = [row];
+      return { credential: row, clientId: 'appcred_actorless', clientSecret: 'ttcred_actorless_secret', credentials: credentials.map((r) => ({ ...r })) };
+    },
+  });
+  await renderPlatformPage({ path: '/admin/apps', params: {}, query: {}, isCurrent: () => true });
+  const card = await waitFor(() => document.querySelector('[data-app-credentials][data-credentials-app="scope_crepe"]'));
+  const endpointBlock = document.querySelector('[data-app-provider-endpoints][data-endpoints-app="scope_crepe"]');
+  assert.ok(endpointBlock, 'sanitized remote endpoints are rendered');
+  assert.match(endpointBlock.textContent, /https:\/\/provider\.example/);
+  assert.match(endpointBlock.textContent, /provider\.example/);
+  assert.doesNotMatch(endpointBlock.textContent, /credentialsEncrypted|remote-secret/);
+  card.querySelector('[data-platform-action="new-app-credential"]').click();
+  const modal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('[data-save-app-credential]')));
+  modal.querySelector('#credential-name').value = 'Actorless sync';
+  const actorless = modal.querySelector('[data-credential-actorless]');
+  assert.ok(actorless, 'actorless checkbox rendered');
+  actorless.checked = true;
+  actorless.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  assert.equal(modal.querySelector('#credential-service-user').disabled, true, 'service account selector disabled for actorless principal');
+  modal.querySelector('[data-save-app-credential]').click();
+  await waitFor(() => createCalls.length === 1);
+  assert.deepEqual(createCalls[0].payload, { name: 'Actorless sync', providerApp: 'tiny_tickets', scopes: ['incidents:read', 'problems:read'], actorless: true });
+  const secretModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('#credential-client-secret')));
+  assert.match(secretModal.textContent, /Actorless provider principal/);
+  window.bootstrap.Modal.getInstance(secretModal)?.hide();
+});
+
 test('personal main-app preference lives in the user menu and refreshes metadata', async () => {
   const options = [
     { id: 'tiny_tickets', label: 'Tiny Tickets', description: 'ITSM desk.', entryRoute: '/dashboard', railIcon: 'bi-ticket-perforated-fill', kind: 'core' },

@@ -307,6 +307,35 @@ final class AuthService
         return $this->contextForUser($ctx->user, $tenantId);
     }
 
+    /** Build a deny-by-default actorless provider context from verified app-token claims. */
+    public function contextForActorless(array $claims, string $tenantId): ?AuthContextDTO
+    {
+        $tenant = $this->tenants->find($tenantId);
+        if ($tenant === null) {
+            return null;
+        }
+        $scopes = array_values(array_map('strval', is_array($claims['scopes'] ?? null) ? $claims['scopes'] : []));
+        $callingApp = (string) ($claims['iss'] ?? '');
+        return new AuthContextDTO(
+            user: null,
+            tenant: $tenant,
+            permissions: [],
+            tokenAbilities: $scopes,
+            tokenId: null,
+            rolePermissionsByRole: [],
+            callingApp: $callingApp !== '' ? $callingApp : null,
+            appScopes: $scopes,
+            appProvider: (string) ($claims['aud'] ?? ''),
+            appTokenId: (string) ($claims['jti'] ?? ''),
+            appTokenExpiresAt: isset($claims['exp']) ? (int) $claims['exp'] : null,
+            actorType: 'app',
+            credentialId: isset($claims['credId']) && is_string($claims['credId']) ? $claims['credId'] : null,
+            credentialVersion: isset($claims['credVersion']) && is_int($claims['credVersion']) ? $claims['credVersion'] : null,
+            actorLabel: isset($claims['actorName']) && is_string($claims['actorName']) && $claims['actorName'] !== '' ? $claims['actorName'] : ($callingApp !== '' ? $callingApp : 'app'),
+            actorless: true,
+        );
+    }
+
     public function contextForUser(
         UserDTO $user,
         ?string $activeTenantId = null,
@@ -317,6 +346,11 @@ final class AuthService
         ?string $appProvider = null,
         ?string $appTokenId = null,
         ?int $appTokenExpiresAt = null,
+        string $actorType = 'user',
+        ?string $credentialId = null,
+        ?int $credentialVersion = null,
+        ?string $actorLabel = null,
+        bool $actorless = false,
     ): AuthContextDTO {
         if ($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::PLATFORM_ADMIN)) {
             $tenantId = $activeTenantId !== null && $this->tenants->find($activeTenantId) !== null
@@ -360,6 +394,11 @@ final class AuthService
             appProvider: $appProvider,
             appTokenId: $appTokenId,
             appTokenExpiresAt: $appTokenExpiresAt,
+            actorType: $actorType,
+            credentialId: $credentialId,
+            credentialVersion: $credentialVersion,
+            actorLabel: $actorLabel,
+            actorless: $actorless,
         );
     }
 
@@ -433,16 +472,20 @@ final class AuthService
             if ($claims === null) {
                 return null;
             }
-            $user = $this->users->findById((string) $claims['sub']);
-            if ($user === null || !$user->active) {
-                return null;
-            }
             $tenantId = (string) $claims['tenantId'];
             if ($this->tenants->find($tenantId) === null) {
                 return null;
             }
             $resolvedTenant = $this->resolvedTenant();
             if ($resolvedTenant !== null && $resolvedTenant->id !== $tenantId) {
+                return null;
+            }
+            $isActorless = ($claims['actorless'] ?? false) === true || ($claims['actorType'] ?? '') === 'app';
+            if ($isActorless) {
+                return $this->contextForActorless($claims, $tenantId);
+            }
+            $user = $this->users->findById((string) $claims['sub']);
+            if ($user === null || !$user->active) {
                 return null;
             }
             if (!$this->userCanAccessTenant($user, $tenantId)) {
@@ -462,7 +505,12 @@ final class AuthService
                 array_values(array_map('strval', $claims['scopes'])),
                 (string) $claims['aud'],
                 (string) $claims['jti'],
-                (int) $claims['exp']
+                (int) $claims['exp'],
+                (string) ($claims['actorType'] ?? (isset($claims['credId']) ? 'service_principal' : 'user')),
+                isset($claims['credId']) && is_string($claims['credId']) ? $claims['credId'] : null,
+                isset($claims['credVersion']) && is_int($claims['credVersion']) ? $claims['credVersion'] : null,
+                null,
+                false
             );
         }
         $hash = hash('sha256', $plain);

@@ -268,7 +268,7 @@ export async function renderPlatformPage(navCtx) {
         <dl class="tt-info-list">
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldName'))}</dt><dd>${escapeHtml(credential.name || '')}</dd></div>
           <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldProvider'))}</dt><dd>${escapeHtml(providerLabel(credential.provider || ''))}</dd></div>
-          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldServiceActor'))}</dt><dd>${escapeHtml(credential.serviceUserName || credential.serviceUserId || '-')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldServiceActor'))}</dt><dd>${credential.actorless ? escapeHtml(t('ui.platformWidgets.actorlessPrincipal')) : escapeHtml(credential.serviceUserName || credential.serviceUserId || '-')}</dd></div>
         </dl>
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-id">${escapeHtml(t('pages.platform.clientId'))}</label><input class="form-control form-control-sm tt-mono" id="credential-client-id" readonly value="${escapeHtml(result.clientId || credential.clientId || credential.id || '')}"></div>
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="credential-client-secret" readonly value="${escapeHtml(result.clientSecret || '')}"></div>
@@ -298,6 +298,7 @@ export async function renderPlatformPage(navCtx) {
       bodyHtml: `<div class="alert alert-danger small d-none" data-credential-error role="alert"></div>
         <div class="mb-3"><label class="form-label small fw-semibold" for="credential-name">${escapeHtml(t('pages.platform.credentialName'))}</label><input class="form-control form-control-sm" id="credential-name" placeholder="${escapeHtml(t('pages.platform.credentialNamePlaceholder'))}"></div>
         <div class="mb-3"><label class="form-label small fw-semibold" for="credential-provider">${escapeHtml(t('pages.platform.providerApp'))}</label><select class="form-select form-select-sm" id="credential-provider">${providerOptions}</select></div>
+        <div class="form-check mb-3"><input class="form-check-input" type="checkbox" id="credential-actorless" data-credential-actorless><label class="form-check-label small fw-semibold" for="credential-actorless">${escapeHtml(t('pages.platform.actorlessCredential'))}</label><div class="form-text">${escapeHtml(t('pages.platform.actorlessCredentialHelp'))}</div></div>
         <div class="mb-3"><label class="form-label small fw-semibold" for="credential-service-user">${escapeHtml(t('pages.platform.serviceAccountActor'))}</label><select class="form-select form-select-sm" id="credential-service-user"${accounts.length ? '' : ' disabled'}><option value="">${escapeHtml(t(accounts.length ? 'pages.platform.selectServiceAccount' : 'pages.platform.createServiceAccountFirst'))}</option>${accountOptions}</select><div class="form-text">${escapeHtml(t('pages.platform.serviceAccountHelp'))}</div></div>
         <div class="mb-2"><div class="small fw-semibold mb-1">${escapeHtml(t('pages.platform.allowedScopes'))}</div><div class="d-flex flex-wrap gap-3" id="credential-scopes"></div></div>`,
       footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-app-credential><i class="bi bi-key me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.createCredential'))}</button>`,
@@ -311,17 +312,28 @@ export async function renderPlatformPage(navCtx) {
     };
     renderScopes();
     modal.el.querySelector('#credential-provider').addEventListener('change', renderScopes);
+    const actorlessCheck = modal.el.querySelector('[data-credential-actorless]');
+    const serviceSelect = modal.el.querySelector('#credential-service-user');
+    actorlessCheck.addEventListener('change', () => {
+      serviceSelect.disabled = actorlessCheck.checked || !accounts.length;
+      if (actorlessCheck.checked) serviceSelect.value = '';
+    });
     modal.el.querySelector('[data-save-app-credential]').addEventListener('click', async (event) => {
       const button = event.currentTarget;
       const errorEl = modal.el.querySelector('[data-credential-error]');
       errorEl.classList.add('d-none');
       const scopes = Array.from(modal.el.querySelectorAll('[data-credential-scope]:checked')).map((input) => input.value);
+      const actorless = Boolean(actorlessCheck.checked);
       const payload = {
         name: modal.el.querySelector('#credential-name').value.trim(),
         providerApp: modal.el.querySelector('#credential-provider').value,
-        serviceUserId: modal.el.querySelector('#credential-service-user').value,
         scopes,
       };
+      if (actorless) {
+        payload.actorless = true;
+      } else {
+        payload.serviceUserId = modal.el.querySelector('#credential-service-user').value;
+      }
       button.disabled = true;
       try {
         const result = await dataSource.createPlatformAppCredential(app.id, payload);

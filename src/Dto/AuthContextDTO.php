@@ -19,7 +19,7 @@ final class AuthContextDTO
      * @param array<string, string[]> $rolePermissionsByRole role id => permission list
      */
     public function __construct(
-        public UserDTO $user,
+        public ?UserDTO $user,
         public TenantDTO $tenant,
         public array $permissions,
         public ?array $tokenAbilities = null,
@@ -33,6 +33,14 @@ final class AuthContextDTO
         public ?string $appProvider = null,
         public ?string $appTokenId = null,
         public ?int $appTokenExpiresAt = null,
+        /** Actor kind: user, service_principal or app (actorless provider principal). */
+        public string $actorType = 'user',
+        /** App credential id/version for service-principal and actorless app tokens. */
+        public ?string $credentialId = null,
+        public ?int $credentialVersion = null,
+        /** Display label for actorless/app principals without a user row. */
+        public ?string $actorLabel = null,
+        public bool $actorless = false,
     ) {
     }
 
@@ -61,7 +69,7 @@ final class AuthContextDTO
         if (!$this->tokenAllows($permission)) {
             return false;
         }
-        foreach ($this->user->assignments as $assignment) {
+        foreach (($this->user?->assignments ?? []) as $assignment) {
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TENANT) {
                 if ($assignment->scopeId !== null && $assignment->scopeId !== '' && $assignment->scopeId !== $this->tenant->id) {
                     continue;
@@ -114,7 +122,7 @@ final class AuthContextDTO
         if ($scopeIds === []) {
             return false;
         }
-        foreach ($this->user->assignments as $assignment) {
+        foreach (($this->user?->assignments ?? []) as $assignment) {
             if ($assignment->scopeType !== $scopeType || $assignment->scopeId === null) {
                 continue;
             }
@@ -134,7 +142,7 @@ final class AuthContextDTO
     public function scopedQueueIds(array $permissions): array
     {
         $out = [];
-        foreach ($this->user->assignments as $assignment) {
+        foreach (($this->user?->assignments ?? []) as $assignment) {
             if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_QUEUE || $assignment->scopeId === null) {
                 continue;
             }
@@ -159,7 +167,7 @@ final class AuthContextDTO
     public function scopedCiIds(array $permissions): array
     {
         $out = [];
-        foreach ($this->user->assignments as $assignment) {
+        foreach (($this->user?->assignments ?? []) as $assignment) {
             if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_CI || $assignment->scopeId === null) {
                 continue;
             }
@@ -177,7 +185,7 @@ final class AuthContextDTO
 
     public function hasRole(string $role): bool
     {
-        return $this->user->hasRole(Roles::canonical($role));
+        return $this->user !== null && $this->user->hasRole(Roles::canonical($role));
     }
 
     public function isPlatformAdmin(): bool
@@ -192,7 +200,7 @@ final class AuthContextDTO
             return true;
         }
         $target = $tenantId ?? $this->tenant->id;
-        foreach ($this->user->assignments as $assignment) {
+        foreach (($this->user?->assignments ?? []) as $assignment) {
             if ($assignment->role !== Roles::TENANT_ADMIN) {
                 continue;
             }
@@ -213,7 +221,7 @@ final class AuthContextDTO
      */
     public function isMasterAdmin(): bool
     {
-        return $this->hasRole(Roles::MASTER) || ($this->isPlatformAdmin() && $this->hasTenantAdminGrant($this->tenant->id));
+        return $this->user !== null && ($this->hasRole(Roles::MASTER) || ($this->isPlatformAdmin() && $this->hasTenantAdminGrant($this->tenant->id)));
     }
 
     public function isTokenAuth(): bool
@@ -225,5 +233,40 @@ final class AuthContextDTO
     public function isAppToken(): bool
     {
         return $this->callingApp !== null && $this->appScopes !== null && $this->appProvider !== null;
+    }
+
+    /** True for non-human provider app tokens that have no user actor row. */
+    public function isActorless(): bool
+    {
+        return $this->actorless || $this->user === null;
+    }
+
+    public function actorId(): ?string
+    {
+        return $this->user?->id;
+    }
+
+    public function actorName(): string
+    {
+        if ($this->user !== null) {
+            return $this->user->name;
+        }
+        if ($this->actorLabel !== null && $this->actorLabel !== '') {
+            return $this->actorLabel;
+        }
+        return $this->callingApp ?? 'app';
+    }
+
+    public function actorEmail(): ?string
+    {
+        return $this->user?->email;
+    }
+
+    public function actorKind(): string
+    {
+        if ($this->isActorless()) {
+            return 'app';
+        }
+        return $this->actorType !== '' ? $this->actorType : 'user';
     }
 }

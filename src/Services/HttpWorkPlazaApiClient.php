@@ -9,6 +9,8 @@ use TinyTickets\Contracts\WorkPlazaApiClientInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use RuntimeException;
+use TinyTickets\Support\ProviderHttpExecutor;
+use TinyTickets\Support\ProviderHttpPolicy;
 
 /**
  * Standalone-ready Work Plaza API client.
@@ -22,11 +24,25 @@ use RuntimeException;
  */
 final class HttpWorkPlazaApiClient implements WorkPlazaApiClientInterface
 {
+    /** @var array<string,mixed> */
+    private readonly array $options;
+    /** @var string[] */
+    private readonly array $staticHeaders;
+
+    /**
+     * @param array<string,mixed> $options optional remote endpoint/security policy
+     * @param string[] $staticHeaders additional raw header lines
+     */
     public function __construct(
         private readonly string $baseUrl,
         private readonly HttpTransportInterface $transport,
         private readonly \Closure $tokenProvider,
+        array $options = [],
+        array $staticHeaders = [],
     ) {
+        $defaults = $options === [] ? ['requireHttps' => false, 'allowInsecureHttp' => true] : [];
+        $this->options = ProviderHttpPolicy::normaliseOptions(array_replace($defaults, $options));
+        $this->staticHeaders = array_values($staticHeaders);
     }
 
     public function overview(AuthContextDTO $ctx): array
@@ -152,22 +168,28 @@ final class HttpWorkPlazaApiClient implements WorkPlazaApiClientInterface
         if ($query !== []) {
             $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
         }
-        $headers = [
+        $headers = array_merge([
             'Accept: application/json',
             'Authorization: Bearer ' . $token,
-        ];
+        ], $this->staticHeaders);
         $payload = null;
+        $options = $this->options;
         if ($body !== null) {
             $headers[] = 'Content-Type: application/json';
             $payload = json_encode($body === [] ? new \stdClass() : $body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            if (!isset($options['idempotencyKey']) || !is_string($options['idempotencyKey'])) {
+                $options['idempotencyKey'] = 'idem_' . bin2hex(random_bytes(8));
+            }
         }
-        $response = $this->transport->request(strtoupper($method), $url, $headers, $payload);
+        $response = ProviderHttpExecutor::request($this->transport, strtoupper($method), $url, $headers, $payload, $options);
         $status = (int) ($response['status'] ?? 0);
         $raw = (string) ($response['body'] ?? '');
         try {
             $decoded = $raw === '' ? [] : json_decode($raw, true, 128, JSON_THROW_ON_ERROR);
         } catch (\Throwable) {
-            throw new RuntimeException(sprintf('Work Plaza provider API returned invalid JSON (HTTP %d).', $status));
+            throw new HttpException(502, 'provider_invalid_response', sprintf('Work Plaza provider API returned invalid JSON (HTTP %d).', $status), [
+                'correlationId' => $response['correlationId'] ?? null,
+            ]);
         }
         if (!is_array($decoded)) {
             throw new RuntimeException(sprintf('Work Plaza provider API returned an invalid payload (HTTP %d).', $status));
@@ -182,7 +204,7 @@ final class HttpWorkPlazaApiClient implements WorkPlazaApiClientInterface
             );
         }
         if ($status < 200 || $status >= 300 || !array_key_exists('data', $decoded)) {
-            throw new RuntimeException(sprintf('Work Plaza provider API returned an unexpected response (HTTP %d).', $status));
+            throw new HttpException(502, 'provider_invalid_response', sprintf('Work Plaza provider API returned an unexpected response (HTTP %d).', $status), ['correlationId' => $response['correlationId'] ?? null]);
         }
         return $decoded['data'];
     }

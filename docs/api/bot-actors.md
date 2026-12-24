@@ -144,6 +144,12 @@ Every mutating bot action is attributed to the bot account in timeline events, c
 
 A monitoring/alert-management tool can use the dedicated least-privilege `app:tiny_tickets:monitoring_ingestor` service role and the recipe in [`monitoring-ingestion.md`](../monitoring-ingestion.md). An event-stream consumer can use `core:integration_client` service accounts with a token type of `integration`. Both remain ordinary tenant-bound API-only users with normal audit attribution and tenant isolation.
 
+## 6b. Actorless provider credentials and remote endpoints
+
+For scheduled/provider operations that have no user requester/assignee, tenant administrators may create an **actorless** app credential (`POST /api/platform/apps/{id}/credentials` with `{"actorless":true,"providerApp":"...","name":"...","scopes":[...]}` or the checkbox in Administration -> Apps & plugins). No tenant user row is created. The credential exchanges at the same `POST /api/platform/app-tokens/client-credentials` endpoint for a short-lived `ttapp_...` token with `actorType=app`, no `sub`, `credId`/`credVersion`, tenant, caller/provider audience and scopes. Actorless calls are denied by default: the provider manifest must declare the operation in `actorlessOperations`, the tenant grant and token scope must cover it, and the app/provider must stay enabled. User-owned operations (requests, incidents, approvals, feedback and writes) reject actorless tokens with `403 actorless_forbidden`; existing user-bound service-principal credentials keep working unchanged. Audit entries record `actorType=app`, `credentialId`, app and provider without a user row.
+
+Remote provider base URLs, host allowlists, TLS/SSRF settings, timeout/response/retry bounds and write-only credentials are configured per tenant with `POST/PATCH/DELETE /api/platform/apps/{id}/provider-endpoints`; platform overview exposes sanitized endpoint summaries only. `ProviderHttpPolicy` blocks loopback/private/link-local/cloud-metadata destinations unless `allowPrivateHosts` is explicitly enabled, rejects redirects and non-allowlisted hosts, bounds response bytes/timeouts and retries only idempotent operations with correlation/idempotency headers.
+
 ## 7. Out of scope
 
 Autonomous privileged bypass, sidecar assistant processes, model/provider calls, prompt/suggestion storage and accept-dismiss suggestion workflows are explicitly out of scope. Bots use the same documented routes, permissions, scopes, tenant boundaries and audit trail as human API clients.

@@ -142,7 +142,7 @@ final class WorkPlazaPolicies
 
     public static function requestOwned($ctx, array $object): bool
     {
-        $email = strtolower(trim((string) ($ctx->user->email ?? '')));
+        $email = strtolower(trim((string) ($ctx->user?->email ?? '')));
         return $email !== '' && strtolower(trim((string) ($object['requesterEmail'] ?? ''))) === $email;
     }
 
@@ -151,10 +151,13 @@ final class WorkPlazaPolicies
         if (($ctx->can('app:work_plaza:products.manage') || $ctx->isMasterAdmin())) {
             return true;
         }
-        if ((string) ($object['userId'] ?? '') === (string) ($ctx->user->id ?? '')) {
+        if ($ctx->isActorless()) {
+            return false;
+        }
+        if ((string) ($object['userId'] ?? '') === (string) ($ctx->user?->id ?? '')) {
             return true;
         }
-        $email = strtolower(trim((string) ($ctx->user->email ?? '')));
+        $email = strtolower(trim((string) ($ctx->user?->email ?? '')));
         return $email !== '' && strtolower(trim((string) ($object['userEmail'] ?? ''))) === $email;
     }
 
@@ -181,13 +184,13 @@ final class WorkPlazaPolicies
             return $check($ctx, $obj) ? true : false;
         };
         $offeringRead = $denyUnless(static fn ($ctx, array $obj): bool => (bool) ($obj['visible'] ?? true));
-        $offeringOwn = $denyUnless(static fn ($ctx, array $obj): bool => ($obj['ownerId'] ?? null) !== null && ($obj['ownerId'] ?? null) === $ctx->user->id);
+        $offeringOwn = $denyUnless(static fn ($ctx, array $obj): bool => $ctx->user !== null && ($obj['ownerId'] ?? null) !== null && ($obj['ownerId'] ?? null) === $ctx->user->id);
         $offeringUpdate = $denyUnless(static fn ($ctx, array $obj): bool => $ctx->can('app:tiny_tickets:service_catalog.manage')
-            || ($ctx->can('app:tiny_tickets:service_catalog.manageOwn') && ($obj['ownerId'] ?? null) === $ctx->user->id));
+            || ($ctx->user !== null && $ctx->can('app:tiny_tickets:service_catalog.manageOwn') && ($obj['ownerId'] ?? null) === $ctx->user->id));
         $productRead = $denyUnless(static fn ($ctx, array $obj): bool => self::productVisible($ctx, $obj));
         $productRemove = $denyUnless(static function ($ctx, array $obj): bool {
-            $own = self::productVisible($ctx, $obj) && ((string) ($obj['userId'] ?? '') === (string) ($ctx->user->id ?? '')
-                || (strtolower((string) ($obj['userEmail'] ?? '')) !== '' && strtolower((string) ($obj['userEmail'] ?? '')) === strtolower((string) ($ctx->user->email ?? ''))));
+            $own = self::productVisible($ctx, $obj) && ((string) ($obj['userId'] ?? '') === (string) ($ctx->user?->id ?? '')
+                || (strtolower((string) ($obj['userEmail'] ?? '')) !== '' && strtolower((string) ($obj['userEmail'] ?? '')) === strtolower((string) ($ctx->user?->email ?? ''))));
             return $own && ($obj['status'] ?? '') === 'active'
                 && trim((string) ($obj['removalCatalogItemId'] ?? '')) !== '';
         });

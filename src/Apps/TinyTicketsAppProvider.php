@@ -1,0 +1,1496 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Apps;
+
+use TinyTickets\App;
+use TinyTickets\Archive\TinyTicketsCustomerArchiveProvider;
+use TinyTickets\Archive\TinyTicketsRecordsArchiveProvider;
+use TinyTickets\Data\Json\JsonAssetRepository;
+use TinyTickets\Data\Json\JsonChangeCalendarWindowRepository;
+use TinyTickets\Data\Json\JsonChangeRepository;
+use TinyTickets\Data\Json\JsonChangeTemplateRepository;
+use TinyTickets\Data\Json\JsonContractRepository;
+use TinyTickets\Data\Json\JsonCustomerContactRepository;
+use TinyTickets\Data\Json\JsonCustomerOrganisationRepository;
+use TinyTickets\Data\Json\JsonCustomerSiteRepository;
+use TinyTickets\Data\Json\JsonFeedbackRepository;
+use TinyTickets\Data\Json\JsonImprovementActionRepository;
+use TinyTickets\Data\Json\JsonKnowledgeFeedbackRepository;
+use TinyTickets\Data\Json\JsonKnowledgeRepository;
+use TinyTickets\Data\Json\JsonKnowledgeVersionRepository;
+use TinyTickets\Data\Json\JsonMajorIncidentUpdateRepository;
+use TinyTickets\Data\Json\JsonPirRepository;
+use TinyTickets\Data\Json\JsonProblemRepository;
+use TinyTickets\Data\Json\JsonReleaseRepository;
+use TinyTickets\Data\Json\JsonRoutingRuleRepository;
+use TinyTickets\Data\Json\JsonServiceCatalogRepository;
+use TinyTickets\Data\Json\JsonServiceRequestRepository;
+use TinyTickets\Data\Json\JsonSlaAlertRepository;
+use TinyTickets\Data\Json\JsonSlaCalendarRepository;
+use TinyTickets\Data\Json\JsonSlaLevelRepository;
+use TinyTickets\Data\Json\JsonSlaPolicyRepository;
+use TinyTickets\Data\Json\JsonTicketRepository;
+use TinyTickets\Data\Json\JsonViewRepository;
+use TinyTickets\Data\Json\JsonVulnerabilityRepository;
+use TinyTickets\Dto\ServiceCatalogItemDTO;
+use TinyTickets\Dto\ServiceRequestDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Privacy\TinyTicketsPrivacyProvider;
+use TinyTickets\Routing\RoutingEngine;
+use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\AssetService;
+use TinyTickets\Services\AttachmentService;
+use TinyTickets\Services\CategoryService;
+use TinyTickets\Services\ChangeCalendarWindowService;
+use TinyTickets\Services\ChangeService;
+use TinyTickets\Services\ChangeTemplateService;
+use TinyTickets\Services\CustomerService;
+use TinyTickets\Services\FeedbackService;
+use TinyTickets\Services\ImprovementActionService;
+use TinyTickets\Services\KnowledgeService;
+use TinyTickets\Services\LocalKnowledgeSearchProvider;
+use TinyTickets\Services\MajorIncidentService;
+use TinyTickets\Services\PirService;
+use TinyTickets\Services\ProblemService;
+use TinyTickets\Services\ReleaseService;
+use TinyTickets\Services\ReportingReadModelService;
+use TinyTickets\Services\ReportingQueryService;
+use TinyTickets\Services\ReportingService;
+use TinyTickets\Services\RoutingRuleService;
+use TinyTickets\Services\ServiceCatalogService;
+use TinyTickets\Services\ServiceProfileService;
+use TinyTickets\Services\ServiceRequestService;
+use TinyTickets\Services\SlaAlertService;
+use TinyTickets\Services\SlaCalendarService;
+use TinyTickets\Services\SlaLevelService;
+use TinyTickets\Services\SlaPolicyService;
+use TinyTickets\Services\SlaService;
+use TinyTickets\Services\TaskService;
+use TinyTickets\Services\TicketService;
+use TinyTickets\Services\TinyTicketsCustomerApi;
+use TinyTickets\Services\TinyTicketsPortalApi;
+use TinyTickets\Services\UserNotificationService;
+use TinyTickets\Services\ViewService;
+use TinyTickets\Services\VulnerabilityService;
+use TinyTickets\Services\WorkflowParentService;
+use TinyTickets\Transformers\AssetInputTransformer;
+use TinyTickets\Transformers\AssetTransformer;
+use TinyTickets\Transformers\ChangeInputTransformer;
+use TinyTickets\Transformers\ChangeTransformer;
+use TinyTickets\Transformers\GroupTransformer;
+use TinyTickets\Transformers\TicketInputTransformer;
+use TinyTickets\Transformers\TicketTransformer;
+
+/** Tiny Tickets ITSM app runtime ownership. */
+final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
+{
+    public function appId(): string
+    {
+        return 'tiny_tickets';
+    }
+
+    public function storageFiles(): array
+    {
+        return [
+            'tickets.json', 'changes.json', 'releases.json', 'problems.json', 'service_requests.json',
+            'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'feedback.json',
+            'pirs.json', 'improvement_actions.json', 'assets.json', 'customer_organisations.json',
+            'customer_contacts.json', 'customer_sites.json', 'customer_contracts.json',
+            'vulnerabilities.json', 'sla_levels.json', 'sla_calendars.json', 'sla_policies.json',
+            'sla_alerts.json', 'change_templates.json', 'change_calendar_windows.json',
+            'service_catalog_items.json', 'major_incident_updates.json',
+        ];
+    }
+
+    public function storageCollections(): array
+    {
+        return [
+            'assets.json' => ['table' => 'assets', 'columns' => ['ci_number' => 'ciNumber', 'type' => 'type', 'name' => 'name', 'lifecycle_status' => 'lifecycleStatus', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
+            'tickets.json' => ['table' => 'tickets', 'highVolume' => true, 'columns' => ['number' => 'number', 'title' => 'title', 'description' => 'description', 'priority' => 'priority', 'category' => 'category', 'group_id' => 'groupId', 'assignee_id' => 'assigneeId', 'reported_by_id' => 'reportedById', 'requester_name' => ['requester', 'name'], 'requester_email' => ['requester', 'email'], 'resolution_notes' => 'resolutionNotes', 'major_incident' => 'majorIncident', 'created_at' => 'createdAt', 'resolved_at' => 'resolvedAt', 'closed_at' => 'closedAt']],
+            'changes.json' => ['table' => 'changes', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'type' => 'type', 'risk' => 'risk', 'impact' => 'impact', 'category' => 'category', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'actual_end_at' => 'actualEndAt']],
+            'problems.json' => ['table' => 'problems', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'closed_at' => 'closedAt']],
+            'service_requests.json' => ['table' => 'service_requests', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'catalog_item' => 'catalogItem', 'requested_by_id' => 'requestedById', 'support_group_id' => 'supportGroupId', 'assignee_id' => 'assigneeId', 'created_at' => 'createdAt', 'fulfilled_at' => 'fulfilledAt']],
+            'service_catalog_items.json' => ['table' => 'service_catalog_items', 'columns' => ['code' => 'code', 'name' => 'name', 'category' => 'category', 'visibility' => 'visibility', 'active' => 'active']],
+            'knowledge.json' => ['table' => 'knowledge_articles', 'columns' => ['reference' => 'reference', 'title' => 'title', 'category' => 'category']],
+            'knowledge_feedback.json' => ['table' => 'knowledge_feedback', 'columns' => ['article_id' => 'articleId', 'source' => 'source', 'helpful' => 'helpful', 'submitted_by_id' => 'submittedById', 'created_at' => 'createdAt']],
+            'knowledge_versions.json' => ['table' => 'knowledge_versions', 'columns' => ['article_id' => 'articleId', 'version' => 'version', 'status' => 'status', 'source' => 'source', 'created_by_id' => 'createdById', 'created_at' => 'createdAt']],
+            'sla_levels.json' => ['table' => 'sla_levels', 'columns' => ['criticality' => 'criticality', 'environment' => 'environment']],
+            'change_templates.json' => ['table' => 'change_templates', 'columns' => ['name' => 'name', 'active' => 'active', 'version' => 'version']],
+            'change_calendar_windows.json' => ['table' => 'change_calendar_windows', 'columns' => ['name' => 'name', 'type' => 'type', 'start_at' => 'start', 'end_at' => 'end', 'active' => 'active']],
+            'releases.json' => ['table' => 'releases', 'columns' => ['reference' => 'reference', 'name' => 'name', 'version' => 'version', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
+            'sla_calendars.json' => ['table' => 'sla_calendars', 'columns' => ['name' => 'name', 'timezone' => 'timezone', 'is_default' => 'isDefault', 'active' => 'active']],
+            'sla_policies.json' => ['table' => 'sla_policies', 'columns' => ['near_breach_percent' => 'nearBreachPercent']],
+            'sla_alerts.json' => ['table' => 'sla_alerts', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'reference' => 'reference', 'clock' => 'clock', 'threshold' => 'threshold', 'triggered_at' => 'triggeredAt']],
+            'feedback.json' => ['table' => 'feedback', 'columns' => ['ticket_id' => 'ticketId', 'score' => 'score', 'created_at' => 'createdAt']],
+            'pirs.json' => ['table' => 'pirs', 'columns' => ['ticket_id' => 'ticketId', 'title' => 'title']],
+            'improvement_actions.json' => ['table' => 'improvement_actions', 'columns' => ['priority' => 'priority', 'owner_id' => 'ownerId', 'source_type' => 'sourceType', 'source_id' => 'sourceId', 'due_date' => 'dueDate']],
+            'customer_organisations.json' => ['table' => 'customer_organisations', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']],
+            'customer_contacts.json' => ['table' => 'customer_contacts', 'columns' => ['name' => 'name', 'email' => 'email', 'organisation_id' => 'organisationId']],
+            'customer_sites.json' => ['table' => 'customer_sites', 'columns' => ['code' => 'code', 'name' => 'name', 'organisation_id' => 'organisationId']],
+            'customer_contracts.json' => ['table' => 'contracts', 'columns' => ['reference' => 'reference', 'name' => 'name', 'organisation_id' => 'organisationId']],
+            'vulnerabilities.json' => ['table' => 'vulnerabilities', 'columns' => ['cve_id' => 'cveId', 'severity' => 'severity']],
+            'views.json' => ['table' => 'views', 'columns' => ['name' => 'name', 'entity' => 'entity']],
+            'major_incident_updates.json' => ['table' => 'major_incident_updates', 'columns' => ['ticket_id' => 'ticketId', 'visibility' => 'visibility', 'channel' => 'channel', 'author_id' => 'authorId', 'next_update_due_at' => 'nextUpdateDueAt', 'created_at' => 'createdAt']],
+        ];
+    }
+
+    public function deletionFiles(): array
+    {
+        return [
+            'assets.json', 'tickets.json', 'changes.json', 'problems.json', 'service_requests.json',
+            'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'releases.json',
+            'routing_rules.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',
+            'customer_organisations.json', 'customer_contacts.json', 'customer_sites.json',
+            'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'service_catalog_items.json',
+            'change_templates.json', 'change_calendar_windows.json', 'sla_levels.json',
+            'sla_calendars.json', 'sla_policies.json', 'sla_alerts.json', 'major_incident_updates.json',
+        ];
+    }
+
+    public function archiveTypes(): array
+    {
+        return [
+            'tickets', 'changes', 'problems', 'service_requests', 'customers',
+            'customer_organisations', 'customer_contacts', 'customer_sites', 'customer_contracts', 'contracts',
+        ];
+    }
+
+    public function registerRepositories(App $app): void
+    {
+        $app->assetsRepo = new JsonAssetRepository($app->store);
+        $app->rulesRepo = new JsonRoutingRuleRepository($app->store);
+        $app->ticketsRepo = new JsonTicketRepository($app->store, $app->itsm, $app->archiveStore);
+        $app->majorIncidentUpdatesRepo = new JsonMajorIncidentUpdateRepository($app->store);
+        $app->changesRepo = new JsonChangeRepository($app->store, $app->archiveStore);
+        $app->releasesRepo = new JsonReleaseRepository($app->store);
+        $app->changeTemplatesRepo = new JsonChangeTemplateRepository($app->store);
+        $app->calendarWindowsRepo = new JsonChangeCalendarWindowRepository($app->store);
+        $app->feedbackRepo = new JsonFeedbackRepository($app->store);
+        $app->pirRepo = new JsonPirRepository($app->store);
+        $app->improvementActionsRepo = new JsonImprovementActionRepository($app->store);
+        $app->customerOrganisationsRepo = new JsonCustomerOrganisationRepository($app->store);
+        $app->customerContactsRepo = new JsonCustomerContactRepository($app->store);
+        $app->customerSitesRepo = new JsonCustomerSiteRepository($app->store);
+        $app->contractsRepo = new JsonContractRepository($app->store);
+        $app->viewsRepo = new JsonViewRepository($app->store);
+        $app->vulnerabilitiesRepo = new JsonVulnerabilityRepository($app->store);
+        $app->problemsRepo = new JsonProblemRepository($app->store, $app->archiveStore);
+        $app->serviceRequestsRepo = new JsonServiceRequestRepository($app->store, $app->archiveStore);
+        $app->knowledgeRepo = new JsonKnowledgeRepository($app->store);
+        $app->knowledgeFeedbackRepo = new JsonKnowledgeFeedbackRepository($app->store);
+        $app->knowledgeVersionRepo = new JsonKnowledgeVersionRepository($app->store);
+        $app->serviceCatalogRepo = new JsonServiceCatalogRepository($app->store);
+        $app->slaLevelsRepo = new JsonSlaLevelRepository($app->store);
+        $app->slaCalendarsRepo = new JsonSlaCalendarRepository($app->store);
+        $app->slaPoliciesRepo = new JsonSlaPolicyRepository($app->store);
+        $app->slaAlertsRepo = new JsonSlaAlertRepository($app->store);
+    }
+
+    public function registerSupportServices(App $app): void
+    {
+        $app->customerService = new CustomerService(
+            $app->customerOrganisationsRepo,
+            $app->customerContactsRepo,
+            $app->customerSitesRepo,
+            $app->contractsRepo,
+            $app->usersRepo,
+            $app->assetsRepo,
+            $app->itsm,
+            $app->dataListService,
+            $app->authorization,
+            $app->fieldAccess
+        );
+        $app->slaCalendarService = new SlaCalendarService($app->slaCalendarsRepo, $app->assetsRepo, $app->groupsRepo, $app->contractsRepo);
+        $app->slaPolicyService = new SlaPolicyService($app->slaPoliciesRepo, $app->itsm);
+        $app->routingEngine = new RoutingEngine($app->rulesRepo, $app->groupsRepo, $app->usersRepo, $app->ticketsRepo, $app->itsm);
+    }
+
+    public function registerServices(App $app): void
+    {
+        $app->categoryService = new CategoryService($app->categoriesRepo, $app->itsm);
+        $app->slaLevelService = new SlaLevelService($app->slaLevelsRepo, $app->itsm, $app->dataListService);
+        $app->sla = new SlaService($app->itsm, $app->slaCalendarService, $app->slaPolicyService, $app->slaLevelService, $app->assetsRepo);
+        $app->assetService = new AssetService(
+            $app->assetsRepo,
+            $app->sequenceRepo,
+            $app->usersRepo,
+            $app->groupsRepo,
+            $app->ticketsRepo,
+            new AssetInputTransformer(),
+            $app->itsm,
+            $app->dataListService,
+            $app->customerService,
+            $app->authorization
+        );
+        $changeTransformer = new ChangeTransformer($app->itsm, $app->sla);
+        $app->changeTemplateService = new ChangeTemplateService($app->changeTemplatesRepo, $app->itsm, $app->categoryService, $app->authorization);
+        $app->calendarWindowService = new ChangeCalendarWindowService($app->calendarWindowsRepo, $app->assetsRepo, $app->authorization);
+        $app->changeService = new ChangeService(
+            $app->changesRepo,
+            $app->sequenceRepo,
+            $app->assetsRepo,
+            $app->usersRepo,
+            $app->itsm,
+            new ChangeInputTransformer(),
+            $changeTransformer,
+            $app->categoryService,
+            $app->changeTemplateService,
+            $app->calendarWindowService,
+            $app->customerService,
+            $app->releasesRepo,
+            $app->sla,
+            $app->approvalPolicyService,
+            $app->authorization,
+            $app->appEvents
+        );
+        $app->releaseService = new ReleaseService(
+            $app->releasesRepo,
+            $app->sequenceRepo,
+            $app->changesRepo,
+            $app->changeService,
+            $app->assetsRepo,
+            $app->usersRepo,
+            $app->groupsRepo,
+            $app->calendarWindowService,
+            $app->ticketsRepo,
+            $app->pirRepo,
+            $app->improvementActionsRepo,
+            $app->itsm,
+            $app->authorization,
+            $app->appEvents
+        );
+        $app->feedbackService = new FeedbackService($app->feedbackRepo, $app->ticketsRepo, $app->usersRepo, $app->authorization, $app->appEvents);
+        $app->pirService = new PirService($app->pirRepo, $app->ticketsRepo, $app->usersRepo, $app->changesRepo, $app->releasesRepo, $app->authorization);
+        $app->improvementActionService = new ImprovementActionService($app->improvementActionsRepo, $app->usersRepo, $app->authorization);
+        $app->routingRuleService = new RoutingRuleService($app->rulesRepo, $app->groupsRepo, $app->itsm, $app->routingEngine);
+        $app->ticketService = new TicketService(
+            $app->ticketsRepo,
+            $app->groupsRepo,
+            $app->usersRepo,
+            $app->assetsRepo,
+            $app->sequenceRepo,
+            $app->routingEngine,
+            new TicketInputTransformer($app->itsm),
+            new TicketTransformer($app->itsm, $app->sla),
+            $app->sla,
+            $app->notifications,
+            $app->itsm,
+            $app->categoryService,
+            $app->feedbackService,
+            $app->pirService,
+            $app->customerService,
+            $app->directoryProvisioning,
+            $app->projectsRepo,
+            $app->workItemsRepo,
+            $app->authorization,
+            $app->appEvents,
+            $app->tenantQuotas,
+            $app->fieldAccess,
+            $app->knowledgeRepo,
+            $app->userNotificationService
+        );
+        $app->majorIncidentService = new MajorIncidentService(
+            $app->ticketsRepo,
+            $app->ticketService,
+            $app->majorIncidentUpdatesRepo,
+            $app->usersRepo,
+            $app->assetsRepo,
+            $app->problemsRepo,
+            $app->changesRepo,
+            $app->calendarWindowService,
+            $app->notifications,
+            $app->itsm,
+            $app->pirService,
+            $app->authorization
+        );
+        $app->slaAlertService = new SlaAlertService(
+            $app->slaAlertsRepo,
+            $app->sla,
+            $app->ticketsRepo,
+            $app->serviceRequestsRepo,
+            $app->changesRepo,
+            $app->usersRepo,
+            $app->groupsRepo,
+            $app->tenantsRepo,
+            $app->notifications,
+            $app->itsm,
+            $app->assetsRepo
+        );
+        $app->problemService = new ProblemService($app->problemsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->ticketsRepo, $app->changesRepo, $app->itsm, $app->categoryService, $app->customerService, $app->projectsRepo, $app->workItemsRepo, $app->authorization, $app->appEvents);
+        $app->serviceCatalogService = new ServiceCatalogService($app->serviceCatalogRepo, $app->usersRepo, $app->groupsRepo, $app->customerContactsRepo, $app->contractsRepo, $app->itsm, $app->dataListService, $app->assetsRepo);
+        $app->serviceRequestService = new ServiceRequestService($app->serviceRequestsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->categoryService, $app->dataListService, $app->customerService, $app->directoryProvisioning, $app->serviceCatalogService, $app->approvalsRepo, $app->sla, $app->fulfilmentHooks, $app->approvalPolicyService, $app->authorization, $app->appEvents, $app->fieldAccess, $app->userNotificationService);
+        $app->knowledgeService = new KnowledgeService(
+            $app->knowledgeRepo,
+            $app->sequenceRepo,
+            $app->assetsRepo,
+            $app->usersRepo,
+            $app->itsm,
+            $app->categoryService,
+            $app->authorization,
+            $app->appEvents,
+            $app->knowledgeFeedbackRepo,
+            $app->knowledgeVersionRepo,
+            $app->ticketsRepo,
+            new LocalKnowledgeSearchProvider()
+        );
+        $app->workflowParents = new WorkflowParentService(
+            $app->ticketsRepo, $app->changesRepo, $app->problemsRepo, $app->serviceRequestsRepo, $app->pirRepo,
+            $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->pirService
+        );
+        $app->taskService = new TaskService($app->tasksRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->userNotificationService);
+        $app->approvalService = new ApprovalService($app->approvalsRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->approvalPolicyService, $app->authorization, $app->userNotificationService);
+        $app->tinyTicketsPortalApi = new TinyTicketsPortalApi(
+            $app->ticketsRepo,
+            $app->ticketService,
+            $app->serviceRequestsRepo,
+            $app->serviceRequestService,
+            $app->serviceCatalogService,
+            $app->approvalsRepo,
+            $app->approvalService,
+            $app->feedbackRepo,
+            $app->feedbackService,
+            $app->knowledgeRepo,
+            $app->notifications,
+            $app->itsm,
+            $app->appGrants,
+            $app->authorization,
+            $app->userNotificationService
+        );
+        $app->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($app->customerService, $app->appGrants);
+        $app->appProviders->register('tiny_tickets', function (AuthContextDTO $ctx, string $operation, array $params) use ($app): array {
+            $calling = (string) ($params['callingApp'] ?? \TinyTickets\Services\AppGrantService::APP_WORK_PLAZA);
+            return match ($operation) {
+                'overview' => $app->tinyTicketsPortalApi->overview($ctx, $calling),
+                'catalogue.list' => $app->tinyTicketsPortalApi->catalogueList($ctx, $calling, is_array($params['params'] ?? null) ? $params['params'] : []),
+                'requests.list' => $app->tinyTicketsPortalApi->requestList($ctx, $calling),
+                'customers.organisations' => $app->tinyTicketsCustomerApi->organisations($ctx, $calling),
+                default => throw new \TinyTickets\Core\HttpException(404, 'app_provider_operation_not_found', 'Unknown provider operation: ' . $operation),
+            };
+        });
+        $app->viewService = new ViewService(
+            $app->viewsRepo,
+            $app->ticketService,
+            $app->changeService,
+            $app->problemService,
+            $app->serviceRequestService,
+            $app->knowledgeService,
+            $app->assetService,
+            $app->assetsRepo,
+            $app->groupsRepo,
+            $app->itsm,
+            $app->store,
+            $app->authorization
+        );
+        $app->vulnerabilityService = new VulnerabilityService($app->vulnerabilitiesRepo, $app->assetsRepo, $app->dataListService);
+        $app->serviceProfileService = new ServiceProfileService(
+            $app->assetsRepo,
+            $app->ticketsRepo,
+            $app->changesRepo,
+            $app->problemsRepo,
+            $app->serviceRequestsRepo,
+            $app->knowledgeRepo,
+            $app->feedbackRepo,
+            $app->usersRepo,
+            $app->groupsRepo,
+            $app->customerOrganisationsRepo,
+            $app->customerSitesRepo,
+            $app->contractsRepo,
+            $app->improvementActionsRepo,
+            $app->pirRepo,
+            $app->slaLevelService,
+            $app->assetService,
+            $app->vulnerabilityService,
+            $app->dataListService,
+            $app->sla,
+            $app->authorization
+        );
+        $app->reportingService = new ReportingService($app->assetsRepo, $app->serviceProfileService, $app->vulnerabilityService, new ReportingQueryService($app->store, $app->itsm), $app->itsm, $app->sla, $app->authorization, $app->changesRepo, $app->knowledgeService);
+        $app->reportingReadModelService = new ReportingReadModelService($app->store, $app->reportingService);
+        $app->attachmentService = new AttachmentService($app->attachmentsRepo, $app->attachmentStorage, $app->itsm, $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->knowledgeService, $app->assetService, $app->saleSailRepo, $app->authorization, $app->appEvents, $app->tenantQuotas, $app->attachmentScanner, $app->attachmentAudit);
+    }
+
+    public function archiveProviders(App $app): array
+    {
+        return [
+            new TinyTicketsRecordsArchiveProvider($app->store, $app->archiveService),
+            new TinyTicketsCustomerArchiveProvider(
+                $app->customerOrganisationsRepo,
+                $app->customerContactsRepo,
+                $app->customerSitesRepo,
+                $app->contractsRepo,
+                new \TinyTickets\Archive\Stage1PackageStore($app->store)
+            ),
+        ];
+    }
+
+    public function privacyProviders(App $app): array
+    {
+        return [
+            new TinyTicketsPrivacyProvider(
+                $app->ticketsRepo,
+                $app->serviceRequestsRepo,
+                $app->outboxRepo,
+                $app->feedbackRepo,
+                $app->customerContactsRepo,
+                $app->attachmentsRepo,
+                $app->attachmentStorage
+            ),
+        ];
+    }
+
+    public function exportTransferBlueprint(App $app, string $tenantId): \TinyTickets\Services\AppTransferExport
+    {
+        $sections = [
+            'routingRules' => array_map(static fn (\TinyTickets\Dto\RoutingRuleDTO $r): array => $r->toArray(), $app->rulesRepo->forTenant($tenantId)),
+            'serviceCatalogItems' => array_map(static fn (\TinyTickets\Dto\ServiceCatalogItemDTO $i): array => $i->toArray(), $app->serviceCatalogRepo->forTenant($tenantId)),
+            'assets' => array_map(static fn (\TinyTickets\Dto\AssetDTO $a): array => $a->toArray(), $app->assetsRepo->forTenant($tenantId)),
+            'customerOrganisations' => array_map(static fn (\TinyTickets\Dto\CustomerOrganisationDTO $o): array => $o->toArray(), $app->customerOrganisationsRepo->forTenant($tenantId)),
+            'customerContacts' => array_map(static fn (\TinyTickets\Dto\CustomerContactDTO $c): array => $c->toArray(), $app->customerContactsRepo->forTenant($tenantId)),
+            'customerSites' => array_map(static fn (\TinyTickets\Dto\CustomerSiteDTO $s): array => $s->toArray(), $app->customerSitesRepo->forTenant($tenantId)),
+            'customerContracts' => array_map(static fn (\TinyTickets\Dto\ContractDTO $c): array => $c->toArray(), $app->contractsRepo->forTenant($tenantId)),
+            'categories' => array_values(array_map(static fn (\TinyTickets\Dto\CategoryDTO $c): array => $c->toArray(), array_filter(
+                $app->categoriesRepo->forTenant($tenantId),
+                static fn (\TinyTickets\Dto\CategoryDTO $c): bool => !$c->base
+            ))),
+            'valueLists' => array_map(static fn (\TinyTickets\Dto\DataListEntryDTO $v): array => $v->toArray(), $app->dataListsRepo->forTenant($tenantId)),
+            'slaLevels' => array_map(static fn (\TinyTickets\Dto\SlaLevelDTO $s): array => $s->toArray(), $app->slaLevelsRepo->forTenant($tenantId)),
+            'slaCalendars' => array_map(static fn (\TinyTickets\Dto\SlaCalendarDTO $c): array => $c->toArray(), $app->slaCalendarsRepo->forTenant($tenantId)),
+            'slaPolicies' => array_values(array_map(static fn (\TinyTickets\Dto\SlaPolicyDTO $p): array => $p->toArray(), array_filter([$app->slaPoliciesRepo->findForTenant($tenantId)]))),
+            'knowledge' => array_map(static fn (\TinyTickets\Dto\KnowledgeArticleDTO $k): array => $k->toArray(), $app->knowledgeRepo->forTenant($tenantId)),
+            'knowledgeVersions' => array_map(static fn (\TinyTickets\Dto\KnowledgeVersionDTO $v): array => $v->toArray(), $app->knowledgeVersionRepo->forTenant($tenantId)),
+            'changeTemplates' => array_map(static fn (\TinyTickets\Dto\ChangeTemplateDTO $t): array => $t->toArray(), $app->changeTemplatesRepo->forTenant($tenantId)),
+            'calendarWindows' => array_map(static fn (\TinyTickets\Dto\ChangeCalendarWindowDTO $w): array => $w->toArray(), $app->calendarWindowsRepo->forTenant($tenantId)),
+            'releases' => array_map(static fn (\TinyTickets\Dto\ReleaseDTO $r): array => $r->toArray(), $app->releasesRepo->forTenant($tenantId)),
+            'views' => array_map(static fn ($v): array => $v->toArray(), $app->viewsRepo->forTenant($tenantId)),
+            'vulnerabilities' => array_map(static fn ($v): array => $v->toArray(), $app->vulnerabilitiesRepo->forTenant($tenantId)),
+        ];
+        return new \TinyTickets\Services\AppTransferExport($sections, []);
+    }
+
+    public function exportTransferFull(App $app, string $tenantId, bool $includeAttachments): \TinyTickets\Services\AppTransferExport
+    {
+        return new \TinyTickets\Services\AppTransferExport([
+            'tickets' => array_map(static fn (\TinyTickets\Dto\TicketDTO $t): array => $t->toArray(), $app->ticketsRepo->forTenant($tenantId)),
+            'changes' => array_map(static fn (\TinyTickets\Dto\ChangeDTO $c): array => $c->toArray(), $app->changesRepo->forTenant($tenantId)),
+            'problems' => array_map(static fn (\TinyTickets\Dto\ProblemDTO $p): array => $p->toArray(), $app->problemsRepo->forTenant($tenantId)),
+            'serviceRequests' => array_map(static fn (\TinyTickets\Dto\ServiceRequestDTO $s): array => $s->toArray(), $app->serviceRequestsRepo->forTenant($tenantId)),
+            'feedback' => array_map(static fn (\TinyTickets\Dto\FeedbackDTO $f): array => $f->toArray(), $app->feedbackRepo->forTenant($tenantId)),
+            'knowledgeFeedback' => array_map(static fn (\TinyTickets\Dto\KnowledgeFeedbackDTO $f): array => $f->toArray(), $app->knowledgeFeedbackRepo->forTenant($tenantId)),
+            'pirs' => array_map(static fn (\TinyTickets\Dto\PirDTO $p): array => $p->toArray(), $app->pirRepo->forTenant($tenantId)),
+            'improvementActions' => array_map(static fn (\TinyTickets\Dto\ImprovementActionDTO $a): array => $a->toArray(), $app->improvementActionsRepo->forTenant($tenantId)),
+            'majorIncidentUpdates' => array_map(static fn (\TinyTickets\Dto\MajorIncidentUpdateDTO $u): array => $u->toArray(), $app->majorIncidentUpdatesRepo->forTenant($tenantId)),
+        ], []);
+    }
+
+
+    public function planTransferImport(App $app, \TinyTickets\Services\AppTransferContext $ctx, array $sections): void
+    {
+        $maps = &$ctx->maps;
+        $rows = &$ctx->rows;
+        $realTarget = $ctx->realTenant();
+        $dry = $ctx->dryRun;
+        $isDryPlaceholder = $ctx->isDryPlaceholder();
+        $userMap = &$maps['user'];
+        $groupMap = &$maps['group'];
+
+        $existingAssetsByCi = [];
+        $existingAssetIds = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->assetsRepo->forTenant($realTarget) as $a) {
+                $existingAssetsByCi[strtolower($a->ciNumber)] = $a;
+                $existingAssetIds[$a->id] = true;
+            }
+        }
+        $assetMap = &$maps['asset'];
+        $assetRows = [];
+        foreach (($sections['assets'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = (string) $raw['id'];
+            $ciNumber = (string) ($raw['ciNumber'] ?? '');
+            $existing = $ciNumber !== '' ? ($existingAssetsByCi[strtolower($ciNumber)] ?? null) : null;
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('ast');
+            $assetMap[$oldId] = $newId;
+            $assetRows[] = ['oldId' => $oldId, 'newId' => $newId, 'existing' => $existing, 'raw' => $raw];
+        }
+        $rows['asset'] = $assetRows;
+
+        $existingOrgsByKey = [];
+        $existingContactsByEmail = [];
+        $existingSitesByKey = [];
+        $existingContractsByKey = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->customerOrganisationsRepo->forTenant($realTarget) as $o) {
+                $existingOrgsByKey[mb_strtolower($o->code !== '' ? $o->code : $o->name)] = $o;
+                $existingOrgsByKey['name:' . mb_strtolower($o->name)] = $o;
+            }
+            foreach ($app->customerContactsRepo->forTenant($realTarget) as $c) {
+                $existingContactsByEmail[mb_strtolower($c->email)] = $c;
+            }
+            foreach ($app->customerSitesRepo->forTenant($realTarget) as $site) {
+                $existingSitesByKey[$site->organisationId . '|' . mb_strtolower($site->name)] = $site;
+            }
+            foreach ($app->contractsRepo->forTenant($realTarget) as $contract) {
+                $existingContractsByKey[mb_strtolower($contract->reference)] = $contract;
+                $existingContractsByKey['org:' . $contract->organisationId . '|' . mb_strtolower($contract->name)] = $contract;
+            }
+        }
+        $orgMap = [];
+        $orgRows = [];
+        foreach (($sections['customerOrganisations'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $oldId = $raw['id'];
+            $code = trim((string) ($raw['code'] ?? ''));
+            $name = trim((string) ($raw['name'] ?? ''));
+            $existing = $existingOrgsByKey[mb_strtolower($code !== '' ? $code : $name)] ?? $existingOrgsByKey['name:' . mb_strtolower($name)] ?? null;
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('org');
+            $orgMap[$oldId] = $newId;
+            $orgRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing];
+        }
+        $maps['org'] = $orgMap;
+        $rows['org'] = $orgRows;
+        $contactMap = [];
+        $contactRows = [];
+        foreach (($sections['customerContacts'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $email = strtolower(trim((string) ($raw['email'] ?? '')));
+            if ($email === '') {
+                continue;
+            }
+            $existing = $existingContactsByEmail[$email] ?? null;
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('ctc');
+            $contactMap[$raw['id']] = $newId;
+            $contactRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'email' => $email];
+        }
+        $maps['contact'] = $contactMap;
+        $rows['contact'] = $contactRows;
+        $siteMap = [];
+        $siteRows = [];
+        foreach (($sections['customerSites'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedOrg = $orgMap[$raw['organisationId'] ?? ''] ?? '';
+            $key = $mappedOrg . '|' . mb_strtolower((string) ($raw['name'] ?? ''));
+            $existing = $existingSitesByKey[$key] ?? null;
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('site');
+            $siteMap[$raw['id']] = $newId;
+            $siteRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'organisationId' => $mappedOrg];
+        }
+        $maps['site'] = $siteMap;
+        $rows['site'] = $siteRows;
+        $contractMap = [];
+        $contractRows = [];
+        foreach (($sections['customerContracts'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $mappedOrg = $orgMap[$raw['organisationId'] ?? ''] ?? '';
+            $reference = trim((string) ($raw['reference'] ?? ''));
+            $existing = ($reference !== '' ? ($existingContractsByKey[mb_strtolower($reference)] ?? null) : null)
+                ?? ($existingContractsByKey['org:' . $mappedOrg . '|' . mb_strtolower((string) ($raw['name'] ?? ''))] ?? null);
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('ctr');
+            $contractMap[$raw['id']] = $newId;
+            $contractRows[] = ['raw' => $raw, 'newId' => $newId, 'existing' => $existing, 'organisationId' => $mappedOrg];
+        }
+        $maps['contract'] = $contractMap;
+        $rows['contract'] = $contractRows;
+    }
+
+    public function importTransferBlueprint(App $app, \TinyTickets\Services\AppTransferContext $ctx, array $sections): void
+    {
+        $maps = &$ctx->maps;
+        $rows = &$ctx->rows;
+        $counts = &$ctx->counts;
+        $warnings = &$ctx->warnings;
+        $realTarget = $ctx->realTenant();
+        $dry = $ctx->dryRun;
+        $isDryPlaceholder = $ctx->isDryPlaceholder();
+        $ctxAuth = $ctx->auth;
+        $userMap = &$maps['user'];
+        $groupMap = &$maps['group'];
+        $assetMap = &$maps['asset'];
+        $orgMap = &$maps['org'];
+        $contactMap = &$maps['contact'];
+        $siteMap = &$maps['site'];
+        $contractMap = &$maps['contract'];
+
+        $counts['assets'] = 0;
+        foreach ($rows['asset'] as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['ciNumber'] = $existing?->ciNumber ?? (string) ($raw['ciNumber'] ?? '');
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+            $raw['roomId'] = $this->mapId($raw['roomId'] ?? null, $assetMap);
+            $raw['rackId'] = $this->mapId($raw['rackId'] ?? null, $assetMap);
+            $raw['networkId'] = $this->mapId($raw['networkId'] ?? null, $assetMap);
+            $raw['decommissionedById'] = $this->mapId($raw['decommissionedById'] ?? null, $userMap);
+            $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+            $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+            $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+            $deps = [];
+            foreach (($raw['dependsOnIds'] ?? []) as $dep) {
+                if (is_string($dep) && isset($assetMap[$dep]) && !in_array($assetMap[$dep], $deps, true)) {
+                    $deps[] = $assetMap[$dep];
+                }
+            }
+            $raw['dependsOnIds'] = $deps;
+            if ($existing !== null && $realTarget !== '') {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['assets']++;
+            if (!$dry) {
+                $app->assetsRepo->save(\TinyTickets\Dto\AssetDTO::fromArray($raw));
+            }
+        }
+
+        $counts['customerOrganisations'] = 0;
+        foreach ($rows['org'] as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['accountManagerId'] = $this->mapId($raw['accountManagerId'] ?? null, $userMap);
+            $raw['directoryId'] = null;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+                $raw['code'] = $existing->code;
+            }
+            $counts['customerOrganisations']++;
+            if (!$dry) {
+                $app->customerOrganisationsRepo->save(\TinyTickets\Dto\CustomerOrganisationDTO::fromArray($raw));
+            }
+        }
+        $counts['customerContacts'] = 0;
+        foreach ($rows['contact'] as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['email'] = $entry['email'];
+            $raw['organisationId'] = $this->mapId($raw['organisationId'] ?? null, $orgMap) ?? ($existing?->organisationId ?? '');
+            $raw['userId'] = $this->mapId($raw['userId'] ?? null, $userMap);
+            if ($raw['organisationId'] === '') {
+                $warnings[] = sprintf('Skipped customer contact %s: owning organisation was not imported.', $entry['email']);
+                continue;
+            }
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerContacts']++;
+            if (!$dry) {
+                $app->customerContactsRepo->save(\TinyTickets\Dto\CustomerContactDTO::fromArray($raw));
+            }
+        }
+        $counts['customerSites'] = 0;
+        foreach ($rows['site'] as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            if ($entry['organisationId'] === '') {
+                continue;
+            }
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['organisationId'] = $entry['organisationId'];
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerSites']++;
+            if (!$dry) {
+                $app->customerSitesRepo->save(\TinyTickets\Dto\CustomerSiteDTO::fromArray($raw));
+            }
+        }
+        $counts['customerContracts'] = 0;
+        foreach ($rows['contract'] as $entry) {
+            $raw = $entry['raw'];
+            $existing = $entry['existing'];
+            if ($entry['organisationId'] === '') {
+                continue;
+            }
+            $raw['id'] = $entry['newId'];
+            $raw['tenantId'] = $realTarget;
+            $raw['organisationId'] = $entry['organisationId'];
+            $raw['coveredAssetIds'] = $this->mapList($raw['coveredAssetIds'] ?? [], $assetMap);
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['customerContracts']++;
+            if (!$dry) {
+                $app->contractsRepo->save(\TinyTickets\Dto\ContractDTO::fromArray($raw));
+            }
+        }
+
+        $counts['categories'] = 0;
+        $existingCategories = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->categoriesRepo->forTenant($realTarget) as $c) {
+                $existingCategories[$c->objectType . '|' . $c->id] = $c;
+            }
+        }
+        foreach (($sections['categories'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $objectType = (string) ($raw['objectType'] ?? '');
+            $existing = $existingCategories[$objectType . '|' . $raw['id']] ?? null;
+            $raw['tenantId'] = $realTarget;
+            $raw['base'] = false;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['categories']++;
+            if (!$dry) {
+                $app->categoriesRepo->save(\TinyTickets\Dto\CategoryDTO::fromArray($raw));
+            }
+        }
+
+        $counts['valueLists'] = 0;
+        $existingValues = [];
+        $validListKeys = $app->dataListService->listKeys();
+        if (!$isDryPlaceholder) {
+            foreach ($app->dataListsRepo->forTenant($realTarget) as $v) {
+                $existingValues[$v->listKey . '|' . $v->id] = $v;
+            }
+        }
+        foreach (($sections['valueLists'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['id'] ?? null)) {
+                continue;
+            }
+            $listKey = (string) ($raw['listKey'] ?? '');
+            if (!in_array($listKey, $validListKeys, true)) {
+                $warnings[] = sprintf('Skipped value-list entry %s: unknown list %s.', (string) $raw['id'], $listKey);
+                continue;
+            }
+            $reserved = false;
+            foreach ($app->dataListService->baseEntries($listKey) as $base) {
+                if ($base->id === $raw['id']) {
+                    $reserved = true;
+                    break;
+                }
+            }
+            if ($reserved) {
+                $warnings[] = sprintf('Skipped value-list entry %s/%s: id is reserved by the immutable base list.', $listKey, (string) $raw['id']);
+                continue;
+            }
+            $existing = $existingValues[$listKey . '|' . $raw['id']] ?? null;
+            $raw['tenantId'] = $realTarget;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['valueLists']++;
+            if (!$dry) {
+                $app->dataListsRepo->save(\TinyTickets\Dto\DataListEntryDTO::fromArray($raw));
+            }
+        }
+
+        $counts['slaLevels'] = 0;
+        $existingSla = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->slaLevelsRepo->forTenant($realTarget) as $s) {
+                $existingSla[$s->criticality . '|' . $s->environment] = $s;
+            }
+        }
+        foreach (($sections['slaLevels'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $key = ((string) ($raw['criticality'] ?? 'medium')) . '|' . ((string) ($raw['environment'] ?? 'production'));
+            $existing = $existingSla[$key] ?? null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('sla');
+            $raw['tenantId'] = $realTarget;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['slaLevels']++;
+            if (!$dry) {
+                $app->slaLevelsRepo->save(\TinyTickets\Dto\SlaLevelDTO::fromArray($raw));
+            }
+        }
+
+        $counts['routingRules'] = 0;
+        $existingRules = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->rulesRepo->forTenant($realTarget) as $r) {
+                $existingRules[$r->name] = $r;
+            }
+        }
+        foreach (($sections['routingRules'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $groupId = $this->mapId($raw['groupId'] ?? null, $groupMap);
+            if ($groupId === null) {
+                $warnings[] = sprintf('Skipped routing rule "%s": target support group was not imported.', (string) ($raw['name'] ?? ''));
+                continue;
+            }
+            $existing = $existingRules[(string) ($raw['name'] ?? '')] ?? null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('rule');
+            $raw['tenantId'] = $realTarget;
+            $raw['groupId'] = $groupId;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            $raw['routingCursor'] = 0;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['routingRules']++;
+            if (!$dry) {
+                $app->rulesRepo->save(\TinyTickets\Dto\RoutingRuleDTO::fromArray($raw));
+            }
+        }
+
+        $counts['serviceCatalogItems'] = 0;
+        $existingCatalog = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->serviceCatalogRepo->forTenant($realTarget) as $item) {
+                $existingCatalog[strtolower($item->code)] = $item;
+            }
+        }
+        $catalogMap = [];
+        foreach (($sections['serviceCatalogItems'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $code = strtolower(trim((string) ($raw['code'] ?? '')));
+            if ($code === '') {
+                $warnings[] = 'Skipped a service catalogue item without a code.';
+                continue;
+            }
+            $existing = $existingCatalog[$code] ?? null;
+            $oldCatalogId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('cat');
+            if ($oldCatalogId !== null) {
+                $catalogMap[$oldCatalogId] = (string) $raw['id'];
+            }
+            $raw['tenantId'] = $realTarget;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+            if (is_array($raw['eligibility'] ?? null)) {
+                $elig = $raw['eligibility'];
+                if (isset($elig['groups']) && is_array($elig['groups'])) {
+                    $elig['groups'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($groupMap[$id] ?? $id) : null, $elig['groups']))));
+                }
+                if (isset($elig['organisations']) && is_array($elig['organisations'])) {
+                    $elig['organisations'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($orgMap[$id] ?? $id) : null, $elig['organisations']))));
+                }
+                if (isset($elig['contracts']) && is_array($elig['contracts'])) {
+                    $elig['contracts'] = array_values(array_unique(array_filter(array_map(fn ($id) => is_string($id) ? ($contractMap[$id] ?? $id) : null, $elig['contracts']))));
+                }
+                $raw['eligibility'] = $elig;
+            }
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            } else {
+                $raw['createdAt'] = (string) ($raw['createdAt'] ?? \TinyTickets\Support\Dates::now());
+            }
+            $counts['serviceCatalogItems']++;
+            if (!$dry) {
+                $app->serviceCatalogRepo->save(\TinyTickets\Dto\ServiceCatalogItemDTO::fromArray($raw));
+            }
+        }
+        $maps['catalog'] = $catalogMap;
+
+        $counts['changeTemplates'] = 0;
+        $existingTemplates = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->changeTemplatesRepo->forTenant($realTarget) as $t) {
+                $existingTemplates[mb_strtolower($t->name)] = $t;
+            }
+        }
+        $templateMap = [];
+        foreach (($sections['changeTemplates'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $name = trim((string) ($raw['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $existing = $existingTemplates[mb_strtolower($name)] ?? null;
+            $newId = $existing?->id ?? \TinyTickets\Support\Ids::new('ctpl');
+            if (is_string($raw['id'] ?? null)) {
+                $templateMap[$raw['id']] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            $raw['updatedById'] = $this->mapId($raw['updatedById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['changeTemplates']++;
+            if (!$dry) {
+                $app->changeTemplatesRepo->save(\TinyTickets\Dto\ChangeTemplateDTO::fromArray($raw));
+            }
+        }
+        $maps['template'] = $templateMap;
+
+        $counts['calendarWindows'] = 0;
+        $windowMap = [];
+        $existingWindows = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->calendarWindowsRepo->forTenant($realTarget) as $w) {
+                $existingWindows[$w->name . '|' . $w->start] = $w;
+            }
+        }
+        foreach (($sections['calendarWindows'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $key = ((string) ($raw['name'] ?? '')) . '|' . ((string) ($raw['start'] ?? ''));
+            $existing = $existingWindows[$key] ?? null;
+            $oldWindowId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('cw');
+            if ($oldWindowId !== null) {
+                $windowMap[$oldWindowId] = $raw['id'];
+            }
+            $raw['tenantId'] = $realTarget;
+            $assetIds = [];
+            foreach (($raw['assetIds'] ?? []) as $oldAssetId) {
+                if (is_string($oldAssetId) && isset($assetMap[$oldAssetId]) && !in_array($assetMap[$oldAssetId], $assetIds, true)) {
+                    $assetIds[] = $assetMap[$oldAssetId];
+                }
+            }
+            $raw['assetIds'] = $assetIds;
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['calendarWindows']++;
+            if (!$dry) {
+                $app->calendarWindowsRepo->save(\TinyTickets\Dto\ChangeCalendarWindowDTO::fromArray($raw));
+            }
+        }
+        $maps['window'] = $windowMap;
+
+        $counts['slaCalendars'] = 0;
+        $existingCalendars = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->slaCalendarsRepo->forTenant($realTarget) as $calendar) {
+                $existingCalendars[mb_strtolower($calendar->name)] = $calendar;
+            }
+        }
+        foreach (($sections['slaCalendars'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $name = trim((string) ($raw['name'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $existing = $existingCalendars[mb_strtolower($name)] ?? null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('slacal');
+            $raw['tenantId'] = $realTarget;
+            $raw['supportGroupIds'] = $this->mapList($raw['supportGroupIds'] ?? [], $groupMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $raw['contractIds'] = $this->mapList($raw['contractIds'] ?? [], $contractMap);
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['slaCalendars']++;
+            if (!$dry) {
+                $app->slaCalendarsRepo->save(\TinyTickets\Dto\SlaCalendarDTO::fromArray($raw));
+            }
+        }
+        $counts['slaPolicies'] = 0;
+        foreach (($sections['slaPolicies'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $existingPolicy = $isDryPlaceholder ? null : $app->slaPoliciesRepo->findForTenant($realTarget);
+            $raw['id'] = $existingPolicy?->id ?? \TinyTickets\Support\Ids::new('slapol');
+            $raw['tenantId'] = $realTarget;
+            if ($existingPolicy !== null) {
+                $raw['createdAt'] = $existingPolicy->createdAt;
+            }
+            $counts['slaPolicies']++;
+            if (!$dry) {
+                $app->slaPoliciesRepo->save(\TinyTickets\Dto\SlaPolicyDTO::fromArray($raw));
+            }
+        }
+
+        $counts['vulnerabilities'] = 0;
+        $vulnRows = array_values(array_filter($sections['vulnerabilities'] ?? [], 'is_array'));
+        if ($vulnRows !== []) {
+            $counts['vulnerabilities'] = count($vulnRows);
+            if (!$dry) {
+                $app->vulnerabilityService->importVulnerabilities($realTarget, $vulnRows);
+            }
+        }
+
+        $counts['views'] = 0;
+        $existingViews = [];
+        if (!$isDryPlaceholder) {
+            foreach ($app->viewsRepo->forTenant($realTarget) as $v) {
+                $existingViews[mb_strtolower($v->name) . '|' . $v->visibility] = $v;
+            }
+        }
+        foreach (($sections['views'] ?? []) as $raw) {
+            if (!is_array($raw) || !is_string($raw['name'] ?? null)) {
+                continue;
+            }
+            $visibility = in_array(($raw['visibility'] ?? 'shared'), ['shared', 'private'], true) ? (string) $raw['visibility'] : 'shared';
+            if ($visibility === 'private') {
+                continue;
+            }
+            $existing = $existingViews[mb_strtolower((string) $raw['name']) . '|' . $visibility] ?? null;
+            $raw['id'] = $existing?->id ?? \TinyTickets\Support\Ids::new('view');
+            $raw['tenantId'] = $realTarget;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            $raw['visibility'] = 'shared';
+            $raw['isDefault'] = false;
+            if ($existing !== null) {
+                $raw['createdAt'] = $existing->createdAt;
+            }
+            $counts['views']++;
+            if (!$dry) {
+                $app->viewsRepo->save(\TinyTickets\Dto\ViewDTO::fromArray($raw));
+            }
+        }
+
+        $counts['knowledge'] = 0;
+        $knowledgeMap = [];
+        foreach (($sections['knowledge'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $newId = \TinyTickets\Support\Ids::new('kb');
+            if (is_string($raw['id'] ?? null)) {
+                $knowledgeMap[$raw['id']] = $newId;
+            }
+            $raw['id'] = $newId;
+            $raw['tenantId'] = $realTarget;
+            $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'KB-000000') : $app->sequenceRepo->nextKnowledgeNumber($realTarget);
+            $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap) ?? $raw['authorId'];
+            $raw['reviewerId'] = $this->mapId($raw['reviewerId'] ?? null, $userMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+            $counts['knowledge']++;
+            if (!$dry) {
+                $app->knowledgeRepo->save(\TinyTickets\Dto\KnowledgeArticleDTO::fromArray($raw));
+            }
+        }
+        $maps['knowledge'] = $knowledgeMap;
+        $counts['knowledgeVersions'] = 0;
+        foreach (($sections['knowledgeVersions'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $oldArticleId = is_string($raw['articleId'] ?? null) ? $raw['articleId'] : '';
+            $newArticleId = $knowledgeMap[$oldArticleId] ?? null;
+            if ($newArticleId === null) {
+                continue;
+            }
+            $raw['id'] = \TinyTickets\Support\Ids::new('kbv');
+            $raw['tenantId'] = $realTarget;
+            $raw['articleId'] = $newArticleId;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $counts['knowledgeVersions']++;
+            if (!$dry) {
+                $app->knowledgeVersionRepo->save(\TinyTickets\Dto\KnowledgeVersionDTO::fromArray($raw));
+            }
+        }
+
+    }
+
+    public function importTransferTransactions(App $app, \TinyTickets\Services\AppTransferContext $ctx, array $sections): void
+    {
+        $maps = &$ctx->maps;
+        $counts = &$ctx->counts;
+        $warnings = &$ctx->warnings;
+        $realTarget = $ctx->realTenant();
+        $dry = $ctx->dryRun;
+        $ctxAuth = $ctx->auth;
+        $userMap = &$maps['user'];
+        $groupMap = &$maps['group'];
+        $assetMap = &$maps['asset'];
+        $orgMap = &$maps['org'];
+        $contactMap = &$maps['contact'];
+        $siteMap = &$maps['site'];
+        $contractMap = &$maps['contract'];
+        $templateMap = &$maps['template'];
+        $windowMap = &$maps['window'];
+        $knowledgeMap = &$maps['knowledge'];
+        $projectMap = &$maps['project'];
+        $workItemMap = &$maps['workItem'];
+        $sprintMap = &$maps['sprint'];
+
+        $ticketMap = [];
+        $ticketNumberMap = [];
+        $changeMap = [];
+        $problemMap = [];
+        $serviceRequestMap = [];
+        $feedbackMap = [];
+        $pirMap = [];
+        $deferredDuplicateLinks = [];
+        $releaseMap = [];
+        $full = $ctx->full;
+        $includeTransactions = $ctx->includeTransactions;
+
+        $counts['knowledgeFeedback'] = 0;
+        if ($full && $includeTransactions) {
+            foreach (($sections['knowledgeFeedback'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldArticleId = is_string($raw['articleId'] ?? null) ? $raw['articleId'] : '';
+                $newArticleId = $knowledgeMap[$oldArticleId] ?? null;
+                if ($newArticleId === null) {
+                    continue;
+                }
+                $raw['id'] = \TinyTickets\Support\Ids::new('kbf');
+                $raw['tenantId'] = $realTarget;
+                $raw['articleId'] = $newArticleId;
+                $raw['submittedById'] = $this->mapId($raw['submittedById'] ?? null, $userMap);
+                $counts['knowledgeFeedback']++;
+                if (!$dry) {
+                    $app->knowledgeFeedbackRepo->save(\TinyTickets\Dto\KnowledgeFeedbackDTO::fromArray($raw));
+                }
+            }
+        }
+
+        $importReleases = function () use ($sections, $realTarget, $dry, $ctxAuth, $userMap, $groupMap, $windowMap, &$changeMap, &$ticketMap, &$counts, &$releaseMap, $app): void {
+            $counts['releases'] = 0;
+            foreach (($sections['releases'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldReleaseId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newReleaseId = \TinyTickets\Support\Ids::new('rel');
+                if ($oldReleaseId !== null) {
+                    $releaseMap[$oldReleaseId] = $newReleaseId;
+                }
+                $raw['id'] = $newReleaseId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'REL-000000') : $app->sequenceRepo->nextReleaseNumber($realTarget);
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['maintenanceWindowId'] = $this->mapId($raw['maintenanceWindowId'] ?? null, $windowMap);
+                $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
+                $raw['incidentIds'] = $this->mapList($raw['incidentIds'] ?? [], $ticketMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+                $raw['cancelledById'] = $this->mapId($raw['cancelledById'] ?? null, $userMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $goNoGo = [];
+                foreach (($raw['goNoGo'] ?? []) as $item) {
+                    if (is_string($item)) {
+                        $label = trim($item);
+                        if ($label !== '') {
+                            $goNoGo[] = ['id' => \TinyTickets\Support\Ids::new('gng'), 'label' => $label, 'done' => false, 'notes' => ''];
+                        }
+                        continue;
+                    }
+                    if (!is_array($item)) {
+                        continue;
+                    }
+                    $label = trim((string) ($item['label'] ?? $item['title'] ?? $item['name'] ?? ''));
+                    if ($label === '') {
+                        continue;
+                    }
+                    $goNoGo[] = [
+                        'id' => \TinyTickets\Support\Ids::new('gng'),
+                        'label' => $label,
+                        'done' => (bool) ($item['done'] ?? false),
+                        'notes' => trim((string) ($item['notes'] ?? '')),
+                    ];
+                }
+                $raw['goNoGo'] = $goNoGo;
+                $raw['archived'] = false;
+                $counts['releases']++;
+                if (!$dry) {
+                    $app->releasesRepo->save(\TinyTickets\Dto\ReleaseDTO::fromArray($raw));
+                }
+            }
+        };
+
+        if ($full && $includeTransactions) {
+            $counts['tickets'] = 0;
+            foreach (($sections['tickets'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newId = \TinyTickets\Support\Ids::new('tkt');
+                $newNumber = $dry ? (string) ($raw['number'] ?? 'INC-000000') : $app->sequenceRepo->nextTicketNumber($realTarget);
+                if ($oldId !== null) {
+                    $ticketMap[$oldId] = $newId;
+                    $ticketNumberMap[$oldId] = $newNumber;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['number'] = $newNumber;
+                $raw['reportedById'] = $this->mapId($raw['reportedById'] ?? null, $userMap);
+                $raw['groupId'] = $this->mapId($raw['groupId'] ?? null, $groupMap);
+                $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['knowledgeArticleIds'] = $this->mapList($raw['knowledgeArticleIds'] ?? [], $knowledgeMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
+                $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
+                $raw['majorIncidentDeclaredById'] = $this->mapId($raw['majorIncidentDeclaredById'] ?? null, $userMap);
+                $raw['incidentCommanderId'] = $this->mapId($raw['incidentCommanderId'] ?? null, $userMap);
+                $raw['commsLeadId'] = $this->mapId($raw['commsLeadId'] ?? null, $userMap);
+                $raw['scribeId'] = $this->mapId($raw['scribeId'] ?? null, $userMap);
+                $oldDuplicateId = is_string($raw['duplicateOfTicketId'] ?? null) && $raw['duplicateOfTicketId'] !== '' ? (string) $raw['duplicateOfTicketId'] : null;
+                $raw['duplicateOfTicketId'] = null;
+                if ($oldDuplicateId !== null) {
+                    $deferredDuplicateLinks[$newId] = $oldDuplicateId;
+                }
+                if (is_array($raw['comments'] ?? null)) {
+                    foreach ($raw['comments'] as &$comment) {
+                        if (is_array($comment)) {
+                            $comment['authorId'] = $this->mapId($comment['authorId'] ?? null, $userMap) ?? (string) ($comment['authorId'] ?? '');
+                        }
+                    }
+                    unset($comment);
+                }
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['tickets']++;
+                if (!$dry) {
+                    $app->ticketsRepo->save(\TinyTickets\Dto\TicketDTO::fromArray($raw));
+                }
+            }
+            foreach ($deferredDuplicateLinks as $newTicketId => $oldDuplicateId) {
+                if (!isset($ticketMap[$oldDuplicateId])) {
+                    continue;
+                }
+                if (!$dry) {
+                    $linkedTicket = $app->ticketsRepo->find($realTarget, $newTicketId);
+                    if ($linkedTicket !== null) {
+                        $linkedTicket->duplicateOfTicketId = $ticketMap[$oldDuplicateId];
+                        $app->ticketsRepo->save($linkedTicket);
+                    }
+                }
+            }
+
+            $counts['changes'] = 0;
+            foreach (($sections['changes'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = \TinyTickets\Support\Ids::new('chg');
+                if (is_string($raw['id'] ?? null)) {
+                    $changeMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'CHG-000000') : $app->sequenceRepo->nextChangeNumber($realTarget);
+                foreach (['createdById', 'submittedById', 'decidedById', 'startedById', 'cancelledById'] as $key) {
+                    $raw[$key] = $this->mapId($raw[$key] ?? null, $userMap);
+                }
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['templateId'] = $this->mapId($raw['templateId'] ?? null, $templateMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['changes']++;
+                if (!$dry) {
+                    $app->changesRepo->save(\TinyTickets\Dto\ChangeDTO::fromArray($raw));
+                }
+            }
+
+            $importReleases();
+
+            $counts['problems'] = 0;
+            foreach (($sections['problems'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = \TinyTickets\Support\Ids::new('prb');
+                if (is_string($raw['id'] ?? null)) {
+                    $problemMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'PRB-000000') : $app->sequenceRepo->nextProblemNumber($realTarget);
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['incidentIds'] = $this->mapList($raw['incidentIds'] ?? [], $ticketMap);
+                $raw['changeIds'] = $this->mapList($raw['changeIds'] ?? [], $changeMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['projectId'] = $this->mapId($raw['projectId'] ?? null, $projectMap);
+                $raw['workItemId'] = $this->mapId($raw['workItemId'] ?? null, $workItemMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['problems']++;
+                if (!$dry) {
+                    $app->problemsRepo->save(\TinyTickets\Dto\ProblemDTO::fromArray($raw));
+                }
+            }
+
+            $counts['serviceRequests'] = 0;
+            foreach (($sections['serviceRequests'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = \TinyTickets\Support\Ids::new('srv');
+                if (is_string($raw['id'] ?? null)) {
+                    $serviceRequestMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'SR-000000') : $app->sequenceRepo->nextServiceRequestNumber($realTarget);
+                $raw['requestedById'] = $this->mapId($raw['requestedById'] ?? null, $userMap) ?? '';
+                $raw['supportGroupId'] = $this->mapId($raw['supportGroupId'] ?? null, $groupMap);
+                $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
+                $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
+                $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
+                $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);
+                $raw['contractId'] = $this->mapId($raw['contractId'] ?? null, $contractMap);
+                $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
+                $raw['archived'] = false;
+                $counts['serviceRequests']++;
+                if (!$dry) {
+                    $app->serviceRequestsRepo->save(\TinyTickets\Dto\ServiceRequestDTO::fromArray($raw));
+                }
+            }
+
+            $counts['feedback'] = 0;
+            foreach (($sections['feedback'] ?? []) as $raw) {
+                if (!is_array($raw) || !is_string($raw['ticketId'] ?? null) || !isset($ticketMap[$raw['ticketId']])) {
+                    continue;
+                }
+                $oldFeedbackId = is_string($raw['id'] ?? null) ? $raw['id'] : null;
+                $newFeedbackId = \TinyTickets\Support\Ids::new('fbk');
+                if ($oldFeedbackId !== null) {
+                    $feedbackMap[$oldFeedbackId] = $newFeedbackId;
+                }
+                $raw['id'] = $newFeedbackId;
+                $raw['tenantId'] = $realTarget;
+                $raw['ticketId'] = $ticketMap[$raw['ticketId']];
+                $raw['ticketNumber'] = $ticketNumberMap[$raw['ticketId']] ?? (string) ($raw['ticketNumber'] ?? '');
+                $counts['feedback']++;
+                if (!$dry) {
+                    $app->feedbackRepo->save(\TinyTickets\Dto\FeedbackDTO::fromArray($raw));
+                }
+            }
+
+            $counts['pirs'] = 0;
+            foreach (($sections['pirs'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $newId = \TinyTickets\Support\Ids::new('pir');
+                if (is_string($raw['id'] ?? null)) {
+                    $pirMap[$raw['id']] = $newId;
+                }
+                $raw['id'] = $newId;
+                $raw['tenantId'] = $realTarget;
+                $oldPirTicketId = is_string($raw['ticketId'] ?? null) ? $raw['ticketId'] : null;
+                $raw['ticketId'] = $this->mapId($raw['ticketId'] ?? null, $ticketMap);
+                if ($oldPirTicketId !== null && isset($ticketNumberMap[$oldPirTicketId])) {
+                    $raw['ticketNumber'] = $ticketNumberMap[$oldPirTicketId];
+                }
+                $raw['facilitatorId'] = $this->mapId($raw['facilitatorId'] ?? null, $userMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+                $raw['releaseId'] = $this->mapId($raw['releaseId'] ?? null, $releaseMap);
+                $raw['changeId'] = $this->mapId($raw['changeId'] ?? null, $changeMap);
+                $counts['pirs']++;
+                if (!$dry) {
+                    $app->pirRepo->save(\TinyTickets\Dto\PirDTO::fromArray($raw));
+                }
+            }
+
+            $counts['improvementActions'] = 0;
+            foreach (($sections['improvementActions'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $raw['id'] = \TinyTickets\Support\Ids::new('imp');
+                $raw['tenantId'] = $realTarget;
+                $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+                $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap) ?? $ctxAuth->user->id;
+                $sourceMap = match ((string) ($raw['sourceType'] ?? '')) {
+                    'pir' => $pirMap,
+                    'problem' => $problemMap,
+                    'change_failure' => $changeMap,
+                    'release_failure' => $releaseMap,
+                    'feedback' => $feedbackMap,
+                    default => [],
+                };
+                $raw['sourceId'] = $this->mapId($raw['sourceId'] ?? null, $sourceMap);
+                $counts['improvementActions']++;
+                if (!$dry) {
+                    $app->improvementActionsRepo->save(\TinyTickets\Dto\ImprovementActionDTO::fromArray($raw));
+                }
+            }
+
+            $counts['majorIncidentUpdates'] = 0;
+            foreach (($sections['majorIncidentUpdates'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldTicketId = is_string($raw['ticketId'] ?? null) ? (string) $raw['ticketId'] : '';
+                if ($oldTicketId === '' || !isset($ticketMap[$oldTicketId])) {
+                    continue;
+                }
+                $raw['id'] = \TinyTickets\Support\Ids::new('miu');
+                $raw['tenantId'] = $realTarget;
+                $raw['ticketId'] = $ticketMap[$oldTicketId];
+                $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctxAuth->user->id;
+                $counts['majorIncidentUpdates']++;
+                if (!$dry) {
+                    $app->majorIncidentUpdatesRepo->save(\TinyTickets\Dto\MajorIncidentUpdateDTO::fromArray($raw));
+                }
+            }
+        } elseif ($full && !$includeTransactions) {
+            $counts['transactionsSkipped'] = 1;
+        }
+        if (!($full && $includeTransactions)) {
+            $importReleases();
+        }
+
+        $maps['ticket'] = $ticketMap;
+        $maps['ticketNumber'] = $ticketNumberMap;
+        $maps['change'] = $changeMap;
+        $maps['problem'] = $problemMap;
+        $maps['serviceRequest'] = $serviceRequestMap;
+        $maps['feedback'] = $feedbackMap;
+        $maps['pir'] = $pirMap;
+        $maps['release'] = $releaseMap;
+    }
+
+    public function transferObjectMaps(\TinyTickets\Services\AppTransferContext $ctx): array
+    {
+        $maps = $ctx->maps;
+        return [
+            'tiny_tickets:ticket' => $maps['ticket'] ?? [],
+            'ticket' => $maps['ticket'] ?? [],
+            'tiny_tickets:change' => $maps['change'] ?? [],
+            'change' => $maps['change'] ?? [],
+            'tiny_tickets:problem' => $maps['problem'] ?? [],
+            'problem' => $maps['problem'] ?? [],
+            'tiny_tickets:service_request' => $maps['serviceRequest'] ?? [],
+            'service_request' => $maps['serviceRequest'] ?? [],
+            'tiny_tickets:asset' => $maps['asset'] ?? [],
+            'asset' => $maps['asset'] ?? [],
+            'tiny_tickets:knowledge' => $maps['knowledge'] ?? [],
+            'knowledge' => $maps['knowledge'] ?? [],
+            'tiny_tickets:release' => $maps['release'] ?? [],
+            'release' => $maps['release'] ?? [],
+        ];
+    }
+
+}

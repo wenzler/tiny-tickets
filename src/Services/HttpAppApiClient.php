@@ -8,18 +8,33 @@ use TinyTickets\Contracts\AppApiClientInterface;
 use TinyTickets\Contracts\HttpTransportInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Support\ProviderHttpExecutor;
+use TinyTickets\Support\ProviderHttpPolicy;
 use RuntimeException;
 
 /** Remote app API adapter (split app-server deployment shape). */
 final class HttpAppApiClient implements AppApiClientInterface
 {
+    /** @var array<string,mixed> */
+    private readonly array $options;
+    /** @var string[] */
+    private readonly array $staticHeaders;
+
+    /**
+     * @param array<string,mixed> $options remote execution/security policy options
+     * @param string[] $staticHeaders additional raw header lines (for example provider API key)
+     */
     public function __construct(
         private readonly string $baseUrl,
         private readonly HttpTransportInterface $transport,
         private readonly \Closure $tokenProvider,
         private readonly string $callingApp,
         private readonly string $providerApp,
+        array $options = [],
+        array $staticHeaders = [],
     ) {
+        $this->options = ProviderHttpPolicy::normaliseOptions($options);
+        $this->staticHeaders = array_values($staticHeaders);
     }
 
     public function appId(): string
@@ -44,35 +59,58 @@ final class HttpAppApiClient implements AppApiClientInterface
             throw new RuntimeException('The provider app base URL is not configured.');
         }
         $url = $base . '/api/apps/' . rawurlencode($this->providerApp) . '/' . ltrim($operation, '/');
-        $headers = [
+        $headers = array_merge([
             'Accept: application/json',
             'Authorization: Bearer ' . $token,
             'X-Calling-App: ' . $this->callingApp,
-        ];
+        ], $this->staticHeaders);
+        $options = $this->options;
         if (isset($params['_correlationId']) && is_string($params['_correlationId']) && $params['_correlationId'] !== '') {
-            $headers[] = 'X-Correlation-Id: ' . $params['_correlationId'];
+            $options['correlationId'] = $params['_correlationId'];
         }
         if (isset($params['_idempotencyKey']) && is_string($params['_idempotencyKey']) && $params['_idempotencyKey'] !== '') {
-            $headers[] = 'X-Idempotency-Key: ' . $params['_idempotencyKey'];
+            $options['idempotencyKey'] = $params['_idempotencyKey'];
         }
-        $body = null;
+        if (isset($params['_idempotent']) && $params['_idempotent'] === true) {
+            $options['idempotent'] = true;
+        }
         $method = 'GET';
+        $body = null;
         $query = [];
-        foreach ($params as $key => $value) {
-            if (str_starts_with((string) $key, '_')) {
-                continue;
-            }
-            if ($method === 'GET') {
+        $methodInput = isset($params['_method']) && is_string($params['_method']) ? strtoupper($params['_method']) : null;
+        if ($methodInput !== null && in_array($methodInput, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'], true)) {
+            $method = $methodInput;
+        }
+        if ($method === 'GET' || $method === 'DELETE') {
+            foreach ($params as $key => $value) {
+                if (str_starts_with((string) $key, '_')) {
+                    continue;
+                }
                 $query[(string) $key] = $value;
             }
+            if ($query !== []) {
+                $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+            }
+        } else {
+            $payload = [];
+            foreach ($params as $key => $value) {
+                if (str_starts_with((string) $key, '_')) {
+                    continue;
+                }
+                $payload[(string) $key] = $value;
+            }
+            $headers = ProviderHttpExecutor::withHeader($headers, 'Content-Type', 'application/json');
+            $body = json_encode($payload === [] ? new \stdClass() : $payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            if (!isset($options['idempotencyKey']) || !is_string($options['idempotencyKey'])) {
+                $options['idempotencyKey'] = 'idem_' . bin2hex(random_bytes(8));
+            }
         }
-        if ($query !== []) {
-            $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
-        }
-        $response = $this->transport->request($method, $url, $headers, $body);
+        $response = ProviderHttpExecutor::request($this->transport, $method, $url, $headers, $body, $options);
         $decoded = json_decode((string) ($response['body'] ?? ''), true);
         if (!is_array($decoded)) {
-            throw new RuntimeException('The provider app returned an invalid JSON response.');
+            throw new HttpException(502, 'provider_invalid_response', 'The provider app returned an invalid JSON response.', [
+                'correlationId' => $response['correlationId'] ?? null,
+            ]);
         }
         if (($response['status'] ?? 500) >= 400) {
             $error = is_array($decoded['error'] ?? null) ? $decoded['error'] : [];
@@ -80,7 +118,9 @@ final class HttpAppApiClient implements AppApiClientInterface
                 (int) ($response['status'] ?? 500),
                 (string) ($error['code'] ?? 'app_provider_error'),
                 (string) ($error['message'] ?? 'The provider app request failed.'),
-                is_array($error['details'] ?? null) ? $error['details'] : []
+                array_merge(is_array($error['details'] ?? null) ? $error['details'] : [], [
+                    'correlationId' => $response['correlationId'] ?? null,
+                ])
             );
         }
         $data = $decoded['data'] ?? $decoded;

@@ -2,6 +2,7 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
+use TinyTickets\Apps\AppRuntimeRegistry;
 use TinyTickets\Contracts\ArchiveStorageProviderInterface;
 use TinyTickets\Contracts\JobRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
@@ -14,105 +15,15 @@ use TinyTickets\Support\AttachmentStorage;
  */
 final class TenantDeletionService
 {
-    private const ITEM_FILES = [
-        'groups.json',
-        'access_grants.json',
-        'assets.json',
-        'tickets.json',
-        'changes.json',
-        'problems.json',
-        'service_requests.json',
-        'knowledge.json',
-        'knowledge_feedback.json',
-        'knowledge_versions.json',
-        'attachments.json',
-        'routing_rules.json',
-        'outbox.json',
-        'mail_queues.json',
-        'tenant_directories.json',
-        'tenant_categories.json',
-        'tenant_value_lists.json',
-        'sla_levels.json',
-        'sla_calendars.json',
-        'sla_policies.json',
-        'sla_alerts.json',
-        'mail_agents.json',
-        'change_templates.json',
-        'change_calendar_windows.json',
-        'releases.json',
-        'feedback.json',
-        'pirs.json',
-        'improvement_actions.json',
-        'customer_organisations.json',
-        'customer_contacts.json',
-        'customer_sites.json',
-        'customer_contracts.json',
-        'vulnerabilities.json',
-        'views.json',
-        'view_preferences.json', 'platform_preferences.json', 'notification_settings.json',
-        'data_changes.json', 'data_management_log.json', 'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json', 'governance_lifecycle_stage2.json', 'governance_lifecycle_reviews.json', 'governance_lifecycle_approvals.json', 'governance_archive_holds.json',
-        'governance_assessments.json', 'governance_assessment_templates.json', 'governance_obligations.json', 'governance_schedules.json', 'governance_findings.json', 'governance_settings.json', 'governance_audit.json',
-        'service_catalog_items.json',
-        'work_plaza_products.json',
-        'reporting_read_model.json',
-        'workspace_plugins.json',
-        'app_grants.json',
-        'app_grant_audit.json',
-        'app_credentials.json',
-        'webhook_subscriptions.json',
-        'webhook_events.json',
-        'webhook_deliveries.json',
-        'auth_config.json',
-        'auth_tokens.json',
-        'tenant_quotas.json',
-        'attachment_audit.json',
-        'retention_runs.json',
-        'report_subscriptions.json',
-        'report_runs.json',
-        'projects.json',
-        'work_items.json',
-        'sprints.json',
-        'project_history.json',
-        'project_access.json',
-        'prince2_governance.json',
-        'standups.json',
-        'standup_sessions.json',
-        'ceremony_sessions.json',
-        'drawer_drawers.json',
-        'drawer_nodes.json',
-        'drawer_revisions.json',
-        'drawer_files.json',
-        'drawer_templates.json',
-        'drawer_comments.json',
-        'drawer_manifests.json',
-        'drawer_connectors.json',
-        'drawer_connector_audit.json',
-        'drawer_connector_usage.json',
-        'tasks.json',
-        'approvals.json',
-        'user_notifications.json',
-        'major_incident_updates.json',
-        'privacy_requests.json',
-        'privacy_restrictions.json',
-        'sale_sail_campaigns.json',
-        'sale_sail_companies.json',
-        'sale_sail_contacts.json',
-        'sale_sail_leads.json',
-        'sale_sail_opportunities.json',
-        'sale_sail_offers.json',
-        'sale_sail_activities.json',
-        'sale_sail_mail_threads.json',
-        'sale_sail_mail_messages.json',
-        'sale_sail_mail_settings.json',
-        'sale_sail_mail_agents.json',
-    ];
-
+    private readonly AppRuntimeRegistry $runtime;
     public function __construct(
         private readonly StorageInterface $store,
         private readonly AttachmentStorage $attachments,
         private readonly ?JobRepositoryInterface $jobs = null,
         private readonly ?ArchiveStorageProviderInterface $coldArchive = null,
+        ?AppRuntimeRegistry $runtime = null,
     ) {
+        $this->runtime = $runtime ?? AppRuntimeRegistry::builtIn();
     }
 
     /** @return array<string,int> removed object counts by data file/kind */
@@ -135,7 +46,7 @@ final class TenantDeletionService
             }
         }
 
-        foreach (self::ITEM_FILES as $file) {
+        foreach ($this->runtime->deletionFiles() as $file) {
             if (!$this->store->tenantFileExists($tenantId, $file)) {
                 continue;
             }
@@ -156,6 +67,14 @@ final class TenantDeletionService
         $coldRemoved = $this->coldArchive?->purgeTenant($tenantId) ?? 0;
         if ($coldRemoved > 0) {
             $removed['coldArchivePackages'] = $coldRemoved;
+        }
+
+        foreach ($this->runtime->all() as $provider) {
+            foreach ($provider->purgeTenantData($tenantId, $this->store) as $kind => $count) {
+                if ($count > 0) {
+                    $removed[$kind] = ($removed[$kind] ?? 0) + $count;
+                }
+            }
         }
 
         // Remove the whole tenant tree including archives, counters and preferences.

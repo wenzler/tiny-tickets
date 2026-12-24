@@ -107,6 +107,14 @@
           "/api/sla-policy",
           "/api/sla-alerts",
           "/api/tiny-tickets"
+        ],
+        "actorlessOperations": [
+          "catalogue.list",
+          "catalogue.categories",
+          "catalogue.show",
+          "cmdb.reference",
+          "help.list",
+          "help.show"
         ]
       },
       "builtIn": true,
@@ -219,7 +227,8 @@
         "ticket.closed",
         "change.approved",
         "service_request.created"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\TinyTicketsAppProvider"
     },
     {
       "id": "scope_crepe",
@@ -312,7 +321,8 @@
       "events": [
         "project.created",
         "work_item.completed"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\ScopeCrepeAppProvider"
     },
     {
       "id": "doc_drawer",
@@ -345,7 +355,15 @@
           "drawer_files:read",
           "drawer_files:write"
         ],
-        "requestedGrants": [],
+        "requestedGrants": [
+          {
+            "app": "scope_crepe",
+            "scopes": [
+              "projects:read",
+              "work_items:read"
+            ]
+          }
+        ],
         "moduleIds": [
           "drawer"
         ],
@@ -386,7 +404,8 @@
       "events": [
         "drawer.page.published",
         "drawer.file.uploaded"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\DocDrawerAppProvider"
     },
     {
       "id": "work_plaza",
@@ -485,7 +504,8 @@
       "events": [
         "product.requested",
         "request.submitted"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\WorkPlazaAppProvider"
     },
     {
       "id": "sale_sail",
@@ -588,7 +608,8 @@
       "events": [
         "lead.created",
         "opportunity.won"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\SaleSailAppProvider"
     },
     {
       "id": "governance",
@@ -653,7 +674,8 @@
       "events": [
         "lifecycle.stage_changed",
         "privacy.request.completed"
-      ]
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\GovernanceAppProvider"
     }
   ]
 }

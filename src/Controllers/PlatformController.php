@@ -99,4 +99,32 @@ final class PlatformController
             (string) ($params['credentialId'] ?? '')
         )]);
     }
+
+    public function createProviderEndpoint(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->createProviderEndpoint(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            $request->json()
+        )], 201);
+    }
+
+    public function updateProviderEndpoint(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->updateProviderEndpoint(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            (string) ($params['endpointId'] ?? ''),
+            $request->json()
+        )]);
+    }
+
+    public function deleteProviderEndpoint(Request $request, array $params): Response
+    {
+        return Response::json(['data' => $this->platform->deleteProviderEndpoint(
+            $this->auth->requireContext(),
+            (string) ($params['id'] ?? ''),
+            (string) ($params['endpointId'] ?? '')
+        )]);
+    }
 }

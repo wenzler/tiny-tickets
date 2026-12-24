@@ -28,6 +28,7 @@ final class PluginCatalog
                 $app['kind'] = 'app';
             }
             $app['builtIn'] = (bool) ($app['builtIn'] ?? ($app['kind'] === 'core'));
+            $app['runtimeProvider'] = is_string($app['runtimeProvider'] ?? null) ? trim($app['runtimeProvider']) : '';
             $app['alwaysEnabled'] = (bool) ($app['alwaysEnabled'] ?? false);
             $app['moduleIds'] = is_array($app['moduleIds'] ?? null) ? array_values(array_map('strval', $app['moduleIds'])) : [];
             $app['apiPrefixes'] = is_array($app['apiPrefixes'] ?? null) ? array_values(array_map('strval', $app['apiPrefixes'])) : [];
@@ -47,6 +48,10 @@ final class PluginCatalog
             $app['provides'] = is_array($app['provides'] ?? null) ? array_values(array_map('strval', $app['provides'])) : [(string) $app['id']];
             $app['requires'] = is_array($app['requires'] ?? null) ? array_values(array_map('strval', $app['requires'])) : [];
             $app['events'] = is_array($app['events'] ?? null) ? array_values($app['events']) : [];
+            $rawActorless = is_array($app['actorlessOperations'] ?? null)
+                ? $app['actorlessOperations']
+                : (is_array($app['manifest']['actorlessOperations'] ?? null) ? $app['manifest']['actorlessOperations'] : []);
+            $app['actorlessOperations'] = array_values(array_filter(array_map(static fn ($op): string => trim((string) $op), $rawActorless), static fn (string $op): bool => $op !== ''));
             $rawAdminSections = is_array($app['adminSections'] ?? null)
                 ? $app['adminSections']
                 : (is_array($app['manifest']['adminSections'] ?? null) ? $app['manifest']['adminSections'] : []);
@@ -152,10 +157,19 @@ final class PluginCatalog
             'provides' => $app['provides'],
             'requires' => $app['requires'],
             'events' => $app['events'],
+            'actorlessOperations' => $app['actorlessOperations'],
             'moduleIds' => $app['moduleIds'],
             'apiPrefixes' => $app['apiPrefixes'],
             'manifest' => $app['manifest'],
         ];
+    }
+
+    /** Runtime provider class declared by an app manifest (empty when none). */
+    public function runtimeProviderClass(string $appId): ?string
+    {
+        $app = $this->find($appId);
+        $class = $app !== null ? trim((string) ($app['runtimeProvider'] ?? '')) : '';
+        return $class !== '' ? $class : null;
     }
 
     /** @return array<string, array<string, mixed>> */
@@ -192,5 +206,30 @@ final class PluginCatalog
             }
         }
         return $best;
+    }
+
+    /** @return string[] operations this app allows for actorless provider principals */
+    public function actorlessOperations(string $appId): array
+    {
+        $app = $this->find($appId);
+        return $app === null ? [] : array_values(array_map('strval', $app['actorlessOperations'] ?? []));
+    }
+
+    /** Explicit manifest declaration required for actorless provider calls. */
+    public function allowsActorlessOperation(string $appId, string $operation): bool
+    {
+        $operation = trim($operation);
+        if ($operation === '') {
+            return false;
+        }
+        foreach ($this->actorlessOperations($appId) as $allowed) {
+            if ($allowed === '*' || $allowed === $operation) {
+                return true;
+            }
+            if (str_ends_with($allowed, '.*') && str_starts_with($operation, substr($allowed, 0, -1))) {
+                return true;
+            }
+        }
+        return false;
     }
 }

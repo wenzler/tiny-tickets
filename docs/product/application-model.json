@@ -3364,9 +3364,9 @@
     {
       "id": "backend_app_runtime_ownership",
       "label": "App-owned runtime wiring, storage metadata and tenant lifecycle providers",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Extract Tiny Tickets/built-in app service construction, storage collection/schema ownership, tenant export/import/clone and deletion/archive/privacy provider registration behind an app runtime provider contract; keep manifest metadata as the single source of truth.",
+      "summary": "App-owned backend runtime wiring, storage collection/file ownership, SQL catalogs, tenant export/import/clone handlers, deletion/migration lists and archive/privacy/governance contributions now live behind registered AppRuntimeProviderInterface providers (Tiny Tickets, Scope Crepe, Doc Drawer, Work Plaza, Sale Sail, Governance plus core lifecycle); App.php and kernel lifecycle classes orchestrate providers through AppRuntimeRegistry.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3375,7 +3375,11 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Contracts/AppRuntimeProviderInterface.php",
+        "src/Apps/AppRuntimeRegistry.php",
+        "src/Apps/TinyTicketsAppProvider.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/storage.md",
@@ -3383,17 +3387,14 @@
       ],
       "issues": [
         "#68"
-      ],
-      "gapIds": [
-        "gap_backend_app_ownership_extraction"
       ]
     },
     {
       "id": "actorless_provider_tokens_remote_execution",
       "label": "Actorless provider credentials and hardened remote app execution",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "integrations_extensibility",
-      "summary": "Least-privilege actorless app/provider credentials with explicit policy allowlists, audit and revocation; remote app endpoint configuration with SSRF/TLS/timeout/response/retry hardening; migrated cross-app provider pointers and safe app-secret rotation.",
+      "summary": "Actorless provider principals (no user row, explicit manifest actorlessOperations allowlists, grants/scopes, audit, revocation), hardened remote provider endpoints/HTTP execution (HTTPS/TLS, host allowlist, SSRF blocking, no redirects, timeout/size/retry/correlation/idempotency) and offline app-secret rotation are implemented; Scope Crepe/Doc Drawer cross-app pointers use provider contracts.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3402,7 +3403,13 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/AppCredentialService.php",
+        "src/Services/AppTokenService.php",
+        "src/Services/RemoteProviderEndpointService.php",
+        "src/Support/ProviderHttpExecutor.php",
+        "src/Services/AppSecretRotationService.php"
+      ],
       "docs": [
         "docs/platform-shell.md",
         "docs/api/bot-actors.md",
@@ -3410,9 +3417,6 @@
       ],
       "issues": [
         "#69"
-      ],
-      "gapIds": [
-        "gap_actorless_provider_tokens"
       ]
     },
     {
@@ -5196,7 +5200,7 @@
     {
       "id": "gap_backend_app_ownership_extraction",
       "title": "Tiny Tickets app runtime wiring and lifecycle ownership still hard-coded in kernel",
-      "description": "App manifests, AppModuleInterface and tenant app namespaces are implemented, but App.php still constructs app services/repositories directly; TenantStorageRouter/SQL schema catalogs, TenantDeletionService ITEM_FILES, TenantTransferService export/import/clone switchboards and archive/privacy/data-admin registrations still hard-code every app's ownership. Runtime app provider/lifecycle hooks are needed so adding an app does not require editing kernel composition and lifecycle files (#68).",
+      "description": "Implemented registered app runtime providers (AppRuntimeProviderInterface/AppRuntimeRegistry) owning app service/repository composition, storage collection/file routing, SQL schema metadata, deletion/layout migration lists, transfer handlers and archive/privacy/governance contributions for all manifest apps while preserving storage/bundle formats.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5207,7 +5211,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#68"
       ]
@@ -5215,7 +5219,7 @@
     {
       "id": "gap_actorless_provider_tokens",
       "title": "Actorless provider credentials and hardened remote app execution missing",
-      "description": "Delegated app tokens and service-principal client credentials are implemented and work through local/HTTP adapters, but credentials currently require a user-bound service account actor; actorless provider/integration principals, per-tenant remote provider endpoint/SSRF/TLS/retry hardening, remaining cross-app pointer migration and safe app-secret rotation remain follow-up platform work (#69).",
+      "description": "Implemented opt-in actorless provider credentials with no tenant user row (manifest operation allowlists, grants/scopes, audit, rotation/revocation), per-tenant encrypted remote provider endpoints with host allowlist/SSRF/TLS/timeout/size/retry/correlation/idempotency hardening, Scope Crepe provider API consumption from Doc Drawer connectors, and offline app-secret rotation with re-encryption and token invalidation.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5226,7 +5230,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#69"
       ]
@@ -6816,7 +6820,7 @@
         "Grant decisions and app calls are audited and visible in Administration",
         "Explicit grants travel with tenant export/clone and are deleted/migrated with tenant files",
         "Work Plaza does not depend on Tiny Tickets repositories/services and can swap in an HTTP API client later",
-        "Delegated short-lived app token exchange and the Tiny Tickets provider HTTP API complete the standalone Work Plaza HTTP client path; service-principal credentials with rotation/revocation are implemented in DEC-039, while fully actorless non-user tokens remain future work"
+        "Delegated short-lived app token exchange and the Tiny Tickets provider HTTP API complete the standalone Work Plaza HTTP client path; service-principal credentials with rotation/revocation are implemented in DEC-039, and opt-in actorless provider principals without user rows now cover declared non-user provider operations"
       ],
       "components": [
         "platform_core",
@@ -6853,7 +6857,7 @@
         "Tokens are bound to calling app, provider audience, actor, tenant, granted scopes and short expiry; tampered/expired/wrong-audience tokens are rejected",
         "Token exchange and provider calls remain backed by tenant grant checks and acting-user permissions/own-scope projections",
         "Scope Crepe/Doc Drawer cross-app pointers still need migration to granted provider APIs",
-        "Service-principal client credentials bound to API-only service accounts add rotation/revocation with immediate token invalidation; fully actorless non-user tokens remain future work"
+        "Service-principal client credentials bound to API-only service accounts add rotation/revocation with immediate token invalidation; opt-in actorless provider principals without user rows are implemented with manifest actorlessOperations allowlists and audit"
       ],
       "components": [
         "platform_core",
@@ -6890,7 +6894,7 @@
         "Old secrets and outstanding tokens stop working immediately after rotation or revocation",
         "Credentials always act as an active API-only service account and remain subject to current grants and actor permissions",
         "Credential files are deleted/migrated with tenants but not exported; credentials must be recreated after import/clone",
-        "Fully actorless tokens for endpoints without a user actor remain follow-up work"
+        "Opt-in actorless provider principals and hardened remote provider endpoints are implemented in #69"
       ],
       "components": [
         "platform_core",

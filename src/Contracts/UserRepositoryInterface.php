@@ -24,6 +24,12 @@ interface UserRepositoryInterface
     /** Hex-encoded secret used to sign unsubscribe tokens and similar links. */
     public function appSecret(): string;
 
+    /** Stable key used only for keyed hashes of app client secrets (survives app-secret rotation). */
+    public function credentialHashSecret(): string;
+
+    /** Rotate the installation app secret while preserving app-credential hash verification. @return array<string,mixed> */
+    public function rotateAppSecret(string $newSecret): array;
+
     public function findById(string $id): ?UserDTO;
 
     public function findByEmail(string $email): ?UserDTO;

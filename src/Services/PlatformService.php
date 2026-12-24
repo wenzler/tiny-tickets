@@ -29,6 +29,7 @@ final class PlatformService
         private readonly ?AppCredentialService $credentials = null,
         private readonly ?UserRepositoryInterface $users = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?RemoteProviderEndpointService $endpoints = null,
     ) {
     }
 
@@ -93,6 +94,7 @@ final class PlatformService
             'mainApp' => $this->mainApp($ctx),
             'grantAudit' => $canManageTenantAdmin ? ($this->grants?->auditEntries($tenantId, 30) ?? []) : [],
             'serviceAccounts' => $canManageTenantAdmin ? ($this->credentials?->serviceAccountsForTenant($tenantId) ?? []) : [],
+            'providerEndpoints' => $canManageTenantAdmin ? ($this->endpoints?->endpointsForTenant($tenantId) ?? []) : [],
             'storage' => $this->store->capabilities()->toArray(),
             'adminSections' => $this->adminSectionsFor($ctx),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
@@ -110,6 +112,7 @@ final class PlatformService
                     'manage_directory' => $canManageDirectory,
                     'manage_grants' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
                     'manage_credentials' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
+                    'manage_endpoints' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
                 ],
         ];
     }
@@ -175,6 +178,37 @@ final class PlatformService
             'credential' => $credential,
             'credentials' => $this->credentials->credentialsForTenant($ctx->tenant->id, $appId),
         ];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function createProviderEndpoint(AuthContextDTO $ctx, string $appId, array $input): array
+    {
+        if ($this->endpoints === null) {
+            throw new HttpException(500, 'server_error', 'Remote provider endpoint configuration is not enabled.');
+        }
+        $row = $this->endpoints->create($ctx, $appId, $input);
+        return ['endpoint' => $row, 'endpoints' => $this->endpoints->endpointsForTenant($ctx->tenant->id, $appId)];
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    public function updateProviderEndpoint(AuthContextDTO $ctx, string $appId, string $endpointId, array $input): array
+    {
+        if ($this->endpoints === null) {
+            throw new HttpException(500, 'server_error', 'Remote provider endpoint configuration is not enabled.');
+        }
+        $row = $this->endpoints->update($ctx, $appId, $endpointId, $input);
+        return ['endpoint' => $row, 'endpoints' => $this->endpoints->endpointsForTenant($ctx->tenant->id, $appId)];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteProviderEndpoint(AuthContextDTO $ctx, string $appId, string $endpointId): array
+    {
+        if ($this->endpoints === null) {
+            throw new HttpException(500, 'server_error', 'Remote provider endpoint configuration is not enabled.');
+        }
+        $result = $this->endpoints->delete($ctx, $appId, $endpointId);
+        $result['endpoints'] = $this->endpoints->endpointsForTenant($ctx->tenant->id, $appId);
+        return $result;
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -415,6 +449,7 @@ final class PlatformService
             'manifest' => is_array($app['manifest'] ?? null) ? $app['manifest'] : [],
             'grants' => $this->grants?->grantStateFor($tenantId, (string) $app['id']) ?? [],
             'credentials' => $this->credentials?->credentialsForTenant($tenantId, (string) $app['id']) ?? [],
+            'providerEndpoints' => $this->endpoints?->endpointsForTenant($tenantId, (string) $app['id']) ?? [],
         ];
     }
 }

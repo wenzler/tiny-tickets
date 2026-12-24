@@ -97,10 +97,10 @@ final class AuthorizationService
         } elseif ($this->hasScopedAssignment($ctx, $policy, $policyOp, $operation, $objectOrId, $context)) {
             $allowed = true;
             $reason = AuthorizationDecisionDTO::ALLOWED_SCOPED_ASSIGNMENT;
-        } elseif ($objectOrId !== null && $this->aclGranted($ctx, $policy, $operation, $objectOrId, $context)) {
+        } elseif (!$ctx->isActorless() && $objectOrId !== null && $this->aclGranted($ctx, $policy, $operation, $objectOrId, $context)) {
             $allowed = true;
             $reason = AuthorizationDecisionDTO::ALLOWED_ACL;
-        } elseif ($objectOrId !== null && $this->ownershipGranted($ctx, $policy, $operation, $objectOrId, $context)) {
+        } elseif (!$ctx->isActorless() && $objectOrId !== null && $this->ownershipGranted($ctx, $policy, $operation, $objectOrId, $context)) {
             $allowed = true;
             $reason = AuthorizationDecisionDTO::ALLOWED_OWNERSHIP;
         }
@@ -225,12 +225,15 @@ final class AuthorizationService
         $permissions = array_values(array_unique(array_map('strval', $ctx->permissions)));
         sort($permissions);
         $catalog['actor'] = [
-            'id' => $ctx->user->id,
-            'roles' => array_values($ctx->user->roles),
+            'id' => $ctx->actorId(),
+            'type' => $ctx->actorKind(),
+            'actorless' => $ctx->isActorless(),
+            'roles' => $ctx->user !== null ? array_values($ctx->user->roles) : [],
             'permissions' => $permissions,
             'tokenRestricted' => $ctx->tokenAbilities !== null,
             'delegatedApp' => $ctx->callingApp,
             'appScopes' => $ctx->appScopes,
+            'credentialId' => $ctx->credentialId,
             'capabilities' => $capabilities,
         ];
         return $catalog;
@@ -386,7 +389,7 @@ final class AuthorizationService
             if ($roleId === Roles::MASTER && $ctx->isMasterAdmin()) {
                 return true;
             }
-            foreach ($ctx->user->assignments as $assignment) {
+            foreach (($ctx->user?->assignments ?? []) as $assignment) {
                 if ($assignment->role !== $roleId) {
                     continue;
                 }
@@ -418,7 +421,7 @@ final class AuthorizationService
             if (!$ctx->tokenAllows($permission)) {
                 continue;
             }
-            foreach ($ctx->user->assignments as $assignment) {
+            foreach (($ctx->user?->assignments ?? []) as $assignment) {
                 if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS && $ctx->roleAllows($assignment->role, $permission)) {
                     return true;
                 }
@@ -433,7 +436,7 @@ final class AuthorizationService
             if (!in_array($operation, $ops, true)) {
                 continue;
             }
-            foreach ($ctx->user->assignments as $assignment) {
+            foreach (($ctx->user?->assignments ?? []) as $assignment) {
                 if ($assignment->role !== $roleId) {
                     continue;
                 }
@@ -461,7 +464,7 @@ final class AuthorizationService
         if ($scopeTypes === []) {
             return false;
         }
-        foreach ($ctx->user->assignments as $assignment) {
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
             $scopeType = $assignment->scopeType;
             if (in_array($scopeType, [RoleAssignmentDTO::SCOPE_TENANT, RoleAssignmentDTO::SCOPE_GLOBAL, RoleAssignmentDTO::SCOPE_PLATFORM, RoleAssignmentDTO::SCOPE_ALL_TENANTS], true)) {
                 continue;

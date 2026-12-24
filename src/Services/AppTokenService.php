@@ -47,7 +47,7 @@ final class AppTokenService
      */
     public function issue(AuthContextDTO $ctx, array $input): array
     {
-        if ($ctx->isAppToken() || ($this->authorization !== null && !$this->authorization->can($ctx, 'core_app_token', 'exchange', ['id' => 'exchange']))) {
+        if ($ctx->isActorless() || $ctx->isAppToken() || ($this->authorization !== null && !$this->authorization->can($ctx, 'core_app_token', 'exchange', ['id' => 'exchange']))) {
             throw HttpException::forbidden('App tokens cannot be exchanged for another app token.', 'app_token_exchange_forbidden');
         }
         $appId = trim((string) ($input['appId'] ?? $input['app'] ?? ''));
@@ -164,6 +164,10 @@ final class AppTokenService
         $tenantId = $auth['tenantId'];
         $credential = $auth['credential'];
         $user = $auth['user'];
+        $actorless = AppCredentialService::isActorlessRow($credential);
+        if (!$actorless && $user === null) {
+            throw new HttpException(401, 'invalid_client', 'Invalid app client credentials.');
+        }
         $appId = (string) ($credential['app'] ?? '');
         $providerAppId = (string) ($credential['provider'] ?? '');
         if (!$this->plugins->isEnabled($tenantId, $appId)) {
@@ -178,6 +182,11 @@ final class AppTokenService
         $credentialScopes = array_values(array_map('strval', is_array($credential['scopes'] ?? null) ? $credential['scopes'] : []));
         $allowed = array_values(array_intersect($effective, $credentialScopes));
         $requestedScopes = $input['scopes'] ?? null;
+        $credentialId = (string) ($credential['id'] ?? '');
+        $credentialVersion = (int) ($credential['tokenVersion'] ?? 1);
+        $actorFields = $actorless
+            ? ['actorType' => 'app', 'actorless' => true, 'actorName' => (string) ($credential['name'] ?? $appId)]
+            : ['actorType' => 'service_principal', 'actorId' => $user->id, 'actorName' => $user->name];
         if ($requestedScopes !== null) {
             if (!is_array($requestedScopes)) {
                 throw HttpException::validation(['scopes' => 'Scopes must be a list of credential scope identifiers.']);
@@ -194,20 +203,17 @@ final class AppTokenService
             }
             $missing = array_values(array_diff($clean, $allowed));
             if ($missing !== []) {
-                $this->grants->recordAudit($tenantId, [
+                $this->grants->recordAudit($tenantId, array_merge([
                     'type' => 'app_call',
                     'outcome' => 'denied',
                     'app' => $appId,
                     'provider' => $providerAppId,
-                    'actorId' => $user->id,
-                    'actorName' => $user->name,
                     'action' => 'app_token.client_credentials',
                     'scopes' => $clean,
                     'missingScopes' => $missing,
-                    'credentialId' => (string) ($credential['id'] ?? ''),
-                    'actorType' => 'service_principal',
+                    'credentialId' => $credentialId,
                     'at' => Dates::now(),
-                ]);
+                ], $actorFields));
                 throw new HttpException(403, 'app_grant_missing', 'The requested scope(s) are not granted to this app credential.', [
                     'app' => $appId,
                     'provider' => $providerAppId,
@@ -218,8 +224,9 @@ final class AppTokenService
         } else {
             $scopes = $allowed;
         }
-        $credentialId = (string) ($credential['id'] ?? '');
-        $credentialVersion = (int) ($credential['tokenVersion'] ?? 1);
+        if ($actorless && !$this->catalog->allowsActorlessOperation($providerAppId, '*') && $this->catalog->actorlessOperations($providerAppId) === []) {
+            throw new HttpException(403, 'actorless_forbidden', 'Actorless provider credentials are not enabled for this provider app.');
+        }
         $now = time();
         $expires = $now + $this->ttlSeconds;
         $jti = bin2hex(random_bytes(16));
@@ -227,7 +234,6 @@ final class AppTokenService
             'typ' => 'app',
             'iss' => $appId,
             'aud' => $providerAppId,
-            'sub' => $user->id,
             'tenantId' => $tenantId,
             'scopes' => array_values(array_map('strval', $scopes)),
             'iat' => $now,
@@ -235,41 +241,50 @@ final class AppTokenService
             'jti' => $jti,
             'credId' => $credentialId,
             'credVersion' => $credentialVersion,
-            'actorType' => 'service_principal',
+            'actorType' => $actorless ? 'app' : 'service_principal',
         ];
+        if ($actorless) {
+            $claims['actorless'] = true;
+        } else {
+            $claims['sub'] = $user->id;
+        }
         $payloadB64 = self::base64UrlEncode(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         $signature = self::base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->signingKey(), true));
         $this->credentials->markUsed($tenantId, $credentialId);
-        $this->grants->recordAudit($tenantId, [
+        $this->grants->recordAudit($tenantId, array_merge([
             'type' => 'app_call',
             'outcome' => 'allowed',
             'app' => $appId,
             'provider' => $providerAppId,
-            'actorId' => $user->id,
-            'actorName' => $user->name,
             'action' => 'app_token.client_credentials',
             'scopes' => $claims['scopes'],
             'credentialId' => $credentialId,
             'clientId' => $credentialId,
-            'actorType' => 'service_principal',
             'at' => Dates::now(),
-        ]);
-        return [
+        ], $actorFields));
+        $response = [
             'token' => self::PREFIX . $payloadB64 . '.' . $signature,
             'tokenType' => 'Bearer',
-            'subjectType' => 'service_principal',
+            'subjectType' => $actorless ? 'app' : 'service_principal',
+            'actorType' => $actorless ? 'app' : 'service_principal',
             'appId' => $appId,
             'providerApp' => $providerAppId,
             'clientId' => $credentialId,
             'credentialId' => $credentialId,
             'scopes' => $claims['scopes'],
             'tenantId' => $tenantId,
-            'actor' => ['id' => $user->id, 'name' => $user->name, 'email' => $user->email],
             'issuedAt' => gmdate('Y-m-d\TH:i:s\Z', $now),
             'expiresAt' => gmdate('Y-m-d\TH:i:s\Z', $expires),
             'expiresIn' => $this->ttlSeconds,
             'jti' => $jti,
         ];
+        if ($actorless) {
+            $response['actorless'] = true;
+            $response['actor'] = ['type' => 'app', 'app' => $appId, 'name' => (string) ($credential['name'] ?? $appId)];
+        } else {
+            $response['actor'] = ['id' => $user->id, 'name' => $user->name, 'email' => $user->email];
+        }
+        return $response;
     }
 
     /** @return array<string, mixed>|null verified claims or null when invalid/expired */
@@ -302,10 +317,15 @@ final class AppTokenService
         if (!is_array($claims) || ($claims['typ'] ?? null) !== 'app') {
             return null;
         }
-        foreach (['iss', 'aud', 'sub', 'tenantId', 'jti'] as $key) {
+        $actorless = ($claims['actorless'] ?? false) === true || ($claims['actorType'] ?? '') === 'app';
+        $requiredKeys = $actorless ? ['iss', 'aud', 'tenantId', 'jti'] : ['iss', 'aud', 'sub', 'tenantId', 'jti'];
+        foreach ($requiredKeys as $key) {
             if (!is_string($claims[$key] ?? null) || trim($claims[$key]) === '') {
                 return null;
             }
+        }
+        if ($actorless && array_key_exists('sub', $claims) && $claims['sub'] !== null && $claims['sub'] !== '') {
+            return null;
         }
         if (!is_array($claims['scopes'] ?? null) || !is_int($claims['iat'] ?? null) || !is_int($claims['exp'] ?? null)) {
             return null;
@@ -314,13 +334,25 @@ final class AppTokenService
         if ($claims['exp'] <= $now || $claims['iat'] > $now + 60) {
             return null;
         }
-        if (array_key_exists('credId', $claims) || array_key_exists('credVersion', $claims)) {
+        if ($actorless || array_key_exists('credId', $claims) || array_key_exists('credVersion', $claims)) {
             if (!is_string($claims['credId'] ?? null) || $claims['credId'] === '' || !is_int($claims['credVersion'] ?? null)) {
                 return null;
             }
-            if ($this->credentials === null || !$this->credentials->verifyToken((string) $claims['tenantId'], $claims['credId'], $claims['credVersion'])) {
+            if ($this->credentials === null) {
                 return null;
             }
+            $credential = $this->credentials->credentialForToken((string) $claims['tenantId'], $claims['credId'], $claims['credVersion']);
+            if ($credential === null) {
+                return null;
+            }
+            if (AppCredentialService::isActorlessRow($credential) !== $actorless) {
+                return null;
+            }
+            if ((string) ($credential['app'] ?? '') !== (string) $claims['iss'] || (string) ($credential['provider'] ?? '') !== (string) $claims['aud']) {
+                return null;
+            }
+        } elseif ($actorless) {
+            return null;
         }
         $scopes = [];
         foreach ($claims['scopes'] as $scope) {
