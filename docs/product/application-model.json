@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.3",
+  "modelVersion": "2026.12.24.4",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3435,6 +3435,33 @@
       ]
     },
     {
+      "id": "skywriter_control_plane",
+      "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external Skywriter authoring/site-cell/host-runtime/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades (M1 single-site declarative lifecycle; M2 HA/multi-site/DR).",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/skywriter.md"
+      ],
+      "issues": [
+        "#77"
+      ],
+      "gapIds": [
+        "gap_skywriter_control_plane"
+      ]
+    },
+    {
       "id": "webhooks_event_stream",
       "label": "Webhooks, outbound event stream and scoped integration API",
       "status": "planned",
@@ -5111,6 +5138,28 @@
       "issues": [
         "#74",
         "#75"
+      ]
+    },
+    {
+      "id": "gap_skywriter_control_plane",
+      "title": "No autonomous declarative infrastructure control plane (Skywriter)",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane workers keep core dependency-free (#77).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "assets_dcim",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#77"
       ]
     },
     {
