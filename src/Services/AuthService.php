@@ -47,6 +47,7 @@ final class AuthService
         private readonly bool $readOnly = false,
         private readonly ?AppTokenService $appTokens = null,
         private readonly ?TenantResolver $tenantResolver = null,
+        private readonly ?AuthSecurityService $security = null,
     ) {
     }
 
@@ -76,13 +77,31 @@ final class AuthService
             ], 'Enter your email address and password.');
         }
 
-        $this->throttle->assertAllowed($ip, $email);
+        try {
+            $this->throttle->assertAllowed($ip, $email);
+        } catch (HttpException $e) {
+            $this->security?->recordEvent($tenantId, null, 'login', 'throttled', ['reason' => 'login_throttled'], $email, $ip);
+            throw $e;
+        }
         $user = $this->credentials->verify($email, $password, $tenantId);
         if ($user === null) {
             $this->throttle->recordFailure($ip, $email);
+            $this->security?->recordEvent($tenantId, null, 'login', 'failed', ['reason' => 'invalid_credentials'], $email, $ip);
             throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
         }
-
+        if ($tenantId !== null && !$this->userCanAccessTenant($user, $tenantId)) {
+            $this->security?->recordEvent($tenantId, $user->id, 'login', 'failed', ['reason' => 'tenant_access_denied'], $email, $ip);
+            throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
+        }
+        $effectiveTenantId = $tenantId ?? $this->activeTenantIdFor($user, null);
+        if ($this->security !== null && $this->security->isMfaEnabled($user->id)) {
+            $challenge = $this->security->createMfaChallenge($user, $effectiveTenantId);
+            if ($challenge !== '') {
+                $this->throttle->recordSuccess($ip, $email);
+                $this->security->recordEvent($effectiveTenantId, $user->id, 'login', 'challenge', ['provider' => 'mfa'], $email, $ip);
+                throw new HttpException(401, 'mfa_required', 'Enter your authenticator code to continue.', ['challengeId' => $challenge]);
+            }
+        }
         $this->throttle->recordSuccess($ip, $email);
         if (!$this->readOnly) {
             $now = Dates::now();
@@ -90,11 +109,45 @@ final class AuthService
             $user->updatedAt = $now;
             $this->users->save($user);
         }
-
-        if ($tenantId !== null && !$this->userCanAccessTenant($user, $tenantId)) {
-            throw HttpException::unauthorized('Invalid email or password.', 'invalid_credentials');
+        $ctx = $this->establishSession($user, $effectiveTenantId, null, null, $ip);
+        if ($this->security !== null) {
+            $this->security->recordEvent($effectiveTenantId, $user->id, 'login', 'success', ['provider' => 'password'], $user->email, $ip);
+            if ($this->security->requiresMfaForUser($user) && !$this->security->isMfaEnabled($user->id)) {
+                $this->session->set('mfa_enrollment_required', true);
+                $this->security->recordEvent($effectiveTenantId, $user->id, 'mfa_enrollment_required', 'warning', [], $user->email, $ip);
+            }
         }
-        return $this->establishSession($user, $tenantId ?? $this->activeTenantIdFor($user, null));
+        return $ctx;
+    }
+
+    public function completeMfaLogin(string $challengeId, string $code, string $ip): AuthContextDTO
+    {
+        if ($this->security === null) {
+            throw new HttpException(500, 'server_error', 'MFA service is not configured.');
+        }
+        $verified = $this->security->verifyMfaChallenge($challengeId, $code);
+        if ($verified === null) {
+            $this->security->recordEvent(null, null, 'mfa_verify', 'failed', ['reason' => 'invalid_challenge_or_code'], null, $ip);
+            throw HttpException::unauthorized('Invalid or expired authenticator code.', 'mfa_invalid_code');
+        }
+        $user = $verified['user'];
+        $tenantId = $verified['tenantId'];
+        $this->throttle->recordSuccess($ip, $user->email);
+        if (!$this->readOnly) {
+            $now = Dates::now();
+            $user->lastLoginAt = $now;
+            $user->updatedAt = $now;
+            $this->users->save($user);
+        }
+        $ctx = $this->establishSession($user, $tenantId, 'mfa', null, $ip);
+        $this->security->recordEvent($tenantId, $user->id, 'mfa_verify', 'success', [], $user->email, $ip);
+        $this->security->recordEvent($tenantId, $user->id, 'login', 'success', ['provider' => 'mfa'], $user->email, $ip);
+        return $ctx;
+    }
+
+    public function mfaEnrollmentRequired(): bool
+    {
+        return $this->session->get('mfa_enrollment_required') === true;
     }
 
     /** Rotate the session and CSRF token, then sign the user in. */
@@ -103,6 +156,7 @@ final class AuthService
         string $tenantId,
         ?string $providerName = null,
         ?string $providerFingerprint = null,
+        string $ip = '',
     ): AuthContextDTO {
         if ($user->apiOnly || $user->accountType === 'service') {
             throw HttpException::forbidden('Service / API-key-only accounts can only authenticate with API tokens.');
@@ -118,11 +172,24 @@ final class AuthService
             $this->session->forget('auth_provider');
             $this->session->forget('auth_fingerprint');
         }
+        if ($this->security !== null) {
+            $requestIp = $ip !== '' ? $ip : ($this->request?->ip ?? '');
+            $userAgent = (string) ($this->request?->header('user-agent') ?? '');
+            $this->security->recordSession($user, $tenantId, $providerName ?? 'password', $requestIp, $userAgent);
+            if ($this->security->requiresMfaForUser($user) && !$this->security->isMfaEnabled($user->id)) {
+                $this->session->set('mfa_enrollment_required', true);
+            } else {
+                $this->session->forget('mfa_enrollment_required');
+            }
+        }
         return $this->contextForUser($user, $tenantId);
     }
 
     public function logout(): void
     {
+        if ($this->security !== null) {
+            $this->security->revokeCurrentSession();
+        }
         $this->session->destroy();
     }
 
@@ -166,12 +233,23 @@ final class AuthService
                     $this->clearAuth();
                     return null;
                 }
+                if ($this->security !== null && $this->security->isMfaEnabled($verified->id)) {
+                    $this->security->recordEvent($verified->tenantId, $verified->id, 'login', 'failed', ['reason' => 'mfa_required_for_basic', 'provider' => $provider->name()], $verified->email, $this->request->ip);
+                    throw HttpException::unauthorized('Multi-factor authentication is enabled for this account. Sign in interactively instead of using Basic authentication.', 'mfa_required');
+                }
                 return $this->establishProviderSession($verified, $provider->name(), $detected['fingerprint']);
             }
         }
 
         if ($sessionUser === null) {
             return null;
+        }
+        if ($this->security !== null) {
+            $sid = $this->session->get('auth_sid');
+            if (!is_string($sid) || !$this->security->validateSession($sid, $sessionUser->id)) {
+                $this->clearAuth();
+                return null;
+            }
         }
         $user = $sessionUser;
 
@@ -195,6 +273,18 @@ final class AuthService
         $ctx = $this->currentContext();
         if ($ctx === null) {
             throw HttpException::unauthorized();
+        }
+        if ($this->mfaEnrollmentRequired() && $this->request !== null) {
+            $path = $this->request->path;
+            $allowed = $path === '/api/auth/context'
+                || $path === '/api/auth/access'
+                || $path === '/api/auth/logout'
+                || str_starts_with($path, '/api/auth/mfa/')
+                || $path === '/api/auth/sessions'
+                || str_starts_with($path, '/api/auth/sessions/');
+            if (!$allowed) {
+                throw new HttpException(403, 'mfa_enrollment_required', 'Multi-factor authentication enrollment is required before continuing.');
+            }
         }
         return $ctx;
     }
@@ -412,7 +502,9 @@ final class AuthService
             $user->updatedAt = $now;
             $this->users->save($user);
         }
-        return $this->establishSession($user, $this->activeTenantIdFor($user, null), $providerName, $fingerprint);
+        $ctx = $this->establishSession($user, $this->activeTenantIdFor($user, null), $providerName, $fingerprint);
+        $this->security?->recordEvent($ctx->tenant->id, $user->id, 'login', 'success', ['provider' => $providerName], $user->email, $this->request?->ip);
+        return $ctx;
     }
 
     private function resolvedTenant(): ?\TinyTickets\Dto\TenantDTO
@@ -429,5 +521,7 @@ final class AuthService
         $this->session->forget('active_tenant_id');
         $this->session->forget('auth_provider');
         $this->session->forget('auth_fingerprint');
+        $this->session->forget('auth_sid');
+        $this->session->forget('mfa_enrollment_required');
     }
 }

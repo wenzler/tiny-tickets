@@ -39,7 +39,7 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $userTransformer = new UserTransformer($app->itsm);
         $tenantTransformer = new TenantTransformer();
         $setupController = new SetupController($app->setup, $app->auth, $app->session, $userTransformer, $tenantTransformer, $app->demoSeeder);
-        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store);
+        $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
 
@@ -52,6 +52,20 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $router->get('/api/auth/tenants', fn (Request $r, array $p = []) => $authController->publicTenants($r));
         $router->post('/api/auth/login', fn (Request $r, array $p = []) => $authController->login($r));
         $router->post('/api/auth/logout', fn (Request $r, array $p = []) => $authController->logout($r));
+        $router->post('/api/auth/password/forgot', fn (Request $r, array $p = []) => $authController->forgotPassword($r));
+        $router->post('/api/auth/password/reset', fn (Request $r, array $p = []) => $authController->resetPassword($r));
+        $router->post('/api/auth/invite/accept', fn (Request $r, array $p = []) => $authController->resetPassword($r));
+        $router->post('/api/auth/mfa/verify', fn (Request $r, array $p = []) => $authController->mfaVerify($r));
+        $router->get('/api/auth/mfa/status', fn (Request $r, array $p = []) => $authController->mfaStatus($r));
+        $router->post('/api/auth/mfa/begin', fn (Request $r, array $p = []) => $authController->mfaBegin($r));
+        $router->post('/api/auth/mfa/confirm', fn (Request $r, array $p = []) => $authController->mfaConfirm($r));
+        $router->post('/api/auth/mfa/disable', fn (Request $r, array $p = []) => $authController->mfaDisable($r));
+        $router->get('/api/auth/sessions', fn (Request $r, array $p = []) => $authController->sessions($r));
+        $router->delete('/api/auth/sessions/{id}', fn (Request $r, array $p) => $authController->revokeSession($r, $p));
+        $router->post('/api/auth/sessions/revoke-others', fn (Request $r, array $p = []) => $authController->revokeOtherSessions($r));
+        $router->get('/api/auth/events', fn (Request $r, array $p = []) => $authController->events($r));
+        $router->get('/api/auth/oidc/start', fn (Request $r, array $p = []) => $authController->oidcStart($r));
+        $router->get('/api/auth/oidc/callback', fn (Request $r, array $p = []) => $authController->oidcCallback($r));
         $router->get('/api/auth/context', fn (Request $r, array $p = []) => $authController->context($r));
         $router->get('/api/auth/access', fn (Request $r, array $p = []) => $authController->access($r));
         $grantController = new AccessGrantController($app->accessGrants, $app->auth);

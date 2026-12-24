@@ -30,7 +30,7 @@ export const SECTIONS = {
   },
 };
 
-export function authSummaryHtml(overview) {
+export function authSummaryHtml(overview, authConfig = null, authEvents = []) {
   const auth = overview.auth || {};
   const directory = auth.directory;
   const details = directory && auth.canViewDirectoryDetails
@@ -62,6 +62,28 @@ export function authSummaryHtml(overview) {
       ${handler !== 'ldap' && !configured ? `<p class="small text-body-secondary mt-2 mb-0">${escapeHtml(t('ui.platformWidgets.configureLdapBeforeSwitch'))}</p>` : ''}
       ${handler === 'ldap' ? `<p class="small text-body-secondary mt-2 mb-0">${escapeHtml(t('ui.platformWidgets.switchLocalNote'))}</p>` : ''}
       <div class="mt-3" data-directory-test-result aria-live="polite"></div>`;
+    if (authConfig) {
+      const oidc = authConfig.oidc || {};
+      const session = authConfig.session || {};
+      const mfa = authConfig.mfa || {};
+      controls += `<div class="border-top mt-3 pt-3" data-auth-security-summary>
+        <div class="d-flex flex-wrap justify-content-between gap-2 align-items-center mb-2">
+          <strong><i class="bi bi-fingerprint me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authSecurityTitle'))}</strong>
+          <button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="configure-auth-security"><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.configureAuthSecurity'))}</button>
+        </div>
+        <dl class="tt-info-list">
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.oidcStatus'))}</dt><dd>${oidc.enabled ? badge(t('pages.platform.enabled'), 'success', 'bi-shield-check') : badge(t('pages.platform.disabled'), 'secondary', 'bi-slash-circle')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.oidcIssuerLabel'))}</dt><dd class="tt-mono small">${escapeHtml(oidc.issuer || '-')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.sessionTimeouts'))}</dt><dd>${escapeHtml(t('pages.platform.sessionTimeoutsValue', { idle: Number(session.idleTimeoutMinutes ?? 0) || t('pages.platform.disabled'), absolute: Number(session.absoluteTimeoutMinutes ?? 0) || t('pages.platform.disabled') }))}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.mfaPolicy'))}</dt><dd>${escapeHtml(t('pages.platform.mfaPolicyValue', { all: mfa.required ? t('pages.platform.enabled') : t('pages.platform.disabled'), privileged: mfa.requireForPrivileged ? t('pages.platform.enabled') : t('pages.platform.disabled') }))}</dd></div>
+        </dl>
+      </div>`;
+      const rows = Array.isArray(authEvents) ? authEvents : [];
+      controls += `<div class="border-top mt-3 pt-3" data-auth-events>
+        <div class="small fw-semibold mb-2">${escapeHtml(t('pages.platform.authEventsTitle'))}</div>
+        ${rows.length ? `<div class="table-responsive"><table class="table table-sm mb-0" aria-label="${escapeHtml(t('pages.platform.authEventsTitle'))}"><thead><tr><th>${escapeHtml(t('pages.platform.authEventTime'))}</th><th>${escapeHtml(t('pages.platform.authEventName'))}</th><th>${escapeHtml(t('pages.platform.authEventOutcome'))}</th><th>${escapeHtml(t('pages.platform.authEventActor'))}</th></tr></thead><tbody>${rows.slice(0, 25).map((row) => `<tr data-auth-event="${escapeHtml(row.id || '')}"><td class="small text-body-secondary">${escapeHtml(String(row.at || '').slice(0, 19).replace('T', ' '))} UTC</td><td class="small">${escapeHtml(row.event || '')}</td><td>${badge(String(row.outcome || ''), row.outcome === 'failed' || row.outcome === 'throttled' ? 'danger' : row.outcome === 'warning' ? 'warning' : 'success')}</td><td class="small">${escapeHtml(row.email || row.userId || '-')}</td></tr>`).join('')}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.platform.authEventsEmpty'))}</div>`}
+      </div>`;
+    }
   } else {
     controls = `<div class="d-flex flex-wrap gap-2 mt-3">
         ${canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] }) ? `<a class="btn btn-outline-secondary btn-sm" href="#/admin/users"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('shell.usersRoles'))}</a>` : ''}

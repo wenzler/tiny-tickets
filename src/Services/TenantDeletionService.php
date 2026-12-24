@@ -60,6 +60,8 @@ final class TenantDeletionService
         'webhook_subscriptions.json',
         'webhook_events.json',
         'webhook_deliveries.json',
+        'auth_config.json',
+        'auth_tokens.json',
         'report_subscriptions.json',
         'report_runs.json',
         'projects.json',
@@ -152,6 +154,52 @@ final class TenantDeletionService
 
         // Remove the whole tenant tree including archives, counters and preferences.
         $this->store->deleteTenantDirectory($tenantId);
+
+        // Purge global auth runtime state (sessions, audit, MFA, challenges, OIDC states)
+        // for this tenant's users before the user records are removed below.
+        $tenantUserIds = [];
+        foreach (($this->store->read('secrets.json', ['users' => []])['users'] ?? []) as $userRow) {
+            if (is_array($userRow) && ($userRow['tenantId'] ?? null) === $tenantId && is_string($userRow['id'] ?? null)) {
+                $tenantUserIds[$userRow['id']] = true;
+            }
+        }
+        $removedAuth = 0;
+        foreach (['auth_sessions.json', 'auth_events.json', 'auth_mfa_challenges.json', 'auth_oidc_states.json'] as $authFile) {
+            if (!$this->store->read($authFile, ['version' => 1, 'items' => []])) {
+                continue;
+            }
+            $removedAuth += (int) $this->store->mutate($authFile, static function (array &$doc) use ($tenantId, $tenantUserIds): int {
+                $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+                $kept = [];
+                $removed = 0;
+                foreach ($items as $item) {
+                    if (is_array($item) && ((string) ($item['tenantId'] ?? '') === $tenantId || isset($tenantUserIds[(string) ($item['userId'] ?? '')]))) {
+                        $removed++;
+                        continue;
+                    }
+                    $kept[] = $item;
+                }
+                $doc['items'] = array_values($kept);
+                return $removed;
+            }, ['version' => 1, 'items' => []]);
+        }
+        if ($this->store->read('auth_mfa.json', ['version' => 1, 'users' => []]) !== []) {
+            $removedAuth += (int) $this->store->mutate('auth_mfa.json', static function (array &$doc) use ($tenantUserIds): int {
+                $users = is_array($doc['users'] ?? null) ? $doc['users'] : [];
+                $removed = 0;
+                foreach (array_keys($tenantUserIds) as $uid) {
+                    if (array_key_exists($uid, $users)) {
+                        unset($users[$uid]);
+                        $removed++;
+                    }
+                }
+                $doc['users'] = $users;
+                return $removed;
+            }, ['version' => 1, 'users' => []]);
+        }
+        if ($removedAuth > 0) {
+            $removed['authState'] = $removedAuth;
+        }
 
         // Remove tenant-bound users while keeping global master accounts (tenantId null).
         $removedUsers = 0;

@@ -154,7 +154,9 @@ final class UserService
 
         $password = (string) ($input['password'] ?? '');
         $passwordHash = '';
-        if ($authSource === 'local' && !$apiOnly) {
+        if ($authSource === 'oidc' && $password !== '') {
+            $errors['password'] = 'OIDC single sign-on users authenticate through the identity provider, not a local password.';
+        } elseif ($authSource === 'local' && !$apiOnly) {
             $problem = Input::passwordProblem($password);
             if ($problem !== null) {
                 $errors['password'] = $problem;
@@ -343,9 +345,11 @@ final class UserService
                 $errors['password'] = 'API-key-only / service accounts cannot have an interactive password.';
             }
             $passwordHash = '';
-        } elseif ($authSource === 'ldap') {
+        } elseif ($authSource === 'ldap' || $authSource === 'oidc') {
             if ($passwordProvided) {
-                $errors['password'] = 'LDAP / Active Directory users authenticate against the directory, not a local password.';
+                $errors['password'] = $authSource === 'oidc'
+                    ? 'OIDC single sign-on users authenticate through the identity provider, not a local password.'
+                    : 'LDAP / Active Directory users authenticate against the directory, not a local password.';
             }
             $passwordHash = '';
         } else {

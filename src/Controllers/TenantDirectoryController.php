@@ -10,6 +10,7 @@ use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthSecurityService;
 use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DirectoryService;
 
@@ -21,7 +22,34 @@ final class TenantDirectoryController
         private readonly TenantRepositoryInterface $tenants,
         private readonly AuthService $auth,
         private readonly ?DirectoryProvisioningService $provisioning = null,
+        private readonly ?AuthSecurityService $security = null,
     ) {
+    }
+
+    public function authConfig(Request $request, array $params): Response
+    {
+        if ($this->security === null) {
+            throw new HttpException(500, 'server_error', 'Authentication security service is not configured.');
+        }
+        $ctx = $this->auth->requireContext();
+        $tenantId = (string) ($params['id'] ?? '');
+        if ($this->tenants->find($tenantId) === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        return Response::json(['data' => $this->security->getConfig($ctx, $tenantId)]);
+    }
+
+    public function saveAuthConfig(Request $request, array $params): Response
+    {
+        if ($this->security === null) {
+            throw new HttpException(500, 'server_error', 'Authentication security service is not configured.');
+        }
+        $ctx = $this->auth->requireContext();
+        $tenantId = (string) ($params['id'] ?? '');
+        if ($this->tenants->find($tenantId) === null) {
+            throw HttpException::notFound('Tenant not found.', 'tenant_not_found');
+        }
+        return Response::json(['data' => $this->security->saveConfig($ctx, $tenantId, $request->json())]);
     }
 
     public function show(Request $request, array $params): Response

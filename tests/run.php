@@ -22659,6 +22659,276 @@ test('scheduled KPI report delivery and customer/contract dashboard use durable 
     }
 });
 
+
+test('auth hardening covers OIDC mock PKCE flow, reset/invite outbox tokens, MFA, session controls, audit and lifecycle', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/auth-sec-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public string $idToken = '';
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            if (str_ends_with($url, '/token') && $method === 'POST') {
+                return ['status' => 200, 'body' => json_encode(['access_token' => 'mock-access', 'token_type' => 'Bearer', 'id_token' => $this->idToken])];
+            }
+            return ['status' => 404, 'body' => '{}'];
+        }
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_authsec_' . $tag, 'lifetime' => 3600];
+        $cfg['oidc_transport'] = $transport;
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Auth Security Tenant ' . $tag,
+            'tenantSlug' => 'auth-sec-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test',
+            'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Auth Admin',
+            'adminEmail' => 'auth.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenant->id);
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'Requester ' . $tag, 'email' => 'requester.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'OldPassword!123', 'active' => true,
+        ]);
+        $requesterCtx = $app->auth->contextForUser($requester, $tenant->id);
+        expectHttp(fn () => $app->authSecurity->getConfig($requesterCtx, $tenant->id), 403, 'forbidden');
+        expectHttp(fn () => $app->authSecurity->saveConfig($requesterCtx, $tenant->id, ['oidc' => []]), 403, 'forbidden');
+
+        // Password reset: generic non-enumerating request, hashed one-time token, outbox email and session revocation.
+        $_SESSION = [];
+        $oldLogin = $app->auth->login($requester->email, 'OldPassword!123', '198.51.100.1', $tenant->id);
+        ok($app->auth->currentContext() !== null, 'password login establishes session');
+        $app->authSecurity->requestPasswordReset($tenant->id, 'missing.' . $tag . '@example.test', '198.51.100.1');
+        same(0, $app->outboxRepo->search($tenant->id, 'auth_password_reset', 'createdAt', 'desc', 0, 50)['total'], 'unknown email queues no reset message');
+        $app->authSecurity->requestPasswordReset($tenant->id, $requester->email, '198.51.100.1');
+        $resetMsgs = $app->outboxRepo->search($tenant->id, 'auth_password_reset', 'createdAt', 'desc', 0, 50);
+        same(1, $resetMsgs['total'], 'reset request queues one outbox email');
+        $resetMessage = $resetMsgs['items'][0];
+        ok(str_contains($resetMessage->textBody, '#/reset-password?token='), 'reset email contains token link');
+        preg_match('/token=([A-Za-z0-9_]+)/', $resetMessage->textBody, $tokenMatch);
+        $resetToken = (string) ($tokenMatch[1] ?? '');
+        ok($resetToken !== '', 'reset token extracted');
+        $tokensRaw = (string) file_get_contents($root . '/data/tenants/' . $tenant->id . '/auth_tokens.json');
+        ok(!str_contains($tokensRaw, $resetToken) && str_contains($tokensRaw, hash('sha256', $resetToken)), 'reset token is stored hashed only');
+        $resetResult = $app->authSecurity->consumePasswordToken($resetToken, 'NewStr0ngPass!123', 'NewStr0ngPass!123', $tenant->slug);
+        same(true, $resetResult['reset'], 'reset token sets password');
+        same(null, $app->auth->currentContext(), 'password reset revokes existing sessions');
+        expectHttp(fn () => $app->authSecurity->consumePasswordToken($resetToken, 'AnotherPass!1234', 'AnotherPass!1234', $tenant->slug), 422, 'validation_failed');
+        expectHttp(fn () => $app->auth->login($requester->email, 'OldPassword!123', '198.51.100.2', $tenant->id), 401, 'invalid_credentials');
+        $_SESSION = [];
+        $newLogin = $app->auth->login($requester->email, 'NewStr0ngPass!123', '198.51.100.3', $tenant->id);
+        same($requester->id, $newLogin->user->id, 'new password signs in');
+        $_SESSION = [];
+        $app->auth->logout();
+
+        // Invitation flow (admin only), token via outbox and lifecycle.
+        $invitee = $app->userService->create($adminCtx, [
+            'name' => 'Invitee ' . $tag, 'email' => 'invitee.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'InitialPass!123', 'active' => true,
+        ]);
+        expectHttp(fn () => $app->authSecurity->inviteUser($requesterCtx, $invitee->id), 403, 'forbidden');
+        $invite = $app->authSecurity->inviteUser($adminCtx, $invitee->id, '198.51.100.4');
+        same(true, $invite['sent'], 'invite queues email');
+        $inviteMsgs = $app->outboxRepo->search($tenant->id, 'auth_invite', 'createdAt', 'desc', 0, 50);
+        same(1, $inviteMsgs['total'], 'invite outbox message exists');
+        preg_match('/token=([A-Za-z0-9_]+)/', $inviteMsgs['items'][0]->textBody, $inviteMatch);
+        $inviteToken = (string) ($inviteMatch[1] ?? '');
+        $accepted = $app->authSecurity->consumePasswordToken($inviteToken, 'InvitedPass!123', 'InvitedPass!123', $tenant->slug);
+        same(true, $accepted['reset'], 'invite token sets password');
+        $_SESSION = [];
+        $invitedLogin = $app->auth->login($invitee->email, 'InvitedPass!123', '198.51.100.5', $tenant->id);
+        same($invitee->id, $invitedLogin->user->id, 'invited user can sign in');
+        $_SESSION = [];
+        $app->auth->logout();
+
+        // MFA enrollment, login challenge, recovery code, sessions and audit.
+        $_SESSION = [];
+        $mfaLogin = $app->auth->login($invitee->email, 'InvitedPass!123', '198.51.100.6', $tenant->id);
+        $mfaCtx = $app->auth->contextForUser($invitee, $tenant->id);
+        $started = $app->authSecurity->beginMfa($mfaCtx);
+        ok(strlen($started['secret']) >= 16 && str_starts_with($started['otpauthUrl'], 'otpauth://totp/'), 'MFA setup returns TOTP secret and URI');
+        $confirmed = $app->authSecurity->confirmMfa($mfaCtx, \TinyTickets\Services\AuthSecurityService::totpCode($started['secret']));
+        same(true, $confirmed['enabled'], 'MFA confirmed');
+        same(8, count($confirmed['recoveryCodes']), 'MFA returns recovery codes once');
+        same(8, $app->authSecurity->mfaStatus($mfaCtx)['recoveryCodesRemaining'], 'recovery codes tracked by count');
+        $_SESSION = [];
+        $app->auth->logout();
+        $challenge = null;
+        try {
+            $app->auth->login($invitee->email, 'InvitedPass!123', '198.51.100.7', $tenant->id);
+        } catch (HttpException $e) {
+            same(401, $e->status);
+            same('mfa_required', $e->errorCode);
+            $challenge = (string) ($e->details['challengeId'] ?? '');
+        }
+        ok($challenge !== '', 'password login returns MFA challenge');
+        $verified = $app->auth->completeMfaLogin($challenge, \TinyTickets\Services\AuthSecurityService::totpCode($started['secret']), '198.51.100.7');
+        same($invitee->id, $verified->user->id, 'MFA verification completes login');
+        $sessions = $app->authSecurity->listSessions($verified);
+        ok(count($sessions) >= 1 && ($sessions[0]['current'] ?? false) === true, 'active session is listed as current');
+        $mfaSessionCount = count($sessions);
+        $_SESSION = [];
+        $challenge2 = null;
+        try {
+            $app->auth->login($invitee->email, 'InvitedPass!123', '198.51.100.8', $tenant->id);
+        } catch (HttpException $e) {
+            $challenge2 = (string) ($e->details['challengeId'] ?? '');
+        }
+        ok($challenge2 !== '', 'second login returns MFA challenge');
+        $verified2 = $app->auth->completeMfaLogin($challenge2, $confirmed['recoveryCodes'][0], '198.51.100.8');
+        same($invitee->id, $verified2->user->id, 'recovery code completes login');
+        same(7, $app->authSecurity->mfaStatus($verified2)['recoveryCodesRemaining'], 'recovery code consumed');
+        $sessions2 = $app->authSecurity->listSessions($verified2);
+        same($mfaSessionCount + 1, count($sessions2), 'second session listed');
+        $otherSession = null;
+        foreach ($sessions2 as $row) { if (empty($row['current'])) { $otherSession = $row; break; } }
+        ok($otherSession !== null, 'other session available for revocation');
+        $revoked = $app->authSecurity->revokeSession($verified2, (string) $otherSession['id']);
+        same(false, (bool) ($revoked['current'] ?? true), 'non-current session revocation succeeds');
+        $secondChallenge = null;
+        $_SESSION = [];
+        $app->auth->logout();
+        try {
+            $app->auth->login($invitee->email, 'InvitedPass!123', '198.51.100.9', $tenant->id);
+        } catch (HttpException $e) {
+            $secondChallenge = (string) ($e->details['challengeId'] ?? '');
+        }
+        expectHttp(fn () => $app->auth->completeMfaLogin($secondChallenge, $confirmed['recoveryCodes'][0], '198.51.100.9'), 401, 'mfa_invalid_code');
+
+        // Session idle timeout policy is enforced live.
+        $app->authSecurity->saveConfig($adminCtx, $tenant->id, ['oidc' => [], 'session' => ['idleTimeoutMinutes' => 1, 'absoluteTimeoutMinutes' => 720], 'mfa' => []]);
+        $_SESSION = [];
+        $timeoutLogin = $app->auth->login($requester->email, 'NewStr0ngPass!123', '198.51.100.10', $tenant->id);
+        $sid = (string) ($_SESSION['auth_sid'] ?? '');
+        ok($sid !== '', 'session registry id stored in session');
+        $app->store->mutate('auth_sessions.json', static function (array &$doc) use ($requester): void {
+            foreach (($doc['items'] ?? []) as $index => $item) {
+                if (is_array($item) && ($item['userId'] ?? '') === $requester->id && empty($item['revokedAt'])) {
+                    $doc['items'][$index]['lastSeenTs'] = time() - 120;
+                    $doc['items'][$index]['lastSeenAt'] = gmdate('Y-m-d\TH:i:s\Z', time() - 120);
+                }
+            }
+        }, ['version' => 1, 'items' => []]);
+        same(null, $app->auth->currentContext(), 'idle-expired session is rejected');
+
+        // OIDC config is encrypted/write-only and OIDC mock PKCE flow provisions mapped roles.
+        $clientSecret = 'OidcSecret_' . $tag . '!';
+        $config = $app->authSecurity->saveConfig($adminCtx, $tenant->id, [
+            'oidc' => [
+                'enabled' => true, 'displayName' => 'Mock SSO', 'issuer' => 'https://idp.test',
+                'clientId' => 'tiny-tickets', 'clientSecret' => $clientSecret, 'scopes' => 'openid email profile',
+                'authorizationEndpoint' => 'https://idp.test/authorize', 'tokenEndpoint' => 'https://idp.test/token', 'jwksUri' => 'https://idp.test/jwks',
+                'allowedDomains' => 'example.test', 'autoProvision' => true, 'defaultRole' => 'app:tiny_tickets:service_requester',
+                'groupClaim' => 'groups', 'roleMappings' => ['SsoOps' => 'app:tiny_tickets:support_agent'],
+            ],
+            'session' => ['idleTimeoutMinutes' => 0, 'absoluteTimeoutMinutes' => 720],
+            'mfa' => ['required' => false, 'requireForPrivileged' => false],
+        ]);
+        same(true, $config['oidc']['hasClientSecret']);
+        ok(!array_key_exists('clientSecretEncrypted', $config['oidc']) && !str_contains((string) json_encode($config), $clientSecret), 'OIDC secret is write-only in API output');
+        $rawConfig = (string) file_get_contents($root . '/data/tenants/' . $tenant->id . '/auth_config.json');
+        ok(!str_contains($rawConfig, $clientSecret) && str_contains($rawConfig, 'v1:'), 'OIDC secret is encrypted at rest');
+        $start = $app->oidc->start($tenant, '#/dashboard', '198.51.100.20');
+        $authQuery = [];
+        parse_str((string) parse_url($start['authorizeUrl'], PHP_URL_QUERY), $authQuery);
+        ok(str_contains($start['authorizeUrl'], 'code_challenge=') && ($authQuery['code_challenge_method'] ?? '') === 'S256', 'OIDC start uses PKCE S256');
+        ok(($authQuery['client_id'] ?? '') === 'tiny-tickets' && ($authQuery['nonce'] ?? '') !== '' && ($authQuery['state'] ?? '') === $start['state'], 'OIDC authorize URL carries client, state and nonce');
+        $jwtFor = static function (array $claims, string $secret): string {
+            $b64 = static fn (string $data): string => rtrim(strtr(base64_encode($data), '+/', '-_'), '=');
+            $header = $b64(json_encode(['alg' => 'HS256', 'typ' => 'JWT']));
+            $payload = $b64(json_encode($claims));
+            $sig = $b64(hash_hmac('sha256', $header . '.' . $payload, $secret, true));
+            return $header . '.' . $payload . '.' . $sig;
+        };
+        $transport->idToken = $jwtFor([
+            'iss' => 'https://idp.test', 'aud' => 'tiny-tickets', 'sub' => 'sso-user-' . $tag,
+            'email' => 'sso.user.' . $tag . '@example.test', 'name' => 'SSO User ' . $tag,
+            'nonce' => (string) $authQuery['nonce'], 'exp' => time() + 3600, 'iat' => time(),
+            'groups' => ['SsoOps'], 'email_verified' => true,
+        ], $clientSecret);
+        $oidcResult = $app->oidc->callback('auth-code-1', $start['state'], '198.51.100.20');
+        same('/dashboard', $oidcResult['returnTo'], 'OIDC callback returns safe redirect');
+        $ssoUser = $app->usersRepo->findByTenantEmail($tenant->id, 'sso.user.' . $tag . '@example.test');
+        ok($ssoUser !== null && $ssoUser->authSource === 'oidc' && in_array('app:tiny_tickets:support_agent', $ssoUser->roles, true), 'OIDC JIT user mapped to role from group claim');
+        same('', $ssoUser->passwordHash, 'OIDC user has no local password hash');
+        $tokenRequest = end($transport->requests);
+        parse_str((string) ($tokenRequest['body'] ?? ''), $tokenBody);
+        ok(($tokenBody['grant_type'] ?? '') === 'authorization_code' && ($tokenBody['code_verifier'] ?? '') !== '' && ($tokenBody['client_secret'] ?? '') === $clientSecret, 'OIDC token exchange sends PKCE verifier and client secret');
+        expectHttp(fn () => $app->oidc->callback('auth-code-1', $start['state'], '198.51.100.20'), 401, 'oidc_invalid_state');
+        // Domain restriction rejects non-allowed claim emails.
+        $start2 = $app->oidc->start($tenant, '#/', '198.51.100.21');
+        parse_str((string) parse_url($start2['authorizeUrl'], PHP_URL_QUERY), $authQuery2);
+        $transport->idToken = $jwtFor([
+            'iss' => 'https://idp.test', 'aud' => 'tiny-tickets', 'sub' => 'other-' . $tag,
+            'email' => 'outsider.' . $tag . '@outside.test', 'name' => 'Outsider',
+            'nonce' => (string) $authQuery2['nonce'], 'exp' => time() + 3600, 'iat' => time(), 'groups' => [],
+        ], $clientSecret);
+        expectHttp(fn () => $app->oidc->callback('auth-code-2', $start2['state'], '198.51.100.21'), 403, 'oidc_domain_not_allowed');
+
+        // MFA enforcement for privileged accounts via session flag.
+        $tenantAdmin = $app->userService->create($adminCtx, [
+            'name' => 'Tenant Admin ' . $tag, 'email' => 'tenant.admin.' . $tag . '@example.test',
+            'roles' => ['core:tenant_administrator'], 'password' => 'AdminPass!1234', 'active' => true,
+        ]);
+        $app->authSecurity->saveConfig($adminCtx, $tenant->id, ['oidc' => [], 'session' => [], 'mfa' => ['requireForPrivileged' => true]]);
+        $_SESSION = [];
+        $privLogin = $app->auth->login($tenantAdmin->email, 'AdminPass!1234', '198.51.100.30', $tenant->id);
+        same(true, $app->auth->mfaEnrollmentRequired(), 'privileged login requires MFA enrollment');
+        $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/tickets', [], [], '', [], '198.51.100.30'));
+        expectHttp(fn () => $app->auth->requireContext(), 403, 'mfa_enrollment_required');
+        $app->auth->setRequest(new \TinyTickets\Core\Request('GET', '/api/auth/context', [], [], '', [], '198.51.100.30'));
+        same($tenantAdmin->id, $app->auth->requireContext()->user->id, 'MFA enrollment allows auth context access');
+        $app->auth->setRequest(null);
+
+        // Audit events are tenant-scoped, bounded and secret-free.
+        $events = $app->authSecurity->listEvents($adminCtx, ['limit' => 200]);
+        ok($events['total'] >= 8, 'auth audit captures login/reset/invite/MFA/OIDC events');
+        $eventNames = array_column($events['items'], 'event');
+        ok(in_array('login', $eventNames, true) && in_array('password_reset_completed', $eventNames, true) && in_array('invite_sent', $eventNames, true) && in_array('mfa_enabled', $eventNames, true), 'key auth events recorded');
+        $eventsRaw = (string) file_get_contents($root . '/data/auth_events.json');
+        ok(!str_contains($eventsRaw, $resetToken) && !str_contains($eventsRaw, $inviteToken) && !str_contains($eventsRaw, 'NewStr0ngPass!123'), 'auth audit never stores raw tokens or passwords');
+        expectHttp(fn () => $app->authSecurity->listEvents($requesterCtx), 403, 'forbidden');
+
+        // Safe tenant export/clone (no OIDC secret, disabled OIDC, no tokens/sessions) and cascade deletion.
+        $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'blueprint']);
+        ok(isset($bundle['sections']['authConfig']['oidc']) && empty($bundle['sections']['authConfig']['oidc']['enabled']), 'export disables OIDC without secret');
+        $bundleJson = (string) json_encode($bundle);
+        ok(!str_contains($bundleJson, $clientSecret) && !str_contains($bundleJson, 'clientSecretEncrypted') && !str_contains($bundleJson, $resetToken), 'export contains no auth secrets or raw tokens');
+        ok(!str_contains($bundleJson, 'auth_tokens.json') && !str_contains($bundleJson, 'auth_sessions.json'), 'runtime auth state excluded from export');
+        $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Auth Clone ' . $tag, 'slug' => 'auth-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        ok($cloneTenant !== null, 'auth bundle clone creates tenant');
+        $cloneConfig = $app->store->readTenant($cloneId, 'auth_config.json', []);
+        same(false, (bool) ($cloneConfig['oidc']['enabled'] ?? true), 'cloned OIDC config disabled until secret is re-entered');
+        same('', (string) ($cloneConfig['oidc']['clientSecretEncrypted'] ?? 'x'), 'cloned OIDC config has no secret');
+        same(1, (int) (($clone['warnings'] ?? []) ? count(array_filter($clone['warnings'], static fn ($w) => str_contains((string) $w, 'OIDC client secrets'))) : 0), 'clone warns about re-entering OIDC secret');
+        $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        ok(!is_file($root . '/data/tenants/' . $cloneId . '/auth_config.json') && !is_file($root . '/data/tenants/' . $cloneId . '/auth_tokens.json'), 'tenant deletion removes auth config and token storage');
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

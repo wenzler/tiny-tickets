@@ -293,6 +293,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
                 </li>
                 ${userMainAppMenu}
                 ${canDataAdmin ? `<li><a class="dropdown-item" href="#/data" data-user-data-admin><i class="bi bi-tags-fill me-2" aria-hidden="true"></i>${escapeHtml(t('shell.dataManagement'))}</a></li>` : ''}
+                <li><a class="dropdown-item" href="#/account/security"><i class="bi bi-shield-lock me-2" aria-hidden="true"></i>${escapeHtml(t('shell.security'))}</a></li>
                 <li><a class="dropdown-item" href="#/privacy"><i class="bi bi-shield-check me-2" aria-hidden="true"></i>${escapeHtml(t('shell.privacyData'))}</a></li>
                 <li><button class="dropdown-item text-danger" type="button" data-action="logout"><i class="bi bi-box-arrow-right me-2" aria-hidden="true"></i>${escapeHtml(t('shell.signOut'))}</button></li>
               </ul>

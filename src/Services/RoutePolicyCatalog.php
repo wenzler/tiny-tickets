@@ -21,6 +21,12 @@ final class RoutePolicyCatalog
         'GET /api/auth/session',
         'GET /api/auth/tenants',
         'POST /api/auth/login',
+        'POST /api/auth/password/forgot',
+        'POST /api/auth/password/reset',
+        'POST /api/auth/invite/accept',
+        'POST /api/auth/mfa/verify',
+        'GET /api/auth/oidc/start',
+        'GET /api/auth/oidc/callback',
         'GET /api/meta/forms/{name}',
         'POST /api/platform/app-tokens/client-credentials',
     ];
@@ -38,6 +44,13 @@ final class RoutePolicyCatalog
         'GET /api/auth/context',
         'GET /api/auth/access',
         'POST /api/auth/logout',
+        'GET /api/auth/mfa/status',
+        'POST /api/auth/mfa/begin',
+        'POST /api/auth/mfa/confirm',
+        'POST /api/auth/mfa/disable',
+        'GET /api/auth/sessions',
+        'POST /api/auth/sessions/revoke-others',
+        'DELETE /api/auth/sessions/{id}',
     ];
 
     public function __construct(private readonly AuthorizationPolicyRegistry $registry)
@@ -148,7 +161,11 @@ final class RoutePolicyCatalog
         };
 
         $candidates = [];
-        if (str_starts_with($path, '/api/tickets')) {
+        if (str_starts_with($path, '/api/auth/events')) {
+            $candidates = ['core_directory'];
+        } elseif (preg_match('#^/api/tenants/\{[^/]+\}/auth-config$#', $path) === 1) {
+            $candidates = ['core_directory'];
+        } elseif (str_starts_with($path, '/api/tickets')) {
             $candidates = [str_contains($path, '/major-incident') ? 'major_incident' : 'incident'];
         } elseif (str_starts_with($path, '/api/approvals')) {
             $candidates = ['approval'];
@@ -503,6 +520,10 @@ final class RoutePolicyCatalog
             'GET /api/governance/compliance/audit' => ['read'],
             'GET /api/feedback/{token}' => ['read'],
             'POST /api/feedback/{token}' => ['read'],
+            'GET /api/auth/events' => ['read'],
+            'GET /api/tenants/{id}/auth-config' => ['read'],
+            'PUT /api/tenants/{id}/auth-config' => ['configure'],
+            'POST /api/users/{id}/invite' => ['manage', 'update'],
             'GET /api/setup/status' => ['status'],
             'POST /api/setup/complete' => ['complete'],
             'GET /api/privacy/request-options' => ['public_intake'],

@@ -43,6 +43,12 @@ Examples:
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
 
+## OIDC, MFA, password reset/invite and session controls
+
+Tenant authentication security is configured through `GET/PUT /api/tenants/{id}/auth-config` (`core:admin.auth` or master; sanitized read for admin roles) and the Administration -> Authentication form (`config/forms/auth_security.json`). Optional OIDC authorization-code + PKCE single sign-on supports encrypted write-only client secrets, discovery or explicit endpoints, allowed email domains, group-claim role mappings and JIT provisioning (`authSource: oidc`, no local password); ID tokens are signature/issuer/audience/nonce/expiry validated and tests use an injected mock transport. Local/LDAP/Basic and master break-glass remain available; Basic auth is rejected for MFA-enabled accounts.
+
+Password reset (`POST /api/auth/password/forgot`, `POST /api/auth/password/reset`) and admin invitations (`POST /api/users/{id}/invite`, `POST /api/auth/invite/accept`) queue single-use hashed tokens through the tenant mail outbox and expose public `#/forgot-password`/`#/reset-password` pages; reset/invite revokes existing sessions and never enumerates accounts. TOTP MFA with hashed recovery codes, login challenges, optional all-user/privileged enforcement, session listing/revocation and idle/absolute timeouts are managed from `#/account/security`; auth events are recorded in a bounded scrubbed audit trail (`GET /api/auth/events`). See [`auth-hardening.md`](auth-hardening.md).
+
 ## Core authorization policy layer
 
 The object/operation authorization layer lives in `src/Services/AuthorizationPolicyRegistry.php` and `src/Services/AuthorizationService.php` (decision result: `src/Dto/AuthorizationDecisionDTO.php`). It is dependency-free and in-process. Configured `config/itsm/roles.json` / `permissions.json` definitions seed the registry as the baseline capability layer; every domain module now contributes policy descriptors and services delegate object decisions to the shared resolver. `AuthContextDTO` capability and scoped helpers remain for coarse capability checks, scoped list queries and token composition.

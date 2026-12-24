@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.6",
+  "modelVersion": "2026.12.24.7",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3672,9 +3672,9 @@
     {
       "id": "enterprise_security_readiness",
       "label": "Enterprise security and operations readiness",
-      "status": "planned",
+      "status": "partial",
       "componentId": "directory_identity",
-      "summary": "OIDC/SAML SSO, MFA/session-policy hardening, SCIM/deprovisioning, service quotas and stateless multi-frontend/remote-hardening operations remain; tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance.",
+      "summary": "OIDC authorization-code + PKCE SSO (mockable, encrypted write-only client secret, claim/role mapping, JIT), password reset/invite via outbox, TOTP MFA with recovery codes and enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit are implemented (#78); remaining focused issues cover SCIM 2.0 provisioning and tenant quotas/rate limits (#79), attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), and field-level permissions/delegated admin/HTTP hardening (#81). Tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -3682,9 +3682,25 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/AuthSecurityService.php",
+        "src/Services/OidcService.php",
+        "src/Services/AuthService.php",
+        "src/Controllers/AuthController.php",
+        "src/Controllers/TenantDirectoryController.php",
+        "src/Controllers/UserController.php",
+        "public/assets/js/pages/login.js",
+        "public/assets/js/pages/password-reset.js",
+        "public/assets/js/pages/account-security.js",
+        "config/forms/auth_security.json",
+        "docs/auth-hardening.md"
+      ],
       "issues": [
-        "#13"
+        "#13",
+        "#78",
+        "#79",
+        "#80",
+        "#81"
       ],
       "gapIds": [
         "gap_enterprise_security"
@@ -3693,7 +3709,9 @@
         "docs/governance.md",
         "docs/privacy-requests.md",
         "docs/archiving.md",
-        "docs/platform-shell.md"
+        "docs/platform-shell.md",
+        "docs/auth-hardening.md",
+        "docs/roles-and-directory.md"
       ]
     },
     {
@@ -5364,7 +5382,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "Retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SSO/OIDC/SAML, MFA/session-policy hardening, SCIM/deprovisioning, service quotas and stateless multi-frontend operational hardening remain.",
+      "description": "Implemented #78: OIDC SSO (mockable PKCE flow, encrypted write-only secret, claim/role mapping, JIT), password reset/invite via mail outbox, TOTP MFA/recovery/enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit. Remaining: SCIM 2.0 provisioning and tenant quotas/rate limits (#79), attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), field-level permissions/delegated admin/HTTP hardening (#81), plus SAML/WebAuthn/stateless multi-frontend rollout.",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -5375,7 +5393,11 @@
       "severity": "high",
       "status": "open",
       "issues": [
-        "#13"
+        "#13",
+        "#78",
+        "#79",
+        "#80",
+        "#81"
       ]
     },
     {

@@ -13,6 +13,7 @@ import { renderShell, renderPublicLayout } from './ui/shell.js';
 import { escapeHtml } from './core/dom.js';
 import { renderSetupPage } from './pages/setup.js';
 import { renderLoginPage } from './pages/login.js';
+import { renderForgotPasswordPage, renderResetPasswordPage } from './pages/password-reset.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderFeedbackPage } from './pages/feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
@@ -77,6 +78,10 @@ const guard = (pageFn, permissions = [], plugin = null, app = null) => safe(asyn
     redirect('/login');
     return;
   }
+  if (store.state.mfaEnrollmentRequired && ctx.path !== '/account/security') {
+    redirect('/account/security');
+    return;
+  }
   const decision = routeDecision({ permissions, plugin, app });
   if (!decision.allowed) {
     renderForbiddenPage({
@@ -103,6 +108,15 @@ router
     if (!store.state.initialized) return redirect('/setup');
     if (store.state.authenticated) return redirect(mainAppHash().slice(1));
     return renderLoginPage();
+  }))
+  .add('/forgot-password', safe(async () => {
+    if (!store.state.initialized) return redirect('/setup');
+    if (store.state.authenticated) return redirect(mainAppHash().slice(1));
+    return renderForgotPasswordPage();
+  }))
+  .add('/reset-password', safe(async () => {
+    if (!store.state.initialized) return redirect('/setup');
+    return renderResetPasswordPage();
   }))
   .add('/unsubscribe', safe(async (ctx) => {
     if (!store.state.initialized) return redirect('/setup');
@@ -167,6 +181,9 @@ async function boot() {
       try {
         const context = await dataSource.getContext();
         store.applyContext(context);
+        if (context.mfaEnrollmentRequired && !window.location.hash.startsWith('#/account/security')) {
+          window.location.hash = '#/account/security';
+        }
       } catch (error) {
         if (error && error.status === 401) {
           store.clearAuth();

@@ -59,6 +59,74 @@ export class HttpDataSource {
     return (await this.http.post('/auth/switch-tenant', { tenantId })).data;
   }
 
+  async forgotPassword(payload) {
+    return (await this.http.post('/auth/password/forgot', payload)).data;
+  }
+
+  async resetPassword(payload) {
+    return (await this.http.post('/auth/password/reset', payload)).data;
+  }
+
+  async acceptInvite(payload) {
+    return (await this.http.post('/auth/invite/accept', payload)).data;
+  }
+
+  async verifyMfa(challengeId, code) {
+    return (await this.http.post('/auth/mfa/verify', { challengeId, code })).data;
+  }
+
+  async getMfaStatus() {
+    return (await this.http.get('/auth/mfa/status')).data;
+  }
+
+  async beginMfa() {
+    return (await this.http.post('/auth/mfa/begin', {})).data;
+  }
+
+  async confirmMfa(code) {
+    return (await this.http.post('/auth/mfa/confirm', { code })).data;
+  }
+
+  async disableMfa(payload) {
+    return (await this.http.post('/auth/mfa/disable', payload)).data;
+  }
+
+  async listAuthSessions() {
+    return (await this.http.get('/auth/sessions')).data;
+  }
+
+  async revokeAuthSession(id) {
+    return (await this.http.delete(`/auth/sessions/${encodeURIComponent(id)}`)).data;
+  }
+
+  async revokeOtherAuthSessions() {
+    return (await this.http.post('/auth/sessions/revoke-others', {})).data;
+  }
+
+  async listAuthEvents(params = {}) {
+    return (await this.http.get('/auth/events', params)).data;
+  }
+
+  async oidcStart(tenant, returnTo = '') {
+    return (await this.http.get('/auth/oidc/start', { tenant, returnTo })).data;
+  }
+
+  async getTenantAuthConfig(tenantId) {
+    return (await this.http.get(`/tenants/${encodeURIComponent(tenantId)}/auth-config`)).data;
+  }
+
+  async saveTenantAuthConfig(tenantId, payload) {
+    return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/auth-config`, payload)).data;
+  }
+
+  async listAuthEventsForTenant(params = {}) {
+    return this.listAuthEvents(params);
+  }
+
+  async inviteUser(id) {
+    return (await this.http.post(`/users/${encodeURIComponent(id)}/invite`, {})).data;
+  }
+
   async getTenantStorage(tenantId) { return (await this.http.get(`/tenants/${encodeURIComponent(tenantId)}/storage`)).data; }
   async saveTenantStorage(tenantId, payload) { return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/storage`, payload)).data; }
   async testTenantStorage(tenantId, payload) { return (await this.http.post(`/tenants/${encodeURIComponent(tenantId)}/storage/test`, payload)).data; }

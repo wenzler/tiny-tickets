@@ -101,7 +101,7 @@ final class UserDTO
         }
 
         $authSource = strtolower((string) ($data['authSource'] ?? 'local'));
-        if (!in_array($authSource, ['local', 'ldap'], true)) {
+        if (!in_array($authSource, ['local', 'ldap', 'oidc'], true)) {
             $authSource = 'local';
         }
 

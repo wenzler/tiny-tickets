@@ -40,14 +40,14 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $outboxTransformer = new OutboxTransformer();
 
         $groupController = new GroupController($app->groupService, $app->usersRepo, $groupTransformer, $app->auth);
-        $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth);
+        $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth, $app->authSecurity);
         $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
         $transferController = new TenantTransferController($app->tenantTransferService, $app->auth);
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth, $app->authorization);
         $mailQueueController = new MailQueueController($app->mailQueueService, $app->auth);
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
         $mailAgentSetupController = new MailAgentSetupController($app->mailAgentSetupService, $app->auth);
-        $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth, $app->directoryProvisioning);
+        $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth, $app->directoryProvisioning, $app->authSecurity);
 
         $router->get('/api/groups', fn (Request $r, array $p = []) => $groupController->index($r));
         $router->post('/api/groups', fn (Request $r, array $p = []) => $groupController->create($r));
@@ -58,6 +58,7 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $router->get('/api/users/lookup', fn (Request $r, array $p = []) => $userController->lookup($r));
         $router->get('/api/users/{id}/contact', fn (Request $r, array $p) => $userController->contact($r, $p));
         $router->post('/api/users', fn (Request $r, array $p = []) => $userController->create($r));
+        $router->post('/api/users/{id}/invite', fn (Request $r, array $p) => $userController->invite($r, $p));
         $router->patch('/api/users/{id}', fn (Request $r, array $p) => $userController->update($r, $p));
         $router->delete('/api/users/{id}', fn (Request $r, array $p) => $userController->deactivate($r, $p));
         $router->get('/api/users/{id}/tokens', fn (Request $r, array $p) => $userController->tokens($r, $p));
@@ -90,6 +91,8 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $router->get('/api/mail-agents', fn (Request $r, array $p = []) => $mailAgentController->agents($r));
         $router->get('/api/mail-agent/setup', fn (Request $r, array $p = []) => $mailAgentSetupController->show($r));
 
+        $router->get('/api/tenants/{id}/auth-config', fn (Request $r, array $p) => $tenantDirectoryController->authConfig($r, $p));
+        $router->put('/api/tenants/{id}/auth-config', fn (Request $r, array $p) => $tenantDirectoryController->saveAuthConfig($r, $p));
         $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));
         $router->put('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->save($r, $p));
         $router->put('/api/tenants/{id}/directory/role-mappings', fn (Request $r, array $p) => $tenantDirectoryController->roleMappings($r, $p));

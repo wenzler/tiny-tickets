@@ -139,7 +139,9 @@ export async function renderUsersPage(navCtx) {
           formatter: (value, row) => {
             if (!canManageUsers) return '';
             const self = row.id === store.state.user.id;
+            const canInvite = row.active && row.authSource === 'local' && row.accountType !== 'service' && !row.apiOnly;
             return `<span class="tt-row-actions">
+              ${canInvite ? `<button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-invite" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.users.inviteAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.inviteTitle'))}"><i class="bi bi-envelope-arrow-up" aria-hidden="true"></i></button>` : ''}
               <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="user-tokens" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.users.tokensAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.tokensTitle'))}"><i class="bi bi-key" aria-hidden="true"></i></button>
               <button type="button" class="btn btn-sm btn-outline-secondary tt-icon-btn" data-action="edit-user" data-user-id="${escapeHtml(row.id)}" aria-label="${escapeHtml(t('pages.routing.editAria', { name: row.name }))}" title="${escapeHtml(t('pages.users.editTitle'))}"><i class="bi bi-pencil" aria-hidden="true"></i></button>
               ${self ? '' : row.active
@@ -490,6 +492,17 @@ export async function renderUsersPage(navCtx) {
     if (action === 'user-tokens') {
       const user = findUser(button.dataset.userId);
       if (user) openTokens(user);
+      return;
+    }
+    if (action === 'user-invite') {
+      const user = findUser(button.dataset.userId);
+      if (!user) return;
+      button.disabled = true;
+      dataSource.inviteUser(user.id).then(() => {
+        toast(t('pages.users.inviteSentToast', { email: user.email }), { type: 'success', title: t('pages.users.inviteTitle') });
+      }).catch((error) => {
+        toast(Object.values(error?.fields || {})[0] || error.message || t('pages.users.inviteFailed'), { type: 'danger', title: t('pages.users.inviteTitle') });
+      }).finally(() => { if (button.isConnected) button.disabled = false; });
       return;
     }
     if (action === 'add-directory-user') {

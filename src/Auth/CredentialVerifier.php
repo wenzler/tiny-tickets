@@ -43,6 +43,9 @@ final class CredentialVerifier
         if ($user->authSource === 'ldap' && $this->provisioning !== null) {
             return $this->provisioning->authenticate($email, $password, $tenantId ?? $user->tenantId);
         }
+        if ($user->authSource === 'oidc') {
+            return null;
+        }
         if (!$this->directories->authenticate($user, $password)) {
             return null;
         }

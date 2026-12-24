@@ -20,6 +20,7 @@ const state = {
   loginContext: null,
   platformAdmin: false,
   masterAdmin: false,
+  mfaEnrollmentRequired: false,
 };
 
 function emit() {
@@ -62,6 +63,7 @@ export const store = {
     state.tenants = Array.isArray(data.tenants) ? data.tenants : [];
     state.platformAdmin = typeof data.isPlatformAdmin === 'boolean' ? data.isPlatformAdmin : null;
     state.masterAdmin = typeof data.isMasterAdmin === 'boolean' ? data.isMasterAdmin : null;
+    state.mfaEnrollmentRequired = Boolean(data.mfaEnrollmentRequired);
     state.permissions = Array.isArray(data.permissions) ? data.permissions : [];
     state.access = data.access && typeof data.access === 'object' && !Array.isArray(data.access) ? data.access : null;
     state.meta = data.meta || state.meta;
@@ -90,6 +92,7 @@ export const store = {
     state.tenants = [];
     state.platformAdmin = false;
     state.masterAdmin = false;
+    state.mfaEnrollmentRequired = false;
     state.permissions = [];
     state.access = null;
     state.meta = null;

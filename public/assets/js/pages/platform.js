@@ -20,8 +20,18 @@ export async function renderPlatformPage(navCtx) {
   const meta = SECTIONS[path] || SECTIONS['/admin/overview'];
   const section = path === '/admin/auth' || path === '/admin/apps' ? path.slice('/admin'.length) : '/';
   let overview;
+  let authConfig = null;
+  let authEvents = [];
   try {
     overview = await dataSource.getPlatformOverview();
+    if (section === '/auth') {
+      const extras = await Promise.allSettled([
+        dataSource.getTenantAuthConfig(overview.tenant.id),
+        dataSource.listAuthEvents({ limit: 50 }),
+      ]);
+      authConfig = extras[0].status === 'fulfilled' ? extras[0].value : null;
+      authEvents = extras[1].status === 'fulfilled' && Array.isArray(extras[1].value?.items) ? extras[1].value.items : [];
+    }
   } catch (error) {
     if (navCtx.isCurrent()) renderShell({ path, title: meta.heading, subtitle: meta.subtitle, contentHtml: pageErrorHtml(error, t('pages.platform.unableLoad')) });
     return;
@@ -39,7 +49,7 @@ export async function renderPlatformPage(navCtx) {
     if (!navCtx.isCurrent()) return;
     let html;
     if (section === '/auth') {
-      html = `<section class="tt-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview)}</div></section>`;
+      html = `<section class="tt-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview, authConfig, authEvents)}</div></section>`;
     } else if (section === '/apps') {
       const canManage = canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] });
       html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
@@ -52,9 +62,91 @@ export async function renderPlatformPage(navCtx) {
 
   async function reloadOverview() {
     overview = await dataSource.getPlatformOverview();
+    if (section === '/auth') {
+      const [configResult, eventsResult] = await Promise.allSettled([
+        dataSource.getTenantAuthConfig(overview.tenant.id),
+        dataSource.listAuthEvents({ limit: 50 }),
+      ]);
+      authConfig = configResult.status === 'fulfilled' ? configResult.value : null;
+      authEvents = eventsResult.status === 'fulfilled' && Array.isArray(eventsResult.value?.items) ? eventsResult.value.items : [];
+    }
     const context = await dataSource.getContext();
     store.applyContext(context);
     render();
+  }
+
+  async function openAuthSecurityConfig() {
+    if (!authConfig) return;
+    const oidc = authConfig.oidc || {};
+    const session = authConfig.session || {};
+    const mfa = authConfig.mfa || {};
+    const mappings = Object.entries(oidc.roleMappings || {}).map(([group, role]) => `${group}=${role}`).join('\n');
+    try {
+      const saved = await openFormModal({
+        title: t('pages.platform.configureAuthSecurity'),
+        formName: 'auth_security',
+        size: 'modal-xl',
+        values: {
+          oidcEnabled: Boolean(oidc.enabled),
+          oidcDisplayName: oidc.displayName || 'Single sign-on',
+          oidcIssuer: oidc.issuer || '',
+          oidcClientId: oidc.clientId || '',
+          oidcClientSecret: '',
+          oidcScopes: oidc.scopes || 'openid email profile',
+          oidcAllowedDomains: Array.isArray(oidc.allowedDomains) ? oidc.allowedDomains.join(', ') : '',
+          oidcGroupClaim: oidc.groupClaim || 'groups',
+          oidcDefaultRole: oidc.defaultRole || 'app:tiny_tickets:service_requester',
+          oidcAutoProvision: oidc.autoProvision !== false,
+          oidcRoleMappings: mappings,
+          sessionIdleTimeoutMinutes: Number(session.idleTimeoutMinutes ?? 0),
+          sessionAbsoluteTimeoutMinutes: Number(session.absoluteTimeoutMinutes ?? 720),
+          mfaRequired: Boolean(mfa.required),
+          mfaRequireForPrivileged: Boolean(mfa.requireForPrivileged),
+        },
+        submitLabel: t('pages.platform.saveAuthSecurity'),
+        busyLabel: t('pages.platform.savingDirectory'),
+        onSubmit: async (values) => {
+          const roleMappings = {};
+          String(values.oidcRoleMappings || '').split(/\r?\n/).forEach((line) => {
+            const index = line.indexOf('=');
+            if (index <= 0) return;
+            const group = line.slice(0, index).trim();
+            const role = line.slice(index + 1).trim();
+            if (group && role) roleMappings[group] = role;
+          });
+          const payload = {
+            oidc: {
+              enabled: Boolean(values.oidcEnabled),
+              displayName: values.oidcDisplayName || 'Single sign-on',
+              issuer: values.oidcIssuer || '',
+              clientId: values.oidcClientId || '',
+              scopes: values.oidcScopes || 'openid email profile',
+              allowedDomains: String(values.oidcAllowedDomains || ''),
+              groupClaim: values.oidcGroupClaim || 'groups',
+              defaultRole: values.oidcDefaultRole || 'app:tiny_tickets:service_requester',
+              autoProvision: Boolean(values.oidcAutoProvision),
+              roleMappings,
+            },
+            session: {
+              idleTimeoutMinutes: Number(values.sessionIdleTimeoutMinutes || 0),
+              absoluteTimeoutMinutes: Number(values.sessionAbsoluteTimeoutMinutes ?? 720),
+            },
+            mfa: {
+              required: Boolean(values.mfaRequired),
+              requireForPrivileged: Boolean(values.mfaRequireForPrivileged),
+            },
+          };
+          if (values.oidcClientSecret) payload.oidc.clientSecret = values.oidcClientSecret;
+          return dataSource.saveTenantAuthConfig(overview.tenant.id, payload);
+        },
+      });
+      if (saved) {
+        toast(t('pages.platform.authSecuritySavedToast'), { type: 'success', title: t('pages.platform.authSecurityTitle') });
+        await reloadOverview();
+      }
+    } catch (error) {
+      toast(Object.values(error?.fields || {})[0] || error.message || t('pages.platform.authSecuritySaveFailed'), { type: 'danger', title: t('pages.platform.authSecurityTitle') });
+    }
   }
 
   async function openRoleMappingsModal() {
@@ -339,6 +431,12 @@ export async function renderPlatformPage(navCtx) {
     const button = event.target.closest('[data-platform-action]');
     if (!button) return;
     const action = button.dataset.platformAction;
+    if (action === 'configure-auth-security') {
+      button.disabled = true;
+      await openAuthSecurityConfig();
+      if (button.isConnected) button.disabled = false;
+      return;
+    }
     if (action === 'configure-directory') {
       button.disabled = true;
       await openDirectoryConfig();

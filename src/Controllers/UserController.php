@@ -11,6 +11,7 @@ use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthSecurityService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Transformers\UserTransformer;
 
@@ -21,7 +22,17 @@ final class UserController
         private readonly GroupRepositoryInterface $groups,
         private readonly UserTransformer $transformer,
         private readonly AuthService $auth,
+        private readonly ?AuthSecurityService $security = null,
     ) {
+    }
+
+    public function invite(Request $request, array $params): Response
+    {
+        if ($this->security === null) {
+            throw new \TinyTickets\Core\HttpException(500, 'server_error', 'Authentication security service is not configured.');
+        }
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->security->inviteUser($ctx, (string) ($params['id'] ?? ''), $request->ip)]);
     }
 
     public function index(Request $request): Response

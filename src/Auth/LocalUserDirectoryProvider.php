@@ -58,6 +58,13 @@ final class LocalUserDirectoryProvider implements UserDirectoryProviderInterface
     public function resolveSource(AuthContextDTO $ctx, array $input, ?UserDTO $existing, array &$errors): array
     {
         $requested = isset($input['authSource']) && is_string($input['authSource']) ? strtolower(trim($input['authSource'])) : '';
+        if ($requested === '' && $existing !== null && $existing->authSource === 'oidc') {
+            return ['authSource' => 'oidc', 'externalId' => $existing->externalId, 'directoryId' => null];
+        }
+        if ($requested === 'oidc') {
+            $externalId = isset($input['externalId']) && is_string($input['externalId']) ? trim($input['externalId']) : null;
+            return ['authSource' => 'oidc', 'externalId' => $externalId !== '' ? $externalId : null, 'directoryId' => null];
+        }
         if ($requested !== '' && $requested !== 'local') {
             $errors['authSource'] = 'This account uses local authentication; LDAP / Active Directory is not configured.';
         }

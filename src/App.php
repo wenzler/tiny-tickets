@@ -140,6 +140,8 @@ use TinyTickets\Services\ArchiveService;
 use TinyTickets\Services\AssetService;
 use TinyTickets\Services\AttachmentService;
 use TinyTickets\Services\AuthService;
+use TinyTickets\Services\AuthSecurityService;
+use TinyTickets\Services\OidcService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
@@ -387,6 +389,8 @@ final class App
     public readonly JobHandlerRegistry $jobHandlers;
     public readonly JobService $jobService;
     public readonly WebhookService $webhooks;
+    public readonly AuthSecurityService $authSecurity;
+    public readonly OidcService $oidc;
     public readonly ReportSubscriptionService $reportSubscriptions;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
@@ -564,6 +568,26 @@ final class App
             $this->baseUrl,
             $this->notificationSettingsService
         );
+        $this->authSecurity = new AuthSecurityService(
+            $this->store,
+            $this->tenantsRepo,
+            $this->usersRepo,
+            $this->notifications,
+            $this->authorization,
+            $this->session,
+            $this->baseUrl,
+            $this->readOnly
+        );
+        $oidcTransport = isset($config['oidc_transport']) && $config['oidc_transport'] instanceof HttpTransportInterface
+            ? $config['oidc_transport']
+            : new StreamHttpTransport(10, 262144);
+        $this->oidc = new OidcService(
+            $this->authSecurity,
+            $this->usersRepo,
+            $this->tenantsRepo,
+            $oidcTransport,
+            $this->baseUrl
+        );
         $this->archiveService = new ArchiveService($this->store);
         $this->drawerArchiveService = new DrawerArchiveService($this->store, $this->drawersRepo, $this->drawerStorage);
         $coldArchiveDir = trim((string) ($config['cold_archive_dir'] ?? ''));
@@ -691,7 +715,8 @@ final class App
             $this->credentialVerifier,
             $this->readOnly,
             $this->appTokens,
-            $this->tenantResolver
+            $this->tenantResolver,
+            $this->authSecurity
         );
         $this->approvalPolicyService = new ApprovalPolicyService($this->usersRepo, $this->itsm);
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo, $this->authorization);
@@ -1124,7 +1149,7 @@ final class App
                 }
             }
             if ($this->readOnly && in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true)) {
-                $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant', '/api/platform/app-tokens/client-credentials'];
+                $readOnlyAllowed = ['/api/auth/login', '/api/auth/logout', '/api/auth/switch-tenant', '/api/auth/mfa/verify', '/api/platform/app-tokens/client-credentials'];
                 if (!in_array($request->path, $readOnlyAllowed, true)) {
                     throw new HttpException(403, 'read_only', 'This deployment is read-only. Records and attachments cannot be changed.');
                 }
@@ -1144,7 +1169,11 @@ final class App
 
             $publicTokenPost = $request->method === 'POST'
                 && (preg_match('#^/api/feedback/[^/]+$#', $request->path) === 1
-                    || $request->path === '/api/platform/app-tokens/client-credentials');
+                    || $request->path === '/api/platform/app-tokens/client-credentials'
+                    || $request->path === '/api/auth/password/forgot'
+                    || $request->path === '/api/auth/password/reset'
+                    || $request->path === '/api/auth/invite/accept'
+                    || $request->path === '/api/auth/mfa/verify');
             if (in_array($request->method, ['POST', 'PATCH', 'PUT', 'DELETE'], true) && !$this->auth->isBearerRequest($request) && !$publicTokenPost) {
                 $provided = $request->header('x-csrf-token');
                 if (!is_string($provided) || !is_string($newSessionToken) || !hash_equals($newSessionToken, $provided)) {

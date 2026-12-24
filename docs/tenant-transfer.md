@@ -37,7 +37,8 @@ Exports deliberately **never** include:
 - LDAP bind passwords (directory credentials are not exported);
 - outbox bodies or rate-limit data;
 - webhook signing secrets, operational webhook event outbox and delivery log (safe subscription configuration is exported without secrets and cloned/imported subscriptions start inactive until a new signing secret is entered);
-- scheduled report run history (`report_runs.json`); safe scheduled report subscription configuration (`report_subscriptions.json`) is exported and cloned/imported with scheduler/outbox delivery state reset and filter references remapped.
+- scheduled report run history (`report_runs.json`); safe scheduled report subscription configuration (`report_subscriptions.json`) is exported and cloned/imported with scheduler/outbox delivery state reset and filter references remapped;
+- OIDC client secrets and runtime authentication state (`auth_tokens.json`, `auth_sessions.json`, `auth_events.json`, `auth_mfa.json`, `auth_mfa_challenges.json`, `auth_oidc_states.json`). Sanitized `authConfig` (session/MFA policy and OIDC metadata) is exported with OIDC disabled; clone/import keeps OIDC disabled without a secret and warns administrators to re-enter it.
 
 On import:
 

@@ -1,0 +1,216 @@
+{
+  "id": "auth_security",
+  "title": {
+    "en": "Authentication security",
+    "de": "Authentifizierungssicherheit",
+    "ru": "Безопасность аутентификации"
+  },
+  "description": {
+    "en": "Configure optional OIDC single sign-on, session timeouts and MFA enforcement for this tenant. Client secrets are write-only, encrypted at rest and excluded from exports.",
+    "de": "Konfigurieren Sie optionales OIDC-Single-Sign-On, Sitzungs-Timeouts und MFA-Pflicht für diesen Mandanten. Client-Secrets sind nur schreibbar, verschlüsselt gespeichert und von Exporten ausgeschlossen.",
+    "ru": "Настройте дополнительный OIDC единый вход, тайм-ауты сессий и обязательную MFA для этого арендатора. Секреты клиента доступны только для записи, шифруются и не экспортируются."
+  },
+  "submitLabel": {
+    "en": "Save authentication security",
+    "de": "Authentifizierungssicherheit speichern",
+    "ru": "Сохранить настройки безопасности"
+  },
+  "fields": [
+    {
+      "name": "oidcEnabled",
+      "label": {
+        "en": "Enable OIDC single sign-on",
+        "de": "OIDC-Single-Sign-On aktivieren",
+        "ru": "Включить OIDC единый вход"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "switch": true
+    },
+    {
+      "name": "oidcDisplayName",
+      "label": {
+        "en": "Sign-in button label",
+        "de": "Beschriftung der Anmeldeschaltfläche",
+        "ru": "Текст кнопки входа"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 80,
+      "default": "Single sign-on"
+    },
+    {
+      "name": "oidcIssuer",
+      "label": {
+        "en": "Issuer URL",
+        "de": "Issuer-URL",
+        "ru": "URL издателя"
+      },
+      "type": "url",
+      "col": 6,
+      "maxLength": 300,
+      "placeholder": {
+        "en": "https://idp.example.com/realms/main",
+        "de": "https://idp.example.com/realms/main",
+        "ru": "https://idp.example.com/realms/main"
+      }
+    },
+    {
+      "name": "oidcClientId",
+      "label": {
+        "en": "Client ID",
+        "de": "Client-ID",
+        "ru": "ID клиента"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 300,
+      "autocomplete": "off"
+    },
+    {
+      "name": "oidcClientSecret",
+      "label": {
+        "en": "Client secret (leave blank to keep)",
+        "de": "Client-Secret (leer lassen zum Behalten)",
+        "ru": "Секрет клиента (пусто — сохранить текущий)"
+      },
+      "type": "password",
+      "col": 6,
+      "maxLength": 500,
+      "autocomplete": "new-password"
+    },
+    {
+      "name": "oidcScopes",
+      "label": {
+        "en": "Scopes",
+        "de": "Scopes",
+        "ru": "Области"
+      },
+      "type": "text",
+      "col": 6,
+      "maxLength": 300,
+      "default": "openid email profile"
+    },
+    {
+      "name": "oidcAllowedDomains",
+      "label": {
+        "en": "Allowed email domains",
+        "de": "Erlaubte E-Mail-Domains",
+        "ru": "Разрешенные домены email"
+      },
+      "type": "textarea",
+      "col": 6,
+      "rows": 2,
+      "placeholder": {
+        "en": "example.com, subsidiary.example",
+        "de": "example.com, subsidiary.example",
+        "ru": "example.com, subsidiary.example"
+      }
+    },
+    {
+      "name": "oidcGroupClaim",
+      "label": {
+        "en": "Groups claim",
+        "de": "Gruppen-Claim",
+        "ru": "Claim групп"
+      },
+      "type": "text",
+      "col": 3,
+      "maxLength": 80,
+      "default": "groups"
+    },
+    {
+      "name": "oidcDefaultRole",
+      "label": {
+        "en": "Default role for provisioned users",
+        "de": "Standardrolle für bereitgestellte Benutzer",
+        "ru": "Роль по умолчанию для создаваемых пользователей"
+      },
+      "type": "select",
+      "col": 3,
+      "optionsSource": "roles",
+      "default": "app:tiny_tickets:service_requester"
+    },
+    {
+      "name": "oidcAutoProvision",
+      "label": {
+        "en": "Auto-provision first OIDC login",
+        "de": "Automatische Bereitstellung beim ersten OIDC-Login",
+        "ru": "Автосоздание при первом входе OIDC"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "switch": true,
+      "default": true
+    },
+    {
+      "name": "oidcRoleMappings",
+      "label": {
+        "en": "Group -> role mappings",
+        "de": "Gruppe -> Rolle-Zuordnungen",
+        "ru": "Сопоставления группа -> роль"
+      },
+      "type": "textarea",
+      "col": 12,
+      "rows": 3,
+      "placeholder": {
+        "en": "TinyTickets-Admins=app:tiny_tickets:incident_manager",
+        "de": "TinyTickets-Admins=app:tiny_tickets:incident_manager",
+        "ru": "TinyTickets-Admins=app:tiny_tickets:incident_manager"
+      },
+      "help": {
+        "en": "One mapping per line as group=role using a non-administrative role id.",
+        "de": "Eine Zuordnung pro Zeile als Gruppe=Rolle mit einer nicht-administrativen Rollen-ID.",
+        "ru": "По одной строке группа=роль с неадминистративным ID роли."
+      }
+    },
+    {
+      "name": "sessionIdleTimeoutMinutes",
+      "label": {
+        "en": "Idle timeout (minutes, 0 = off)",
+        "de": "Leerlauf-Timeout (Minuten, 0 = aus)",
+        "ru": "Тайм-аут бездействия (минуты, 0 = выкл.)"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 10080,
+      "default": 0
+    },
+    {
+      "name": "sessionAbsoluteTimeoutMinutes",
+      "label": {
+        "en": "Absolute timeout (minutes)",
+        "de": "Absoluter Timeout (Minuten)",
+        "ru": "Абсолютный тайм-аут (минуты)"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 10080,
+      "default": 720
+    },
+    {
+      "name": "mfaRequired",
+      "label": {
+        "en": "Require MFA for all tenant users",
+        "de": "MFA für alle Mandantenbenutzer verlangen",
+        "ru": "Требовать MFA для всех пользователей арендатора"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "switch": true
+    },
+    {
+      "name": "mfaRequireForPrivileged",
+      "label": {
+        "en": "Require MFA for administrators",
+        "de": "MFA für Administratoren verlangen",
+        "ru": "Требовать MFA для администраторов"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "switch": true
+    }
+  ]
+}

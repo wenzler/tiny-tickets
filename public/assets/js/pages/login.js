@@ -18,6 +18,8 @@ export function renderLoginPage() {
   const tenants = Array.isArray(loginContext.tenants) ? loginContext.tenants : [];
   const brandColor = tenant && /^#[0-9a-fA-F]{6}$/.test(tenant.brandColor || '') ? tenant.brandColor : '';
   const loginMessage = tenant && typeof tenant.loginMessage === 'string' ? tenant.loginMessage : '';
+  const oidc = tenant && tenant.oidc && typeof tenant.oidc === 'object' ? tenant.oidc : null;
+  const oidcEnabled = Boolean(oidc && oidc.enabled);
   if (brandColor) document.documentElement.style.setProperty('--tt-accent', brandColor);
   const headingText = companyName ? `${companyName} - ITSM` : 'ITSM';
 
@@ -68,7 +70,19 @@ export function renderLoginPage() {
             <button type="submit" class="btn btn-primary w-100 mt-2" id="login-submit">
               <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.signIn'))}
             </button>
+            <div class="d-flex justify-content-between align-items-center mt-2 small">
+              <a href="#/forgot-password" data-login-forgot>${escapeHtml(t('pages.login.forgotPassword'))}</a>
+            </div>
           </form>
+          <form id="login-mfa-form" class="d-none mt-3" novalidate>
+            <div class="alert alert-info small">${escapeHtml(t('pages.login.mfaPrompt'))}</div>
+            <label class="form-label" for="login-mfa-code">${escapeHtml(t('pages.login.mfaCode'))}</label>
+            <input class="form-control" id="login-mfa-code" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" required>
+            <button type="submit" class="btn btn-primary w-100 mt-2" id="login-mfa-submit">
+              <i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.login.verifyMfa'))}
+            </button>
+          </form>
+          ${oidcEnabled ? `<div class="d-grid mt-3"><button type="button" class="btn btn-outline-primary" id="login-oidc" data-action="oidc-login"><i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(oidc.displayName || t('pages.login.sso'))}</button></div>` : ''}
           <div class="tt-auth-switch">
             ${escapeHtml(t('pages.login.trouble'))}
             <br><a href="#/privacy">${escapeHtml(t('pages.login.privacy'))}</a>
@@ -79,15 +93,42 @@ export function renderLoginPage() {
   document.title = headingText;
 
   const form = app.querySelector('#login-form');
+  const mfaForm = app.querySelector('#login-mfa-form');
   const errorEl = app.querySelector('#login-error');
   const submitBtn = app.querySelector('#login-submit');
+  const mfaSubmitBtn = app.querySelector('#login-mfa-submit');
   const emailInput = app.querySelector('#login-email');
   const passwordInput = app.querySelector('#login-password');
   const tenantInput = app.querySelector('#login-tenant');
+  const mfaCodeInput = app.querySelector('#login-mfa-code');
+  let mfaChallengeId = '';
 
   const showError = (message) => {
     errorEl.textContent = message;
     errorEl.classList.remove('d-none');
+  };
+
+  const finishLogin = (context) => {
+    store.applyContext(context);
+    dataSource.clearFormCache();
+    let next = mainAppHash();
+    if (context.mfaEnrollmentRequired) {
+      next = '#/account/security';
+    }
+    try {
+      const intended = window.sessionStorage.getItem('tiny-tickets-intended');
+      if (!context.mfaEnrollmentRequired && intended && intended.startsWith('#/') && !intended.startsWith('#/login')) {
+        next = intended;
+      }
+      window.sessionStorage.removeItem('tiny-tickets-intended');
+    } catch (error) {
+      /* ignore storage errors */
+    }
+    if (window.location.hash === next) {
+      window.dispatchEvent(new HashChangeEvent('hashchange'));
+    } else {
+      window.location.hash = next;
+    }
   };
 
   // If the installation is not initialised after all, send the user to setup.
@@ -118,27 +159,64 @@ export function renderLoginPage() {
     setButtonLoading(submitBtn, true, t('pages.login.signingIn'));
     try {
       const context = await dataSource.login(email, password, selectedTenant);
-      store.applyContext(context);
-      dataSource.clearFormCache();
-      let next = mainAppHash();
-      try {
-        const intended = window.sessionStorage.getItem('tiny-tickets-intended');
-        if (intended && intended.startsWith('#/') && !intended.startsWith('#/login')) {
-          next = intended;
-        }
-        window.sessionStorage.removeItem('tiny-tickets-intended');
-      } catch (error) {
-        /* ignore storage errors */
-      }
-      if (window.location.hash === next) {
-        window.dispatchEvent(new HashChangeEvent('hashchange'));
-      } else {
-        window.location.hash = next;
-      }
+      finishLogin(context);
     } catch (error) {
       setButtonLoading(submitBtn, false);
+      if (error && error.code === 'mfa_required' && error.details && error.details.challengeId) {
+        mfaChallengeId = String(error.details.challengeId);
+        errorEl.classList.add('d-none');
+        form.classList.add('d-none');
+        mfaForm.classList.remove('d-none');
+        mfaCodeInput.focus();
+        return;
+      }
       showError(error && error.message ? error.message : t('pages.login.failed'));
       passwordInput.select();
     }
   });
+
+  mfaForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    errorEl.classList.add('d-none');
+    const code = mfaCodeInput.value.trim();
+    if (!code) {
+      showError(t('pages.login.mfaCodeRequired'));
+      mfaCodeInput.focus();
+      return;
+    }
+    setButtonLoading(mfaSubmitBtn, true, t('pages.login.verifyingMfa'));
+    try {
+      const context = await dataSource.verifyMfa(mfaChallengeId, code);
+      finishLogin(context);
+    } catch (error) {
+      setButtonLoading(mfaSubmitBtn, false);
+      showError(error && error.message ? error.message : t('pages.login.mfaFailed'));
+      mfaCodeInput.select();
+    }
+  });
+
+  const oidcButton = app.querySelector('#login-oidc');
+  if (oidcButton) {
+    oidcButton.addEventListener('click', async () => {
+      errorEl.classList.add('d-none');
+      oidcButton.disabled = true;
+      try {
+        const selectedTenant = tenantInput ? tenantInput.value : (tenant?.slug || '');
+        if (tenantInput && !selectedTenant) {
+          showError(t('pages.login.selectTenantRequired'));
+          oidcButton.disabled = false;
+          return;
+        }
+        const result = await dataSource.oidcStart(selectedTenant, '#/');
+        if (result && result.authorizeUrl) {
+          window.location.href = result.authorizeUrl;
+          return;
+        }
+        throw new Error(t('pages.login.ssoStartFailed'));
+      } catch (error) {
+        oidcButton.disabled = false;
+        showError(error && error.message ? error.message : t('pages.login.ssoStartFailed'));
+      }
+    });
+  }
 }
