@@ -23,6 +23,8 @@ final class TenantDeletionService
         'problems.json',
         'service_requests.json',
         'knowledge.json',
+        'knowledge_feedback.json',
+        'knowledge_versions.json',
         'attachments.json',
         'routing_rules.json',
         'outbox.json',

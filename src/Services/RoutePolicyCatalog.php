@@ -78,6 +78,9 @@ final class RoutePolicyCatalog
         if (preg_match('#^/api/feedback/\{[^/]+\}$#', $path) === 1 && $method === 'POST') {
             return $this->authEntry('public', [], [], 'Public closure feedback link endpoint.', 'public', 'Signed feedback token route.');
         }
+        if (str_starts_with($path, '/api/public/knowledge-feedback/')) {
+            return $this->authEntry('public', [], [], 'Public tokenised knowledge article helpfulness feedback endpoint.', 'public', 'Signed knowledge feedback token route.');
+        }
         if (in_array($key, self::AUTH_ROUTES, true)) {
             return $this->authEntry('bearer-or-session', [['bearerAuth' => []], ['cookieAuth' => []]], [], 'Authentication bootstrap/context endpoint for interactive or bearer actors.', 'auth', 'Authenticated actor context; no object-level operation.');
         }
@@ -146,6 +149,9 @@ final class RoutePolicyCatalog
             return null;
         }
         if ($path === '/api/health' || str_starts_with($path, '/api/meta/')) {
+            return null;
+        }
+        if (str_starts_with($path, '/api/public/knowledge-feedback/')) {
             return null;
         }
         if (in_array($method . ' ' . $path, self::AUTH_ROUTES, true)) {
@@ -527,6 +533,12 @@ final class RoutePolicyCatalog
             'GET /api/governance/compliance/audit' => ['read'],
             'GET /api/feedback/{token}' => ['read'],
             'POST /api/feedback/{token}' => ['read'],
+            'GET /api/knowledge/suggestions' => ['read'],
+            'POST /api/knowledge/{id}/feedback' => ['feedback'],
+            'GET /api/knowledge/{id}/feedback' => ['feedback', 'read'],
+            'GET /api/knowledge/{id}/versions' => ['view_versions', 'read'],
+            'POST /api/knowledge/{id}/versions/{version}/restore' => ['restore_version', 'manage'],
+            'POST /api/knowledge/{id}/action' => ['manage', 'publish', 'archive', 'reopen', 'mark_reviewed'],
             'GET /api/auth/events' => ['read'],
             'GET /api/tenants/{id}/quotas' => ['read'],
             'PUT /api/tenants/{id}/quotas' => ['configure'],

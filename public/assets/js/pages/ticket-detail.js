@@ -13,6 +13,7 @@ import { escapeHtml, toast, confirmDialog } from '../core/dom.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { createAttachmentsPanel } from '../ui/attachments.js';
 import { appendWorkflowPanel } from '../ui/workflow-panel.js';
+import { renderTicketKnowledgePanel } from '../ui/knowledge-panel.js';
 import { renderTableSkeleton, renderAlert } from '../ui/components.js';
 import { detailHtml, headerActions, majorIncidentPanelHtml } from '../ui/ticket-detail-widgets.js';
 import { t } from '../i18n/messages.js';
@@ -76,6 +77,9 @@ export async function renderTicketDetailPage(navCtx) {
     }));
     appendWorkflowPanel(shell, { parentType: 'ticket', parentId: ticket.id });
     refreshMajorPanel(ticket);
+    renderTicketKnowledgePanel(shell.contentEl.querySelector('[data-knowledge-panel]'), ticket, {
+      onChanged: async () => { await refresh({ silent: true }); },
+    });
   }
 
   async function refresh({ silent = false } = {}) {

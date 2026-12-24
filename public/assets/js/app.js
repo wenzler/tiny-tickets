@@ -16,6 +16,7 @@ import { renderLoginPage } from './pages/login.js';
 import { renderForgotPasswordPage, renderResetPasswordPage } from './pages/password-reset.js';
 import { renderUnsubscribePage } from './pages/unsubscribe.js';
 import { renderFeedbackPage } from './pages/feedback.js';
+import { renderKnowledgeFeedbackPage } from './pages/knowledge-feedback.js';
 import { renderNotFoundPage, renderForbiddenPage } from './pages/not-found.js';
 import { MODULES } from './modules/index.js';
 import { routeDecision } from './core/authorization.js';
@@ -125,6 +126,10 @@ router
   .add('/feedback', safe(async (ctx) => {
     if (!store.state.initialized) return redirect('/setup');
     return renderFeedbackPage(ctx);
+  }))
+  .add('/knowledge-feedback', safe(async (ctx) => {
+    if (!store.state.initialized) return redirect('/setup');
+    return renderKnowledgeFeedbackPage(ctx);
   }));
 
 // Module routes are registered from the shared frontend registry. Each page is

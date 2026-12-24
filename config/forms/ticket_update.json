@@ -315,6 +315,26 @@
       }
     },
     {
+      "name": "knowledgeArticleIds",
+      "label": {
+        "en": "Linked knowledge articles",
+        "de": "Verknüpfte Wissensartikel",
+        "ru": "Связанные статьи базы знаний"
+      },
+      "type": "multiselect-table",
+      "col": 12,
+      "required": false,
+      "optionsSource": "knowledgeArticles",
+      "visibleIf": {
+        "permission": "tickets.update"
+      },
+      "help": {
+        "en": "Optional: link published KCS articles that helped diagnose or resolve this incident.",
+        "de": "Optional: verknüpfen Sie veröffentlichte KCS-Artikel, die bei der Diagnose oder Lösung dieses Vorfalls geholfen haben.",
+        "ru": "Необязательно: свяжите опубликованные статьи KCS, которые помогли диагностировать или решить инцидент."
+      }
+    },
+    {
       "name": "resolutionCode",
       "label": {
         "en": "Resolution code",

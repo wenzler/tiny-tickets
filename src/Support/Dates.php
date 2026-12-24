@@ -41,6 +41,13 @@ final class Dates
             ->format(self::FORMAT);
     }
 
+    public static function addDays(string $at, int $days): string
+    {
+        return self::parse($at)
+            ->modify(sprintf('%+d days', $days))
+            ->format(self::FORMAT);
+    }
+
     /** Milliseconds from $from until $to. Negative when $to is in the past. */
     public static function diffMs(string $from, string $to): int
     {

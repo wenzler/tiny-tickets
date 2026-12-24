@@ -13,6 +13,7 @@ use TinyTickets\Dto\CustomerOrganisationDTO;
 use TinyTickets\Dto\CustomerSiteDTO;
 use TinyTickets\Dto\DeliverySnapshotDTO;
 use TinyTickets\Dto\FeedbackDTO;
+use TinyTickets\Dto\KnowledgeFeedbackDTO;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Dto\SaleSailActivityDTO;
@@ -4023,13 +4024,41 @@ final class DemoSeeder
             if ($stored !== null) {
                 $stored->createdAt = $this->iso(-(90 - $i * 4), -2);
                 $stored->updatedAt = $this->iso(-(30 - ($i % 10) * 2), 1);
+                $owner = $this->users['hannah'] ?? $this->users['alex'] ?? null;
+                if ($owner !== null) {
+                    $stored->ownerId = $owner->id;
+                }
+                $stored->reviewIntervalDays = 90;
                 if ($stored->publishedAt !== null) {
                     $stored->publishedAt = $this->iso(-(40 - ($i % 8) * 3), -1);
+                    $stored->lastReviewedAt = $stored->publishedAt;
+                    $stored->reviewDueAt = $i % 7 === 0 ? $this->iso(-6) : ($i % 7 === 1 ? $this->iso(5) : $this->iso(60));
                 }
                 if ($stored->archivedAt !== null) {
                     $stored->archivedAt = $this->iso(-10, 2);
                 }
                 $this->app->knowledgeRepo->save($stored);
+                if ($stored->status === 'published' && $i < 4) {
+                    foreach ([
+                        [$this->users['hannah'] ?? null, true, 'Clear steps, used during the last shift.'],
+                        [$this->users['priya'] ?? null, $i % 2 === 0, $i % 2 === 0 ? 'Validated during a recent incident.' : 'Could use a newer screenshot.'],
+                    ] as $voteIndex => [$voter, $helpful, $comment]) {
+                        if ($voter === null) { continue; }
+                        $this->app->knowledgeFeedbackRepo->save(new KnowledgeFeedbackDTO(
+                            Ids::new('kbf'),
+                            $this->tenantId,
+                            $stored->id,
+                            'staff',
+                            $helpful,
+                            $comment,
+                            $voter->id,
+                            $voter->name,
+                            $voter->primaryRole(),
+                            null,
+                            $this->iso(-4 + $voteIndex, 1),
+                        ));
+                    }
+                }
             }
         }
     }

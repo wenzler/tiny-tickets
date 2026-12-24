@@ -8,11 +8,13 @@ use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
 use TinyTickets\Contracts\WorkItemRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
+use TinyTickets\Contracts\KnowledgeRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface;
 use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\KnowledgeArticleDTO;
 use TinyTickets\Dto\CommentDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
 use TinyTickets\Dto\TicketDTO;
@@ -63,6 +65,7 @@ final class TicketService
         private readonly ?AppEventService $events = null,
         private readonly ?TenantQuotaService $quotas = null,
         private readonly ?FieldAccessService $fields = null,
+        private readonly ?KnowledgeRepositoryInterface $knowledge = null,
     ) {
     }
 
@@ -114,7 +117,68 @@ final class TicketService
                 }
             }
         }
+        $linked = $this->linkedKnowledgeArticles($ctx, $ticket);
+        $data['knowledgeArticles'] = $linked;
+        if (!$this->isStaffActor($ctx)) {
+            $data['knowledgeArticleIds'] = array_column($linked, 'id');
+        }
         return $data;
+    }
+
+    private function isStaffActor(AuthContextDTO $ctx): bool
+    {
+        return $ctx->canAny([
+            'app:tiny_tickets:tickets.update',
+            'app:tiny_tickets:tickets.viewAll',
+            'app:tiny_tickets:tickets.viewGroup',
+            'app:tiny_tickets:tickets.commentInternal',
+        ]);
+    }
+
+    /** @return array<int,array<string,mixed>> */
+    private function linkedKnowledgeArticles(AuthContextDTO $ctx, TicketDTO $ticket): array
+    {
+        if ($this->knowledge === null || $ticket->knowledgeArticleIds === []) {
+            return [];
+        }
+        $staff = $this->isStaffActor($ctx);
+        $out = [];
+        foreach ($ticket->knowledgeArticleIds as $articleId) {
+            $article = $this->knowledge->find($ticket->tenantId, $articleId);
+            if ($article === null || $article->status !== 'published' || $article->archivedAt !== null) {
+                continue;
+            }
+            if (!$staff && $article->audience !== 'end_user') {
+                continue;
+            }
+            $out[] = [
+                'id' => $article->id,
+                'reference' => $article->reference,
+                'title' => $article->title,
+                'summary' => $article->summary,
+                'category' => $article->category,
+                'audience' => $article->audience,
+                'updatedAt' => $article->updatedAt,
+            ];
+        }
+        return $out;
+    }
+
+    /** @param string[] $ids @return string[] */
+    private function validateKnowledgeArticleIds(array $ids, string $tenantId): array
+    {
+        $errors = [];
+        if ($this->knowledge === null) {
+            return $ids === [] ? [] : ['Linked knowledge articles are unavailable.'];
+        }
+        foreach ($ids as $id) {
+            $article = $this->knowledge->find($tenantId, $id);
+            if ($article === null || $article->status !== 'published' || $article->archivedAt !== null) {
+                $errors['knowledgeArticleIds'] = 'Select published knowledge articles from this tenant.';
+                break;
+            }
+        }
+        return $errors;
     }
 
     /**
@@ -257,6 +321,9 @@ final class TicketService
 
         $errors = $this->validateNewTicket($ticket);
         $assetErrors = $this->validateAssetIds($ticket->assetIds, [], $ctx->tenant->id);
+        if ($ticket->knowledgeArticleIds !== []) {
+            $errors = array_merge($errors, $this->validateKnowledgeArticleIds($ticket->knowledgeArticleIds, $ctx->tenant->id));
+        }
         $this->applyProjectPointer($ctx, $ticket, $ticket->projectId, $ticket->workItemId, $ctx->user->id, Dates::now(), $errors);
         if ($errors !== [] || $assetErrors !== []) {
             throw HttpException::validation(array_merge($errors, $assetErrors));
@@ -320,6 +387,17 @@ final class TicketService
             ['priority' => $ticket->priority],
             $now
         );
+        if ($ticket->knowledgeArticleIds !== []) {
+            $this->addEvent(
+                $ticket,
+                'knowledge_linked',
+                $ctx,
+                TimelineEventDTO::VISIBILITY_INTERNAL,
+                'Published knowledge articles linked to the incident.',
+                ['articleIds' => array_values($ticket->knowledgeArticleIds)],
+                $now
+            );
+        }
         if ($ticket->assetIds !== []) {
             $this->addAssetLinkEvent($ticket, $ctx, $ticket->assetIds, [], $now);
         }
@@ -636,6 +714,26 @@ final class TicketService
                 $ticket->assetIds = $proposed;
                 $assetsChanged = true;
                 $this->addAssetLinkEvent($ticket, $ctx, $added, $removed, $now);
+            }
+        }
+
+        // --- Linked published KCS articles --------------------------------
+        if (array_key_exists('knowledgeArticleIds', $changes)) {
+            $proposed = is_array($changes['knowledgeArticleIds']) ? array_values(array_unique(array_map('strval', $changes['knowledgeArticleIds']))) : [];
+            $knowledgeErrors = $this->validateKnowledgeArticleIds($proposed, $ctx->tenant->id);
+            if ($knowledgeErrors !== []) {
+                $errors['knowledgeArticleIds'] = $knowledgeErrors['knowledgeArticleIds'];
+            } elseif ($proposed !== $old->knowledgeArticleIds) {
+                $ticket->knowledgeArticleIds = $proposed;
+                $this->addEvent(
+                    $ticket,
+                    'knowledge_linked',
+                    $ctx,
+                    TimelineEventDTO::VISIBILITY_INTERNAL,
+                    $proposed === [] ? 'Linked knowledge articles cleared.' : 'Linked published knowledge articles updated.',
+                    ['from' => array_values($old->knowledgeArticleIds), 'to' => $proposed],
+                    $now
+                );
             }
         }
 

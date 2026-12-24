@@ -1,0 +1,73 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Offline migration adding knowledge quality fields and initial version
+ * snapshots to existing tenant knowledge files. Idempotent; run with the app
+ * stopped.
+ *
+ * Usage:
+ *   php bin/migrate-knowledge-quality [--data-dir=DIR] [--sqlite=FILE] [--dry-run]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\Data\Json\JsonFileStore;
+use TinyTickets\Data\Sql\SqlDocumentStore;
+use TinyTickets\Services\KnowledgeQualityMigrationService;
+
+$options = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        echo "Usage: php bin/migrate-knowledge-quality [--data-dir=DIR] [--sqlite=FILE] [--dry-run]\n";
+        echo "Backfills article owner/review fields and initial version snapshots for tenant knowledge articles.\n";
+        exit(0);
+    }
+    if ($arg === '--dry-run') {
+        $options['dry-run'] = true;
+    } elseif (preg_match('/^--data-dir=(.*)$/', $arg, $m) === 1) {
+        $options['data-dir'] = $m[1];
+    } elseif (preg_match('/^--sqlite=(.*)$/', $arg, $m) === 1) {
+        $options['sqlite'] = $m[1];
+    } else {
+        fwrite(STDERR, "Unknown argument: {$arg}\n");
+        exit(2);
+    }
+}
+$config = require $root . '/config/config.php';
+$dataDir = rtrim((string) ($options['data-dir'] ?? $config['data_dir']), '/');
+$dryRun = (bool) ($options['dry-run'] ?? false);
+try {
+    if (isset($options['sqlite'])) {
+        $sqlitePath = (string) $options['sqlite'];
+        if (!is_file($sqlitePath)) {
+            throw new RuntimeException("SQLite database not found: {$sqlitePath}");
+        }
+        $store = new SqlDocumentStore($dataDir, $sqlitePath, $dryRun);
+        $location = $sqlitePath;
+    } else {
+        if (!is_dir($dataDir)) {
+            echo "No tenant data tree found at {$dataDir}; nothing to migrate.\n";
+            exit(0);
+        }
+        $store = new JsonFileStore($dataDir, $dryRun);
+        if ($store->legacyLayoutDetected()) {
+            throw new RuntimeException('Data directory still uses the generation-1 flat layout. Run bin/migrate-json-layout first.');
+        }
+        $location = $dataDir;
+    }
+    $summary = (new KnowledgeQualityMigrationService())->run($store, $dryRun);
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Knowledge quality migration failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}
+echo 'Knowledge quality migration (' . ($dryRun ? 'DRY RUN' : 'APPLIED') . ") in {$location}\n";
+echo "Tenants scanned: {$summary['tenantsScanned']}\n";
+echo "Articles scanned: {$summary['articlesScanned']}\n";
+echo "Articles updated: {$summary['articlesUpdated']}\n";
+echo "Version snapshots created: {$summary['versionsCreated']}\n";
+echo $dryRun ? "Dry run complete; no files were modified.\n" : "Migration complete.\n";
+exit(0);

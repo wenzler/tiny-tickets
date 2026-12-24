@@ -18,7 +18,7 @@ use RuntimeException;
  */
 final class PostgresSchema
 {
-    public const VERSION = 3;
+    public const VERSION = 4;
 
     /** @return array<string, int> version => migration name */
     public static function migrations(): array
@@ -27,6 +27,7 @@ final class PostgresSchema
             1 => 'core_storage_and_partitioned_archive',
             2 => 'relational_collection_tables',
             3 => 'durable_jobs_table',
+            4 => 'knowledge_quality_tables',
         ];
     }
 
@@ -51,6 +52,7 @@ final class PostgresSchema
             1 => self::baseStatements(),
             2 => self::collectionStatements(),
             3 => PostgresJobRepository::migrationStatements(),
+            4 => self::collectionStatements(),
         ];
         foreach ($batches as $version => $statements) {
             if (isset($applied[$version])) {

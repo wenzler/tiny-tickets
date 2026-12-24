@@ -103,7 +103,7 @@ Backups exclude password hashes, API tokens, LDAP bind passwords, app secrets, o
 
 ## Data format migrations vs storage changes
 
-Domain data-format changes still ship explicit offline `bin/migrate-*` scripts (for example `bin/migrate-access-grants`, `bin/migrate-drawer-grants`, `bin/migrate-project-grants`, governance lifecycle/compliance, CI option lists, approval policy). Those scripts rewrite current-generation tenant documents; they are not storage-backend migrations. The old global storage migration tooling (`bin/migrate-storage`, `StorageMigrationService`) and global `TINY_TICKETS_STORAGE`/SQLite/PostgreSQL environment configuration have been removed.
+Domain data-format changes still ship explicit offline `bin/migrate-*` scripts (for example `bin/migrate-access-grants`, `bin/migrate-drawer-grants`, `bin/migrate-project-grants`, `bin/migrate-knowledge-quality`, governance lifecycle/compliance, CI option lists, approval policy). Those scripts rewrite current-generation tenant documents; they are not storage-backend migrations. The old global storage migration tooling (`bin/migrate-storage`, `StorageMigrationService`) and global `TINY_TICKETS_STORAGE`/SQLite/PostgreSQL environment configuration have been removed.
 
 ## Acceptance matrix
 

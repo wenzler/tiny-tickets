@@ -837,3 +837,22 @@ CREATE INDEX IF NOT EXISTS idx_jobs_claim ON jobs (status, available_at, leased_
 CREATE INDEX IF NOT EXISTS idx_jobs_tenant_status ON jobs (tenant_id, status);
 
 CREATE INDEX IF NOT EXISTS idx_jobs_type_status ON jobs (type, status);
+
+CREATE TABLE IF NOT EXISTS knowledge_feedback (tenant_id TEXT NOT NULL, id TEXT NOT NULL, seq BIGINT NOT NULL DEFAULT 0, archived BOOLEAN NOT NULL DEFAULT FALSE, status TEXT, updated_at TIMESTAMPTZ, "article_id" TEXT, "source" TEXT, "helpful" TEXT, "submitted_by_id" TEXT, "created_at" TIMESTAMPTZ, payload JSONB NOT NULL, PRIMARY KEY (tenant_id, id))
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_tenant_status ON knowledge_feedback(tenant_id, status)
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_tenant_updated ON knowledge_feedback(tenant_id, updated_at)
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_tenant_id_lookup ON knowledge_feedback(tenant_id, id)
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_article_id ON knowledge_feedback(tenant_id, "article_id")
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_source ON knowledge_feedback(tenant_id, "source")
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_helpful ON knowledge_feedback(tenant_id, "helpful")
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_submitted_by_id ON knowledge_feedback(tenant_id, "submitted_by_id")
+CREATE INDEX IF NOT EXISTS idx_knowledge_feedback_created_at ON knowledge_feedback(tenant_id, "created_at")
+CREATE TABLE IF NOT EXISTS knowledge_versions (tenant_id TEXT NOT NULL, id TEXT NOT NULL, seq BIGINT NOT NULL DEFAULT 0, archived BOOLEAN NOT NULL DEFAULT FALSE, status TEXT, updated_at TIMESTAMPTZ, "article_id" TEXT, "version" TEXT, "source" TEXT, "created_by_id" TEXT, "created_at" TIMESTAMPTZ, payload JSONB NOT NULL, PRIMARY KEY (tenant_id, id))
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_tenant_status ON knowledge_versions(tenant_id, status)
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_tenant_updated ON knowledge_versions(tenant_id, updated_at)
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_tenant_id_lookup ON knowledge_versions(tenant_id, id)
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_article_id ON knowledge_versions(tenant_id, "article_id")
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_version ON knowledge_versions(tenant_id, "version")
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_source ON knowledge_versions(tenant_id, "source")
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_created_by_id ON knowledge_versions(tenant_id, "created_by_id")
+CREATE INDEX IF NOT EXISTS idx_knowledge_versions_created_at ON knowledge_versions(tenant_id, "created_at")

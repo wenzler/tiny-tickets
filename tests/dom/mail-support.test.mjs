@@ -385,6 +385,7 @@ test('Notification settings page saves Tiny Tickets default account and support 
   assert.match(document.querySelector('[data-page-title]').textContent, /Notification settings/);
   assert.match(body.textContent, /Tiny Tickets default notification account/);
   assert.match(body.textContent, /Support queue bindings/);
+  assert.equal(body.querySelector('[aria-labelledby="ns-queues-title"] .tt-card-body-flush'), null, 'support queue bindings keep card body padding around the table');
   const defaultSelect = body.querySelector('#ns-default-account');
   defaultSelect.value = 'mq_1';
   const row = body.querySelector('[data-ns-group="grp_2"]');

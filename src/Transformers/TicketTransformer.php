@@ -93,6 +93,7 @@ final class TicketTransformer
             'contractId' => $ticket->contractId,
             'projectId' => $ticket->projectId,
             'workItemId' => $ticket->workItemId,
+            'knowledgeArticleIds' => array_values($ticket->knowledgeArticleIds),
             'groupId' => $ticket->groupId,
             'groupName' => $group?->name,
             'assigneeId' => $ticket->assigneeId,

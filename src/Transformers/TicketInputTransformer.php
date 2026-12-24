@@ -63,6 +63,9 @@ final class TicketInputTransformer
 
         // Only staff (anyone who can work incidents) may link configuration items.
         $assetIds = $ctx->can('app:tiny_tickets:tickets.update') ? Input::stringList($input['assetIds'] ?? []) : [];
+        $knowledgeArticleIds = ($ctx->can('app:tiny_tickets:tickets.update') || $canOnBehalf)
+            ? Input::stringList($input['knowledgeArticleIds'] ?? [])
+            : [];
 
         $notify = array_key_exists('notifyRequester', $input) ? Input::bool($input['notifyRequester'], true) : true;
         $requester = new RequesterDTO(
@@ -132,6 +135,7 @@ final class TicketInputTransformer
             contractId: $staffLinks ? $link('contractId') : null,
             projectId: $staffLinks ? (trim((string) ($input['projectId'] ?? '')) ?: null) : null,
             workItemId: $staffLinks ? (trim((string) ($input['workItemId'] ?? '')) ?: null) : null,
+            knowledgeArticleIds: $knowledgeArticleIds,
         );
     }
 
@@ -161,6 +165,9 @@ final class TicketInputTransformer
         }
         if (array_key_exists('assetIds', $input)) {
             $changes['assetIds'] = Input::stringList($input['assetIds']);
+        }
+        if (array_key_exists('knowledgeArticleIds', $input)) {
+            $changes['knowledgeArticleIds'] = Input::stringList($input['knowledgeArticleIds']);
         }
         return $changes;
     }

@@ -29876,6 +29876,139 @@
                 }
             }
         },
+        "/api/knowledge/suggestions": {
+            "get": {
+                "operationId": "getApiKnowledgeSuggestions",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "GET /api/knowledge/suggestions",
+                "description": "GET endpoint owned by module knowledge (app tiny_tickets). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "knowledge_article",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.viewPublished",
+                            "app:tiny_tickets:knowledge.create",
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.viewPublished",
+                                    "app:tiny_tickets:knowledge.create",
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
         "/api/knowledge/{id}": {
             "get": {
                 "operationId": "getApiKnowledgeById",
@@ -30214,17 +30347,668 @@
                     "policy": {
                         "objectType": "knowledge_article",
                         "operations": [
-                            "create",
-                            "manage"
+                            "manage",
+                            "publish",
+                            "archive",
+                            "reopen",
+                            "mark_reviewed"
                         ],
                         "permissions": [
+                            "app:tiny_tickets:knowledge.manage",
+                            "app:tiny_tickets:knowledge.publish",
+                            "app:tiny_tickets:knowledge.archive"
+                        ],
+                        "operationPolicies": {
+                            "manage": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "publish": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.publish"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "archive": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.archive"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "reopen": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "mark_reviewed": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/knowledge/{id}/feedback": {
+            "get": {
+                "operationId": "getApiKnowledgeByIdFeedback",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "GET /api/knowledge/{id}/feedback",
+                "description": "GET endpoint owned by module knowledge (app tiny_tickets). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "knowledge_article",
+                        "operations": [
+                            "feedback",
+                            "read"
+                        ],
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.viewPublished",
                             "app:tiny_tickets:knowledge.create",
                             "app:tiny_tickets:knowledge.manage"
                         ],
                         "operationPolicies": {
-                            "create": {
+                            "feedback": {
                                 "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.viewPublished",
                                     "app:tiny_tickets:knowledge.create",
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "read": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.viewPublished",
+                                    "app:tiny_tickets:knowledge.create",
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "post": {
+                "operationId": "postApiKnowledgeByIdFeedback",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "POST /api/knowledge/{id}/feedback",
+                "description": "POST endpoint owned by module knowledge (app tiny_tickets). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "knowledge_article",
+                        "operations": [
+                            "feedback"
+                        ],
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.viewPublished",
+                            "app:tiny_tickets:knowledge.create",
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "operationPolicies": {
+                            "feedback": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.viewPublished",
+                                    "app:tiny_tickets:knowledge.create",
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/knowledge/{id}/versions": {
+            "get": {
+                "operationId": "getApiKnowledgeByIdVersions",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "GET /api/knowledge/{id}/versions",
+                "description": "GET endpoint owned by module knowledge (app tiny_tickets). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "knowledge_article",
+                        "operations": [
+                            "view_versions",
+                            "read"
+                        ],
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.manage",
+                            "app:tiny_tickets:knowledge.publish",
+                            "app:tiny_tickets:knowledge.archive",
+                            "app:tiny_tickets:knowledge.viewPublished",
+                            "app:tiny_tickets:knowledge.create"
+                        ],
+                        "operationPolicies": {
+                            "view_versions": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.manage",
+                                    "app:tiny_tickets:knowledge.publish",
+                                    "app:tiny_tickets:knowledge.archive"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "read": {
+                                "permissions": [
+                                    "app:tiny_tickets:knowledge.viewAll",
+                                    "app:tiny_tickets:knowledge.viewPublished",
+                                    "app:tiny_tickets:knowledge.create",
+                                    "app:tiny_tickets:knowledge.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/knowledge/{id}/versions/{version}/restore": {
+            "post": {
+                "operationId": "postApiKnowledgeByIdVersionsByVersionRestore",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "POST /api/knowledge/{id}/versions/{version}/restore",
+                "description": "POST endpoint owned by module knowledge (app tiny_tickets). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "knowledge_article",
+                        "operations": [
+                            "restore_version",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "operationPolicies": {
+                            "restore_version": {
+                                "permissions": [
                                     "app:tiny_tickets:knowledge.manage"
                                 ],
                                 "scopeTypes": [
@@ -43623,6 +44407,191 @@
                     "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
                     "coverage": "policy",
                     "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/public/knowledge-feedback/{token}": {
+            "get": {
+                "operationId": "getApiPublicKnowledgeFeedbackByToken",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "GET /api/public/knowledge-feedback/{token}",
+                "description": "GET endpoint owned by module knowledge (app tiny_tickets). Authentication: public.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for token."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "public",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": null,
+                        "operations": [],
+                        "permissions": [],
+                        "operationPolicies": [],
+                        "scopeTypes": [],
+                        "capabilityOnly": false,
+                        "overrideRoles": []
+                    },
+                    "appScopes": [],
+                    "authNote": "Public tokenised knowledge article helpfulness feedback endpoint.",
+                    "coverage": "public",
+                    "coverageNote": "Signed knowledge feedback token route."
+                }
+            },
+            "post": {
+                "operationId": "postApiPublicKnowledgeFeedbackByToken",
+                "tags": [
+                    "knowledge"
+                ],
+                "summary": "POST /api/public/knowledge-feedback/{token}",
+                "description": "POST endpoint owned by module knowledge (app tiny_tickets). Authentication: public.",
+                "parameters": [
+                    {
+                        "name": "token",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for token."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [],
+                "x-tiny-tickets": {
+                    "module": "knowledge",
+                    "appId": "tiny_tickets",
+                    "source": "KnowledgeModule.php",
+                    "authMode": "public",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": null,
+                        "operations": [],
+                        "permissions": [],
+                        "operationPolicies": [],
+                        "scopeTypes": [],
+                        "capabilityOnly": false,
+                        "overrideRoles": []
+                    },
+                    "appScopes": [],
+                    "authNote": "Public tokenised knowledge article helpfulness feedback endpoint.",
+                    "coverage": "public",
+                    "coverageNote": "Signed knowledge feedback token route."
                 },
                 "requestBody": {
                     "required": false,
@@ -86278,11 +87247,15 @@
                 "label": "Knowledge article",
                 "operations": [
                     "read",
+                    "feedback",
                     "create",
                     "manage",
                     "update",
                     "submit_review",
                     "reopen",
+                    "mark_reviewed",
+                    "view_versions",
+                    "restore_version",
                     "publish_capability",
                     "publish",
                     "archive_capability",
@@ -86292,6 +87265,24 @@
                 ],
                 "operationPolicies": {
                     "read": {
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.viewPublished",
+                            "app:tiny_tickets:knowledge.create",
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "feedback": {
                         "permissions": [
                             "app:tiny_tickets:knowledge.viewAll",
                             "app:tiny_tickets:knowledge.viewPublished",
@@ -86371,6 +87362,54 @@
                         ]
                     },
                     "reopen": {
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": true,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "mark_reviewed": {
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": true,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "view_versions": {
+                        "permissions": [
+                            "app:tiny_tickets:knowledge.viewAll",
+                            "app:tiny_tickets:knowledge.manage",
+                            "app:tiny_tickets:knowledge.publish",
+                            "app:tiny_tickets:knowledge.archive"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "restore_version": {
                         "permissions": [
                             "app:tiny_tickets:knowledge.manage"
                         ],
@@ -93812,14 +94851,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 570,
+            "totalRoutes": 577,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 5,
-                "policy": 534,
-                "public": 21
+                "policy": 539,
+                "public": 23
             },
-            "policyMappedRoutes": 553,
+            "policyMappedRoutes": 558,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -93989,7 +95028,7 @@
                 "improvement": 11,
                 "incidents": 13,
                 "integrations": 11,
-                "knowledge": 5,
+                "knowledge": 12,
                 "notification_settings": 2,
                 "platform": 9,
                 "problems": 5,

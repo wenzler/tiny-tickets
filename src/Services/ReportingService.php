@@ -41,6 +41,7 @@ final class ReportingService
         private readonly ?SlaService $sla = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?ChangeRepositoryInterface $changes = null,
+        private readonly ?KnowledgeService $knowledgeService = null,
     ) {
     }
 
@@ -599,7 +600,18 @@ final class ReportingService
         unset($problemStats['resolutionSamples'], $problemStats['resolutionDaysTotal']);
 
         $staleCutoff = (new \DateTimeImmutable($now))->modify('-180 days')->format('Y-m-d\TH:i:s.v\Z');
-        $knowledgeStats = ['total' => count($knowledge), 'published' => 0, 'draft' => 0, 'inReview' => 0, 'archived' => 0, 'staleReviews' => 0];
+        $knowledgeStats = [
+            'total' => count($knowledge),
+            'published' => 0,
+            'draft' => 0,
+            'inReview' => 0,
+            'archived' => 0,
+            'staleReviews' => 0,
+            'reviewDue' => 0,
+            'feedbackCount' => 0,
+            'helpfulCount' => 0,
+            'helpfulPercent' => null,
+        ];
         foreach ($knowledge as $k) {
             match ($k->status) {
                 'published' => $knowledgeStats['published']++,
@@ -608,7 +620,26 @@ final class ReportingService
                 'archived' => $knowledgeStats['archived']++,
                 default => null,
             };
-            if ($k->status === 'published' && $k->updatedAt < $staleCutoff) { $knowledgeStats['staleReviews']++; }
+            if ($k->status === 'published') {
+                if ($k->reviewDueAt !== null) {
+                    $review = KnowledgeService::reviewStateFor($k, $now);
+                    if ($review['overdue']) {
+                        $knowledgeStats['staleReviews']++;
+                        $knowledgeStats['reviewDue']++;
+                    } elseif ($review['dueSoon']) {
+                        $knowledgeStats['reviewDue']++;
+                    }
+                } elseif ($k->updatedAt < $staleCutoff) {
+                    $knowledgeStats['staleReviews']++;
+                    $knowledgeStats['reviewDue']++;
+                }
+            }
+        }
+        if ($this->knowledgeService !== null) {
+            $feedbackStats = $this->knowledgeService->feedbackStatsForTenant($tenantId);
+            $knowledgeStats['feedbackCount'] = (int) ($feedbackStats['total'] ?? 0);
+            $knowledgeStats['helpfulCount'] = (int) ($feedbackStats['helpful'] ?? 0);
+            $knowledgeStats['helpfulPercent'] = $feedbackStats['helpfulPercent'] ?? null;
         }
 
         $improvementStats = ['pirs' => count($pirs), 'publishedPirs' => 0, 'actions' => count($improvementActions), 'openActions' => 0, 'inProgressActions' => 0, 'doneActions' => 0, 'cancelledActions' => 0, 'overdueActions' => 0, 'actionsBySource' => []];

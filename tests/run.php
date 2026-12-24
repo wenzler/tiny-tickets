@@ -13635,6 +13635,7 @@ test('KPI reporting read models respect dates, timezones, filters, bounded limit
     ok($storedKb !== null);
     $storedKb->createdAt = '2026-06-01T00:00:00.000Z';
     $storedKb->updatedAt = '2025-01-01T00:00:00.000Z';
+    $storedKb->reviewDueAt = '2025-01-01T00:00:00.000Z';
     $app->knowledgeRepo->save($storedKb);
 
     // PIR and improvement action.
@@ -23633,6 +23634,356 @@ test('field-level permissions, delegated administration scopes and HTTP/session 
         $app->auth->setRequest(null);
     } finally {
         $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
+
+test('knowledge quality loop covers feedback, versions, review flags, suggestions, ticket links, transfer, migration and CLI', function () use ($tmp, $config): void {
+    $projectRoot = dirname(__DIR__);
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/knowledge-quality-' . $tag;
+    $rootB = $tmp . '/knowledge-quality-other-' . $tag;
+    mkdir($root, 0770, true);
+    mkdir($rootB, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $baseCfg = $config;
+    $baseCfg['cold_archive_dir'] = $root . '/cold';
+    $baseCfg['read_only'] = false;
+    $baseCfg['session'] = ['name' => 'tt_kbq_' . $tag, 'lifetime' => 3600];
+    try {
+        $cfg = $baseCfg;
+        $cfg['data_dir'] = $root . '/data';
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Knowledge Quality ' . $tag, 'tenantSlug' => 'kb-quality-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test', 'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'KB Admin', 'adminEmail' => 'kb.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $kbMgr = $app->userService->create($adminCtx, [
+            'name' => 'KB Manager ' . $tag, 'email' => 'kb.manager.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:knowledge_manager'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+        $reader = $app->userService->create($adminCtx, [
+            'name' => 'KB Agent ' . $tag, 'email' => 'kb.agent.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:support_agent'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'KB Requester ' . $tag, 'email' => 'kb.requester.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123', 'active' => true,
+        ]);
+        $kbCtx = $app->auth->contextForUser($kbMgr, $tenantId);
+        $readerCtx = $app->auth->contextForUser($reader, $tenantId);
+        $requesterCtx = $app->auth->contextForUser($requester, $tenantId);
+        $service = $app->assetService->create($adminCtx, [
+            'name' => 'VPN Gateway ' . $tag, 'type' => 'service', 'description' => 'Service for knowledge suggestion matching.',
+            'criticality' => 'high', 'environment' => 'production', 'lifecycleStatus' => 'active',
+        ]);
+
+        // Creation validates owner/review cadence and snapshots version 1.
+        $invalidOwner = expectHttp(fn () => $app->knowledgeService->create($kbCtx, [
+            'title' => 'Invalid owner article ' . $tag, 'summary' => 'Bad owner', 'body' => 'Body with enough characters for validation.',
+            'category' => 'howto', 'ownerId' => 'usr_missing', 'reviewIntervalDays' => 30,
+        ]), 422, 'validation_failed');
+        ok(isset($invalidOwner->details['fields']['ownerId']), 'invalid article owner rejected');
+        $invalidCadence = expectHttp(fn () => $app->knowledgeService->create($kbCtx, [
+            'title' => 'Invalid cadence article ' . $tag, 'summary' => 'Bad cadence', 'body' => 'Body with enough characters for validation.',
+            'category' => 'howto', 'reviewIntervalDays' => 99999,
+        ]), 422, 'validation_failed');
+        ok(isset($invalidCadence->details['fields']['reviewIntervalDays']), 'invalid review cadence rejected');
+
+        $originalTitle = 'VPN payroll troubleshooting ' . $tag;
+        $article = $app->knowledgeService->create($kbCtx, [
+            'title' => $originalTitle,
+            'summary' => 'How to recover the payroll VPN connection.',
+            'body' => 'Check the backup VPN profile, verify DNS, then reconnect the client and confirm payroll synchronization.',
+            'category' => 'troubleshooting', 'audience' => 'end_user', 'assetIds' => [$service->id],
+            'tags' => ['vpn', 'payroll'], 'ownerId' => $kbMgr->id, 'reviewIntervalDays' => 30,
+        ]);
+        same($kbMgr->id, $article->ownerId, 'article owner persisted');
+        same(30, $article->reviewIntervalDays, 'review cadence persisted');
+        $articleId = $article->id;
+        $versions = $app->knowledgeService->versions($kbCtx, $articleId);
+        same(1, $versions['total'], 'create snapshots initial version');
+        same('created', $versions['items'][0]['source'] ?? null);
+
+        // Update creates another snapshot; publish marks due date and snapshots.
+        $updatedTitle = 'Updated VPN payroll troubleshooting ' . $tag;
+        $app->knowledgeService->update($kbCtx, $articleId, [
+            'title' => $updatedTitle, 'summary' => 'Updated payroll VPN runbook.',
+            'body' => 'Updated steps: verify VPN gateway health, rotate the backup profile, test DNS and confirm payroll synchronization.',
+            'reviewIntervalDays' => 60,
+        ]);
+        $app->knowledgeService->action($kbCtx, $articleId, ['action' => 'submit_review']);
+        $published = $app->knowledgeService->action($kbCtx, $articleId, ['action' => 'publish']);
+        same('published', $published->status);
+        ok($published->reviewDueAt !== null && $published->reviewDueAt > gmdate('Y-m-d\TH:i:s\Z'), 'publish computes future review date from cadence');
+        $versions = $app->knowledgeService->versions($kbCtx, $articleId);
+        ok($versions['total'] >= 3, 'update and publish keep version history');
+        $hasOriginal = false;
+        foreach ($versions['items'] as $version) {
+            if (($version['title'] ?? '') === $originalTitle) { $hasOriginal = true; }
+        }
+        ok($hasOriginal, 'version history retains previous title/content');
+
+        // Prepare published internal + draft articles and a second tenant for scoping.
+        $internal = $app->knowledgeService->create($kbCtx, [
+            'title' => 'VPN gateway engineering runbook ' . $tag,
+            'summary' => 'Internal VPN tunnel diagnostics for payroll gateway.',
+            'body' => 'Inspect VPN tunnel state, verify BGP routes, validate gateway CPU and confirm payroll traffic flows.',
+            'category' => 'troubleshooting', 'audience' => 'internal', 'assetIds' => [$service->id], 'tags' => ['vpn', 'gateway'],
+        ]);
+        $app->knowledgeService->action($kbCtx, $internal->id, ['action' => 'publish']);
+        $draft = $app->knowledgeService->create($kbCtx, [
+            'title' => 'Draft VPN article ' . $tag, 'summary' => 'Draft secret',
+            'body' => 'Draft VPN troubleshooting body that must never appear in suggestions.',
+            'category' => 'troubleshooting', 'audience' => 'end_user', 'assetIds' => [$service->id], 'tags' => ['vpn'],
+        ]);
+
+        $cfgB = $baseCfg;
+        $cfgB['data_dir'] = $rootB . '/data';
+        $cfgB['cold_archive_dir'] = $rootB . '/cold';
+        $cfgB['session'] = ['name' => 'tt_kbq_b_' . $tag, 'lifetime' => 3600];
+        $appB = new App($cfgB);
+        $setupB = $appB->setup->complete([
+            'tenantName' => 'Other KB Tenant ' . $tag, 'tenantSlug' => 'kb-other-' . $tag,
+            'supportEmail' => 'help.b.' . $tag . '@example.test', 'mailQueueEmail' => 'no-reply.b.' . $tag . '@example.test',
+            'adminName' => 'Other Admin', 'adminEmail' => 'other.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $otherCtx = $appB->auth->contextForUser($setupB['user'], $setupB['tenant']->id);
+        $otherArticle = $appB->knowledgeService->create($otherCtx, [
+            'title' => 'VPN payroll other tenant ' . $tag, 'summary' => 'Other tenant VPN',
+            'body' => 'Other tenant VPN payroll article body that must remain isolated.',
+            'category' => 'troubleshooting', 'tags' => ['vpn', 'payroll'],
+        ]);
+        $appB->knowledgeService->action($otherCtx, $otherArticle->id, ['action' => 'publish']);
+        expectHttp(fn () => $app->knowledgeService->show($otherCtx, $articleId), 404, 'knowledge_not_found');
+
+        // Feedback: validation, dedupe, summary and public token flow.
+        $draftFeedback = expectHttp(fn () => $app->knowledgeService->submitFeedback($kbCtx, $draft->id, ['helpful' => true]), 409, 'knowledge_not_published');
+        ok($draftFeedback->status === 409);
+        $invalidFeedback = expectHttp(fn () => $app->knowledgeService->submitFeedback($kbCtx, $articleId, ['comment' => 'missing vote']), 422, 'validation_failed');
+        ok(isset($invalidFeedback->details['fields']['helpful']), 'feedback requires helpful flag');
+        $longComment = expectHttp(fn () => $app->knowledgeService->submitFeedback($kbCtx, $articleId, ['helpful' => true, 'comment' => str_repeat('x', 1001)]), 422, 'validation_failed');
+        ok(isset($longComment->details['fields']['comment']), 'feedback comment length validated');
+        $feedback1 = $app->knowledgeService->submitFeedback($kbCtx, $articleId, ['helpful' => true, 'comment' => 'Clear runbook']);
+        same(true, $feedback1['submitted']);
+        same(1, $feedback1['summary']['total']);
+        same(100.0, (float) $feedback1['summary']['helpfulPercent']);
+        expectHttp(fn () => $app->knowledgeService->submitFeedback($kbCtx, $articleId, ['helpful' => false, 'comment' => 'Duplicate']), 409, 'knowledge_feedback_exists');
+        $feedback2 = $app->knowledgeService->submitFeedback($readerCtx, $articleId, ['helpful' => false, 'comment' => 'Outdated screenshots']);
+        same(2, $feedback2['summary']['total']);
+        same(50.0, (float) $feedback2['summary']['helpfulPercent']);
+        $summaryMgr = $app->knowledgeService->feedbackSummaryForArticle($kbCtx, $articleId);
+        same(2, $summaryMgr['total']);
+        ok(is_array($summaryMgr['comments']) && count($summaryMgr['comments']) === 2, 'staff feedback summary includes comments');
+        $summaryReader = $app->knowledgeService->feedbackSummaryForArticle($readerCtx, $articleId);
+        ok(is_int($summaryReader['comments']) && $summaryReader['comments'] === 2, 'non-manager feedback summary hides comment rows');
+
+        $detail = $app->knowledgeService->show($readerCtx, $articleId);
+        ok(!empty($detail['feedbackToken']), 'published end-user article exposes signed feedback token');
+        $publicView = $app->knowledgeService->publicFeedbackView($detail['feedbackToken']);
+        same($updatedTitle, $publicView['title']);
+        same(false, $publicView['alreadySubmitted']);
+        same(2, $publicView['feedbackSummary']['total']);
+        $publicSubmit = $app->knowledgeService->submitPublicFeedback($detail['feedbackToken'], ['helpful' => true, 'comment' => 'Public reader found it useful']);
+        same(true, $publicSubmit['submitted']);
+        same(3, $publicSubmit['feedbackSummary']['total']);
+        same(66.7, (float) $publicSubmit['feedbackSummary']['helpfulPercent']);
+        expectHttp(fn () => $app->knowledgeService->submitPublicFeedback($detail['feedbackToken'], ['helpful' => true]), 409, 'knowledge_feedback_exists');
+        expectHttp(fn () => $app->knowledgeService->publicFeedbackView('tampered.token'), 404, 'invalid_knowledge_feedback_token');
+        $internalDetail = $app->knowledgeService->show($kbCtx, $internal->id);
+        ok(empty($internalDetail['feedbackToken']), 'internal article does not expose public feedback token');
+
+        // Permissions: viewPublished reader cannot list versions or restore; requester cannot open KCS workspace.
+        expectHttp(fn () => $app->knowledgeService->versions($readerCtx, $articleId), 403, 'forbidden');
+        expectHttp(fn () => $app->knowledgeService->restoreVersion($readerCtx, $articleId, 1), 403, 'forbidden');
+        expectHttp(fn () => $app->knowledgeService->overview($requesterCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->knowledgeService->action($readerCtx, $articleId, ['action' => 'mark_reviewed']), 403, 'forbidden');
+
+        // Version restore creates a new draft snapshot with restored content.
+        $restored = $app->knowledgeService->restoreVersion($kbCtx, $articleId, 1);
+        same('draft', $restored->status);
+        same($originalTitle, $restored->title);
+        same(null, $restored->publishedAt);
+        same(null, $restored->archivedAt);
+        ok($restored->events !== [] && end($restored->events)->type === 'knowledge_restored', 'restore records audit event');
+        $versionsAfterRestore = $app->knowledgeService->versions($kbCtx, $articleId);
+        same('restored', $versionsAfterRestore['items'][0]['source'] ?? null);
+        expectHttp(fn () => $app->knowledgeService->restoreVersion($kbCtx, $articleId, 999), 404, 'knowledge_version_not_found');
+        $republished = $app->knowledgeService->action($kbCtx, $restored->id, ['action' => 'publish']);
+        same('published', $republished->status);
+
+        // Review flags, mark reviewed and review report/CLI inputs.
+        $storedArticle = $app->knowledgeRepo->find($tenantId, $articleId);
+        ok($storedArticle !== null);
+        $storedArticle->reviewDueAt = '2025-01-01T00:00:00.000Z';
+        $app->knowledgeRepo->save($storedArticle);
+        $storedInternal = $app->knowledgeRepo->find($tenantId, $internal->id);
+        ok($storedInternal !== null);
+        $storedInternal->reviewDueAt = gmdate('Y-m-d\TH:i:s.000\Z', time() + 3 * 86400);
+        $app->knowledgeRepo->save($storedInternal);
+        $overdue = $app->knowledgeService->overview($kbCtx, ['reviewStatus' => 'overdue']);
+        ok(in_array($articleId, array_column($overdue['items'], 'id'), true), 'overdue review filter returns stale article');
+        ok(($overdue['counts']['staleReviews'] ?? 0) >= 1, 'overview exposes stale review count');
+        $dueSoon = $app->knowledgeService->overview($kbCtx, ['reviewStatus' => 'due_soon']);
+        ok(in_array($internal->id, array_column($dueSoon['items'], 'id'), true), 'due soon review filter returns expiring article');
+        $reviewReport = $app->knowledgeService->reviewForTenant($tenantId, 14);
+        ok(($reviewReport['counts']['overdue'] ?? 0) >= 1 && ($reviewReport['counts']['dueSoon'] ?? 0) >= 1, 'review report counts overdue and due soon');
+        $reviewed = $app->knowledgeService->action($kbCtx, $articleId, ['action' => 'mark_reviewed']);
+        ok($reviewed->lastReviewedAt !== null && $reviewed->reviewDueAt !== null && $reviewed->reviewDueAt > gmdate('Y-m-d\TH:i:s\Z'), 'mark reviewed updates timestamps and next due date');
+        ok(end($reviewed->events)->type === 'knowledge_reviewed', 'mark reviewed adds audit event');
+
+        // Search relevance and resolution suggestions exclude drafts and isolate tenants.
+        $search = $app->knowledgeService->overview($kbCtx, ['search' => 'payroll VPN backup profile']);
+        ok(($search['items'][0]['id'] ?? null) === $articleId, 'relevance search ranks matching article first');
+        $ticket = $app->ticketService->create($adminCtx, [
+            'title' => 'VPN and payroll outage ' . $tag,
+            'description' => 'Payroll VPN connection fails after gateway update; verify DNS and backup profile.',
+            'category' => 'network', 'impact' => 'high', 'urgency' => 'high',
+            'requesterName' => $requester->name, 'requesterEmail' => $requester->email,
+            'assetIds' => [$service->id], 'notifyRequester' => false,
+        ]);
+        $suggestions = $app->knowledgeService->suggestions($adminCtx, ['ticketId' => $ticket['id'], 'limit' => 5]);
+        $suggestionIds = array_column($suggestions['items'], 'id');
+        ok(in_array($articleId, $suggestionIds, true), 'published matching article suggested for incident');
+        ok(!in_array($draft->id, $suggestionIds, true), 'draft article excluded from suggestions');
+        ok(!in_array($otherArticle->id, $suggestionIds, true), 'other tenant article excluded from suggestions');
+        ok(($suggestions['items'][0]['relevanceScore'] ?? 0) > 0, 'suggestion includes deterministic relevance score');
+        $directSuggestions = $app->knowledgeService->suggestions($kbCtx, [
+            'title' => 'Payroll VPN failure', 'description' => 'VPN profile and DNS recovery', 'assetIds' => [$service->id], 'limit' => 5,
+        ]);
+        ok(array_column($directSuggestions['items'], 'id') !== [], 'ticket-logging criteria return suggestions');
+
+        // Ticket linking validates published articles and hides internal articles from requesters.
+        expectHttp(fn () => $app->ticketService->update($adminCtx, $ticket['id'], ['knowledgeArticleIds' => [$draft->id]]), 422, 'validation_failed');
+        $linkedTicket = $app->ticketService->update($adminCtx, $ticket['id'], ['knowledgeArticleIds' => [$articleId, $internal->id]]);
+        same([$articleId, $internal->id], $linkedTicket['knowledgeArticleIds'] ?? null, 'ticket stores linked article ids');
+        same(2, count($linkedTicket['knowledgeArticles'] ?? []), 'staff ticket detail projects linked articles');
+        $requesterTicket = $app->ticketService->show($requesterCtx, $ticket['id']);
+        same([$articleId], array_column($requesterTicket['knowledgeArticles'] ?? [], 'id'), 'requester sees only linked published end-user article');
+        same([$articleId], $requesterTicket['knowledgeArticleIds'] ?? null, 'requester negotiated ids omit internal linked article');
+        $linkedArticleDetail = $app->knowledgeService->show($kbCtx, $articleId);
+        ok(($linkedArticleDetail['linkedIncidentCount'] ?? 0) >= 1, 'article detail reports linked incident count');
+        expectHttp(fn () => $app->knowledgeService->suggestions($kbCtx, ['ticketId' => 'tkt_missing']), 404, 'ticket_not_found');
+
+        // Reporting includes helpfulness feedback and review metrics.
+        $report = $app->reportingService->kpiReport($adminCtx, ['from' => '2025-01-01', 'to' => '2027-12-31', 'timezone' => 'UTC']);
+        ok(($report['kpis']['knowledge']['feedbackCount'] ?? 0) >= 3, 'KPI report includes knowledge feedback count');
+        ok(($report['kpis']['knowledge']['helpfulCount'] ?? 0) >= 2, 'KPI report includes helpful count');
+        ok(($report['kpis']['knowledge']['helpfulPercent'] ?? null) !== null, 'KPI report includes helpfulness percentage');
+        ok(($report['kpis']['knowledge']['reviewDue'] ?? 0) >= 1, 'KPI report includes review due count');
+
+        // Transfer: versions blueprint+full; feedback full-only; ticket links remapped on clone.
+        $blueprint = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'blueprint']);
+        ok(isset($blueprint['sections']['knowledgeVersions']) && count($blueprint['sections']['knowledgeVersions']) >= 3, 'blueprint exports knowledge versions');
+        ok(!isset($blueprint['sections']['knowledgeFeedback']), 'blueprint omits transactional knowledge feedback');
+        $full = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full']);
+        ok(($full['counts']['knowledgeFeedback'] ?? 0) >= 3, 'full export includes knowledge feedback');
+        ok(($full['counts']['knowledgeVersions'] ?? 0) >= 3, 'full export includes knowledge versions');
+        $clone = $app->tenantTransferService->cloneTenant($adminCtx, $full, ['name' => 'KB Clone ' . $tag, 'slug' => 'kb-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        ok($cloneTenant !== null, 'knowledge clone tenant created');
+        $clonedArticles = $app->knowledgeRepo->forTenant($cloneId);
+        $clonedArticle = null;
+        foreach ($clonedArticles as $candidate) {
+            if ($candidate->title === $originalTitle) { $clonedArticle = $candidate; break; }
+        }
+        ok($clonedArticle !== null && $clonedArticle->ownerId !== null, 'cloned article keeps remapped owner');
+        ok(($app->knowledgeVersionRepo->forArticle($cloneId, $clonedArticle->id) !== []), 'cloned article has versions');
+        ok(($app->knowledgeFeedbackRepo->forArticle($cloneId, $clonedArticle->id) !== []), 'cloned article has feedback');
+        $clonedTicket = null;
+        foreach ($app->ticketsRepo->forTenant($cloneId) as $candidate) {
+            if ($candidate->title === 'VPN and payroll outage ' . $tag) { $clonedTicket = $candidate; break; }
+        }
+        ok($clonedTicket !== null && in_array($clonedArticle->id, $clonedTicket->knowledgeArticleIds, true), 'cloned ticket links remapped article id');
+        $clonedOther = null;
+        foreach ($clonedArticles as $candidate) {
+            if ($candidate->title === 'VPN gateway engineering runbook ' . $tag) { $clonedOther = $candidate; break; }
+        }
+        ok($clonedOther !== null && in_array($clonedOther->id, $clonedTicket->knowledgeArticleIds, true), 'cloned ticket keeps multiple remapped article links');
+        $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        ok(!is_file($root . '/data/tenants/' . $cloneId . '/knowledge_feedback.json') && !is_file($root . '/data/tenants/' . $cloneId . '/knowledge_versions.json'), 'cascade deletion purges knowledge quality files');
+
+        // Offline migration backfills legacy fields and snapshots idempotently.
+        $legacyDir = $root . '/legacy';
+        mkdir($legacyDir . '/tenants/ten_legacy', 0770, true);
+        $legacyArticle = [
+            'id' => 'kb_legacy', 'tenantId' => 'ten_legacy', 'reference' => 'KB-000009', 'title' => 'Legacy article title',
+            'summary' => 'Legacy summary', 'body' => 'Legacy article body long enough for migration checks.',
+            'category' => 'howto', 'status' => 'published', 'audience' => 'internal', 'assetIds' => [], 'tags' => [],
+            'authorId' => 'usr_legacy', 'reviewerId' => null, 'publishedAt' => '2025-01-01T00:00:00.000Z',
+            'archivedAt' => null, 'events' => [], 'createdAt' => '2025-01-01T00:00:00.000Z', 'updatedAt' => '2025-01-02T00:00:00.000Z',
+        ];
+        file_put_contents($legacyDir . '/tenants/ten_legacy/knowledge.json', json_encode(['version' => 1, 'items' => [$legacyArticle]], JSON_PRETTY_PRINT));
+        $legacyStore = new \TinyTickets\Data\Json\JsonFileStore($legacyDir, false);
+        $migration = new \TinyTickets\Services\KnowledgeQualityMigrationService();
+        $drySummary = $migration->run($legacyStore, true);
+        same(1, $drySummary['articlesUpdated']);
+        same(1, $drySummary['versionsCreated']);
+        ok(!is_file($legacyDir . '/tenants/ten_legacy/knowledge_versions.json'), 'dry-run migration does not write versions');
+        $appliedSummary = $migration->run($legacyStore, false);
+        same(1, $appliedSummary['articlesUpdated']);
+        same(1, $appliedSummary['versionsCreated']);
+        $migratedDoc = $legacyStore->readTenant('ten_legacy', 'knowledge.json', ['version' => 1, 'items' => []]);
+        $migrated = $migratedDoc['items'][0] ?? [];
+        same('usr_legacy', $migrated['ownerId'] ?? null);
+        same(90, (int) ($migrated['reviewIntervalDays'] ?? 0));
+        ok(!empty($migrated['reviewDueAt']), 'migration computes review date for published legacy article');
+        ok(array_key_exists('lastReviewedAt', $migrated), 'migration adds lastReviewedAt field');
+        $migratedVersions = $legacyStore->readTenant('ten_legacy', 'knowledge_versions.json', ['version' => 1, 'items' => []]);
+        same(1, count($migratedVersions['items'] ?? []));
+        same('migrated', $migratedVersions['items'][0]['source'] ?? null);
+        $secondSummary = $migration->run($legacyStore, false);
+        same(0, $secondSummary['articlesUpdated']);
+        same(0, $secondSummary['versionsCreated']);
+
+        // CLI help and read-only review report.
+        $runCli = static function (string $script, array $args, array $extraEnv = []) use ($projectRoot): array {
+            $env = getenv();
+            if (!is_array($env)) { $env = []; }
+            $env = array_merge($env, $extraEnv);
+            $proc = proc_open(array_merge([PHP_BINARY, $projectRoot . '/bin/' . $script], $args), [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, null, $env);
+            if (!is_resource($proc)) { throw new RuntimeException('Unable to start ' . $script); }
+            fclose($pipes[0]);
+            $out = (string) stream_get_contents($pipes[1]);
+            $err = (string) stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            return [proc_close($proc), $out, $err];
+        };
+        [$helpCode, $helpOut] = $runCli('knowledge-review', ['--help']);
+        same(0, $helpCode);
+        ok(str_contains($helpOut, '--due-days'), 'knowledge-review help documents options');
+        // Leave one overdue article for the CLI report.
+        $storedArticle2 = $app->knowledgeRepo->find($tenantId, $articleId);
+        if ($storedArticle2 !== null) {
+            $storedArticle2->reviewDueAt = '2025-01-01T00:00:00.000Z';
+            $app->knowledgeRepo->save($storedArticle2);
+        }
+        [$reviewCode, $reviewOut, $reviewErr] = $runCli('knowledge-review', ['--tenant=kb-quality-' . $tag, '--json'], ['TINY_TICKETS_DATA_DIR' => $root . '/data', 'TINY_TICKETS_COLD_ARCHIVE_DIR' => $root . '/cold']);
+        same(0, $reviewCode, 'knowledge-review CLI succeeds: ' . $reviewErr);
+        $reviewJson = json_decode($reviewOut, true, 512, JSON_THROW_ON_ERROR);
+        ok(($reviewJson['totals']['overdue'] ?? 0) >= 1 && count($reviewJson['items'] ?? []) >= 1, 'knowledge-review CLI reports overdue article');
+        [$migHelpCode, $migHelpOut] = $runCli('migrate-knowledge-quality', ['--help']);
+        same(0, $migHelpCode);
+        ok(str_contains($migHelpOut, '--dry-run'), 'migrate-knowledge-quality help documents dry-run');
+    } finally {
+        $cleanupDir($root);
+        $cleanupDir($rootB);
         $_SESSION = [];
     }
 });

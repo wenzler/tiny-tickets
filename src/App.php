@@ -110,6 +110,8 @@ use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Data\Json\JsonGroupRepository;
 use TinyTickets\Data\Json\JsonJobRepository;
 use TinyTickets\Data\Json\JsonKnowledgeRepository;
+use TinyTickets\Data\Json\JsonKnowledgeFeedbackRepository;
+use TinyTickets\Data\Json\JsonKnowledgeVersionRepository;
 use TinyTickets\Data\Json\JsonMailQueueRepository;
 use TinyTickets\Data\Json\JsonOutboxRepository;
 use TinyTickets\Data\Json\JsonProblemRepository;
@@ -177,6 +179,7 @@ use TinyTickets\Services\ArchiveRecordsJobHandler;
 use TinyTickets\Services\JobHandlerRegistry;
 use TinyTickets\Services\JobService;
 use TinyTickets\Services\KnowledgeService;
+use TinyTickets\Services\LocalKnowledgeSearchProvider;
 use TinyTickets\Services\LoginThrottle;
 use TinyTickets\Services\MetaService;
 use TinyTickets\Services\NotificationService;
@@ -326,6 +329,8 @@ final class App
     public readonly JsonProblemRepository $problemsRepo;
     public readonly JsonServiceRequestRepository $serviceRequestsRepo;
     public readonly JsonKnowledgeRepository $knowledgeRepo;
+    public readonly JsonKnowledgeFeedbackRepository $knowledgeFeedbackRepo;
+    public readonly JsonKnowledgeVersionRepository $knowledgeVersionRepo;
 
     public readonly SlaService $sla;
     public readonly CredentialVerifier $credentialVerifier;
@@ -558,6 +563,8 @@ final class App
         $this->problemsRepo = new JsonProblemRepository($this->store, $this->archiveStore);
         $this->serviceRequestsRepo = new JsonServiceRequestRepository($this->store, $this->archiveStore);
         $this->knowledgeRepo = new JsonKnowledgeRepository($this->store);
+        $this->knowledgeFeedbackRepo = new JsonKnowledgeFeedbackRepository($this->store);
+        $this->knowledgeVersionRepo = new JsonKnowledgeVersionRepository($this->store);
         $appConfig = $this->itsm->get('app', []);
         $this->sequenceRepo = new JsonSequenceRepository(
             $this->store,
@@ -846,7 +853,8 @@ final class App
             $this->authorization,
             $this->appEvents,
             $this->tenantQuotas,
-            $this->fieldAccess
+            $this->fieldAccess,
+            $this->knowledgeRepo
         );
         $this->majorIncidentService = new MajorIncidentService(
             $this->ticketsRepo,
@@ -944,7 +952,20 @@ final class App
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents, $this->fieldAccess);
-        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization, $this->appEvents);
+        $this->knowledgeService = new KnowledgeService(
+            $this->knowledgeRepo,
+            $this->sequenceRepo,
+            $this->assetsRepo,
+            $this->usersRepo,
+            $this->itsm,
+            $this->categoryService,
+            $this->authorization,
+            $this->appEvents,
+            $this->knowledgeFeedbackRepo,
+            $this->knowledgeVersionRepo,
+            $this->ticketsRepo,
+            new LocalKnowledgeSearchProvider()
+        );
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
             $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
@@ -1023,7 +1044,7 @@ final class App
             $this->sla,
             $this->authorization
         );
-        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo);
+        $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo, $this->knowledgeService);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
         $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents, $this->tenantQuotas, $this->attachmentScanner, $this->attachmentAudit);
         $this->saleSailMailService = new SaleSailMailService(

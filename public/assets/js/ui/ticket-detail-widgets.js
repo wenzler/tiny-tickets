@@ -391,6 +391,7 @@ export function detailHtml(vm) {
         </section>
 
         <div data-major-incident-host></div>
+        <div data-knowledge-panel></div>
 
         <section class="tt-card" aria-labelledby="timeline-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-clock-history" aria-hidden="true"></i>${escapeHtml(t('pages.problemDetail.timeline'))}`, subtitleHtml: escapeHtml(t('ui.ticketDetailWidgets.timelineSubtitle')), headingId: "timeline-title" })}

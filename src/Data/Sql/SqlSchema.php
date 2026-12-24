@@ -7,7 +7,7 @@ use PDO;
 /** Versioned SQLite schema and migrations for Tiny Tickets. */
 final class SqlSchema
 {
-    public const VERSION = 7;
+    public const VERSION = 8;
 
     /** @return array<int, string> */
     private static function baseStatements(): array
@@ -64,6 +64,7 @@ final class SqlSchema
                 'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_assignee_status ON tickets(tenant_id, assignee_id, status)',
                 'CREATE INDEX IF NOT EXISTS idx_tickets_tenant_status_created ON tickets(tenant_id, status, created_at)',
             ]],
+            8 => ['name' => 'knowledge_quality_tables', 'statements' => $entityStatements],
         ];
         foreach ($migrations as $version => $migration) {
             if (isset($applied[$version])) {

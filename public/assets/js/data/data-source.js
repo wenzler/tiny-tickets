@@ -655,6 +655,13 @@ export class HttpDataSource {
   async createKnowledge(payload) { return (await this.http.post('/knowledge', payload)).data; }
   async updateKnowledge(id, payload) { return (await this.http.patch(`/knowledge/${encodeURIComponent(id)}`, payload)).data; }
   async actionKnowledge(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/action`, payload)).data; }
+  async getKnowledgeSuggestions(params = {}) { return (await this.http.get('/knowledge/suggestions', params)).data; }
+  async submitKnowledgeFeedback(id, payload) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/feedback`, payload)).data; }
+  async getKnowledgeFeedback(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}/feedback`)).data; }
+  async listKnowledgeVersions(id) { return (await this.http.get(`/knowledge/${encodeURIComponent(id)}/versions`)).data; }
+  async restoreKnowledgeVersion(id, version) { return (await this.http.post(`/knowledge/${encodeURIComponent(id)}/versions/${encodeURIComponent(version)}/restore`, {})).data; }
+  async getPublicKnowledgeFeedback(token) { return (await this.http.get(`/public/knowledge-feedback/${encodeURIComponent(token)}`)).data; }
+  async submitPublicKnowledgeFeedback(token, payload) { return (await this.http.post(`/public/knowledge-feedback/${encodeURIComponent(token)}`, payload)).data; }
 
   // --- Projects, work items, sprints and standups --------------------------
   async listProjects(params = {}) { return (await this.http.get('/projects', params)).data; }

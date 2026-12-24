@@ -11,6 +11,7 @@ import { attachRequesterAutocomplete } from '../ui/requester-autocomplete.js';
 import { escapeHtml, badge, toast } from '../core/dom.js';
 import { renderAlert, renderCardHead } from '../ui/components.js';
 import { createFormScreen, mountFormScreen } from '../ui/form-screen.js';
+import { bindNewTicketKnowledgeSuggestions } from '../ui/knowledge-panel.js';
 import { t } from '../i18n/messages.js';
 
 export async function renderTicketNewPage(navCtx) {
@@ -35,7 +36,11 @@ export async function renderTicketNewPage(navCtx) {
         return created;
       },
     },
-    onMounted: (instance) => { attachRequesterAutocomplete(instance); },
+    onMounted: (instance) => {
+      attachRequesterAutocomplete(instance);
+      const host = screen.asideHost.querySelector('[data-new-knowledge-suggestions]');
+      bindNewTicketKnowledgeSuggestions(host, instance);
+    },
   });
   if (!renderer) return;
 
@@ -80,6 +85,12 @@ export async function renderTicketNewPage(navCtx) {
               </div>
             </div>`).join('')}
         </div>
+      </div>
+    </div>
+    <div class="tt-card mb-4" data-new-ticket-knowledge-card>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-journal-bookmark" aria-hidden="true"></i>${escapeHtml(t('ui.knowledgePanel.newTicketTitle'))}`, subtitleHtml: escapeHtml(t('ui.knowledgePanel.newTicketSubtitle')) })}
+      <div class="tt-card-body pt-1" data-new-knowledge-suggestions>
+        ${renderAlert({ tone: 'secondary', icon: 'bi-journal-bookmark', className: 'mb-0', contentHtml: escapeHtml(t('ui.knowledgePanel.newTicketHint')) })}
       </div>
     </div>
     <div class="tt-card">

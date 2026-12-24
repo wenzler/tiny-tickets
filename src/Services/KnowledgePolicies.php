@@ -19,6 +19,10 @@ final class KnowledgePolicies
         'reopen',
         'upload_attachment',
         'delete_attachment',
+        'feedback',
+        'view_versions',
+        'restore_version',
+        'mark_reviewed',
     ];
 
     /** @return array<string, mixed> */
@@ -30,6 +34,7 @@ final class KnowledgePolicies
             'status' => $article->status,
             'audience' => $article->audience,
             'authorId' => $article->authorId,
+            'ownerId' => $article->ownerId,
             'archivedAt' => $article->archivedAt,
         ];
     }
@@ -49,6 +54,18 @@ final class KnowledgePolicies
             && in_array((string) ($obj['status'] ?? ''), ['draft', 'in_review'], true);
         $publishCapability = $capability(['app:tiny_tickets:knowledge.publish']);
         $archiveCapability = $capability(['app:tiny_tickets:knowledge.archive']);
+        $readCapability = $capability([
+            'app:tiny_tickets:knowledge.viewAll',
+            'app:tiny_tickets:knowledge.viewPublished',
+            'app:tiny_tickets:knowledge.create',
+            'app:tiny_tickets:knowledge.manage',
+        ]);
+        $versionRead = $capability([
+            'app:tiny_tickets:knowledge.viewAll',
+            'app:tiny_tickets:knowledge.manage',
+            'app:tiny_tickets:knowledge.publish',
+            'app:tiny_tickets:knowledge.archive',
+        ]);
 
         return [
             'appId' => 'tiny_tickets',
@@ -57,17 +74,16 @@ final class KnowledgePolicies
                     'label' => 'Knowledge article',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'read' => $capability([
-                            'app:tiny_tickets:knowledge.viewAll',
-                            'app:tiny_tickets:knowledge.viewPublished',
-                            'app:tiny_tickets:knowledge.create',
-                            'app:tiny_tickets:knowledge.manage',
-                        ]),
+                        'read' => $readCapability,
+                        'feedback' => $readCapability,
                         'create' => $capability(['app:tiny_tickets:knowledge.create', 'app:tiny_tickets:knowledge.manage']),
                         'manage' => $manage,
                         'update' => $manage,
                         'submit_review' => $manage,
                         'reopen' => $manage,
+                        'mark_reviewed' => $manage,
+                        'view_versions' => $versionRead,
+                        'restore_version' => $manage,
                         'publish_capability' => $publishCapability,
                         'publish' => $publishCapability,
                         'archive_capability' => $archiveCapability,

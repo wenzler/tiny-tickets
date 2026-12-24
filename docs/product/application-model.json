@@ -136,7 +136,6 @@
           "Raw individual performance data; aggregated workload is sufficient"
         ],
         "gapIds": [
-          "gap_knowledge_quality_loop",
           "gap_team_capacity_workload"
         ]
       },
@@ -176,7 +175,6 @@
         ],
         "gapIds": [
           "gap_product_goals_backlog_roadmap",
-          "gap_knowledge_quality_loop",
           "gap_shared_tasks_approvals"
         ]
       },
@@ -326,8 +324,7 @@
         ],
         "gapIds": [
           "gap_team_capacity_workload",
-          "gap_shared_tasks_approvals",
-          "gap_knowledge_quality_loop"
+          "gap_shared_tasks_approvals"
         ]
       }
     ]
@@ -1376,15 +1373,18 @@
       "id": "knowledge",
       "name": "Knowledge management (KCS)",
       "specVersion": "1.0.0",
-      "status": "partial",
-      "responsibility": "Knowledge article draft/review/publish/archive lifecycle, categories, service/CIs links, search/listing and attachments.",
+      "status": "implemented",
+      "responsibility": "Knowledge article lifecycle, audience separation, helpfulness feedback, review cadence/freshness, immutable version history/restore, deterministic tenant-scoped search and incident resolution suggestions.",
       "owns": [
         "KnowledgeArticleDTO",
         "KCS article lifecycle/events",
-        "knowledge coverage reporting input"
+        "knowledge coverage reporting input",
+        "KnowledgeFeedbackDTO",
+        "KnowledgeVersionDTO",
+        "knowledge quality/review/version services",
+        "resolution suggestions and ticket links"
       ],
       "doesNotOwn": [
-        "article helpfulness feedback/versioning/review freshness (#11)",
         "external search index/AI embeddings",
         "Work Plaza end-user Help presentation (owned by Work Plaza)"
       ],
@@ -1393,6 +1393,16 @@
           "name": "KnowledgeArticleDTO",
           "contractVersion": "1",
           "source": "src/Dto/KnowledgeArticleDTO.php"
+        },
+        {
+          "name": "KnowledgeFeedbackDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/KnowledgeFeedbackDTO.php"
+        },
+        {
+          "name": "KnowledgeVersionDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/KnowledgeVersionDTO.php"
         }
       ],
       "interfaces": [
@@ -1408,6 +1418,24 @@
             "find",
             "save"
           ]
+        },
+        {
+          "kind": "repository",
+          "name": "KnowledgeFeedbackRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "forArticle",
+            "save"
+          ]
+        },
+        {
+          "kind": "repository",
+          "name": "KnowledgeVersionRepositoryInterface",
+          "methods": [
+            "forTenant",
+            "forArticle",
+            "save"
+          ]
         }
       ],
       "dependsOn": [
@@ -1417,18 +1445,30 @@
       ],
       "capabilities": [
         "knowledge_kcs_lifecycle",
-        "knowledge_coverage_reporting"
+        "knowledge_coverage_reporting",
+        "knowledge_quality_loop"
       ],
       "docs": [
-        "docs/itsm-modules.md"
+        "docs/itsm-modules.md",
+        "docs/knowledge-quality.md"
       ],
       "sourcePaths": [
         "src/Services/KnowledgeService.php",
-        "public/assets/js/pages/knowledge.js"
+        "public/assets/js/pages/knowledge.js",
+        "src/Dto/KnowledgeFeedbackDTO.php",
+        "src/Dto/KnowledgeVersionDTO.php",
+        "src/Data/Json/JsonKnowledgeFeedbackRepository.php",
+        "src/Data/Json/JsonKnowledgeVersionRepository.php",
+        "src/Services/LocalKnowledgeSearchProvider.php",
+        "src/Contracts/KnowledgeSearchProviderInterface.php",
+        "src/Services/KnowledgeQualityMigrationService.php",
+        "bin/knowledge-review",
+        "bin/migrate-knowledge-quality",
+        "public/assets/js/pages/knowledge-feedback.js",
+        "public/assets/js/ui/knowledge-panel.js",
+        "docs/knowledge-quality.md"
       ],
-      "gapIds": [
-        "gap_knowledge_quality_loop"
-      ]
+      "gapIds": []
     },
     {
       "id": "assets_dcim",
@@ -2589,9 +2629,9 @@
     {
       "id": "knowledge_kcs_lifecycle",
       "label": "KCS knowledge lifecycle and coverage",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "knowledge",
-      "summary": "Draft/review/published/archived articles linked to services/CIs with explicit internal (default agents-only) or end_user audience; only published end_user articles surface in Work Plaza Help; category/audience/asset/mine filtering, audience badges and coverage gap reporting; no helpfulness feedback, review freshness/stale flags, article version retrieval or deterministic resolution suggestions yet.",
+      "summary": "Draft/review/published/archived knowledge articles with internal/end_user audience separation, owner/review cadence and overdue/due-soon freshness flags, helpfulness votes (staff/requester/public signed token) with summaries, immutable version snapshots and restore-as-draft, deterministic relevance search and incident resolution suggestions/links; only published end_user articles surface in Work Plaza Help; coverage gap reporting feeds service reports.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -2606,10 +2646,17 @@
         "src/Services/KnowledgeService.php",
         "src/Services/KnowledgePolicies.php",
         "src/Controllers/KnowledgeController.php",
-        "public/assets/js/pages/knowledge.js"
+        "public/assets/js/pages/knowledge.js",
+        "src/Dto/KnowledgeFeedbackDTO.php",
+        "src/Dto/KnowledgeVersionDTO.php",
+        "src/Services/LocalKnowledgeSearchProvider.php",
+        "public/assets/js/pages/knowledge-feedback.js",
+        "public/assets/js/ui/knowledge-panel.js",
+        "docs/knowledge-quality.md"
       ],
       "docs": [
-        "docs/itsm-modules.md"
+        "docs/itsm-modules.md",
+        "docs/knowledge-quality.md"
       ],
       "issues": [
         "#11"
@@ -3627,9 +3674,9 @@
     {
       "id": "knowledge_quality_loop",
       "label": "Knowledge quality loop, feedback, versioning and resolution suggestions",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "knowledge",
-      "summary": "Helpful/not-helpful feedback, review dates/stale flags, article versions and deterministic resolution suggestions on incidents.",
+      "summary": "Helpful/not-helpful feedback with optional comments and signed public token links, review cadence/due-date freshness flags and mark-reviewed worklist/CLI, immutable version snapshots with history and restore-as-draft, deterministic tenant-scoped relevance search behind a swappable provider contract, and ranked published-article suggestions plus ticket linking (requester-safe projection) are implemented.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3641,12 +3688,36 @@
         "knowledge",
         "incidents"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/KnowledgeService.php",
+        "src/Services/KnowledgePolicies.php",
+        "src/Services/LocalKnowledgeSearchProvider.php",
+        "src/Contracts/KnowledgeSearchProviderInterface.php",
+        "src/Dto/KnowledgeFeedbackDTO.php",
+        "src/Dto/KnowledgeVersionDTO.php",
+        "src/Data/Json/JsonKnowledgeFeedbackRepository.php",
+        "src/Data/Json/JsonKnowledgeVersionRepository.php",
+        "src/Controllers/KnowledgeController.php",
+        "src/Modules/KnowledgeModule.php",
+        "src/Services/KnowledgeQualityMigrationService.php",
+        "config/forms/knowledge.json",
+        "config/forms/ticket_update.json",
+        "public/assets/js/pages/knowledge.js",
+        "public/assets/js/pages/knowledge-feedback.js",
+        "public/assets/js/ui/knowledge-panel.js",
+        "public/assets/js/pages/ticket-detail.js",
+        "public/assets/js/pages/ticket-new.js",
+        "bin/knowledge-review",
+        "bin/migrate-knowledge-quality"
+      ],
       "issues": [
         "#11"
       ],
-      "gapIds": [
-        "gap_knowledge_quality_loop"
+      "gapIds": [],
+      "docs": [
+        "docs/knowledge-quality.md",
+        "docs/itsm-modules.md",
+        "docs/tenant-transfer.md"
       ]
     },
     {
@@ -4415,14 +4486,18 @@
       "componentIds": [
         "knowledge"
       ],
-      "description": "Draft/review/publish/archive knowledge articles linked to services/CIs with basic search and protected attachments.",
+      "description": "Draft/review/publish/archive knowledge articles linked to services/CIs with helpfulness feedback, review cadence/freshness flags, version history/restore, relevance search/suggestions, incident links and protected attachments.",
       "contentSections": [
         "article lifecycle",
         "service/CI coverage",
         "search and categories",
         "attachments",
         "audience badges and internal/end-user filter",
-        "Work Plaza end-user Help isolation"
+        "Work Plaza end-user Help isolation",
+        "helpful/not-helpful feedback",
+        "review cadence and overdue/due-soon flags",
+        "version history and restore as draft",
+        "resolution suggestions and incident links"
       ],
       "roleFit": {
         "service_manager": 2,
@@ -5394,7 +5469,7 @@
     {
       "id": "gap_knowledge_quality_loop",
       "title": "Knowledge lacks quality feedback, versions and freshness loop",
-      "description": "Staff KCS lifecycle, internal/end_user audience and Work Plaza Help are implemented; helpfulness feedback, review dates/stale freshness flags, article version retrieval and deterministic resolution suggestions on incidents remain absent.",
+      "description": "Implemented #11: staff/requester helpfulness feedback with optional comments and signed public token links, review cadence/due dates with overdue/due-soon flags and mark-reviewed/review CLI, immutable article version history with restore-as-draft, deterministic tenant-scoped relevance search behind a provider contract, and resolution suggestions/ticket linking with requester-safe projections; offline bin/migrate-knowledge-quality handles existing articles.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5406,7 +5481,7 @@
         "knowledge"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#11"
       ]
@@ -7473,7 +7548,7 @@
         "Resolved gaps remain in the model with implementation summaries for history; role and component gap lists point only to non-resolved gaps",
         "Product model now includes core object authorization/security catalog/OpenAPI route contract and durable job/reporting-read-model foundations; README, design guide and module/platform docs describe the same current state",
         "Enterprise IAM hardening (SSO/OIDC/SAML, MFA, SCIM, quotas) remains open; PostgreSQL partitioning, archive partitions and scoped full-text search are implemented (DEC-059)",
-        "Remaining open gaps are product goals/backlog/outcome workspace, product area hierarchy, portfolio inventory/finance/demand, strategy traceability, team capacity/skills/handoffs, unified service risk register, knowledge quality loop, customer/contract dashboards and scheduled reports, advanced workflow orchestration, monitoring integration role/recipe, outbound webhooks and enterprise IAM hardening"
+        "At the time of DEC-058 the remaining open gaps were product goals/backlog/outcome workspace, product area hierarchy, portfolio inventory/finance/demand, strategy traceability, team capacity/skills/handoffs, unified service risk register, knowledge quality loop, customer/contract dashboards and scheduled reports, advanced workflow orchestration, monitoring integration role/recipe, outbound webhooks and enterprise IAM hardening; #11 and #78-#81 are now implemented."
       ]
     },
     {

@@ -23,6 +23,8 @@ use TinyTickets\Dto\FeedbackDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\ImprovementActionDTO;
 use TinyTickets\Dto\KnowledgeArticleDTO;
+use TinyTickets\Dto\KnowledgeFeedbackDTO;
+use TinyTickets\Dto\KnowledgeVersionDTO;
 use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\PirDTO;
 use TinyTickets\Dto\ProblemDTO;
@@ -82,7 +84,7 @@ final class TenantTransferService
         'problemCounters', 'serviceRequestCounters', 'knowledgeCounters', 'releaseCounters',
     ];
     private const FULL_SECTIONS = [
-        'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'pirs', 'improvementActions', 'attachments', 'majorIncidentUpdates',
+        'tickets', 'changes', 'problems', 'serviceRequests', 'feedback', 'knowledgeFeedback', 'pirs', 'improvementActions', 'attachments', 'majorIncidentUpdates',
     ];
 
     public function __construct(private readonly App $app)
@@ -151,6 +153,7 @@ final class TenantTransferService
             'slaCalendars' => array_map(static fn (SlaCalendarDTO $c): array => $c->toArray(), $this->app->slaCalendarsRepo->forTenant($tenantId)),
             'slaPolicies' => array_values(array_map(static fn (SlaPolicyDTO $p): array => $p->toArray(), array_filter([$this->app->slaPoliciesRepo->findForTenant($tenantId)]))),
             'knowledge' => array_map(static fn (KnowledgeArticleDTO $k): array => $k->toArray(), $this->app->knowledgeRepo->forTenant($tenantId)),
+            'knowledgeVersions' => array_map(static fn (KnowledgeVersionDTO $v): array => $v->toArray(), $this->app->knowledgeVersionRepo->forTenant($tenantId)),
             'changeTemplates' => array_map(static fn (ChangeTemplateDTO $t): array => $t->toArray(), $this->app->changeTemplatesRepo->forTenant($tenantId)),
             'calendarWindows' => array_map(static fn (ChangeCalendarWindowDTO $w): array => $w->toArray(), $this->app->calendarWindowsRepo->forTenant($tenantId)),
             'releases' => array_map(static fn (ReleaseDTO $r): array => $r->toArray(), $this->app->releasesRepo->forTenant($tenantId)),
@@ -280,6 +283,7 @@ final class TenantTransferService
                 $warnings[] = 'Doc Drawer connector definitions are exported without credentials; configure connector credentials after import/clone.';
             }
             $sections['feedback'] = array_map(static fn (FeedbackDTO $f): array => $f->toArray(), $this->app->feedbackRepo->forTenant($tenantId));
+            $sections['knowledgeFeedback'] = array_map(static fn (KnowledgeFeedbackDTO $f): array => $f->toArray(), $this->app->knowledgeFeedbackRepo->forTenant($tenantId));
             $sections['privacyRequests'] = $this->app->privacyRequests->exportForTenant($tenantId);
             $sections['privacyRestrictions'] = $this->app->privacy->exportRestrictionsForTenant($tenantId);
             $sections['pirs'] = array_map(static fn (PirDTO $p): array => $p->toArray(), $this->app->pirRepo->forTenant($tenantId));
@@ -1710,12 +1714,34 @@ final class TenantTransferService
             $raw['tenantId'] = $realTarget;
             $raw['reference'] = $dry ? (string) ($raw['reference'] ?? 'KB-000000') : $this->app->sequenceRepo->nextKnowledgeNumber($realTarget);
             $raw['authorId'] = $this->mapId($raw['authorId'] ?? null, $userMap) ?? $ctx->user->id;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap) ?? $raw['authorId'];
             $raw['reviewerId'] = $this->mapId($raw['reviewerId'] ?? null, $userMap);
             $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
             $raw['events'] = $this->mapEvents($raw['events'] ?? [], $userMap);
             $counts['knowledge']++;
             if (!$dry) {
                 $this->app->knowledgeRepo->save(KnowledgeArticleDTO::fromArray($raw));
+            }
+        }
+        $counts['knowledgeVersions'] = 0;
+        foreach (($sections['knowledgeVersions'] ?? []) as $raw) {
+            if (!is_array($raw)) {
+                continue;
+            }
+            $oldArticleId = is_string($raw['articleId'] ?? null) ? $raw['articleId'] : '';
+            $newArticleId = $knowledgeMap[$oldArticleId] ?? null;
+            if ($newArticleId === null) {
+                continue;
+            }
+            $raw['id'] = Ids::new('kbv');
+            $raw['tenantId'] = $realTarget;
+            $raw['articleId'] = $newArticleId;
+            $raw['ownerId'] = $this->mapId($raw['ownerId'] ?? null, $userMap);
+            $raw['createdById'] = $this->mapId($raw['createdById'] ?? null, $userMap);
+            $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+            $counts['knowledgeVersions']++;
+            if (!$dry) {
+                $this->app->knowledgeVersionRepo->save(KnowledgeVersionDTO::fromArray($raw));
             }
         }
 
@@ -1730,6 +1756,27 @@ final class TenantTransferService
         $deferredDuplicateLinks = [];
         $releaseMap = [];
         $full = ($sections['counters'] ?? null) !== null || array_key_exists('tickets', $sections) || array_key_exists('changes', $sections);
+        $counts['knowledgeFeedback'] = 0;
+        if ($full && $includeTransactions) {
+            foreach (($sections['knowledgeFeedback'] ?? []) as $raw) {
+                if (!is_array($raw)) {
+                    continue;
+                }
+                $oldArticleId = is_string($raw['articleId'] ?? null) ? $raw['articleId'] : '';
+                $newArticleId = $knowledgeMap[$oldArticleId] ?? null;
+                if ($newArticleId === null) {
+                    continue;
+                }
+                $raw['id'] = Ids::new('kbf');
+                $raw['tenantId'] = $realTarget;
+                $raw['articleId'] = $newArticleId;
+                $raw['submittedById'] = $this->mapId($raw['submittedById'] ?? null, $userMap);
+                $counts['knowledgeFeedback']++;
+                if (!$dry) {
+                    $this->app->knowledgeFeedbackRepo->save(KnowledgeFeedbackDTO::fromArray($raw));
+                }
+            }
+        }
         $importReleases = function () use ($sections, $realTarget, $dry, $ctx, $userMap, $groupMap, $windowMap, &$changeMap, &$ticketMap, &$counts, &$releaseMap): void {
             $counts['releases'] = 0;
             foreach (($sections['releases'] ?? []) as $raw) {
@@ -1804,6 +1851,7 @@ final class TenantTransferService
                 $raw['groupId'] = $this->mapId($raw['groupId'] ?? null, $groupMap);
                 $raw['assigneeId'] = $this->mapId($raw['assigneeId'] ?? null, $userMap);
                 $raw['assetIds'] = $this->mapList($raw['assetIds'] ?? [], $assetMap);
+                $raw['knowledgeArticleIds'] = $this->mapList($raw['knowledgeArticleIds'] ?? [], $knowledgeMap);
                 $raw['customerOrganisationId'] = $this->mapId($raw['customerOrganisationId'] ?? null, $orgMap);
                 $raw['customerContactId'] = $this->mapId($raw['customerContactId'] ?? null, $contactMap);
                 $raw['siteId'] = $this->mapId($raw['siteId'] ?? null, $siteMap);

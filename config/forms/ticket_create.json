@@ -374,6 +374,26 @@
       }
     },
     {
+      "name": "knowledgeArticleIds",
+      "label": {
+        "en": "Linked knowledge articles",
+        "de": "Verknüpfte Wissensartikel",
+        "ru": "Связанные статьи базы знаний"
+      },
+      "type": "multiselect-table",
+      "col": 12,
+      "required": false,
+      "optionsSource": "knowledgeArticles",
+      "visibleIf": {
+        "permission": "tickets.update"
+      },
+      "help": {
+        "en": "Optional: link published KCS articles that already describe this issue or its fix.",
+        "de": "Optional: verknüpfen Sie veröffentlichte KCS-Artikel, die dieses Problem oder seine Lösung bereits beschreiben.",
+        "ru": "Необязательно: свяжите опубликованные статьи KCS, которые уже описывают проблему или её решение."
+      }
+    },
+    {
       "name": "assetIds",
       "label": {
         "en": "Affected CIs / services",

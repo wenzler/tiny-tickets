@@ -16,15 +16,15 @@ Platform administrators and tenant administrators (for their assigned tenants) c
   "sections": {
     "tenant": {"name": "...", "slug": "...", "supportEmail": "...", "timezone": "UTC", "brandColor": "#4f8cff"},
     "users": [], "groups": [], "routingRules": [], "assets": [], "categories": [],
-    "valueLists": [], "slaLevels": [], "knowledge": [], "changeTemplates": [],
+    "valueLists": [], "slaLevels": [], "knowledge": [], "knowledgeVersions": [], "changeTemplates": [],
     "calendarWindows": [], "mailQueues": []
   },
   "integrity": {"algorithm": "sha256", "sectionsSha256": "..."}
 }
 ```
 
-- **`mode: "blueprint"`** contains tenant settings, users, support groups, routing rules, CIs, custom categories, tenant option lists, SLA matrix, knowledge articles, change templates, calendar windows and mail queues.
-- **`mode: "full"`** adds `tickets`, `changes`, `problems`, `serviceRequests`, `feedback`, `pirs`, `improvementActions`, `attachments` (metadata plus base64 content and SHA-256) and per-tenant `counters`.
+- **`mode: "blueprint"`** contains tenant settings, users, support groups, routing rules, CIs, custom categories, tenant option lists, SLA matrix, knowledge articles plus their immutable `knowledgeVersions` snapshots, change templates, calendar windows and mail queues.
+- **`mode: "full"`** adds `tickets`, `changes`, `problems`, `serviceRequests`, `feedback`, `knowledgeFeedback` (transactional helpfulness votes), `pirs`, `improvementActions`, `attachments` (metadata plus base64 content and SHA-256) and per-tenant `counters`. Ticket `knowledgeArticleIds` are included with tickets and remapped to cloned/imported article ids.
 - `integrity.sectionsSha256` is the SHA-256 of the canonical JSON encoding of `sections`. Import/clone verifies it and rejects modified or truncated files with `422 validation_failed`.
 - Archived cold records and outbox email bodies are **not** exported; full export adds a warning saying so.
 
@@ -55,7 +55,7 @@ On import:
 **Merge import** (`POST /api/tenants/{id}/import`) requires platform scope and merges into an existing tenant:
 
 - support groups match by `code`; CIs by `ciNumber`; users by email; SLA levels by `criticality + environment`; routing rules by name; change templates by name; calendar windows by `name + start`; categories by `objectType + id`; value lists by `listKey + id`; mail queues by email;
-- knowledge articles, calendar windows/transactions always get new ids/references; transaction records are imported as fresh copies (re-importing a full bundle duplicates transactions, while configuration stays idempotent);
+- knowledge articles and their versions, calendar windows/transactions always get new ids/references; knowledge version `articleId`/`ownerId`/`createdById`/asset references and feedback `articleId`/`submittedById` references are remapped (feedback is imported only from full transactional bundles); ticket `knowledgeArticleIds` reference remapped article ids; transaction records are imported as fresh copies (re-importing a full bundle duplicates transactions, while configuration stays idempotent);
 - ticket/change/problem/service-request references use fresh per-tenant counters (`INC-...`, `CHG-...`, `PRB-...`, `SR-...`, `KB-...`); counters are merged with `max()` so future numbering never regresses;
 - cross-references are remapped: group memberships, routing rule groups, CI owners/support groups/dependencies/DCIM parents, ticket/change/problem/request/feedback/PIR links, role-assignment queue/CI scopes, comment/event actor ids, attachment parent ids (`sale_sail_mail_message`, `sale_sail_offer`) and Sale Sail prospect/lead/opportunity/offer/activity ids, owner ids and offer approval actor ids (`submittedById`/`decidedById`) and links to Tiny Tickets customers/users (fresh `ssc`/`ssp`/`ssl`/`sso`/`ssf`/`ssa` ids), plus scheduled report filters (`serviceId`, `groupId`, `customerOrganisationId`, `contractId`);
 - attachments have their content SHA-256 checked before storage and receive new ids;

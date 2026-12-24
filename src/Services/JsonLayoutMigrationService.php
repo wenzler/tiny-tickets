@@ -18,7 +18,7 @@ final class JsonLayoutMigrationService
     /** Legacy tenant-scoped item files and their generation-2 location inside tenants/<tenantId>/. */
     public const TENANT_FILES = [
         'groups.json', 'assets.json', 'tickets.json', 'changes.json', 'problems.json',
-        'service_requests.json', 'knowledge.json', 'attachments.json', 'routing_rules.json',
+        'service_requests.json', 'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'attachments.json', 'routing_rules.json',
         'outbox.json', 'mail_queues.json', 'tenant_directories.json', 'tenant_categories.json',
         'tenant_value_lists.json', 'sla_levels.json', 'sla_calendars.json', 'sla_policies.json', 'sla_alerts.json', 'mail_agents.json', 'change_templates.json',
         'change_calendar_windows.json', 'releases.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',

@@ -64,6 +64,8 @@ final class TicketDTO
         public ?string $majorStatus = null,
         public ?string $duplicateOfTicketId = null,
         public bool $legalHold = false,
+        /** @var string[] Linked published KCS knowledge article ids. */
+        public array $knowledgeArticleIds = [],
     ) {
     }
 
@@ -85,6 +87,12 @@ final class TicketDTO
         foreach (($data['assetIds'] ?? []) as $assetId) {
             if (is_string($assetId) && $assetId !== '' && !in_array($assetId, $assetIds, true)) {
                 $assetIds[] = $assetId;
+            }
+        }
+        $knowledgeArticleIds = [];
+        foreach (($data['knowledgeArticleIds'] ?? []) as $articleId) {
+            if (is_string($articleId) && $articleId !== '' && !in_array($articleId, $knowledgeArticleIds, true)) {
+                $knowledgeArticleIds[] = $articleId;
             }
         }
 
@@ -135,6 +143,7 @@ final class TicketDTO
             isset($data['majorStatus']) && $data['majorStatus'] !== '' ? (string) $data['majorStatus'] : null,
             isset($data['duplicateOfTicketId']) && $data['duplicateOfTicketId'] !== '' ? (string) $data['duplicateOfTicketId'] : null,
             (bool) ($data['legalHold'] ?? false),
+            $knowledgeArticleIds,
         );
     }
 
@@ -187,6 +196,7 @@ final class TicketDTO
             'majorStatus' => $this->majorStatus,
             'duplicateOfTicketId' => $this->duplicateOfTicketId,
             'legalHold' => $this->legalHold,
+            'knowledgeArticleIds' => array_values($this->knowledgeArticleIds),
         ];
     }
 

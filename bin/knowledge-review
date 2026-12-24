@@ -1,0 +1,76 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Report published knowledge articles with overdue or upcoming review dates.
+ *
+ * Usage:
+ *   php bin/knowledge-review [--tenant=<slug|id>] [--due-days=14] [--json]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+
+$args = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $args['help'] = '1';
+    } elseif (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $args[$parts[0]] = $parts[1] ?? '1';
+    }
+}
+if (isset($args['help'])) {
+    echo "Usage: php bin/knowledge-review [--tenant=<slug|id>] [--due-days=14] [--json]\n";
+    echo "Lists published knowledge articles with overdue or upcoming review dates (read-only).\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+try {
+    $app = new App($config);
+    if (!$app->setup->isInitialized()) {
+        throw new RuntimeException('Tiny Tickets is not initialized yet.');
+    }
+    $tenantArg = trim((string) ($args['tenant'] ?? ''));
+    $dueDays = max(1, min(365, (int) ($args['due-days'] ?? 14)));
+    $tenants = [];
+    if ($tenantArg !== '') {
+        $tenant = $app->tenantsRepo->find($tenantArg) ?? $app->tenantsRepo->findBySlug($tenantArg);
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantArg);
+        }
+        $tenants[] = $tenant;
+    } else {
+        $tenants = $app->tenantsRepo->all();
+    }
+    $rows = [];
+    $totals = ['tenants' => count($tenants), 'published' => 0, 'overdue' => 0, 'dueSoon' => 0, 'unscheduled' => 0];
+    foreach ($tenants as $tenant) {
+        $review = $app->knowledgeService->reviewForTenant($tenant->id, $dueDays);
+        $totals['published'] += $review['counts']['published'] ?? 0;
+        $totals['overdue'] += $review['counts']['overdue'] ?? 0;
+        $totals['dueSoon'] += $review['counts']['dueSoon'] ?? 0;
+        $totals['unscheduled'] += $review['counts']['unscheduled'] ?? 0;
+        foreach ($review['items'] as $item) {
+            $item['tenantId'] = $tenant->id;
+            $item['tenant'] = $tenant->slug;
+            $rows[] = $item;
+        }
+    }
+    $payload = ['ok' => true, 'dueSoonDays' => $dueDays, 'totals' => $totals, 'items' => $rows];
+    if (isset($args['json'])) {
+        echo json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        exit(0);
+    }
+    echo sprintf("Knowledge review (%d-day window): %d overdue, %d due soon, %d unscheduled across %d tenant(s)\n", $dueDays, $totals['overdue'], $totals['dueSoon'], $totals['unscheduled'], $totals['tenants']);
+    foreach ($rows as $row) {
+        echo sprintf("  [%s] %s %s - due %s (%s)\n", $row['tenant'], $row['reference'], $row['title'], $row['reviewDueAt'] ?? '-', $row['reviewState']);
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Knowledge review failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}

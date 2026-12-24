@@ -83,6 +83,66 @@
       ]
     },
     {
+      "name": "ownerId",
+      "label": {
+        "en": "Article owner",
+        "de": "Artikelverantwortlich",
+        "ru": "Владелец статьи"
+      },
+      "type": "autocomplete",
+      "col": 6,
+      "required": false,
+      "optionsSource": "assignableUsers",
+      "help": {
+        "en": "Person responsible for keeping this article accurate and scheduling reviews. Defaults to the author.",
+        "de": "Person, die diesen Artikel aktuell hält und Überprüfungen plant. Standardmäßig der Autor.",
+        "ru": "Человек, отвечающий за актуальность статьи и планирование проверок. По умолчанию автор."
+      }
+    },
+    {
+      "name": "reviewIntervalDays",
+      "label": {
+        "en": "Review cadence",
+        "de": "Überprüfungsintervall",
+        "ru": "Интервал проверки"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "default": "90",
+      "help": {
+        "en": "Published articles become overdue when the review date passes; owners can mark an article reviewed from the article dialog.",
+        "de": "Veröffentlichte Artikel werden überfällig, wenn das Überprüfungsdatum überschritten ist; Verantwortliche können den Artikel im Dialog als überprüft markieren.",
+        "ru": "Опубликованные статьи становятся просроченными после даты проверки; владельцы могут отметить проверку в диалоге статьи."
+      },
+      "options": [
+        {
+          "value": "0",
+          "label": "No automatic review"
+        },
+        {
+          "value": "30",
+          "label": "Every 30 days"
+        },
+        {
+          "value": "60",
+          "label": "Every 60 days"
+        },
+        {
+          "value": "90",
+          "label": "Every 90 days"
+        },
+        {
+          "value": "180",
+          "label": "Every 180 days"
+        },
+        {
+          "value": "365",
+          "label": "Every 365 days"
+        }
+      ]
+    },
+    {
       "name": "tags",
       "label": {
         "en": "Tags (comma/space separated)",

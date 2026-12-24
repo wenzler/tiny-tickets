@@ -52,8 +52,8 @@ export async function renderNotificationSettingsPage(navCtx) {
       </section>
       <section class="tt-card mb-4" aria-labelledby="ns-queues-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-inboxes" aria-hidden="true"></i>${escapeHtml(t('pages.notificationSettings.queuesCardTitle'))}`, subtitleHtml: `${escapeHtml(t('pages.notificationSettings.queuesCardSubtitleBefore'))} <a href="#/data/support-queues">${escapeHtml(t('pages.notificationSettings.supportQueuesLink'))}</a>${escapeHtml(t('pages.notificationSettings.queuesCardSubtitleMid'))} <a href="#/data/groups">${escapeHtml(t('pages.notificationSettings.groupsLink'))}</a>.`, headingId: "ns-queues-title" })}
-        <div class="tt-card-body tt-card-body-flush">
-          ${groups.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="${escapeHtml(t('pages.notificationSettings.tableAria'))}"><thead><tr><th>${escapeHtml(t('pages.notificationSettings.colQueue'))}</th><th>${escapeHtml(t('pages.notificationSettings.colMailAccount'))}</th><th class="text-center">${escapeHtml(t('pages.notificationSettings.colInboundCapable'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="p-4 small text-body-secondary">${escapeHtml(t('pages.notificationSettings.noGroups'))}</div>`}
+        <div class="tt-card-body">
+          ${groups.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="${escapeHtml(t('pages.notificationSettings.tableAria'))}"><thead><tr><th>${escapeHtml(t('pages.notificationSettings.colQueue'))}</th><th>${escapeHtml(t('pages.notificationSettings.colMailAccount'))}</th><th class="text-center">${escapeHtml(t('pages.notificationSettings.colInboundCapable'))}</th></tr></thead><tbody>${rows}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('pages.notificationSettings.noGroups'))}</div>`}
         </div>
       </section>
       <div class="d-flex flex-wrap gap-2 mb-4">

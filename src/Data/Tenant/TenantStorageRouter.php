@@ -34,6 +34,8 @@ final class TenantStorageRouter implements StorageInterface, RecordStoreInterfac
         'problems.json' => 'tiny_tickets',
         'service_requests.json' => 'tiny_tickets',
         'knowledge.json' => 'tiny_tickets',
+        'knowledge_feedback.json' => 'tiny_tickets',
+        'knowledge_versions.json' => 'tiny_tickets',
         'feedback.json' => 'tiny_tickets',
         'pirs.json' => 'tiny_tickets',
         'improvement_actions.json' => 'tiny_tickets',
