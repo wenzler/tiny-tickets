@@ -611,6 +611,9 @@ test('Governance compliance page renders assessments, findings, schedules, frame
   for (const id of ['governance-assessments-table', 'governance-findings-table', 'governance-schedules-table', 'governance-dossiers-table', 'governance-obligations-table', 'governance-mappings-table', 'governance-templates-table']) {
     assert.ok(body.querySelector(`#${id}`)?.closest('.bootstrap-table'), `${id} uses Bootstrap Table`);
   }
+  const frameworksSection = body.querySelector('[data-governance-framework="nis2"]')?.closest('section');
+  const mappingsSection = body.querySelector('#governance-mappings-table')?.closest('section');
+  assert.ok(frameworksSection && mappingsSection && frameworksSection !== mappingsSection, 'frameworks and cross-framework mappings render in separate cards');
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-assessment"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="new-schedule"]'));
   assert.ok(document.querySelector('[data-page-actions] [data-governance-compliance-action="apply-schedule-preset"]'));

@@ -356,7 +356,7 @@ final class TenantTransferService
         if ($name === '') {
             $name = ((string) ($sourceTenant['name'] ?? 'Imported')) . ' (copy)';
         }
-        $slug = Input::str($opts, 'slug', '') ?? '';
+        $slug = Input::slugify(Input::str($opts, 'slug', '') ?? '');
         if ($slug === '') {
             $base = Input::slugify(((string) ($sourceTenant['slug'] ?? 'tenant')) . '-copy');
             $slug = $base !== '' ? $base : 'tenant-copy';
@@ -385,9 +385,9 @@ final class TenantTransferService
             if (mb_strlen($name) < 2 || mb_strlen($name) > 100) {
                 $errors['name'] = 'Tenant name must be between 2 and 100 characters.';
             }
-            if (!Input::isSlug(strtolower($slug))) {
-                $errors['slug'] = 'Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
-            } elseif ($this->app->tenantsRepo->findBySlug(strtolower($slug)) !== null) {
+            if (!Input::isSlug($slug)) {
+                $errors['slug'] = 'Use 2-32 letters, numbers or hyphens; start and end with a letter or number.';
+            } elseif ($this->app->tenantsRepo->findBySlug($slug) !== null) {
                 $errors['slug'] = 'This slug is already used by another tenant.';
             }
             if ($errors !== []) {

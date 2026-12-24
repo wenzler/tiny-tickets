@@ -202,11 +202,11 @@ final class TenantService
         if (Input::has($input, 'slug') || $isCreate) {
             $rawSlug = Input::str($input, 'slug', '') ?? '';
             if ($rawSlug === '' && $isCreate) {
-                $rawSlug = Input::slugify($name);
+                $rawSlug = $name;
             }
-            $slug = strtolower($rawSlug);
+            $slug = Input::slugify($rawSlug);
             if (!Input::isSlug($slug)) {
-                $errors['slug'] = 'Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.';
+                $errors['slug'] = 'Use 2-32 letters, numbers or hyphens; start and end with a letter or number.';
             }
         }
         if (!isset($errors['slug']) && $slug !== '') {

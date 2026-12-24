@@ -454,3 +454,35 @@ test('card head component renders title, subtitle, extras and actions in shared 
   assert.match(html, /class="tt-card-actions"/);
   assert.match(html, /data-action="x"/);
 });
+
+
+test('FormRenderer normalizes uppercase and lowercase/slug fields before validation and submit', () => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const renderer = new FormRenderer({
+    form: {
+      id: 'normalize_form',
+      fields: [
+        { name: 'slug', type: 'text', label: 'Slug', required: true, minLength: 2, maxLength: 32, lowercase: true, slug: true, pattern: '^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$', patternMessage: 'Use letters, numbers or hyphens.' },
+        { name: 'key', type: 'text', label: 'Key', required: true, uppercase: true, pattern: '[A-Z][A-Z0-9]{1,9}' },
+      ],
+    },
+    meta: {},
+    permissions: [],
+    onSubmit: async () => {},
+  });
+  renderer.mount(host);
+  const slugInput = host.querySelector('[name="slug"]');
+  slugInput.value = 'Acme Corp';
+  slugInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(slugInput.value, 'acme corp', 'typing lowercases slug immediately without interrupting spaces');
+  slugInput.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.equal(slugInput.value, 'acme-corp', 'blur/change slugifies the field');
+  const keyInput = host.querySelector('[name="key"]');
+  keyInput.value = 'ab1';
+  keyInput.dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(keyInput.value, 'AB1', 'uppercase keys normalize while typing');
+  assert.equal(renderer.validate(), true);
+  assert.deepEqual(renderer.getValues(), { slug: 'acme-corp', key: 'AB1' });
+  host.remove();
+});

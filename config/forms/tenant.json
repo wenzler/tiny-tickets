@@ -43,15 +43,17 @@
       "minLength": 2,
       "maxLength": 32,
       "pattern": "^[a-z0-9][a-z0-9\\-]{0,30}[a-z0-9]$",
+      "lowercase": true,
+      "slug": true,
       "patternMessage": {
-        "en": "Use 2-32 lowercase letters, numbers or hyphens; start and end with a letter or number.",
-        "de": "Verwenden Sie 2-32 Kleinbuchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
-        "ru": "Используйте 2-32 строчные буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
+        "en": "Use 2-32 letters, numbers or hyphens; start and end with a letter or number.",
+        "de": "Verwenden Sie 2-32 Buchstaben, Zahlen oder Bindestriche; beginnen und enden Sie mit einem Buchstaben oder einer Zahl.",
+        "ru": "Используйте 2-32 буквы, цифры или дефисы; начинайте и заканчивайте буквой или цифрой."
       },
       "help": {
-        "en": "Unique workspace identifier.",
-        "de": "Eindeutige Arbeitsbereichskennung.",
-        "ru": "Уникальный идентификатор рабочего пространства."
+        "en": "Unique workspace identifier; converted to lowercase letters, numbers and hyphens automatically.",
+        "de": "Eindeutige Arbeitsbereichskennung; wird automatisch in Kleinbuchstaben, Zahlen und Bindestriche umgewandelt.",
+        "ru": "Уникальный идентификатор рабочего пространства; автоматически приводится к строчным буквам, цифрам и дефисам."
       },
       "requiredMessage": {
         "en": "Enter a slug.",

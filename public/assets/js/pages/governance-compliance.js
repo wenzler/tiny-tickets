@@ -973,11 +973,10 @@ export async function renderGovernanceCompliancePage(navCtx) {
       <section class="tt-card mb-3" aria-labelledby="governance-frameworks-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-bank" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.frameworksTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.frameworksSubtitle')), headingId: 'governance-frameworks-title' })}
         <div class="tt-card-body"><div class="row g-2">${frameworkCards}</div></div>
-        <div class="tt-card-body border-top">
-          <h3 class="h6 fw-bold">${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}</h3>
-          <p class="small text-body-secondary">${escapeHtml(t('pages.governanceCompliance.mappingsSubtitle'))}</p>
-          <table id="governance-mappings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}"></table>
-        </div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" aria-labelledby="governance-mappings-title">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shuffle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.mappingsSubtitle')), headingId: 'governance-mappings-title' })}
+        <div class="tt-card-body"><table id="governance-mappings-table" aria-label="${escapeHtml(t('pages.governanceCompliance.mappingsTitle'))}"></table></div>
       </section>
       <section class="tt-card tt-table-card" aria-labelledby="governance-templates-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceCompliance.templatesTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceCompliance.templatesSubtitle')), headingId: 'governance-templates-title' })}

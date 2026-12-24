@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.2",
+  "modelVersion": "2026.12.24.3",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3324,6 +3324,117 @@
       ]
     },
     {
+      "id": "tenant_team_scoping",
+      "label": "Tenant team layer for sales and drawer ownership",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Tenant-scoped teams with members/managers shared by Sale Sail sales teams and Doc Drawer team drawers; support groups remain routing-only; export/clone/delete lifecycle and team-scoped access/ownership seams.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/roles-and-directory.md",
+        "docs/sale-sail.md",
+        "docs/doc-drawer.md"
+      ],
+      "issues": [
+        "#70"
+      ],
+      "gapIds": [
+        "gap_tenant_team_layer"
+      ]
+    },
+    {
+      "id": "sales_team_ownership_mail_privacy",
+      "label": "Sale Sail sales teams, ownership indicators and mail sharing modes",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Team-scoped sales views, prominent owner/team badges and collision warnings across leads/opportunities/companies/contacts, explicit owner-only/team-shared/tenant-view-all mail visibility with manager oversight/audit, and concrete mail examples/visibility matrix.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/sale-sail.md"
+      ],
+      "issues": [
+        "#71",
+        "#76"
+      ],
+      "gapIds": [
+        "gap_sales_team_mail_privacy"
+      ]
+    },
+    {
+      "id": "drawer_team_admin_scope",
+      "label": "Scoped drawer administration, team-owned drawers and approval isolation",
+      "status": "planned",
+      "componentId": "doc_drawer",
+      "summary": "Explicit non-tenant-scoped drawer/team admin and approval semantics, team-owned drawers with manager oversight, no cross-drawer/cross-team approval or admin leaks, preserved four-eyes and node ACL ceilings.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "doc_drawer_workspace"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/doc-drawer.md",
+        "docs/roles-and-directory.md"
+      ],
+      "issues": [
+        "#72"
+      ],
+      "gapIds": [
+        "gap_drawer_team_admin_scope"
+      ]
+    },
+    {
+      "id": "per_app_data_management_views",
+      "label": "App-focused data management over the shared registry",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Filter catalog metadata by app/module and surface focused app data-management views without duplicating DataAdminRegistry stores, generic endpoints, maker-checker staging or audit logging.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/itsm-modules.md",
+        "docs/platform-shell.md"
+      ],
+      "issues": [
+        "#73"
+      ],
+      "gapIds": [
+        "gap_per_app_data_management"
+      ]
+    },
+    {
       "id": "webhooks_event_stream",
       "label": "Webhooks, outbound event stream and scoped integration API",
       "status": "planned",
@@ -4899,6 +5010,107 @@
       "status": "open",
       "issues": [
         "#69"
+      ]
+    },
+    {
+      "id": "gap_tenant_team_layer",
+      "title": "No reusable tenant team layer for sales and drawer ownership",
+      "description": "Tenant users, support groups (service-desk routing) and directory groups exist, but there is no generic organizational team with member/manager roles that Sale Sail sales teams or Doc Drawer team-owned drawers can share. Support groups must not be overloaded as sales/drawer teams (#70).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "directory_identity"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#70"
+      ]
+    },
+    {
+      "id": "gap_sales_team_mail_privacy",
+      "title": "Sale Sail lacks sales teams, ownership collision cues and explicit mail sharing modes",
+      "description": "Sale Sail has owner-scoped records (own + unassigned vs manager viewAll) and owner filters, but no sales-team layer/team views, no prominent company/contact ownership collision indicators, and no explicit thread/mailbox privacy policy separating own/unassigned/team/manager/compliance visibility. Raw notes also request concrete mail examples and a role visibility matrix (#71, #76).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "mail_gateway"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#71",
+        "#76"
+      ]
+    },
+    {
+      "id": "gap_drawer_team_admin_scope",
+      "title": "Doc Drawer drawer-admin/team isolation and approval scoping are unclear",
+      "description": "Drawer-scoped role assignments and ACLs exist, but tenant-scoped drawer_admin can administer and approve all drawers; templates/connectors/global admin capabilities are tenant-level and there is no team/manager drawer ownership model. Teams/managers need scoped drawer administration and approval isolation without accidental tenant-wide admin (#72).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "doc_drawer",
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#72"
+      ]
+    },
+    {
+      "id": "gap_per_app_data_management",
+      "title": "Data management is only exposed as a mixed tenant-wide catalogue",
+      "description": "DataAdminRegistry contributors carry app/module/group metadata, but the UI/API exposes one unfiltered #/data catalogue rather than focused app-scoped views for app-contributed option lists/resources; users in an app should see the elements relevant to that app while keeping the shared registry, maker-checker/audit flow and central data-admin view (#73).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#73"
+      ]
+    },
+    {
+      "id": "gap_design_vision_docs",
+      "title": "No high-level design-vision/plugin guide and README duplicates detailed docs",
+      "description": "Architecture/design rules are spread across AGENTS.md and many docs, with no concise direction guide for built-in vs plugin app contributors and a ~965-line README duplicating feature/API/data/test details. Add a DESIGN_VISION guide linked from AGENTS and slim README into a concise overview with documentation links (#74, #75).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "low",
+      "status": "open",
+      "issues": [
+        "#74",
+        "#75"
       ]
     },
     {

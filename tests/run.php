@@ -6240,9 +6240,10 @@ test('tenant app bindings, app contexts, platform control client, app events and
 
     // Default tenant (no app bindings): documents live in apps/tiny_tickets and blobs in blobs/tiny_tickets.
     $defaultTenant = $app->tenantService->create($adminCtx, [
-        'name' => 'Default Namespace ' . $tag, 'slug' => 'default-ns-' . $tag, 'timezone' => 'UTC',
+        'name' => 'Default Namespace ' . $tag, 'slug' => 'Default NS ' . $tag . ' Mixed', 'timezone' => 'UTC',
         'admin' => ['name' => 'Default Namespace Admin', 'email' => 'default.ns.' . $tag . '@example.test', 'password' => $password],
     ]);
+    same('default-ns-' . $tag . '-mixed', $defaultTenant->slug, 'tenant slug is normalized from mixed case and spaces');
     $defaultCtx = $app->auth->login('default.ns.' . $tag . '@example.test', $password, '198.51.100.42', $defaultTenant->id);
     $defaultTicket = $app->ticketService->create($defaultCtx, [
         'title' => 'Default namespace ticket ' . $tag, 'description' => 'Stored in the default app namespace.',
