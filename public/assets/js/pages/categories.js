@@ -103,7 +103,7 @@ export async function renderCategoriesPage(navCtx) {
 
   function renderCategories() {
     const rows = categoryData?.categories || [];
-    host.innerHTML = `${tabsHtml()}<div class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">${escapeHtml(t('pages.categories.filterObjectType'))}</label><select id="cat-type" class="form-select form-select-sm tt-max-w-220" >${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${escapeHtml(t(l))}</option>`).join('')}</select></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-categories-table" aria-label="${escapeHtml(t('pages.categories.tabCategories'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="cat-type">${escapeHtml(t('pages.categories.filterObjectType'))}</label><select id="cat-type" class="form-select form-select-sm tt-max-w-220" >${TYPES.map(([v,l])=>`<option value="${v}"${v===objectType?' selected':''}>${escapeHtml(t(l))}</option>`).join('')}</select></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-categories-table" aria-label="${escapeHtml(t('pages.categories.tabCategories'))}"></table></div></section>`;
     renderDataTable('#data-categories-table', {
       entityLabel: t('pages.categories.tabCategories'),
       rows,
@@ -130,7 +130,7 @@ export async function renderCategoriesPage(navCtx) {
       if (!r.icon && !r.color && !(r.sortOrder && r.sortOrder !== 100)) return '<span class="text-body-secondary">-</span>';
       return `<span class="d-inline-flex align-items-center gap-2"><span class="tt-stat-icon tt-stat-icon--sm" style="--stat-color: var(--bs-${escapeHtml(r.color || 'primary')});"><i class="bi ${escapeHtml(r.icon || 'bi-tag')}" aria-hidden="true"></i></span><span class="tt-mono small">${escapeHtml(String(r.sortOrder ?? 100))}</span></span>`;
     };
-    host.innerHTML = `${tabsHtml()}<div class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-lists-table" aria-label="${escapeHtml(t('pages.categories.tabLists'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-lists-table" aria-label="${escapeHtml(t('pages.categories.tabLists'))}"></table></div></section>`;
     renderDataTable('#data-lists-table', {
       entityLabel: t('pages.categories.tabLists'),
       rows: entries,
@@ -148,7 +148,7 @@ export async function renderCategoriesPage(navCtx) {
   }
 
   function renderSla() {
-    host.innerHTML = `${tabsHtml()}<div class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.tabSla')), subtitleHtml: escapeHtml(t('pages.categories.slaCardSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-sla-table" aria-label="${escapeHtml(t('pages.categories.tabSla'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.tabSla')), subtitleHtml: escapeHtml(t('pages.categories.slaCardSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-sla-table" aria-label="${escapeHtml(t('pages.categories.tabSla'))}"></table></div></section>`;
     renderDataTable('#data-sla-table', {
       entityLabel: t('pages.categories.tabSla'),
       rows: slaRows,
@@ -171,7 +171,7 @@ export async function renderCategoriesPage(navCtx) {
     const categoryLabels = new Map((store.state.meta?.serviceCatalogCategories || []).map((c) => [String(c.id), c.label || c.id]));
     const pricingLabel = (i) => formatItemPricing(i);
     const ownScope = catalogueData?.access?.manage === false && catalogueData?.access?.manage_own === true;
-    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<div class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-catalogue-table" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-box-seam", contentHtml: `<div>${escapeHtml(t(ownScope ? 'pages.categories.catalogueOwnScopeInfo' : 'pages.categories.catalogueInfo'))}</div>` })}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t(ownScope ? 'pages.categories.catalogueTitleOwn' : 'pages.categories.catalogueTitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-catalogue-table" aria-label="${escapeHtml(t('pages.categories.catalogueTableAria'))}"></table></div></section>`;
     renderDataTable('#data-catalogue-table', {
       entityLabel: t('pages.categories.tabCatalogue'),
       rows: items,
@@ -197,7 +197,7 @@ export async function renderCategoriesPage(navCtx) {
     const approvalBadge = (resource) => resource.approval
       ? badge(t('pages.categories.resourceMakerChecker'), 'warning', 'bi-shield-check')
       : (resource.auditOnly ? badge(t('pages.categories.resourceAuditOnly'), 'info', 'bi-journal-text') : badge(t('pages.categories.resourceDirect'), 'secondary', 'bi-lightning'));
-    host.innerHTML = `${tabsHtml()}<div class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-resources-table" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-resources-table" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"></table></div></section>`;
     renderDataTable('#data-resources-table', {
       entityLabel: t('pages.categories.tabResources'),
       rows: resources,
@@ -272,7 +272,7 @@ export async function renderCategoriesPage(navCtx) {
       </select>
       <input id="log-search" class="form-control form-control-sm tt-max-w-260" type="search" value="${escapeHtml(logSearch)}" placeholder="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}" aria-label="${escapeHtml(t('pages.categories.logSearchPlaceholder'))}">
     </div>`;
-    host.innerHTML = `${tabsHtml()}<div class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.logTitle')), subtitleHtml: escapeHtml(t('pages.categories.logSubtitle')), extraHtml: filters })}<div class="tt-card-body tt-card-body-flush"><table id="data-log-table" aria-label="${escapeHtml(t('pages.categories.logTitle'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.logTitle')), subtitleHtml: escapeHtml(t('pages.categories.logSubtitle')), extraHtml: filters })}<div class="tt-card-body tt-card-body-flush"><table id="data-log-table" aria-label="${escapeHtml(t('pages.categories.logTitle'))}"></table></div></section>`;
     renderDataTable('#data-log-table', {
       entityLabel: t('pages.categories.tabLog'),
       noRecordsText: t('pages.categories.logEmpty'),
@@ -302,7 +302,7 @@ export async function renderCategoriesPage(navCtx) {
 
   function renderApprovals() {
     const changes = changesData?.changes || [];
-    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>${escapeHtml(t('pages.categories.approvalsInfo'))}</div>` })}<div class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.approvalsTitle')), subtitleHtml: escapeHtml(t(canApprove ? 'pages.categories.approvalsSubtitleApprover' : 'pages.categories.approvalsSubtitleSubmitter')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-approvals-table" aria-label="${escapeHtml(t('pages.categories.approvalsTitle'))}"></table></div></div>`;
+    host.innerHTML = `${tabsHtml()}${renderAlert({ tone: "info", icon: "bi-shield-check", contentHtml: `<div>${escapeHtml(t('pages.categories.approvalsInfo'))}</div>` })}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.approvalsTitle')), subtitleHtml: escapeHtml(t(canApprove ? 'pages.categories.approvalsSubtitleApprover' : 'pages.categories.approvalsSubtitleSubmitter')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-approvals-table" aria-label="${escapeHtml(t('pages.categories.approvalsTitle'))}"></table></div></section>`;
     renderDataTable('#data-approvals-table', {
       entityLabel: t('pages.categories.tabApprovals'),
       rows: changes,

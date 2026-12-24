@@ -54,7 +54,7 @@ export async function renderPlatformPage(navCtx) {
     if (!navCtx.isCurrent()) return;
     let html;
     if (section === '/auth') {
-      html = `<section class="tt-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview, authConfig, authEvents)}</div></section>`;
+      html = `<section class="tt-card tt-table-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview, authConfig, authEvents)}</div></section>`;
     } else if (section === '/apps') {
       const canManage = canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] });
       html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;

@@ -92,10 +92,10 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
       </div>
     </section>
     <div class="row g-3">
-      <div class="col-lg-7"><section class="tt-card h-100" data-sale-sail-known-domains>
+      <div class="col-lg-7"><section class="tt-card tt-table-card h-100" data-sale-sail-known-domains>
         ${renderCardHead({ titleHtml: `<i class="bi bi-globe2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSailMailSettings.knownDomainsTitle', { count: known.length }))}`, subtitleHtml: escapeHtml(t('pages.saleSailMailSettings.knownDomainsSubtitle')) })}
         <div class="tt-card-body">
-          ${known.length ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0">
+          ${known.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0">
             <thead><tr><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colDomain'))}</th><th scope="col">${escapeHtml(t('pages.saleSailMailSettings.colMatchedCompanies'))}</th></tr></thead>
             <tbody>${known.map((row) => `<tr data-sale-sail-known-domain="${escapeHtml(row.domain || '')}"><td><span class="tt-mono">${escapeHtml(row.domain || '')}</span></td><td>${(Array.isArray(row.companies) ? row.companies : []).map((company) => `<a class="me-2" href="#/sale-sail/companies">${escapeHtml(company.name || company.id || '')}</a>`).join('')}</td></tr>`).join('')}</tbody>
           </table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSailMailSettings.noKnownDomains')) })}

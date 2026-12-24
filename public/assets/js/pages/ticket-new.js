@@ -52,7 +52,7 @@ export async function renderTicketNewPage(navCtx) {
   const priorityById = Object.fromEntries(priorities.map((p) => [p.id, p]));
   const aside = screen.asideHost;
   aside.innerHTML = `
-    <div class="tt-card mb-4">
+    <div class="tt-card tt-table-card mb-4">
       ${renderCardHead({ titleHtml: `<i class="bi bi-grid-3x3-gap" aria-hidden="true"></i>${escapeHtml(t('pages.ticketNew.priorityCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.ticketNew.priorityCardSubtitle')) })}
       <div class="tt-card-body pt-0">
         <div class="table-responsive">

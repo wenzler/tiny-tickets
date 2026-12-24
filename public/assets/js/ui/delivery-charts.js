@@ -60,7 +60,7 @@ function tableFallbackHtml(columns, rows, caption) {
   return `<details class="tt-chart-table">
     <summary>${escapeHtml(t('ui.deliveryCharts.dataTable'))}</summary>
     <div class="table-responsive">
-      <table class="table table-sm table-striped align-middle">
+      <table class="table table-sm table-striped tt-table align-middle mb-0">
         <caption class="visually-hidden">${escapeHtml(caption || t('ui.deliveryCharts.chartData'))}</caption>
         <thead><tr>${columns.map((c) => `<th scope="col">${escapeHtml(c)}</th>`).join('')}</tr></thead>
         <tbody>${rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell ?? '')}</td>`).join('')}</tr>`).join('')}</tbody>

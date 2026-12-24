@@ -115,26 +115,26 @@ export async function renderReportsPage(navCtx) {
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.kcsCoverageTitle'))}</h2>
     <div class="tt-card mb-4"><div class="tt-card-body">${(r.kcsMissingCoverage || []).length ? r.kcsMissingCoverage.map((s) => renderLinkChip({ className: 'me-1 mb-1', href: assetHref(s.id), contentHtml: `${escapeHtml(s.ciNumber)} - ${escapeHtml(s.name)}` })).join('') : `<span class="text-body-secondary">${escapeHtml(t('pages.reports.kcsCovered'))}</span>`}</div></div>
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.vulnerabilityHeading'))}</h2>
-    <div class="tt-card mb-4" data-vulnerability-report>
+    <section class="tt-card tt-table-card mb-4" data-vulnerability-report>
       <div class="tt-card-body pb-2">
         <div class="d-flex flex-wrap align-items-center gap-2">${vulnSummary(r.vulnerabilities?.summary)}<span class="small text-body-secondary">- ${escapeHtml(t(importedCount === 1 ? 'pages.reports.cveDefinitionOne' : 'pages.reports.cveDefinitionMany', { count: importedCount }))} - ${escapeHtml(t(affectedCiCount === 1 ? 'pages.reports.affectedCiOne' : 'pages.reports.affectedCiMany', { count: affectedCiCount }))}</span></div>
       </div>
       ${findings.length
         ? `<div class="tt-card-body tt-card-body-flush"><table id="report-vulnerabilities-table" aria-label="${escapeHtml(t('pages.reports.vulnerabilitiesTableAria'))}"></table></div>`
         : `<div class="tt-card-body pt-0"><div class="small text-body-secondary">${escapeHtml(t('pages.reports.noFindingsBefore'))} <code>POST /api/vulnerabilities/import</code>.</div></div>`}
-    </div>
+    </section>
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.cmdbHealthHeading'))}</h2>
-    <div class="tt-card mb-4" data-cmdb-health-report>
+    <section class="tt-card tt-table-card mb-4" data-cmdb-health-report>
       ${healthRows.length
         ? `<div class="tt-card-body tt-card-body-flush"><table id="report-health-table" aria-label="${escapeHtml(t('pages.reports.healthTableAria'))}"></table></div>`
         : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.reports.healthEmpty'))}</span></div>`}
-    </div>
+    </section>
     <h2 class="h5 fw-bold mb-3">${escapeHtml(t('pages.reports.backlogTitle'))}</h2>
-    <div class="tt-card mb-4" data-report-backlog>
+    <section class="tt-card tt-table-card mb-4" data-report-backlog>
       ${backlogRows.length
         ? `<div class="tt-card-body tt-card-body-flush"><table id="report-backlog-table" aria-label="${escapeHtml(t('pages.reports.backlogTableAria'))}"></table></div>`
         : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.reports.backlogEmpty'))}</span></div>`}
-    </div>`;
+    </section>`;
 
   if (services.length) {
     initDataTable('#report-services-table', {

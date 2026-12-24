@@ -1264,8 +1264,8 @@ test('Governance audit page renders unified events, KPIs, exceptions, evidence i
   const eventsSection = body.querySelector('[aria-labelledby="governance-audit-events-title"]');
   assert.ok(evidenceSection.classList.contains('tt-table-card'));
   assert.ok(eventsSection.classList.contains('tt-table-card'));
-  assert.equal(evidenceSection.querySelector('.tt-card-body-flush'), null, 'evidence table keeps card body padding');
-  assert.equal(eventsSection.querySelector('.tt-card-body-flush'), null, 'audit ledger table keeps card body padding');
+  assert.ok(evidenceSection.querySelector('.tt-card-body-flush'), 'evidence index uses a flush Bootstrap Table body');
+  assert.ok(eventsSection.querySelector('.tt-card-body-flush'), 'audit ledger uses a flush Bootstrap Table body');
   assert.ok(evidenceSection.querySelector('#governance-evidence-table')?.closest('.bootstrap-table'), 'evidence index uses Bootstrap Table');
   assert.ok(eventsSection.querySelector('#governance-events-table')?.closest('.bootstrap-table'), 'audit ledger uses Bootstrap Table');
   assert.ok(evidenceSection.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'evidence index is searchable');

@@ -168,7 +168,7 @@ export async function renderSlaPage(navCtx) {
         </div>
       </section>
 
-      <section class="tt-card mb-4" aria-labelledby="sla-policy-title" data-sla-policy>
+      <section class="tt-card tt-table-card mb-4" aria-labelledby="sla-policy-title" data-sla-policy>
         ${renderCardHead({ titleHtml: `<i class="bi bi-sliders" aria-hidden="true"></i>${escapeHtml(t('pages.sla.policyTitle'))}`, subtitleHtml: escapeHtml(t('pages.sla.policySubtitle')), actionsHtml: `${canManage ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-action="edit-sla-policy"><i class="bi bi-pencil me-1" aria-hidden="true"></i>${escapeHtml(t('pages.sla.editPolicy'))}</button>` : ''}`, headingId: "sla-policy-title" })}
         <div class="tt-card-body pt-1">
           <div class="row g-3">
@@ -197,7 +197,7 @@ export async function renderSlaPage(navCtx) {
         </div>
       </section>
 
-      <section class="tt-card mb-4" aria-labelledby="sla-alerts-title" data-sla-alerts>
+      <section class="tt-card tt-table-card mb-4" aria-labelledby="sla-alerts-title" data-sla-alerts>
         ${renderCardHead({ titleHtml: `<i class="bi bi-bell" aria-hidden="true"></i>${escapeHtml(t('pages.sla.alertsTitle'))}`, subtitleHtml: `${escapeHtml(t('pages.sla.alertsSubtitleBefore'))}<code>php bin/sla-check</code>${escapeHtml(t('pages.sla.alertsSubtitleAfter'))}`, actionsHtml: `<span class="small text-body-secondary">${escapeHtml(t('pages.sla.alertsTotal', { count: alerts.total || alerts.items?.length || 0 }))}</span>`, headingId: "sla-alerts-title" })}
         <div class="tt-card-body pt-1">
           ${(alerts.items || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="${escapeHtml(t('pages.sla.alertsTableAria'))}">

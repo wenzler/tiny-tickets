@@ -81,13 +81,15 @@ export async function renderDrawerHomePage(navCtx) {
   });
   if (drawers.length) {
     shell.contentEl.innerHTML = `<section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.drawer.libraryTitle'))}">
-      <div class="tt-card-body">
+      <div class="tt-card-body pb-0">
         ${renderFilterBar({
           ariaLabel: t('pages.drawer.libraryFilterAria'),
           filtersHtml: `<div class="tt-filter"><label for="drawer-library-visibility">${escapeHtml(t('pages.drawer.filterVisibility'))}</label><select class="form-select" id="drawer-library-visibility" data-drawer-filter="visibility"><option value="">${escapeHtml(t('pages.drawer.allVisibilities'))}</option><option value="tenant">${escapeHtml(t('pages.drawer.tenantWideRead'))}</option><option value="restricted">${escapeHtml(t('pages.drawer.restricted'))}</option></select></div>
             <div class="tt-filter"><label for="drawer-library-status">${escapeHtml(t('pages.drawer.filterStatus'))}</label><select class="form-select" id="drawer-library-status" data-drawer-filter="status"><option value="">${escapeHtml(t('pages.drawer.allStatuses'))}</option><option value="active">${escapeHtml(t('pages.drawer.statusActive'))}</option><option value="archived">${escapeHtml(t('pages.drawer.statusArchived'))}</option><option value="stage1">${escapeHtml(t('pages.drawer.statusNearLine'))}</option></select></div>`,
         })}
-        <div class="tt-table-wrap"><table id="drawer-library-table" aria-label="${escapeHtml(t('pages.drawer.libraryTitle'))}"></table></div>
+      </div>
+      <div class="tt-card-body tt-card-body-flush">
+        <table id="drawer-library-table" aria-label="${escapeHtml(t('pages.drawer.libraryTitle'))}"></table>
       </div>
     </section>`;
   } else {
@@ -269,7 +271,7 @@ function openConnectorManager() {
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2"><div class="small text-body-secondary">${escapeHtml(t('pages.drawer.configuredCount', { count: String(connectors.length) }))}</div><button type="button" class="btn btn-sm btn-outline-secondary" data-connector-new><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.drawer.newConnector'))}</button></div>
       <div class="mb-3" data-connector-list>${rows || `<div class="small text-body-secondary">${escapeHtml(t('pages.drawer.noConnectors'))}</div>`}</div>
       ${formHtml(editing)}
-      <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.drawer.recentAuditTitle'))}</h3><div class="table-responsive"><table class="table table-sm table-striped mb-0" data-connector-audit-table><thead><tr><th>${escapeHtml(t('pages.drawer.auditWhen'))}</th><th>${escapeHtml(t('pages.drawer.auditAction'))}</th><th>${escapeHtml(t('pages.drawer.auditConnector'))}</th><th>${escapeHtml(t('pages.drawer.auditSummary'))}</th><th>${escapeHtml(t('pages.drawer.auditActor'))}</th><th>${escapeHtml(t('pages.drawer.auditResult'))}</th></tr></thead><tbody>${auditRows || `<tr><td colspan="6" class="small text-body-secondary">${escapeHtml(t('pages.drawer.noAuditEntries'))}</td></tr>`}</tbody></table></div></div>`;
+      <div class="mt-3"><h3 class="h6 fw-bold">${escapeHtml(t('pages.drawer.recentAuditTitle'))}</h3><div class="table-responsive"><table class="table table-sm table-striped tt-table align-middle mb-0" data-connector-audit-table><thead><tr><th>${escapeHtml(t('pages.drawer.auditWhen'))}</th><th>${escapeHtml(t('pages.drawer.auditAction'))}</th><th>${escapeHtml(t('pages.drawer.auditConnector'))}</th><th>${escapeHtml(t('pages.drawer.auditSummary'))}</th><th>${escapeHtml(t('pages.drawer.auditActor'))}</th><th>${escapeHtml(t('pages.drawer.auditResult'))}</th></tr></thead><tbody>${auditRows || `<tr><td colspan="6" class="small text-body-secondary">${escapeHtml(t('pages.drawer.noAuditEntries'))}</td></tr>`}</tbody></table></div></div>`;
     if (testResult) {
       const resultEl = host.querySelector('[data-connector-test-result]');
       if (resultEl) {

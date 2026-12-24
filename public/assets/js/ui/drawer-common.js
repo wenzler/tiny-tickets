@@ -83,7 +83,7 @@ function connectorResultHtml(payload) {
 function connectorFallbackTableHtml(payload) {
   const columns = Array.isArray(payload?.columns) ? payload.columns : [];
   const rows = Array.isArray(payload?.rows) ? payload.rows : [];
-  return `<div class="table-responsive"><table class="table table-sm table-striped mb-0" data-connector-table><thead><tr>${columns.map((c) => `<th>${escapeHtml(String(c.label || c.key || ''))}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(String(row?.[c.key] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  return `<div class="table-responsive"><table class="table table-sm table-striped tt-table align-middle mb-0" data-connector-table><thead><tr>${columns.map((c) => `<th>${escapeHtml(String(c.label || c.key || ''))}</th>`).join('')}</tr></thead><tbody>${rows.map((row) => `<tr>${columns.map((c) => `<td>${escapeHtml(String(row?.[c.key] ?? ''))}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 
 function hydrateConnectorIntoFigure(figure, canvas, payload, entry) {

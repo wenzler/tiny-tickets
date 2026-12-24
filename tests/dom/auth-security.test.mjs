@@ -187,6 +187,9 @@ test('platform auth page renders OIDC/session/MFA summary, audit events and save
   await waitFor(() => body.querySelector('[data-platform-action="configure-auth-security"]'));
   assert.match(body.querySelector('[data-auth-security-summary]').textContent, /https:\/\/idp\.test/);
   assert.match(body.querySelector('[data-auth-events]').textContent, /login/);
+  const authEventsTable = body.querySelector('[data-auth-events] table');
+  assert.ok(authEventsTable?.classList.contains('tt-table'), 'auth events table uses tt-table');
+  assert.ok(!authEventsTable.closest('.tt-card-body')?.classList.contains('tt-card-body-flush'), 'auth events table keeps card body padding');
   body.querySelector('[data-platform-action="configure-auth-security"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="oidcIssuer"]'));

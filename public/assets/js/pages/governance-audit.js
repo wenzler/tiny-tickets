@@ -183,8 +183,10 @@ export async function renderGovernanceAuditPage(navCtx) {
     });
     const exceptionSection = `<section class="tt-card tt-table-card mb-3" aria-labelledby="governance-audit-exceptions-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-triangle" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.exceptionsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.exceptionsSubtitle')), headingId: 'governance-audit-exceptions-title' })}
-      <div class="tt-card-body">
+      <div class="tt-card-body pb-2">
         ${exceptionChips}
+      </div>
+      <div class="tt-card-body tt-card-body-flush">
         <table id="governance-exceptions-table" aria-label="${escapeHtml(t('pages.governanceAudit.exceptionsTitle'))}"></table>
       </div>
     </section>`;
@@ -198,7 +200,7 @@ export async function renderGovernanceAuditPage(navCtx) {
     }));
     const evidenceSection = `<section class="tt-card tt-table-card mb-3" aria-labelledby="governance-audit-evidence-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-patch-check" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.evidenceSubtitle', { shown: String(evidence.length), total: String(counts.evidenceFiltered ?? evidence.length) })), headingId: 'governance-audit-evidence-title' })}
-      <div class="tt-card-body"><table id="governance-evidence-table" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}"></table></div>
+      <div class="tt-card-body tt-card-body-flush"><table id="governance-evidence-table" aria-label="${escapeHtml(t('pages.governanceAudit.evidenceTitle'))}"></table></div>
     </section>`;
 
     const eventTableRows = events.map((event, index) => {
@@ -215,7 +217,7 @@ export async function renderGovernanceAuditPage(navCtx) {
     });
     const eventsSection = `<section class="tt-card tt-table-card" aria-labelledby="governance-audit-events-title">
       ${renderCardHead({ titleHtml: `<i class="bi bi-journal-text" aria-hidden="true"></i>${escapeHtml(t('pages.governanceAudit.eventsTitle'))}`, subtitleHtml: escapeHtml(t('pages.governanceAudit.eventsSubtitle', { shown: String(events.length), total: String(counts.eventsFiltered ?? events.length) })), headingId: 'governance-audit-events-title' })}
-      <div class="tt-card-body"><table id="governance-events-table" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}"></table></div>
+      <div class="tt-card-body tt-card-body-flush"><table id="governance-events-table" aria-label="${escapeHtml(t('pages.governanceAudit.eventsTitle'))}"></table></div>
     </section>`;
 
     shell.contentEl.innerHTML = `${renderAlert({ tone: 'info', icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.governanceAudit.intro')) })}

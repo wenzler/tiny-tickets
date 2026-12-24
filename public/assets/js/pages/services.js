@@ -264,7 +264,7 @@ export async function renderServiceProfilePage(navCtx) {
             </div>
           </section>
 
-          <section class="tt-card mb-4" data-profile-vulnerabilities>
+          <section class="tt-card tt-table-card mb-4" data-profile-vulnerabilities>
             ${renderCardHead({ titleHtml: `<i class="bi bi-shield-exclamation me-2" aria-hidden="true"></i>${escapeHtml(t('pages.services.vulnerabilitiesTitle'))}` })}
             <div class="tt-card-body">
               ${(p.vulnerabilities?.findings || []).length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>${escapeHtml(t('pages.services.colCve'))}</th><th>${escapeHtml(t('pages.services.colSeverity'))}</th><th>${escapeHtml(t('pages.services.colCi'))}</th><th>${escapeHtml(t('pages.services.colSummary'))}</th></tr></thead><tbody>${(p.vulnerabilities.findings || []).slice(0, 12).map((f) => `<tr><td class="tt-mono">${escapeHtml(f.cveId)}</td><td>${renderDecoration(severityBadge(f.severity, `${label(f.severity)}${f.cvssScore !== null && f.cvssScore !== undefined ? ' - ' + Number(f.cvssScore).toFixed(1) : ''}`))}</td><td><a href="${assetHref(f.asset.id)}"><span class="tt-mono">${escapeHtml(f.asset.ciNumber)}</span> - ${escapeHtml(f.asset.name)}</a></td><td class="small">${escapeHtml(f.title || '')}</td></tr>`).join('')}</tbody></table></div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.services.noVulnsProfile'))}</span>`}
@@ -283,7 +283,7 @@ export async function renderServiceProfilePage(navCtx) {
             </div>
           </section>
 
-          <section class="tt-card mb-4" data-profile-actions>
+          <section class="tt-card tt-table-card mb-4" data-profile-actions>
             ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check me-2" aria-hidden="true"></i>${escapeHtml(t('pages.services.improvementActionsTitle', { count: actions.length }))}` })}
             <div class="tt-card-body">
               ${actions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th>${escapeHtml(t('pages.services.colAction'))}</th><th>${escapeHtml(t('pages.services.colOwner'))}</th><th>${escapeHtml(t('pages.services.colStatus'))}</th><th>${escapeHtml(t('pages.services.colDue'))}</th></tr></thead><tbody>${actions.map((a) => `<tr class="${a.overdue ? 'table-danger' : ''}"><td><div class="fw-semibold small">${escapeHtml(a.title)}</div><div class="small text-body-secondary">${escapeHtml(a.sourceLabel || label(a.sourceType))}</div></td><td class="small">${text(a.ownerName, t('pages.services.unassigned'))}</td><td>${renderDecoration(improvementActionStatusBadge(a.status))}</td><td class="small">${escapeHtml(a.dueDate || '-')}${a.overdue ? `<div class="text-danger">${escapeHtml(t('pages.services.overdue'))}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : `<span class="text-body-secondary small">${escapeHtml(t('pages.services.noImprovementActions'))}</span>`}

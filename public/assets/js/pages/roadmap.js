@@ -266,9 +266,9 @@ async function renderRoadmapView(navCtx, { portfolio = false } = {}) {
       ${!portfolio && selectedProject ? `${renderLinkChip({ href: `#/projects/${encodeURIComponent(selectedProject.id)}/backlog`, contentHtml: `<i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>${escapeHtml(t('pages.roadmap.projectBacklogLink', { key: selectedProject.key }))}` })}` : ''}
     </div>
     ${epics.length ? `<div class="tt-roadmap-list"><section class="tt-card tt-table-card" aria-label="${escapeHtml(t('pages.roadmap.epicSchedule'))}"><div class="tt-card-body tt-card-body-flush"><table id="roadmap-table" aria-label="${escapeHtml(t('pages.roadmap.epicSchedule'))}"></table></div></section></div>` : `<div class="tt-card mb-4"><div class="tt-card-body">${emptyBlock('bi-signpost-split', t('pages.roadmap.noEpicsTitle'), portfolio ? t('pages.roadmap.noEpicsPortfolioMessage') : t('pages.roadmap.noEpicsProjectMessage'))}</div></div>`}
-    <section class="tt-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>
+    <section class="tt-card tt-table-card" aria-labelledby="roadmap-dependencies-title" data-roadmap-dependencies>
       ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.roadmap.dependencyViewTitle'))}`, subtitleHtml: escapeHtml(t('pages.roadmap.dependencyViewSubtitle')), actionsHtml: `${renderChip({ contentHtml: escapeHtml(t('pages.roadmap.linkCount', { count: dependencies.length })) })}`, headingId: "roadmap-dependencies-title" })}
-      <div class="tt-card-body">${dependenciesHtml(dependencies)}</div>
+      <div class="${dependencies.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body'}">${dependenciesHtml(dependencies)}</div>
     </section>`;
 
   if (epics.length) {

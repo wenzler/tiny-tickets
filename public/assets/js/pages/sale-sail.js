@@ -6,7 +6,7 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderDecoration } from '../ui/decoration.js';
-import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert, renderChip } from '../ui/components.js';
+import { renderLinkStatCard, renderEmptyState, renderLoadingCard, renderAlert, renderChip, renderCardHead } from '../ui/components.js';
 import { formatMoneyCode } from '../ui/formatters.js';
 import {
   SALE_SAIL_STAGE_IDS, saleSailCompanyStatusBadge, saleSailContractStatusBadge,
@@ -185,13 +185,13 @@ async function renderOverview(shell, ctx) {
     ${attentionHtml}
     <div class="row g-3 mb-3">
       <div class="col-lg-7">
-        <div class="tt-card h-100"><div class="tt-card-body">
+        <div class="tt-card tt-table-card h-100"><div class="tt-card-body">
           <div class="d-flex justify-content-between align-items-center mb-2">
             <h2 class="tt-card-title mb-0"><i class="bi bi-briefcase me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.pipeline'))}</h2>
             <a class="small" href="#/sale-sail/pipeline">${escapeHtml(t('pages.saleSail.viewOpportunities'))}</a>
           </div>
           <div class="small text-body-secondary mb-2" data-sale-sail-pipeline-summary>${pipelineSummary}</div>
-          <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-pipeline-table>
+          <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-pipeline-table>
             <thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colStage'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colCount'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colValue'))}</th></tr></thead>
             <tbody>${stageRows}</tbody>
           </table></div>
@@ -277,7 +277,7 @@ async function renderLeads(shell, ctx = {}) {
           <button type="button" class="btn btn-sm ${state.reminder === 'stale' ? 'btn-secondary' : 'btn-outline-secondary'}" data-sale-sail-reminder-filter="stale"><i class="bi bi-hourglass-split me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.staleLeads'))} <span class="badge text-bg-light ms-1">${Number(reminderCounts.stale || 0)}</span></button>
         </div>
       </div></div>
-      ${leads.length ? `<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-leads-table" aria-label="${escapeHtml(t('pages.saleSail.leads'))}"></table></div></div></div>` : renderEmptyState({ title: t('pages.saleSail.noLeadsMatchFilters') })}
+      ${leads.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="sale-sail-leads-table" aria-label="${escapeHtml(t('pages.saleSail.leads'))}"></table></div></section>` : renderEmptyState({ title: t('pages.saleSail.noLeadsMatchFilters') })}
     </div>`;
     if (leads.length) {
       initDataTable('#sale-sail-leads-table', {
@@ -614,7 +614,7 @@ async function renderPipelineList(shell, ctx = {}) {
           </div>
         </div>
       </div></div>
-      ${opportunities.length ? `<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-opportunities-table" aria-label="${escapeHtml(t('pages.saleSail.opportunities'))}"></table></div></div></div>` : renderEmptyState({ title: t('pages.saleSail.noOpportunitiesYet') })}
+      ${opportunities.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="sale-sail-opportunities-table" aria-label="${escapeHtml(t('pages.saleSail.opportunities'))}"></table></div></section>` : renderEmptyState({ title: t('pages.saleSail.noOpportunitiesYet') })}
     </div>`;
     if (opportunities.length) {
       initDataTable('#sale-sail-opportunities-table', {
@@ -873,18 +873,14 @@ async function renderCompanies(shell) {
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-companies>
       ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.saleSail.companiesIntro')) })}
-      <div class="tt-card mb-3"><div class="tt-card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-          <h2 class="tt-card-title mb-0"><i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.companiesHeading'))} <span class="badge text-bg-light">${escapeHtml(String(companyData.total ?? companyRows.length))}</span></h2>
-        </div>
-        ${companyRows.length ? `<div class="table-responsive"><table id="sale-sail-companies-table" aria-label="${escapeHtml(t('pages.saleSail.prospectCompaniesAria'))}"></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noProspectCompaniesYet')) })}
-      </div></div>
-      <div class="tt-card"><div class="tt-card-body">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
-          <h2 class="tt-card-title mb-0"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.contactsHeading'))} <span class="badge text-bg-light">${escapeHtml(String(contactData.total ?? contactRows.length))}</span></h2>
-        </div>
-        ${contactRows.length ? `<div class="table-responsive"><table id="sale-sail-contacts-table" aria-label="${escapeHtml(t('pages.saleSail.prospectContactsAria'))}"></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noProspectContactsYet')) })}
-      </div></div>
+      <section class="tt-card tt-table-card mb-3">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.companiesHeading'))} <span class="badge text-bg-light">${escapeHtml(String(companyData.total ?? companyRows.length))}</span>` })}
+        ${companyRows.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-companies-table" aria-label="${escapeHtml(t('pages.saleSail.prospectCompaniesAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noProspectCompaniesYet')) })}</div>`}
+      </section>
+      <section class="tt-card tt-table-card">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.contactsHeading'))} <span class="badge text-bg-light">${escapeHtml(String(contactData.total ?? contactRows.length))}</span>` })}
+        ${contactRows.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-contacts-table" aria-label="${escapeHtml(t('pages.saleSail.prospectContactsAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noProspectContactsYet')) })}</div>`}
+      </section>
     </div>`;
     if (companyRows.length) {
       initDataTable('#sale-sail-companies-table', {
@@ -1016,7 +1012,7 @@ async function renderActivities(shell) {
       actionsHtml: canManage ? `<button type="button" class="btn btn-primary btn-sm" data-sale-sail-log-activity><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.logActivity'))}</button>` : '',
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-activity-list>
-      ${activities.length ? `<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-activities-table" aria-label="${escapeHtml(t('pages.saleSail.activities'))}"></table></div></div></div>` : renderEmptyState({ title: t('pages.saleSail.noActivitiesYet') })}
+      ${activities.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="sale-sail-activities-table" aria-label="${escapeHtml(t('pages.saleSail.activities'))}"></table></div></section>` : renderEmptyState({ title: t('pages.saleSail.noActivitiesYet') })}
     </div>`;
     if (activities.length) {
       const icons = ACTIVITY_ICONS;
@@ -1085,19 +1081,19 @@ async function renderCustomers(shell) {
       <div class="col-4"><div class="tt-card"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(data.counts?.contacts ?? contacts.length))}</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.contactsHeading'))}</div></div></div></div>
       <div class="col-4"><div class="tt-card"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(data.counts?.contracts ?? contracts.length))}</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.contracts'))}</div></div></div></div>
     </div>
-    <div class="tt-card mb-3"><div class="tt-card-body">
-      <h2 class="tt-card-title mb-2"><i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerOrganisations'))}</h2>
-      ${organisations.length ? `<div class="table-responsive"><table id="sale-sail-tt-orgs-table" data-sale-sail-tt-organisations aria-label="${escapeHtml(t('pages.saleSail.ttCustomerOrgsAria'))}"></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTOrgsVisible')) })}
-    </div></div>
+    <section class="tt-card tt-table-card mb-3">
+      ${renderCardHead({ titleHtml: `<i class="bi bi-buildings me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerOrganisations'))}` })}
+      ${organisations.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-tt-orgs-table" data-sale-sail-tt-organisations aria-label="${escapeHtml(t('pages.saleSail.ttCustomerOrgsAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTOrgsVisible')) })}</div>`}
+    </section>
     <div class="row g-3">
-      <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
-        <h2 class="tt-card-title mb-2"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerContacts'))}</h2>
-        ${contacts.length ? `<div class="table-responsive"><table id="sale-sail-tt-contacts-table" data-sale-sail-tt-contacts aria-label="${escapeHtml(t('pages.saleSail.ttCustomerContactsAria'))}"></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTContactsVisible')) })}
-      </div></div></div>
-      <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
-        <h2 class="tt-card-title mb-2"><i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerContracts'))}</h2>
-        ${contracts.length ? `<div class="table-responsive"><table id="sale-sail-tt-contracts-table" data-sale-sail-tt-contracts aria-label="${escapeHtml(t('pages.saleSail.ttCustomerContractsAria'))}"></table></div>` : renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTContractsVisible')) })}
-      </div></div></div>
+      <div class="col-lg-6"><section class="tt-card tt-table-card h-100">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerContacts'))}` })}
+        ${contacts.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-tt-contacts-table" data-sale-sail-tt-contacts aria-label="${escapeHtml(t('pages.saleSail.ttCustomerContactsAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTContactsVisible')) })}</div>`}
+      </section></div>
+      <div class="col-lg-6"><section class="tt-card tt-table-card h-100">
+        ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.customerContracts'))}` })}
+        ${contracts.length ? `<div class="tt-card-body tt-card-body-flush"><table id="sale-sail-tt-contracts-table" data-sale-sail-tt-contracts aria-label="${escapeHtml(t('pages.saleSail.ttCustomerContractsAria'))}"></table></div>` : `<div class="tt-card-body">${renderEmptyState({ icon: "bi-inbox", contentHtml: escapeHtml(t('pages.saleSail.noTTContractsVisible')) })}</div>`}
+      </section></div>
     </div>
   </div>`;
   if (organisations.length) {
@@ -1306,30 +1302,30 @@ async function renderReports(shell, ctx = {}) {
         <div class="col-6 col-xl-3"><div class="tt-card h-100"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(reports.opportunities?.winRate ?? 0))}%</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.opportunityWinRate'))}</div></div></div></div>
         <div class="col-6 col-xl-3"><div class="tt-card h-100"><div class="tt-card-body text-center"><div class="fs-4 fw-bold">${escapeHtml(String(reports.checklist?.percent ?? 0))}%</div><div class="small text-body-secondary">${escapeHtml(t('pages.saleSail.checklistCompletion'))}</div></div></div></div>
       </div>
-      <div class="tt-card mb-3"><div class="tt-card-body">
+      <div class="tt-card tt-table-card mb-3"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-graph-up-arrow me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.forecastByMonth'))}</h2>
-        <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-forecast><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colMonth'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenOpps'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenValue'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.weightedWord'))}</th></tr></thead><tbody>${forecastRows}</tbody></table></div>
+        <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-forecast><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colMonth'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenOpps'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenValue'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.weightedWord'))}</th></tr></thead><tbody>${forecastRows}</tbody></table></div>
       </div></div>
-      <div class="tt-card mb-3"><div class="tt-card-body">
+      <div class="tt-card tt-table-card mb-3"><div class="tt-card-body">
         <h2 class="tt-card-title mb-2"><i class="bi bi-people me-1" aria-hidden="true"></i>${escapeHtml(t('pages.saleSail.performanceByOwner'))}</h2>
-        <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-owners><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.owner'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.leads'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConverted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConvRate'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenOpps'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colWonLost'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colWinRate'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colPipelineWeighted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.activities'))}</th></tr></thead><tbody>${ownerRows}</tbody></table></div>
+        <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-owners><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.owner'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.leads'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConverted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConvRate'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colOpenOpps'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colWonLost'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colWinRate'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colPipelineWeighted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.activities'))}</th></tr></thead><tbody>${ownerRows}</tbody></table></div>
       </div></div>
       <div class="row g-3">
-        <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
+        <div class="col-lg-6"><div class="tt-card tt-table-card h-100"><div class="tt-card-body">
           <h2 class="tt-card-title mb-2">${escapeHtml(t('pages.saleSail.leadConversionBySource'))}</h2>
-          <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-sources><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.sourceWord'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.leads'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConverted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colRate'))}</th></tr></thead><tbody>${sources}</tbody></table></div>
+          <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-sources><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.sourceWord'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.leads'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colConverted'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colRate'))}</th></tr></thead><tbody>${sources}</tbody></table></div>
         </div></div></div>
-        <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
+        <div class="col-lg-6"><div class="tt-card tt-table-card h-100"><div class="tt-card-body">
           <h2 class="tt-card-title mb-2">${escapeHtml(t('pages.saleSail.pipelineByStage'))}</h2>
-          <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-pipeline><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colStage'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colCount'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colValue'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.weightedWord'))}</th></tr></thead><tbody>${stages}</tbody></table></div>
+          <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-pipeline><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colStage'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colCount'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.colValue'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.saleSail.weightedWord'))}</th></tr></thead><tbody>${stages}</tbody></table></div>
         </div></div></div>
-        <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
+        <div class="col-lg-6"><div class="tt-card tt-table-card h-100"><div class="tt-card-body">
           <h2 class="tt-card-title mb-2">${escapeHtml(t('pages.saleSail.winReasonsHeading'))}</h2>
-          <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-win-reasons><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colReason'))}</th><th scope="col" class="text-end">${escapeHtml(t('domain.saleSail.stage.won'))}</th></tr></thead><tbody>${winReasons}</tbody></table></div>
+          <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-win-reasons><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colReason'))}</th><th scope="col" class="text-end">${escapeHtml(t('domain.saleSail.stage.won'))}</th></tr></thead><tbody>${winReasons}</tbody></table></div>
         </div></div></div>
-        <div class="col-lg-6"><div class="tt-card h-100"><div class="tt-card-body">
+        <div class="col-lg-6"><div class="tt-card tt-table-card h-100"><div class="tt-card-body">
           <h2 class="tt-card-title mb-2">${escapeHtml(t('pages.saleSail.lossReasonsHeading'))}</h2>
-          <div class="table-responsive"><table class="table table-sm align-middle mb-0" data-sale-sail-report-loss-reasons><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colReason'))}</th><th scope="col" class="text-end">${escapeHtml(t('domain.saleSail.stage.lost'))}</th></tr></thead><tbody>${lossReasons}</tbody></table></div>
+          <div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-sale-sail-report-loss-reasons><thead><tr><th scope="col">${escapeHtml(t('pages.saleSail.colReason'))}</th><th scope="col" class="text-end">${escapeHtml(t('domain.saleSail.stage.lost'))}</th></tr></thead><tbody>${lossReasons}</tbody></table></div>
         </div></div></div>
       </div>
     </div>`;

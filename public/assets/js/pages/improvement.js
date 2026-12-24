@@ -141,7 +141,7 @@ export async function renderImprovementPage(navCtx) {
         </div>
       </div>
 
-      <section class="tt-card" aria-labelledby="improvement-actions-title">
+      <section class="tt-card tt-table-card" aria-labelledby="improvement-actions-title">
         ${renderCardHead({ titleHtml: `<i class="bi bi-clipboard2-check" aria-hidden="true"></i>${escapeHtml(t('pages.improvement.registerTitle'))}`, subtitleHtml: escapeHtml(t('pages.improvement.registerSubtitle')), headingId: "improvement-actions-title" })}
         <div class="tt-card-body tt-card-body-flush">
           ${actionRows.length ? `<table id="improvement-actions-table" aria-label="${escapeHtml(t('pages.improvement.statActions'))}"></table>` : renderEmptyState({ title: t('pages.improvement.registerEmpty'), className: 'small' })}

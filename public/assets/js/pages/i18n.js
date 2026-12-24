@@ -143,7 +143,7 @@ export async function renderI18nPage(navCtx) {
       ${filter}
       <section class="tt-card tt-table-card">
         ${renderCardHead({ titleHtml: `<i class="bi bi-list-check" aria-hidden="true"></i>${escapeHtml(t('pages.i18n.title'))}` })}
-        <div class="tt-card-body tt-card-body-flush">${tableHtml()}</div>
+        <div class="tt-card-body">${tableHtml()}</div>
       </section>`;
     bind();
     updateSaveButton();

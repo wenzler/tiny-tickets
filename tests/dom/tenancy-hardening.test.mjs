@@ -65,6 +65,7 @@ test('Administration overview shows tenant quota usage and saves quota overrides
   assert.match(body.querySelector('[data-tenant-quotas-summary]').textContent, /Tenant users/);
   assert.match(body.querySelector('[data-tenant-quotas-summary]').textContent, /40/);
   assert.equal(body.querySelector('[data-tenant-quotas-summary] .tt-card-body-flush'), null, 'tenant quotas table keeps card body padding');
+  assert.ok(body.querySelector('[data-tenant-quotas-summary] table')?.classList.contains('tt-table'), 'tenant quotas table uses the standard tt-table class');
   body.querySelector('[data-platform-action="configure-quotas"]').click();
   const modal = await waitFor(() => document.querySelector('.modal.show'));
   await waitFor(() => modal.querySelector('input[name="maxUsers"]'));

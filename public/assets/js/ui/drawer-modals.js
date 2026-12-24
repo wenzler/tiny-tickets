@@ -227,7 +227,7 @@ export function effectiveAccessPreviewHtml(rows = [], { nodeMode = false } = {})
     <td class="small">${escapeHtml(permissionText(row.drawerPermissions || row.permissions || {}))}</td>
     ${nodeMode ? `<td class="small" data-effective-node-permissions>${escapeHtml(permissionText(row.permissions || {}))}${row.blockedByNode ? ` <span class="tt-chip tt-chip-warning"><i class="bi bi-slash-circle" aria-hidden="true"></i>${escapeHtml(t('ui.drawerModals.blockedByNodeOverride'))}</span>` : ''}</td>` : ''}
   </tr>`).join('');
-  return `<div class="table-responsive" data-effective-access-preview${nodeMode ? ' data-node-preview' : ''}><table class="table table-sm align-middle mb-0">
+  return `<div class="table-responsive" data-effective-access-preview${nodeMode ? ' data-node-preview' : ''}><table class="table table-sm tt-table align-middle mb-0">
     <thead><tr><th>${escapeHtml(t('ui.drawerModals.colUserSource'))}</th><th>${escapeHtml(t('ui.drawerModals.colDrawerRoles'))}</th><th>${escapeHtml(t('ui.drawerModals.colDrawerPermissions'))}</th>${nodeMode ? `<th>${escapeHtml(t('ui.drawerModals.colEffectiveNodePermissions'))}</th>` : ''}</tr></thead>
     <tbody>${rowsHtml}</tbody>
   </table></div>`;

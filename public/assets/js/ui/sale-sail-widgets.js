@@ -433,7 +433,7 @@ export async function renderCampaigns(shell) {
     });
     shell.contentEl.innerHTML = `<div data-sale-sail-campaigns>
       ${renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: t('ui.saleSailWidgets.campaignsIntro') })}
-      ${campaigns.length ? `<div class="tt-card"><div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table id="sale-sail-campaigns-table" aria-label="${escapeHtml(t('ui.saleSailWidgets.campaignsTitle'))}"></table></div></div></div>` : renderEmptyState({ title: t('ui.saleSailWidgets.noCampaignsYet') })}
+      ${campaigns.length ? `<section class="tt-card tt-table-card"><div class="tt-card-body tt-card-body-flush"><table id="sale-sail-campaigns-table" aria-label="${escapeHtml(t('ui.saleSailWidgets.campaignsTitle'))}"></table></div></section>` : renderEmptyState({ title: t('ui.saleSailWidgets.noCampaignsYet') })}
     </div>`;
     if (campaigns.length) {
       initDataTable('#sale-sail-campaigns-table', {

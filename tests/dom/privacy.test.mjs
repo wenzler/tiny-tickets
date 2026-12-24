@@ -199,6 +199,7 @@ test('privacy staff queue processes exports and confirmed erasure previews throu
   assert.match(staffHost.textContent, /PRV-AAA11111/);
   assert.match(staffHost.textContent, /erasure/i);
   assert.ok(document.querySelector('#privacy-requests-table')?.closest('.bootstrap-table'), 'privacy request queue uses Bootstrap Table');
+  assert.ok(document.querySelector('#privacy-requests-table')?.closest('.tt-card-body-flush'), 'privacy request queue uses a flush Bootstrap Table body');
   assert.ok(staffHost.querySelector('.bootstrap-table .fixed-table-toolbar input'), 'privacy request queue is searchable');
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/privacy"]') === null);
   assert.ok(document.querySelector('[data-governance-sidebar] a[href="#/governance/privacy"]'));

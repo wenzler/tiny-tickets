@@ -275,7 +275,7 @@ export async function renderCustomersPage(navCtx) {
     const cfg = configs[activeTab];
     const tableId = `customers-${activeTab}-table`;
     const body = rows.length ? `<table id="${tableId}" aria-label="${escapeHtml(cfg.tableAria)}"></table>` : emptyState(cfg.icon, cfg.emptyTitle, cfg.emptyText);
-    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="${escapeHtml(t('pages.customers.sectionsAria'))}">${tabs}</div>${renderToolbar()}<section class="tt-card${rows.length ? ' tt-table-card' : ''}"><div class="${rows.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body p-0'}">${body}</div></section>`;
+    shell.contentEl.innerHTML = `<div class="tt-change-tabs" role="tablist" aria-label="${escapeHtml(t('pages.customers.sectionsAria'))}">${tabs}</div>${renderToolbar()}<section class="tt-card tt-table-card"><div class="${rows.length ? 'tt-card-body tt-card-body-flush' : 'tt-card-body'}">${body}</div></section>`;
     if (rows.length) {
       initDataTable(`#${tableId}`, {
         data: rows,

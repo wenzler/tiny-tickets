@@ -76,7 +76,7 @@ export async function openProjectAccessModal(projectId) {
       </div></div>` : ''}
       ${directHtml}
       <div class="mb-3"><h3 class="h6 fw-bold">${escapeHtml(t('ui.projectAccessModal.previewHeading'))}</h3>
-        ${previewRows ? `<div class="table-responsive"><table class="table table-sm align-middle mb-0" data-project-access-preview><thead><tr><th>${escapeHtml(t('ui.projectAccessModal.typeUser'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colRolesOverrides'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colGrantedPermissions'))}</th></tr></thead><tbody>${previewRows}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.noUsersMatch'))}</div>`}
+        ${previewRows ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-project-access-preview><thead><tr><th>${escapeHtml(t('ui.projectAccessModal.typeUser'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colRolesOverrides'))}</th><th>${escapeHtml(t('ui.projectAccessModal.colGrantedPermissions'))}</th></tr></thead><tbody>${previewRows}</tbody></table></div>` : `<div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.noUsersMatch'))}</div>`}
       </div>
       <div><h3 class="h6 fw-bold">${escapeHtml(t('ui.projectAccessModal.auditHeading'))}</h3>${events || `<div class="small text-body-secondary">${escapeHtml(t('ui.projectAccessModal.noAuditEvents'))}</div>`}</div>`;
   };

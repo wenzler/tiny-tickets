@@ -1,5 +1,8 @@
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createDom, installGlobals, resetDomState, waitFor } from './setup.mjs';
 
 let dom = createDom();
@@ -33,6 +36,7 @@ const { workPlazaRequestStatusBadge } = await import('../../public/assets/js/ui/
 const { workflowStatusBadge, severityBadge, criticalityBadge } = await import('../../public/assets/js/ui/decorators/operations.js');
 const { initDataTable } = await import('../../public/assets/js/ui/table.js');
 const { renderListScreen } = await import('../../public/assets/js/ui/list-screen.js');
+const { renderTableCard } = await import('../../public/assets/js/ui/components.js');
 const { registerPageDescriptor, loadPageDescriptor } = await import('../../public/assets/js/ui/page-descriptors.js');
 const { catalogProjectPlanningTechniques, catalogProjectStandupChecklist, catalogSaleSailChecklistItem } = await import('../../public/assets/js/ui/catalog-labels.js');
 
@@ -129,6 +133,40 @@ test('bootstrap-table columns support declarative cell renderers', async () => {
   const cell = document.querySelector('#cell-table tbody td:nth-child(2)');
   assert.ok(cell.querySelector('.tt-badge.tt-badge--info'));
   assert.match(cell.textContent, /New/);
+});
+
+test('table presentation follows the approved Bootstrap Table and plain-table card patterns', () => {
+  const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+  const css = fs.readFileSync(path.join(root, 'public/assets/css/app.css'), 'utf8');
+  assert.match(css, /\.tt-card-body-flush \.bootstrap-table \.fixed-table-toolbar\s*\{[^}]*padding:\s*14px 16px 12px;/s, 'flush Bootstrap Table toolbars keep top/side/bottom padding');
+  assert.match(css, /\.tt-card \.table\s*\{[^}]*--bs-table-bg:\s*transparent;/s, 'card tables cannot inherit the default Bootstrap background');
+  const card = renderTableCard({ title: 'Queues', contentHtml: '<table id="queue-table"></table>' });
+  assert.ok(card.includes('tt-card tt-table-card'));
+  assert.ok(card.includes('tt-card-body tt-card-body-flush'));
+
+  const files = [];
+  const walk = (dir) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else if (/\.(html|js)$/.test(entry.name)) files.push(full);
+    }
+  };
+  walk(path.join(root, 'public/assets/js'));
+  walk(path.join(root, 'public/assets/templates'));
+  const issues = [];
+  for (const file of files) {
+    const source = fs.readFileSync(file, 'utf8');
+    for (const match of source.matchAll(/<table\b[^>]*>/g)) {
+      const tag = match[0];
+      const classes = (tag.match(/class="([^"]*)"/) || [])[1]?.split(/\s+/) || [];
+      if (classes.includes('tt-matrix-table')) continue;
+      if (!classes.length && /\bid=/.test(tag)) continue;
+      if (!classes.includes('tt-table')) issues.push(`${path.relative(root, file)}: ${tag}`);
+    }
+    if (/<div class="table-responsive">\s*<table id=/.test(source)) issues.push(`${path.relative(root, file)}: wraps a Bootstrap Table placeholder in table-responsive`);
+  }
+  assert.deepEqual(issues, [], `table markup must follow approved patterns:\n${issues.join('\n')}`);
 });
 
 test('unit and currency formatters keep raw numeric values and format locale-aware units at render time', () => {

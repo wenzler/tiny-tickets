@@ -703,12 +703,14 @@ a:hover {
   padding: 0;
 }
 
-.tt-card .table.tt-table {
+.tt-card .table {
   --bs-table-bg: transparent;
 }
 
+/* Canonical table cards: Bootstrap Table cards use a flush body; small plain
+   tables keep the padded card body. The toolbar needs its own bottom spacing. */
 .tt-card-body-flush .bootstrap-table .fixed-table-toolbar {
-  padding: 14px 16px 0;
+  padding: 14px 16px 12px;
 }
 
 .tt-hover-card {

@@ -82,6 +82,11 @@ test('Integrations admin page lists subscriptions/delivery log, queues test ping
   const row = await waitFor(() => document.querySelector('[data-subscription-id="whk_1"]'));
   assert.match(row.textContent, /Chat bridge/);
   assert.match(row.textContent, /Configured/);
+  const subscriptionsSection = document.querySelector('[aria-labelledby="integrations-subscriptions-title"]');
+  assert.ok(subscriptionsSection.classList.contains('tt-table-card'));
+  assert.equal(subscriptionsSection.querySelector('.tt-card-body-flush'), null, 'integrations tables keep card body padding');
+  assert.ok(subscriptionsSection.querySelector('table')?.classList.contains('tt-table'), 'integrations tables use tt-table');
+  assert.ok(document.querySelector('[aria-labelledby="integrations-deliveries-title"] table')?.classList.contains('tt-table'));
   assert.doesNotMatch(document.querySelector('[data-page-body]').textContent, /secretKey|secretEncrypted/);
   assert.ok(document.querySelector('[data-delivery-id="wdl_2"]'));
   assert.match(document.querySelector('[data-delivery-id="wdl_2"]').textContent, /Dead letter/);

@@ -209,7 +209,7 @@ function renderRequestFormHtml(options) {
 function staffQueueHtml(data) {
   const canManageQueue = canOperation('governance_privacy_request', 'manage', data, { capabilityFallback: ['core:governance.privacy.manage'] });
   if (!canManageQueue) {
-    return renderAlert({ tone: 'danger', icon: null, role: 'alert', className: 'mb-0', contentHtml: escapeHtml(t('errors.code.forbidden')) });
+    return `<div class="tt-card-body">${renderAlert({ tone: 'danger', icon: null, role: 'alert', className: 'mb-0', contentHtml: escapeHtml(t('errors.code.forbidden')) })}</div>`;
   }
   const rows = Array.isArray(data.requests) ? data.requests : [];
   const counts = data.counts || {};
@@ -224,9 +224,9 @@ function staffQueueHtml(data) {
       </div></div>
     ` })}`;
   if (!rows.length) {
-    return filters + `<div data-privacy-queue>${emptyBlock('bi-shield-check', t('pages.privacy.queueEmptyTitle'), t('pages.privacy.queueEmptyMessage'))}</div>`;
+    return `<div class="tt-card-body">${filters}${emptyBlock('bi-shield-check', t('pages.privacy.queueEmptyTitle'), t('pages.privacy.queueEmptyMessage'))}</div>`;
   }
-  return filters + `<div data-privacy-queue><table id="privacy-requests-table" aria-label="${escapeHtml(t('pages.privacy.staffCardTitle'))}"></table></div>`;
+  return `<div class="tt-card-body pb-0">${filters}</div><div class="tt-card-body tt-card-body-flush" data-privacy-queue><table id="privacy-requests-table" aria-label="${escapeHtml(t('pages.privacy.staffCardTitle'))}"></table></div>`;
 }
 
 function initPrivacyQueue(rows) {
@@ -444,7 +444,7 @@ async function initPrivacyStaff(staffHost, providersHost) {
         select.addEventListener('change', () => { staffState.status = select.value; loadStaff(); });
       }
     } catch (error) {
-      staffHost.innerHTML = renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || t('pages.privacy.loadQueueFailed'))}` });
+      staffHost.innerHTML = `<div class="tt-card-body">${renderAlert({ tone: "danger", icon: null, role: "alert", className: "mb-0", contentHtml: `${escapeHtml(error.message || t('pages.privacy.loadQueueFailed'))}` })}</div>`;
     }
   };
 
@@ -626,9 +626,9 @@ export async function renderGovernancePrivacyPage(navCtx) {
       <a class="btn btn-sm btn-outline-secondary" href="#/privacy"><i class="bi bi-box-arrow-up-right me-1" aria-hidden="true"></i>${escapeHtml(t('pages.governancePrivacy.publicPageAction'))}</a>
     </div>
     <div class="mb-3" data-privacy-providers-host></div>
-    <section class="tt-card mb-4" aria-labelledby="privacy-staff-title" data-privacy-staff-section>
+    <section class="tt-card tt-table-card mb-4" aria-labelledby="privacy-staff-title" data-privacy-staff-section>
       ${renderCardHead({ titleHtml: `<i class="bi bi-person-lock" aria-hidden="true"></i>${escapeHtml(t('pages.privacy.staffCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.privacy.staffCardSubtitle')), headingId: 'privacy-staff-title' })}
-      <div class="tt-card-body" data-privacy-staff-host><div class="small text-body-secondary">${escapeHtml(t('pages.privacy.loadingQueue'))}</div></div>
+      <div data-privacy-staff-host><div class="tt-card-body"><div class="small text-body-secondary">${escapeHtml(t('pages.privacy.loadingQueue'))}</div></div></div>
     </section>`;
   const staffHost = host.querySelector('[data-privacy-staff-host]');
   const providersHost = host.querySelector('[data-privacy-providers-host]');

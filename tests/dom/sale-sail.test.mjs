@@ -216,6 +216,8 @@ test('Sale Sail leads list filters and lead detail toggles checklist, completes 
   assert.match(card.textContent, /Harbour Logistics - Priya Nair/);
   assert.match(card.closest('tr').textContent, /Checklist 1\/2/);
   assert.ok(document.querySelector('#sale-sail-leads-table'));
+  assert.ok(document.querySelector('#sale-sail-leads-table').closest('.tt-card.tt-table-card'));
+  assert.ok(document.querySelector('#sale-sail-leads-table').closest('.tt-card-body-flush'));
   assert.ok(document.querySelector('[data-sale-sail-new-lead]'));
   document.querySelector('[data-sale-sail-status-filter="qualified"]').click();
   await waitFor(() => listCalls.some((call) => call.status === 'qualified'));
@@ -397,6 +399,12 @@ test('Sale Sail companies, contacts and activities support isolated CRUD and com
   const companyCard = await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_1"]'));
   assert.ok(document.querySelector('#sale-sail-companies-table'));
   assert.ok(document.querySelector('#sale-sail-contacts-table'));
+  for (const id of ['#sale-sail-companies-table', '#sale-sail-contacts-table']) {
+    const table = document.querySelector(id);
+    assert.ok(table.closest('.tt-card.tt-table-card'), `${id} uses a table card`);
+    assert.ok(table.closest('.tt-card-body-flush'), `${id} uses a flush Bootstrap Table body`);
+    assert.equal(table.closest('.table-responsive'), null, `${id} is not wrapped in table-responsive`);
+  }
   assert.match(companyCard.textContent, /Harbour Logistics/);
   assert.match(companyCard.textContent, /Isolated in Sale Sail/);
   assert.match(companyCard.closest('tr').textContent, /1/);
@@ -982,6 +990,11 @@ test('Sale Sail manager approvals queue lists only offers and reports owner/team
   const reports = await waitFor(() => document.querySelector('[data-sale-sail-reports]'));
   assert.match(reports.querySelector('[data-sale-sail-report-forecast]').textContent, /2030-06[\s\S]*GBP 24,000\.00[\s\S]*GBP 12,000\.00/);
   assert.match(reports.querySelector('[data-sale-sail-report-owners]').textContent, /Dana Rep[\s\S]*67%[\s\S]*3 calls - 2 emails - 1 offers/);
+  for (const selector of ['[data-sale-sail-report-forecast]', '[data-sale-sail-report-owners]', '[data-sale-sail-report-sources]', '[data-sale-sail-report-pipeline]', '[data-sale-sail-report-win-reasons]', '[data-sale-sail-report-loss-reasons]']) {
+    const table = reports.querySelector(selector);
+    assert.ok(table.classList.contains('tt-table'), `Sale Sail report plain table ${selector} uses tt-table`);
+    assert.ok(table.closest('.tt-card-body') && !table.closest('.tt-card-body').classList.contains('tt-card-body-flush'), 'Sale Sail report tables stay in padded card bodies');
+  }
   const reportOwner = reports.querySelector('[data-sale-sail-report-owner-filter]');
   assert.ok(reportOwner);
   reportOwner.value = 'usr_rep';

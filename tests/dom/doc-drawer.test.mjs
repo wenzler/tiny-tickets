@@ -252,6 +252,9 @@ test('Doc Drawer Library sidebar follows portfolio pattern, scopes Drawers to ow
   assert.doesNotMatch(sidebar.textContent, /Bookmarks are deferred|Backlog/i);
   const table = document.querySelector('#drawer-library-table');
   assert.ok(table.closest('.bootstrap-table'));
+  assert.ok(table.closest('.tt-card.tt-table-card'), 'Library table uses a table card');
+  assert.ok(table.closest('.tt-card-body-flush'), 'Library Bootstrap Table uses a flush body');
+  assert.equal(table.closest('.table-responsive'), null, 'Library Bootstrap Table is not wrapped in table-responsive');
   assert.ok(table.closest('.bootstrap-table').querySelector('.fixed-table-toolbar input'), 'Library table is searchable');
   const visibility = document.querySelector('[data-drawer-filter="visibility"]');
   visibility.value = 'restricted';

@@ -100,12 +100,12 @@ export async function renderOperationsPage(navCtx) {
         </div>
 
         <div class="col-xl-6">
-          <section class="tt-card mb-4" data-ops-incidents>
+          <section class="tt-card tt-table-card mb-4" data-ops-incidents>
             ${renderCardHead({ titleHtml: `<i class="bi bi-exclamation-diamond me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.priorityIncidentsTitle', { count: incidents.length }))}`, subtitleHtml: escapeHtml(t('pages.operations.priorityIncidentsSubtitle')) })}
             ${incidents.length ? `<div class="tt-card-body tt-card-body-flush"><table id="ops-priority-incidents-table" aria-label="${escapeHtml(t('pages.operations.priorityIncidentsAria'))}"></table></div>` : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.operations.priorityIncidentsEmpty'))}</span></div>`}
           </section>
 
-          <section class="tt-card mb-4" data-ops-services>
+          <section class="tt-card tt-table-card mb-4" data-ops-services>
             ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-2" aria-hidden="true"></i>${escapeHtml(t('pages.operations.serviceHealthTitle', { count: services.length }))}` })}
             ${services.length ? `<div class="tt-card-body tt-card-body-flush"><table id="ops-service-health-table" aria-label="${escapeHtml(t('pages.operations.serviceHealthAria'))}"></table></div>` : `<div class="tt-card-body"><span class="text-body-secondary small">${escapeHtml(t('pages.operations.serviceHealthEmpty'))}</span></div>`}
           </section>

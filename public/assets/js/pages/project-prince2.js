@@ -199,14 +199,14 @@ export async function renderProjectPrince2Page(navCtx) {
           </div>
         </div>
 
-        <section class="tt-card mb-4" aria-labelledby="prince2-products-title">
+        <section class="tt-card tt-table-card mb-4" aria-labelledby="prince2-products-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-text me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.productsTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.productsSubtitle')), actionsHtml: `${canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-product"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newProduct'))}</button>` : ''}`, headingId: "prince2-products-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-products>
             ${products.length ? `<table id="prince2-products-table" aria-label="${escapeHtml(t('pages.projectPrince2.productsTableAria'))}"></table>` : emptyBlock('bi-file-earmark-plus', t('pages.projectPrince2.productsEmptyTitle'), t('pages.projectPrince2.productsEmptyMessage'))}
           </div>
         </section>
 
-        <section class="tt-card mb-4" aria-labelledby="prince2-registers-title">
+        <section class="tt-card tt-table-card mb-4" aria-labelledby="prince2-registers-title">
           ${renderCardHead({ titleHtml: `<i class="bi bi-journal-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.registersTitle'))}`, subtitleHtml: escapeHtml(t('pages.projectPrince2.registersSubtitle')), actionsHtml: `${canEdit && !archived ? `<button type="button" class="btn btn-sm btn-primary" data-action="new-prince2-register"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.projectPrince2.newRegisterEntry'))}</button>` : ''}`, headingId: "prince2-registers-title" })}
           <div class="tt-card-body tt-card-body-flush" data-prince2-registers>
             ${registers.length ? `<table id="prince2-registers-table" aria-label="${escapeHtml(t('pages.projectPrince2.registersTableAria'))}"></table>` : emptyBlock('bi-journal-plus', t('pages.projectPrince2.registersEmptyTitle'), t('pages.projectPrince2.registersEmptyMessage'))}

@@ -95,15 +95,15 @@ export async function renderIntegrationsPage(navCtx) {
     shell.contentEl.innerHTML = `
       ${renderAlert({ tone: 'info', icon: 'bi-broadcast', contentHtml: `<div>${escapeHtml(t('pages.integrations.introBefore'))} <code>php bin/job-worker --once</code>${escapeHtml(t('pages.integrations.introAfter'))}</div>` })}
       <div class="alert alert-danger small d-none" data-integrations-error role="alert"></div>
-      <section class="tt-card mb-4" aria-labelledby="integrations-subscriptions-title">
+      <section class="tt-card tt-table-card mb-4" aria-labelledby="integrations-subscriptions-title">
         ${renderCardHead({
           titleHtml: `<i class="bi bi-broadcast-pin" aria-hidden="true"></i>${escapeHtml(t('pages.integrations.subscriptionsTitle'))}`,
           subtitleHtml: escapeHtml(t('pages.integrations.subscriptionsSubtitle', { count: subscriptions.length, active: activeCount })),
           actionsHtml: `<button type="button" class="btn btn-primary btn-sm" data-action="add-integration"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.integrations.addButton'))}</button>`,
           headingId: 'integrations-subscriptions-title',
         })}
-        <div class="tt-card-body tt-card-body-flush">
-          ${subscriptions.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="${escapeHtml(t('pages.integrations.subscriptionsTitle'))}">
+        <div class="tt-card-body">
+          ${subscriptions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="${escapeHtml(t('pages.integrations.subscriptionsTitle'))}">
             <thead><tr>
               <th>${escapeHtml(t('pages.integrations.colName'))}</th>
               <th>${escapeHtml(t('pages.integrations.colUrl'))}</th>
@@ -117,15 +117,15 @@ export async function renderIntegrationsPage(navCtx) {
           </table></div>` : `<div class="p-4 text-body-secondary">${escapeHtml(t('pages.integrations.subscriptionsEmpty'))}</div>`}
         </div>
       </section>
-      <section class="tt-card" aria-labelledby="integrations-deliveries-title">
+      <section class="tt-card tt-table-card" aria-labelledby="integrations-deliveries-title">
         ${renderCardHead({
           titleHtml: `<i class="bi bi-envelope-arrow-up" aria-hidden="true"></i>${escapeHtml(t('pages.integrations.deliveriesTitle'))}`,
           subtitleHtml: escapeHtml(t('pages.integrations.deliveriesSubtitle', { count: overview?.deliveryTotal ?? deliveries.length, signature: protocol.signatureHeader || 'X-TinyTickets-Signature', window: protocol.replayWindowSeconds ?? 300 })),
           actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-action="refresh-integrations"><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.integrations.refresh'))}</button>`,
           headingId: 'integrations-deliveries-title',
         })}
-        <div class="tt-card-body tt-card-body-flush">
-          ${deliveries.length ? `<div class="table-responsive"><table class="table align-middle mb-0" aria-label="${escapeHtml(t('pages.integrations.deliveriesTitle'))}">
+        <div class="tt-card-body">
+          ${deliveries.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" aria-label="${escapeHtml(t('pages.integrations.deliveriesTitle'))}">
             <thead><tr>
               <th>${escapeHtml(t('pages.integrations.colDeliveryEvent'))}</th>
               <th>${escapeHtml(t('pages.integrations.colDeliverySubscription'))}</th>

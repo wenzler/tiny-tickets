@@ -239,6 +239,9 @@ test('Setup apps page manages cross-app grant checkboxes and renders the grant a
   const auditRow = await waitFor(() => document.querySelector('[data-grant-audit-entry]'));
   assert.match(auditRow.textContent, /scope_crepe/);
   assert.match(document.querySelector('[data-grant-audit-entry]').textContent, /Dana Demo/);
+  const auditTable = document.querySelector('#platform-grant-audit-title')?.closest('.tt-card')?.querySelector('table');
+  assert.ok(auditTable?.classList.contains('tt-table'), 'grant audit table uses tt-table');
+  assert.equal(auditTable.closest('.tt-card-body-flush'), null, 'grant audit table keeps card body padding');
 });
 
 test('Setup apps page creates, rotates and revokes service-principal client credentials', async () => {

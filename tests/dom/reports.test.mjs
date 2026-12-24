@@ -94,6 +94,11 @@ test('KPI report renders customer/contract dashboard rows and filters, with sche
   assert.ok(body.querySelector('[data-report-subscription-id="rptsub_1"]'));
   assert.match(body.querySelector('[data-report-subscription-id="rptsub_1"]').textContent, /Weekly ops/);
   assert.ok(body.querySelector('[data-report-run-id="rptrun_1"]'));
+  for (const table of body.querySelectorAll('[data-customer-dashboard-table], [data-contract-dashboard-table], [data-report-run-log]')) {
+    assert.ok(table.classList.contains('tt-table'), `KPI plain table ${table.dataset ? Object.keys(table.dataset).join(',') : ''} uses tt-table`);
+    const tableBody = table.closest('.tt-card-body');
+    assert.ok(tableBody && !tableBody.classList.contains('tt-card-body-flush'), 'KPI plain tables stay inside padded card bodies');
+  }
 });
 
 test('KPI report page creates and runs scheduled report subscriptions through the data-driven form', async () => {
