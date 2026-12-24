@@ -31,6 +31,7 @@ final class FeedbackService
         private readonly TicketRepositoryInterface $tickets,
         private readonly UserRepositoryInterface $users,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -157,6 +158,22 @@ final class FeedbackService
             meta: ['feedbackId' => $feedback->id, 'score' => $score, 'resolved' => $resolved],
         );
         $this->tickets->save($ticket);
+        $this->events?->emitForTenant(
+            $ticket->tenantId,
+            'tiny_tickets',
+            'ticket.feedback_received',
+            [
+                'ticketId' => $ticket->id,
+                'reference' => $ticket->number,
+                'feedbackId' => $feedback->id,
+                'score' => $score,
+                'resolved' => $resolved,
+            ],
+            'ticket.feedback_received:' . $feedback->id,
+            null,
+            null,
+            'Requester'
+        );
 
         return ['submitted' => true, 'score' => $score, 'ticketNumber' => $feedback->ticketNumber];
     }

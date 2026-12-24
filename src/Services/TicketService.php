@@ -992,6 +992,16 @@ final class TicketService
             'previousStatus' => $oldStatus,
             'version' => $ticket->version,
         ], $eventType . ':' . $ticket->id . ':' . $ticket->version);
+        if ($statusChanged) {
+            $this->events?->emit($ctx, 'tiny_tickets', 'ticket.status_changed', [
+                'ticketId' => $ticket->id,
+                'reference' => $ticket->number,
+                'fromStatus' => $oldStatus,
+                'toStatus' => $ticket->status,
+                'status' => $ticket->status,
+                'version' => $ticket->version,
+            ], 'ticket.status_changed:' . $ticket->id . ':' . $ticket->version);
+        }
 
         if ($statusChanged && in_array($targetStatus, ['resolved', 'closed'], true) && $this->pirs !== null) {
             $freshTicket = $this->tickets->find($ctx->tenant->id, $ticket->id);
@@ -1157,6 +1167,14 @@ final class TicketService
             'commentId' => $comment->id,
             'visibility' => $visibility,
         ], 'ticket.comment:' . $comment->id);
+        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.comment_added', [
+            'ticketId' => $ticket->id,
+            'reference' => $ticket->number,
+            'status' => $ticket->status,
+            'version' => $ticket->version,
+            'commentId' => $comment->id,
+            'visibility' => $visibility,
+        ], 'ticket.comment_added:' . $comment->id);
 
         return $this->detailFor($ctx, $ticket->id);
     }

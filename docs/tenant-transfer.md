@@ -35,7 +35,8 @@ Exports deliberately **never** include:
 - `passwordHash`, `apiTokens`, `lastLoginAt` or directory ids for users;
 - application secret, session data or API token hashes;
 - LDAP bind passwords (directory credentials are not exported);
-- outbox bodies or rate-limit data.
+- outbox bodies or rate-limit data;
+- webhook signing secrets, operational webhook event outbox and delivery log (safe subscription configuration is exported without secrets and cloned/imported subscriptions start inactive until a new signing secret is entered).
 
 On import:
 

@@ -26,6 +26,7 @@ import routing from './routing.js';
 import supportQueues from './support-queues.js';
 import notificationSettings from './notification-settings.js';
 import governance from './governance.js';
+import integrations from './integrations.js';
 
 export const MODULES = [
   incidents,
@@ -51,6 +52,7 @@ export const MODULES = [
   supportQueues,
   notificationSettings,
   governance,
+  integrations,
 ];
 
 export function appEnabled(appId, meta) {

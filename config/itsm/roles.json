@@ -237,6 +237,22 @@
       "permission": "app:tiny_tickets:ci.updateAny"
     },
     {
+      "id": "app:tiny_tickets:monitoring_ingestor",
+      "label": "Monitoring Ingestor",
+      "description": "Application principal for an external monitoring/alert-management tool: creates incidents for qualified alerts, updates or resolves the incidents it reported, and adds internal occurrence notes through the normal incident API. No administration, other-module or tenant-wide read access.",
+      "rank": 19,
+      "color": "info",
+      "permission": "app:tiny_tickets:tickets.create"
+    },
+    {
+      "id": "core:integration_client",
+      "label": "Integration Client",
+      "description": "API-only integration principal for reading tenant-scoped domain events through the outbound event stream API. Cannot manage webhook subscriptions or tenant data.",
+      "rank": 18,
+      "color": "info",
+      "permission": "core:events.read"
+    },
+    {
       "id": "app:tiny_tickets:service_requester",
       "label": "Service Requester",
       "description": "Self-service user who can report incidents and follow up on their own tickets.",

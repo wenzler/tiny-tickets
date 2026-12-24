@@ -579,6 +579,24 @@ final class ChangeService
             }
         }
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.created', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+            'type' => $change->type,
+            'risk' => $change->risk,
+            'impact' => $change->impact,
+            'assetIds' => $change->assetIds,
+        ], 'change.created:' . $change->id);
+        if ($preApproved && $change->status === 'approved') {
+            $this->events?->emit($ctx, 'tiny_tickets', 'change.approved', [
+                'changeId' => $change->id,
+                'reference' => $change->reference,
+                'status' => $change->status,
+                'selfApproved' => false,
+                'preApproved' => true,
+            ], 'change.approved:' . $change->id);
+        }
         return $change;
     }
 
@@ -700,6 +718,14 @@ final class ChangeService
         $change->updatedAt = $now;
         $this->addEvent($change, 'change_submitted', $ctx, 'Change submitted for approval.', [], $now);
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.submitted', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+            'type' => $change->type,
+            'risk' => $change->risk,
+            'impact' => $change->impact,
+        ], 'change.submitted:' . $change->id . ':' . $change->updatedAt);
         return $change;
     }
 
@@ -822,6 +848,19 @@ final class ChangeService
         $change->updatedAt = $now;
         $this->addEvent($change, 'change_started', $ctx, 'Change implementation started.', [], $now);
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.in_progress', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+            'type' => $change->type,
+            'risk' => $change->risk,
+            'impact' => $change->impact,
+        ], 'change.in_progress:' . $change->id . ':' . $change->updatedAt);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.updated', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+        ], 'change.updated:' . $change->id . ':' . $change->updatedAt);
         return $change;
     }
 
@@ -865,6 +904,15 @@ final class ChangeService
             $now
         );
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', $outcome === 'completed' ? 'change.completed' : 'change.failed', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+            'outcome' => $outcome,
+            'type' => $change->type,
+            'risk' => $change->risk,
+            'impact' => $change->impact,
+        ], 'change.' . $outcome . ':' . $change->id . ':' . $change->updatedAt);
         return $change;
     }
 
@@ -890,6 +938,14 @@ final class ChangeService
         $change->updatedAt = $now;
         $this->addEvent($change, 'change_cancelled', $ctx, 'Change cancelled. Reason: ' . $reason, ['reason' => $reason], $now);
         $this->changes->save($change);
+        $this->events?->emit($ctx, 'tiny_tickets', 'change.cancelled', [
+            'changeId' => $change->id,
+            'reference' => $change->reference,
+            'status' => $change->status,
+            'type' => $change->type,
+            'risk' => $change->risk,
+            'impact' => $change->impact,
+        ], 'change.cancelled:' . $change->id . ':' . $change->updatedAt);
         return $change;
     }
 

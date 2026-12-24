@@ -193,6 +193,7 @@ final class TenantTransferService
             ];
         }
         $sections['appGrants'] = $grantRows;
+        $sections['webhookSubscriptions'] = $this->app->webhooks->exportForTransfer($tenantId);
 
         if ($mode === 'full') {
             $sections['tickets'] = array_map(static fn (TicketDTO $t): array => $t->toArray(), $this->app->ticketsRepo->forTenant($tenantId));
@@ -967,6 +968,13 @@ final class TenantTransferService
         }
         if (is_array($sections['governanceSettings'] ?? null)) {
             $counts['governanceSettings'] = $this->app->governanceComplianceService->importSettings($realTarget, $sections['governanceSettings'], $dry);
+        }
+        if (is_array($sections['webhookSubscriptions'] ?? null)) {
+            $webhookImport = $this->app->webhooks->importForTransfer($realTarget, $sections['webhookSubscriptions'], $dry);
+            $counts['webhookSubscriptions'] = $webhookImport['count'];
+            foreach ($webhookImport['warnings'] as $warning) {
+                $warnings[] = $warning;
+            }
         }
         if (is_array($sections['appGrants'] ?? null)) {
             $importedGrants = [];

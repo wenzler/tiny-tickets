@@ -74,6 +74,9 @@ return [
     // Short-lived delegated app token lifetime (seconds, 1-3600) used when a
     // standalone app consumes another app's granted HTTP API on behalf of a user.
     'app_token_ttl' => (int) $str('TINY_TICKETS_APP_TOKEN_TTL', '300'),
+    // SSRF guard override for outbound webhook URLs. Keep false in production;
+    // set true only for trusted internal test receivers on an isolated network.
+    'webhook_allow_private_hosts' => $bool('TINY_TICKETS_WEBHOOK_ALLOW_PRIVATE_HOSTS', false),
     'session' => [
         'name' => 'tiny_tickets_sid',
         'lifetime' => 60 * 60 * 12,

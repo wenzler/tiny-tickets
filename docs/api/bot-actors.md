@@ -59,7 +59,7 @@ Response:
 }
 ```
 
-Store the plaintext token securely; only its SHA-256 hash is stored. A `full` token is still limited to the bot account roles, scopes and tenant. Revoke a token with `DELETE /api/users/{id}/tokens/{tokenId}`. Token list responses never return the plaintext or token hash. Bearer requests do not need a CSRF token; interactive cookie mutations do.
+Store the plaintext token securely; only its SHA-256 hash is stored. A `full` token is still limited to the bot account roles, scopes and tenant. Integration clients can use `core:integration_client` with token type `integration` (`core:events.read`) to read tenant domain events at `GET /api/webhooks/events`; see [`webhooks.md`](../webhooks.md). Revoke a token with `DELETE /api/users/{id}/tokens/{tokenId}`. Token list responses never return the plaintext or token hash. Bearer requests do not need a CSRF token; interactive cookie mutations do.
 
 ## 3. Search and inspect incidents
 
@@ -140,6 +140,10 @@ Errors use the standard envelope:
 
 Every mutating bot action is attributed to the bot account in timeline events, comments, change/audit logs and notifications; tokens and secrets are never logged or returned in read responses. Validate on a non-production tenant, enable the minimum modules/queues, issue a dedicated token per bot, rotate/revoke on change and monitor `GET /api/notifications` / audit views as appropriate.
 
-## 6. Out of scope
+## 6. Monitoring ingestors and integration clients
+
+A monitoring/alert-management tool can use the dedicated least-privilege `app:tiny_tickets:monitoring_ingestor` service role and the recipe in [`monitoring-ingestion.md`](../monitoring-ingestion.md). An event-stream consumer can use `core:integration_client` service accounts with a token type of `integration`. Both remain ordinary tenant-bound API-only users with normal audit attribution and tenant isolation.
+
+## 7. Out of scope
 
 Autonomous privileged bypass, sidecar assistant processes, model/provider calls, prompt/suggestion storage and accept-dismiss suggestion workflows are explicitly out of scope. Bots use the same documented routes, permissions, scopes, tenant boundaries and audit trail as human API clients.

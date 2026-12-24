@@ -43,6 +43,7 @@ final class AttachmentService
         private readonly AssetService $assets,
         private readonly ?SaleSailRepositoryInterface $saleSail = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -241,6 +242,7 @@ final class AttachmentService
             $this->storage->delete($id, $ctx->tenant->id, AttachmentStorage::appForEntityType($entityType));
             throw $e;
         }
+        $this->emitUploaded($ctx, $attachment);
         return $attachment;
     }
 
@@ -318,6 +320,7 @@ final class AttachmentService
             $this->storage->delete($id, $ctx->tenant->id, AttachmentStorage::appForEntityType($entityType));
             throw $e;
         }
+        $this->emitUploaded($ctx, $attachment);
         return $attachment;
     }
 
@@ -393,6 +396,25 @@ final class AttachmentService
         }
         $this->attachments->delete($ctx->tenant->id, $attachment->id);
         $this->storage->delete($attachment->id, $attachment->tenantId, AttachmentStorage::appForEntityType($attachment->entityType));
+        $this->events?->emit($ctx, 'tiny_tickets', 'attachment.deleted', [
+            'attachmentId' => $attachment->id,
+            'entityType' => $attachment->entityType,
+            'entityId' => $attachment->entityId,
+            'filename' => $attachment->filename,
+        ], 'attachment.deleted:' . $attachment->id);
+    }
+
+    private function emitUploaded(AuthContextDTO $ctx, AttachmentDTO $attachment): void
+    {
+        $this->events?->emit($ctx, 'tiny_tickets', 'attachment.uploaded', [
+            'attachmentId' => $attachment->id,
+            'entityType' => $attachment->entityType,
+            'entityId' => $attachment->entityId,
+            'filename' => $attachment->filename,
+            'mime' => $attachment->mime,
+            'sizeBytes' => $attachment->sizeBytes,
+            'sha256' => $attachment->sha256,
+        ], 'attachment.uploaded:' . $attachment->id);
     }
 
     /** Remove every attachment metadata row and stored blob for an entity (e.g. cascade deletion). */

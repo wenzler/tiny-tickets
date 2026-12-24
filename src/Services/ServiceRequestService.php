@@ -265,7 +265,10 @@ final class ServiceRequestService
         } else {
             throw HttpException::validation(['action'=>'Select a valid approval decision.']);
         }
-        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r); return $r;
+        $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r);
+        $eventType = $r->status === 'approved' ? 'service_request.approved' : 'service_request.rejected';
+        $this->events?->emit($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
+        return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
         $r=$this->findOrFail($ctx,$id); if(!$this->canView($ctx,$r)) throw HttpException::notFound('Service request not found.','service_request_not_found'); if($r->archived) throw HttpException::conflict('Archived service requests are read-only.','record_archived'); $action=strtolower(trim((string)($input['action']??''))); $note=trim((string)($input['note']??$input['reason']??'')); $now=Dates::now(); $object=IncidentPolicies::serviceRequestObject($r); $fromStatus=$r->status;
@@ -279,6 +282,11 @@ final class ServiceRequestService
             default: throw HttpException::validation(['action'=>'Select a valid service request action.']);
         }
         $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r);
+        $eventMap = ['approve' => 'service_request.approved', 'reject' => 'service_request.rejected', 'fulfill' => 'service_request.fulfilled', 'cancel' => 'service_request.cancelled'];
+        if (isset($eventMap[$action])) {
+            $eventType = $eventMap[$action];
+            $this->events?->emit($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
+        }
         if($action==='fulfill' && $this->fulfilmentHooks!==null){
             $item=($r->catalogueItemId!==null && $this->catalogue!==null) ? $this->catalogue->find($r->tenantId,$r->catalogueItemId) : null;
             $this->fulfilmentHooks->dispatch($r,$item);

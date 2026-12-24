@@ -6334,8 +6334,8 @@ test('tenant app bindings, app contexts, platform control client, app events and
     ok(is_file($tinyPath . '/events.json'), 'app events live in the app binding volume');
     $handled = 0;
     $dispatch = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
-    same(2, $dispatch['dispatched'], 'ticket.created domain event and manual event are dispatched');
-    same(2, $handled);
+    same(3, $dispatch['dispatched'], 'ticket.created, attachment.uploaded and manual events are dispatched');
+    same(3, $handled);
     ok(is_file($tinyPath . '/event_inbox.json'));
     // Simulate a crash after inbox write but before event status save: inbox dedupe skips redelivery.
     $app->store->mutateTenantApp($tenant->id, 'tiny_tickets', 'events.json', static function (array &$doc) use ($event): void {
@@ -6346,7 +6346,7 @@ test('tenant app bindings, app contexts, platform control client, app events and
     $redelivery = $app->appEvents->dispatch($tenant->id, 'tiny_tickets', static function (array $row) use (&$handled): void { $handled++; });
     same(0, $redelivery['dispatched']);
     same(1, $redelivery['skipped']);
-    same(2, $handled, 'inbox dedupe prevents duplicate handler execution');
+    same(3, $handled, 'inbox dedupe prevents duplicate handler execution');
 
     // Generic local/remote app API adapters.
     $app->appProviders->register('binding_provider', static function (\TinyTickets\Dto\AuthContextDTO $callCtx, string $operation, array $params): array {
@@ -22100,6 +22100,355 @@ test('final authorization cutover audit verifies route coverage, standard fronte
         ok(is_file($root . '/' . $script), 'offline migration command exists: ' . $script);
     }
     ok(str_contains((string) file_get_contents($root . '/docs/storage.md'), 'migrate-drawer-grants') && str_contains((string) file_get_contents($root . '/docs/storage.md'), 'migrate-project-grants'), 'storage docs document canonical ACL migrations');
+});
+
+
+echo "\nMonitoring integration and outbound webhooks\n";
+
+test('monitoring ingestor role creates, updates, comments and resolves its own incidents without admin or unrelated access', function () use ($app, &$adminCtx): void {
+    $tag = strtoupper(substr(bin2hex(random_bytes(3)), 0, 5));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Monitoring API Tenant ' . $tag,
+        'slug' => 'monitoring-api-' . strtolower($tag),
+        'supportEmail' => 'monitoring.' . strtolower($tag) . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $tenantId = (string) $tenant->id;
+    $masterTenantCtx = $app->auth->contextForUser($adminCtx->user, $tenantId);
+    if (!$app->workspacePlugins->isEnabled($tenantId, 'tiny_tickets')) {
+        $app->workspacePlugins->setEnabled($masterTenantCtx, 'tiny_tickets', true);
+    }
+    $group = $app->groupService->create($masterTenantCtx, ['name' => 'Monitoring Queue ' . $tag, 'code' => 'MON-' . $tag]);
+    $asset = $app->assetService->create($masterTenantCtx, ['name' => 'Monitored Server ' . $tag, 'type' => 'server', 'hostname' => 'mon-' . strtolower($tag) . '.example']);
+    $ingestor = $app->userService->create($masterTenantCtx, [
+        'name' => 'Alertmanager Bridge ' . $tag,
+        'email' => 'alertmanager.' . strtolower($tag) . '@example.test',
+        'accountType' => 'service',
+        'roles' => ['app:tiny_tickets:monitoring_ingestor'],
+        'groupIds' => [$group->id],
+        'active' => true,
+    ]);
+    ok($ingestor->apiOnly && $ingestor->passwordHash === '' && $ingestor->accountType === 'service', 'monitoring ingestor is an API-only service account');
+    same(['app:tiny_tickets:tickets.create', 'app:tiny_tickets:tickets.update', 'app:tiny_tickets:tickets.commentInternal'], $app->itsm->permissionsForRole('app:tiny_tickets:monitoring_ingestor'), 'monitoring role grants only incident create/update/internal-comment capabilities');
+    $token = $app->userService->createApiToken($masterTenantCtx, $ingestor->id, ['name' => 'monitoring-' . $tag, 'type' => 'full']);
+
+    $call = static function (string $method, string $path, string $bearer, ?array $body = null, array $query = []) use ($app): \TinyTickets\Core\Response {
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        }
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '10.66.0.1'));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+
+    $created = $call('POST', '/api/tickets', $token['token'], [
+        'title' => 'High CPU alert ' . $tag,
+        'description' => 'Monitoring alert reported sustained CPU saturation above threshold.',
+        'category' => 'network',
+        'impact' => 'high',
+        'urgency' => 'high',
+        'channel' => 'portal',
+        'requesterName' => 'Monitoring Bridge',
+        'requesterEmail' => 'monitoring.' . strtolower($tag) . '@example.test',
+        'notifyRequester' => false,
+        'assetIds' => [$asset->id],
+    ]);
+    same(201, $created->status, 'monitoring ingestor creates an incident through the existing API');
+    $ticketId = (string) ($created->data['data']['id'] ?? '');
+    ok($ticketId !== '', 'created incident id returned');
+    $storedCreated = $app->ticketsRepo->find($tenantId, $ticketId);
+    same($ingestor->id, $storedCreated?->reportedById, 'incident is attributed to the monitoring service account');
+    same([$asset->id], $created->data['data']['assetIds'] ?? null, 'CI matching links the alerted CI');
+
+    $started = $call('PATCH', '/api/tickets/' . rawurlencode($ticketId), $token['token'], ['status' => 'in_progress']);
+    same(200, $started->status, 'monitoring ingestor moves its incident in progress');
+    $commented = $call('POST', '/api/tickets/' . rawurlencode($ticketId) . '/comments', $token['token'], [
+        'body' => 'Alert occurrence repeated at 10:42 UTC; investigation ongoing.',
+        'visibility' => 'internal',
+    ]);
+    same(201, $commented->status, 'monitoring ingestor adds an internal occurrence note');
+    $resolved = $call('PATCH', '/api/tickets/' . rawurlencode($ticketId), $token['token'], [
+        'status' => 'resolved',
+        'resolutionCode' => 'fixed',
+        'resolutionNotes' => 'Monitoring reports recovery and alert cleared ' . $tag,
+    ]);
+    same(200, $resolved->status, 'monitoring ingestor resolves its reported incident subject to normal workflow rules');
+    same('resolved', $resolved->data['data']['status'] ?? null);
+
+    $detail = $app->ticketService->show($masterTenantCtx, $ticketId);
+    $types = array_column($detail['events'] ?? [], 'type');
+    ok(in_array('created', $types, true) && in_array('status_changed', $types, true) && in_array('comment_added', $types, true) && in_array('resolved', $types, true), 'monitoring actions are recorded in the incident timeline');
+    $actors = [];
+    foreach (($detail['events'] ?? []) as $eventRow) {
+        if (in_array(($eventRow['type'] ?? ''), ['created', 'status_changed', 'comment_added', 'resolved'], true)) {
+            $actors[] = (string) ($eventRow['actorName'] ?? '');
+        }
+    }
+    ok(in_array($ingestor->name, $actors, true), 'monitoring mutations are attributed to the ingesting service account');
+
+    // Explicit deny checks: no admin, unrelated module or tenant-wide incident access.
+    same(403, $call('GET', '/api/users', $token['token'])->status, 'monitoring ingestor cannot list users');
+    same(403, $call('POST', '/api/groups', $token['token'], ['name' => 'Rogue'])->status, 'monitoring ingestor cannot manage groups');
+    $other = $app->ticketService->create($masterTenantCtx, [
+        'title' => 'Unassigned unrelated incident ' . $tag,
+        'description' => 'Another incident the monitoring ingestor did not create or get assigned.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        'requesterName' => 'Other User', 'requesterEmail' => 'other.' . strtolower($tag) . '@example.test', 'notifyRequester' => false,
+    ]);
+    same(404, $call('GET', '/api/tickets/' . rawurlencode((string) $other['id']), $token['token'])->status, 'monitoring ingestor cannot read unrelated incidents');
+    same(404, $call('PATCH', '/api/tickets/' . rawurlencode((string) $other['id']), $token['token'], ['status' => 'in_progress'])->status, 'monitoring ingestor cannot update unrelated incidents');
+
+    // Tenant isolation: an incident in the base tenant is invisible to the monitoring tenant service account.
+    $baseTicket = $app->ticketService->create($adminCtx, [
+        'title' => 'Base tenant incident ' . $tag, 'description' => 'Must not leak into monitoring tenant.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+        'requesterName' => 'Base User', 'requesterEmail' => 'base.' . strtolower($tag) . '@example.test', 'notifyRequester' => false,
+    ]);
+    same(404, $call('GET', '/api/tickets/' . rawurlencode((string) $baseTicket['id']), $token['token'])->status, 'monitoring ingestor cannot cross tenant boundaries');
+
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
+test('outbound webhook subscriptions deliver signed events through the durable worker with retry, replay, SSRF and lifecycle coverage', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/webhooks-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public int $status = 200;
+        public string $body = '{"ok":true}';
+        public array $requests = [];
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            return ['status' => $this->status, 'body' => $this->body];
+        }
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_webhook_' . $tag, 'lifetime' => 3600];
+        $cfg['webhook_transport'] = $transport;
+        $webhookApp = new App($cfg);
+        $setup = $webhookApp->setup->complete([
+            'tenantName' => 'Webhook Base ' . $tag, 'tenantSlug' => 'webhook-base-' . $tag,
+            'adminName' => 'Webhook Admin', 'adminEmail' => 'webhook.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $masterCtx = $webhookApp->auth->contextForUser($setup['user'], $setup['tenant']->id);
+        $tenant = $webhookApp->tenantService->create($masterCtx, [
+            'name' => 'Webhook Tenant ' . $tag, 'slug' => 'webhook-tenant-' . $tag,
+            'supportEmail' => 'hooks.' . $tag . '@example.test', 'timezone' => 'UTC',
+            'admin' => ['name' => 'Tenant Admin ' . $tag, 'email' => 'tenant.admin.' . $tag . '@example.test', 'password' => 'Str0ngPassword!123'],
+        ]);
+        $tenantId = (string) $tenant->id;
+        $tenantCtx = $webhookApp->auth->contextForUser($setup['user'], $tenantId);
+        if (!$webhookApp->workspacePlugins->isEnabled($tenantId, 'tiny_tickets')) {
+            $webhookApp->workspacePlugins->setEnabled($tenantCtx, 'tiny_tickets', true);
+        }
+
+        // SSRF/URL validation rejects local, private, metadata and credential-bearing endpoints.
+        foreach (['http://127.0.0.1/hook', 'http://localhost/hook', 'http://169.254.169.254/latest', 'http://10.0.0.5/hook', 'http://[::1]/hook', 'https://user:pass@hooks.example.test/x', 'ftp://hooks.example.test/x'] as $badUrl) {
+            $errors = [];
+            ok(!$webhookApp->webhooks->validateUrl($badUrl, $errors, 'url') && isset($errors['url']), 'blocked webhook URL rejected: ' . $badUrl);
+        }
+        $goodErrors = [];
+        ok($webhookApp->webhooks->validateUrl('https://hooks.example.test/events', $goodErrors, 'url'), 'public https webhook URL accepted');
+
+        $secret = 'super-secret-signing-key-' . $tag;
+        $subscription = $webhookApp->webhooks->createSubscription($tenantCtx, [
+            'name' => 'Success receiver ' . $tag,
+            'url' => 'https://hooks.example.test/success',
+            'secret' => $secret,
+            'eventTypes' => ['ticket.created'],
+            'active' => true,
+        ]);
+        ok(($subscription['hasSecret'] ?? false) === true && !array_key_exists('secret', $subscription) && !array_key_exists('secretEncrypted', $subscription), 'subscription API never returns the signing secret or ciphertext');
+        ok(!str_contains((string) json_encode($subscription), $secret), 'secret plaintext is absent from subscription projection');
+        $rawSubscriptions = (string) file_get_contents($root . '/data/tenants/' . $tenantId . '/webhook_subscriptions.json');
+        ok(!str_contains($rawSubscriptions, $secret) && str_contains($rawSubscriptions, 'secretEncrypted'), 'signing secret is encrypted at rest');
+
+        // Creating a ticket persists the canonical event and queues a delivery without any inline HTTP call.
+        $ticket = $webhookApp->ticketService->create($tenantCtx, [
+            'title' => 'Webhook ticket ' . $tag,
+            'description' => 'Ticket used to verify outbound signed webhook delivery.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+            'requesterName' => 'Webhook Requester', 'requesterEmail' => 'requester.' . $tag . '@example.test', 'notifyRequester' => false,
+        ]);
+        $ticketId = (string) $ticket['id'];
+        same(0, count($transport->requests), 'core mutation does not call the webhook endpoint inline');
+        $jobs = $webhookApp->jobService->listJobs(['tenantId' => $tenantId, 'type' => \TinyTickets\Services\WebhookService::JOB_TYPE]);
+        same(1, $jobs['total'], 'event fan-out queues one durable delivery job');
+        $deliveries = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $subscription['id']]);
+        same(1, $deliveries['total'], 'delivery log records the queued delivery');
+        same('queued', $deliveries['items'][0]['status'] ?? null);
+        $eventList = $webhookApp->webhooks->listEvents($tenantCtx, ['type' => 'ticket.created']);
+        same(1, $eventList['total'], 'canonical domain event persisted for later delivery/replay');
+        $event = $eventList['items'][0] ?? [];
+        same(1, $event['version'] ?? null);
+        same('ticket.created', $event['type'] ?? null);
+        same('user', $event['actor']['type'] ?? null);
+        same($tenantCtx->user->name, $event['actor']['name'] ?? null);
+        same('ticket', $event['entity']['type'] ?? null);
+        same($ticketId, $event['entity']['id'] ?? null);
+        same($ticket['number'], $event['entity']['reference'] ?? null);
+
+        $dispatch = $webhookApp->jobService->dispatchOnce('webhook-test-' . $tag, 10);
+        same(1, $dispatch['succeeded'], 'durable worker delivers the queued webhook job');
+        same(1, count($transport->requests), 'worker performs exactly one outbound HTTP request');
+        $request = $transport->requests[0];
+        same('POST', $request['method']);
+        same('https://hooks.example.test/success', $request['url']);
+        $headers = $request['headers'];
+        $timestamp = null;
+        $signatureHeader = null;
+        foreach ($headers as $line) {
+            if (stripos($line, 'X-TinyTickets-Timestamp:') === 0) { $timestamp = trim(substr($line, strlen('X-TinyTickets-Timestamp:'))); }
+            if (stripos($line, 'X-TinyTickets-Signature:') === 0) { $signatureHeader = trim(substr($line, strlen('X-TinyTickets-Signature:'))); }
+        }
+        ok(is_string($timestamp) && $timestamp !== '' && is_string($signatureHeader), 'delivery includes timestamp and signature headers');
+        $body = (string) $request['body'];
+        $decoded = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
+        same('tiny-tickets.event.v1', $decoded['schema'] ?? null, 'delivered envelope carries stable schema marker');
+        same($tenantId, $decoded['tenantId'] ?? null, 'envelope tenantId is tenant-scoped');
+        same('ticket.created', $decoded['type'] ?? null);
+        same($ticketId, $decoded['entity']['id'] ?? null);
+        preg_match('/t=([^,]+),v1=([a-f0-9]+)/', $signatureHeader, $sigParts);
+        ok(($sigParts[1] ?? null) === $timestamp, 'signature header carries the delivery timestamp');
+        $expected = hash_hmac('sha256', $timestamp . '.' . $body, $secret);
+        ok(hash_equals($expected, $sigParts[2] ?? ''), 'HMAC-SHA256 signature covers timestamp.body');
+        $delivered = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $subscription['id']])['items'][0];
+        same('delivered', $delivered['status'] ?? null);
+        same(1, $delivered['attempts'] ?? null);
+        same(200, $delivered['lastStatusCode'] ?? null);
+
+        // Failing endpoint retries with backoff and dead-letters after max attempts; replay/retry succeeds later.
+        $failSub = $webhookApp->webhooks->createSubscription($tenantCtx, [
+            'name' => 'Failing receiver ' . $tag,
+            'url' => 'https://hooks.example.test/fail',
+            'secret' => strrev($secret),
+            'eventTypes' => ['ticket.updated'],
+            'active' => true,
+        ]);
+        $transport->status = 500;
+        $webhookApp->ticketService->update($tenantCtx, $ticketId, ['title' => 'Webhook ticket updated ' . $tag]);
+        $failDeliveries = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $failSub['id']]);
+        same(1, $failDeliveries['total']);
+        $failDeliveryId = (string) $failDeliveries['items'][0]['id'];
+        $webhookApp->jobService->dispatchOnce('webhook-fail-' . $tag, 10);
+        $failed = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $failSub['id']])['items'][0];
+        same('retrying', $failed['status'] ?? null, 'HTTP 500 delivery is queued for retry');
+        same(1, $failed['attempts'] ?? null);
+        same(500, $failed['lastStatusCode'] ?? null);
+        ok(str_contains((string) ($failed['lastError'] ?? ''), '500'), 'delivery log exposes the last HTTP error');
+        $failJobs = $webhookApp->jobService->listJobs(['tenantId' => $tenantId, 'type' => \TinyTickets\Services\WebhookService::JOB_TYPE]);
+        $failedJob = null;
+        foreach ($failJobs['items'] as $jobRow) {
+            if (($jobRow->status ?? '') === \TinyTickets\Dto\JobDTO::STATUS_QUEUED && $jobRow->attempts >= 1 && ($jobRow->lastError ?? '') !== null) {
+                $failedJob = $jobRow;
+                break;
+            }
+        }
+        ok($failedJob !== null, 'failed delivery job remains queued with backoff');
+        ok($failedJob->availableAt > $failedJob->updatedAt, 'retry is scheduled in the future (exponential backoff)');
+        // Exhaust attempts without waiting for backoff by forcing the queued job due, then dead-letter it.
+        $failedJob->attempts = $failedJob->maxAttempts - 1;
+        $failedJob->availableAt = '2000-01-01T00:00:00.000Z';
+        $webhookApp->jobRepository->save($failedJob);
+        $webhookApp->jobService->dispatchOnce('webhook-fail-final-' . $tag, 10);
+        $dead = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $failSub['id']])['items'][0];
+        same('dead_letter', $dead['status'] ?? null, 'exhausted delivery is dead-lettered');
+        ok(($dead['attempts'] ?? 0) >= 2, 'delivery attempts accumulate across the retry cycle');
+
+        $transport->status = 200;
+        $retried = $webhookApp->webhooks->retryDelivery($tenantCtx, $failDeliveryId);
+        same('queued', $retried['status'] ?? null);
+        $webhookApp->jobService->dispatchOnce('webhook-retry-' . $tag, 10);
+        $recovered = $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $failSub['id']])['items'][0];
+        same('delivered', $recovered['status'] ?? null, 'manual retry delivers after endpoint recovery');
+
+        // Replay a persisted event to a chosen subscription.
+        $eventId = (string) ($event['id'] ?? '');
+        $replayed = $webhookApp->webhooks->replayEvent($tenantCtx, $eventId, ['subscriptionId' => $subscription['id']]);
+        same(1, count($replayed['deliveries'] ?? []), 'event replay creates a new delivery');
+        $webhookApp->jobService->dispatchOnce('webhook-replay-' . $tag, 10);
+        same(2, $webhookApp->webhooks->listDeliveries($tenantCtx, ['subscriptionId' => $subscription['id']])['total'], 'replayed delivery appears in the delivery log');
+
+        // Scoped integration client token can read events but cannot manage subscriptions or admin resources.
+        $integrationUser = $webhookApp->userService->create($tenantCtx, [
+            'name' => 'Event Reader ' . $tag,
+            'email' => 'event.reader.' . $tag . '@example.test',
+            'accountType' => 'service',
+            'roles' => ['core:integration_client'],
+            'groupIds' => [],
+            'active' => true,
+        ]);
+        $integrationToken = $webhookApp->userService->createApiToken($tenantCtx, $integrationUser->id, ['name' => 'events-' . $tag, 'type' => 'integration']);
+        same(['core:events.read'], $integrationToken['apiToken']->abilities ?? null, 'integration token type maps to scoped event-read ability');
+        $call = static function (string $method, string $path, string $bearer, ?array $body = null, array $query = []) use ($webhookApp): \TinyTickets\Core\Response {
+            $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json'];
+            $raw = '';
+            if ($body !== null) {
+                $headers['content-type'] = 'application/json';
+                $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+            }
+            $_SESSION = [];
+            $response = @$webhookApp->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '10.77.0.1'));
+            $webhookApp->auth->setRequest(null);
+            $_SESSION = [];
+            return $response;
+        };
+        $eventsResponse = $call('GET', '/api/webhooks/events', $integrationToken['token'], null, ['type' => 'ticket.created']);
+        same(200, $eventsResponse->status, 'integration token reads tenant domain events');
+        ok(($eventsResponse->data['data']['total'] ?? 0) >= 1 && !str_contains((string) json_encode($eventsResponse->data), 'secret'), 'event stream returns safe stored envelopes');
+        same(403, $call('GET', '/api/webhooks/subscriptions', $integrationToken['token'])->status, 'integration token cannot list subscriptions');
+        same(403, $call('POST', '/api/webhooks/subscriptions', $integrationToken['token'], ['name' => 'x', 'url' => 'https://hooks.example.test/x', 'secret' => $secret, 'eventTypes' => ['*']])->status, 'integration token cannot create subscriptions');
+        same(403, $call('GET', '/api/users', $integrationToken['token'])->status, 'integration token cannot access user administration');
+
+        // Tenant export excludes secrets and operational event/delivery logs; imported subscription is inactive.
+        $bundle = $webhookApp->tenantTransferService->export($masterCtx, $tenantId, ['mode' => 'blueprint']);
+        $exportJson = (string) json_encode($bundle);
+        ok(isset($bundle['sections']['webhookSubscriptions']) && count($bundle['sections']['webhookSubscriptions']) === 2, 'webhook subscription configuration is included in tenant export');
+        ok(!str_contains($exportJson, $secret) && !str_contains($exportJson, strrev($secret)) && !str_contains($exportJson, 'secretEncrypted'), 'tenant export excludes webhook signing secrets');
+        ok(!isset($bundle['sections']['webhookEvents']) && !isset($bundle['sections']['webhookDeliveries']), 'operational event outbox and delivery log are not exported');
+        $clone = $webhookApp->tenantTransferService->cloneTenant($masterCtx, $bundle, ['name' => 'Webhook Clone ' . $tag, 'slug' => 'webhook-clone-' . $tag]);
+        $cloneTenant = $webhookApp->tenantsRepo->find((string) (is_array($clone['tenant'] ?? null) ? ($clone['tenant']['id'] ?? '') : ''));
+        $cloneId = $cloneTenant?->id ?? '';
+        ok($cloneId !== '', 'webhook bundle clone created a tenant');
+        $cloneDoc = $webhookApp->store->readTenant($cloneId, 'webhook_subscriptions.json', ['version' => 1, 'items' => []]);
+        same(2, count($cloneDoc['items'] ?? []), 'cloned tenant receives subscription configuration');
+        foreach (($cloneDoc['items'] ?? []) as $row) {
+            same('', $row['secretEncrypted'] ?? null, 'cloned subscription has no signing secret');
+            same(false, $row['active'] ?? true, 'cloned subscription starts inactive until secret is configured');
+        }
+        $webhookApp->tenantService->delete($masterCtx, $cloneId, ['confirmSlug' => $cloneTenant?->slug ?? ('webhook-clone-' . $tag)]);
+
+        // Updating a subscription secret re-enables delivery; deleting cascades with tenant deletion.
+        $updatedFail = $webhookApp->webhooks->updateSubscription($tenantCtx, $failSub['id'], ['secret' => $secret . '-rotated', 'active' => true]);
+        ok(($updatedFail['hasSecret'] ?? false) === true && !str_contains((string) json_encode($updatedFail), $secret), 'rotation replaces encrypted secret without exposing it');
+        $webhookApp->webhooks->deleteSubscription($tenantCtx, $subscription['id']);
+        same(1, count($webhookApp->webhooks->listSubscriptions($tenantCtx)), 'subscription delete removes it from listings');
+        $webhookApp->tenantService->delete($masterCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+        ok(!is_file($root . '/data/tenants/' . $tenantId . '/webhook_subscriptions.json'), 'tenant deletion removes webhook subscription storage');
+        ok(!is_file($root . '/data/tenants/' . $tenantId . '/webhook_events.json'), 'tenant deletion removes webhook event storage');
+        ok(!is_file($root . '/data/tenants/' . $tenantId . '/webhook_deliveries.json'), 'tenant deletion removes webhook delivery storage');
+    } finally {
+        $cleanupDir($root);
+    }
 });
 
 echo "\n----------------------------------------\n";

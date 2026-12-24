@@ -14,8 +14,10 @@ use TinyTickets\Contracts\HttpTransportInterface;
  */
 final class StreamHttpTransport implements HttpTransportInterface
 {
-    public function __construct(private readonly int $timeoutSeconds = 10)
-    {
+    public function __construct(
+        private readonly int $timeoutSeconds = 10,
+        private readonly int $maxResponseBytes = 0,
+    ) {
     }
 
     /** @param string[] $headers @return array{status:int,body:string} */
@@ -36,7 +38,8 @@ final class StreamHttpTransport implements HttpTransportInterface
                 'user_agent' => 'TinyTickets-AppClient/1.0',
             ],
         ]);
-        $responseBody = @file_get_contents($url, false, $context);
+        $maxLength = $this->maxResponseBytes > 0 ? $this->maxResponseBytes + 1 : null;
+        $responseBody = @file_get_contents($url, false, $context, 0, $maxLength);
         $responseHeaders = $http_response_header ?? [];
         $status = 0;
         foreach ($responseHeaders as $line) {

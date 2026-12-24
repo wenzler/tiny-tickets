@@ -364,6 +364,12 @@ final class RoutePolicyCatalog
             $candidates = ['core_mail_agent'];
         } elseif (str_starts_with($path, '/api/mail-queues') || str_starts_with($path, '/api/mail-accounts')) {
             $candidates = ['core_mail_account'];
+        } elseif (str_starts_with($path, '/api/webhooks/events')) {
+            $candidates = ['core_webhook_event'];
+        } elseif (str_starts_with($path, '/api/webhooks/deliveries')) {
+            $candidates = ['core_webhook_delivery'];
+        } elseif (str_starts_with($path, '/api/webhooks')) {
+            $candidates = ['core_webhook_subscription'];
         } elseif (str_starts_with($path, '/api/notifications/settings')) {
             $candidates = ['core_notification_settings'];
         } elseif (str_starts_with($path, '/api/notifications')) {
@@ -415,6 +421,17 @@ final class RoutePolicyCatalog
             'PATCH /api/workspace/plugins/{id}' => ['manage_plugins'],
             'GET /api/notifications' => ['read'],
             'POST /api/notifications/{id}/retry' => ['retry'],
+            'GET /api/webhooks' => ['read'],
+            'GET /api/webhooks/subscriptions' => ['read'],
+            'POST /api/webhooks/subscriptions' => ['create', 'manage'],
+            'GET /api/webhooks/subscriptions/{id}' => ['read'],
+            'PATCH /api/webhooks/subscriptions/{id}' => ['update', 'manage'],
+            'DELETE /api/webhooks/subscriptions/{id}' => ['delete', 'manage'],
+            'POST /api/webhooks/subscriptions/{id}/test' => ['test', 'manage'],
+            'GET /api/webhooks/deliveries' => ['read'],
+            'POST /api/webhooks/deliveries/{id}/retry' => ['retry', 'manage'],
+            'GET /api/webhooks/events' => ['read'],
+            'POST /api/webhooks/events/{eventId}/replay' => ['replay', 'manage'],
             'GET /api/data-changes' => ['list'],
             'POST /api/tenants/{id}/delete' => ['delete'],
             'POST /api/control/tenants/{id}/delete' => ['delete'],

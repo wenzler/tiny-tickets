@@ -21,6 +21,12 @@ final class CorePolicies
     }
 
     /** @return array<string, mixed> */
+    public static function webhookObject(string $tenantId, string $id = 'webhooks'): array
+    {
+        return ['id' => $id, 'tenantId' => $tenantId, 'targetTenantId' => $tenantId];
+    }
+
+    /** @return array<string, mixed> */
     public static function userObject(array $user): array
     {
         return [
@@ -111,6 +117,8 @@ final class CorePolicies
         $free = ['permissions' => [], 'capabilityOnly' => true, 'skipTokenCheck' => true];
         $masterOnly = $cap([], true);
         $tenantAdmin = $cap(['core:admin.tenant']);
+        $webhookAdmin = $cap(['core:admin.integrations', 'core:admin.tenant']);
+        $webhookEventRead = $cap(['core:events.read', 'core:admin.integrations', 'core:admin.tenant']);
         $tenantScoped = static function ($ctx, $obj) {
             if (!is_array($obj)) {
                 return null;
@@ -403,6 +411,42 @@ final class CorePolicies
                     'operations' => [
                         'read' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
                         'manage' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
+                    ],
+                ],
+                'core_webhook_subscription' => [
+                    'label' => 'Webhook subscription',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $webhookAdmin,
+                        'create' => $webhookAdmin,
+                        'update' => $webhookAdmin,
+                        'delete' => $webhookAdmin,
+                        'test' => $webhookAdmin,
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'create', 'update', 'delete', 'test'], 'check' => $tenantScoped],
+                    ],
+                ],
+                'core_webhook_delivery' => [
+                    'label' => 'Webhook delivery',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $webhookAdmin,
+                        'retry' => $webhookAdmin,
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'retry'], 'check' => $tenantScoped],
+                    ],
+                ],
+                'core_webhook_event' => [
+                    'label' => 'Domain event stream',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $webhookEventRead,
+                        'replay' => $webhookAdmin,
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'replay'], 'check' => $tenantScoped],
                     ],
                 ],
                 'core_i18n' => [

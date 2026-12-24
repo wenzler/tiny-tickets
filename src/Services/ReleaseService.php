@@ -67,6 +67,7 @@ final class ReleaseService
         private readonly ImprovementActionRepositoryInterface $improvementActions,
         private readonly ItsmConfig $config,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {
     }
 
@@ -256,6 +257,12 @@ final class ReleaseService
             $now
         );
         $this->releases->save($release);
+        $this->events?->emit($ctx, 'tiny_tickets', 'release.created', [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'changeIds' => $release->changeIds,
+        ], 'release.created:' . $release->id);
         return $release;
     }
 
@@ -316,6 +323,12 @@ final class ReleaseService
         );
         $this->addEvent($release, 'release_updated', $ctx, 'Release details updated.', [], $now);
         $this->releases->save($release);
+        $this->events?->emit($ctx, 'tiny_tickets', 'release.updated', [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'changeIds' => $release->changeIds,
+        ], 'release.updated:' . $release->id . ':' . $release->updatedAt);
         return $release;
     }
 
@@ -353,6 +366,12 @@ final class ReleaseService
         $release->updatedAt = $now;
         $this->addEvent($release, 'release_ready', $ctx, 'Release marked ready for deployment; all go/no-go checks complete and linked changes approved.', ['changeIds' => $release->changeIds], $now);
         $this->releases->save($release);
+        $this->events?->emit($ctx, 'tiny_tickets', 'release.ready', [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'changeIds' => $release->changeIds,
+        ], 'release.ready:' . $release->id . ':' . $release->updatedAt);
         return $release;
     }
 
@@ -388,6 +407,12 @@ final class ReleaseService
         $release->updatedAt = $now;
         $this->addEvent($release, 'release_started', $ctx, 'Release deployment started; linked changes moved to in progress.', ['changeIds' => $release->changeIds], $now);
         $this->releases->save($release);
+        $this->events?->emit($ctx, 'tiny_tickets', 'release.started', [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'changeIds' => $release->changeIds,
+        ], 'release.started:' . $release->id . ':' . $release->updatedAt);
         return $release;
     }
 
@@ -519,6 +544,20 @@ final class ReleaseService
             'changeIds' => $release->changeIds,
         ], $now);
         $this->releases->save($release);
+        $eventType = match ($outcome) {
+            'deployed' => 'release.deployed',
+            'rolled_back' => 'release.rolled_back',
+            default => 'release.failed',
+        };
+        $this->events?->emit($ctx, 'tiny_tickets', $eventType, [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'outcome' => $outcome,
+            'verificationResult' => $verification,
+            'changeIds' => $release->changeIds,
+            'incidentIds' => $incidentIds,
+        ], $eventType . ':' . $release->id . ':' . $release->updatedAt);
         return $release;
     }
 
@@ -543,6 +582,12 @@ final class ReleaseService
         $release->updatedAt = $now;
         $this->addEvent($release, 'release_cancelled', $ctx, 'Release cancelled. Reason: ' . $reason, ['reason' => $reason], $now);
         $this->releases->save($release);
+        $this->events?->emit($ctx, 'tiny_tickets', 'release.cancelled', [
+            'releaseId' => $release->id,
+            'reference' => $release->reference,
+            'status' => $release->status,
+            'changeIds' => $release->changeIds,
+        ], 'release.cancelled:' . $release->id . ':' . $release->updatedAt);
         return $release;
     }
 

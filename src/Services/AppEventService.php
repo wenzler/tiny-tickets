@@ -20,19 +20,27 @@ final class AppEventService
     private const EVENTS_FILE = 'events.json';
     private const INBOX_FILE = 'event_inbox.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
+    /** @var callable(array<string,mixed>):void|null */
+    private $listener = null;
 
     public function __construct(private readonly TenantStorageRouter $storage)
     {
     }
 
-    /** @param array<string, mixed> $payload @return array<string, mixed> */
-    public function emit(AuthContextDTO $ctx, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null): array
+    /** Register a synchronous observer for newly persisted domain events (e.g. webhook fan-out). */
+    public function setEventListener(?callable $listener): void
     {
-        return $this->emitForTenant($ctx->tenant->id, $appId, $type, $payload, $idempotencyKey, $correlationId, $ctx->user->id);
+        $this->listener = $listener;
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
-    public function emitForTenant(string $tenantId, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null, ?string $actorId = null): array
+    public function emit(AuthContextDTO $ctx, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null): array
+    {
+        return $this->emitForTenant($ctx->tenant->id, $appId, $type, $payload, $idempotencyKey, $correlationId, $ctx->user->id, $ctx->user->name);
+    }
+
+    /** @param array<string, mixed> $payload @return array<string, mixed> */
+    public function emitForTenant(string $tenantId, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null, ?string $actorId = null, ?string $actorName = null, ?array $entity = null, string $privacy = 'internal'): array
     {
         $this->assertAppId($appId);
         $type = trim($type);
@@ -44,8 +52,11 @@ final class AppEventService
             throw HttpException::validation(['idempotencyKey' => 'Idempotency key must be a single line of 200 characters or fewer.']);
         }
         $payload = JobService::sanitizePayload($payload);
+        $privacy = in_array($privacy, ['public', 'internal'], true) ? $privacy : 'internal';
+        $entity ??= self::deriveEntity($payload);
         $event = null;
-        $this->storage->mutateTenantApp($tenantId, $appId, self::EVENTS_FILE, static function (array &$doc) use ($tenantId, $appId, $type, $payload, $idempotencyKey, $correlationId, $actorId, &$event): void {
+        $created = false;
+        $this->storage->mutateTenantApp($tenantId, $appId, self::EVENTS_FILE, static function (array &$doc) use ($tenantId, $appId, $type, $payload, $idempotencyKey, $correlationId, $actorId, $actorName, $entity, $privacy, &$event, &$created): void {
             $doc['version'] = 1;
             $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
             if ($idempotencyKey !== null && $idempotencyKey !== '') {
@@ -62,12 +73,21 @@ final class AppEventService
                 'tenantId' => $tenantId,
                 'appId' => $appId,
                 'type' => $type,
+                'version' => 1,
+                'privacy' => $privacy,
                 'payload' => $payload,
                 'status' => 'queued',
                 'attempts' => 0,
                 'idempotencyKey' => $idempotencyKey,
                 'correlationId' => $correlationId,
                 'actorId' => $actorId,
+                'actorName' => $actorName,
+                'actor' => [
+                    'id' => $actorId,
+                    'name' => $actorName,
+                    'type' => $actorId !== null && $actorId !== '' ? 'user' : 'system',
+                ],
+                'entity' => $entity,
                 'occurredAt' => $now,
                 'dispatchedAt' => null,
                 'deliveredTo' => [],
@@ -75,8 +95,52 @@ final class AppEventService
             ];
             $items[] = $event;
             $doc['items'] = array_values($items);
+            $created = true;
         }, self::DEFAULT_DOC);
-        return is_array($event) ? $event : [];
+        $result = is_array($event) ? $event : [];
+        if ($created && is_callable($this->listener)) {
+            try {
+                ($this->listener)($result);
+            } catch (\Throwable $e) {
+                // Outbound integration fan-out must never roll back or fail the domain mutation.
+                error_log('[tiny-tickets] Domain event listener failed: ' . $e->getMessage());
+            }
+        }
+        return $result;
+    }
+
+    /** @param array<string, mixed> $payload @return array{type:string,id:?string,reference:?string} */
+    private static function deriveEntity(array $payload): array
+    {
+        $map = [
+            'ticketId' => ['ticket', 'reference'],
+            'changeId' => ['change', 'reference'],
+            'problemId' => ['problem', 'reference'],
+            'serviceRequestId' => ['service_request', 'reference'],
+            'knowledgeArticleId' => ['knowledge_article', 'reference'],
+            'attachmentId' => ['attachment', 'reference'],
+            'releaseId' => ['release', 'reference'],
+            'projectId' => ['project', 'reference'],
+            'workItemId' => ['work_item', 'reference'],
+            'drawerId' => ['drawer', 'reference'],
+            'nodeId' => ['drawer_node', 'reference'],
+            'leadId' => ['lead', 'reference'],
+            'opportunityId' => ['opportunity', 'reference'],
+            'offerId' => ['offer', 'reference'],
+            'privacyRequestId' => ['privacy_request', 'reference'],
+        ];
+        foreach ($map as $idKey => [$entityType, $referenceKey]) {
+            $id = $payload[$idKey] ?? null;
+            if (is_string($id) && $id !== '') {
+                $reference = $payload[$referenceKey] ?? null;
+                return [
+                    'type' => $entityType,
+                    'id' => $id,
+                    'reference' => is_string($reference) && $reference !== '' ? $reference : null,
+                ];
+            }
+        }
+        return ['type' => '', 'id' => null, 'reference' => null];
     }
 
     /** @return array<int, array<string, mixed>> */

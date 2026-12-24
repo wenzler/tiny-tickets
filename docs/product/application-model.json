@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.4",
+  "modelVersion": "2026.12.24.5",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -137,7 +137,6 @@
           "Raw individual performance data; aggregated workload is sufficient"
         ],
         "gapIds": [
-          "gap_monitoring_ingestion",
           "gap_knowledge_quality_loop",
           "gap_team_capacity_workload"
         ]
@@ -855,6 +854,24 @@
       ],
       "label": "Governance Auditor",
       "description": "Read-only internal or external auditor: reads approved governance evidence, audit history and reports without editing."
+    },
+    {
+      "id": "app:tiny_tickets:monitoring_ingestor",
+      "type": "integration",
+      "scope": "tenant",
+      "purpose": "Application principal for external monitoring/alert-management tools using the normal incident API.",
+      "mapsToOrgRoles": [],
+      "label": "Monitoring Ingestor",
+      "description": "Creates incidents for qualified alerts, updates or resolves the incidents it reported and adds internal occurrence notes through the existing incident API; no administration, unrelated-module or tenant-wide read access."
+    },
+    {
+      "id": "core:integration_client",
+      "type": "integration",
+      "scope": "tenant",
+      "purpose": "Application principal for scoped integration API tokens reading tenant domain events.",
+      "mapsToOrgRoles": [],
+      "label": "Integration Client",
+      "description": "API-only integration principal with core:events.read for reading tenant domain events; cannot manage subscriptions, deliveries or tenant data."
     }
   ],
   "components": [
@@ -2025,14 +2042,15 @@
         "AuthProviderInterface / UserDirectoryProviderInterface",
         "external agent/CLI conventions and OpenAPI bot actor contract",
         "durable job handler/worker seam",
-        "delegated app token and provider HTTP API conventions"
+        "delegated app token and provider HTTP API conventions",
+        "tenant-scoped webhook subscriptions, domain event envelope/outbox, signed delivery job handler and delivery log",
+        "least-privilege monitoring ingestor role and recipe over existing incident APIs"
       ],
       "doesNotOwn": [
         "running external feed/worker daemons inside HTTP core",
         "vendor-specific monitoring/alerting connectors or model hosting",
         "AI assistant sidecars, suggestion feeds or model calls in core",
-        "outbound webhook subscriptions/signed event delivery (#7)",
-        "monitoring/alert correlation, paging or a separate alert store (#8 is a least-privilege role/recipe over existing incident APIs)"
+        "monitoring/alert correlation, paging, alert store or vendor-specific webhook/SDK code"
       ],
       "entities": [],
       "interfaces": [
@@ -2073,6 +2091,8 @@
         "docs/api/bot-actors.md",
         "docs/ci-discovery.md",
         "docs/vulnerabilities.md",
+        "docs/webhooks.md",
+        "docs/monitoring-ingestion.md",
         "docs/jobs.md",
         "docs/storage.md"
       ],
@@ -2082,10 +2102,7 @@
         "src/Security",
         "plugins"
       ],
-      "gapIds": [
-        "gap_webhooks_event_stream",
-        "gap_monitoring_ingestion"
-      ]
+      "gapIds": []
     },
     {
       "id": "project_delivery",
@@ -3046,7 +3063,7 @@
       "label": "External integration boundaries and provider interfaces",
       "status": "partial",
       "componentId": "integrations_extensibility",
-      "summary": "Auth/provider/vulnerability/plugin seams, durable leased background jobs/worker, OpenAPI 3.1 bot actor contract and delegated app/provider HTTP APIs keep external fetching, scheduling and vendor logic out of core; outbound webhooks/event streams and monitoring alert ingestion remain planned.",
+      "summary": "Auth/provider/vulnerability/plugin seams, durable leased background jobs/worker, OpenAPI 3.1 bot actor contract, delegated app/provider HTTP APIs, outbound signed webhooks/event streams and monitoring ingestion role/recipe keep external fetching, scheduling and vendor logic out of core.",
       "roles": [
         "service_operations_manager"
       ],
@@ -3060,25 +3077,30 @@
         "src/Services/JobHandlerRegistry.php",
         "bin/job-worker",
         "bin/openapi.php",
+        "src/Services/WebhookService.php",
+        "src/Services/WebhookDeliveryJobHandler.php",
+        "src/Modules/IntegrationModule.php",
+        "config/itsm/webhooks.json",
         "docs/jobs.md",
         "docs/api-contract.md",
-        "docs/api/bot-actors.md"
+        "docs/api/bot-actors.md",
+        "docs/webhooks.md",
+        "docs/monitoring-ingestion.md"
       ],
       "docs": [
         "docs/vulnerabilities.md",
         "docs/storage.md",
         "docs/jobs.md",
         "docs/api-contract.md",
-        "docs/api/bot-actors.md"
+        "docs/api/bot-actors.md",
+        "docs/webhooks.md",
+        "docs/monitoring-ingestion.md"
       ],
       "issues": [
         "#7",
         "#8"
       ],
-      "gapIds": [
-        "gap_webhooks_event_stream",
-        "gap_monitoring_ingestion"
-      ]
+      "gapIds": []
     },
     {
       "id": "service_catalogue_model",
@@ -3464,9 +3486,9 @@
     {
       "id": "webhooks_event_stream",
       "label": "Webhooks, outbound event stream and scoped integration API",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "integrations_extensibility",
-      "summary": "Versioned domain event envelope, subscriptions, signed deliveries, retry/replay and delivery logs.",
+      "summary": "Implemented tenant-scoped webhook subscriptions and versioned domain event outbox with HMAC-SHA256 signed delivery through the durable job worker, retries/backoff/dead-lettering, replay/retry, delivery log, SSRF guards, encrypted secrets, event-stream API tokens and Administration -> Integrations & webhooks UI (#7).",
       "roles": [
         "service_manager",
         "service_operations_manager"
@@ -3474,7 +3496,18 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/WebhookService.php",
+        "src/Services/WebhookDeliveryJobHandler.php",
+        "src/Controllers/WebhookController.php",
+        "src/Modules/IntegrationModule.php",
+        "public/assets/js/pages/integrations.js",
+        "config/itsm/webhooks.json"
+      ],
+      "docs": [
+        "docs/webhooks.md",
+        "docs/platform-shell.md"
+      ],
       "issues": [
         "#7"
       ],
@@ -3485,9 +3518,9 @@
     {
       "id": "monitoring_ingestion",
       "label": "Monitoring integration role and API recipe",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "integrations_extensibility",
-      "summary": "External monitoring/alert tools can already feed incidents through API-only service accounts and the existing incident API; remaining work is a dedicated least-privilege integration role and documented recipe, with grouping/dedupe/paging and alert-to-ticket mapping staying external. No separate alert ingestion API or alert store is planned.",
+      "summary": "Implemented least-privilege app:tiny_tickets:monitoring_ingestor role (tickets.create, tickets.update, tickets.commentInternal) and monitoring ingestion recipe using the existing incident API; filtering/grouping/dedupe/paging and alert-fingerprint-to-incident ID mapping remain external. No separate alert ingestion API, alert store or admin UI (#8).",
       "roles": [
         "service_operations_manager",
         "people_manager_team_lead"
@@ -3496,7 +3529,15 @@
         "operations_dashboard",
         "incidents"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "config/itsm/roles.json",
+        "config/itsm/permissions.json",
+        "docs/monitoring-ingestion.md"
+      ],
+      "docs": [
+        "docs/monitoring-ingestion.md",
+        "docs/api/bot-actors.md"
+      ],
       "issues": [
         "#8"
       ],
@@ -5202,7 +5243,7 @@
     {
       "id": "gap_webhooks_event_stream",
       "title": "No outbound webhooks or event stream",
-      "description": "Durable leased jobs/queue and OpenAPI bot actor APIs are implemented, but there is no outbound webhook subscription/event stream with versioned event envelopes, signed delivery, retries and replay.",
+      "description": "Implemented tenant-scoped webhook subscriptions, versioned domain event outbox, HMAC-SHA256 signed delivery over timestamp.body through the durable job worker, retries/dead-lettering, replay/retry, delivery log, SSRF protections, encrypted write-only secrets, event read tokens/API and Administration UI (#7).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager"
@@ -5211,7 +5252,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#7"
       ]
@@ -5219,7 +5260,7 @@
     {
       "id": "gap_monitoring_ingestion",
       "title": "No dedicated monitoring integration role and recipe",
-      "description": "Existing API-only service accounts and incident routes can already create, update and resolve incidents from monitoring alerts, but there is no dedicated least-privilege monitoring role or documented integration recipe. External alert managers keep filtering/grouping/paging and alert-to-incident ID mapping.",
+      "description": "Implemented least-privilege app:tiny_tickets:monitoring_ingestor service role and monitoring ingestion recipe over existing incident create/update/comment/resolve APIs with tenant isolation and audit attribution; alert filtering/grouping/paging and fingerprint-to-incident ID mapping remain in the external monitoring tool (#8).",
       "affectedRoles": [
         "service_operations_manager",
         "people_manager_team_lead"
@@ -5229,7 +5270,7 @@
         "incidents"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#8"
       ]
@@ -7314,7 +7355,7 @@
       "consequences": [
         "API consumers receive raw values/units plus metadata and stable identifiers; legacy presentation label/color/icon fields and composite CI labels are removed, with stored snapshot/approval labels migrated offline by bin/migrate-remove-api-label-fields; server prose cleanup continues for events/errors",
         "Templates/components/decorators are the presentation layer; remaining raw markup patterns and bespoke page components remain incremental migration candidates",
-        "i18n catalogs are browser-cached static modules with a checker for UI copy (8,189 keys, 6,720 referenced) plus config catalogue ID coverage/unused-key checks; form copy lives as localized blocks in config/forms JSON; metadata lists and user data stay literal; all 68 page modules and shared UI/widgets are aligned; the admin translation editor edits UI catalogs and form blocks; API error/field codes, privacy/Work Plaza timeline events and acknowledgement/prompt states expose structured codes/meta with readable English fallback; outbound email templates and unmatched server prose remain separate/fallback concerns",
+        "i18n catalogs are browser-cached static modules with a checker for UI copy (8,302 keys, 6,810 referenced) plus config catalogue ID coverage/unused-key checks; form copy lives as localized blocks in config/forms JSON; metadata lists and user data stay literal; all 70 page modules and shared UI/widgets are aligned; the admin translation editor edits UI catalogs and form blocks; API error/field codes, privacy/Work Plaza timeline events and acknowledgement/prompt states expose structured codes/meta with readable English fallback; outbound email templates and unmatched server prose remain separate/fallback concerns",
         "Page descriptors and detail/form controllers standardize repetitive screens; the visual request-form fields editor makes catalogue forms user-administrable, while bespoke workspaces remain modular JS components"
       ]
     },

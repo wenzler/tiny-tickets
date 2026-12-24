@@ -176,6 +176,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
   const sharedAdminLinks = [
     mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users'], '', 'shell.usersRoles'),
     mkLink('#/admin/storage', '/admin/storage', 'Storage', 'bi-hdd-network', ['core:admin.storage'], '', 'shell.storage'),
+    mkLink('#/admin/integrations', '/admin/integrations', 'Integrations & webhooks', 'bi-broadcast', ['core:admin.integrations', 'core:admin.tenant'], '', 'shell.integrations'),
     ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'], '', 'shell.workspaceSettings')]),
   ].filter((link) => canAnyPermission(link.permissions));
   const messagingLinks = [

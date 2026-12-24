@@ -93,6 +93,7 @@ export const API_TOKEN_TYPE_LABELS = {
   sale_sail_mail_gateway: 'ui.meta.tokenSaleSailGateway',
   ci_register: 'ui.meta.tokenCiRegister',
   ci_register_update: 'ui.meta.tokenCiRegisterUpdate',
+  integration: 'ui.meta.tokenIntegration',
 };
 
 export function apiTokenTypeLabel(type) {

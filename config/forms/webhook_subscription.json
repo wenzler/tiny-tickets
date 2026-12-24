@@ -1,0 +1,146 @@
+{
+  "id": "webhook_subscription",
+  "title": {
+    "en": "Webhook subscription",
+    "de": "Webhook-Abonnement",
+    "ru": "Подписка на webhook"
+  },
+  "description": {
+    "en": "Signed outbound domain event deliveries are sent by the durable job worker. Signing secrets are encrypted at rest and never shown again after saving.",
+    "de": "Signierte ausgehende Domain-Ereignisse werden vom dauerhaften Job-Worker zugestellt. Signaturgeheimnisse werden verschlüsselt gespeichert und nach dem Speichern nie wieder angezeigt.",
+    "ru": "Подписанные исходящие доменные события доставляются фоновым обработчиком заданий. Секреты подписи шифруются при хранении и больше не показываются после сохранения."
+  },
+  "submitLabel": {
+    "en": "Save webhook",
+    "de": "Webhook speichern",
+    "ru": "Сохранить webhook"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Название"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 1,
+      "maxLength": 100,
+      "autocomplete": "off",
+      "requiredMessage": {
+        "en": "Enter a subscription name.",
+        "de": "Abonnementnamen eingeben.",
+        "ru": "Введите название подписки."
+      }
+    },
+    {
+      "name": "url",
+      "label": {
+        "en": "Endpoint URL",
+        "de": "Endpunkt-URL",
+        "ru": "URL конечной точки"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "maxLength": 2048,
+      "autocomplete": "off",
+      "placeholder": {
+        "en": "https://hooks.example.test/tiny-tickets",
+        "de": "https://hooks.example.test/tiny-tickets",
+        "ru": "https://hooks.example.test/tiny-tickets"
+      },
+      "requiredMessage": {
+        "en": "Enter the HTTPS endpoint URL.",
+        "de": "HTTPS-Endpunkt-URL eingeben.",
+        "ru": "Введите URL конечной точки HTTPS."
+      },
+      "help": {
+        "en": "Public http(s) endpoint. Localhost, private-network, link-local and cloud metadata targets are blocked unless explicitly allowed by the installation.",
+        "de": "Öffentlicher http(s)-Endpunkt. Localhost-, private Netzwerk-, Link-Local- und Cloud-Metadaten-Ziele werden blockiert, sofern sie nicht ausdrücklich von der Installation erlaubt sind.",
+        "ru": "Публичная конечная точка http(s). Localhost, частные сети, link-local и метаданные облака блокируются, если это явно не разрешено установкой."
+      }
+    },
+    {
+      "name": "secret",
+      "label": {
+        "en": "Signing secret",
+        "de": "Signaturgeheimnis",
+        "ru": "Секрет подписи"
+      },
+      "type": "password",
+      "col": 6,
+      "minLength": 16,
+      "maxLength": 512,
+      "autocomplete": "new-password",
+      "requiredIf": {
+        "context": "isCreate",
+        "equals": true
+      },
+      "help": {
+        "en": "At least 16 characters. Required when creating; leave blank when editing to keep the current secret. Never returned by the API.",
+        "de": "Mindestens 16 Zeichen. Beim Erstellen erforderlich; beim Bearbeiten leer lassen, um das aktuelle Geheimnis zu behalten. Wird nie von der API zurückgegeben.",
+        "ru": "Не менее 16 символов. Требуется при создании; при редактировании оставьте пустым, чтобы сохранить текущий секрет. API никогда его не возвращает."
+      }
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активно"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": true,
+      "switch": true,
+      "help": {
+        "en": "When inactive, new events are not queued for this subscription. Existing delivery history remains visible.",
+        "de": "Wenn inaktiv, werden neue Ereignisse nicht für dieses Abonnement eingereiht. Die bisherige Zustellhistorie bleibt sichtbar.",
+        "ru": "Если отключено, новые события не ставятся в очередь для этой подписки. История доставок остаётся видимой."
+      }
+    },
+    {
+      "name": "eventTypes",
+      "label": {
+        "en": "Event types",
+        "de": "Ereignistypen",
+        "ru": "Типы событий"
+      },
+      "type": "checkbox-group",
+      "col": 12,
+      "multiSelectMode": "checkbox-group",
+      "required": true,
+      "optionsSource": "webhookEvents",
+      "requiredMessage": {
+        "en": "Select at least one event type or all events.",
+        "de": "Wählen Sie mindestens einen Ereignistyp oder alle Ereignisse aus.",
+        "ru": "Выберите хотя бы один тип событий или все события."
+      },
+      "help": {
+        "en": "Only these domain events are delivered. Choose (*) to receive all events; unknown event types are rejected by the server.",
+        "de": "Nur diese Domain-Ereignisse werden zugestellt. Wählen Sie (*) für alle Ereignisse; unbekannte Ereignistypen werden vom Server abgelehnt.",
+        "ru": "Доставляются только эти доменные события. Выберите (*), чтобы получать все события; неизвестные типы событий отклоняются сервером."
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "maxLength": 500,
+      "placeholder": {
+        "en": "Optional note for administrators (never sent in webhook payloads).",
+        "de": "Optionale Notiz für Administratoren (wird nie in Webhook-Payloads gesendet).",
+        "ru": "Необязательная заметка для администраторов (никогда не отправляется в payload webhook)."
+      }
+    }
+  ]
+}

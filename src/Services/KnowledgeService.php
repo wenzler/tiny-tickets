@@ -25,6 +25,7 @@ final class KnowledgeService
         private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
         private readonly AuthorizationService $authorization,
+        private readonly ?AppEventService $events = null,
     ) {}
 
     private function allows(AuthContextDTO $ctx, string $operation, ?KnowledgeArticleDTO $article = null): bool
@@ -214,6 +215,16 @@ final class KnowledgeService
         }
         $a->updatedAt = $now;
         $this->articles->save($a);
+        if ($action === 'publish') {
+            $this->events?->emit($ctx, 'tiny_tickets', 'knowledge.published', [
+                'knowledgeArticleId' => $a->id,
+                'reference' => $a->reference,
+                'title' => $a->title,
+                'status' => $a->status,
+                'category' => $a->category,
+                'audience' => $a->audience,
+            ], 'knowledge.published:' . $a->id . ':' . $a->updatedAt);
+        }
         return $a;
     }
 

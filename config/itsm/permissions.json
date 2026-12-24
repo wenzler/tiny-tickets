@@ -84,7 +84,8 @@
       "core:governance.audit",
       "core:governance.risk.manage",
       "core:data.manage",
-      "core:admin.storage"
+      "core:admin.storage",
+      "core:admin.integrations"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -199,6 +200,14 @@
     "app:tiny_tickets:ci_discovery": [
       "app:tiny_tickets:ci.register",
       "app:tiny_tickets:ci.updateAny"
+    ],
+    "app:tiny_tickets:monitoring_ingestor": [
+      "app:tiny_tickets:tickets.create",
+      "app:tiny_tickets:tickets.update",
+      "app:tiny_tickets:tickets.commentInternal"
+    ],
+    "core:integration_client": [
+      "core:events.read"
     ],
     "app:tiny_tickets:problem_manager": [
       "app:tiny_tickets:problems.viewAll",

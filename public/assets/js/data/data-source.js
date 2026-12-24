@@ -73,6 +73,18 @@ export class HttpDataSource {
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }
 
+  // --- Integrations & outbound webhooks ----------------------------------
+  async getWebhooksOverview() { return (await this.http.get('/webhooks')).data; }
+  async listWebhookSubscriptions() { return (await this.http.get('/webhooks/subscriptions')).data; }
+  async createWebhookSubscription(payload) { return (await this.http.post('/webhooks/subscriptions', payload)).data; }
+  async updateWebhookSubscription(id, payload) { return (await this.http.patch(`/webhooks/subscriptions/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteWebhookSubscription(id) { return (await this.http.delete(`/webhooks/subscriptions/${encodeURIComponent(id)}`)).data; }
+  async testWebhookSubscription(id) { return (await this.http.post(`/webhooks/subscriptions/${encodeURIComponent(id)}/test`, {})).data; }
+  async listWebhookDeliveries(params = {}) { return (await this.http.get('/webhooks/deliveries', params)).data; }
+  async retryWebhookDelivery(id) { return (await this.http.post(`/webhooks/deliveries/${encodeURIComponent(id)}/retry`, {})).data; }
+  async listWebhookEvents(params = {}) { return (await this.http.get('/webhooks/events', params)).data; }
+  async replayWebhookEvent(eventId, payload = {}) { return (await this.http.post(`/webhooks/events/${encodeURIComponent(eventId)}/replay`, payload)).data; }
+
   // --- Governance data lifecycle ------------------------------------------
   async getGovernanceLifecycle() { return (await this.http.get('/governance/lifecycle')).data; }
   async updateGovernanceLifecyclePolicy(objectType, payload) { return (await this.http.patch(`/governance/lifecycle/policies/${encodeURIComponent(objectType)}`, payload)).data; }

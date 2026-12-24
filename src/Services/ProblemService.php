@@ -20,6 +20,7 @@ final class ProblemService
         private readonly ?ProjectRepositoryInterface $projects = null,
         private readonly ?WorkItemRepositoryInterface $workItems = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppEventService $events = null,
     ) {}
 
     private function allows(AuthContextDTO $ctx, string $operation, ?ProblemDTO $problem = null): bool
@@ -72,14 +73,18 @@ final class ProblemService
         if(!$this->allows($ctx, 'create')) throw HttpException::forbidden('You do not have permission to create problems.');
         $now=Dates::now(); $errors=[]; $clean=$this->validate($ctx,$input,null,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p=new ProblemDTO(Ids::new('prb'),$ctx->tenant->id,$this->sequences->nextProblemNumber($ctx->tenant->id),$clean['title'],$clean['description'],$clean['category'],$clean['priority'],'identified',$clean['ownerId'],$clean['supportGroupId'],$clean['assetIds'],$clean['incidentIds'],$clean['changeIds'],$clean['symptoms'],$clean['workaround'],$clean['rootCause'],$clean['resolutionNotes'],$ctx->user->id,null,null,null,null,[],$now,$now,false,$clean['customerOrganisationId'],$clean['contractId'],$clean['projectId'],$clean['workItemId']);
-        $this->event($p,'problem_created',$ctx,'Problem created.',$now); $this->problems->save($p); return $p;
+        $this->event($p,'problem_created',$ctx,'Problem created.',$now); $this->problems->save($p);
+        $this->events?->emit($ctx, 'tiny_tickets', 'problem.created', ['problemId' => $p->id, 'reference' => $p->reference, 'status' => $p->status, 'priority' => $p->priority, 'category' => $p->category, 'assetIds' => $p->assetIds], 'problem.created:' . $p->id);
+        return $p;
     }
     public function update(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
         if(!$this->allows($ctx, 'manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
         $p=$this->findOrFail($ctx,$id); if($p->archived) throw HttpException::conflict('Archived problems are read-only.','record_archived'); if(in_array($p->status,['closed','cancelled'],true)) throw HttpException::conflict('Closed or cancelled problems cannot be edited.','problem_not_editable');
         $raw=array_merge($p->toArray(),$input); $errors=[]; $clean=$this->validate($ctx,$raw,$p,$errors); if($errors!==[]) throw HttpException::validation($errors);
         $p->title=$clean['title']; $p->description=$clean['description']; $p->category=$clean['category']; $p->priority=$clean['priority']; $p->ownerId=$clean['ownerId']; $p->supportGroupId=$clean['supportGroupId']; $p->assetIds=$clean['assetIds']; $p->incidentIds=$clean['incidentIds']; $p->changeIds=$clean['changeIds']; $p->symptoms=$clean['symptoms']; $p->workaround=$clean['workaround']; $p->rootCause=$clean['rootCause']; $p->resolutionNotes=$clean['resolutionNotes']; $p->customerOrganisationId=$clean['customerOrganisationId']; $p->contractId=$clean['contractId']; $p->projectId=$clean['projectId']; $p->workItemId=$clean['workItemId'];
-        $now=Dates::now(); $p->updatedAt=$now; $this->event($p,'problem_updated',$ctx,'Problem updated.',$now); $this->problems->save($p); return $p;
+        $now=Dates::now(); $p->updatedAt=$now; $this->event($p,'problem_updated',$ctx,'Problem updated.',$now); $this->problems->save($p);
+        $this->events?->emit($ctx, 'tiny_tickets', 'problem.updated', ['problemId' => $p->id, 'reference' => $p->reference, 'status' => $p->status, 'priority' => $p->priority, 'category' => $p->category, 'assetIds' => $p->assetIds], 'problem.updated:' . $p->id . ':' . $p->updatedAt);
+        return $p;
     }
     public function transition(AuthContextDTO $ctx,string $id,array $input): ProblemDTO {
         if(!$this->allows($ctx, 'manage')) throw HttpException::forbidden('You do not have permission to manage problems.');
@@ -109,7 +114,9 @@ final class ProblemService
                 $p->cancelledAt=$now; $set('cancelled','Problem cancelled. Reason: '.$reason,'problem_cancelled'); break;
             default: throw HttpException::validation(['action'=>'Select a valid problem action.']);
         }
-        $this->problems->save($p); return $p;
+        $this->problems->save($p);
+        $this->events?->emit($ctx, 'tiny_tickets', 'problem.updated', ['problemId' => $p->id, 'reference' => $p->reference, 'status' => $p->status, 'priority' => $p->priority, 'category' => $p->category, 'assetIds' => $p->assetIds], 'problem.updated:' . $p->id . ':' . $p->updatedAt);
+        return $p;
     }
     private function findOrFail(AuthContextDTO $ctx,string $id): ProblemDTO { $p=$this->problems->find($ctx->tenant->id,$id); if($p===null) throw HttpException::notFound('Problem not found.','problem_not_found'); return $p; }
     private function validate(AuthContextDTO $ctx,array $raw,?ProblemDTO $existing,array &$errors): array {

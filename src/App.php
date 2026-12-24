@@ -151,6 +151,8 @@ use TinyTickets\Services\PirService;
 use TinyTickets\Services\ImprovementActionService;
 use TinyTickets\Services\CustomerService;
 use TinyTickets\Services\ViewService;
+use TinyTickets\Services\WebhookService;
+use TinyTickets\Services\WebhookDeliveryJobHandler;
 use TinyTickets\Services\VulnerabilityService;
 use TinyTickets\Services\DirectoryProvisioningService;
 use TinyTickets\Services\DemoSeeder;
@@ -231,6 +233,9 @@ use TinyTickets\Services\TicketService;
 use TinyTickets\Services\MajorIncidentService;
 use TinyTickets\Services\WorkPlazaService;
 use TinyTickets\Services\WorkPlazaInventoryService;
+use TinyTickets\Modules\IntegrationModule;
+use TinyTickets\Support\StreamHttpTransport;
+use TinyTickets\Contracts\HttpTransportInterface;
 use TinyTickets\Services\FulfilmentHookRegistry;
 use TinyTickets\Services\TinyTicketsPortalApi;
 use TinyTickets\Services\TinyTicketsCustomerApi;
@@ -379,6 +384,7 @@ final class App
     public readonly \TinyTickets\Contracts\JobRepositoryInterface $jobRepository;
     public readonly JobHandlerRegistry $jobHandlers;
     public readonly JobService $jobService;
+    public readonly WebhookService $webhooks;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
     public readonly StorageCapabilitiesDTO $storageCapabilities;
@@ -745,9 +751,10 @@ final class App
             $this->pirRepo,
             $this->improvementActionsRepo,
             $this->itsm,
-            $this->authorization
+            $this->authorization,
+            $this->appEvents
         );
-        $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo, $this->authorization);
+        $this->feedbackService = new FeedbackService($this->feedbackRepo, $this->ticketsRepo, $this->usersRepo, $this->authorization, $this->appEvents);
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo, $this->authorization);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo, $this->authorization);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
@@ -804,6 +811,7 @@ final class App
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
+        $this->modules->register(new IntegrationModule());
         $this->modules->register(new ControlModule());
         $this->modules->register(new IncidentModule());
         $this->modules->register(new ChangeModule());
@@ -864,11 +872,11 @@ final class App
             $this->authorization
         );
 
-        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization);
+        $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization, $this->appEvents);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
         $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents);
-        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization);
+        $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization, $this->appEvents);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
             $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
@@ -949,7 +957,7 @@ final class App
         );
         $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
-        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents);
         $this->saleSailMailService = new SaleSailMailService(
             $this->saleSailRepo,
             $this->itsm,
@@ -972,11 +980,33 @@ final class App
             $this->authorization,
             $this->appEvents
         );
+        $webhookConfig = $this->itsm->get('webhooks', []);
+        $webhookConfig = is_array($webhookConfig) ? $webhookConfig : [];
+        $webhookTransport = isset($config['webhook_transport']) && $config['webhook_transport'] instanceof HttpTransportInterface
+            ? $config['webhook_transport']
+            : new StreamHttpTransport(
+                max(1, min(60, (int) ($webhookConfig['timeoutSeconds'] ?? 5))),
+                max(1024, min(1_048_576, (int) ($webhookConfig['maxResponseBytes'] ?? 65536)))
+            );
+        $this->webhooks = new WebhookService(
+            $this->store,
+            $this->usersRepo,
+            null,
+            $webhookTransport,
+            $this->authorization,
+            $webhookConfig,
+            (bool) ($config['webhook_allow_private_hosts'] ?? false)
+        );
+        $this->appEvents->setEventListener(function (array $event): void {
+            $this->webhooks->onDomainEvent($event);
+        });
         $this->demoSeeder = new DemoSeeder($this);
         $this->jobHandlers = new JobHandlerRegistry();
         $this->jobHandlers->register(new SlaCheckJobHandler($this->slaAlertService));
         $this->jobHandlers->register(new ArchiveRecordsJobHandler($this->archiveService));
+        $this->jobHandlers->register(new WebhookDeliveryJobHandler($this->webhooks));
         $this->jobService = new JobService($this->jobRepository, $this->jobHandlers, $this->tenantsRepo);
+        $this->webhooks->setJobService($this->jobService);
         $this->tenantTransferService = new TenantTransferService($this);
         $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);
         $projectCatalog = new ProjectCatalog($this->itsm);
