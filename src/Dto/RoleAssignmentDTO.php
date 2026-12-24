@@ -20,7 +20,8 @@ final class RoleAssignmentDTO
     public const SCOPE_CI = 'ci';
     public const SCOPE_PROJECT = 'project';
     public const SCOPE_DRAWER = 'drawer';
-    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI, self::SCOPE_PROJECT, self::SCOPE_DRAWER];
+    public const SCOPE_ADMIN_AREA = 'admin_area';
+    public const SCOPE_TYPES = [self::SCOPE_GLOBAL, self::SCOPE_PLATFORM, self::SCOPE_ALL_TENANTS, self::SCOPE_TENANT, self::SCOPE_QUEUE, self::SCOPE_CI, self::SCOPE_PROJECT, self::SCOPE_DRAWER, self::SCOPE_ADMIN_AREA];
 
     public function __construct(
         public string $role,

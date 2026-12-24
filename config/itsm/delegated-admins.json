@@ -1,0 +1,10 @@
+{
+  "delegatedAdministration": {
+    "areas": [
+      {"id": "users", "label": "Users & roles", "permission": "core:delegated.users"},
+      {"id": "groups", "label": "Teams & groups", "permission": "core:delegated.groups"},
+      {"id": "mail", "label": "Mail accounts", "permission": "core:delegated.mail"},
+      {"id": "audit", "label": "Audit logs", "permission": "core:delegated.audit"}
+    ]
+  }
+}

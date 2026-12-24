@@ -8491,5 +8491,6 @@ export default {
   "errors.code.attachment_infected": "Вложение отклонено антивирусным сканером.",
   "errors.code.attachment_scan_failed": "Не удалось безопасно проверить вложение, загрузка отклонена.",
   "ui.attachments.scanClean": "проверено",
-  "ui.attachments.scanError": "ошибка проверки"
+  "ui.attachments.scanError": "ошибка проверки",
+  "ui.formRenderer.adminArea": "Область администрирования"
 };

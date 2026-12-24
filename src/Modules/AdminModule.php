@@ -41,7 +41,7 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $outboxTransformer = new OutboxTransformer();
 
         $groupController = new GroupController($app->groupService, $app->usersRepo, $groupTransformer, $app->auth);
-        $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth, $app->authSecurity);
+        $userController = new UserController($app->userService, $app->groupsRepo, $userTransformer, $app->auth, $app->authSecurity, $app->fieldAccess);
         $tenantController = new TenantController($app->tenantService, $tenantTransformer, $app->auth, $app->demoSeeder);
         $transferController = new TenantTransferController($app->tenantTransferService, $app->auth);
         $notificationController = new NotificationController($app->outboxRepo, $app->notifications, $outboxTransformer, $app->auth, $app->authorization);

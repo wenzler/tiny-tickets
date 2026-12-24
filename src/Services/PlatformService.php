@@ -341,11 +341,11 @@ final class PlatformService
     private function sharedAdminFor(AuthContextDTO $ctx): array
     {
         $entries = [
-            ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['core:admin.users']],
-            ['id' => 'auth', 'label' => 'Authentication', 'description' => 'Local/LDAP backend switching, directory connection and role mappings.', 'href' => '/admin/auth', 'icon' => 'bi-shield-lock-fill', 'permissions' => ['core:admin.auth', 'core:admin.users']],
+            ['id' => 'users', 'label' => 'Users & roles', 'description' => 'Tenant user accounts, role assignments and API tokens.', 'href' => '/admin/users', 'icon' => 'bi-people-fill', 'permissions' => ['core:admin.users', 'core:delegated.users']],
+            ['id' => 'auth', 'label' => 'Authentication', 'description' => 'Local/LDAP backend switching, directory connection and role mappings.', 'href' => '/admin/auth', 'icon' => 'bi-shield-lock-fill', 'permissions' => ['core:admin.auth', 'core:admin.users', 'core:delegated.audit']],
             ['id' => 'tenants', 'label' => $ctx->isPlatformAdmin() ? 'Tenants' : 'Workspace settings', 'description' => $ctx->isPlatformAdmin() ? 'Create, clone, import/export or delete tenants.' : 'Organisation name, branding, timezone and service desk contact details.', 'href' => '/admin/tenants', 'icon' => 'bi-buildings-fill', 'permissions' => ['core:admin.tenants', 'core:admin.tenant']],
             ['id' => 'apps', 'label' => 'Apps & plugins', 'description' => 'Manifest catalogue and app enablement for this tenant.', 'href' => '/admin/apps', 'icon' => 'bi-puzzle-fill', 'permissions' => ['core:admin.tenant', 'core:admin.users']],
-            ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['core:admin.mail', 'core:admin.notifications']],
+            ['id' => 'mail', 'label' => 'Mail accounts & delivery agents', 'description' => 'Central sender mail accounts, delivery agents/heartbeats and outbox delivery infrastructure shared by apps.', 'href' => '/admin/mail', 'icon' => 'bi-envelope-arrow-up-fill', 'permissions' => ['core:admin.mail', 'core:admin.notifications', 'core:delegated.mail']],
             ['id' => 'notifications', 'label' => 'Outbox & email log', 'description' => 'Central delivery queue: queued messages, attempts, failures, bounces and retries.', 'href' => '/admin/notifications', 'icon' => 'bi-envelope-check-fill', 'permissions' => ['core:admin.notifications']],
         ];
         $out = [];
@@ -355,6 +355,9 @@ final class PlatformService
                 $permissionAllowed = $this->authorization !== null
                     ? $this->authorization->allowsCapability($ctx, (string) $permission)
                     : $ctx->can((string) $permission);
+                if ($permissionAllowed && str_starts_with((string) $permission, 'core:delegated.')) {
+                    $permissionAllowed = CorePolicies::hasDelegatedArea($ctx, substr((string) $permission, strlen('core:delegated.')), (string) $permission);
+                }
                 if ($permissionAllowed) {
                     $allowed = true;
                     break;

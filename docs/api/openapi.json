@@ -4301,21 +4301,21 @@
                     "authMode": "bearer-or-session",
                     "auditEvent": false,
                     "policy": {
-                        "objectType": "core_directory",
+                        "objectType": "core_security_audit",
                         "operations": [
                             "read"
                         ],
                         "permissions": [
                             "core:admin.users",
-                            "core:admin.auth",
-                            "core:admin.tenant"
+                            "core:admin.tenant",
+                            "core:delegated.audit"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
                                     "core:admin.users",
-                                    "core:admin.auth",
-                                    "core:admin.tenant"
+                                    "core:admin.tenant",
+                                    "core:delegated.audit"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -28554,6 +28554,7 @@
                         "permissions": [
                             "app:tiny_tickets:tickets.update",
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -28562,6 +28563,7 @@
                                 "permissions": [
                                     "app:tiny_tickets:tickets.update",
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28671,6 +28673,7 @@
                         ],
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -28678,6 +28681,7 @@
                             "create": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28692,6 +28696,7 @@
                             "manage": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28814,6 +28819,7 @@
                         ],
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -28821,6 +28827,7 @@
                             "update": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28835,6 +28842,7 @@
                             "manage": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28955,6 +28963,7 @@
                         ],
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -28962,6 +28971,7 @@
                             "deactivate": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -28976,6 +28986,7 @@
                             "manage": {
                                 "permissions": [
                                     "core:admin.groups",
+                                    "core:delegated.groups",
                                     "app:tiny_tickets:data.manage",
                                     "app:tiny_tickets:data.approve"
                                 ],
@@ -30879,12 +30890,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -30991,12 +31004,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31008,7 +31023,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31126,12 +31142,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "export": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31143,7 +31161,8 @@
                             },
                             "read": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31252,12 +31271,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31269,7 +31290,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31401,12 +31423,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "update": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31418,7 +31442,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31802,12 +31827,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31914,12 +31941,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -31931,7 +31960,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32049,12 +32079,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "export": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32066,7 +32098,8 @@
                             },
                             "read": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32175,12 +32208,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32192,7 +32227,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32324,12 +32360,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "update": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32341,7 +32379,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.mail"
+                                    "core:admin.mail",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32685,14 +32724,16 @@
                         "permissions": [
                             "core:admin.notifications",
                             "core:admin.mail",
-                            "core:admin.tenant"
+                            "core:admin.tenant",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
                                     "core:admin.notifications",
                                     "core:admin.mail",
-                                    "core:admin.tenant"
+                                    "core:admin.tenant",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -32790,14 +32831,16 @@
                         "permissions": [
                             "core:admin.notifications",
                             "core:admin.mail",
-                            "core:admin.tenant"
+                            "core:admin.tenant",
+                            "core:delegated.mail"
                         ],
                         "operationPolicies": {
                             "manage": {
                                 "permissions": [
                                     "core:admin.notifications",
                                     "core:admin.mail",
-                                    "core:admin.tenant"
+                                    "core:admin.tenant",
+                                    "core:delegated.mail"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68472,12 +68515,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68584,12 +68629,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "create": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68601,7 +68648,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68735,12 +68783,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68848,12 +68898,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "update": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68865,7 +68917,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -68983,12 +69036,14 @@
                             "manage"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "deactivate": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69000,7 +69055,8 @@
                             },
                             "manage": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69131,12 +69187,14 @@
                             "read"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69254,12 +69312,14 @@
                             "update"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "manage": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69271,7 +69331,8 @@
                             },
                             "update": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69415,12 +69476,14 @@
                             "manage_tokens"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "read": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69432,7 +69495,8 @@
                             },
                             "manage_tokens": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69548,12 +69612,14 @@
                             "self_tokens"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "manage_tokens": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -69704,12 +69770,14 @@
                             "self_tokens"
                         ],
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "operationPolicies": {
                             "manage_tokens": {
                                 "permissions": [
-                                    "core:admin.users"
+                                    "core:admin.users",
+                                    "core:delegated.users"
                                 ],
                                 "scopeTypes": [
                                     "tenant"
@@ -73895,7 +73963,8 @@
             "queue",
             "ci",
             "project",
-            "drawer"
+            "drawer",
+            "admin_area"
         ],
         "permissions": [
             "*",
@@ -73988,6 +74057,10 @@
             "core:admin.users",
             "core:data.approve",
             "core:data.manage",
+            "core:delegated.audit",
+            "core:delegated.groups",
+            "core:delegated.mail",
+            "core:delegated.users",
             "core:events.read",
             "core:governance.approve",
             "core:governance.audit",
@@ -74098,6 +74171,14 @@
                     "core:data.manage",
                     "core:admin.storage",
                     "core:admin.integrations"
+                ]
+            },
+            "core:delegated_admin": {
+                "permissions": [
+                    "core:delegated.users",
+                    "core:delegated.groups",
+                    "core:delegated.mail",
+                    "core:delegated.audit"
                 ]
             },
             "core:governance_manager": {
@@ -75569,7 +75650,8 @@
                 "operationPolicies": {
                     "read": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75584,7 +75666,8 @@
                     },
                     "manage": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75599,7 +75682,8 @@
                     },
                     "create": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75614,7 +75698,8 @@
                     },
                     "update": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75629,7 +75714,8 @@
                     },
                     "deactivate": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75644,7 +75730,8 @@
                     },
                     "manage_tokens": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -75689,6 +75776,8 @@
                             "app:tiny_tickets:service_requests.createOnBehalf",
                             "app:tiny_tickets:tickets.update",
                             "core:admin.users",
+                            "core:delegated.users",
+                            "core:delegated.groups",
                             "core:admin.groups",
                             "app:tiny_tickets:changes.viewAll",
                             "app:tiny_tickets:problems.viewAll",
@@ -75737,6 +75826,7 @@
                         "permissions": [
                             "app:tiny_tickets:tickets.update",
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -75754,6 +75844,7 @@
                     "manage": {
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -75771,6 +75862,7 @@
                     "create": {
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -75788,6 +75880,7 @@
                     "update": {
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -75805,6 +75898,7 @@
                     "deactivate": {
                         "permissions": [
                             "core:admin.groups",
+                            "core:delegated.groups",
                             "app:tiny_tickets:data.manage",
                             "app:tiny_tickets:data.approve"
                         ],
@@ -75844,7 +75938,8 @@
                 "operationPolicies": {
                     "assign": {
                         "permissions": [
-                            "core:admin.users"
+                            "core:admin.users",
+                            "core:delegated.users"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76156,7 +76251,8 @@
                 "operationPolicies": {
                     "read": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76171,7 +76267,8 @@
                     },
                     "create": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76186,7 +76283,8 @@
                     },
                     "update": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76201,7 +76299,8 @@
                     },
                     "export": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76216,7 +76315,8 @@
                     },
                     "import": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76231,7 +76331,8 @@
                     },
                     "manage": {
                         "permissions": [
-                            "core:admin.mail"
+                            "core:admin.mail",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76419,6 +76520,45 @@
                     "visibility": false
                 }
             },
+            "core_security_audit": {
+                "appId": "core",
+                "label": "Security and attachment audit logs",
+                "operations": [
+                    "read"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "core:admin.users",
+                            "core:admin.tenant",
+                            "core:delegated.audit"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "tenant"
+                ],
+                "roleGrants": [],
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": false,
+                    "visibility": false
+                }
+            },
             "core_notification_settings": {
                 "appId": "core",
                 "label": "Notification bindings",
@@ -76431,7 +76571,8 @@
                         "permissions": [
                             "core:admin.notifications",
                             "core:admin.mail",
-                            "core:admin.tenant"
+                            "core:admin.tenant",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -76448,7 +76589,8 @@
                         "permissions": [
                             "core:admin.notifications",
                             "core:admin.mail",
-                            "core:admin.tenant"
+                            "core:admin.tenant",
+                            "core:delegated.mail"
                         ],
                         "tenantPermissions": null,
                         "skipTokenCheck": false,
@@ -93703,6 +93845,7 @@
                 "core_platform",
                 "core_quota",
                 "core_scim",
+                "core_security_audit",
                 "core_setup",
                 "core_tenant",
                 "core_user",

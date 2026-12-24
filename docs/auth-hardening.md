@@ -40,4 +40,4 @@ Validation rejects invalid URLs/domains/scopes, privileged role mappings, enabli
 
 - Blueprint/full exports include sanitized `authConfig` without OIDC client secrets; OIDC is exported disabled and imported/cloned disabled with no secret plus a warning to re-enter it. Runtime auth state (`auth_tokens.json`, `auth_sessions.json`, `auth_events.json`, `auth_mfa.json`, `auth_mfa_challenges.json`, `auth_oidc_states.json`) is never exported.
 - Cascade tenant deletion removes `auth_config.json`, `auth_tokens.json` and purges global auth runtime records for the tenant/users.
-- SAML, WebAuthn/passkeys, SCIM provisioning and tenant quotas are tracked in sibling issues #79-#81; external IdP/AV certifications and remote frontend SSO rollout remain out of scope.
+- SCIM provisioning/quotas (#79), attachment/retention hardening (#80) and field permissions/delegated administration/HTTP session hardening (#81) are documented in sibling docs; SAML, WebAuthn/passkeys, external IdP/AV certifications and remote frontend SSO rollout remain out of scope.

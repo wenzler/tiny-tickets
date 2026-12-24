@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Dto\AuthorizationDecisionDTO;
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
 use TinyTickets\Support\Roles;
 
 /**
@@ -37,7 +39,35 @@ final class CorePolicies
             'apiOnly' => (bool) ($user['apiOnly'] ?? false),
             'isMaster' => !empty($user['isMaster']),
             'isTenantAdmin' => !empty($user['isTenantAdmin']),
+            'adminArea' => 'users',
         ];
+    }
+
+    public static function areaObject(string $tenantId, string $area, string $id = 'area'): array
+    {
+        return ['id' => $id, 'tenantId' => $tenantId, 'targetTenantId' => $tenantId, 'adminArea' => $area];
+    }
+
+    public static function auditObject(string $tenantId): array
+    {
+        return self::areaObject($tenantId, 'audit', 'audit');
+    }
+
+    /** True when the actor holds a delegated admin assignment for this bounded area. */
+    public static function hasDelegatedArea(AuthContextDTO $ctx, string $area, string $permission): bool
+    {
+        if (!$ctx->tokenAllows($permission)) {
+            return false;
+        }
+        foreach ($ctx->user->assignments as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_ADMIN_AREA || $assignment->scopeId !== $area) {
+                continue;
+            }
+            if ($ctx->roleAllows($assignment->role, $permission)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return array<string, mixed> */
@@ -133,7 +163,7 @@ final class CorePolicies
             return $ctx->isPlatformAdmin() ? null : false;
         };
         $platformSetup = static function ($ctx, $obj): bool {
-            return $ctx->isPlatformAdmin() || $ctx->hasRole(Roles::TENANT_ADMIN);
+            return $ctx->isPlatformAdmin() || $ctx->hasRole(Roles::TENANT_ADMIN) || $ctx->hasRole('core:delegated_admin');
         };
         $resourceManage = static function ($ctx, $obj) {
             if (!is_array($obj)) {
@@ -311,17 +341,17 @@ final class CorePolicies
                     'label' => 'Tenant user account',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'read' => $cap(['core:admin.users']),
-                        'manage' => $cap(['core:admin.users']),
-                        'create' => $cap(['core:admin.users']),
-                        'update' => $cap(['core:admin.users']),
-                        'deactivate' => $cap(['core:admin.users']),
-                        'manage_tokens' => $cap(['core:admin.users']),
+                        'read' => $cap(['core:admin.users', 'core:delegated.users']),
+                        'manage' => $cap(['core:admin.users', 'core:delegated.users']),
+                        'create' => $cap(['core:admin.users', 'core:delegated.users']),
+                        'update' => $cap(['core:admin.users', 'core:delegated.users']),
+                        'deactivate' => $cap(['core:admin.users', 'core:delegated.users']),
+                        'manage_tokens' => $cap(['core:admin.users', 'core:delegated.users']),
                         'self_tokens' => $cap([], true),
                         'manage_privileged' => $masterOnly,
                         'lookup' => $cap([
                             'app:tiny_tickets:tickets.createOnBehalf', 'app:tiny_tickets:service_requests.createOnBehalf', 'app:tiny_tickets:tickets.update',
-                            'core:admin.users', 'core:admin.groups', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
+                            'core:admin.users', 'core:delegated.users', 'core:delegated.groups', 'core:admin.groups', 'app:tiny_tickets:changes.viewAll', 'app:tiny_tickets:problems.viewAll',
                             'app:tiny_tickets:service_requests.viewAll', 'app:tiny_tickets:knowledge.viewAll', 'app:tiny_tickets:assets.view',
                         ]),
                     ],
@@ -334,18 +364,18 @@ final class CorePolicies
                     'label' => 'Support group',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'read' => $cap(['app:tiny_tickets:tickets.update', 'core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
-                        'manage' => $cap(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
-                        'create' => $cap(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
-                        'update' => $cap(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
-                        'deactivate' => $cap(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
+                        'read' => $cap(['app:tiny_tickets:tickets.update', 'core:admin.groups', 'core:delegated.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
+                        'manage' => $cap(['core:admin.groups', 'core:delegated.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
+                        'create' => $cap(['core:admin.groups', 'core:delegated.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
+                        'update' => $cap(['core:admin.groups', 'core:delegated.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
+                        'deactivate' => $cap(['core:admin.groups', 'core:delegated.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']),
                     ],
                 ],
                 'core_role_assignment' => [
                     'label' => 'Role assignment',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'assign' => $cap(['core:admin.users']),
+                        'assign' => $cap(['core:admin.users', 'core:delegated.users']),
                         'grant_privileged' => $masterOnly,
                     ],
                     'constraints' => [
@@ -396,12 +426,12 @@ final class CorePolicies
                     'label' => 'Mail account',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'read' => $cap(['core:admin.mail']),
-                        'create' => $cap(['core:admin.mail']),
-                        'update' => $cap(['core:admin.mail']),
-                        'export' => $cap(['core:admin.mail']),
-                        'import' => $cap(['core:admin.mail']),
-                        'manage' => $cap(['core:admin.mail']),
+                        'read' => $cap(['core:admin.mail', 'core:delegated.mail']),
+                        'create' => $cap(['core:admin.mail', 'core:delegated.mail']),
+                        'update' => $cap(['core:admin.mail', 'core:delegated.mail']),
+                        'export' => $cap(['core:admin.mail', 'core:delegated.mail']),
+                        'import' => $cap(['core:admin.mail', 'core:delegated.mail']),
+                        'manage' => $cap(['core:admin.mail', 'core:delegated.mail']),
                     ],
                 ],
                 'core_mail_agent_setup' => [
@@ -426,12 +456,19 @@ final class CorePolicies
                         'retry' => $cap(['core:admin.notifications']),
                     ],
                 ],
+                'core_security_audit' => [
+                    'label' => 'Security and attachment audit logs',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap(['core:admin.users', 'core:admin.tenant', 'core:delegated.audit']),
+                    ],
+                ],
                 'core_notification_settings' => [
                     'label' => 'Notification bindings',
                     'allowMasterOverride' => true,
                     'operations' => [
-                        'read' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
-                        'manage' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']),
+                        'read' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant', 'core:delegated.mail']),
+                        'manage' => $cap(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant', 'core:delegated.mail']),
                     ],
                 ],
                 'core_webhook_subscription' => [

@@ -501,7 +501,14 @@ final class AuthSecurityService
     /** @param array<string, mixed> $filters @return array{items:array<int,array<string,mixed>>,total:int} */
     public function listEvents(AuthContextDTO $ctx, array $filters = []): array
     {
-        $this->requireDirectoryRead($ctx, $ctx->tenant->id);
+        $allowed = $this->authorization->can($ctx, 'core_security_audit', 'read', CorePolicies::auditObject($ctx->tenant->id));
+        if ($allowed && $ctx->can('core:delegated.audit') && !$ctx->isMasterAdmin()
+            && !$ctx->tenantCan('core:admin.users') && !$ctx->tenantCan('core:admin.tenant')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'audit', 'core:delegated.audit');
+        }
+        if (!$allowed) {
+            throw HttpException::forbidden('You do not have permission to view authentication audit events.');
+        }
         $event = trim((string) ($filters['event'] ?? ''));
         $outcome = trim((string) ($filters['outcome'] ?? ''));
         $userId = trim((string) ($filters['userId'] ?? ''));
@@ -641,6 +648,9 @@ final class AuthSecurityService
             throw new HttpException(403, 'read_only', 'This deployment is read-only.');
         }
         $allowed = $this->authorization->can($ctx, 'core_user', 'manage', CorePolicies::userObject(['id' => $userId, 'tenantId' => $ctx->tenant->id]));
+        if ($allowed && $ctx->can('core:delegated.users') && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.users')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'users', 'core:delegated.users');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to invite users.');
         }

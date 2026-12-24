@@ -23397,6 +23397,246 @@ test('attachment scanner/audit/orphan cleanup and retention CLI protect active r
     }
 });
 
+
+test('field-level permissions, delegated administration scopes and HTTP/session hardening enforce bounded access', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/hardening-final-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_final_' . $tag, 'lifetime' => 3600, 'same_site' => 'Strict', 'secure' => '1'];
+        $cfg['security'] = ['hsts' => true, 'hsts_max_age' => 12345];
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Hardening Tenant ' . $tag, 'tenantSlug' => 'hardening-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test', 'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Hardening Admin', 'adminEmail' => 'hardening.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $group = $setup['group'];
+
+        // Field-level permissions: limited ticket-read token sees redacted requester contact; self requester sees own contact; admin sees all.
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'Field Requester ' . $tag, 'email' => 'field.requester.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'FieldPass!1234', 'active' => true,
+            'phone' => '+44 1234 567890', 'location' => 'London', 'title' => 'Buyer',
+        ]);
+        $agent = $app->userService->create($adminCtx, [
+            'name' => 'Field Agent ' . $tag, 'email' => 'field.agent.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:incident_coordinator'], 'assignments' => [
+                ['role' => 'app:tiny_tickets:incident_coordinator', 'scopeType' => 'queue', 'scopeId' => $group->id],
+            ], 'groupIds' => [$group->id], 'password' => 'FieldPass!1234', 'active' => true,
+        ]);
+        $ticket = $app->ticketService->create($adminCtx, [
+            'title' => 'Field permission incident ' . $tag, 'description' => 'Incident for field permission projection.',
+            'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'groupId' => $group->id,
+            'requesterName' => $requester->name, 'requesterEmail' => $requester->email,
+            'requesterPhone' => '+44 1234 567890', 'requesterLocation' => 'London', 'requesterJobTitle' => 'Buyer',
+            'notifyRequester' => false,
+        ]);
+        $ticketId = (string) $ticket['id'];
+        $app->ticketService->update($adminCtx, $ticketId, ['groupId' => $group->id]);
+        $adminTicket = $app->ticketService->show($adminCtx, $ticketId);
+        same('+44 1234 567890', $adminTicket['requesterPhone'] ?? null, 'admin sees requester contact fields');
+        same(true, $adminTicket['fieldAccess']['requesterContact']['read'] ?? null, 'ticket response exposes explicit field access map');
+        $requesterCtx = $app->auth->contextForUser($requester, $tenantId);
+        $ownTicket = $app->ticketService->show($requesterCtx, $ticketId);
+        same($requester->email, $ownTicket['requesterEmail'] ?? null, 'requester self context keeps own contact fields');
+        same(true, $ownTicket['fieldAccess']['requesterContact']['read'] ?? null, 'self read allowed reflected in field access map');
+        // Limited token has only queue read/update-less capability and no requesterContact facet permissions.
+        $limitedCtx = $app->auth->contextForUser($agent, $tenantId, ['app:tiny_tickets:tickets.viewGroup'], 'tok_field');
+        $limitedTicket = $app->ticketService->show($limitedCtx, $ticketId);
+        ok(!array_key_exists('requesterEmail', $limitedTicket) && !array_key_exists('requesterPhone', $limitedTicket) && !array_key_exists('requesterLocation', $limitedTicket), 'requester contact fields omitted without facet permission');
+        same(false, $limitedTicket['fieldAccess']['requesterContact']['read'] ?? true, 'field access map reports denied requesterContact');
+        ok(in_array('requesterEmail', $limitedTicket['redactedFields'] ?? [], true), 'redacted fields listed explicitly');
+        same(false, $limitedTicket['fieldAccess']['internalNotes']['read'] ?? true, 'limited actor lacks internal notes facet');
+        // Field metadata and explicit maps are exposed in auth context metadata.
+        $meta = $app->metaService->build($requesterCtx);
+        ok(isset($meta['fieldPermissions']['facets']['requesterContact']['access']['read']) && isset($meta['fieldPermissions']['facets']['auditMetadata']), 'metadata exposes field permission facets and access maps');
+        same(false, $meta['fieldPermissions']['facets']['auditMetadata']['access']['read'] ?? true, 'requester cannot read audit metadata facet');
+        ok(array_key_exists('delegatedAdminAreas', $meta) && count($meta['delegatedAdminAreas']) === 4, 'metadata exposes delegated admin areas');
+        $requesterFieldService = $app->fieldAccess;
+        same(false, $requesterFieldService->canWrite($requesterCtx, 'contractTerms'), 'field write facets deny requester contract terms');
+        // Contract API includes fieldAccess and redacts contract terms when facet denied (direct service check).
+        $org = $app->customerService->createOrganisation($adminCtx, ['name' => 'Field Org ' . $tag]);
+        $contract = $app->customerService->createContract($adminCtx, [
+            'organisationId' => $org->id, 'name' => 'Field Contract ' . $tag, 'reference' => 'FLD-' . strtoupper($tag),
+            'status' => 'active', 'startDate' => '2026-01-01', 'endDate' => '2027-12-31',
+            'serviceHours' => '24x7', 'availabilityTarget' => '99.9% monthly', 'notes' => 'Sensitive commercial terms',
+        ]);
+        $contracts = $app->customerService->contractsApi($adminCtx);
+        same(true, $contracts[0]['fieldAccess']['contractTerms']['write'] ?? null, 'contract response exposes field access map');
+        same('Sensitive commercial terms', $contracts[0]['notes'] ?? null, 'authorised contract reader sees contract terms');
+        // Requester contact facet write requires update/createOnBehalf permission; admin can write.
+        same(true, $requesterFieldService->canWrite($adminCtx, 'requesterContact'), 'admin can write requester contact facet');
+
+        // Create delegated administrator accounts with bounded admin_area scopes.
+        $makeDelegate = static function (string $area, string $label) use ($app, $adminCtx, $tag): array {
+            $user = $app->userService->create($adminCtx, [
+                'name' => 'Delegate ' . $label . ' ' . $tag,
+                'email' => 'delegate.' . $area . '.' . $tag . '@example.test',
+                'roles' => ['app:tiny_tickets:service_requester'],
+                'assignments' => [
+                    ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                    ['role' => 'core:delegated_admin', 'scopeType' => 'admin_area', 'scopeId' => $area],
+                ],
+                'groupIds' => [], 'password' => 'DelegatePass!1234', 'active' => true,
+            ]);
+            $ctx = $app->auth->contextForUser($user, $adminCtx->tenant->id);
+            return [$user, $ctx];
+        };
+        // Invalid admin_area scope/role combination is rejected.
+        $invalidScope = expectHttp(fn () => $app->userService->create($adminCtx, [
+            'name' => 'Bad Area ' . $tag, 'email' => 'bad.area.' . $tag . '@example.test',
+            'assignments' => [
+                ['role' => 'core:delegated_admin', 'scopeType' => 'admin_area', 'scopeId' => 'bogus'],
+            ], 'password' => 'DelegatePass!1234', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($invalidScope->details['fields']['assignments']), 'invalid delegated area rejected');
+        $invalidRoleScope = expectHttp(fn () => $app->userService->create($adminCtx, [
+            'name' => 'Bad Role Area ' . $tag, 'email' => 'bad.role.area.' . $tag . '@example.test',
+            'assignments' => [
+                ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'admin_area', 'scopeId' => 'users'],
+            ], 'password' => 'DelegatePass!1234', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($invalidRoleScope->details['fields']['assignments']), 'non-delegated role cannot use admin_area scope');
+        $invalidDelegatedScope = expectHttp(fn () => $app->userService->create($adminCtx, [
+            'name' => 'Bad Delegated Scope ' . $tag, 'email' => 'bad.delegated.scope.' . $tag . '@example.test',
+            'assignments' => [
+                ['role' => 'core:delegated_admin', 'scopeType' => 'tenant', 'scopeId' => null],
+            ], 'password' => 'DelegatePass!1234', 'active' => true,
+        ]), 422, 'validation_failed');
+        ok(isset($invalidDelegatedScope->details['fields']['assignments']), 'delegated admin role requires admin_area scope');
+        [$usersDelegate, $usersDelegateCtx] = $makeDelegate('users', 'Users');
+        [$groupsDelegate, $groupsDelegateCtx] = $makeDelegate('groups', 'Groups');
+        [$mailDelegate, $mailDelegateCtx] = $makeDelegate('mail', 'Mail');
+        [$auditDelegate, $auditDelegateCtx] = $makeDelegate('audit', 'Audit');
+
+        // Users delegate: can manage users, cannot manage groups/mail/audit, cannot grant delegated admin or edit tenant admin.
+        $createdByDelegate = $app->userService->create($usersDelegateCtx, [
+            'name' => 'Created By Delegate ' . $tag, 'email' => 'created.by.delegate.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'CreatedPass!1234', 'active' => true,
+        ]);
+        ok($createdByDelegate->id !== '', 'users-area delegate can create non-privileged users');
+        expectHttp(fn () => $app->userService->create($usersDelegateCtx, [
+            'name' => 'Delegate Grant Attempt ' . $tag, 'email' => 'delegate.grant.' . $tag . '@example.test',
+            'assignments' => [
+                ['role' => 'core:delegated_admin', 'scopeType' => 'admin_area', 'scopeId' => 'groups'],
+            ], 'password' => 'CreatedPass!1234', 'active' => true,
+        ]), 403, 'forbidden');
+        expectHttp(fn () => $app->groupService->create($usersDelegateCtx, ['name' => 'Users Delegate Group ' . $tag]), 403, 'forbidden');
+        expectHttp(fn () => $app->mailQueueService->list($usersDelegateCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->authSecurity->listEvents($usersDelegateCtx), 403, 'forbidden');
+        $updatedByDelegate = $app->userService->update($usersDelegateCtx, $requester->id, ['title' => 'Delegate Updated']);
+        same('Delegate Updated', $updatedByDelegate->title, 'users-area delegate can update regular users');
+        // Tenant admin target cannot be edited by delegated admin.
+        $tenantAdmin = $app->userService->create($adminCtx, [
+            'name' => 'Tenant Admin ' . $tag, 'email' => 'tenant.admin.hard.' . $tag . '@example.test',
+            'roles' => ['core:tenant_administrator'], 'password' => 'AdminPass!12345', 'active' => true,
+        ]);
+        expectHttp(fn () => $app->userService->update($usersDelegateCtx, $tenantAdmin->id, ['title' => 'Hacked']), 403, 'forbidden');
+        expectHttp(fn () => $app->userService->listApiTokens($usersDelegateCtx, $tenantAdmin->id), 403, 'forbidden');
+        expectHttp(fn () => $app->userService->listApiTokens($usersDelegateCtx, $groupsDelegate->id), 403, 'forbidden');
+        // Tenant administrator can delegate bounded area and audit/event/response metadata is bounded.
+        $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin, $tenantId);
+        $mailDelegatedByAdmin = $app->userService->create($tenantAdminCtx, [
+            'name' => 'Admin Delegated Mail ' . $tag, 'email' => 'admin.delegated.mail.' . $tag . '@example.test',
+            'assignments' => [
+                ['role' => 'app:tiny_tickets:service_requester', 'scopeType' => 'tenant', 'scopeId' => null],
+                ['role' => 'core:delegated_admin', 'scopeType' => 'admin_area', 'scopeId' => 'mail'],
+            ], 'password' => 'DelegatePass!1234', 'active' => true,
+        ]);
+        ok($mailDelegatedByAdmin->hasRole('core:delegated_admin'), 'tenant admin can grant delegated admin area');
+        // Delegated users can see users list but audit metadata for others is omitted (no audit area).
+        $usersListHttp = @$app->handle(new \TinyTickets\Core\Request('GET', '/t/' . $tenant->slug . '/api/users', [], ['authorization' => 'Bearer ' . $app->userService->createApiToken($adminCtx, $usersDelegate->id, ['name' => 'deleg-users', 'type' => 'full'])['token']], '', [], '198.51.100.80'));
+        same(200, $usersListHttp->status, 'users-area delegate can call users API with token');
+        $rowsByEmail = [];
+        foreach (($usersListHttp->data['rows'] ?? []) as $row) { $rowsByEmail[$row['email'] ?? ''] = $row; }
+        ok(isset($rowsByEmail[$requester->email]), 'delegated users list includes tenant users');
+        ok(!array_key_exists('apiTokens', $rowsByEmail[$requester->email] ?? []), 'audit metadata omitted for other users without auditMetadata facet');
+        same(false, $rowsByEmail[$requester->email]['fieldAccess']['auditMetadata']['read'] ?? true, 'user list exposes auditMetadata denial');
+        // Groups delegate: can manage groups; cannot list users/mail/audit.
+        $groupCreated = $app->groupService->create($groupsDelegateCtx, ['name' => 'Delegated Group ' . $tag, 'code' => 'DG-' . strtoupper(substr($tag, 0, 5))]);
+        ok($groupCreated->id !== '', 'groups-area delegate can create group');
+        expectHttp(fn () => $app->userService->list($groupsDelegateCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->mailQueueService->list($groupsDelegateCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->authSecurity->listEvents($groupsDelegateCtx), 403, 'forbidden');
+        // Mail delegate: can manage mail accounts/notification settings; cannot manage users/groups/audit.
+        $mailAccounts = $app->mailQueueService->list($mailDelegateCtx);
+        ok(count($mailAccounts) >= 1, 'mail-area delegate can list mail accounts');
+        $notifOverview = $app->notificationSettingsService->overview($mailDelegateCtx);
+        ok(isset($notifOverview['mailAccounts']), 'mail-area delegate can view notification bindings');
+        expectHttp(fn () => $app->userService->list($mailDelegateCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->groupService->create($mailDelegateCtx, ['name' => 'Mail Delegate Group ' . $tag]), 403, 'forbidden');
+        expectHttp(fn () => $app->authSecurity->listEvents($mailDelegateCtx), 403, 'forbidden');
+        // Audit delegate: can read auth and attachment audit; cannot manage users/groups/mail.
+        $auditEvents = $app->authSecurity->listEvents($auditDelegateCtx);
+        ok(isset($auditEvents['items']), 'audit-area delegate can read authentication audit');
+        $attachmentAudit = $app->attachmentAudit->list($auditDelegateCtx);
+        ok(isset($attachmentAudit['items']), 'audit-area delegate can read attachment audit');
+        expectHttp(fn () => $app->userService->list($auditDelegateCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->groupService->create($auditDelegateCtx, ['name' => 'Audit Delegate Group ' . $tag]), 403, 'forbidden');
+        expectHttp(fn () => $app->mailQueueService->list($auditDelegateCtx), 403, 'forbidden');
+
+        // HTTP/session hardening: security headers, HSTS config, cookie flags and delegated admin audit.
+        $health = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/health', [], [], '', [], '198.51.100.81'));
+        same(200, $health->status, 'health responds');
+        same('DENY', $health->headers['X-Frame-Options'] ?? null, 'API responses send X-Frame-Options DENY');
+        same('nosniff', $health->headers['X-Content-Type-Options'] ?? null, 'API responses send nosniff');
+        same('no-referrer', $health->headers['Referrer-Policy'] ?? null, 'API responses send referrer policy');
+        ok(str_contains((string) ($health->headers['Content-Security-Policy'] ?? ''), "frame-ancestors 'none'"), 'API responses send compatible CSP frame-ancestors');
+        ok(str_contains((string) ($health->headers['Content-Security-Policy'] ?? ''), "script-src 'self'"), 'API CSP keeps script-src self');
+        ok(str_contains((string) ($health->headers['Permissions-Policy'] ?? ''), 'camera=()'), 'API responses send Permissions-Policy');
+        same('max-age=12345; includeSubDomains', $health->headers['Strict-Transport-Security'] ?? null, 'HSTS configured from security settings');
+        same('same-origin', $health->headers['Cross-Origin-Opener-Policy'] ?? null, 'COOP header set');
+        $cookieOptions = $app->session->cookieOptions(new \TinyTickets\Core\Request('GET', '/', [], [], '', [], '198.51.100.81'));
+        same('Strict', $cookieOptions['samesite'], 'configured SameSite cookie policy applied');
+        same(true, $cookieOptions['secure'], 'configured secure cookie applied');
+        same(true, $cookieOptions['httponly'], 'session cookie remains HttpOnly');
+        $noneSession = new \TinyTickets\Core\Session(['name' => 'none_test', 'lifetime' => 3600, 'same_site' => 'None', 'secure' => '']);
+        $noneCookie = $noneSession->cookieOptions(new \TinyTickets\Core\Request('GET', '/', [], [], '', [], '198.51.100.81'));
+        same('None', $noneCookie['samesite'], 'SameSite=None supported');
+        same(true, $noneCookie['secure'], 'SameSite=None forces Secure cookie');
+        // Delegated groups delegate HTTP mutation creates audit event and works through area guards.
+        $groupsToken = $app->userService->createApiToken($adminCtx, $groupsDelegate->id, ['name' => 'deleg-groups', 'type' => 'full'])['token'];
+        $delegatedPost = @$app->handle(new \TinyTickets\Core\Request(
+            'POST', '/t/' . $tenant->slug . '/api/groups',
+            [], ['authorization' => 'Bearer ' . $groupsToken, 'content-type' => 'application/json'],
+            json_encode(['name' => 'Delegated HTTP Group ' . $tag, 'code' => 'DHG-' . strtoupper(substr($tag, 0, 4))]),
+            [], '198.51.100.82'
+        ));
+        same(201, $delegatedPost->status, 'delegated groups admin can create a group over HTTP');
+        $delegatedEvents = $app->authSecurity->listEvents($adminCtx, ['event' => 'delegated_admin_action', 'limit' => 50]);
+        ok($delegatedEvents['total'] >= 1, 'delegated administration mutations are audited');
+        $auditedGroupPost = false;
+        foreach ($delegatedEvents['items'] as $event) {
+            if (str_ends_with((string) ($event['details']['path'] ?? ''), '/api/groups') && ($event['details']['method'] ?? '') === 'POST') {
+                $auditedGroupPost = true;
+                break;
+            }
+        }
+        ok($auditedGroupPost, 'delegated audit records method/path safely');
+        $app->auth->setRequest(null);
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

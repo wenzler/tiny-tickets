@@ -77,6 +77,14 @@ Use `--tenant-dump=-` to read the bundle from stdin, for example in a pipeline. 
 
 Prefer `--admin-password-file` or the `TINY_TICKETS_ADMIN_PASSWORD` environment variable over `--admin-password` so secrets do not appear in process lists or shell history. LDAP bind secrets can use `--ldap-bind-password-file` or `TINY_TICKETS_LDAP_BIND_PASSWORD`. Password resolution order is flag, file, then environment variable. Passwords and bind secrets are never printed.
 
+## HTTPS, reverse proxies and security headers
+
+Serve Tiny Tickets only over HTTPS at the web server/reverse proxy. API responses and the HTML shell emit baseline hardening headers (nosniff, frame denial, referrer policy, permissions policy, same-origin opener policy and a same-origin CSP with `frame-ancestors 'none'`), send `Cache-Control: no-store` on API responses, and keep session cookies `HttpOnly`.
+
+- **HSTS:** `Strict-Transport-Security` is off by default. After HTTPS termination is verified for every tenant path and subdomain, set `TINY_TICKETS_HSTS=1` (alias `TINY_TICKETS_SECURITY_HSTS=1`); optionally tune `TINY_TICKETS_HSTS_MAX_AGE` (seconds, default 31536000).
+- **Session cookie flags:** Secure is detected from HTTPS/`X-Forwarded-Proto`; if the proxy does not forward the original scheme, set `TINY_TICKETS_SESSION_SECURE=1`. `TINY_TICKETS_SESSION_SAMESITE` accepts `Lax` (default), `Strict` or `None` (`None` forces Secure); `TINY_TICKETS_SESSION_NAME` overrides the cookie name.
+- **Reverse proxy hygiene:** forward only trusted scheme/host information, terminate TLS with modern protocols, and restrict direct access to the PHP/data directories. See [`authorization-hardening.md`](authorization-hardening.md).
+
 ## Runtime configuration overrides
 
 | CLI option | Applies before config load |

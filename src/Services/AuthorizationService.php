@@ -26,6 +26,7 @@ final class AuthorizationService
         RoleAssignmentDTO::SCOPE_CI => ['ciId', 'ciIds', 'assetId', 'assetIds'],
         RoleAssignmentDTO::SCOPE_PROJECT => ['projectId', 'projectIds'],
         RoleAssignmentDTO::SCOPE_DRAWER => ['drawerId', 'drawerIds'],
+        RoleAssignmentDTO::SCOPE_ADMIN_AREA => ['adminArea', 'adminAreas'],
     ];
 
     public function __construct(private readonly AuthorizationPolicyRegistry $registry)

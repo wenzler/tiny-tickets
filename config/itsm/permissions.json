@@ -475,6 +475,12 @@
     ],
     "core:scim_provisioner": [
       "core:scim.provision"
+    ],
+    "core:delegated_admin": [
+      "core:delegated.users",
+      "core:delegated.groups",
+      "core:delegated.mail",
+      "core:delegated.audit"
     ]
   }
 }

@@ -32,6 +32,7 @@ final class MetaService
         private readonly ?TenantDirectoryRepositoryInterface $directories = null,
         private readonly mixed $moduleMeta = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?FieldAccessService $fields = null,
     ) {
     }
 
@@ -134,6 +135,11 @@ final class MetaService
         $meta['assetOwners'] = $assetOwners;
         if (is_callable($this->moduleMeta)) {
             $meta = ($this->moduleMeta)($ctx, $meta);
+        }
+        $delegated = $this->config->get('delegatedAdministration', []);
+        $meta['delegatedAdminAreas'] = is_array($delegated) && is_array($delegated['areas'] ?? null) ? array_values($delegated['areas']) : [];
+        if ($this->fields !== null) {
+            $meta['fieldPermissions'] = $this->fields->metadata($ctx);
         }
         $directory = $this->directories?->find($tenantId);
         $meta['tenantDirectory'] = [

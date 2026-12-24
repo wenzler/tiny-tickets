@@ -78,8 +78,16 @@ return [
     // set true only for trusted internal test receivers on an isolated network.
     'webhook_allow_private_hosts' => $bool('TINY_TICKETS_WEBHOOK_ALLOW_PRIVATE_HOSTS', false),
     'session' => [
-        'name' => 'tiny_tickets_sid',
+        'name' => $str('TINY_TICKETS_SESSION_NAME', 'tiny_tickets_sid'),
         'lifetime' => 60 * 60 * 12,
+        'same_site' => $str('TINY_TICKETS_SESSION_SAMESITE', 'Lax'),
+        // Empty = automatic by HTTPS request; set 1/0 only for explicit proxy setups.
+        'secure' => $str('TINY_TICKETS_SESSION_SECURE', ''),
+    ],
+    'security' => [
+        // Enable HSTS only after HTTPS termination is verified for every route.
+        'hsts' => $bool('TINY_TICKETS_HSTS', $bool('TINY_TICKETS_SECURITY_HSTS', false)),
+        'hsts_max_age' => max(0, (int) $str('TINY_TICKETS_HSTS_MAX_AGE', '31536000')),
     ],
     'auth' => [
         // HTTP Basic authentication verified against the user's configured

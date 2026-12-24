@@ -26,7 +26,7 @@ export async function renderNotificationSettingsPage(navCtx) {
   const accounts = data.mailAccounts || [];
   const groups = data.groups || [];
   const settings = data.settings || { defaultMailAccountId: null, groupAccounts: {} };
-  const canManage = canOperation('core_notification_settings', 'manage', data, { capabilityFallback: ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant'] });
+  const canManage = canOperation('core_notification_settings', 'manage', data, { capabilityFallback: ['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant', 'core:delegated.mail'] });
 
   function accountSelect(selected = '', allowNone = true, attrs = '') {
     const usable = accounts.filter((a) => a.enabled && a.outboundEnabled);

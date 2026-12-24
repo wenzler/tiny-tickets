@@ -8491,5 +8491,6 @@ export default {
   "errors.code.attachment_infected": "Der Anhang wurde vom Malware-Scanner abgelehnt.",
   "errors.code.attachment_scan_failed": "Der Anhang konnte nicht sicher gescannt werden und wurde abgelehnt.",
   "ui.attachments.scanClean": "Scan sauber",
-  "ui.attachments.scanError": "Scanfehler"
+  "ui.attachments.scanError": "Scanfehler",
+  "ui.formRenderer.adminArea": "Verwaltungsbereich"
 };

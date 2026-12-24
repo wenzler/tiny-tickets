@@ -27,6 +27,10 @@ function scopeLabel(assignment) {
   if (type === 'ci') return scopeId || t('pages.users.scopeCi');
   if (type === 'project') return t('pages.users.scopeProject', { id: scopeId });
   if (type === 'drawer') return t('pages.users.scopeDrawer', { id: scopeId });
+  if (type === 'admin_area') {
+    const area = (store.state.meta?.delegatedAdminAreas || []).find((row) => String(row.id) === String(scopeId));
+    return area?.label || scopeId || type;
+  }
   return type;
 }
 

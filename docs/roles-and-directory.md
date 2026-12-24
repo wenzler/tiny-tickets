@@ -11,6 +11,7 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 | `platform_administrator` | Platform | Platform control-plane principal: provisions tenants, domains/DNS policy, storage providers/regions, app catalogue and platform health/settings. No tenant business data access unless also granted `tenant_administrator` assignments for specific tenants or an explicit `all_tenants` grant. Control-plane identity (`tenantId: null`). |
 | `master_administrator` | Global (temporary compatibility) | Temporary composition of `platform_administrator` plus an all-tenants `tenant_administrator` grant. Kept for compatibility; the clean model is platform scope plus explicit tenant-administrator assignments. |
 | `tenant_administrator` | Tenant (one or many) | Regular tenant-scoped administration role assigned over one or more tenants (`scope tenant:<id>` or explicit `all_tenants` grant). Manages users/roles/password (local accounts or directory provisioning), support groups, CIs, routing, mail queues, tenant storage profile/app bindings, branding/domains, app enablement, backup/restore, tenant settings and directory/authentication configuration (`admin.auth`). Cannot create tenants or grant platform/master administrator. |
+| `delegated_administrator` (`core:delegated_admin`) | Tenant / bounded `admin_area` scopes | Tenant administrator delegate with one or more `admin_area` assignments (`users`, `groups`, `mail`, `audit`). Manages only the granted administration area: ordinary users/roles/tokens, teams/groups, mail accounts/notification bindings or auth/attachment audit logs. Cannot edit tenant/delegated administrators, grant delegated/privileged roles, change tenant settings or use other administration areas. See [Delegated administration](#delegated-administration). |
 | `incident_manager` | Tenant / queue / CI | Sees every incident in their assignment scope, manages CIs/assets, routing, groups and email outbox visibility. |
 | `incident_coordinator` | Tenant / queue / CI | Works incidents within scope (update, assign, internal notes, internal link), relates CIs to incidents. |
 | `change_manager` | Tenant / queue / CI | Approves/rejects changes in scope (four-eyes; sole eligible change manager self-approval is audited, strict four-eyes blocks it), manages change process and full change visibility. |
@@ -33,6 +34,7 @@ A role assignment is `{role, scopeType, scopeId}` with `scopeType`:
 - `queue` - a support group / support queue (`scopeId` = group id)
 - `ci` - a specific configuration item (`scopeId` = asset id)
 - `project` / `drawer` - a Scope Crepe project or Doc Drawer drawer (`scopeId` = object id)
+- `admin_area` - one bounded tenant administration area (`scopeId` = `users`, `groups`, `mail` or `audit`; only for `core:delegated_admin`; area definitions live in `config/itsm/delegated-admins.json`)
 
 Examples:
 
@@ -40,8 +42,13 @@ Examples:
 - `asset_manager` at `ci:CI-000001` - can update/decommission that CI only; other CIs are 404/hidden.
 - `change_manager` at `ci:CI-000001` - approves changes affecting that CI in scope; self-approval follows the tenant approval policy (blocked while another eligible approver exists or strict four-eyes is enabled).
 - `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` - combines self-service creation with queue management.
+- `core:delegated_admin` at `admin_area:users` plus `admin_area:audit` - manages ordinary tenant users and reads auth/attachment audit logs, but cannot manage groups, mail accounts, tenant settings or administrative targets.
 
 `AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
+
+## HTTP, CSP and session hardening
+
+API responses and the HTML shell send `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`, `Cross-Origin-Opener-Policy: same-origin`, `Cache-Control: no-store` and a same-origin CSP (`frame-ancestors 'none'`, `base-uri 'self'`, `form-action 'self'`, `object-src 'none'`). HSTS is opt-in via `TINY_TICKETS_HSTS`/`TINY_TICKETS_SECURITY_HSTS` and `TINY_TICKETS_HSTS_MAX_AGE`; enable it only after every route is HTTPS-terminated. Session cookies remain `HttpOnly` with configurable `SameSite` (`Lax` default, `Strict`, `None` forces `Secure`) and `Secure` auto-detected from HTTPS or explicitly set via environment variables. See [`authorization-hardening.md`](authorization-hardening.md).
 
 ## OIDC, MFA, password reset/invite and session controls
 
@@ -50,6 +57,21 @@ Tenant authentication security is configured through `GET/PUT /api/tenants/{id}/
 SCIM 2.0 provisioning uses the API-only `core:scim_provisioner` role/token type `scim` (`core:scim.provision`) and is documented in [`scim.md`](scim.md); tenant quotas/rate limits are documented in [`quotas.md`](quotas.md).
 
 Password reset (`POST /api/auth/password/forgot`, `POST /api/auth/password/reset`) and admin invitations (`POST /api/users/{id}/invite`, `POST /api/auth/invite/accept`) queue single-use hashed tokens through the tenant mail outbox and expose public `#/forgot-password`/`#/reset-password` pages; reset/invite revokes existing sessions and never enumerates accounts. TOTP MFA with hashed recovery codes, login challenges, optional all-user/privileged enforcement, session listing/revocation and idle/absolute timeouts are managed from `#/account/security`; auth events are recorded in a bounded scrubbed audit trail (`GET /api/auth/events`). See [`auth-hardening.md`](auth-hardening.md).
+
+## Field-level permissions
+
+Sensitive field facets are defined in `config/itsm/fields.json` (`fieldAccess.facets`) and evaluated by `src/Services/FieldAccessService.php` using additive capability/token permissions with optional owner/requester self-read exceptions. Built-in facets cover requester contact details, internal notes, contract terms, commercial service-request fields and user audit/token metadata. Services project visible objects first and then redact denied fields, attaching an explicit `fieldAccess` `{facet: {read, write}}` map and `redactedFields` list. `GET /api/auth/context` exposes `meta.fieldPermissions` (facet definitions, field lists, permissions and evaluated read/write booleans); `FieldAccessService::assertCanWrite()` enforces write facets on contract create/update. See [`authorization-hardening.md`](authorization-hardening.md) for the facet table and response examples.
+
+## Delegated administration
+
+`core:delegated_admin` grants `core:delegated.users`, `core:delegated.groups`, `core:delegated.mail` and `core:delegated.audit` at role level, but access is bounded by `admin_area` role assignments configured from `config/itsm/delegated-admins.json`:
+
+- `users` - manage ordinary tenant users, invites and user tokens (`/api/users`, `/admin/users`), with audit metadata redaction unless the `audit` area is also granted.
+- `groups` - manage support groups/teams (`/api/groups`, `/data/groups`).
+- `mail` - manage mail accounts/agents and notification bindings (`/api/mail-accounts`, `/api/mail-agents`, `/api/notifications/settings`, `/admin/mail`, `/admin/notification-settings`).
+- `audit` - read scrubbed authentication and attachment audit logs (`/api/auth/events`, `/api/attachments/audit`, `/admin/auth`).
+
+Area guards are layered on existing `CorePolicies` operations and `AuthContextDTO` scope checks, so tenant administrators keep their full capabilities and master break-glass is preserved. Delegated administrators cannot edit tenant/master/platform/delegated administrators, manage their tokens, grant `core:delegated_admin` or privileged roles, change their own roles, or use Administration routes outside their area; `PlatformService` shared admin metadata and the Administration sidebar only expose granted areas. Successful mutating delegated-admin HTTP requests are recorded as `delegated_admin_action` in `auth_events.json` with method, path and status. Metadata exposes `delegatedAdminAreas` for the scoped assignment form in `ui/form-renderer.js`, and the Users page labels `admin_area` scopes from metadata. See [`authorization-hardening.md`](authorization-hardening.md) for full details.
 
 ## Core authorization policy layer
 
@@ -135,7 +157,7 @@ Project overview/list/detail responses, project metadata options, portfolio road
 
 ## Core kernel, platform, data administration and app-token policies
 
-`src/Services/CorePolicies.php` contributes `core_setup`, `core_tenant`, `core_user`, `core_group`, `core_role_assignment`, `core_directory`, `core_mail_account`, `core_mail_agent_setup`, `core_mail_agent`, `core_outbox`, `core_notification_settings`, `core_i18n`, `core_platform`, `core_access_grant`, `core_app_grant`, `core_app_credential`, `core_app_token`, `core_app_call`, `data_admin_catalog`, `data_admin_resource`, `data_admin_option_list`, `data_admin_change` and `data_admin_audit` descriptors through `CoreModule`. Master-admin global rules, tenant-scoped own-workspace update/export, tenant-admin administration, privileged role assignment safeguards, service-account API-only restrictions, directory tenant matching, mail/outbox/i18n/platform gates and data-admin resource/option-list action gating delegate to `AuthorizationService` decisions and constraint hooks while existing services retain identity/safeguard and maker-checker domain validation.
+`src/Services/CorePolicies.php` contributes `core_setup`, `core_tenant`, `core_user`, `core_group`, `core_role_assignment`, `core_directory`, `core_security_audit`, `core_mail_account`, `core_mail_agent_setup`, `core_mail_agent`, `core_outbox`, `core_notification_settings`, `core_i18n`, `core_platform`, `core_access_grant`, `core_app_grant`, `core_app_credential`, `core_app_token`, `core_app_call`, `data_admin_catalog`, `data_admin_resource`, `data_admin_option_list`, `data_admin_change` and `data_admin_audit` descriptors through `CoreModule`. Master-admin global rules, tenant-scoped own-workspace update/export, tenant-admin administration, privileged role assignment safeguards, service-account API-only restrictions, directory tenant matching, mail/outbox/i18n/platform gates and data-admin resource/option-list action gating delegate to `AuthorizationService` decisions and constraint hooks while existing services retain identity/safeguard and maker-checker domain validation.
 
 `AppGrantService` resolves cross-app grant scopes, delegated app-token scopes and calling/provider audience through the shared `core_app_call` policy (with `denied_app_grant`, `denied_app_scope` and `denied_app_audience` reason codes) before provider actor-permission checks; `AppTokenService`, `AppCredentialService` and `AccessGrantService` use the same resolver. Data-admin catalog, resource and option-list payloads expose standard `access` maps; platform overview and module metadata expose `core_platform` access maps; platform, categories/data-management, mail, notification-settings, users, i18n and privacy admin pages consume the shared browser authorization helper directly.
 

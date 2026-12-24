@@ -25,6 +25,14 @@
       "permission": "core:admin.users"
     },
     {
+      "id": "core:delegated_admin",
+      "label": "Delegated Administrator",
+      "description": "Tenant administrator delegate with bounded area scopes (users, groups, mail accounts or audit logs). Cannot edit tenant administrators, grant delegated/privileged roles unless also tenant administrator, or change tenant settings.",
+      "rank": 48,
+      "color": "primary",
+      "permission": "core:delegated.users"
+    },
+    {
       "id": "core:governance_manager",
       "label": "Governance Manager",
       "description": "Governance/GRC lead: manages lifecycle policies, assessment templates/schedules and reviews, and facilitates governance evidence.",

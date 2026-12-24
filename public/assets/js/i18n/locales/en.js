@@ -8491,5 +8491,6 @@ export default {
   "errors.code.attachment_infected": "The attachment was rejected by the malware scanner.",
   "errors.code.attachment_scan_failed": "The attachment could not be scanned safely and was rejected.",
   "ui.attachments.scanClean": "scan clean",
-  "ui.attachments.scanError": "scan error"
+  "ui.attachments.scanError": "scan error",
+  "ui.formRenderer.adminArea": "Admin area"
 };

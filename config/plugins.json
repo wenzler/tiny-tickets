@@ -191,7 +191,8 @@
           "permissions": [
             "core:admin.notifications",
             "core:admin.mail",
-            "core:admin.tenant"
+            "core:admin.tenant",
+            "core:delegated.mail"
           ],
           "description": "Tiny Tickets default mail account and support-queue mail/inbound bindings."
         }

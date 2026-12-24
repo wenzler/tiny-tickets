@@ -42,6 +42,7 @@ final class CustomerService
         private readonly ItsmConfig $config,
         private readonly ?DataListService $dataLists = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?FieldAccessService $fields = null,
     ) {
     }
 
@@ -244,6 +245,10 @@ final class CustomerService
             $data['coveredAssets'] = array_values(array_filter(array_map(static fn (string $id): ?array => $assets[$id] ?? null, $c->coveredAssetIds)));
             $data['coveredAssetCount'] = count($data['coveredAssets']);
             $data['access'] = $this->contractAccess($ctx, $c);
+            if ($this->fields !== null) {
+                $data['fieldAccess'] = $this->fields->accessMap($ctx);
+                $data = $this->fields->redact($data, $ctx, 'contractTerms', ['serviceHours', 'availabilityTarget', 'incidentResponseMinutes', 'incidentResolutionMinutes', 'notes']);
+            }
             return $data;
         }, $this->contracts($ctx->tenant->id));
     }
@@ -460,6 +465,7 @@ final class CustomerService
     public function createContract(AuthContextDTO $ctx, array $input): ContractDTO
     {
         $this->requireContractsManage($ctx);
+        $this->fields?->assertCanWrite($ctx, 'contractTerms');
         return $this->persistNewContract($ctx, $input);
     }
 
@@ -522,6 +528,7 @@ final class CustomerService
     public function updateContract(AuthContextDTO $ctx, string $id, array $input): ContractDTO
     {
         $this->requireContractsManage($ctx);
+        $this->fields?->assertCanWrite($ctx, 'contractTerms');
         $existing = $this->contracts->find($ctx->tenant->id, $id);
         if ($existing === null) {
             throw HttpException::notFound('Contract not found.', 'contract_not_found');

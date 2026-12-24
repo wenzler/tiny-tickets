@@ -161,12 +161,14 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
       <div data-plugin-sidebar-body>${pluginSidebarPlaceholderHtml(activePlugin)}</div>
     </div>
     ${pluginSidebarFootHtml(activePlugin, meta)}` : '';
-  const setupLinks = [
-    { href: '#/admin/overview', path: '/admin/overview', matchAliases: ['/admin'], label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2' },
-    { href: '#/admin/auth', path: '/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock' },
-    { href: '#/admin/apps', path: '/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle' },
-  ];
   const canAnyPermission = (permissions = []) => hasAnyCapability(permissions);
+  const setupLinks = [
+    { href: '#/admin/overview', path: '/admin/overview', matchAliases: ['/admin'], label: 'Overview', labelKey: 'shell.overview', icon: 'bi-grid-1x2', permissions: ['core:admin.users', 'core:admin.tenant', 'core:admin.tenants', 'core:admin.auth', 'core:delegated.users', 'core:delegated.groups', 'core:delegated.mail', 'core:delegated.audit'] },
+    { href: '#/admin/auth', path: '/admin/auth', label: 'Authentication', labelKey: 'shell.authentication', icon: 'bi-shield-lock', permissions: ['core:admin.auth', 'core:admin.users', 'core:admin.tenant', 'core:delegated.audit'] },
+    { href: '#/admin/apps', path: '/admin/apps', label: 'Apps & plugins', labelKey: 'shell.appsPlugins', icon: 'bi-puzzle', permissions: ['core:admin.users', 'core:admin.tenant', 'core:admin.tenants'] },
+  ].filter((link) => canAnyPermission(link.permissions));
+  const overviewLinks = setupLinks.filter((link) => link.path === '/admin/overview');
+  const tenantLinks = setupLinks.filter((link) => link.path !== '/admin/overview');
   const mkLink = (href, linkPath, label, icon, permissions, group = '', labelKey = null) => ({ href, path: linkPath, label, labelKey, icon, permissions, group });
   const installationLinksVisible = store.isPlatformAdmin()
     ? [mkLink('#/admin/tenants', '/admin/tenants', 'Tenants', 'bi-buildings-fill', ['core:admin.tenants'], 'Installation', 'shell.tenants'),
@@ -174,19 +176,19 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
         .filter((link) => canAnyPermission(link.permissions))
     : [];
   const sharedAdminLinks = [
-    mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users'], '', 'shell.usersRoles'),
+    mkLink('#/admin/users', '/admin/users', 'Users & roles', 'bi-people-fill', ['core:admin.users', 'core:delegated.users'], '', 'shell.usersRoles'),
     mkLink('#/admin/storage', '/admin/storage', 'Storage', 'bi-hdd-network', ['core:admin.storage'], '', 'shell.storage'),
     mkLink('#/admin/integrations', '/admin/integrations', 'Integrations & webhooks', 'bi-broadcast', ['core:admin.integrations', 'core:admin.tenant'], '', 'shell.integrations'),
     ...(store.isMasterAdmin() ? [] : [mkLink('#/admin/tenants', '/admin/tenants', 'Workspace settings', 'bi-buildings-fill', ['core:admin.tenant', 'core:admin.users'], '', 'shell.workspaceSettings')]),
   ].filter((link) => canAnyPermission(link.permissions));
   const messagingLinks = [
-    mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications'], '', 'shell.mailAccounts'),
+    mkLink('#/admin/mail', '/admin/mail', 'Mail accounts & delivery agents', 'bi-envelope-arrow-up-fill', ['core:admin.mail', 'core:admin.notifications', 'core:delegated.mail'], '', 'shell.mailAccounts'),
     mkLink('#/admin/notifications', '/admin/notifications', 'Outbox & email log', 'bi-envelope-check-fill', ['core:admin.notifications'], '', 'shell.outboxEmail'),
   ].filter((link) => canAnyPermission(link.permissions));
   const adminGroups = [
-    { label: 'Overview', labelKey: 'shell.overview', links: setupLinks.slice(0, 1) },
+    { label: 'Overview', labelKey: 'shell.overview', links: overviewLinks },
     { label: 'Installation', labelKey: 'shell.installation', links: installationLinksVisible },
-    { label: 'Tenant administration', labelKey: 'shell.tenantAdministration', links: [...setupLinks.slice(1), ...sharedAdminLinks] },
+    { label: 'Tenant administration', labelKey: 'shell.tenantAdministration', links: [...tenantLinks, ...sharedAdminLinks] },
     { label: 'Messaging', labelKey: 'shell.messaging', links: messagingLinks },
   ].filter((group) => group.links.length);
   const contributedSections = Array.isArray(meta?.platform?.adminSections) ? meta.platform.adminSections : [];

@@ -398,6 +398,17 @@
       "description": "Regular tenant-scoped administration role assigned over one or more tenants (scope tenant:<id> or explicit all_tenants grant). Manages users, teams, authentication/LDAP, storage profile and app bindings, workspace settings, domains/branding, app enablement, backup/restore, messaging and workspace roles. Platform administrators enter tenant data only through a tenant-administrator grant."
     },
     {
+      "id": "core:delegated_admin",
+      "type": "human",
+      "scope": "tenant",
+      "purpose": "Delegated tenant sub-administrator with one or more bounded area scopes (users, groups, mail accounts, audit logs).",
+      "mapsToOrgRoles": [
+        "IT Operations Delegate"
+      ],
+      "label": "Delegated Administrator",
+      "description": "Tenant administrator delegate scoped to admin_area assignments (users, groups, mail, audit). Cannot edit tenant administrators or grant delegated/privileged roles unless also tenant administrator."
+    },
+    {
       "id": "app:tiny_tickets:change_manager",
       "type": "process",
       "scope": "tenant/queue/ci",
@@ -1082,7 +1093,11 @@
         "src/Auth",
         "src/Services/DirectoryService.php",
         "src/Services/UserService.php",
-        "src/Services/DirectoryProvisioningService.php"
+        "src/Services/DirectoryProvisioningService.php",
+        "src/Services/FieldAccessService.php",
+        "config/itsm/fields.json",
+        "config/itsm/delegated-admins.json",
+        "docs/authorization-hardening.md"
       ]
     },
     {
@@ -3681,9 +3696,9 @@
     {
       "id": "enterprise_security_readiness",
       "label": "Enterprise security and operations readiness",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "directory_identity",
-      "summary": "OIDC PKCE SSO/mockable IdP, password reset/invite via outbox, TOTP MFA, session controls and auth audit (#78); SCIM 2.0 provisioning/deprovisioning with scoped tokens and tenant quotas/rate limits (#79); optional attachment scanner hook, attachment audit, safe orphan cleanup and retention/anonymisation CLI (#80) are implemented. Remaining #81 covers field-level permissions, delegated administration scopes and HTTP/session hardening. Governance retention/legal-hold/privacy/audit tooling remains implemented; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
+      "summary": "Enterprise authentication/authorization/operations readiness is implemented through #78 (OIDC PKCE SSO/mockable IdP, password reset/invite via outbox, TOTP MFA, session controls and auth audit), #79 (SCIM 2.0 provisioning/deprovisioning with scoped tokens and tenant quotas/rate limits), #80 (attachment scanner hook, attachment audit, safe orphan cleanup and retention/anonymisation CLI) and #81 (data-driven field-level permissions/redaction, bounded delegated administration with admin_area scopes and HTTP/session hardening including CSP/security headers and configurable cookie flags). Governance retention/legal-hold/privacy/audit tooling remains implemented; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -3720,7 +3735,14 @@
         "bin/retention",
         "bin/cleanup-attachments",
         "config/itsm/retention.json",
-        "docs/retention.md"
+        "docs/retention.md",
+        "src/Services/FieldAccessService.php",
+        "config/itsm/fields.json",
+        "config/itsm/delegated-admins.json",
+        "src/Core/Session.php",
+        "src/App.php",
+        "docs/authorization-hardening.md",
+        "tests/dom/authorization-hardening.test.mjs"
       ],
       "issues": [
         "#13",
@@ -3733,6 +3755,7 @@
         "gap_enterprise_security"
       ],
       "docs": [
+        "docs/authorization-hardening.md",
         "docs/governance.md",
         "docs/privacy-requests.md",
         "docs/archiving.md",
@@ -5413,7 +5436,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "Implemented #78 (OIDC SSO, reset/invite, MFA/sessions/auth audit), #79 (SCIM 2.0 provisioning/deprovisioning, tenant quotas/rate limits) and #80 (attachment scanner hook, audit, orphan cleanup, retention/anonymisation CLI). Remaining: #81 field-level permissions, delegated administration scopes and HTTP/session hardening, plus SAML/WebAuthn/stateless multi-frontend rollout.",
+      "description": "Implemented #78 (OIDC SSO, reset/invite, MFA/sessions/auth audit), #79 (SCIM 2.0 provisioning/deprovisioning, tenant quotas/rate limits), #80 (attachment scanner hook, audit, orphan cleanup, retention/anonymisation CLI) and #81 (field-level permissions, delegated administration admin_area scopes and HTTP/session hardening). Remaining: SAML, WebAuthn and stateless multi-frontend rollout.",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"

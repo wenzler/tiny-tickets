@@ -23,21 +23,8 @@ final class Session
             return;
         }
 
-        $https = $this->isHttps($request);
-        $devicePath = '/' . trim($request->basePath, '/');
-        $devicePath = $devicePath === '/' ? '' : $devicePath;
-        $cookiePath = $devicePath . '/';
-        if ($request->resolvedTenantSlug !== null && $request->resolvedTenantSlug !== '') {
-            $cookiePath = $devicePath . '/t/' . rawurlencode($request->resolvedTenantSlug);
-        }
         session_name((string) ($this->config['name'] ?? 'tiny_tickets_sid'));
-        session_set_cookie_params([
-            'lifetime' => 0,
-            'path' => $cookiePath,
-            'secure' => $https,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
+        session_set_cookie_params($this->cookieOptions($request));
         ini_set('session.use_strict_mode', '1');
         ini_set('session.use_only_cookies', '1');
         ini_set('session.cookie_httponly', '1');
@@ -85,6 +72,35 @@ final class Session
         if (session_status() === PHP_SESSION_ACTIVE) {
             session_destroy();
         }
+    }
+
+    /** @return array{lifetime:int,path:string,secure:bool,httponly:bool,samesite:string} */
+    public function cookieOptions(Request $request): array
+    {
+        $devicePath = '/' . trim($request->basePath, '/');
+        $devicePath = $devicePath === '/' ? '' : $devicePath;
+        $cookiePath = $devicePath . '/';
+        if ($request->resolvedTenantSlug !== null && $request->resolvedTenantSlug !== '') {
+            $cookiePath = $devicePath . '/t/' . rawurlencode($request->resolvedTenantSlug);
+        }
+        $sameSite = ucfirst(strtolower(trim((string) ($this->config['same_site'] ?? 'Lax'))));
+        if (!in_array($sameSite, ['Lax', 'Strict', 'None'], true)) {
+            $sameSite = 'Lax';
+        }
+        $secureConfig = $this->config['secure'] ?? '';
+        $secure = is_bool($secureConfig)
+            ? $secureConfig
+            : (trim((string) $secureConfig) === '' ? $this->isHttps($request) : filter_var($secureConfig, FILTER_VALIDATE_BOOLEAN));
+        if ($sameSite === 'None') {
+            $secure = true;
+        }
+        return [
+            'lifetime' => 0,
+            'path' => $cookiePath,
+            'secure' => $secure,
+            'httponly' => true,
+            'samesite' => $sameSite,
+        ];
     }
 
     private function isHttps(Request $request): bool

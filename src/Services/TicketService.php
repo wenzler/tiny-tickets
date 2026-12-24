@@ -62,6 +62,7 @@ final class TicketService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
         private readonly ?TenantQuotaService $quotas = null,
+        private readonly ?FieldAccessService $fields = null,
     ) {
     }
 
@@ -100,6 +101,19 @@ final class TicketService
             'assign' => !$ticket->archived && $notCancelled && $can('assign'),
             'major_manage' => $canManageMajor,
         ];
+        if ($this->fields !== null) {
+            $self = strcasecmp($ctx->user->email, $ticket->requester->email) === 0;
+            $data['fieldAccess'] = $this->fields->accessMap($ctx, $self);
+            $data = $this->fields->redact($data, $ctx, 'requesterContact', ['requesterEmail', 'requesterPhone', 'requesterLocation', 'requesterJobTitle'], $self);
+            if (!$this->fields->canRead($ctx, 'internalNotes', false)) {
+                foreach (['comments', 'events', 'timeline'] as $key) {
+                    if (!is_array($data[$key] ?? null)) {
+                        continue;
+                    }
+                    $data[$key] = array_values(array_filter($data[$key], static fn ($row): bool => !is_array($row) || ($row['visibility'] ?? 'public') === 'public'));
+                }
+            }
+        }
         return $data;
     }
 

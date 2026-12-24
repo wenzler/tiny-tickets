@@ -175,10 +175,14 @@ final class NotificationSettingsService
 
     private function canManage(AuthContextDTO $ctx): bool
     {
-        if ($this->authorization !== null) {
-            return $this->authorization->can($ctx, 'core_notification_settings', 'manage');
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_notification_settings', 'manage')
+            : ($ctx->isMasterAdmin() || $ctx->canAny(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']));
+        if ($allowed && $ctx->can('core:delegated.mail') && !$ctx->isMasterAdmin()
+            && !$ctx->tenantCan('core:admin.notifications') && !$ctx->tenantCan('core:admin.mail') && !$ctx->tenantCan('core:admin.tenant')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'mail', 'core:delegated.mail');
         }
-        return $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.notifications', 'core:admin.mail', 'core:admin.tenant']);
+        return $allowed;
     }
 
     private function requireView(AuthContextDTO $ctx): void
@@ -186,6 +190,10 @@ final class NotificationSettingsService
         $allowed = $this->authorization !== null
             ? $this->authorization->can($ctx, 'core_notification_settings', 'read')
             : $this->canManage($ctx);
+        if ($allowed && $ctx->can('core:delegated.mail') && !$ctx->isMasterAdmin()
+            && !$ctx->tenantCan('core:admin.notifications') && !$ctx->tenantCan('core:admin.mail') && !$ctx->tenantCan('core:admin.tenant')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'mail', 'core:delegated.mail');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view notification settings.');
         }

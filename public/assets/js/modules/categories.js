@@ -16,10 +16,10 @@ export default {
   id: 'data_admin',
   routes: [
     { path: '/data', load: () => import('../pages/categories.js'), exportName: 'renderCategoriesPage', permissions: dataAdminPermissions },
-    { path: '/data/groups', load: () => import('../pages/groups.js'), exportName: 'renderGroupsPage', permissions: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] },
+    { path: '/data/groups', load: () => import('../pages/groups.js'), exportName: 'renderGroupsPage', permissions: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'core:delegated.groups'] },
   ],
   nav: [
     { section: 'data', order: 10, item: { route: '/data', label: 'Data management', icon: 'bi-tags-fill', match: '/data', anyPermission: dataAdminPermissions } },
-    { section: 'data', order: 40, item: { route: '/data/groups', label: 'Teams & groups', icon: 'bi-diagram-3-fill', match: '/data/groups', anyPermission: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] } },
+    { section: 'data', order: 40, item: { route: '/data/groups', label: 'Teams & groups', icon: 'bi-diagram-3-fill', match: '/data/groups', anyPermission: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve', 'core:delegated.groups'] } },
   ],
 };

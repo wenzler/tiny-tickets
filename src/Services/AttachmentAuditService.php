@@ -16,8 +16,10 @@ final class AttachmentAuditService
     public const FILE = 'attachment_audit.json';
     private const MAX_ITEMS = 2000;
 
-    public function __construct(private readonly StorageInterface $store)
-    {
+    public function __construct(
+        private readonly StorageInterface $store,
+        private readonly ?AuthorizationService $authorization = null,
+    ) {
     }
 
     /** @param array<string,mixed> $details */
@@ -64,7 +66,13 @@ final class AttachmentAuditService
     /** @param array<string,mixed> $filters @return array{items:array<int,array<string,mixed>>,total:int} */
     public function list(AuthContextDTO $ctx, array $filters = []): array
     {
-        $allowed = $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.tenant', 'core:admin.users']);
+        $allowed = $this->authorization !== null
+            ? $this->authorization->can($ctx, 'core_security_audit', 'read', CorePolicies::auditObject($ctx->tenant->id))
+            : ($ctx->isMasterAdmin() || $ctx->canAny(['core:admin.tenant', 'core:admin.users']));
+        if ($allowed && $ctx->can('core:delegated.audit') && !$ctx->isMasterAdmin()
+            && !$ctx->tenantCan('core:admin.users') && !$ctx->tenantCan('core:admin.tenant')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'audit', 'core:delegated.audit');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to view attachment audit events.');
         }

@@ -14,6 +14,10 @@ The check runs in the PHP test suite and `npm run test:all` (via `npm run test:o
 
 Tiny Tickets treats the JSON API as a **data and capability boundary**, not as a presentation layer. The browser (or any other client) owns localization, themes, badges, icons and value formatting.
 
+## Field-level permissions and administration metadata
+
+Sensitive field facets are configured in `config/itsm/fields.json` and evaluated server-side by `FieldAccessService`. Incident, service-request, contract and user admin payloads include an explicit `fieldAccess` map (`{facet: {read, write}}`) and list any fields omitted for the caller in `redactedFields`. Redacted keys are absent from the payload rather than masked. Internal timeline events/internal notes are filtered without `internalNotes` read, contract terms/commercial fields are redacted independently and contract mutations require contract-terms write access; requester/self read exceptions are reflected in ticket/service-request access maps. `GET /api/auth/context` exposes `meta.fieldPermissions` (facet definitions, field lists, permission names and evaluated access) and `meta.delegatedAdminAreas` for delegated-administration assignment forms. Delegated administrators use `core:delegated_admin` assignments with `scopeType: "admin_area"` and `scopeId: users|groups|mail|audit`; area guards are enforced on APIs and Administration metadata/navigation, and successful mutating requests emit `delegated_admin_action` audit events. See [`authorization-hardening.md`](authorization-hardening.md) for the full facet/area contract and response headers/session cookie configuration.
+
 ## Tenant realms, login and control plane
 
 - **Tenant resolution before auth:** `/t/<slug>/...` path prefix, configured host/domain/subdomain (`tenants.json` `domains` or `<slug>.<host>`), `tenant`/`tenantSlug` query parameter, or login body `tenant`. `GET /api/auth/session` returns pre-auth `loginContext` (tenant branding/logo/login message/domains and enabled modules) without tenant business data; `GET /api/auth/tenants` lists public workspaces for shared-host selectors.

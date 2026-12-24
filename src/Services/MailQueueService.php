@@ -490,6 +490,9 @@ final class MailQueueService
         $allowed = $this->authorization !== null
             ? $this->authorization->can($ctx, 'core_mail_account', 'manage')
             : ($ctx->isMasterAdmin() || $ctx->can('core:admin.mail'));
+        if ($allowed && $ctx->can('core:delegated.mail') && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.mail')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'mail', 'core:delegated.mail');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage mail queues.');
         }

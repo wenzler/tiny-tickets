@@ -1,0 +1,114 @@
+{
+  "fieldAccess": {
+    "facets": {
+      "requesterContact": {
+        "label": "Requester contact details",
+        "readPermissions": [
+          "app:tiny_tickets:tickets.viewAll",
+          "app:tiny_tickets:tickets.update",
+          "app:tiny_tickets:service_requests.viewAll",
+          "app:tiny_tickets:service_requests.manage",
+          "core:admin.users",
+          "core:admin.tenant"
+        ],
+        "writePermissions": [
+          "app:tiny_tickets:tickets.update",
+          "app:tiny_tickets:tickets.createOnBehalf",
+          "app:tiny_tickets:service_requests.manage",
+          "core:admin.users",
+          "core:admin.tenant",
+          "app:tiny_tickets:service_requests.createOnBehalf"
+        ],
+        "fields": [
+          "requesterEmail",
+          "requesterPhone",
+          "requesterLocation",
+          "requesterJobTitle"
+        ],
+        "selfReadAllowed": true
+      },
+      "internalNotes": {
+        "label": "Internal notes and events",
+        "readPermissions": [
+          "app:tiny_tickets:tickets.commentInternal",
+          "app:tiny_tickets:tickets.viewAll",
+          "app:tiny_tickets:tickets.update"
+        ],
+        "writePermissions": [
+          "app:tiny_tickets:tickets.commentInternal",
+          "app:tiny_tickets:tickets.update"
+        ],
+        "fields": [
+          "comments.internal",
+          "events.internal",
+          "internalNotes"
+        ],
+        "selfReadAllowed": false
+      },
+      "contractTerms": {
+        "label": "Contract terms and commitments",
+        "readPermissions": [
+          "app:tiny_tickets:contracts.view",
+          "app:tiny_tickets:customers.view",
+          "core:admin.tenant"
+        ],
+        "writePermissions": [
+          "app:tiny_tickets:contracts.manage",
+          "app:tiny_tickets:data.manage",
+          "app:tiny_tickets:data.approve",
+          "core:admin.tenant"
+        ],
+        "fields": [
+          "serviceHours",
+          "availabilityTarget",
+          "incidentResponseMinutes",
+          "incidentResolutionMinutes",
+          "notes"
+        ],
+        "selfReadAllowed": false
+      },
+      "commercial": {
+        "label": "Commercial request fields",
+        "readPermissions": [
+          "app:tiny_tickets:service_requests.viewAll",
+          "app:tiny_tickets:service_requests.manage",
+          "app:tiny_tickets:customers.view",
+          "app:sale_sail:reports.view",
+          "core:admin.tenant"
+        ],
+        "writePermissions": [
+          "app:tiny_tickets:service_requests.manage",
+          "app:tiny_tickets:service_catalog.manage",
+          "core:admin.tenant"
+        ],
+        "fields": [
+          "estimatedCost",
+          "currency",
+          "pricing",
+          "billingModel",
+          "quantity"
+        ],
+        "selfReadAllowed": true
+      },
+      "auditMetadata": {
+        "label": "Account audit and token metadata",
+        "readPermissions": [
+          "core:admin.users",
+          "core:admin.tenant",
+          "core:delegated.audit"
+        ],
+        "writePermissions": [
+          "core:admin.users",
+          "core:admin.tenant"
+        ],
+        "fields": [
+          "apiTokens",
+          "lastLoginAt",
+          "directoryGroupsSyncedAt",
+          "directoryGroupsSyncError"
+        ],
+        "selfReadAllowed": true
+      }
+    }
+  }
+}

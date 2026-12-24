@@ -145,6 +145,7 @@ use TinyTickets\Services\AuthSecurityService;
 use TinyTickets\Services\OidcService;
 use TinyTickets\Services\TenantQuotaService;
 use TinyTickets\Services\ScimService;
+use TinyTickets\Services\FieldAccessService;
 use TinyTickets\Services\AttachmentScannerService;
 use TinyTickets\Services\AttachmentAuditService;
 use TinyTickets\Services\AttachmentMaintenanceService;
@@ -398,6 +399,7 @@ final class App
     public readonly WebhookService $webhooks;
     public readonly AuthSecurityService $authSecurity;
     public readonly OidcService $oidc;
+    public readonly FieldAccessService $fieldAccess;
     public readonly TenantQuotaService $tenantQuotas;
     public readonly AttachmentAuditService $attachmentAudit;
     public readonly AttachmentScannerService $attachmentScanner;
@@ -473,6 +475,7 @@ final class App
         $this->itsm = ItsmConfig::fromDirectory($configDir . '/itsm');
         $this->authorizationPolicies = new AuthorizationPolicyRegistry($this->itsm);
         $this->authorization = new AuthorizationService($this->authorizationPolicies);
+        $this->fieldAccess = new FieldAccessService($this->itsm, $this->authorization);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
         // Local JSON control plane: tenants, identities, throttles and control jobs.
@@ -493,7 +496,7 @@ final class App
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
         $this->tenantQuotas = new TenantQuotaService($this->store, $this->itsm, $this->usersRepo, $this->attachmentsRepo, $this->authorization);
         $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store);
-        $this->attachmentAudit = new AttachmentAuditService($this->store);
+        $this->attachmentAudit = new AttachmentAuditService($this->store, $this->authorization);
         $this->attachmentScanner = new AttachmentScannerService($this->itsm, is_array($config['attachment_scanner'] ?? null) ? $config['attachment_scanner'] : null);
         $this->attachmentMaintenance = new AttachmentMaintenanceService($this->attachmentsRepo, $this->attachmentStorage, $this->attachmentAudit);
         $this->archiveStore = new JsonArchiveStore($this->store);
@@ -714,7 +717,8 @@ final class App
             $this->assetsRepo,
             $this->itsm,
             $this->dataListService,
-            $this->authorization
+            $this->authorization,
+            $this->fieldAccess
         );
         $this->slaCalendarService = new SlaCalendarService($this->slaCalendarsRepo, $this->assetsRepo, $this->groupsRepo, $this->contractsRepo);
         $this->slaPolicyService = new SlaPolicyService($this->slaPoliciesRepo, $this->itsm);
@@ -841,7 +845,8 @@ final class App
             $this->workItemsRepo,
             $this->authorization,
             $this->appEvents,
-            $this->tenantQuotas
+            $this->tenantQuotas,
+            $this->fieldAccess
         );
         $this->majorIncidentService = new MajorIncidentService(
             $this->ticketsRepo,
@@ -931,13 +936,14 @@ final class App
             new AssetTransformer($this->itsm, $this->dataListService, $this->authorization),
             $this->directoriesRepo,
             fn (AuthContextDTO $ctx, array $meta): array => $this->workspacePlugins->contributeMeta($ctx, $this->modules->contributeMeta($ctx, $meta, $this)),
-            $this->authorization
+            $this->authorization,
+            $this->fieldAccess
         );
 
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization, $this->appEvents);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents, $this->fieldAccess);
         $this->knowledgeService = new KnowledgeService($this->knowledgeRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->itsm, $this->categoryService, $this->authorization, $this->appEvents);
         $this->workflowParents = new WorkflowParentService(
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
@@ -1251,6 +1257,11 @@ final class App
                 } catch (\Throwable) {
                     $ctx = null;
                 }
+                if ($ctx !== null && $ctx->user->hasRole('core:delegated_admin')) {
+                    $this->authSecurity->recordEvent($ctx->tenant->id, $ctx->user->id, 'delegated_admin_action', 'success', [
+                        'method' => $request->method, 'path' => $request->path, 'status' => $response->status,
+                    ], $ctx->user->email, $request->ip);
+                }
                 $auditResource = $ctx !== null
                     ? $this->dataAdminRegistry->resourceForPath($ctx->tenant->id, $request->path)
                     : null;
@@ -1419,8 +1430,19 @@ final class App
     private function finalize(Response $response): Response
     {
         $response->withHeader('X-Content-Type-Options', 'nosniff');
+        $response->withHeader('X-Frame-Options', 'DENY');
         $response->withHeader('Referrer-Policy', 'no-referrer');
+        $response->withHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+        $response->withHeader('Cross-Origin-Opener-Policy', 'same-origin');
         $response->withHeader('Cache-Control', 'no-store');
+        if (!isset($response->headers['Content-Security-Policy'])) {
+            $response->withHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'");
+        }
+        $security = is_array($this->config['security'] ?? null) ? $this->config['security'] : [];
+        if (!empty($security['hsts'])) {
+            $maxAge = max(0, (int) ($security['hsts_max_age'] ?? 31536000));
+            $response->withHeader('Strict-Transport-Security', 'max-age=' . $maxAge . '; includeSubDomains');
+        }
         return $response;
     }
 

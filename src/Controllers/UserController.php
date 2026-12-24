@@ -8,10 +8,12 @@ use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Dto\ApiTokenDTO;
+use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\GroupDTO;
 use TinyTickets\Dto\UserDTO;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\AuthSecurityService;
+use TinyTickets\Services\FieldAccessService;
 use TinyTickets\Services\UserService;
 use TinyTickets\Transformers\UserTransformer;
 
@@ -23,6 +25,7 @@ final class UserController
         private readonly UserTransformer $transformer,
         private readonly AuthService $auth,
         private readonly ?AuthSecurityService $security = null,
+        private readonly ?FieldAccessService $fields = null,
     ) {
     }
 
@@ -41,7 +44,7 @@ final class UserController
         $rows = [];
         $groups = $this->groupsById($ctx->tenant->id);
         foreach ($this->users->list($ctx) as $user) {
-            $rows[] = $this->transformer->toApi($user, $groups);
+            $rows[] = $this->projectAuditFields($ctx, $this->transformer->toApi($user, $groups), $user->id);
         }
         return Response::json(['total' => count($rows), 'rows' => $rows]);
     }
@@ -50,21 +53,21 @@ final class UserController
     {
         $ctx = $this->auth->requireContext();
         $user = $this->users->create($ctx, $request->json());
-        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))], 201);
+        return Response::json(['data' => $this->projectAuditFields($ctx, $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id)), $user->id)], 201);
     }
 
     public function update(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $user = $this->users->update($ctx, (string) $params['id'], $request->json());
-        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+        return Response::json(['data' => $this->projectAuditFields($ctx, $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id)), $user->id)]);
     }
 
     public function deactivate(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
         $user = $this->users->deactivate($ctx, (string) $params['id']);
-        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+        return Response::json(['data' => $this->projectAuditFields($ctx, $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id)), $user->id)]);
     }
 
 
@@ -122,7 +125,18 @@ final class UserController
     {
         $ctx = $this->auth->requireContext();
         $user = $this->users->revokeApiToken($ctx, (string) $params['id'], (string) $params['tokenId']);
-        return Response::json(['data' => $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id))]);
+        return Response::json(['data' => $this->projectAuditFields($ctx, $this->transformer->toApi($user, $this->groupsById($ctx->tenant->id)), $user->id)]);
+    }
+
+    /** @param array<string,mixed> $row @return array<string,mixed> */
+    private function projectAuditFields(AuthContextDTO $ctx, array $row, string $userId): array
+    {
+        if ($this->fields === null) {
+            return $row;
+        }
+        $self = $userId === $ctx->user->id;
+        $row['fieldAccess'] = $this->fields->accessMap($ctx, $self);
+        return $this->fields->redact($row, $ctx, 'auditMetadata', ['apiTokens', 'lastLoginAt', 'directoryGroupsSyncedAt', 'directoryGroupsSyncError'], $self);
     }
 
     /** @return array<string, GroupDTO> */

@@ -28,6 +28,10 @@ final class GroupService
         $allowed = $this->authorization !== null
             ? $this->authorization->can($ctx, 'core_group', 'read')
             : ($ctx->can('app:tiny_tickets:tickets.update') || $ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']));
+        if ($allowed && $ctx->can('core:delegated.groups') && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.groups')
+            && !$ctx->tenantCan('app:tiny_tickets:tickets.update') && !$ctx->tenantCan('app:tiny_tickets:data.manage') && !$ctx->tenantCan('app:tiny_tickets:data.approve')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'groups', 'core:delegated.groups');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have access to support groups.');
         }
@@ -73,6 +77,10 @@ final class GroupService
         $allowed = $this->authorization !== null
             ? $this->authorization->can($ctx, 'core_group', 'manage')
             : $ctx->canAny(['core:admin.groups', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve']);
+        if ($allowed && $ctx->can('core:delegated.groups') && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.groups')
+            && !$ctx->tenantCan('app:tiny_tickets:data.manage') && !$ctx->tenantCan('app:tiny_tickets:data.approve')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'groups', 'core:delegated.groups');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage support groups.');
         }

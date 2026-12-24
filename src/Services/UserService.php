@@ -222,6 +222,9 @@ final class UserService
         if ($targetIsTenantAdmin && !$this->canManagePrivileged($ctx) && !$isSelf) {
             throw HttpException::forbidden('Only platform administrators can edit administrative accounts.');
         }
+        if ($user->hasRole('core:delegated_admin') && !$this->canManagePrivileged($ctx) && !$ctx->tenantCan('core:admin.users') && !$isSelf) {
+            throw HttpException::forbidden('Only tenant administrators can edit delegated administrator accounts.');
+        }
 
         $errors = [];
         $name = $this->validName($input, $user, $errors);
@@ -270,7 +273,7 @@ final class UserService
             } elseif ($targetPlatform && ($message = $this->validatePlatformAssignments($assignments)) !== null) {
                 $errors[$assignmentsErrorKey] = $message;
                 $assignments = $user->assignments;
-            } elseif ($user->active && !$targetMaster && $this->users->countActiveWithRole(Roles::MASTER) <= 1) {
+            } elseif ($targetIsMaster && $user->active && !$targetMaster && $this->users->countActiveWithRole(Roles::MASTER) <= 1) {
                 $errors[$assignmentsErrorKey] = 'At least one active master administrator is required.';
                 $assignments = $user->assignments;
             }
@@ -404,8 +407,11 @@ final class UserService
     public function requireManage(AuthContextDTO $ctx): void
     {
         $allowed = $this->authorization !== null
-            ? $this->authorization->can($ctx, 'core_user', 'manage')
+            ? $this->authorization->can($ctx, 'core_user', 'manage', CorePolicies::userObject(['id' => 'area', 'tenantId' => $ctx->tenant->id]))
             : $ctx->can('core:admin.users');
+        if ($allowed && $ctx->can('core:delegated.users') && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.users')) {
+            $allowed = CorePolicies::hasDelegatedArea($ctx, 'users', 'core:delegated.users');
+        }
         if (!$allowed) {
             throw HttpException::forbidden('You do not have permission to manage users.');
         }
@@ -427,6 +433,9 @@ final class UserService
             $this->requireManage($ctx);
             if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$this->canManagePrivileged($ctx)) {
                 throw HttpException::forbidden('Only master administrators can manage tokens for administrative accounts.');
+            }
+            if ($user->hasRole('core:delegated_admin') && !$this->canManagePrivileged($ctx) && !$ctx->tenantCan('core:admin.users')) {
+                throw HttpException::forbidden('Only tenant administrators can manage tokens for delegated administrators.');
             }
         }
 
@@ -480,6 +489,12 @@ final class UserService
         }
         if ($user->id !== $ctx->user->id) {
             $this->requireManage($ctx);
+            if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$this->canManagePrivileged($ctx)) {
+                throw HttpException::forbidden('Only master administrators can manage tokens for administrative accounts.');
+            }
+            if ($user->hasRole('core:delegated_admin') && !$this->canManagePrivileged($ctx) && !$ctx->tenantCan('core:admin.users')) {
+                throw HttpException::forbidden('Only tenant administrators can manage tokens for delegated administrators.');
+            }
         }
         return $user->apiTokens;
     }
@@ -494,6 +509,9 @@ final class UserService
             $this->requireManage($ctx);
             if (($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::TENANT_ADMIN)) && !$this->canManagePrivileged($ctx)) {
                 throw HttpException::forbidden('Only master administrators can manage tokens for administrative accounts.');
+            }
+            if ($user->hasRole('core:delegated_admin') && !$this->canManagePrivileged($ctx) && !$ctx->tenantCan('core:admin.users')) {
+                throw HttpException::forbidden('Only tenant administrators can manage tokens for delegated administrators.');
             }
         }
         $before = count($user->apiTokens);
@@ -584,6 +602,23 @@ final class UserService
                 $errors[$field] = 'Select a valid tenant scope identifier.';
                 return [];
             }
+            if ($assignment->role === 'core:delegated_admin' && $assignment->scopeType !== RoleAssignmentDTO::SCOPE_ADMIN_AREA) {
+                $errors[$field] = 'Delegated administrator assignments require an administration area scope.';
+                return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ADMIN_AREA) {
+                $areaIds = [];
+                $delegated = $this->config->get('delegatedAdministration', []);
+                foreach (is_array($delegated) && is_array($delegated['areas'] ?? null) ? $delegated['areas'] : [] as $areaRow) {
+                    if (is_array($areaRow) && is_string($areaRow['id'] ?? null)) {
+                        $areaIds[] = $areaRow['id'];
+                    }
+                }
+                if ($assignment->role !== 'core:delegated_admin' || !in_array($assignment->scopeId, $areaIds, true)) {
+                    $errors[$field] = 'Delegated administrator assignments require a valid administration area scope.';
+                    return [];
+                }
+            }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && !isset($validGroups[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped support queues do not exist in this tenant.';
                 return [];
@@ -625,6 +660,10 @@ final class UserService
             }
         }
 
+        if (in_array('core:delegated_admin', $nextRoles, true) && !in_array('core:delegated_admin', $currentRoles, true)
+            && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.users')) {
+            throw HttpException::forbidden('Only tenant administrators can delegate administrative areas.');
+        }
         foreach ($privileged as $role) {
             $had = in_array($role, $currentRoles, true);
             $has = in_array($role, $nextRoles, true);

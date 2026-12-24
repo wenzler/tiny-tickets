@@ -167,7 +167,7 @@ final class RoutePolicyCatalog
         if (str_starts_with($path, '/api/scim/')) {
             $candidates = ['core_scim'];
         } elseif (str_starts_with($path, '/api/auth/events')) {
-            $candidates = ['core_directory'];
+            $candidates = ['core_security_audit'];
         } elseif (preg_match('#^/api/tenants/\{[^/]+\}/quotas$#', $path) === 1) {
             $candidates = ['core_quota'];
         } elseif (preg_match('#^/api/tenants/\{[^/]+\}/auth-config$#', $path) === 1) {

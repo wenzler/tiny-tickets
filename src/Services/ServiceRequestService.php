@@ -23,6 +23,7 @@ final class ServiceRequestService
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
+        private readonly ?FieldAccessService $fields = null,
     ) {}
     private function allows(AuthContextDTO $ctx, string $permission): bool { return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission); }
     /** @param string[] $permissions */
@@ -331,7 +332,14 @@ final class ServiceRequestService
         $assignee = $r->assigneeId!==null ? $this->users->findById($r->assigneeId) : null;
         $d=['supportGroupName'=>$group?->name,'assigneeName'=>$assignee?->name,'id'=>$r->id,'reference'=>$r->reference,'title'=>$r->title,'description'=>$r->description,'catalogItem'=>$r->catalogItem,'catalogueItemId'=>$r->catalogueItemId,'catalogueItemVersion'=>$r->catalogueItemVersion,'catalogueItemName'=>$r->catalogueItemName,'formData'=>$r->formData,'estimatedCost'=>$r->estimatedCost,'currency'=>$r->currency,'approvalPolicy'=>$r->approvalPolicy,'category'=>$r->category,'status'=>$r->status,'priority'=>$r->priority,'requesterName'=>$r->requesterName,'requesterEmail'=>$r->requesterEmail,'requesterPhone'=>$r->requesterPhone,'requesterLocation'=>$r->requesterLocation,'requesterJobTitle'=>$r->requesterJobTitle,'requestedById'=>$r->requestedById,'archived'=>$r->archived,'customerOrganisationId'=>$r->customerOrganisationId,'customerContactId'=>$r->customerContactId,'siteId'=>$r->siteId,'contractId'=>$r->contractId,'supportGroupId'=>$r->supportGroupId,'assigneeId'=>$r->assigneeId,'assetIds'=>$r->assetIds,'assets'=>$assets,'assetCount'=>count($assets),'decisionNote'=>$r->decisionNote,'fulfillmentNotes'=>$r->fulfillmentNotes,'fulfilledAt'=>$r->fulfilledAt,'cancelledAt'=>$r->cancelledAt,'createdAt'=>$r->createdAt,'updatedAt'=>$r->updatedAt,'sla'=>($r->sla!==null&&$this->sla!==null)?$this->sla->describeRequest($r->sla,$r->status,Dates::now(),$r->tenantId):null,'pricing'=>$r->pricing,'billingModel'=>$r->billingModel,'quantity'=>$r->quantity,'productKey'=>$r->productKey,'productId'=>$r->productId,'productAction'=>$r->productAction];
         if($detail){ $d['events']=array_map(fn($e)=>$e->toArray(),$r->events); }
-        return $this->withRequestAccess($d,$ctx,$r);
+        $d = $this->withRequestAccess($d,$ctx,$r);
+        if ($this->fields !== null) {
+            $self = strcasecmp($ctx->user->email, $r->requesterEmail) === 0;
+            $d['fieldAccess'] = $this->fields->accessMap($ctx, $self);
+            $d = $this->fields->redact($d, $ctx, 'requesterContact', ['requesterEmail', 'requesterPhone', 'requesterLocation', 'requesterJobTitle'], $self);
+            $d = $this->fields->redact($d, $ctx, 'commercial', ['estimatedCost', 'currency', 'pricing', 'billingModel', 'quantity'], $self);
+        }
+        return $d;
     }
     private function transitionClock(ServiceRequestDTO $r,string $from,string $to,AuthContextDTO $ctx,string $now): void {
         if($this->sla===null||$r->sla===null||$from===$to) return;

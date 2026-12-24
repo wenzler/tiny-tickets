@@ -26,6 +26,9 @@ header('X-Frame-Options: DENY');
 header('Referrer-Policy: no-referrer');
 header('Permissions-Policy: camera=(), microphone=(), geolocation=()');
 header("Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+if (!empty($config['security']['hsts'])) {
+    header('Strict-Transport-Security: max-age=' . max(0, (int) ($config['security']['hsts_max_age'] ?? 31536000)) . '; includeSubDomains');
+}
 
 $request = \TinyTickets\Core\Request::capture($basePath);
 
