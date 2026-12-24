@@ -90,6 +90,7 @@ final class TenantDeletionService
         'drawer_connector_usage.json',
         'tasks.json',
         'approvals.json',
+        'user_notifications.json',
         'major_incident_updates.json',
         'privacy_requests.json',
         'privacy_restrictions.json',

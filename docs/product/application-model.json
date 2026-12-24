@@ -3337,9 +3337,9 @@
     {
       "id": "user_notification_inbox",
       "label": "User notification inbox, unread feed and Work Plaza approval alerts",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Tenant-scoped per-user notification inbox (latest 10 topbar entries, unread badge/read state) fed by approvals, Work Plaza request/decision/follow-up events, incident updates and task assignments; theme switcher moves into the user dropdown as an app setting.",
+      "summary": "Tenant-scoped per-user notification inbox (latest 10 topbar entries, unread badge/read state) fed by approvals, Work Plaza request/decision/follow-up events, incident updates and task assignments; theme switcher moved into the user dropdown as an app setting.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3350,15 +3350,15 @@
         "approvals_tasks",
         "self_service_portal"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/UserNotificationService.php",
+        "public/assets/js/ui/notification-inbox.js"
+      ],
       "docs": [
-        "docs/itsm-modules.md"
+        "docs/user-notifications.md"
       ],
       "issues": [
         "#67"
-      ],
-      "gapIds": [
-        "gap_user_notification_inbox"
       ]
     },
     {
@@ -5175,7 +5175,7 @@
     {
       "id": "gap_user_notification_inbox",
       "title": "No in-app user notification inbox for approvals, requests and incident updates",
-      "description": "Email outbox/NotificationService and Work Plaza's manager approval tab exist, and Milestone 6 established tenant/app events with outbox/inbox plus shared approval chains/tasks. There is no per-user cross-app notification inbox with unread state and a topbar feed (latest 10 entries), so Work Plaza requesters/approvers and incident/change/task owners must hunt across app tabs or email. The topbar also keeps the theme toggle as a standalone button instead of an app setting in the user dropdown.",
+      "description": "Implemented a tenant-scoped per-user notification inbox (user_notifications.json, /api/me/notifications, latest 10 topbar entries with unread badge and mark-one/all read) fed by shared approvals, Work Plaza request/decision/follow-up events, Sale Sail offer approvals, incident assignment/public updates and task assignments, with the theme switcher moved into the user dropdown.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5188,7 +5188,7 @@
         "incidents"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#67"
       ]

@@ -22,6 +22,7 @@ final class TaskService
         private readonly UserRepositoryInterface $users,
         private readonly GroupRepositoryInterface $groups,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {
     }
 
@@ -126,6 +127,9 @@ final class TaskService
             false
         );
         $this->tasks->save($task);
+        if ($task->assigneeId !== null) {
+            $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_assigned', 'task:' . $task->id . ':assigned:' . $task->assigneeId);
+        }
         return ['parent' => $parent, 'task' => $this->transform($ctx, $task), 'permissions' => $this->permissions($ctx, $task)];
     }
 
@@ -152,6 +156,8 @@ final class TaskService
         $events = [];
         $now = Dates::now();
         $oldStatus = $task->status;
+        $oldAssigneeId = $task->assigneeId;
+        $oldDueAt = $task->dueAt;
         if (array_key_exists('title', $input)) {
             $title = trim((string) $input['title']);
             if (mb_strlen($title) < 3 || mb_strlen($title) > 200) $errors['title'] = 'Task title must be between 3 and 200 characters.'; else $task->title = $title;
@@ -210,6 +216,11 @@ final class TaskService
         $task->events = array_merge($task->events, $events);
         $task->updatedAt = $now;
         $this->tasks->save($task);
+        if ($task->assigneeId !== null && $task->assigneeId !== $oldAssigneeId) {
+            $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_assigned', 'task:' . $task->id . ':assigned:' . $task->updatedAt . ':' . $task->assigneeId);
+        } elseif ($task->assigneeId !== null && $task->assigneeId === $oldAssigneeId && $task->dueAt !== $oldDueAt && $task->dueAt !== null) {
+            $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_due', 'task:' . $task->id . ':due:' . $task->updatedAt);
+        }
         return ['parent' => $parent, 'task' => $this->transform($ctx, $task), 'permissions' => $this->permissions($ctx, $task)];
     }
 
@@ -339,6 +350,33 @@ final class TaskService
             throw HttpException::notFound('Task not found.', 'task_not_found');
         }
         return $task;
+    }
+
+    /** @param string[] $userIds @param array<string, mixed> $params */
+    private function notifyTaskUsers(TaskDTO $task, AuthContextDTO $ctx, array $userIds, string $type, string $dedupeKey, array $params = []): void
+    {
+        if ($this->userNotifications === null || $userIds === []) {
+            return;
+        }
+        $appId = in_array($task->parentType, ['governance_assessment', 'governance_finding'], true) ? 'governance' : 'tiny_tickets';
+        $this->userNotifications->notifyMany($task->tenantId, $userIds, [
+            'appId' => $appId,
+            'type' => $type,
+            'entityType' => 'task',
+            'entityId' => $task->id,
+            'reference' => $task->title,
+            'actionHref' => UserNotificationService::actionHrefFor($task->parentType, $task->parentId),
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
+            'params' => array_merge([
+                'taskTitle' => $task->title,
+                'parentType' => $task->parentType,
+                'parentId' => $task->parentId,
+                'dueAt' => $task->dueAt ?? '',
+                'status' => $task->status,
+            ], $params),
+            'dedupeKey' => $dedupeKey,
+        ]);
     }
 
     private function nullableId(mixed $value): ?string

@@ -12,6 +12,7 @@ import { canSeeNavItem, hasAnyCapability, hasCapability, isAppEnabled } from '..
 import { enabledPluginEntries, pluginById, pluginSidebarFootHtml, pluginSidebarHeadHtml, pluginSidebarNoteLabel, pluginSidebarPlaceholderHtml, primaryActionLabel, renderAppRail } from './plugin-sidebar.js';
 import { escapeHtml, initials, toast } from '../core/dom.js';
 import { bindThemeToggles } from '../core/theme.js';
+import { initNotificationInbox } from './notification-inbox.js';
 import { renderTemplate } from './view.js';
 import { t, getLocale, setLocale, loadCatalog, SUPPORTED_LOCALES } from '../i18n/messages.js';
 import { metaLabel } from './meta.js';
@@ -273,7 +274,19 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
           </div>
           <div class="d-flex align-items-center gap-2">
             ${buildTenantSwitcher()}
-            <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="${escapeHtml(t('shell.toggleColourMode'))}"></button>
+            <div class="dropdown tt-notification-menu">
+              <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn tt-notification-toggle" id="tt-notification-toggle" data-notification-toggle data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="${escapeHtml(t('shell.notifications'))}" title="${escapeHtml(t('shell.notifications'))}">
+                <i class="bi bi-bell" aria-hidden="true"></i>
+                <span class="tt-notification-badge d-none" data-notification-badge></span>
+              </button>
+              <div class="dropdown-menu dropdown-menu-end tt-notification-panel" role="region" aria-label="${escapeHtml(t('shell.notifications'))}">
+                <div class="tt-notification-head">
+                  <span class="fw-semibold"><i class="bi bi-bell me-1" aria-hidden="true"></i>${escapeHtml(t('shell.notifications'))}</span>
+                  <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" data-notification-read-all disabled>${escapeHtml(t('shell.markAllRead'))}</button>
+                </div>
+                <div class="tt-notification-list" data-notification-list></div>
+              </div>
+            </div>
             <div class="dropdown">
               <button class="btn btn-sm tt-user-btn dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
                 <span class="tt-avatar tt-avatar-sm" aria-hidden="true">${escapeHtml(initials(user?.name || '?'))}</span>
@@ -292,6 +305,12 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
                 <li class="px-3 py-2">
                   <label class="form-label small fw-semibold mb-1" for="tt-user-locale"><i class="bi bi-translate me-1" aria-hidden="true"></i>${escapeHtml(t('shell.language'))}</label>
                   ${localeSelectHtml('form-select form-select-sm').replace('<select ', '<select id="tt-user-locale" ')}
+                </li>
+                <li class="px-3 py-2">
+                  <div class="d-flex align-items-center justify-content-between gap-3">
+                    <span class="small fw-semibold"><i class="bi bi-circle-half me-1" aria-hidden="true"></i>${escapeHtml(t('shell.colourMode'))}</span>
+                    <button type="button" class="btn btn-outline-secondary btn-sm tt-icon-btn" data-theme-toggle aria-label="${escapeHtml(t('shell.toggleColourMode'))}"></button>
+                  </div>
                 </li>
                 ${userMainAppMenu}
                 ${canDataAdmin ? `<li><a class="dropdown-item" href="#/data" data-user-data-admin><i class="bi bi-tags-fill me-2" aria-hidden="true"></i>${escapeHtml(t('shell.dataManagement'))}</a></li>` : ''}
@@ -340,6 +359,7 @@ export function renderShell({ path, title = '', subtitle = '', actionsHtml = '',
 
   bindThemeToggles(app);
   bindLocaleSelectors(app);
+  void initNotificationInbox(app);
 
   // Mobile sidebar
   const sidebar = app.querySelector('#tt-sidebar');

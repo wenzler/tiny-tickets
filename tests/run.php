@@ -11799,6 +11799,281 @@ test('shared tasks/checklists and approval chains work across parent records', f
     }
 });
 
+test('user notification inbox resolves recipients, deduplicates, enforces own-scoped read state and feeds domain events', function () use ($app, &$adminCtx, &$tenantAdmin, &$networkGroup, &$serviceDeskGroup, &$tenantB): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $tctx = $app->auth->contextForUser($tenantAdmin);
+    $makeUser = static function (string $label, string $role, array $groupIds = []) use ($app, $adminCtx, $tag) {
+        return $app->userService->create($adminCtx, [
+            'name' => $label . ' ' . $tag,
+            'email' => strtolower(str_replace(' ', '.', $label)) . '.' . $tag . '@northwind.example',
+            'role' => $role, 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => $groupIds,
+        ]);
+    };
+    $agentA = $makeUser('Notify Agent A', 'app:tiny_tickets:incident_coordinator', [$networkGroup->id]);
+    $agentB = $makeUser('Notify Agent B', 'app:tiny_tickets:incident_coordinator', [$networkGroup->id]);
+    $requesterUser = $makeUser('Notify Requester', 'app:tiny_tickets:service_requester');
+    $manager = $makeUser('Notify Manager', 'app:tiny_tickets:service_request_manager', [$serviceDeskGroup->id]);
+    $ctxA = $app->auth->contextForUser($agentA);
+    $ctxB = $app->auth->contextForUser($agentB);
+    $requesterCtxN = $app->auth->contextForUser($requesterUser);
+    $managerCtx = $app->auth->contextForUser($manager);
+
+    $allFor = static function ($ctx) use ($app): array {
+        return array_map(static fn ($n): array => $n->toArray(), $app->userNotificationsRepo->forUser($ctx->tenant->id, $ctx->user->id));
+    };
+    $find = static function ($ctx, string $type, ?string $reference = null, ?string $approvalId = null) use ($allFor): ?array {
+        foreach ($allFor($ctx) as $item) {
+            if (($item['type'] ?? '') !== $type) {
+                continue;
+            }
+            if ($reference !== null && ($item['reference'] ?? '') !== $reference) {
+                continue;
+            }
+            if ($approvalId !== null && (($item['params']['approvalId'] ?? '') !== $approvalId)) {
+                continue;
+            }
+            return $item;
+        }
+        return null;
+    };
+    $countType = static function ($ctx, string $type) use ($allFor): int {
+        return count(array_filter($allFor($ctx), static fn (array $item): bool => ($item['type'] ?? '') === $type));
+    };
+
+    // Incident assignment, queue routing, public update/reply and internal-note suppression.
+    $ticket = $app->ticketService->create($requesterCtxN, [
+        'title' => 'Notification incident ' . $tag,
+        'description' => 'Incident used to verify in-app user notifications.',
+        'category' => 'other', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+    ]);
+    $app->ticketService->update($tctx, $ticket['id'], ['assigneeId' => $agentA->id, 'groupId' => $networkGroup->id]);
+    $assigned = $find($ctxA, 'ticket_assigned', $ticket['number']);
+    ok($assigned !== null, 'incident assignment notifies the assignee');
+    same('#/tickets/' . $ticket['id'], $assigned['actionHref']);
+    ok($find($ctxB, 'ticket_queue', $ticket['number']) !== null, 'queue routing notifies active support group members');
+    same(0, $countType($tctx, 'ticket_assigned'), 'acting user receives no self-notification');
+    $beforeInternal = count($allFor($ctxA));
+    $secret = 'Internal secret note ' . $tag;
+    $app->ticketService->addComment($tctx, $ticket['id'], ['body' => $secret, 'visibility' => 'internal']);
+    same($beforeInternal, count($allFor($ctxA)), 'internal notes never create in-app notifications');
+    $publicBody = 'Public reply body ' . $tag;
+    $app->ticketService->addComment($tctx, $ticket['id'], ['body' => $publicBody, 'visibility' => 'public']);
+    $reply = $find($requesterCtxN, 'ticket_reply', $ticket['number']);
+    ok($reply !== null, 'public reply notifies the requester user');
+    ok(!str_contains((string) json_encode($reply), $secret) && !str_contains((string) json_encode($reply), $publicBody), 'notification params never store note or reply bodies');
+    $app->ticketService->update($tctx, $ticket['id'], ['status' => 'in_progress']);
+    ok($find($requesterCtxN, 'ticket_status', $ticket['number']) !== null, 'public incident status update notifies the requester user');
+
+    // Ordered shared approval: only current approver is notified, then next step and final requester.
+    $approval = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'chainName' => 'Notification ordered approval ' . $tag, 'mode' => 'ordered',
+        'steps' => [
+            ['name' => 'Notify step A', 'order' => 1, 'approverType' => 'user', 'approverId' => $agentA->id],
+            ['name' => 'Notify step B', 'order' => 2, 'approverType' => 'user', 'approverId' => $agentB->id],
+        ],
+    ]);
+    $approvalId = (string) $approval['approval']['id'];
+    ok($find($ctxA, 'approval_requested', $ticket['number'], $approvalId) !== null, 'first pending approver receives approval request');
+    same(null, $find($ctxB, 'approval_requested', $ticket['number'], $approvalId), 'ordered next approver is not notified early');
+    $app->approvalService->decide($ctxA, $approvalId, ['action' => 'approve', 'note' => 'Step A ok']);
+    ok($find($ctxB, 'approval_requested', $ticket['number'], $approvalId) !== null, 'next ordered approver receives notification after prior step');
+    $app->approvalService->decide($ctxB, $approvalId, ['action' => 'approve', 'note' => 'Step B ok']);
+    $decision = $find($tctx, 'approval_approved', $ticket['number'], $approvalId);
+    ok($decision !== null, 'requester receives final approval decision notification');
+    same('#/tickets/' . $ticket['id'], $decision['actionHref']);
+
+    // Delegation and expiry notify the new approver and requester/pending approvers.
+    $delegateApproval = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'chainName' => 'Notification delegation ' . $tag, 'mode' => 'single',
+        'steps' => [['name' => 'Delegate step', 'approverType' => 'user', 'approverId' => $agentA->id]],
+    ]);
+    $delegateApprovalId = (string) $delegateApproval['approval']['id'];
+    $app->approvalService->decide($ctxA, $delegateApprovalId, ['action' => 'delegate', 'userId' => $agentB->id, 'note' => 'Handing over']);
+    ok($find($ctxB, 'approval_delegated', $ticket['number'], $delegateApprovalId) !== null, 'delegated approver receives a delegation notification');
+    ok($find($tctx, 'approval_delegated', $ticket['number'], $delegateApprovalId) !== null, 'requester receives approval delegation notification');
+    $app->approvalService->decide($ctxB, $delegateApprovalId, ['action' => 'approve', 'note' => 'Delegated approval']);
+    ok($find($tctx, 'approval_approved', $ticket['number'], $delegateApprovalId) !== null, 'delegated approval notifies the requester');
+    $expiringApproval = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'chainName' => 'Notification expiry ' . $tag, 'mode' => 'single',
+        'dueAt' => '2020-01-01T00:00:00Z',
+        'steps' => [['name' => 'Expiry step', 'approverType' => 'user', 'approverId' => $agentA->id]],
+    ]);
+    $expiringApprovalId = (string) $expiringApproval['approval']['id'];
+    $app->approvalService->list($tctx, ['parentType' => 'ticket', 'parentId' => $ticket['id']]);
+    ok($find($tctx, 'approval_expired', null, $expiringApprovalId) !== null, 'expired approval notifies the requester');
+    ok($find($ctxA, 'approval_expired', null, $expiringApprovalId) !== null, 'expired approval notifies pending approvers');
+
+    // Group step recipient resolution.
+    $groupApproval = $app->approvalService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'chainName' => 'Notification group approval ' . $tag, 'mode' => 'any',
+        'steps' => [['name' => 'Network group step', 'approverType' => 'group', 'approverId' => $networkGroup->id]],
+    ]);
+    $groupApprovalId = (string) $groupApproval['approval']['id'];
+    ok($find($ctxA, 'approval_requested', $ticket['number'], $groupApprovalId) !== null && $find($ctxB, 'approval_requested', $ticket['number'], $groupApprovalId) !== null, 'group approval resolves active group members');
+
+    // Task assignment and due-date notifications.
+    $task = $app->taskService->create($tctx, [
+        'parentType' => 'ticket', 'parentId' => $ticket['id'], 'title' => 'Notify task ' . $tag,
+        'assigneeId' => $agentA->id, 'dueAt' => '2026-12-30',
+    ]);
+    $taskId = (string) $task['task']['id'];
+    ok($find($ctxA, 'task_assigned') !== null, 'task assignment notifies the assignee');
+    $app->taskService->update($tctx, $taskId, ['dueAt' => '2026-12-31']);
+    ok($find($ctxA, 'task_due') !== null, 'task due-date change notifies the assignee');
+    $app->taskService->update($tctx, $taskId, ['assigneeId' => $agentB->id]);
+    ok($find($ctxB, 'task_assigned') !== null, 'task reassignment notifies the new assignee');
+
+    // Work Plaza service request approval and requester follow-up/decision entries.
+    $app->workspacePlugins->setEnabled($tctx, 'work_plaza', true);
+    $offering = $app->serviceCatalogService->create($adminCtx, [
+        'name' => 'Notify offering ' . $tag, 'code' => 'notify-offering-' . strtolower($tag),
+        'description' => 'Offering used to verify Work Plaza in-app notifications.',
+        'category' => 'service', 'visibility' => 'public', 'active' => true, 'defaultPriority' => 'medium',
+        'supportGroupId' => $serviceDeskGroup->id,
+        'formFields' => [
+            ['name' => 'title', 'label' => 'Request summary', 'type' => 'text', 'required' => true, 'col' => 12],
+            ['name' => 'description', 'label' => 'Details', 'type' => 'textarea', 'required' => true, 'col' => 12],
+        ],
+        'approvalRequired' => true, 'approverType' => 'manager',
+    ]);
+    $submitted = $app->workPlazaService->submitRequest($requesterCtxN, [
+        'catalogueItemId' => $offering->id,
+        'formData' => ['title' => 'Notify request ' . $tag, 'description' => 'Work Plaza request notification fixture.'],
+    ]);
+    $requestApprovalId = '';
+    foreach ($app->approvalsRepo->forParent($tenantId, 'service_request', $submitted['id']) as $candidate) {
+        if ($candidate->status === 'pending') {
+            $requestApprovalId = $candidate->id;
+            break;
+        }
+    }
+    ok($requestApprovalId !== '', 'Work Plaza request created a pending approval chain');
+    $managerRequest = $find($managerCtx, 'approval_requested', $submitted['reference'], $requestApprovalId);
+    ok($managerRequest !== null, 'Work Plaza approver receives pending approval notification');
+    same('work_plaza', $managerRequest['appId']);
+    same('#/plaza/approvals', $managerRequest['actionHref']);
+    $app->workPlazaService->requestMessage($requesterCtxN, $submitted['id'], ['body' => 'Please confirm the delivery window.']);
+    ok($find($managerCtx, 'service_request_follow_up', $submitted['reference'], $requestApprovalId) !== null, 'requester follow-up notifies pending approvers');
+    $app->workPlazaService->decideApproval($managerCtx, $requestApprovalId, ['action' => 'approve', 'note' => 'Approved for notifications']);
+    $requesterApproved = $find($requesterCtxN, 'service_request_approved', $submitted['reference'], $requestApprovalId);
+    ok($requesterApproved !== null, 'Work Plaza requester receives approval decision notification');
+    same('#/plaza/requests', $requesterApproved['actionHref']);
+    same(1, $countType($requesterCtxN, 'service_request_approved'), 'Work Plaza decision creates one requester notification');
+    same(0, $countType($requesterCtxN, 'approval_approved'), 'generic approval notification is not duplicated for Work Plaza requests');
+
+    // Dedupe/idempotency and bounded per-user storage.
+    $dedupe = 'notify:dedupe:' . $tag;
+    $first = $app->userNotificationService->notifyUser($tenantId, $agentA->id, [
+        'appId' => 'tiny_tickets', 'type' => 'test_event', 'entityType' => 'ticket', 'entityId' => $ticket['id'],
+        'reference' => 'dedupe-' . $tag, 'actionHref' => '#/tickets/' . $ticket['id'], 'dedupeKey' => $dedupe,
+    ]);
+    ok($first !== null, 'notification created for active tenant user');
+    same(null, $app->userNotificationService->notifyUser($tenantId, $agentA->id, [
+        'appId' => 'tiny_tickets', 'type' => 'test_event', 'entityType' => 'ticket', 'entityId' => $ticket['id'],
+        'reference' => 'dedupe-' . $tag, 'actionHref' => '#/tickets/' . $ticket['id'], 'dedupeKey' => $dedupe,
+    ]), 'duplicate dedupeKey is ignored');
+    same(1, count(array_filter($app->userNotificationsRepo->forUser($tenantId, $agentA->id), static fn ($n): bool => $n->dedupeKey === $dedupe)), 'dedupe key stored once');
+
+    // HTTP API: own inbox, mark-one, mark-all, cross-user/cross-tenant 404 and limit bounds.
+    $tokenA = $app->userService->createApiToken($adminCtx, $agentA->id, ['name' => 'Notify A ' . $tag, 'type' => 'full'])['token'];
+    $tokenB = $app->userService->createApiToken($adminCtx, $agentB->id, ['name' => 'Notify B ' . $tag, 'type' => 'full'])['token'];
+    $carla = $app->usersRepo->findByEmail('carla@contoso.example');
+    ok($carla !== null);
+    $ctxBForCarla = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $tokenC = $app->userService->createApiToken($ctxBForCarla, $carla->id, ['name' => 'Notify C ' . $tag, 'type' => 'full'])['token'];
+    $httpCall = static function (string $method, string $path, string $token, array $query = [], ?array $body = null) use ($app): \TinyTickets\Core\Response {
+        $headers = ['authorization' => 'Bearer ' . $token, 'accept' => 'application/json'];
+        $raw = '';
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+            $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        }
+        $_SESSION = [];
+        $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '203.0.113.44'));
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+    $listResp = $httpCall('GET', '/api/me/notifications', $tokenA, ['limit' => '2']);
+    same(200, $listResp->status);
+    same(2, count($listResp->data['data']['items'] ?? []));
+    ok(($listResp->data['data']['unreadCount'] ?? 0) > 0);
+    $oneId = (string) ($listResp->data['data']['items'][0]['id'] ?? '');
+    ok($oneId !== '');
+    $crossUser = $httpCall('POST', '/api/me/notifications/' . rawurlencode($oneId) . '/read', $tokenB);
+    same(404, $crossUser->status, 'another user cannot mark someone else\'s notification read');
+    same('user_notification_not_found', $crossUser->data['error']['code'] ?? null);
+    $crossTenant = $httpCall('POST', '/api/me/notifications/' . rawurlencode($oneId) . '/read', $tokenC);
+    same(404, $crossTenant->status, 'another tenant cannot read or update this notification');
+    $missing = $httpCall('POST', '/api/me/notifications/ntf_missing/read', $tokenA);
+    same(404, $missing->status);
+    $readResp = $httpCall('POST', '/api/me/notifications/' . rawurlencode($oneId) . '/read', $tokenA);
+    same(200, $readResp->status);
+    ok(($readResp->data['data']['notification']['readAt'] ?? null) !== null);
+    $allResp = $httpCall('POST', '/api/me/notifications/read-all', $tokenA);
+    same(200, $allResp->status);
+    same(0, $allResp->data['data']['unreadCount'] ?? null);
+    $afterRead = $httpCall('GET', '/api/me/notifications', $tokenA, ['limit' => '1']);
+    same(0, $afterRead->data['data']['unreadCount'] ?? null, 'read-all clears the unread count');
+});
+
+test('user notifications are bounded, read-only-safe, excluded from exports and purged with tenants', function () use ($app, $config, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenantId = $adminCtx->tenant->id;
+    $user = $app->userService->create($adminCtx, [
+        'name' => 'Bounded Inbox ' . $tag, 'email' => 'bounded.inbox.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $ctx = $app->auth->contextForUser($user);
+    for ($i = 0; $i < 205; $i++) {
+        $app->userNotificationService->notifyUser($tenantId, $user->id, [
+            'appId' => 'tiny_tickets', 'type' => 'test_bounded', 'entityType' => 'ticket', 'entityId' => 'tkt_bounded',
+            'reference' => 'bounded-' . $i, 'actionHref' => '#/dashboard', 'dedupeKey' => 'bounded:' . $tag . ':' . $i,
+        ]);
+    }
+    $bounded = $app->userNotificationService->listFor($ctx, 50);
+    same(200, $bounded['total'], 'per-user history is capped at 200 entries');
+    same(50, count($bounded['items']), 'max inbox limit is 50');
+
+    // Read-only deployment allows reads but rejects read-state mutations.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($roApp->usersRepo->findById($user->id));
+    $roList = $roApp->userNotificationService->listFor($roCtx, 10);
+    same(200, $roList['total']);
+    expectHttp(fn () => $roApp->userNotificationService->markRead($roCtx, (string) $roList['items'][0]['id']), 403, 'read_only');
+    expectHttp(fn () => $roApp->userNotificationService->markAllRead($roCtx), 403, 'read_only');
+    $roResp = $roApp->handle(new \TinyTickets\Core\Request('POST', '/api/me/notifications/read-all', [], ['authorization' => 'Bearer ' . $app->userService->createApiToken($adminCtx, $user->id, ['name' => 'RO ' . $tag, 'type' => 'full'])['token']], '{}', [], '203.0.113.45'));
+    same(403, $roResp->status);
+    same('read_only', $roResp->data['error']['code'] ?? null);
+
+    // Personal operational state is excluded from tenant export/clone bundles.
+    $marker = 'NOTIFICATION_EXPORT_MARKER_' . $tag;
+    $app->userNotificationService->notifyUser($tenantId, $user->id, [
+        'appId' => 'tiny_tickets', 'type' => 'test_export', 'reference' => $marker, 'dedupeKey' => 'export:' . $tag,
+    ]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!isset($bundle['sections']['userNotifications']) && !str_contains((string) json_encode($bundle), $marker), 'user notifications are not exported');
+
+    // Cascade deletion counts and removes the tenant notification document.
+    $tempTenant = $app->tenantService->create($adminCtx, ['name' => 'Notify Delete ' . $tag, 'slug' => 'notify-delete-' . $tag, 'supportEmail' => 'help.' . $tag . '@example.test', 'timezone' => 'UTC']);
+    $ctxC = $app->auth->contextForUser($adminCtx->user, $tempTenant->id);
+    $groupC = $app->groupService->create($ctxC, ['name' => 'Notify Group ' . $tag]);
+    $userC = $app->userService->create($ctxC, [
+        'name' => 'Notify Delete User ' . $tag, 'email' => 'notify.delete.' . $tag . '@example.test',
+        'role' => 'core:tenant_administrator', 'password' => 'Str0ngPassword!123', 'groupIds' => [$groupC->id],
+    ]);
+    $app->userNotificationService->notifyUser($tempTenant->id, $userC->id, [
+        'appId' => 'tiny_tickets', 'type' => 'test_delete', 'reference' => 'delete-me', 'dedupeKey' => 'delete:' . $tag,
+    ]);
+    ok($app->store->tenantFileExists($tempTenant->id, 'user_notifications.json'), 'tenant notification file exists before deletion');
+    $deleted = $app->tenantService->delete($adminCtx, $tempTenant->id, ['confirmSlug' => $tempTenant->slug]);
+    same(1, (int) ($deleted['removed']['user_notifications.json'] ?? 0), 'tenant deletion reports removed notification entries');
+    ok(!$app->store->tenantFileExists($tempTenant->id, 'user_notifications.json'), 'tenant deletion removes user_notifications.json');
+});
+
 test('Work Plaza plugin app provides scoped self-service offerings, requests, approvals, incidents, feedback and help', function () use ($app, &$adminCtx, &$requesterCtx, &$tenantAdmin, &$tenantB): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;

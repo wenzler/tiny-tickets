@@ -43,6 +43,7 @@ final class SaleSailService
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {
     }
 
@@ -1379,6 +1380,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'submitted', $now, '');
+        $this->notifyOfferApprovers($ctx, $offer, 'sale_sail_offer_requested', 'submitted:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
 
@@ -1407,6 +1409,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'approved', $now, $note, $verdict['self'] && $verdict['soleApprover']);
+        $this->notifyOfferSubmitter($ctx, $offer, 'sale_sail_offer_approved', 'approved:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
 
@@ -1532,6 +1535,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'changes_requested', $now, $note);
+        $this->notifyOfferSubmitter($ctx, $offer, 'sale_sail_offer_rejected', 'changes_requested:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
 
@@ -6024,6 +6028,67 @@ final class SaleSailService
             createdAt: $now,
             updatedAt: $now,
         ));
+    }
+
+    /** @return string[] */
+    private function offerApproverIds(string $tenantId): array
+    {
+        if ($this->users === null) {
+            return [];
+        }
+        $ids = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if (!$user->active || $user->apiOnly) {
+                continue;
+            }
+            $permissions = $this->config->permissionsForRoles($user->roles);
+            if (in_array('*', $permissions, true) || in_array('app:sale_sail:offers.approve', $permissions, true)) {
+                $ids[] = $user->id;
+            }
+        }
+        return $ids;
+    }
+
+    private function notifyOfferApprovers(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $type, string $dedupeSuffix): void
+    {
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $recipients = $this->offerApproverIds($offer->tenantId);
+        if ($recipients === []) {
+            return;
+        }
+        $this->userNotifications->notifyMany($offer->tenantId, $recipients, [
+            'appId' => 'sale_sail',
+            'type' => $type,
+            'entityType' => 'sale_sail_offer',
+            'entityId' => $offer->id,
+            'reference' => $offer->title,
+            'actionHref' => UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true),
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
+            'params' => ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status],
+            'dedupeKey' => 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix,
+        ]);
+    }
+
+    private function notifyOfferSubmitter(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $type, string $dedupeSuffix): void
+    {
+        if ($this->userNotifications === null || $offer->submittedById === null || $offer->submittedById === '') {
+            return;
+        }
+        $this->userNotifications->notifyMany($offer->tenantId, [$offer->submittedById], [
+            'appId' => 'sale_sail',
+            'type' => $type,
+            'entityType' => 'sale_sail_offer',
+            'entityId' => $offer->id,
+            'reference' => $offer->title,
+            'actionHref' => UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true),
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
+            'params' => ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status],
+            'dedupeKey' => 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix,
+        ]);
     }
 
     private function recordOfferApprovalActivity(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $action, string $now, string $note, bool $selfApproved = false): void

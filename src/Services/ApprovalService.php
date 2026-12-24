@@ -28,6 +28,7 @@ final class ApprovalService
         private readonly ItsmConfig $config,
         private readonly ?ApprovalPolicyService $approvalPolicy = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {
     }
 
@@ -232,6 +233,7 @@ final class ApprovalService
             $preventSelf, $allowSelf, $now, $now
         );
         $this->approvals->save($approval);
+        $this->notifyPendingApprovers($approval, $this->parentReference($parent, $approval), $ctx->user->id, $ctx->user->name);
         return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
@@ -284,6 +286,14 @@ final class ApprovalService
             $this->addEvent($existing, 'approval_synchronized', $ctx, 'Approval record synchronized with governance decision: ' . $status . '.', ['status' => $status, 'note' => $note], $now);
             $existing->updatedAt = $now;
             $this->approvals->save($existing);
+            if (in_array($status, ['approved', 'rejected', 'cancelled'], true)) {
+                $type = match ($status) {
+                    'approved' => 'approval_approved',
+                    'rejected' => 'approval_rejected',
+                    default => 'approval_cancelled',
+                };
+                $this->notifyRequester($existing, $type, $existing->title, $ctx->user->id, $ctx->user->name, 'sync:' . $status . ':' . $existing->updatedAt, true);
+            }
         }
     }
 
@@ -328,6 +338,9 @@ final class ApprovalService
             $this->addEvent($approval, 'approval_delegated', $ctx, 'Approval step delegated to ' . $delegate->name . '.', ['stepId' => $step['id'], 'toUserId' => $delegate->id, 'note' => $note], $now);
             $approval->updatedAt = $now;
             $this->approvals->save($approval);
+            $reference = $this->parentReference($parent, $approval);
+            $this->notifyUserRecipients($approval, [$delegate->id], 'approval_delegated', $reference, $ctx->user->id, $ctx->user->name, 'delegated:' . $step['id'] . ':' . $delegate->id, true, ['stepName' => (string) ($step['name'] ?? '')]);
+            $this->notifyRequester($approval, 'approval_delegated', $reference, $ctx->user->id, $ctx->user->name, 'delegated:' . $step['id'] . ':' . $delegate->id, true);
             return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
         }
         $isSelf = $ctx->user->id === $approval->requestedById
@@ -390,6 +403,19 @@ final class ApprovalService
         }
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
+        $reference = $this->parentReference($parent, $approval);
+        if (in_array($approval->status, ['approved', 'rejected'], true)) {
+            if ($approval->parentType === 'service_request') {
+                $type = $approval->status === 'approved' ? 'service_request_approved' : 'service_request_rejected';
+                $dedupeSuffix = 'service_request:' . $approval->parentId . ':' . $approval->id;
+            } else {
+                $type = $approval->status === 'approved' ? 'approval_approved' : 'approval_rejected';
+                $dedupeSuffix = $approval->status . ':' . $step['id'] . ':' . $approval->updatedAt;
+            }
+            $this->notifyRequester($approval, $type, $reference, $ctx->user->id, $ctx->user->name, $dedupeSuffix, true);
+        } elseif ($approval->status === 'pending') {
+            $this->notifyPendingApprovers($approval, $reference, $ctx->user->id, $ctx->user->name);
+        }
         if ($this->governance !== null && in_array($approval->status, ['approved', 'rejected'], true)) {
             if ($approval->parentType === 'governance_assessment') {
                 $this->governance->applyApprovalChainDecision($ctx, $approval->parentId, $approval->status, $note, $approval->id);
@@ -419,6 +445,12 @@ final class ApprovalService
             throw HttpException::forbidden('Only the requester or an approval manager can cancel this request.');
         }
         $now = Dates::now();
+        $pendingSteps = [];
+        foreach ($approval->steps as $step) {
+            if (($step['status'] ?? '') === 'pending') {
+                $pendingSteps[] = $step;
+            }
+        }
         $approval->status = 'cancelled';
         foreach ($approval->steps as $i => $step) {
             if ($step['status'] === 'pending') $approval->steps[$i]['status'] = 'skipped';
@@ -427,6 +459,9 @@ final class ApprovalService
         $this->addEvent($approval, 'approval_cancelled', $ctx, 'Approval request cancelled.' . ($note !== '' ? ' ' . $note : ''), ['note' => $note], $now);
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
+        $reference = $this->parentReference($parent, $approval);
+        $this->notifyApprovalSteps($approval, $pendingSteps, 'approval_cancelled', $reference, $ctx->user->id, $ctx->user->name, 'cancelled:' . $approval->updatedAt);
+        $this->notifyRequester($approval, 'approval_cancelled', $reference, $ctx->user->id, $ctx->user->name, 'cancelled:' . $approval->updatedAt, true);
         return ['parent' => $parent, 'approval' => $this->transform($ctx, $approval, $parent)];
     }
 
@@ -440,6 +475,12 @@ final class ApprovalService
             return false;
         }
         $now = Dates::now();
+        $pendingSteps = [];
+        foreach ($approval->steps as $step) {
+            if (($step['status'] ?? '') === 'pending') {
+                $pendingSteps[] = $step;
+            }
+        }
         $approval->status = 'expired';
         foreach ($approval->steps as $i => $step) {
             if ($step['status'] === 'pending') $approval->steps[$i]['status'] = 'expired';
@@ -447,6 +488,9 @@ final class ApprovalService
         $approval->events[] = new TimelineEventDTO(Ids::new('evt'), 'approval_expired', $now, null, 'System', TimelineEventDTO::VISIBILITY_INTERNAL, 'Approval request expired after its due date.', ['dueAt' => $approval->dueAt]);
         $approval->updatedAt = $now;
         $this->approvals->save($approval);
+        $reference = $approval->title;
+        $this->notifyApprovalSteps($approval, $pendingSteps, 'approval_expired', $reference, null, null, 'expired:' . $approval->updatedAt);
+        $this->notifyRequester($approval, 'approval_expired', $reference, null, null, 'expired:' . $approval->updatedAt, true);
         return true;
     }
 
@@ -625,6 +669,121 @@ final class ApprovalService
             return in_array($id, $this->config->roleIds(), true) ? $this->config->roleLabel($id) : null;
         }
         return null;
+    }
+
+    /** @param array<string,mixed> $parent */
+    private function parentReference(array $parent, ApprovalDTO $approval): string
+    {
+        $reference = trim((string) ($parent['reference'] ?? ''));
+        return $reference !== '' ? $reference : $approval->title;
+    }
+
+    private function notificationAppId(string $parentType): string
+    {
+        return match ($parentType) {
+            'service_request' => 'work_plaza',
+            'governance_assessment', 'governance_finding' => 'governance',
+            default => 'tiny_tickets',
+        };
+    }
+
+    private function notifyPendingApprovers(ApprovalDTO $approval, string $reference, ?string $actorId, ?string $actorName): void
+    {
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $this->userNotifications->notifyApprovalPending(
+            $approval->tenantId,
+            $approval,
+            $reference,
+            UserNotificationService::actionHrefFor($approval->parentType, $approval->parentId, true),
+            $actorId,
+            $actorName,
+            $this->notificationAppId($approval->parentType)
+        );
+    }
+
+    /** @param array<int,array<string,mixed>> $steps */
+    private function notifyApprovalSteps(
+        ApprovalDTO $approval,
+        array $steps,
+        string $type,
+        string $reference,
+        ?string $actorId,
+        ?string $actorName,
+        string $dedupeSuffix,
+    ): void {
+        if ($this->userNotifications === null || $steps === []) {
+            return;
+        }
+        $this->userNotifications->notifyApprovalSteps(
+            $approval->tenantId,
+            $approval,
+            $steps,
+            $type,
+            $reference,
+            UserNotificationService::actionHrefFor($approval->parentType, $approval->parentId, true),
+            $actorId,
+            $actorName,
+            $this->notificationAppId($approval->parentType),
+            [],
+            $dedupeSuffix
+        );
+    }
+
+    /** @param string[] $recipientIds @param array<string,mixed> $params */
+    private function notifyUserRecipients(
+        ApprovalDTO $approval,
+        array $recipientIds,
+        string $type,
+        string $reference,
+        ?string $actorId,
+        ?string $actorName,
+        string $dedupeSuffix,
+        bool $approverHref,
+        array $params = [],
+    ): void {
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $this->userNotifications->notifyMany($approval->tenantId, $recipientIds, [
+            'appId' => $this->notificationAppId($approval->parentType),
+            'type' => $type,
+            'entityType' => $approval->parentType,
+            'entityId' => $approval->parentId,
+            'reference' => $reference,
+            'actionHref' => UserNotificationService::actionHrefFor($approval->parentType, $approval->parentId, $approverHref),
+            'actorId' => $actorId,
+            'actorName' => $actorName,
+            'params' => array_merge([
+                'approvalId' => $approval->id,
+                'approvalTitle' => $approval->title,
+                'chainName' => $approval->chainName,
+                'parentType' => $approval->parentType,
+            ], $params),
+            'dedupeKey' => 'approval:' . $approval->id . ':' . $type . ':' . $dedupeSuffix,
+        ]);
+    }
+
+    private function notifyRequester(
+        ApprovalDTO $approval,
+        string $type,
+        string $reference,
+        ?string $actorId,
+        ?string $actorName,
+        string $dedupeSuffix,
+        bool $includeServiceRequest = false,
+    ): void {
+        $this->notifyUserRecipients(
+            $approval,
+            [$approval->requestedById],
+            $type,
+            $reference,
+            $actorId,
+            $actorName,
+            $dedupeSuffix,
+            false
+        );
     }
 
     private function addEvent(ApprovalDTO $approval, string $type, AuthContextDTO $ctx, string $message, array $meta, string $now): void

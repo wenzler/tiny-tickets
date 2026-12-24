@@ -456,6 +456,15 @@ final class CorePolicies
                         'retry' => $cap(['core:admin.notifications']),
                     ],
                 ],
+                'core_user_notification' => [
+                    'label' => 'Personal notification inbox',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap([], true),
+                        'mark_read' => $cap([], true),
+                        'mark_all_read' => $cap([], true),
+                    ],
+                ],
                 'core_security_audit' => [
                     'label' => 'Security and attachment audit logs',
                     'allowMasterOverride' => true,

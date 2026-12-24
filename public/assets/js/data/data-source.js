@@ -596,6 +596,19 @@ export class HttpDataSource {
     return (await this.http.post('/control/tenants/restore', { package: packageData, options })).data;
   }
 
+  // --- Personal notification inbox ----------------------------------------
+  async listMyNotifications(params = {}) {
+    return (await this.http.get('/me/notifications', params)).data;
+  }
+
+  async markMyNotificationRead(id) {
+    return (await this.http.post(`/me/notifications/${encodeURIComponent(id)}/read`, {})).data;
+  }
+
+  async markAllMyNotificationsRead() {
+    return (await this.http.post('/me/notifications/read-all', {})).data;
+  }
+
   // --- Email outbox --------------------------------------------------------
   async listNotifications(params = {}) {
     return this.http.get('/notifications', params);

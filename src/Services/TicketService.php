@@ -66,6 +66,7 @@ final class TicketService
         private readonly ?TenantQuotaService $quotas = null,
         private readonly ?FieldAccessService $fields = null,
         private readonly ?KnowledgeRepositoryInterface $knowledge = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {
     }
 
@@ -486,6 +487,7 @@ final class TicketService
         );
 
         $this->tickets->save($ticket);
+        $this->notifyTicketAssignment($ticket, $ctx, 'created', true);
         $this->events?->emit($ctx, 'tiny_tickets', 'ticket.created', [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
@@ -1098,6 +1100,19 @@ final class TicketService
         $ticket->version = $old->version + 1;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
+        if ($statusChanged) {
+            $requesterId = $this->requesterUserId($ticket);
+            if ($requesterId !== null) {
+                $this->notifyTicketRecipients($ticket, $ctx, 'ticket_status', [$requesterId], 'ticket:' . $ticket->id . ':status:' . $ticket->version, [
+                    'status' => $targetStatus,
+                    'fromStatus' => $oldStatus,
+                    'toStatus' => $targetStatus,
+                ]);
+            }
+        }
+        if ($assigneeChanged || $groupChanged) {
+            $this->notifyTicketAssignment($ticket, $ctx, 'updated', false, $assigneeChanged, $groupChanged);
+        }
         $eventType = $statusChanged && $targetStatus === 'closed' ? 'ticket.closed' : 'ticket.updated';
         $this->events?->emit($ctx, 'tiny_tickets', $eventType, [
             'ticketId' => $ticket->id,
@@ -1273,6 +1288,20 @@ final class TicketService
         $ticket->version++;
         $ticket->updatedAt = $now;
         $this->tickets->save($ticket);
+        if (!$isInternal) {
+            $requesterId = $this->requesterUserId($ticket);
+            if ($requesterId !== null) {
+                $this->notifyTicketRecipients($ticket, $ctx, 'ticket_reply', [$requesterId], 'ticket:' . $ticket->id . ':reply:' . $comment->id . ':requester', [
+                    'status' => $ticket->status,
+                ]);
+            }
+            $staffIds = $this->ticketStaffRecipientIds($ticket, $ctx->user->id);
+            if ($staffIds !== []) {
+                $this->notifyTicketRecipients($ticket, $ctx, 'ticket_reply', $staffIds, 'ticket:' . $ticket->id . ':reply:' . $comment->id . ':staff', [
+                    'status' => $ticket->status,
+                ]);
+            }
+        }
         $this->events?->emit($ctx, 'tiny_tickets', 'ticket.updated', [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
@@ -1767,6 +1796,97 @@ final class TicketService
                 'transport' => $message->transport,
             ],
         );
+    }
+
+    private function requesterUserId(TicketDTO $ticket): ?string
+    {
+        $email = strtolower(trim((string) $ticket->requester->email));
+        if ($email === '') {
+            return null;
+        }
+        foreach ($this->users->forTenant($ticket->tenantId) as $user) {
+            if ($user->active && !$user->apiOnly && strtolower($user->email) === $email) {
+                return $user->id;
+            }
+        }
+        return null;
+    }
+
+    /** @return string[] */
+    private function ticketStaffRecipientIds(TicketDTO $ticket, ?string $excludeUserId = null, bool $includeAssignee = true): array
+    {
+        $ids = [];
+        if ($includeAssignee && $ticket->assigneeId !== null && $ticket->assigneeId !== '' && $ticket->assigneeId !== $excludeUserId) {
+            $ids[] = $ticket->assigneeId;
+        }
+        if ($ticket->groupId !== null && $ticket->groupId !== '') {
+            $requesterEmail = strtolower(trim((string) $ticket->requester->email));
+            foreach ($this->users->forTenant($ticket->tenantId) as $user) {
+                if (!$user->active || $user->apiOnly || $user->id === $excludeUserId) {
+                    continue;
+                }
+                if (strtolower($user->email) === $requesterEmail || !$this->userCanBeAssigned($user)) {
+                    continue;
+                }
+                if ($user->isMemberOf($ticket->groupId)) {
+                    $ids[] = $user->id;
+                }
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
+    private function notifyTicketAssignment(
+        TicketDTO $ticket,
+        AuthContextDTO $ctx,
+        string $event,
+        bool $created,
+        bool $assigneeChanged = true,
+        bool $groupChanged = true,
+    ): void {
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $version = $created ? (string) $ticket->version : (string) $ticket->version;
+        if ($assigneeChanged && $ticket->assigneeId !== null && $ticket->assigneeId !== '') {
+            $this->notifyTicketRecipients($ticket, $ctx, 'ticket_assigned', [$ticket->assigneeId], 'ticket:' . $ticket->id . ':' . $event . ':assigned:' . $version, [
+                'status' => $ticket->status,
+            ]);
+        }
+        if ($groupChanged && $ticket->groupId !== null && $ticket->groupId !== '') {
+            $members = $this->ticketStaffRecipientIds($ticket, $ctx->user->id, false);
+            if ($members !== []) {
+                $this->notifyTicketRecipients($ticket, $ctx, 'ticket_queue', $members, 'ticket:' . $ticket->id . ':' . $event . ':queue:' . $version, [
+                    'status' => $ticket->status,
+                ]);
+            }
+        }
+    }
+
+    /** @param string[] $recipientIds @param array<string, mixed> $params */
+    private function notifyTicketRecipients(
+        TicketDTO $ticket,
+        AuthContextDTO $ctx,
+        string $type,
+        array $recipientIds,
+        string $dedupeKey,
+        array $params = [],
+    ): void {
+        if ($this->userNotifications === null || $recipientIds === []) {
+            return;
+        }
+        $this->userNotifications->notifyMany($ticket->tenantId, $recipientIds, [
+            'appId' => 'tiny_tickets',
+            'type' => $type,
+            'entityType' => 'ticket',
+            'entityId' => $ticket->id,
+            'reference' => $ticket->number,
+            'actionHref' => UserNotificationService::actionHrefFor('ticket', $ticket->id),
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
+            'params' => array_merge(['reference' => $ticket->number, 'status' => $ticket->status], $params),
+            'dedupeKey' => $dedupeKey,
+        ]);
     }
 
     /**

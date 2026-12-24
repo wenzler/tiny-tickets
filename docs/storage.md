@@ -19,6 +19,7 @@ data/                                  # local control plane (JSON only)
       blobs/core/cold_archive/         # stage-2 cold archive packages
       jobs.json                        # tenant-runtime jobs
       outbox.json, mail_queues.json    # tenant mail/outbox state
+      user_notifications.json          # per-user in-app notification inbox state
       archive/<appId>/<year>/*.json... # yearly archive partitions (app namespace)
 ```
 

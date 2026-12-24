@@ -55,6 +55,7 @@ Sensitive field facets are configured in `config/itsm/fields.json` and evaluated
 - PRINCE2 tolerances: raw `actual`, `threshold`, `unit`, `currency`, `status`; no preformatted `message`.
 - Project insights / sprint burndown: raw projection/target/velocity/cost fields; no `message`, `note` or `fallbackNote` strings.
 - Email outbox (`GET /api/notifications`): raw `kind`, `status`, mask/error/attempt fields; no `kindLabel`, `statusLabel` or `statusColor`; the browser resolves kind/status decoration.
+- Personal notification inbox (`/api/me/notifications`): own-scoped stable `type` codes + safe scalar `params`/`reference`/`actionHref` and read timestamps only; no note/reply bodies, secrets or admin outbox fields. Entries are excluded from tenant export/clone/backup and purged on tenant deletion.
 - Attachments keep numeric byte sizes; timestamps are ISO UTC; monetary Sale Sail reports keep `{currency, value, weighted}`.
 - Project forecast config prose `note` was removed from project/forecast payloads; the overview renders localized method copy (`projects.forecast.method`).
 - Form template payloads (`/api/meta/forms/{name}`) carry localized copy blocks (`{en,de,ru}`) directly inside field/section/form definitions; the browser resolves the active locale without a locale API. Technical literals and user data remain plain values.

@@ -24,6 +24,7 @@ final class ServiceRequestService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
         private readonly ?FieldAccessService $fields = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {}
     private function allows(AuthContextDTO $ctx, string $permission): bool { return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission); }
     /** @param string[] $permissions */
@@ -245,6 +246,15 @@ final class ServiceRequestService
             true, false, $now, $now
         );
         $this->approvals->save($approval);
+        $this->userNotifications?->notifyApprovalPending(
+            $ctx->tenant->id,
+            $approval,
+            $request->reference,
+            UserNotificationService::actionHrefFor('service_request', $request->id, true),
+            $ctx->user->id,
+            $ctx->user->name,
+            'work_plaza'
+        );
     }
     public function applyApprovalDecision(AuthContextDTO $ctx,string $id,string $decision,string $note=''): ServiceRequestDTO {
         if(!$this->allowsAny($ctx,['app:tiny_tickets:approvals.decide','app:tiny_tickets:approvals.manage','app:tiny_tickets:service_requests.approve'])) throw HttpException::forbidden('You do not have permission to decide service request approvals.');
@@ -269,6 +279,17 @@ final class ServiceRequestService
         $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r);
         $eventType = $r->status === 'approved' ? 'service_request.approved' : 'service_request.rejected';
         $this->events?->emit($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
+        $approvalId = '';
+        foreach ($this->approvalsFor($r) as $approvalRow) {
+            if (in_array($approvalRow->status, ['approved', 'rejected'], true)) {
+                $approvalId = $approvalRow->id;
+                break;
+            }
+        }
+        $this->notifyRequesterStatus($r, $ctx, $r->status === 'approved' ? 'service_request_approved' : 'service_request_rejected', array_filter([
+            'status' => $r->status,
+            'approvalId' => $approvalId !== '' ? $approvalId : null,
+        ], static fn ($value): bool => $value !== null), $approvalId !== '' ? 'service_request:' . $r->id . ':' . $approvalId : $r->updatedAt, $approvalId !== '' ? $approvalId : null);
         return $r;
     }
     public function action(AuthContextDTO $ctx,string $id,array $input): ServiceRequestDTO {
@@ -291,6 +312,19 @@ final class ServiceRequestService
         if($action==='fulfill' && $this->fulfilmentHooks!==null){
             $item=($r->catalogueItemId!==null && $this->catalogue!==null) ? $this->catalogue->find($r->tenantId,$r->catalogueItemId) : null;
             $this->fulfilmentHooks->dispatch($r,$item);
+        }
+        if ($r->status !== $fromStatus) {
+            $type = match ($action) {
+                'approve' => 'service_request_approved',
+                'reject' => 'service_request_rejected',
+                default => 'service_request_status',
+            };
+            $this->notifyRequesterStatus($r, $ctx, $type, [
+                'status' => $r->status,
+                'fromStatus' => $fromStatus,
+                'toStatus' => $r->status,
+                'action' => $action,
+            ], $action . ':' . $r->updatedAt);
         }
         return $r;
     }
@@ -357,5 +391,26 @@ final class ServiceRequestService
         $strict = (bool) ($ctx->tenant->strictFourEyes ?? false);
         return ['self'=>$isSelf,'allowed'=>!$isSelf,'blocked'=>$isSelf,'soleApprover'=>false,'strict'=>$strict,'peerCount'=>0];
     }
+    /** @param array<string, mixed> $params */
+    private function notifyRequesterStatus(ServiceRequestDTO $r, AuthContextDTO $ctx, string $type, array $params, string $dedupeSuffix, ?string $approvalId = null): void
+    {
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $dedupePrefix = $approvalId !== null ? 'approval:' . $approvalId : 'service_request:' . $r->id;
+        $this->userNotifications->notifyMany($r->tenantId, [$r->requestedById], [
+            'appId' => 'work_plaza',
+            'type' => $type,
+            'entityType' => 'service_request',
+            'entityId' => $r->id,
+            'reference' => $r->reference,
+            'actionHref' => UserNotificationService::actionHrefFor('service_request', $r->id, false),
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
+            'params' => array_merge(['reference' => $r->reference, 'status' => $r->status], $params),
+            'dedupeKey' => $dedupePrefix . ':' . $type . ':' . $dedupeSuffix,
+        ]);
+    }
+
     private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg,array $meta=[]): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,$meta); }
 }

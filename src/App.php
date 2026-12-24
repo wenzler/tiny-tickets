@@ -36,6 +36,7 @@ use TinyTickets\Modules\SecurityModule;
 use TinyTickets\Modules\ModuleRegistry;
 use TinyTickets\Modules\ProblemModule;
 use TinyTickets\Modules\WorkflowModule;
+use TinyTickets\Modules\UserNotificationModule;
 use TinyTickets\Modules\RoutingRuleModule;
 use TinyTickets\Modules\DataAdminModule;
 use TinyTickets\Contracts\DataAdminContributorInterface;
@@ -129,6 +130,7 @@ use TinyTickets\Data\Json\JsonTenantDirectoryRepository;
 use TinyTickets\Data\Json\JsonTicketRepository;
 use TinyTickets\Data\Json\JsonTaskRepository;
 use TinyTickets\Data\Json\JsonApprovalRepository;
+use TinyTickets\Data\Json\JsonUserNotificationRepository;
 use TinyTickets\Data\Json\JsonMajorIncidentUpdateRepository;
 use TinyTickets\Data\Json\JsonUserRepository;
 use TinyTickets\Routing\RoutingEngine;
@@ -264,6 +266,7 @@ use TinyTickets\Services\AppTokenService;
 use TinyTickets\Modules\TinyTicketsPortalModule;
 use TinyTickets\Services\TaskService;
 use TinyTickets\Services\ApprovalService;
+use TinyTickets\Services\UserNotificationService;
 use TinyTickets\Services\ApprovalPolicyService;
 use TinyTickets\Services\NotificationSettingsService;
 use TinyTickets\Services\SupportQueueService;
@@ -315,6 +318,7 @@ final class App
     public readonly JsonTicketRepository $ticketsRepo;
     public readonly JsonTaskRepository $tasksRepo;
     public readonly JsonApprovalRepository $approvalsRepo;
+    public readonly JsonUserNotificationRepository $userNotificationsRepo;
     public readonly JsonMajorIncidentUpdateRepository $majorIncidentUpdatesRepo;
     public readonly JsonOutboxRepository $outboxRepo;
     public readonly JsonSequenceRepository $sequenceRepo;
@@ -369,6 +373,8 @@ final class App
     public readonly WorkflowParentService $workflowParents;
     public readonly TaskService $taskService;
     public readonly ApprovalService $approvalService;
+    public readonly UserNotificationService $userNotificationService;
+    public readonly UserNotificationService $userNotifications;
     public readonly ApprovalPolicyService $approvalPolicyService;
     public readonly NotificationSettingsService $notificationSettingsService;
     public readonly SupportQueueService $supportQueueService;
@@ -513,6 +519,9 @@ final class App
         $this->ticketsRepo = new JsonTicketRepository($this->store, $this->itsm, $this->archiveStore);
         $this->tasksRepo = new JsonTaskRepository($this->store);
         $this->approvalsRepo = new JsonApprovalRepository($this->store);
+        $this->userNotificationsRepo = new JsonUserNotificationRepository($this->store);
+        $this->userNotificationService = new UserNotificationService($this->userNotificationsRepo, $this->usersRepo, $this->readOnly);
+        $this->userNotifications = $this->userNotificationService;
         $this->majorIncidentUpdatesRepo = new JsonMajorIncidentUpdateRepository($this->store);
         $this->changesRepo = new JsonChangeRepository($this->store, $this->archiveStore);
         $this->releasesRepo = new JsonReleaseRepository($this->store);
@@ -854,7 +863,8 @@ final class App
             $this->appEvents,
             $this->tenantQuotas,
             $this->fieldAccess,
-            $this->knowledgeRepo
+            $this->knowledgeRepo,
+            $this->userNotificationService
         );
         $this->majorIncidentService = new MajorIncidentService(
             $this->ticketsRepo,
@@ -898,6 +908,7 @@ final class App
         $this->modules->register(new NotificationSettingsModule());
         $this->modules->register(new SupportQueueModule());
         $this->modules->register(new WorkflowModule());
+        $this->modules->register(new UserNotificationModule());
         $this->modules->register(new PlatformModule());
         $this->modules->register(new I18nModule());
         $this->modules->register(new ServiceRequestModule());
@@ -951,7 +962,7 @@ final class App
         $this->problemService = new ProblemService($this->problemsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->ticketsRepo, $this->changesRepo, $this->itsm, $this->categoryService, $this->customerService, $this->projectsRepo, $this->workItemsRepo, $this->authorization, $this->appEvents);
         $this->serviceCatalogRepo = new JsonServiceCatalogRepository($this->store);
         $this->serviceCatalogService = new ServiceCatalogService($this->serviceCatalogRepo, $this->usersRepo, $this->groupsRepo, $this->customerContactsRepo, $this->contractsRepo, $this->itsm, $this->dataListService, $this->assetsRepo);
-        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents, $this->fieldAccess);
+        $this->serviceRequestService = new ServiceRequestService($this->serviceRequestsRepo, $this->sequenceRepo, $this->assetsRepo, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->categoryService, $this->dataListService, $this->customerService, $this->directoryProvisioning, $this->serviceCatalogService, $this->approvalsRepo, $this->sla, $this->fulfilmentHooks, $this->approvalPolicyService, $this->authorization, $this->appEvents, $this->fieldAccess, $this->userNotificationService);
         $this->knowledgeService = new KnowledgeService(
             $this->knowledgeRepo,
             $this->sequenceRepo,
@@ -970,8 +981,8 @@ final class App
             $this->ticketsRepo, $this->changesRepo, $this->problemsRepo, $this->serviceRequestsRepo, $this->pirRepo,
             $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->pirService
         );
-        $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->authorization);
-        $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->approvalPolicyService, $this->authorization);
+        $this->taskService = new TaskService($this->tasksRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->authorization, $this->userNotificationService);
+        $this->approvalService = new ApprovalService($this->approvalsRepo, $this->workflowParents, $this->usersRepo, $this->groupsRepo, $this->itsm, $this->approvalPolicyService, $this->authorization, $this->userNotificationService);
         // Work Plaza is an API consumer: its facade only knows the client
         // contract. The in-shell adapter calls the Tiny Tickets portal API
         // boundary where tenant grants and actor permissions are enforced.
@@ -989,7 +1000,8 @@ final class App
             $this->notifications,
             $this->itsm,
             $this->appGrants,
-            $this->authorization
+            $this->authorization,
+            $this->userNotificationService
         );
         $this->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($this->tinyTicketsPortalApi), $this->workPlazaInventory);
         $this->workPlazaService->setAuthorization($this->authorization);
@@ -1067,7 +1079,8 @@ final class App
             $this->attachmentService,
             $this->approvalPolicyService,
             $this->authorization,
-            $this->appEvents
+            $this->appEvents,
+            $this->userNotificationService
         );
         $webhookConfig = $this->itsm->get('webhooks', []);
         $webhookConfig = is_array($webhookConfig) ? $webhookConfig : [];

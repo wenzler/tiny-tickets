@@ -54,6 +54,7 @@ final class TinyTicketsPortalApi
         private readonly ItsmConfig $config,
         private readonly AppGrantService $grants,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?UserNotificationService $userNotifications = null,
     ) {
     }
 
@@ -284,12 +285,32 @@ final class TinyTicketsPortalApi
             throw HttpException::validation($errors);
         }
         $now = Dates::now();
+        $eventId = Ids::new('evt');
         $request->events[] = new TimelineEventDTO(
-            Ids::new('evt'), 'service_request_message', $now, $ctx->user->id, $ctx->user->name,
+            $eventId, 'service_request_message', $now, $ctx->user->id, $ctx->user->name,
             TimelineEventDTO::VISIBILITY_PUBLIC, 'Requester follow-up: ' . $body, ['visibility' => 'public', 'body' => $body]
         );
         $request->updatedAt = $now;
         $this->serviceRequestsRepo->save($request);
+        if ($this->userNotifications !== null) {
+            foreach ($this->approvalsRepo->forParent($ctx->tenant->id, 'service_request', $request->id) as $approval) {
+                if ($approval->status !== 'pending') {
+                    continue;
+                }
+                $this->userNotifications->notifyApprovalPending(
+                    $ctx->tenant->id,
+                    $approval,
+                    $request->reference,
+                    UserNotificationService::actionHrefFor('service_request', $request->id, true),
+                    $ctx->user->id,
+                    $ctx->user->name,
+                    'work_plaza',
+                    [],
+                    'service_request_follow_up',
+                    'follow_up:' . $eventId
+                );
+            }
+        }
         return $this->safeRequestDetail($ctx, $request);
     }
 

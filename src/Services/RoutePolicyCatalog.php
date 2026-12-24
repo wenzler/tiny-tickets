@@ -172,6 +172,8 @@ final class RoutePolicyCatalog
         $candidates = [];
         if (str_starts_with($path, '/api/scim/')) {
             $candidates = ['core_scim'];
+        } elseif (str_starts_with($path, '/api/me/notifications')) {
+            $candidates = ['core_user_notification'];
         } elseif (str_starts_with($path, '/api/auth/events')) {
             $candidates = ['core_security_audit'];
         } elseif (preg_match('#^/api/tenants/\{[^/]+\}/quotas$#', $path) === 1) {
@@ -460,6 +462,9 @@ final class RoutePolicyCatalog
             'GET /api/reports/runs' => ['read_log', 'read'],
             'GET /api/notifications' => ['read'],
             'POST /api/notifications/{id}/retry' => ['retry'],
+            'GET /api/me/notifications' => ['read'],
+            'POST /api/me/notifications/read-all' => ['mark_all_read'],
+            'POST /api/me/notifications/{id}/read' => ['mark_read'],
             'GET /api/webhooks' => ['read'],
             'GET /api/webhooks/subscriptions' => ['read'],
             'POST /api/webhooks/subscriptions' => ['create', 'manage'],
