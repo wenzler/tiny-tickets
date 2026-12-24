@@ -25,6 +25,7 @@ use TinyTickets\Modules\CategoryModule;
 use TinyTickets\Modules\ChangeModule;
 use TinyTickets\Modules\ReleaseModule;
 use TinyTickets\Modules\ControlModule;
+use TinyTickets\Modules\ScimModule;
 use TinyTickets\Modules\CoreModule;
 use TinyTickets\Modules\IncidentModule;
 use TinyTickets\Modules\KnowledgeModule;
@@ -142,6 +143,8 @@ use TinyTickets\Services\AttachmentService;
 use TinyTickets\Services\AuthService;
 use TinyTickets\Services\AuthSecurityService;
 use TinyTickets\Services\OidcService;
+use TinyTickets\Services\TenantQuotaService;
+use TinyTickets\Services\ScimService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
@@ -391,6 +394,8 @@ final class App
     public readonly WebhookService $webhooks;
     public readonly AuthSecurityService $authSecurity;
     public readonly OidcService $oidc;
+    public readonly TenantQuotaService $tenantQuotas;
+    public readonly ScimService $scimService;
     public readonly ReportSubscriptionService $reportSubscriptions;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
@@ -478,6 +483,7 @@ final class App
         $this->usersRepo = new JsonUserRepository($this->store);
         $this->assetsRepo = new JsonAssetRepository($this->store);
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
+        $this->tenantQuotas = new TenantQuotaService($this->store, $this->itsm, $this->usersRepo, $this->attachmentsRepo, $this->authorization);
         $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store);
         $this->archiveStore = new JsonArchiveStore($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
@@ -587,6 +593,13 @@ final class App
             $this->tenantsRepo,
             $oidcTransport,
             $this->baseUrl
+        );
+        $this->scimService = new ScimService(
+            $this->usersRepo,
+            $this->groupsRepo,
+            $this->itsm,
+            $this->authSecurity,
+            $this->tenantQuotas
         );
         $this->archiveService = new ArchiveService($this->store);
         $this->drawerArchiveService = new DrawerArchiveService($this->store, $this->drawersRepo, $this->drawerStorage);
@@ -786,7 +799,7 @@ final class App
         $this->pirService = new PirService($this->pirRepo, $this->ticketsRepo, $this->usersRepo, $this->changesRepo, $this->releasesRepo, $this->authorization);
         $this->improvementActionService = new ImprovementActionService($this->improvementActionsRepo, $this->usersRepo, $this->authorization);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo, $this->authorization);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo, $this->authorization, $this->tenantQuotas);
         $this->routingRuleService = new RoutingRuleService($this->rulesRepo, $this->groupsRepo, $this->itsm, $this->routingEngine);
         $this->ticketService = new TicketService(
             $this->ticketsRepo,
@@ -808,7 +821,8 @@ final class App
             $this->projectsRepo,
             $this->workItemsRepo,
             $this->authorization,
-            $this->appEvents
+            $this->appEvents,
+            $this->tenantQuotas
         );
         $this->majorIncidentService = new MajorIncidentService(
             $this->ticketsRepo,
@@ -839,6 +853,7 @@ final class App
         );
         $this->modules = new ModuleRegistry();
         $this->modules->register(new CoreModule());
+        $this->modules->register(new ScimModule());
         $this->modules->register(new IntegrationModule());
         $this->modules->register(new ControlModule());
         $this->modules->register(new IncidentModule());
@@ -985,7 +1000,7 @@ final class App
         );
         $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
-        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents, $this->tenantQuotas);
         $this->saleSailMailService = new SaleSailMailService(
             $this->saleSailRepo,
             $this->itsm,
@@ -1193,6 +1208,16 @@ final class App
                 if ($gateCtx !== null && !$this->workspacePlugins->isEnabled($gateCtx->tenant->id, $gateAppId)) {
                     $appLabel = $this->pluginCatalog->find($gateAppId)['label'] ?? $gateAppId;
                     throw HttpException::forbidden($appLabel . ' is disabled for this tenant.', 'plugin_disabled');
+                }
+            }
+            if (str_starts_with($request->path, '/api/') && !$this->store->isReadOnly()) {
+                try {
+                    $rateCtx = $this->auth->currentContext();
+                } catch (\Throwable) {
+                    $rateCtx = null;
+                }
+                if ($rateCtx !== null) {
+                    $this->tenantQuotas->consumeRequest($rateCtx->tenant->id, str_starts_with($request->path, '/api/scim/') ? 'scim' : 'api');
                 }
             }
             $staged = $this->maybeStageDataChange($request);

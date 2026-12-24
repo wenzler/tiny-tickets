@@ -244,6 +244,22 @@ function sharedAdminHtml(overview) {
   return `<div class="col-12"><section class="tt-card" aria-labelledby="platform-shared-admin-title">${renderCardHead({ titleHtml: `<i class="bi bi-people" aria-hidden="true"></i>${escapeHtml(t('ui.platformWidgets.sharedAdminTitle'))}`, subtitleHtml: escapeHtml(t('ui.platformWidgets.sharedAdminSubtitle')), headingId: "platform-shared-admin-title" })}<div class="tt-card-body pt-1"><div class="tt-plugin-grid">${items.map((entry) => `<a class="tt-rule-test-result text-decoration-none d-block" href="#${escapeHtml(entry.href || '/admin/overview')}"><strong><i class="bi ${escapeHtml(entry.icon || 'bi-box-arrow-up-right')} me-1" aria-hidden="true"></i>${escapeHtml(entry.label || entry.id)}</strong><span class="small text-body-secondary d-block mt-1">${escapeHtml(entry.description || '')}</span></a>`).join('')}</div></div></section></div>`;
 }
 
+export function quotaSummaryHtml(quotaConfig) {
+  if (!quotaConfig) return '';
+  const limits = quotaConfig.limits || {};
+  const usage = quotaConfig.usage || {};
+  const row = (labelKey, usageValue, limitKey) => `<tr><td>${escapeHtml(t(labelKey))}</td><td class="text-end">${escapeHtml(String(usageValue ?? 0))}</td><td class="text-end">${escapeHtml(Number(limits[limitKey] ?? 0) > 0 ? String(limits[limitKey]) : t('pages.platform.unlimited'))}</td></tr>`;
+  return `<section class="tt-card mt-4" data-tenant-quotas-summary aria-labelledby="platform-quotas-title">${renderCardHead({ titleHtml: `<i class="bi bi-speedometer2" aria-hidden="true"></i>${escapeHtml(t('pages.platform.quotasTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.quotasSubtitle')), headingId: "platform-quotas-title", actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-platform-action="configure-quotas"><i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.configureQuotas'))}</button>` })}<div class="tt-card-body tt-card-body-flush"><div class="table-responsive"><table class="table table-sm mb-0" aria-label="${escapeHtml(t('pages.platform.quotasTitle'))}"><thead><tr><th>${escapeHtml(t('pages.platform.colQuota'))}</th><th class="text-end">${escapeHtml(t('pages.platform.colUsed'))}</th><th class="text-end">${escapeHtml(t('pages.platform.colLimit'))}</th></tr></thead><tbody>
+    ${row('pages.platform.quotaUsers', usage.users, 'maxUsers')}
+    ${row('pages.platform.quotaTickets', usage.tickets, 'maxTickets')}
+    ${row('pages.platform.quotaAttachments', usage.attachments, 'maxAttachments')}
+    <tr><td>${escapeHtml(t('pages.platform.quotaAttachmentBytes'))}</td><td class="text-end">${escapeHtml(String(usage.attachmentBytes ?? 0))}</td><td class="text-end">${escapeHtml(Number(limits.maxAttachmentBytes ?? 0) > 0 ? String(limits.maxAttachmentBytes) : t('pages.platform.unlimited'))}</td></tr>
+    <tr><td>${escapeHtml(t('pages.platform.quotaStorageBytes'))}</td><td class="text-end">${escapeHtml(String(usage.storageBytes ?? 0))}</td><td class="text-end">${escapeHtml(Number(limits.maxStorageBytes ?? 0) > 0 ? String(limits.maxStorageBytes) : t('pages.platform.unlimited'))}</td></tr>
+    <tr><td>${escapeHtml(t('pages.platform.quotaApiRate'))}</td><td class="text-end">-</td><td class="text-end">${escapeHtml(Number(limits.apiRequestsPerMinute ?? 0) > 0 ? String(limits.apiRequestsPerMinute) + '/min' : t('pages.platform.unlimited'))}</td></tr>
+    <tr><td>${escapeHtml(t('pages.platform.quotaScimRate'))}</td><td class="text-end">-</td><td class="text-end">${escapeHtml(Number(limits.scimRequestsPerMinute ?? 0) > 0 ? String(limits.scimRequestsPerMinute) + '/min' : t('pages.platform.unlimited'))}</td></tr>
+  </tbody></table></div></div></section>`;
+}
+
 export function overviewHtml(overview) {
   const auth = overview.auth || {};
   const storage = overview.storage || {};

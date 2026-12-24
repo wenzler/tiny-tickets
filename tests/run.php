@@ -22929,6 +22929,239 @@ test('auth hardening covers OIDC mock PKCE flow, reset/invite outbox tokens, MFA
     }
 });
 
+
+test('SCIM 2.0 provisioning, deprovisioning, tenant quotas, rate limits and lifecycle work end to end', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/scim-quota-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_scim_' . $tag, 'lifetime' => 3600];
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'SCIM Tenant ' . $tag, 'tenantSlug' => 'scim-tenant-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test', 'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'SCIM Admin', 'adminEmail' => 'scim.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $provisioner = $app->userService->create($adminCtx, [
+            'name' => 'SCIM Bridge ' . $tag, 'email' => 'scim.bridge.' . $tag . '@example.test',
+            'accountType' => 'service', 'roles' => ['core:scim_provisioner'], 'groupIds' => [], 'active' => true,
+        ]);
+        $scimToken = $app->userService->createApiToken($adminCtx, $provisioner->id, ['name' => 'scim-token', 'type' => 'scim']);
+        same(['core:scim.provision'], $scimToken['apiToken']->abilities, 'SCIM token is restricted to provisioning capability');
+        $call = static function (string $method, string $path, ?string $token = null, ?array $body = null, array $query = []) use ($app): \TinyTickets\Core\Response {
+            $headers = ['accept' => 'application/scim+json'];
+            if ($token !== null) {
+                $headers['authorization'] = 'Bearer ' . $token;
+            }
+            $raw = '';
+            if ($body !== null) {
+                $headers['content-type'] = 'application/scim+json';
+                $raw = json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            }
+            $_SESSION = [];
+            $response = @$app->handle(new \TinyTickets\Core\Request($method, $path, $query, $headers, $raw, [], '198.51.100.60'));
+            $app->auth->setRequest(null);
+            $_SESSION = [];
+            return $response;
+        };
+        // Require a tenant-scoped SCIM provisioner bearer token.
+        $noToken = $call('GET', '/api/scim/v2/Users');
+        same(401, $noToken->status, 'SCIM requires authentication');
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'SCIM Requester ' . $tag, 'email' => 'scim.requester.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'RequesterPass!123', 'active' => true,
+        ]);
+        $requesterToken = $app->userService->createApiToken($adminCtx, $requester->id, ['name' => 'plain', 'type' => 'full'])['token'];
+        $denied = $call('GET', '/api/scim/v2/Users', $requesterToken);
+        same(403, $denied->status, 'non-SCIM token is denied');
+        same('urn:ietf:params:scim:api:messages:2.0:Error', $denied->data['schemas'][0] ?? null, 'SCIM error envelope returned');
+
+        // Users: create, idempotent externalId, uniqueness, filter, PATCH and deactivation.
+        $scimEmail = 'synced.user.' . $tag . '@example.test';
+        $created = $call('POST', '/api/scim/v2/Users', $scimToken['token'], [
+            'schemas' => ['urn:ietf:params:scim:schemas:core:2.0:User'],
+            'externalId' => 'ext-' . $tag, 'userName' => $scimEmail, 'displayName' => 'Synced User ' . $tag,
+            'name' => ['givenName' => 'Synced', 'familyName' => 'User'], 'active' => true,
+        ]);
+        same(201, $created->status, 'SCIM creates a tenant user');
+        ok(str_contains((string) ($created->headers['Content-Type'] ?? ''), 'application/scim+json'), 'SCIM response content type');
+        $scimUserId = (string) ($created->data['id'] ?? '');
+        ok($scimUserId !== '' && ($created->data['userName'] ?? '') === $scimEmail, 'SCIM user resource returns id and userName');
+        ok(!str_contains((string) json_encode($created->data), 'passwordHash'), 'SCIM response omits password hash');
+        $scimUser = $app->usersRepo->findById($scimUserId);
+        ok($scimUser !== null && $scimUser->tenantId === $tenantId && $scimUser->externalId === 'ext-' . $tag && in_array('app:tiny_tickets:service_requester', $scimUser->roles, true), 'SCIM user stored with externalId and default role');
+        $again = $call('POST', '/api/scim/v2/Users', $scimToken['token'], [
+            'externalId' => 'ext-' . $tag, 'userName' => $scimEmail, 'displayName' => 'Synced User Renamed ' . $tag, 'active' => true,
+        ]);
+        same(200, $again->status, 'repeated SCIM externalId create is idempotent');
+        same($scimUserId, $again->data['id'] ?? null, 'idempotent SCIM create returns same user');
+        same('Synced User Renamed ' . $tag, $again->data['displayName'] ?? null, 'idempotent SCIM create updates attributes');
+        $conflict = $call('POST', '/api/scim/v2/Users', $scimToken['token'], [
+            'externalId' => 'other-' . $tag, 'userName' => $scimEmail, 'displayName' => 'Duplicate', 'active' => true,
+        ]);
+        same(409, $conflict->status, 'duplicate SCIM userName returns 409');
+        $filtered = $call('GET', '/api/scim/v2/Users', $scimToken['token'], null, ['filter' => 'userName eq "' . $scimEmail . '"']);
+        same(200, $filtered->status, 'SCIM user filter responds');
+        same(1, $filtered->data['totalResults'] ?? null, 'SCIM filter matches one user');
+        same('urn:ietf:params:scim:api:messages:2.0:ListResponse', $filtered->data['schemas'][0] ?? null, 'SCIM list envelope');
+        $badFilter = $call('GET', '/api/scim/v2/Users', $scimToken['token'], null, ['filter' => 'userName sw "x"']);
+        same(400, $badFilter->status, 'unsupported SCIM filter rejected');
+        $patched = $call('PATCH', '/api/scim/v2/Users/' . rawurlencode($scimUserId), $scimToken['token'], [
+            'Operations' => [['op' => 'replace', 'path' => 'displayName', 'value' => 'SCIM Patched ' . $tag], ['op' => 'replace', 'path' => 'active', 'value' => false]],
+        ]);
+        same(200, $patched->status, 'SCIM PATCH updates user');
+        same(false, $patched->data['active'] ?? null, 'SCIM PATCH deactivates user');
+        same('SCIM Patched ' . $tag, $app->usersRepo->findById($scimUserId)->name, 'patched display name persisted');
+        $afterInactive = $call('PATCH', '/api/scim/v2/Users/' . rawurlencode($scimUserId), $scimToken['token'], [
+            'Operations' => [['op' => 'replace', 'path' => 'active', 'value' => true]],
+        ]);
+        same(true, $afterInactive->data['active'] ?? null, 'SCIM reactivates user');
+
+        // Deactivation revokes active sessions of a local user.
+        $local = $app->userService->create($adminCtx, [
+            'name' => 'SCIM Local ' . $tag, 'email' => 'scim.local.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'LocalPass!1234', 'active' => true,
+        ]);
+        $_SESSION = [];
+        $app->auth->login($local->email, 'LocalPass!1234', '198.51.100.61', $tenantId);
+        ok($app->auth->currentContext() !== null, 'local session established before SCIM deactivation');
+        $deactivated = $call('PATCH', '/api/scim/v2/Users/' . rawurlencode($local->id), $scimToken['token'], [
+            'Operations' => [['op' => 'replace', 'value' => ['active' => false]]],
+        ]);
+        same(200, $deactivated->status, 'SCIM patch deactivates local user');
+        same(null, $app->auth->currentContext(), 'SCIM deactivation revokes session and blocks access');
+        $deleteAgain = $call('DELETE', '/api/scim/v2/Users/' . rawurlencode($scimUserId), $scimToken['token']);
+        same(204, $deleteAgain->status, 'SCIM DELETE deactivates user with 204');
+        same(false, $app->usersRepo->findById($scimUserId)->active, 'SCIM DELETE keeps identity history inactive');
+
+        // Groups: create with members, filter, PATCH membership, delete removes membership.
+        $groupCreated = $call('POST', '/api/scim/v2/Groups', $scimToken['token'], [
+            'displayName' => 'SCIM Team ' . $tag, 'externalId' => 'grp-ext-' . $tag,
+            'members' => [['value' => $local->id]],
+        ]);
+        same(201, $groupCreated->status, 'SCIM creates group');
+        $groupId = (string) ($groupCreated->data['id'] ?? '');
+        ok($groupId !== '' && count($groupCreated->data['members'] ?? []) === 1, 'SCIM group returns member list');
+        ok(in_array($groupId, $app->usersRepo->findById($local->id)->groupIds, true), 'SCIM group membership persisted on user');
+        $groupAgain = $call('POST', '/api/scim/v2/Groups', $scimToken['token'], [
+            'displayName' => 'SCIM Team ' . $tag, 'externalId' => 'grp-ext-' . $tag, 'members' => [['value' => $scimUser->id], ['value' => $local->id]],
+        ]);
+        same(200, $groupAgain->status, 'repeated SCIM group externalId is idempotent');
+        same($groupId, $groupAgain->data['id'] ?? null, 'group idempotency returns same group');
+        same(2, count($groupAgain->data['members'] ?? []), 'group idempotent create syncs members');
+        $groupFiltered = $call('GET', '/api/scim/v2/Groups', $scimToken['token'], null, ['filter' => 'displayName eq "SCIM Team ' . $tag . '"']);
+        same(1, $groupFiltered->data['totalResults'] ?? null, 'SCIM group filter matches');
+        $groupPatched = $call('PATCH', '/api/scim/v2/Groups/' . rawurlencode($groupId), $scimToken['token'], [
+            'Operations' => [['op' => 'remove', 'path' => 'members', 'value' => [['value' => $local->id]]]],
+        ]);
+        same(200, $groupPatched->status, 'SCIM group PATCH succeeds');
+        same(1, count($groupPatched->data['members'] ?? []), 'SCIM group PATCH removes member');
+        ok(!in_array($groupId, $app->usersRepo->findById($local->id)->groupIds, true), 'removed member no longer has group id');
+        $groupDelete = $call('DELETE', '/api/scim/v2/Groups/' . rawurlencode($groupId), $scimToken['token']);
+        same(204, $groupDelete->status, 'SCIM group DELETE returns 204');
+        ok(!in_array($groupId, $app->usersRepo->findById($scimUser->id)->groupIds, true), 'SCIM group delete clears memberships');
+        same(404, $call('GET', '/api/scim/v2/Groups/' . rawurlencode($groupId), $scimToken['token'])->status, 'deleted SCIM group is not found');
+
+        // Tenant isolation: another tenant's SCIM token cannot see this tenant's user.
+        $otherTenant = $app->tenantService->create($adminCtx, [
+            'name' => 'Other SCIM Tenant ' . $tag, 'slug' => 'other-scim-' . $tag, 'supportEmail' => 'other.' . $tag . '@example.test', 'timezone' => 'UTC',
+        ]);
+        $otherCtx = $app->auth->contextForUser($setup['user'], $otherTenant->id);
+        $otherProvisioner = $app->userService->create($otherCtx, [
+            'name' => 'Other SCIM', 'email' => 'other.scim.' . $tag . '@example.test', 'accountType' => 'service',
+            'roles' => ['core:scim_provisioner'], 'groupIds' => [], 'active' => true,
+        ]);
+        $otherToken = $app->userService->createApiToken($otherCtx, $otherProvisioner->id, ['name' => 'scim', 'type' => 'scim'])['token'];
+        same(404, $call('GET', '/api/scim/v2/Users/' . rawurlencode($local->id), $otherToken)->status, 'SCIM token is tenant-isolated');
+
+        // Tenant quotas: API config, user/ticket/attachment enforcement, rate limiting and lifecycle.
+        $quota = $app->tenantQuotas->getConfig($adminCtx, $tenantId);
+        ok(isset($quota['limits']['maxUsers']) && isset($quota['usage']['users']), 'quota config exposes effective limits and usage');
+        expectHttp(fn () => $app->tenantQuotas->getConfig($app->auth->contextForUser($requester, $tenantId), $tenantId), 403, 'forbidden');
+        $quotaView = $call('GET', '/api/tenants/' . rawurlencode($tenantId) . '/quotas', $requesterToken);
+        same(403, $quotaView->status, 'non-admin cannot read quota config');
+        $quotaSave = $call('PUT', '/api/tenants/' . rawurlencode($tenantId) . '/quotas', $requesterToken, ['limits' => ['maxUsers' => 1]]);
+        same(403, $quotaSave->status, 'non-admin cannot change quota config');
+        $invalidQuota = $call('PUT', '/api/tenants/' . rawurlencode($tenantId) . '/quotas', $requesterToken, ['limits' => ['maxUsers' => -5]]);
+        same(403, $invalidQuota->status, 'non-admin denied before quota validation');
+        // Use admin token (master account) over HTTP for valid quota update.
+        $adminToken = $app->userService->createApiToken($adminCtx, $setup['user']->id, ['name' => 'admin-scim-quota', 'type' => 'full'])['token'];
+        $invalid = $call('PUT', '/api/tenants/' . rawurlencode($tenantId) . '/quotas', $adminToken, ['limits' => ['maxUsers' => -5]]);
+        same(422, $invalid->status, 'negative quota rejected');
+        $usersBefore = count($app->usersRepo->forTenant($tenantId));
+        $saved = $call('PUT', '/api/tenants/' . rawurlencode($tenantId) . '/quotas', $adminToken, ['limits' => ['maxUsers' => $usersBefore + 1, 'maxTickets' => 1, 'maxAttachments' => 1]]);
+        same(200, $saved->status, 'admin saves tenant quota overrides');
+        same($usersBefore + 1, $saved->data['data']['limits']['maxUsers'] ?? null, 'quota response reflects saved limit');
+        $extraUser = $app->userService->create($adminCtx, [
+            'name' => 'Quota User ' . $tag, 'email' => 'quota.user.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'QuotaPass!1234', 'active' => true,
+        ]);
+        $userQuotaErr = expectHttp(fn () => $app->userService->create($adminCtx, [
+            'name' => 'Quota User Two ' . $tag, 'email' => 'quota.two.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'QuotaPass!1234', 'active' => true,
+        ]), 422, 'quota_exceeded');
+        same('maxUsers', $userQuotaErr->details['quota'] ?? null, 'user quota error identifies quota');
+        $ticketPayload = [
+            'title' => 'Quota ticket ' . $tag, 'description' => 'Ticket for quota verification.', 'category' => 'other',
+            'impact' => 'low', 'urgency' => 'low',
+        ];
+        $ticket = $app->ticketService->create($adminCtx, $ticketPayload);
+        $ticketQuotaErr = expectHttp(fn () => $app->ticketService->create($adminCtx, ['title' => 'Second quota ticket ' . $tag] + $ticketPayload), 422, 'quota_exceeded');
+        same('maxTickets', $ticketQuotaErr->details['quota'] ?? null, 'ticket quota error identifies quota');
+        // Attachment quota: one upload succeeds, next fails after maxAttachments=1.
+        $tmpUpload = $root . '/quota-upload.txt';
+        file_put_contents($tmpUpload, 'Quota attachment fixture.');
+        $file = ['name' => 'quota.txt', 'type' => 'text/plain', 'tmp_name' => $tmpUpload, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpUpload)];
+        $attachment = $app->attachmentService->upload($adminCtx, 'ticket', (string) $ticket['id'], $file, 'quota');
+        ok($attachment->id !== '', 'first attachment within quota succeeds');
+        $attachmentQuotaErr = expectHttp(fn () => $app->attachmentService->upload($adminCtx, 'ticket', (string) $ticket['id'], $file, 'quota 2'), 422, 'quota_exceeded');
+        same('maxAttachments', $attachmentQuotaErr->details['quota'] ?? null, 'attachment quota error identifies quota');
+        // Rate limit: reset buckets then set api limit 1 and hit two HTTP requests.
+        $app->store->mutate('tenant_rate_limits.json', static function (array &$doc) use ($tenantId): void {
+            $doc['buckets'] = [];
+        }, ['version' => 1, 'buckets' => []]);
+        $app->tenantQuotas->saveConfig($adminCtx, $tenantId, ['limits' => ['maxUsers' => $usersBefore + 1, 'maxTickets' => 0, 'maxAttachments' => 0, 'apiRequestsPerMinute' => 1]]);
+        $firstRate = $call('GET', '/t/' . $tenant->slug . '/api/auth/context', $adminToken);
+        same(200, $firstRate->status, 'first request under rate limit succeeds');
+        $limited = $call('GET', '/t/' . $tenant->slug . '/api/auth/context', $adminToken);
+        same(429, $limited->status, 'second request exceeding rate limit is rejected');
+        same('rate_limited', $limited->data['error']['code'] ?? null, 'rate limit error code');
+        ok(!empty($limited->headers['Retry-After']), 'rate limit response includes Retry-After');
+        // Lifecycle: quota overrides export/clone/delete; secrets/tokens excluded.
+        $app->tenantQuotas->saveConfig($adminCtx, $tenantId, ['limits' => ['maxUsers' => $usersBefore + 1, 'maxTickets' => 1, 'maxAttachments' => 1, 'apiRequestsPerMinute' => 0]]);
+        $bundle = $app->tenantTransferService->export($adminCtx, $tenantId, ['mode' => 'blueprint']);
+        ok(isset($bundle['sections']['tenantQuotas']['maxUsers']) && ($bundle['sections']['tenantQuotas']['maxUsers'] ?? 0) === $usersBefore + 1, 'tenant export includes quota overrides');
+        ok(!str_contains((string) json_encode($bundle), $scimToken['token']), 'export excludes SCIM token secret');
+        $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Quota Clone ' . $tag, 'slug' => 'quota-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        ok($cloneTenant !== null, 'quota bundle clone creates tenant');
+        $cloneQuota = $app->store->readTenant($cloneId, 'tenant_quotas.json', ['version' => 1, 'limits' => []]);
+        same($usersBefore + 1, $cloneQuota['limits']['maxUsers'] ?? null, 'cloned tenant receives quota overrides');
+        $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        ok(!is_file($root . '/data/tenants/' . $cloneId . '/tenant_quotas.json'), 'tenant deletion removes quota configuration');
+    } finally {
+        $cleanupDir($root);
+        $_SESSION = [];
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

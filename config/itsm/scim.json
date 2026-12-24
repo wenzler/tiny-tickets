@@ -1,0 +1,10 @@
+{
+  "scim": {
+    "enabled": true,
+    "basePath": "/api/scim/v2",
+    "defaultRole": "app:tiny_tickets:service_requester",
+    "maxPageSize": 200,
+    "defaultPageSize": 100,
+    "tokenType": "scim"
+  }
+}

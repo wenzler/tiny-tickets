@@ -12,7 +12,7 @@ import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { authHandlerLabel, providerLabel } from '../ui/meta.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, overviewHtml, directoryFormValues } from '../ui/platform-widgets.js';
+import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, overviewHtml, quotaSummaryHtml, directoryFormValues } from '../ui/platform-widgets.js';
 import { t } from '../i18n/messages.js';
 
 export async function renderPlatformPage(navCtx) {
@@ -22,8 +22,13 @@ export async function renderPlatformPage(navCtx) {
   let overview;
   let authConfig = null;
   let authEvents = [];
+  let quotaConfig = null;
   try {
     overview = await dataSource.getPlatformOverview();
+    if (section === '/' || section === '/auth') {
+      const quotaResult = await Promise.allSettled([dataSource.getTenantQuotas(overview.tenant.id)]);
+      quotaConfig = quotaResult[0].status === 'fulfilled' ? quotaResult[0].value : null;
+    }
     if (section === '/auth') {
       const extras = await Promise.allSettled([
         dataSource.getTenantAuthConfig(overview.tenant.id),
@@ -54,7 +59,7 @@ export async function renderPlatformPage(navCtx) {
       const canManage = canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] });
       html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
     } else {
-      html = overviewHtml(overview);
+      html = overviewHtml(overview) + quotaSummaryHtml(quotaConfig);
     }
     shell.contentEl.innerHTML = html;
   }
@@ -62,6 +67,10 @@ export async function renderPlatformPage(navCtx) {
 
   async function reloadOverview() {
     overview = await dataSource.getPlatformOverview();
+    if (section === '/' || section === '/auth') {
+      const quotaResult = await Promise.allSettled([dataSource.getTenantQuotas(overview.tenant.id)]);
+      quotaConfig = quotaResult[0].status === 'fulfilled' ? quotaResult[0].value : null;
+    }
     if (section === '/auth') {
       const [configResult, eventsResult] = await Promise.allSettled([
         dataSource.getTenantAuthConfig(overview.tenant.id),
@@ -73,6 +82,40 @@ export async function renderPlatformPage(navCtx) {
     const context = await dataSource.getContext();
     store.applyContext(context);
     render();
+  }
+
+  async function openQuotaConfig() {
+    if (!quotaConfig) return;
+    const limits = quotaConfig.limits || {};
+    const values = {};
+    for (const key of quotaConfig.keys || ['maxUsers', 'maxTickets', 'maxAttachments', 'maxAttachmentBytes', 'maxStorageBytes', 'apiRequestsPerMinute', 'scimRequestsPerMinute']) {
+      values[key] = Number(limits[key] ?? 0);
+    }
+    try {
+      const saved = await openFormModal({
+        title: t('pages.platform.configureQuotas'),
+        formName: 'tenant_quotas',
+        size: 'modal-lg',
+        values,
+        submitLabel: t('pages.platform.saveQuotas'),
+        busyLabel: t('pages.platform.savingDirectory'),
+        onSubmit: async (formValues) => {
+          const payload = { limits: {} };
+          for (const key of Object.keys(values)) {
+            const raw = formValues[key];
+            payload.limits[key] = raw === '' || raw === null || raw === undefined ? 0 : Number(raw);
+          }
+          return dataSource.saveTenantQuotas(overview.tenant.id, payload);
+        },
+      });
+      if (saved) {
+        quotaConfig = saved;
+        toast(t('pages.platform.quotasSavedToast'), { type: 'success', title: t('pages.platform.quotasTitle') });
+        await reloadOverview();
+      }
+    } catch (error) {
+      toast(Object.values(error?.fields || {})[0] || error.message || t('pages.platform.quotasSaveFailed'), { type: 'danger', title: t('pages.platform.quotasTitle') });
+    }
   }
 
   async function openAuthSecurityConfig() {
@@ -431,6 +474,12 @@ export async function renderPlatformPage(navCtx) {
     const button = event.target.closest('[data-platform-action]');
     if (!button) return;
     const action = button.dataset.platformAction;
+    if (action === 'configure-quotas') {
+      button.disabled = true;
+      await openQuotaConfig();
+      if (button.isConnected) button.disabled = false;
+      return;
+    }
     if (action === 'configure-auth-security') {
       button.disabled = true;
       await openAuthSecurityConfig();

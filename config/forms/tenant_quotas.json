@@ -1,0 +1,104 @@
+{
+  "id": "tenant_quotas",
+  "title": {
+    "en": "Tenant quotas and rate limits",
+    "de": "Mandantenkontingente und Ratenlimits",
+    "ru": "Квоты арендатора и ограничения частоты"
+  },
+  "description": {
+    "en": "Set tenant-specific limits. Leave a field equal to the default (or 0) to disable that override; 0 means unlimited. Stable quota errors are 422 quota_exceeded and rate-limit errors are 429 rate_limited.",
+    "de": "Mandantenspezifische Limits festlegen. Ein Feld gleich dem Standard (oder 0) deaktiviert die Überschreibung; 0 bedeutet unbegrenzt. Kontingentfehler liefern 422 quota_exceeded, Ratenlimitfehler 429 rate_limited.",
+    "ru": "Задайте ограничения для арендатора. Значение по умолчанию (или 0) отключает переопределение; 0 — без ограничения. Ошибки квоты: 422 quota_exceeded, лимита частоты: 429 rate_limited."
+  },
+  "submitLabel": {
+    "en": "Save quotas",
+    "de": "Kontingente speichern",
+    "ru": "Сохранить квоты"
+  },
+  "fields": [
+    {
+      "name": "maxUsers",
+      "label": {
+        "en": "Maximum tenant users",
+        "de": "Maximale Mandantenbenutzer",
+        "ru": "Максимум пользователей арендатора"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 1000000
+    },
+    {
+      "name": "maxTickets",
+      "label": {
+        "en": "Maximum incidents",
+        "de": "Maximale Incidents",
+        "ru": "Максимум инцидентов"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 100000000
+    },
+    {
+      "name": "maxAttachments",
+      "label": {
+        "en": "Maximum attachments",
+        "de": "Maximale Anhänge",
+        "ru": "Максимум вложений"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 10000000
+    },
+    {
+      "name": "maxAttachmentBytes",
+      "label": {
+        "en": "Maximum total attachment bytes",
+        "de": "Maximale Anhänge in Bytes",
+        "ru": "Максимум байт вложений"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 1099511627776
+    },
+    {
+      "name": "maxStorageBytes",
+      "label": {
+        "en": "Maximum tenant storage bytes",
+        "de": "Maximaler Mandantenspeicher in Bytes",
+        "ru": "Максимум байт хранилища арендатора"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 1099511627776
+    },
+    {
+      "name": "apiRequestsPerMinute",
+      "label": {
+        "en": "API requests per minute",
+        "de": "API-Anfragen pro Minute",
+        "ru": "Запросов API в минуту"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 1000000
+    },
+    {
+      "name": "scimRequestsPerMinute",
+      "label": {
+        "en": "SCIM requests per minute",
+        "de": "SCIM-Anfragen pro Minute",
+        "ru": "Запросов SCIM в минуту"
+      },
+      "type": "number",
+      "col": 6,
+      "min": 0,
+      "max": 1000000
+    }
+  ]
+}

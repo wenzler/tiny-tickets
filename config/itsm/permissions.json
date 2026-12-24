@@ -472,6 +472,9 @@
       "core:admin.platform",
       "core:admin.tenants",
       "core:admin.storage"
+    ],
+    "core:scim_provisioner": [
+      "core:scim.provision"
     ]
   }
 }

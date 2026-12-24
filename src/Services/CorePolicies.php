@@ -352,6 +352,27 @@ final class CorePolicies
                         ['operations' => ['grant_privileged'], 'check' => $masterConstraint],
                     ],
                 ],
+                'core_scim' => [
+                    'label' => 'SCIM 2.0 provisioning',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap(['core:scim.provision']),
+                        'create' => $cap(['core:scim.provision']),
+                        'update' => $cap(['core:scim.provision']),
+                        'delete' => $cap(['core:scim.provision']),
+                    ],
+                ],
+                'core_quota' => [
+                    'label' => 'Tenant quotas and rate limits',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap(['core:admin.tenant', 'core:admin.users']),
+                        'configure' => $cap(['core:admin.tenant']),
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'configure'], 'check' => $tenantScoped],
+                    ],
+                ],
                 'core_directory' => [
                     'label' => 'Tenant directory connection',
                     'allowMasterOverride' => true,

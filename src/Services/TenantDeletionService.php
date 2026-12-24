@@ -62,6 +62,7 @@ final class TenantDeletionService
         'webhook_deliveries.json',
         'auth_config.json',
         'auth_tokens.json',
+        'tenant_quotas.json',
         'report_subscriptions.json',
         'report_runs.json',
         'projects.json',

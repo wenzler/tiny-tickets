@@ -47,6 +47,8 @@ Examples:
 
 Tenant authentication security is configured through `GET/PUT /api/tenants/{id}/auth-config` (`core:admin.auth` or master; sanitized read for admin roles) and the Administration -> Authentication form (`config/forms/auth_security.json`). Optional OIDC authorization-code + PKCE single sign-on supports encrypted write-only client secrets, discovery or explicit endpoints, allowed email domains, group-claim role mappings and JIT provisioning (`authSource: oidc`, no local password); ID tokens are signature/issuer/audience/nonce/expiry validated and tests use an injected mock transport. Local/LDAP/Basic and master break-glass remain available; Basic auth is rejected for MFA-enabled accounts.
 
+SCIM 2.0 provisioning uses the API-only `core:scim_provisioner` role/token type `scim` (`core:scim.provision`) and is documented in [`scim.md`](scim.md); tenant quotas/rate limits are documented in [`quotas.md`](quotas.md).
+
 Password reset (`POST /api/auth/password/forgot`, `POST /api/auth/password/reset`) and admin invitations (`POST /api/users/{id}/invite`, `POST /api/auth/invite/accept`) queue single-use hashed tokens through the tenant mail outbox and expose public `#/forgot-password`/`#/reset-password` pages; reset/invite revokes existing sessions and never enumerates accounts. TOTP MFA with hashed recovery codes, login challenges, optional all-user/privileged enforcement, session listing/revocation and idle/absolute timeouts are managed from `#/account/security`; auth events are recorded in a bounded scrubbed audit trail (`GET /api/auth/events`). See [`auth-hardening.md`](auth-hardening.md).
 
 ## Core authorization policy layer

@@ -17,6 +17,7 @@ final class ApiTokenDTO
     public const TYPE_CI_REGISTER = 'ci_register';
     public const TYPE_CI_REGISTER_UPDATE = 'ci_register_update';
     public const TYPE_INTEGRATION = 'integration';
+    public const TYPE_SCIM = 'scim';
     public const TYPES = [
         self::TYPE_FULL,
         self::TYPE_MAIL_GATEWAY,
@@ -25,6 +26,7 @@ final class ApiTokenDTO
         self::TYPE_CI_REGISTER,
         self::TYPE_CI_REGISTER_UPDATE,
         self::TYPE_INTEGRATION,
+        self::TYPE_SCIM,
     ];
 
     /**
@@ -52,6 +54,7 @@ final class ApiTokenDTO
             self::TYPE_CI_REGISTER => ['app:tiny_tickets:ci.register'],
             self::TYPE_CI_REGISTER_UPDATE => ['app:tiny_tickets:ci.register', 'app:tiny_tickets:ci.updateAny'],
             self::TYPE_INTEGRATION => ['core:events.read'],
+            self::TYPE_SCIM => ['core:scim.provision'],
             default => [],
         };
     }

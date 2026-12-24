@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.7",
+  "modelVersion": "2026.12.24.8",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -867,6 +867,15 @@
       "mapsToOrgRoles": [],
       "label": "Integration Client",
       "description": "API-only integration principal with core:events.read for reading tenant domain events; cannot manage subscriptions, deliveries or tenant data."
+    },
+    {
+      "id": "core:scim_provisioner",
+      "type": "integration",
+      "scope": "tenant",
+      "purpose": "Application principal for SCIM 2.0 user/group provisioning and deprovisioning.",
+      "mapsToOrgRoles": [],
+      "label": "SCIM Provisioner",
+      "description": "API-only tenant-scoped provisioning principal (core:scim.provision) for SCIM 2.0 Users/Groups sync; cannot administer the tenant or read unrelated data."
     }
   ],
   "components": [
@@ -3674,7 +3683,7 @@
       "label": "Enterprise security and operations readiness",
       "status": "partial",
       "componentId": "directory_identity",
-      "summary": "OIDC authorization-code + PKCE SSO (mockable, encrypted write-only client secret, claim/role mapping, JIT), password reset/invite via outbox, TOTP MFA with recovery codes and enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit are implemented (#78); remaining focused issues cover SCIM 2.0 provisioning and tenant quotas/rate limits (#79), attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), and field-level permissions/delegated admin/HTTP hardening (#81). Tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
+      "summary": "OIDC authorization-code + PKCE SSO (mockable, encrypted write-only client secret, claim/role mapping, JIT), password reset/invite via outbox, TOTP MFA with recovery codes and enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit (#78), plus SCIM 2.0 Users/Groups provisioning/deprovisioning with scoped `core:scim_provisioner` tokens and per-tenant quotas/rate limits with stable 422/429 errors and admin usage visibility (#79), are implemented. Remaining focused issues cover attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), and field-level permissions/delegated admin/HTTP hardening (#81). Tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -3693,7 +3702,17 @@
         "public/assets/js/pages/password-reset.js",
         "public/assets/js/pages/account-security.js",
         "config/forms/auth_security.json",
-        "docs/auth-hardening.md"
+        "docs/auth-hardening.md",
+        "src/Services/ScimService.php",
+        "src/Services/TenantQuotaService.php",
+        "src/Controllers/ScimController.php",
+        "src/Controllers/TenantQuotaController.php",
+        "src/Modules/ScimModule.php",
+        "config/itsm/scim.json",
+        "config/itsm/quotas.json",
+        "config/forms/tenant_quotas.json",
+        "docs/scim.md",
+        "docs/quotas.md"
       ],
       "issues": [
         "#13",
@@ -3711,7 +3730,9 @@
         "docs/archiving.md",
         "docs/platform-shell.md",
         "docs/auth-hardening.md",
-        "docs/roles-and-directory.md"
+        "docs/roles-and-directory.md",
+        "docs/scim.md",
+        "docs/quotas.md"
       ]
     },
     {
@@ -5382,7 +5403,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "Implemented #78: OIDC SSO (mockable PKCE flow, encrypted write-only secret, claim/role mapping, JIT), password reset/invite via mail outbox, TOTP MFA/recovery/enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit. Remaining: SCIM 2.0 provisioning and tenant quotas/rate limits (#79), attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), field-level permissions/delegated admin/HTTP hardening (#81), plus SAML/WebAuthn/stateless multi-frontend rollout.",
+      "description": "Implemented #78: OIDC SSO (mockable PKCE flow, encrypted write-only secret, claim/role mapping, JIT), password reset/invite via mail outbox, TOTP MFA/recovery/enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit. Implemented #79: SCIM 2.0 Users/Groups provisioning/deprovisioning with tenant-scoped provisioner tokens, tenant resource/storage quotas and API/SCIM rate limits with admin visibility. Remaining: attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), field-level permissions/delegated admin/HTTP hardening (#81), plus SAML/WebAuthn/stateless multi-frontend rollout.",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"

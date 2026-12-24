@@ -253,6 +253,14 @@
       "permission": "core:events.read"
     },
     {
+      "id": "core:scim_provisioner",
+      "label": "SCIM Provisioner",
+      "description": "API-only provisioning principal for SCIM 2.0 user/group sync and deprovisioning within a single tenant. Cannot manage subscriptions, administration or tenant data.",
+      "rank": 17,
+      "color": "info",
+      "permission": "core:scim.provision"
+    },
+    {
       "id": "app:tiny_tickets:service_requester",
       "label": "Service Requester",
       "description": "Self-service user who can report incidents and follow up on their own tickets.",

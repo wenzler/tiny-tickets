@@ -14,6 +14,7 @@ use TinyTickets\Controllers\NotificationController;
 use TinyTickets\Controllers\TenantController;
 use TinyTickets\Controllers\TenantTransferController;
 use TinyTickets\Controllers\TenantDirectoryController;
+use TinyTickets\Controllers\TenantQuotaController;
 use TinyTickets\Controllers\UserController;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Router;
@@ -48,6 +49,7 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $mailAgentController = new MailAgentController($app->mailAgentService, $app->auth);
         $mailAgentSetupController = new MailAgentSetupController($app->mailAgentSetupService, $app->auth);
         $tenantDirectoryController = new TenantDirectoryController($app->directoryService, $app->userDirectories, $app->tenantsRepo, $app->auth, $app->directoryProvisioning, $app->authSecurity);
+        $tenantQuotaController = new TenantQuotaController($app->tenantQuotas, $app->tenantsRepo, $app->auth);
 
         $router->get('/api/groups', fn (Request $r, array $p = []) => $groupController->index($r));
         $router->post('/api/groups', fn (Request $r, array $p = []) => $groupController->create($r));
@@ -91,6 +93,8 @@ final class AdminModule implements ModuleInterface, DataAdminContributorInterfac
         $router->get('/api/mail-agents', fn (Request $r, array $p = []) => $mailAgentController->agents($r));
         $router->get('/api/mail-agent/setup', fn (Request $r, array $p = []) => $mailAgentSetupController->show($r));
 
+        $router->get('/api/tenants/{id}/quotas', fn (Request $r, array $p) => $tenantQuotaController->show($r, $p));
+        $router->put('/api/tenants/{id}/quotas', fn (Request $r, array $p) => $tenantQuotaController->save($r, $p));
         $router->get('/api/tenants/{id}/auth-config', fn (Request $r, array $p) => $tenantDirectoryController->authConfig($r, $p));
         $router->put('/api/tenants/{id}/auth-config', fn (Request $r, array $p) => $tenantDirectoryController->saveAuthConfig($r, $p));
         $router->get('/api/tenants/{id}/directory', fn (Request $r, array $p) => $tenantDirectoryController->show($r, $p));

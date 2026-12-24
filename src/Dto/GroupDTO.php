@@ -22,6 +22,7 @@ final class GroupDTO
         public bool $active,
         public string $createdAt,
         public string $updatedAt,
+        public ?string $externalId = null,
     ) {
     }
 
@@ -39,6 +40,7 @@ final class GroupDTO
             (bool) ($data['active'] ?? true),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            isset($data['externalId']) && $data['externalId'] !== '' ? (string) $data['externalId'] : null,
         );
     }
 
@@ -56,6 +58,7 @@ final class GroupDTO
             'active' => $this->active,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'externalId' => $this->externalId,
         ];
     }
 }

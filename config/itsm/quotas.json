@@ -1,0 +1,23 @@
+{
+  "quotas": {
+    "defaults": {
+      "maxUsers": 500,
+      "maxTickets": 100000,
+      "maxAttachments": 5000,
+      "maxAttachmentBytes": 5368709120,
+      "maxStorageBytes": 10737418240,
+      "apiRequestsPerMinute": 1200,
+      "scimRequestsPerMinute": 300
+    },
+    "keys": [
+      "maxUsers",
+      "maxTickets",
+      "maxAttachments",
+      "maxAttachmentBytes",
+      "maxStorageBytes",
+      "apiRequestsPerMinute",
+      "scimRequestsPerMinute"
+    ],
+    "notes": "0 disables a limit. Tenant overrides are stored in tenant_quotas.json; encryption/secrets are never accepted."
+  }
+}

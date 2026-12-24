@@ -196,6 +196,7 @@ final class TenantTransferService
         $sections['webhookSubscriptions'] = $this->app->webhooks->exportForTransfer($tenantId);
         $sections['reportSubscriptions'] = $this->app->reportSubscriptions->exportForTransfer($tenantId);
         $sections['authConfig'] = $this->app->authSecurity->exportForTransfer($tenantId);
+        $sections['tenantQuotas'] = $this->app->tenantQuotas->exportForTransfer($tenantId);
 
         if ($mode === 'full') {
             $sections['tickets'] = array_map(static fn (TicketDTO $t): array => $t->toArray(), $this->app->ticketsRepo->forTenant($tenantId));
@@ -970,6 +971,13 @@ final class TenantTransferService
         }
         if (is_array($sections['governanceSettings'] ?? null)) {
             $counts['governanceSettings'] = $this->app->governanceComplianceService->importSettings($realTarget, $sections['governanceSettings'], $dry);
+        }
+        if (is_array($sections['tenantQuotas'] ?? null)) {
+            $quotaImport = $this->app->tenantQuotas->importForTransfer($realTarget, $sections['tenantQuotas'], $dry);
+            $counts['tenantQuotas'] = $quotaImport['imported'] ? 1 : 0;
+            foreach ($quotaImport['warnings'] as $warning) {
+                $warnings[] = $warning;
+            }
         }
         if (is_array($sections['authConfig'] ?? null)) {
             $authImport = $this->app->authSecurity->importForTransfer($realTarget, $sections['authConfig'], $dry);

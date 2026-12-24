@@ -61,6 +61,7 @@ final class TicketService
         private readonly ?WorkItemRepositoryInterface $workItems = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
+        private readonly ?TenantQuotaService $quotas = null,
     ) {
     }
 
@@ -229,6 +230,7 @@ final class TicketService
         if (!$this->allows($ctx, 'app:tiny_tickets:tickets.create')) {
             throw HttpException::forbidden('You do not have permission to report incidents.');
         }
+        $this->quotas?->assertCanCreateTicket($ctx->tenant->id);
 
         $now = Dates::now();
         $id = Ids::new('tkt');

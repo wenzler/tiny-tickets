@@ -41,7 +41,8 @@ final class UserService
         private readonly ?DirectoryService $directoryService = null,
         private readonly ?ProjectRepositoryInterface $projects = null,
         private readonly ?DrawerRepositoryInterface $drawers = null,
-        private readonly ?AuthorizationService $authorization = null) {
+        private readonly ?AuthorizationService $authorization = null,
+        private readonly ?TenantQuotaService $quotas = null) {
     }
 
     private function canManagePrivileged(AuthContextDTO $ctx): bool
@@ -168,6 +169,9 @@ final class UserService
 
         if ($errors !== []) {
             throw HttpException::validation($errors);
+        }
+        if (!$isGlobalAccount) {
+            $this->quotas?->assertCanCreateUser($ctx->tenant->id);
         }
 
         $user = new UserDTO(

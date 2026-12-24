@@ -44,6 +44,7 @@ final class AttachmentService
         private readonly ?SaleSailRepositoryInterface $saleSail = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
+        private readonly ?TenantQuotaService $quotas = null,
     ) {
     }
 
@@ -215,6 +216,7 @@ final class AttachmentService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $this->quotas?->assertCanStoreAttachment($ctx->tenant->id, strlen($bytes));
 
         $id = Ids::new('att');
         $sha256 = hash('sha256', $bytes);
@@ -297,6 +299,7 @@ final class AttachmentService
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
+        $this->quotas?->assertCanStoreAttachment($ctx->tenant->id, strlen($bytes));
         $id = Ids::new('att');
         $attachment = new AttachmentDTO(
             id: $id,

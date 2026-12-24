@@ -111,6 +111,10 @@
             "description": "Routes registered by module sale_sail (app sale_sail)."
         },
         {
+            "name": "scim",
+            "description": "Routes registered by module scim (app core)."
+        },
+        {
             "name": "security",
             "description": "Routes registered by module security (app tiny_tickets)."
         },
@@ -55469,6 +55473,1396 @@
                 }
             }
         },
+        "/api/scim/v2/Groups": {
+            "get": {
+                "operationId": "getApiScimV2Groups",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "GET /api/scim/v2/Groups",
+                "description": "GET endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            },
+            "post": {
+                "operationId": "postApiScimV2Groups",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "POST /api/scim/v2/Groups",
+                "description": "POST endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "create"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "create": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/scim/v2/Groups/{id}": {
+            "get": {
+                "operationId": "getApiScimV2GroupsById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "GET /api/scim/v2/Groups/{id}",
+                "description": "GET endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            },
+            "put": {
+                "operationId": "putApiScimV2GroupsById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "PUT /api/scim/v2/Groups/{id}",
+                "description": "PUT endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "update"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "update": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patchApiScimV2GroupsById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "PATCH /api/scim/v2/Groups/{id}",
+                "description": "PATCH endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "update"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "update": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiScimV2GroupsById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "DELETE /api/scim/v2/Groups/{id}",
+                "description": "DELETE endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "delete"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "delete": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            }
+        },
+        "/api/scim/v2/Users": {
+            "get": {
+                "operationId": "getApiScimV2Users",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "GET /api/scim/v2/Users",
+                "description": "GET endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            },
+            "post": {
+                "operationId": "postApiScimV2Users",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "POST /api/scim/v2/Users",
+                "description": "POST endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "create"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "create": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/scim/v2/Users/{id}": {
+            "get": {
+                "operationId": "getApiScimV2UsersById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "GET /api/scim/v2/Users/{id}",
+                "description": "GET endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            },
+            "put": {
+                "operationId": "putApiScimV2UsersById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "PUT /api/scim/v2/Users/{id}",
+                "description": "PUT endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "update"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "update": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patchApiScimV2UsersById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "PATCH /api/scim/v2/Users/{id}",
+                "description": "PATCH endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "update"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "update": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiScimV2UsersById",
+                "tags": [
+                    "scim"
+                ],
+                "summary": "DELETE /api/scim/v2/Users/{id}",
+                "description": "DELETE endpoint owned by module scim (app core). Authentication: bearer.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "scim",
+                    "appId": "core",
+                    "source": "ScimModule.php",
+                    "authMode": "bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_scim",
+                        "operations": [
+                            "delete"
+                        ],
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "operationPolicies": {
+                            "delete": {
+                                "permissions": [
+                                    "core:scim.provision"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).",
+                    "coverage": "policy",
+                    "coverageNote": "API-only provisioner token bound to one tenant."
+                }
+            }
+        },
         "/api/service-catalog": {
             "get": {
                 "operationId": "getApiServiceCatalog",
@@ -62305,6 +63699,266 @@
                                 },
                                 "additionalProperties": true
                             }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/tenants/{id}/quotas": {
+            "get": {
+                "operationId": "getApiTenantsByIdQuotas",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "GET /api/tenants/{id}/quotas",
+                "description": "GET endpoint owned by module admin (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "admin",
+                    "appId": "core",
+                    "source": "AdminModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_quota",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:admin.tenant",
+                            "core:admin.users"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:admin.tenant",
+                                    "core:admin.users"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "put": {
+                "operationId": "putApiTenantsByIdQuotas",
+                "tags": [
+                    "admin"
+                ],
+                "summary": "PUT /api/tenants/{id}/quotas",
+                "description": "PUT endpoint owned by module admin (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "admin",
+                    "appId": "core",
+                    "source": "AdminModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_quota",
+                        "operations": [
+                            "configure"
+                        ],
+                        "permissions": [
+                            "core:admin.tenant"
+                        ],
+                        "operationPolicies": {
+                            "configure": {
+                                "permissions": [
+                                    "core:admin.tenant"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
                         }
                     }
                 }
@@ -72238,7 +73892,8 @@
             "core:governance.review",
             "core:governance.risk.manage",
             "core:governance.view",
-            "core:mail.agent"
+            "core:mail.agent",
+            "core:scim.provision"
         ],
         "roles": {
             "core:platform_administrator": {
@@ -72709,6 +74364,11 @@
             "core:integration_client": {
                 "permissions": [
                     "core:events.read"
+                ]
+            },
+            "core:scim_provisioner": {
+                "permissions": [
+                    "core:scim.provision"
                 ]
             },
             "app:tiny_tickets:service_requester": {
@@ -74095,6 +75755,145 @@
                         "permissions": [],
                         "tenantPermissions": null,
                         "skipTokenCheck": true,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "tenant"
+                ],
+                "roleGrants": [],
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": true,
+                    "visibility": false
+                }
+            },
+            "core_scim": {
+                "appId": "core",
+                "label": "SCIM 2.0 provisioning",
+                "operations": [
+                    "read",
+                    "create",
+                    "update",
+                    "delete"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "create": {
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "update": {
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "delete": {
+                        "permissions": [
+                            "core:scim.provision"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "tenant"
+                ],
+                "roleGrants": [],
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": false,
+                    "visibility": false
+                }
+            },
+            "core_quota": {
+                "appId": "core",
+                "label": "Tenant quotas and rate limits",
+                "operations": [
+                    "read",
+                    "configure"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "core:admin.tenant",
+                            "core:admin.users"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "configure": {
+                        "permissions": [
+                            "core:admin.tenant"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
                         "capabilityOnly": true,
                         "appScopes": [],
                         "scopeTypes": [
@@ -91765,14 +93564,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 555,
+            "totalRoutes": 569,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 4,
-                "policy": 520,
+                "policy": 534,
                 "public": 21
             },
-            "policyMappedRoutes": 539,
+            "policyMappedRoutes": 553,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -91796,6 +93595,8 @@
                 "core_notification_settings",
                 "core_outbox",
                 "core_platform",
+                "core_quota",
+                "core_scim",
                 "core_setup",
                 "core_tenant",
                 "core_user",
@@ -91912,6 +93713,7 @@
                 "releases",
                 "routing_rules",
                 "sale_sail",
+                "scim",
                 "security",
                 "service_catalog",
                 "service_requests",
@@ -91923,7 +93725,7 @@
                 "workflow"
             ],
             "moduleRouteCounts": {
-                "admin": 52,
+                "admin": 54,
                 "assets": 6,
                 "attachments": 4,
                 "categories": 4,
@@ -91946,6 +93748,7 @@
                 "releases": 8,
                 "routing_rules": 5,
                 "sale_sail": 68,
+                "scim": 12,
                 "security": 2,
                 "service_catalog": 5,
                 "service_requests": 4,

@@ -114,6 +114,9 @@ final class RoutePolicyCatalog
                 'Delegated app call checks core_app_call and then actor permissions.'
             );
         }
+        if (str_starts_with($path, '/api/scim/')) {
+            return $this->authEntry('bearer', [['bearerAuth' => []]], [], 'Tenant-scoped API token for a SCIM provisioner service account (core:scim.provision).', 'policy', 'API-only provisioner token bound to one tenant.');
+        }
         if (str_starts_with($path, '/api/agent/mail') || str_starts_with($path, '/api/mail-agents') || str_starts_with($path, '/api/mail-agent/setup')) {
             return $this->authEntry('bearer', [['bearerAuth' => []]], [], 'Bearer API token for an API-only service account or admin token with the required mail-agent/admin role.', 'policy', 'API-only service actor bearer token.');
         }
@@ -161,8 +164,12 @@ final class RoutePolicyCatalog
         };
 
         $candidates = [];
-        if (str_starts_with($path, '/api/auth/events')) {
+        if (str_starts_with($path, '/api/scim/')) {
+            $candidates = ['core_scim'];
+        } elseif (str_starts_with($path, '/api/auth/events')) {
             $candidates = ['core_directory'];
+        } elseif (preg_match('#^/api/tenants/\{[^/]+\}/quotas$#', $path) === 1) {
+            $candidates = ['core_quota'];
         } elseif (preg_match('#^/api/tenants/\{[^/]+\}/auth-config$#', $path) === 1) {
             $candidates = ['core_directory'];
         } elseif (str_starts_with($path, '/api/tickets')) {
@@ -521,6 +528,8 @@ final class RoutePolicyCatalog
             'GET /api/feedback/{token}' => ['read'],
             'POST /api/feedback/{token}' => ['read'],
             'GET /api/auth/events' => ['read'],
+            'GET /api/tenants/{id}/quotas' => ['read'],
+            'PUT /api/tenants/{id}/quotas' => ['configure'],
             'GET /api/tenants/{id}/auth-config' => ['read'],
             'PUT /api/tenants/{id}/auth-config' => ['configure'],
             'POST /api/users/{id}/invite' => ['manage', 'update'],

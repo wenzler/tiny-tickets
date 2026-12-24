@@ -119,6 +119,14 @@ export class HttpDataSource {
     return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/auth-config`, payload)).data;
   }
 
+  async getTenantQuotas(tenantId) {
+    return (await this.http.get(`/tenants/${encodeURIComponent(tenantId)}/quotas`)).data;
+  }
+
+  async saveTenantQuotas(tenantId, payload) {
+    return (await this.http.put(`/tenants/${encodeURIComponent(tenantId)}/quotas`, payload)).data;
+  }
+
   async listAuthEventsForTenant(params = {}) {
     return this.listAuthEvents(params);
   }
