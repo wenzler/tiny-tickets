@@ -1,6 +1,6 @@
 # Demo tenant and sandbox deployment
 
-`bin/seed-demo` populates a complete demo tenant - **Northwind Technology Group** - for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo@northwind.example / demo` login on purpose (the legacy username `demo` is still accepted).
+`bin/seed-demo` populates a complete demo tenant - **Northwind Technology Group** - for a typical ~100-server managed IT services company. It is intended for throwaway demo/sandbox installations (for example a public GitHub deployment) and creates a short `demo@northwind.example / demo` login on purpose.
 
 ## Quick start
 
@@ -17,8 +17,10 @@ php -S 127.0.0.1:8080 -t public public/router.php
 
 Open `http://127.0.0.1:8080/` and sign in with:
 
-- **Email:** `demo@northwind.example` (legacy username `demo` also works)
+- **Email:** `demo@northwind.example`
 - **Password:** `demo`
+
+For a fresh `php bin/seed-demo` sandbox the setup master is `root@northwind.example` / `NorthwindAdmin!2026`; it is a throwaway global account and must be changed on any non-disposable host. `bin/seed-demo --tenant` on an existing installation never creates a global master account.
 
 `demo@northwind.example` is a tenant administrator with change-manager and incident-manager capabilities so the main menus, approvals and service-owner reports are usable. Other seeded staff and role accounts (for example `alex.morgan@northwind.example`, `priya.shah@northwind.example`, `tom.becker@northwind.example`, `demo-tenant-admin@northwind.example`, `demo-user@northwind.example`, `demo-agent@northwind.example`, `demo-service-owner@northwind.example`, `demo-project-owner@northwind.example`, `demo-drawer-owner@northwind.example`, `demo-data-admin@northwind.example`, `demo-data-manager@northwind.example`, `demo-sales-rep@northwind.example` (Sales Representative: own records, direct mail, offer drafts), `demo-sales-manager@northwind.example` (Sales Manager: view-all, assignment, offer approvals, reports), `demo-governance-manager@northwind.example` (Governance Manager: lifecycle, compliance assessments and evidence), `demo-governance-risk-manager@northwind.example` (Governance Risk Manager: risk assessments, findings, obligation register and clocks), `demo-governance-board@northwind.example` (Governance Board: approvals/risk acceptance/oversight), `demo-governance-reviewer@northwind.example` (Governance Reviewer: review queue/evidence verification) and `demo-governance-auditor@northwind.example` (Governance Auditor: read-only approved evidence)) also use the password `demo`; they are useful for checking role-specific menus, four-eyes change approval and Sale Sail permission boundaries. All seeded demo accounts use valid `.example` email addresses, so requesters can create incidents and service requests immediately.
 

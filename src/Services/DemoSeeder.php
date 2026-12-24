@@ -261,31 +261,11 @@ final class DemoSeeder
         $this->changeCoordinatorCtx = $this->app->auth->contextForUser($this->users['tom']);
     }
 
-    /** Explicit demo role accounts for verifying administration, approval and workspace boundaries. */
+    /** Explicit tenant-scoped demo role accounts for verifying administration, approval and workspace boundaries. */
     private function createDemoRoleAccounts(): void
     {
         // Every demo account uses a deliverable-shape email address so seeded
         // requesters can create tickets and service requests without editing.
-        $masterEmail = 'demo-admin@northwind.example';
-        if (!$this->demoAccountExists($masterEmail)) {
-            $now = Dates::now();
-            $master = new UserDTO(
-                id: Ids::new('usr'),
-                tenantId: null,
-                name: 'Demo Admin',
-                email: $masterEmail,
-                title: 'Master Administrator',
-                passwordHash: password_hash('demo', PASSWORD_DEFAULT),
-                roles: [Roles::MASTER],
-                groupIds: [],
-                active: true,
-                createdAt: $now,
-                updatedAt: $now,
-                lastLoginAt: null,
-                assignments: [new RoleAssignmentDTO(Roles::MASTER, RoleAssignmentDTO::SCOPE_GLOBAL, null)],
-            );
-            $this->app->usersRepo->save($master);
-        }
         $servicedesk = $this->groups['servicedesk']['id'] ?? '';
         $defs = [
             ['demo-tenant-admin', 'demo-tenant-admin@northwind.example', 'Demo Tenant Admin', 'Tenant Administrator', ['core:tenant_administrator'], [$servicedesk]],
@@ -313,20 +293,9 @@ final class DemoSeeder
         }
     }
 
-    /** Match both the valid demo address and the legacy bare-identifier seed. */
     private function demoAccountExists(string $email): bool
     {
-        if ($this->app->usersRepo->findByTenantEmail($this->tenantId, $email) !== null) {
-            return true;
-        }
-        $domain = '@northwind.example';
-        if (str_ends_with($email, $domain)) {
-            $local = substr($email, 0, -strlen($domain));
-            if (str_starts_with($local, 'demo')) {
-                return $this->app->usersRepo->findByTenantEmail($this->tenantId, $local) !== null;
-            }
-        }
-        return false;
+        return $this->app->usersRepo->findByTenantEmail($this->tenantId, $email) !== null;
     }
 
     private function seedData(): void
@@ -2376,7 +2345,6 @@ final class DemoSeeder
             'tenantSlug' => $tenantSlug,
             'login' => ['email' => $this->demoEmail, 'password' => 'demo'],
             'accounts' => [
-                'demo-admin@northwind.example' => 'Master Administrator (Installation + tenant switch)',
                 'demo-tenant-admin@northwind.example' => 'Tenant Administrator',
                 'demo-user@northwind.example' => 'Service Requester',
                 'demo-agent@northwind.example' => 'Support Agent (queue-scoped incidents and service requests)',
@@ -2444,17 +2412,30 @@ final class DemoSeeder
             $candidates[] = $preferred . '+' . $slug . '@northwind.example';
         }
         foreach ($candidates as $candidate) {
-            if ($this->app->usersRepo->findByTenantEmail($this->tenantId, $candidate) === null) {
+            if (!$this->emailInUse($candidate)) {
                 return $candidate;
             }
         }
         $base = $candidates[count($candidates) - 1];
         [$local, $domain] = explode('@', $base, 2);
         $n = 2;
-        while ($this->app->usersRepo->findByTenantEmail($this->tenantId, $local . $n . '@' . $domain) !== null) {
+        while ($this->emailInUse($local . $n . '@' . $domain)) {
             $n++;
         }
         return $local . $n . '@' . $domain;
+    }
+
+    private function emailInUse(string $email): bool
+    {
+        if ($this->app->usersRepo->findByTenantEmail($this->tenantId, $email) !== null) {
+            return true;
+        }
+        foreach ($this->app->usersRepo->findAllByEmail($email) as $existing) {
+            if ($existing->tenantId === null) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private function createUser(string $name, string $email, string $title, array $roles, array $groupIds): UserDTO

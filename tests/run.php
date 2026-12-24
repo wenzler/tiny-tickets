@@ -3241,9 +3241,13 @@ test('demo tenant can be added to an existing installation, switched to and perm
     $demoPublishedEndUser = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'end_user');
     $demoPublishedInternal = array_filter($demoKnowledge, static fn ($a): bool => $a->status === 'published' && $a->audience === 'internal');
     ok(count($demoPublishedEndUser) >= 2 && count($demoPublishedInternal) >= 2, 'demo knowledge includes both end-user and internal published articles');
+    ok($app->usersRepo->findByEmail('demo-admin@northwind.example') === null, 'demo seeding does not create a global demo-admin master');
+    ok($app->credentialVerifier->verify($adminCtx->user->email, 'Str0ngPassword!123', $tenant->id)?->id === $adminCtx->user->id, 'global master credentials verify in a resolved tenant realm');
+    ok($app->credentialVerifier->verify((string) $summary['login']['email'], 'demo', $tenant->id)?->id === $demoUser->id, 'tenant demo login verifies in its tenant realm');
+    ok($app->credentialVerifier->verify('demo-user', 'demo') === null, 'legacy bare demo usernames are not accepted');
+    ok($app->credentialVerifier->verify('demo-admin@northwind.example', 'demo') === null, 'removed demo-admin login is rejected');
     // Explicit demo role accounts for verifying admin/workspace/approval boundaries.
     $expectedDemo = [
-        'demo-admin@northwind.example' => ['core:master_administrator'],
         'demo-tenant-admin@northwind.example' => ['core:tenant_administrator'],
         'demo-user@northwind.example' => ['app:tiny_tickets:service_requester'],
         'demo-agent@northwind.example' => ['app:tiny_tickets:support_agent'],
@@ -3269,10 +3273,6 @@ test('demo tenant can be added to an existing installation, switched to and perm
         }
         ok($app->userDirectories->authenticate($account, 'demo'), $email . ' / demo credentials work');
     }
-    $aliasAccount = $app->credentialVerifier->verify('demo-user', 'demo');
-    ok($aliasAccount !== null && $aliasAccount->email === 'demo-user@northwind.example', 'legacy bare demo username resolves to its valid email address');
-    $demoAdmin = $app->usersRepo->findByEmail('demo-admin@northwind.example');
-    ok($demoAdmin !== null && $demoAdmin->tenantId === null, 'demo-admin is global installation master');
     $demoUserAccount = $app->usersRepo->findByEmail('demo-user@northwind.example');
     ok($demoUserAccount !== null && $app->platformService->canAccessSetup($app->auth->contextForUser($demoUserAccount)) === false, 'demo-user has no Administration access');
     ok($app->platformService->canAccessSetup($demoCtx), 'demo tenant admin has Administration access');

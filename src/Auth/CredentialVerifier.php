@@ -17,20 +17,6 @@ use TinyTickets\Support\Input;
  */
 final class CredentialVerifier
 {
-    private const DEMO_EMAIL_DOMAIN = 'northwind.example';
-    private const LEGACY_DEMO_LOGINS = [
-        'demo',
-        'demo-admin',
-        'demo-tenant-admin',
-        'demo-user',
-        'demo-agent',
-        'demo-service-owner',
-        'demo-project-owner',
-        'demo-drawer-owner',
-        'demo-data-admin',
-        'demo-data-manager',
-    ];
-
     public function __construct(
         private readonly UserRepositoryInterface $users,
         private readonly UserDirectoryManager $directories,
@@ -44,7 +30,7 @@ final class CredentialVerifier
         if ($email === '' || $password === '') {
             return null;
         }
-        $user = $this->resolveDemoAlias($email, $tenantId);
+        $user = $this->findUser($email, $tenantId);
         if ($user === null) {
             return $this->provisioning?->authenticate($email, $password, $tenantId);
         }
@@ -60,52 +46,25 @@ final class CredentialVerifier
         if (!$this->directories->authenticate($user, $password)) {
             return null;
         }
-        return $this->repairLegacyDemoEmail($user, $password);
-    }
-
-    private function resolveDemoAlias(string $email, ?string $tenantId = null): ?UserDTO
-    {
-        $candidates = $tenantId !== null
-            ? array_filter([$this->users->findByTenantEmail($tenantId, $email)])
-            : $this->users->findAllByEmail($email);
-        if (count($candidates) === 1) {
-            return array_values($candidates)[0];
-        }
-        if (count($candidates) > 1) {
-            return null; // ambiguous on shared host; tenant must be resolved first
-        }
-        if (!str_contains($email, '@')) {
-            $alias = $email . '@' . self::DEMO_EMAIL_DOMAIN;
-            return $tenantId !== null ? $this->users->findByTenantEmail($tenantId, $alias) : $this->singleByEmail($alias);
-        }
-        $suffix = '@' . self::DEMO_EMAIL_DOMAIN;
-        if (str_ends_with($email, $suffix)) {
-            $local = substr($email, 0, -strlen($suffix));
-            if (in_array($local, self::LEGACY_DEMO_LOGINS, true)) {
-                return $tenantId !== null ? $this->users->findByTenantEmail($tenantId, $local) : $this->singleByEmail($local);
-            }
-        }
-        return null;
-    }
-
-    /** Upgrade old bare demo identifiers on successful demo login so request forms become valid. */
-    private function repairLegacyDemoEmail(UserDTO $user, string $password): UserDTO
-    {
-        if ($password !== 'demo' || !in_array($user->email, self::LEGACY_DEMO_LOGINS, true)) {
-            return $user;
-        }
-        $target = $user->email . '@' . self::DEMO_EMAIL_DOMAIN;
-        $existing = $user->tenantId !== null
-            ? $this->users->findByTenantEmail($user->tenantId, $target)
-            : $this->singleByEmail($target);
-        if ($existing === null || $existing->id === $user->id) {
-            $user->email = $target;
-        }
         return $user;
     }
 
-    private function singleByEmail(string $email): ?UserDTO
+    private function findUser(string $email, ?string $tenantId): ?UserDTO
     {
+        if ($tenantId !== null) {
+            $tenantUser = $this->users->findByTenantEmail($tenantId, $email);
+            if ($tenantUser !== null) {
+                return $tenantUser;
+            }
+            // Platform principals live above tenants (tenantId null) and may
+            // enter a resolved tenant realm when their grant allows it. The
+            // AuthService still checks userCanAccessTenant after verification.
+            $globals = array_values(array_filter(
+                $this->users->findAllByEmail($email),
+                static fn (UserDTO $user): bool => $user->tenantId === null
+            ));
+            return count($globals) === 1 ? $globals[0] : null;
+        }
         $matches = $this->users->findAllByEmail($email);
         return count($matches) === 1 ? $matches[0] : null;
     }
