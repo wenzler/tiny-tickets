@@ -8487,5 +8487,9 @@ export default {
   "errors.code.scim_invalid_filter": "The SCIM filter is invalid or unsupported.",
   "errors.code.scim_invalid_value": "A SCIM attribute value is invalid.",
   "errors.code.scim_uniqueness": "A SCIM resource with this unique attribute already exists.",
-  "errors.code.scim_not_found": "SCIM resource not found."
+  "errors.code.scim_not_found": "SCIM resource not found.",
+  "errors.code.attachment_infected": "The attachment was rejected by the malware scanner.",
+  "errors.code.attachment_scan_failed": "The attachment could not be scanned safely and was rejected.",
+  "ui.attachments.scanClean": "scan clean",
+  "ui.attachments.scanError": "scan error"
 };

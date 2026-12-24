@@ -6,6 +6,7 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Services\AttachmentService;
+use TinyTickets\Services\AttachmentAuditService;
 use TinyTickets\Services\AuthService;
 
 final class AttachmentController
@@ -13,6 +14,7 @@ final class AttachmentController
     public function __construct(
         private readonly AttachmentService $attachments,
         private readonly AuthService $auth,
+        private readonly ?AttachmentAuditService $audit = null,
     ) {
     }
 
@@ -50,6 +52,8 @@ final class AttachmentController
             'uploadedById' => $attachment->uploadedById,
             'uploadedByName' => $attachment->uploadedByName,
             'uploadedAt' => $attachment->uploadedAt,
+            'scanStatus' => $attachment->scanStatus,
+            'scanError' => $attachment->scanError,
             'canDelete' => true,
             'access' => ['read' => true, 'delete' => true],
         ]], 201);
@@ -81,5 +85,14 @@ final class AttachmentController
         $ctx = $this->auth->requireContext();
         $this->attachments->delete($ctx, (string) ($params['id'] ?? ''));
         return Response::json(['data' => ['deleted' => true]]);
+    }
+
+    public function audit(Request $request): Response
+    {
+        if ($this->audit === null) {
+            throw new HttpException(500, 'server_error', 'Attachment audit service is not configured.');
+        }
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->audit->list($ctx, $request->query)]);
     }
 }

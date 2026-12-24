@@ -198,6 +198,16 @@
           "pdf"
         ]
       }
+    },
+    "scanner": {
+      "enabled": false,
+      "command": "",
+      "args": [
+        "{file}"
+      ],
+      "timeoutSeconds": 10,
+      "failClosed": true,
+      "note": "Optional local scanner hook (e.g. clamscan --no-summary {file}). No shell is used; timeout is enforced; failClosed rejects uploads on errors/timeouts."
     }
   }
 }

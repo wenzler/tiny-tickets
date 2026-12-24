@@ -9,6 +9,7 @@ installGlobals(dom);
 const { store } = await import('../../public/assets/js/core/store.js');
 const { dataSource } = await import('../../public/assets/js/data/index.js');
 const { renderPlatformPage } = await import('../../public/assets/js/pages/platform.js');
+const { createAttachmentsPanel } = await import('../../public/assets/js/ui/attachments.js');
 const quotaForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/tenant_quotas.json', import.meta.url), 'utf8'));
 const originalMethods = {};
 function stubDataSource(methods) {
@@ -73,4 +74,21 @@ test('Administration overview shows tenant quota usage and saves quota overrides
   assert.equal(saved.limits.maxUsers, 25);
   assert.equal(saved.limits.scimRequestsPerMinute, 60);
   assert.equal(saved.limits.apiRequestsPerMinute, 1200);
+});
+
+test('attachment panel renders scanner status metadata and audit dataSource is exposed', async () => {
+  stubDataSource({
+    listAttachments: async () => ({ items: [{
+      id: 'att_1', filename: 'report.txt', extension: 'txt', mime: 'text/plain', sizeBytes: 12,
+      uploadedByName: 'Dana', uploadedAt: '2026-12-24T10:00:00Z', scanStatus: 'clean', access: { delete: false },
+    }], limits: { maxBytes: 10485760, maxPerEntity: 20 }, canUpload: false }),
+    listAttachmentAudit: async (params) => ({ items: [{ id: 'attaud_1', action: 'uploaded', at: '2026-12-24T10:00:00Z', details: { filename: params?.action || 'report.txt' } }], total: 1 }),
+  });
+  const panel = createAttachmentsPanel({ entityType: 'ticket', entityId: 'tkt_1', canUpload: false });
+  document.body.appendChild(panel);
+  const statusEl = await waitFor(() => panel.querySelector('[data-att-scan-status="clean"]'));
+  assert.match(statusEl.textContent, /scan clean/);
+  const audit = await dataSource.listAttachmentAudit({ action: 'uploaded' });
+  assert.equal(audit.total, 1);
+  assert.equal(audit.items[0].details.filename, 'uploaded');
 });

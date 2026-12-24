@@ -63,6 +63,8 @@ final class TenantDeletionService
         'auth_config.json',
         'auth_tokens.json',
         'tenant_quotas.json',
+        'attachment_audit.json',
+        'retention_runs.json',
         'report_subscriptions.json',
         'report_runs.json',
         'projects.json',

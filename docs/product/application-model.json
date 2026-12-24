@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.8",
+  "modelVersion": "2026.12.24.9",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3683,7 +3683,7 @@
       "label": "Enterprise security and operations readiness",
       "status": "partial",
       "componentId": "directory_identity",
-      "summary": "OIDC authorization-code + PKCE SSO (mockable, encrypted write-only client secret, claim/role mapping, JIT), password reset/invite via outbox, TOTP MFA with recovery codes and enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit (#78), plus SCIM 2.0 Users/Groups provisioning/deprovisioning with scoped `core:scim_provisioner` tokens and per-tenant quotas/rate limits with stable 422/429 errors and admin usage visibility (#79), are implemented. Remaining focused issues cover attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), and field-level permissions/delegated admin/HTTP hardening (#81). Tenant retention/legal-hold tooling, privacy request/erasure workflows and audit/evidence ledgers are implemented under Governance; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
+      "summary": "OIDC PKCE SSO/mockable IdP, password reset/invite via outbox, TOTP MFA, session controls and auth audit (#78); SCIM 2.0 provisioning/deprovisioning with scoped tokens and tenant quotas/rate limits (#79); optional attachment scanner hook, attachment audit, safe orphan cleanup and retention/anonymisation CLI (#80) are implemented. Remaining #81 covers field-level permissions, delegated administration scopes and HTTP/session hardening. Governance retention/legal-hold/privacy/audit tooling remains implemented; SAML, WebAuthn and stateless multi-frontend rollout remain future work.",
       "roles": [
         "service_operations_manager",
         "portfolio_manager"
@@ -3712,7 +3712,15 @@
         "config/itsm/quotas.json",
         "config/forms/tenant_quotas.json",
         "docs/scim.md",
-        "docs/quotas.md"
+        "docs/quotas.md",
+        "src/Services/AttachmentScannerService.php",
+        "src/Services/AttachmentAuditService.php",
+        "src/Services/AttachmentMaintenanceService.php",
+        "src/Services/RetentionService.php",
+        "bin/retention",
+        "bin/cleanup-attachments",
+        "config/itsm/retention.json",
+        "docs/retention.md"
       ],
       "issues": [
         "#13",
@@ -3732,7 +3740,9 @@
         "docs/auth-hardening.md",
         "docs/roles-and-directory.md",
         "docs/scim.md",
-        "docs/quotas.md"
+        "docs/quotas.md",
+        "docs/attachments.md",
+        "docs/retention.md"
       ]
     },
     {
@@ -5403,7 +5413,7 @@
     {
       "id": "gap_enterprise_security",
       "title": "Enterprise IAM and operations hardening gaps",
-      "description": "Implemented #78: OIDC SSO (mockable PKCE flow, encrypted write-only secret, claim/role mapping, JIT), password reset/invite via mail outbox, TOTP MFA/recovery/enforcement, session listing/revocation with idle/absolute timeouts and scrubbed auth audit. Implemented #79: SCIM 2.0 Users/Groups provisioning/deprovisioning with tenant-scoped provisioner tokens, tenant resource/storage quotas and API/SCIM rate limits with admin visibility. Remaining: attachment scanner/quotas/orphan cleanup/download audit and retention CLI (#80), field-level permissions/delegated admin/HTTP hardening (#81), plus SAML/WebAuthn/stateless multi-frontend rollout.",
+      "description": "Implemented #78 (OIDC SSO, reset/invite, MFA/sessions/auth audit), #79 (SCIM 2.0 provisioning/deprovisioning, tenant quotas/rate limits) and #80 (attachment scanner hook, audit, orphan cleanup, retention/anonymisation CLI). Remaining: #81 field-level permissions, delegated administration scopes and HTTP/session hardening, plus SAML/WebAuthn/stateless multi-frontend rollout.",
       "affectedRoles": [
         "service_operations_manager",
         "portfolio_manager"

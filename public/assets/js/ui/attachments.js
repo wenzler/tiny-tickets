@@ -81,7 +81,7 @@ export function createAttachmentsPanel({ entityType, entityId, canUpload = false
         <span class="tt-attachment-icon"><i class="bi ${iconFor(item.mime, item.extension)}" aria-hidden="true"></i></span>
         <div class="tt-attachment-main">
           <div class="tt-attachment-name">${escapeHtml(item.filename)}</div>
-          <div class="tt-attachment-meta">${escapeHtml(formatBytes(item.sizeBytes))} - ${escapeHtml(item.uploadedByName || t('pages.problemDetail.unknown'))} - ${escapeHtml(formatWhen(item.uploadedAt))}</div>
+          <div class="tt-attachment-meta">${escapeHtml(formatBytes(item.sizeBytes))} - ${escapeHtml(item.uploadedByName || t('pages.problemDetail.unknown'))} - ${escapeHtml(formatWhen(item.uploadedAt))}${item.scanStatus === 'clean' ? ` - <span class="text-success" data-att-scan-status="clean">${escapeHtml(t('ui.attachments.scanClean'))}</span>` : item.scanStatus === 'error' ? ` - <span class="text-warning" data-att-scan-status="error" title="${escapeHtml(item.scanError || '')}">${escapeHtml(t('ui.attachments.scanError'))}</span>` : ''}</div>
           ${item.description ? `<div class="tt-attachment-desc">${escapeHtml(item.description)}</div>` : ''}
         </div>
         <div class="tt-attachment-actions">

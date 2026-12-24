@@ -3707,6 +3707,112 @@
                 }
             }
         },
+        "/api/attachments/audit": {
+            "get": {
+                "operationId": "getApiAttachmentsAudit",
+                "tags": [
+                    "attachments"
+                ],
+                "summary": "GET /api/attachments/audit",
+                "description": "GET endpoint owned by module attachments (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "attachments",
+                    "appId": "core",
+                    "source": "AttachmentModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": null,
+                        "operations": [],
+                        "permissions": [],
+                        "operationPolicies": [],
+                        "scopeTypes": [],
+                        "capabilityOnly": false,
+                        "overrideRoles": []
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "dynamic",
+                    "coverageNote": "AttachmentService evaluates the owning entity policy (incident/change/problem/request/knowledge/asset/Sale Sail/Work Plaza) before upload/download/delete."
+                }
+            }
+        },
         "/api/attachments/{id}": {
             "delete": {
                 "operationId": "deleteApiAttachmentsById",
@@ -93564,10 +93670,10 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 569,
+            "totalRoutes": 570,
             "byCoverage": {
                 "auth": 10,
-                "dynamic": 4,
+                "dynamic": 5,
                 "policy": 534,
                 "public": 21
             },
@@ -93727,7 +93833,7 @@
             "moduleRouteCounts": {
                 "admin": 54,
                 "assets": 6,
-                "attachments": 4,
+                "attachments": 5,
                 "categories": 4,
                 "changes": 19,
                 "control": 13,

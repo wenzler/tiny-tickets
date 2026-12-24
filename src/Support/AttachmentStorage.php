@@ -79,6 +79,36 @@ final class AttachmentStorage
         }
     }
 
+    /** @return array<int,array{id:string,appId:string,path:string,sizeBytes:int}> */
+    public function storedBlobs(string $tenantId): array
+    {
+        $out = [];
+        $seen = [];
+        foreach (['tiny_tickets', 'sale_sail', 'doc_drawer'] as $appId) {
+            $dir = $this->directory($tenantId, $appId);
+            if (!is_dir($dir)) {
+                continue;
+            }
+            foreach (glob($dir . '/att_*.bin') ?: [] as $path) {
+                if (!is_file($path) || isset($seen[$path])) {
+                    continue;
+                }
+                $seen[$path] = true;
+                $id = basename($path, '.bin');
+                if (preg_match('/^att_[a-f0-9]{16,64}$/', $id) !== 1) {
+                    continue;
+                }
+                $out[] = [
+                    'id' => $id,
+                    'appId' => $appId,
+                    'path' => $path,
+                    'sizeBytes' => max(0, (int) @filesize($path)),
+                ];
+            }
+        }
+        return $out;
+    }
+
     private function pathFor(string $id, string $tenantId, string $appId = 'tiny_tickets'): string
     {
         if (preg_match('/^att_[a-f0-9]{16,64}$/', $id) !== 1) {

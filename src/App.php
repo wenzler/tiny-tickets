@@ -145,6 +145,10 @@ use TinyTickets\Services\AuthSecurityService;
 use TinyTickets\Services\OidcService;
 use TinyTickets\Services\TenantQuotaService;
 use TinyTickets\Services\ScimService;
+use TinyTickets\Services\AttachmentScannerService;
+use TinyTickets\Services\AttachmentAuditService;
+use TinyTickets\Services\AttachmentMaintenanceService;
+use TinyTickets\Services\RetentionService;
 use TinyTickets\Services\CategoryService;
 use TinyTickets\Services\DataListService;
 use TinyTickets\Services\ChangeService;
@@ -395,6 +399,10 @@ final class App
     public readonly AuthSecurityService $authSecurity;
     public readonly OidcService $oidc;
     public readonly TenantQuotaService $tenantQuotas;
+    public readonly AttachmentAuditService $attachmentAudit;
+    public readonly AttachmentScannerService $attachmentScanner;
+    public readonly AttachmentMaintenanceService $attachmentMaintenance;
+    public readonly RetentionService $retentionService;
     public readonly ScimService $scimService;
     public readonly ReportSubscriptionService $reportSubscriptions;
     public readonly DemoSeeder $demoSeeder;
@@ -485,6 +493,9 @@ final class App
         $this->attachmentsRepo = new JsonAttachmentRepository($this->store);
         $this->tenantQuotas = new TenantQuotaService($this->store, $this->itsm, $this->usersRepo, $this->attachmentsRepo, $this->authorization);
         $this->attachmentStorage = new AttachmentStorage($this->store->directory(), $this->store);
+        $this->attachmentAudit = new AttachmentAuditService($this->store);
+        $this->attachmentScanner = new AttachmentScannerService($this->itsm, is_array($config['attachment_scanner'] ?? null) ? $config['attachment_scanner'] : null);
+        $this->attachmentMaintenance = new AttachmentMaintenanceService($this->attachmentsRepo, $this->attachmentStorage, $this->attachmentAudit);
         $this->archiveStore = new JsonArchiveStore($this->store);
         $this->tenantsRepo = new JsonTenantRepository($this->store);
         $this->tenantResolver = new TenantResolver($this->tenantsRepo);
@@ -609,6 +620,14 @@ final class App
         }
         $this->coldArchiveProvider = new LocalColdArchiveProvider($coldArchiveDir, fn (string $tenantId): ?string => $this->store->tenantColdArchiveDirectory($tenantId));
         $this->archiveHoldService = new ArchiveHoldService($this->store);
+        $this->retentionService = new RetentionService(
+            $this->store,
+            $this->archiveHoldService,
+            $this->attachmentsRepo,
+            $this->attachmentStorage,
+            $this->attachmentAudit,
+            $this->itsm
+        );
         $this->archiveObjectProviders = new ArchiveObjectProviderRegistry();
         $packageStore = new Stage1PackageStore($this->store);
         $this->archiveObjectProviders->register(new TinyTicketsRecordsArchiveProvider($this->store, $this->archiveService));
@@ -1000,7 +1019,7 @@ final class App
         );
         $this->reportingService = new ReportingService($this->assetsRepo, $this->serviceProfileService, $this->vulnerabilityService, new ReportingQueryService($this->store, $this->itsm), $this->itsm, $this->sla, $this->authorization, $this->changesRepo);
         $this->reportingReadModelService = new ReportingReadModelService($this->store, $this->reportingService);
-        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents, $this->tenantQuotas);
+        $this->attachmentService = new AttachmentService($this->attachmentsRepo, $this->attachmentStorage, $this->itsm, $this->ticketService, $this->changeService, $this->problemService, $this->serviceRequestService, $this->knowledgeService, $this->assetService, $this->saleSailRepo, $this->authorization, $this->appEvents, $this->tenantQuotas, $this->attachmentScanner, $this->attachmentAudit);
         $this->saleSailMailService = new SaleSailMailService(
             $this->saleSailRepo,
             $this->itsm,

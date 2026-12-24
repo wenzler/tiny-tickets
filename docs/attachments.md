@@ -23,7 +23,9 @@ Attachments are treated as untrusted user-supplied binary data:
 - **Tenant and entity access checks.** Every operation resolves the attachment by tenant and re-checks the parent record through that module's normal visibility logic (ticket/change/problem/service-request/knowledge/CI/Sale Sail mail message). Unrelated users, CI owners without change visibility, and other tenants receive `404`-style responses; upload/delete additionally require the appropriate write/manage capability.
 - **CSRF/session policy.** Multipart uploads and deletes use the same session CSRF token requirement as all other mutating API calls. Bearer API tokens remain subject to the normal token permission/tenant rules.
 - **Allow-listed file types verified from content.** Allowed: PDF, PNG/JPEG/GIF/WebP, plain text/log, CSV, JSON, DOCX/XLSX/PPTX and ZIP. The extension, detected MIME (`finfo`) and magic bytes must agree; images are checked with `getimagesizefromstring`; PDFs must start with `%PDF-`; JSON must parse; text files with binary/control bytes are rejected. Executable/active web formats (`.php`, `.html`, `.svg`, `.js`, etc.) are not allowed.
-- **Size and count limits.** Configured in `config/itsm/attachments.json` (10 MB/20 files per entity by default; 20 MB/30 files for CIs). Empty files are rejected.
+- **Size and count limits.** Configured in `config/itsm/attachments.json` (10 MB/20 files per entity by default; 20 MB/30 files for CIs). Empty files are rejected. Tenant-wide attachment count/bytes and storage quotas are additionally enforced from [`quotas.md`](quotas.md) (`422 quota_exceeded`).
+- **Optional malware scanner hook.** `attachments.scanner` in `config/itsm/attachments.json` (`enabled`, `command`, `args` with `{file}`, `timeoutSeconds`, `failClosed`) runs a local executable without a shell (e.g. `clamscan --no-summary {file}`), bounded by timeout. Infected files fail with `422 attachment_infected`; scanner errors/timeouts fail closed with `422 attachment_scan_failed` by default or fail open with `scanStatus: error` metadata when `failClosed: false`. No antivirus binary is bundled or downloaded by core.
+- **Audit trail.** Tenant `attachment_audit.json` (bounded, secret-free) records `uploaded`, `scanned`, `scan_rejected`, `downloaded`, `deleted`, `orphan_cleanup` and `retention_deleted` events. Admin roles can read it at `GET /api/attachments/audit?action=&attachmentId=&limit=`; operational audit is excluded from tenant exports and purged with the tenant.
 - **Integrity on every download.** The SHA-256 digest and byte length are stored at upload and re-verified before bytes are served; a changed/tampered/missing blob fails closed with `attachment_integrity_failed`.
 - **Safe download headers.** Downloads always use `Content-Disposition: attachment` (with RFC 5987 UTF-8 filename encoding and a sanitised ASCII fallback), `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and `Cross-Origin-Resource-Policy: same-origin`. Content is never rendered inline.
 - **Filename/path handling.** Display filenames are stripped of paths/control characters and bounded in length; storage identifiers are generated server-side (`att_...`) and validated against a strict pattern before any filesystem operation. There is no path traversal surface.
@@ -54,6 +56,13 @@ Adding an allowed type or changing limits is a configuration edit; no handler ch
 | POST | `/api/attachments` | Multipart upload: fields `entityType`, `entityId`, `file`, optional `description`. |
 | GET | `/api/attachments/{id}/download` | Authenticated, integrity-checked download as an attachment. |
 | DELETE | `/api/attachments/{id}` | Remove an attachment (uploader or parent-record manager). |
+| GET | `/api/attachments/audit` | Admin read model of upload/scan/download/delete/cleanup/retention audit events (`action`, `attachmentId`, `limit`). |
+
+## Orphan cleanup and retention
+
+`php bin/cleanup-attachments [--tenant=<slug|id>] [--dry-run] [--json]` scans tenant attachment blob directories and removes `att_*.bin` files that have no attachment metadata row; referenced blobs are never touched, dry-run previews candidates, and deletions are recorded in the attachment audit. Run it during maintenance windows; it rejects mutations on read-only stores.
+
+`php bin/retention` handles age-based retention for attachments and other tenant data; see [`retention.md`](retention.md). Scanner status (`scanStatus`/`scanError`) is returned in attachment list/upload data and rendered in the shared attachment panel when available.
 
 ## Frontend behaviour
 

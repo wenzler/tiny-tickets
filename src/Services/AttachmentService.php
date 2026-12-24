@@ -45,6 +45,8 @@ final class AttachmentService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
         private readonly ?TenantQuotaService $quotas = null,
+        private readonly ?AttachmentScannerService $scanner = null,
+        private readonly ?AttachmentAuditService $audit = null,
     ) {
     }
 
@@ -217,6 +219,7 @@ final class AttachmentService
             throw HttpException::validation($errors);
         }
         $this->quotas?->assertCanStoreAttachment($ctx->tenant->id, strlen($bytes));
+        $scan = $this->scanUpload($ctx, $bytes, $filename);
 
         $id = Ids::new('att');
         $sha256 = hash('sha256', $bytes);
@@ -235,6 +238,8 @@ final class AttachmentService
             uploadedById: $ctx->user->id,
             uploadedByName: $ctx->user->name,
             uploadedAt: $now,
+            scanStatus: $scan['status'],
+            scanError: ($scan['ok'] ?? true) ? null : (string) ($scan['message'] ?? ''),
         );
 
         $this->storage->write($id, $bytes, $ctx->tenant->id, AttachmentStorage::appForEntityType($entityType));
@@ -300,6 +305,7 @@ final class AttachmentService
             throw HttpException::validation($errors);
         }
         $this->quotas?->assertCanStoreAttachment($ctx->tenant->id, strlen($bytes));
+        $scan = $this->scanUpload($ctx, $bytes, $this->safeFilename($filename));
         $id = Ids::new('att');
         $attachment = new AttachmentDTO(
             id: $id,
@@ -315,6 +321,8 @@ final class AttachmentService
             uploadedById: $ctx->user->id,
             uploadedByName: $ctx->user->name,
             uploadedAt: Dates::now(),
+            scanStatus: $scan['status'],
+            scanError: ($scan['ok'] ?? true) ? null : (string) ($scan['message'] ?? ''),
         );
         $this->storage->write($id, $bytes, $ctx->tenant->id, AttachmentStorage::appForEntityType($entityType));
         try {
@@ -368,6 +376,10 @@ final class AttachmentService
         }
         $spec = $this->allowedSpecForExtension($attachment->extension);
         $contentType = is_array($spec) ? (string) ($spec['contentType'] ?? 'application/octet-stream') : 'application/octet-stream';
+        $this->audit?->record($ctx->tenant->id, 'downloaded', $attachment->id, $ctx->user->id, [
+            'filename' => $attachment->filename, 'entityType' => $attachment->entityType,
+            'entityId' => $attachment->entityId, 'sizeBytes' => $attachment->sizeBytes, 'sha256' => $attachment->sha256,
+        ]);
         return [
             'filename' => $attachment->filename,
             'mime' => $attachment->mime,
@@ -399,6 +411,9 @@ final class AttachmentService
         }
         $this->attachments->delete($ctx->tenant->id, $attachment->id);
         $this->storage->delete($attachment->id, $attachment->tenantId, AttachmentStorage::appForEntityType($attachment->entityType));
+        $this->audit?->record($ctx->tenant->id, 'deleted', $attachment->id, $ctx->user->id, [
+            'filename' => $attachment->filename, 'entityType' => $attachment->entityType, 'entityId' => $attachment->entityId,
+        ]);
         $this->events?->emit($ctx, 'tiny_tickets', 'attachment.deleted', [
             'attachmentId' => $attachment->id,
             'entityType' => $attachment->entityType,
@@ -409,6 +424,11 @@ final class AttachmentService
 
     private function emitUploaded(AuthContextDTO $ctx, AttachmentDTO $attachment): void
     {
+        $this->audit?->record($ctx->tenant->id, 'uploaded', $attachment->id, $ctx->user->id, [
+            'filename' => $attachment->filename, 'entityType' => $attachment->entityType,
+            'entityId' => $attachment->entityId, 'sizeBytes' => $attachment->sizeBytes,
+            'sha256' => $attachment->sha256, 'scanStatus' => $attachment->scanStatus ?? 'skipped',
+        ]);
         $this->events?->emit($ctx, 'tiny_tickets', 'attachment.uploaded', [
             'attachmentId' => $attachment->id,
             'entityType' => $attachment->entityType,
@@ -457,6 +477,8 @@ final class AttachmentService
             'uploadedById' => $attachment->uploadedById,
             'uploadedByName' => $attachment->uploadedByName,
             'uploadedAt' => $attachment->uploadedAt,
+            'scanStatus' => $attachment->scanStatus,
+            'scanError' => $attachment->scanError,
             'canDelete' => $canDelete,
             'access' => ['read' => true, 'delete' => $canDelete],
         ];
@@ -534,6 +556,26 @@ final class AttachmentService
         }
         if (in_array($extension, ['docx', 'xlsx', 'pptx', 'zip'], true) && !str_starts_with($bytes, "PK\x03\x04") && !str_starts_with($bytes, "PK\x05\x06")) {
             $errors['file'] = 'The archive/document content is not a valid ZIP-based file.';
+        }
+    }
+
+    /** @return array{status:string,ok:bool,message:string} */
+    private function scanUpload(AuthContextDTO $ctx, string $bytes, string $filename): array
+    {
+        if ($this->scanner === null) {
+            return ['status' => 'skipped', 'ok' => true, 'message' => 'Attachment scanner is unavailable.'];
+        }
+        try {
+            $result = $this->scanner->scan($bytes, $filename);
+            $this->audit?->record($ctx->tenant->id, 'scanned', null, $ctx->user->id, [
+                'filename' => $filename, 'status' => $result['status'], 'message' => $result['message'],
+            ]);
+            return $result;
+        } catch (HttpException $e) {
+            $this->audit?->record($ctx->tenant->id, 'scan_rejected', null, $ctx->user->id, [
+                'filename' => $filename, 'reason' => $e->errorCode, 'message' => $e->getMessage(),
+            ]);
+            throw $e;
         }
     }
 

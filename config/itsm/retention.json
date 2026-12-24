@@ -1,0 +1,18 @@
+{
+  "retention": {
+    "defaultMode": "anonymize",
+    "objectAgesDays": {
+      "tickets": 365,
+      "changes": 365,
+      "problems": 365,
+      "service_requests": 365,
+      "outbox": 30,
+      "feedback": 365,
+      "comments": 365,
+      "attachments": 365,
+      "pirs": 730,
+      "improvement_actions": 730
+    },
+    "notes": "CLI defaults for bin/retention. Governance lifecycle policies remain the tenant-configurable archive/retention layer; legal holds always block deletion/anonymisation."
+  }
+}

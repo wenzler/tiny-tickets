@@ -1,0 +1,71 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Safe orphan attachment-blob cleanup. Only blobs without attachment metadata
+ * are removed; dry-run shows candidates without deleting.
+ *
+ * Usage:
+ *   php bin/cleanup-attachments [--tenant=<slug|id>] [--dry-run] [--json]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+
+$args = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $args['help'] = '1';
+    } elseif (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $args[$parts[0]] = $parts[1] ?? '1';
+    }
+}
+if (isset($args['help'])) {
+    echo "Usage: php bin/cleanup-attachments [--tenant=<slug|id>] [--dry-run] [--json]\n";
+    echo "Removes orphan attachment blobs that have no attachment metadata. Referenced blobs are never deleted.\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+try {
+    $app = new App($config);
+    if (!$app->setup->isInitialized()) {
+        throw new RuntimeException('Tiny Tickets is not initialized yet.');
+    }
+    $dryRun = isset($args['dry-run']);
+    if (!$dryRun && $app->store->isReadOnly()) {
+        throw new RuntimeException('The data store is read-only; orphan cleanup cannot delete blobs.');
+    }
+    $tenantArg = trim((string) ($args['tenant'] ?? ''));
+    if ($tenantArg !== '') {
+        $tenant = $app->tenantsRepo->find($tenantArg) ?? $app->tenantsRepo->findBySlug($tenantArg);
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantArg);
+        }
+        $tenantIds = [$tenant->id];
+    } else {
+        $tenantIds = $app->store->tenantIds();
+    }
+    $results = [];
+    foreach ($tenantIds as $tenantId) {
+        $results[] = $app->attachmentMaintenance->cleanupOrphans($tenantId, $dryRun, 'cli');
+    }
+    if (isset($args['json'])) {
+        echo json_encode(['ok' => true, 'dryRun' => $dryRun, 'tenants' => $results], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        exit(0);
+    }
+    echo 'Attachment orphan cleanup ' . ($dryRun ? 'dry run' : 'complete') . ":\n";
+    foreach ($results as $row) {
+        echo sprintf("  tenant %s: scanned=%d orphans=%d deleted=%d bytesFreed=%d\n", $row['tenantId'], $row['scanned'], $row['orphanCount'], $row['deleted'], $row['freedBytes']);
+        foreach (array_slice($row['orphans'], 0, 20) as $orphan) {
+            echo sprintf("    %s  app=%s  bytes=%d\n", $orphan['id'], $orphan['appId'], $orphan['sizeBytes']);
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Attachment cleanup failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}

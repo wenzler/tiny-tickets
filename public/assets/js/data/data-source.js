@@ -758,6 +758,7 @@ export class HttpDataSource {
   }
   async deleteAttachment(id) { return (await this.http.delete(`/attachments/${encodeURIComponent(id)}`)).data; }
   async downloadAttachment(id) { return this.http.download(`/attachments/${encodeURIComponent(id)}/download`); }
+  async listAttachmentAudit(params = {}) { return (await this.http.get('/attachments/audit', params)).data; }
 
   // --- Doc Drawer documentation plugin ------------------------------------
   async listDrawerTemplates() { return (await this.http.get('/drawer/templates')).data; }

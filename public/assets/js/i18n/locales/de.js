@@ -8487,5 +8487,9 @@ export default {
   "errors.code.scim_invalid_filter": "Der SCIM-Filter ist ungültig oder wird nicht unterstützt.",
   "errors.code.scim_invalid_value": "Ein SCIM-Attributwert ist ungültig.",
   "errors.code.scim_uniqueness": "Eine SCIM-Ressource mit diesem eindeutigen Attribut existiert bereits.",
-  "errors.code.scim_not_found": "SCIM-Ressource nicht gefunden."
+  "errors.code.scim_not_found": "SCIM-Ressource nicht gefunden.",
+  "errors.code.attachment_infected": "Der Anhang wurde vom Malware-Scanner abgelehnt.",
+  "errors.code.attachment_scan_failed": "Der Anhang konnte nicht sicher gescannt werden und wurde abgelehnt.",
+  "ui.attachments.scanClean": "Scan sauber",
+  "ui.attachments.scanError": "Scanfehler"
 };

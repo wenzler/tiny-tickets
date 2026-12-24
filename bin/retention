@@ -1,0 +1,81 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Retention / anonymisation CLI for terminal records, outbox, feedback,
+ * comments, PIRs/actions and attachments.
+ *
+ * Usage:
+ *   php bin/retention [--tenant=<slug|id>] [--days=N] [--mode=anonymize|delete] [--types=tickets,outbox] [--dry-run] [--json]
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+
+$args = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $args['help'] = '1';
+    } elseif (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $args[$parts[0]] = $parts[1] ?? '1';
+    }
+}
+if (isset($args['help'])) {
+    echo "Usage: php bin/retention [--tenant=<slug|id>] [--days=N] [--mode=anonymize|delete] [--types=all|tickets,outbox,...] [--dry-run] [--json]\n";
+    echo "Applies safe retention to terminal records, outbox, feedback, comments, PIRs/actions and attachments. Legal holds and active records are never touched.\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+try {
+    $app = new App($config);
+    if (!$app->setup->isInitialized()) {
+        throw new RuntimeException('Tiny Tickets is not initialized yet.');
+    }
+    $tenantArg = trim((string) ($args['tenant'] ?? ''));
+    $tenantId = null;
+    if ($tenantArg !== '') {
+        $tenant = $app->tenantsRepo->find($tenantArg) ?? $app->tenantsRepo->findBySlug($tenantArg);
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantArg);
+        }
+        $tenantId = $tenant->id;
+    }
+    $dryRun = isset($args['dry-run']);
+    if (!$dryRun && $app->store->isReadOnly()) {
+        throw new RuntimeException('The data store is read-only; retention mutations cannot run (use --dry-run to preview).');
+    }
+    $options = [
+        'dryRun' => $dryRun,
+        'mode' => strtolower(trim((string) ($args['mode'] ?? 'anonymize'))),
+    ];
+    if (isset($args['days'])) {
+        $options['olderThanDays'] = max(1, (int) $args['days']);
+    }
+    if (isset($args['types']) && trim((string) $args['types']) !== '' && trim((string) $args['types']) !== 'all') {
+        $options['types'] = array_values(array_filter(array_map('trim', explode(',', (string) $args['types']))));
+    }
+    $summary = $app->retentionService->run($tenantId, $options);
+    if (isset($args['json'])) {
+        echo json_encode(['ok' => true] + $summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        exit(0);
+    }
+    echo sprintf("Retention %s (%s, %s)\n", $dryRun ? 'dry run' : 'complete', $summary['mode'], $dryRun ? 'no changes written' : 'applied');
+    foreach ($summary['tenants'] as $tid => $data) {
+        $totals = $data['_totals'] ?? [];
+        echo sprintf("  tenant %s: anonymised=%d deleted=%d skipHolds=%d\n", $tid, $totals['anonymised'] ?? 0, $totals['deleted'] ?? 0, $totals['skippedHolds'] ?? 0);
+        foreach ($data as $type => $row) {
+            if ($type === '_totals') {
+                continue;
+            }
+            echo sprintf("    %-20s scanned=%d eligible=%d anonymised=%d deleted=%d skippedHolds=%d\n", $type, $row['scanned'] ?? 0, $row['eligible'] ?? 0, $row['anonymised'] ?? 0, $row['deleted'] ?? 0, $row['skippedHolds'] ?? 0);
+        }
+    }
+} catch (Throwable $e) {
+    fwrite(STDERR, 'Retention failed: ' . $e->getMessage() . "\n");
+    exit(1);
+}

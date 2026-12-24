@@ -23162,6 +23162,241 @@ test('SCIM 2.0 provisioning, deprovisioning, tenant quotas, rate limits and life
     }
 });
 
+
+test('attachment scanner/audit/orphan cleanup and retention CLI protect active records and legal holds', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/attach-retention-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    try {
+        $scanner = $root . '/scanner.sh';
+        file_put_contents($scanner, "#!/bin/sh\nif grep -q INFECTED \"\$1\"; then echo 'EICAR FOUND'; exit 1; fi\nexit 0\n");
+        chmod($scanner, 0755);
+        $slow = $root . '/slow-scanner.sh';
+        file_put_contents($slow, "#!/bin/sh\nsleep 5\nexit 0\n");
+        chmod($slow, 0755);
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_attret_' . $tag, 'lifetime' => 3600];
+        $cfg['attachment_scanner'] = ['enabled' => true, 'command' => $scanner, 'args' => ['{file}'], 'timeoutSeconds' => 2, 'failClosed' => true];
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Retention Tenant ' . $tag, 'tenantSlug' => 'ret-tenant-' . $tag,
+            'supportEmail' => 'help.' . $tag . '@example.test', 'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Ret Admin', 'adminEmail' => 'ret.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123', 'groupName' => 'Service Desk',
+        ]);
+        $tenant = $setup['tenant'];
+        $tenantId = $tenant->id;
+        $adminCtx = $app->auth->contextForUser($setup['user'], $tenantId);
+        $makeTicket = static function (string $title) use ($app, $adminCtx): array {
+            return $app->ticketService->create($adminCtx, [
+                'title' => $title, 'description' => 'Retention fixture incident description.',
+                'category' => 'other', 'impact' => 'low', 'urgency' => 'low',
+                'requesterName' => 'Retention Requester', 'requesterEmail' => 'retention.requester@example.test',
+                'notifyRequester' => false,
+            ]);
+        };
+
+        // Scanner hook: clean upload succeeds, infected fails closed, timeout/error handled.
+        $cleanPath = $root . '/clean.txt';
+        file_put_contents($cleanPath, 'clean attachment text');
+        $cleanFile = ['name' => 'clean.txt', 'type' => 'text/plain', 'tmp_name' => $cleanPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($cleanPath)];
+        $activeTicket = $makeTicket('Active retention ticket ' . $tag);
+        $uploaded = $app->attachmentService->upload($adminCtx, 'ticket', (string) $activeTicket['id'], $cleanFile, 'clean scan');
+        same('clean', $uploaded->scanStatus, 'clean attachment records scanner status');
+        $infectedPath = $root . '/infected.txt';
+        file_put_contents($infectedPath, "INFECTED payload\n");
+        $infectedFile = ['name' => 'infected.txt', 'type' => 'text/plain', 'tmp_name' => $infectedPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($infectedPath)];
+        $scanErr = expectHttp(fn () => $app->attachmentService->upload($adminCtx, 'ticket', (string) $activeTicket['id'], $infectedFile, 'bad'), 422, 'attachment_infected');
+        ok(str_contains(strtolower($scanErr->getMessage()), 'infected') || str_contains($scanErr->getMessage(), 'malware'), 'infected upload explains rejection');
+        same(1, count($app->attachmentService->itemsForEntity($tenantId, 'ticket', (string) $activeTicket['id'])), 'rejected attachment is not stored');
+        $openScanner = new \TinyTickets\Services\AttachmentScannerService($app->itsm, ['enabled' => true, 'command' => $root . '/missing-scanner', 'args' => ['{file}'], 'failClosed' => false]);
+        $openResult = $openScanner->scan('hello', 'hello.txt');
+        same('error', $openResult['status'], 'fail-open scanner reports error status');
+        same(false, $openResult['ok'], 'fail-open scanner returns not ok');
+        $closedScanner = new \TinyTickets\Services\AttachmentScannerService($app->itsm, ['enabled' => true, 'command' => $root . '/missing-scanner', 'args' => ['{file}'], 'failClosed' => true]);
+        expectHttp(fn () => $closedScanner->scan('hello', 'hello.txt'), 422, 'attachment_scan_failed');
+        $timeoutScanner = new \TinyTickets\Services\AttachmentScannerService($app->itsm, ['enabled' => true, 'command' => $slow, 'args' => ['{file}'], 'timeoutSeconds' => 1, 'failClosed' => true]);
+        expectHttp(fn () => $timeoutScanner->scan('hello', 'hello.txt'), 422, 'attachment_scan_failed');
+
+        // Download and delete audit events + audit endpoint permissions.
+        $app->attachmentService->download($adminCtx, $uploaded->id);
+        $downloadedPath = $root . '/delete-me.txt';
+        file_put_contents($downloadedPath, 'delete audit fixture');
+        $deleteFile = ['name' => 'delete-me.txt', 'type' => 'text/plain', 'tmp_name' => $downloadedPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($downloadedPath)];
+        $toDelete = $app->attachmentService->upload($adminCtx, 'ticket', (string) $activeTicket['id'], $deleteFile, 'delete audit');
+        $app->attachmentService->delete($adminCtx, $toDelete->id);
+        $audit = $app->attachmentAudit->list($adminCtx);
+        $actions = array_column($audit['items'], 'action');
+        ok(in_array('uploaded', $actions, true) && in_array('downloaded', $actions, true) && in_array('deleted', $actions, true), 'attachment audit records upload/download/delete');
+        $auditRaw = (string) file_get_contents($root . '/data/tenants/' . $tenantId . '/attachment_audit.json');
+        ok(!str_contains($auditRaw, $cleanPath), 'attachment audit stores no temporary paths or secrets');
+        $requester = $app->userService->create($adminCtx, [
+            'name' => 'Ret Requester ' . $tag, 'email' => 'ret.requester.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'RetPass!12345', 'active' => true,
+        ]);
+        $requesterCtx = $app->auth->contextForUser($requester, $tenantId);
+        expectHttp(fn () => $app->attachmentAudit->list($requesterCtx), 403, 'forbidden');
+
+        // Orphan cleanup: referenced blob kept; orphan removed only when not dry-run.
+        $orphanId = 'att_' . str_repeat('a', 16);
+        $orphanBytes = 'orphan bytes';
+        $app->attachmentStorage->write($orphanId, $orphanBytes, $tenantId, 'tiny_tickets');
+        $dryOrphans = $app->attachmentMaintenance->cleanupOrphans($tenantId, true, $setup['user']->id);
+        same(1, $dryOrphans['orphanCount'], 'dry run finds orphan blob');
+        same(0, $dryOrphans['deleted'], 'dry run deletes nothing');
+        ok($app->attachmentStorage->exists($orphanId, $tenantId, 'tiny_tickets'), 'orphan blob remains after dry run');
+        $realOrphans = $app->attachmentMaintenance->cleanupOrphans($tenantId, false, $setup['user']->id);
+        same(1, $realOrphans['deleted'], 'cleanup deletes orphan blob');
+        ok(!$app->attachmentStorage->exists($orphanId, $tenantId, 'tiny_tickets'), 'orphan blob removed');
+        ok($app->attachmentStorage->exists($uploaded->id, $tenantId, 'tiny_tickets'), 'referenced blob survives orphan cleanup');
+        $audit2 = $app->attachmentAudit->list($adminCtx, ['action' => 'orphan_cleanup']);
+        same(1, $audit2['total'], 'orphan cleanup recorded in attachment audit');
+
+        // Prepare old terminal records, active record, legal hold and audit/log data.
+        $mutateTicket = static function (string $id, callable $fn) use ($app, $tenantId): void {
+            $app->store->mutateTenant($tenantId, 'tickets.json', static function (array &$doc) use ($id, $fn): void {
+                foreach (($doc['items'] ?? []) as $index => $item) {
+                    if (is_array($item) && ($item['id'] ?? '') === $id) {
+                        $doc['items'][$index] = $fn($item);
+                        return;
+                    }
+                }
+            }, ['version' => 1, 'items' => []]);
+        };
+        $oldTicket = $makeTicket('Old closed retention ticket ' . $tag);
+        $heldTicket = $makeTicket('Held closed retention ticket ' . $tag);
+        $oldTicketId = (string) $oldTicket['id'];
+        $heldTicketId = (string) $heldTicket['id'];
+        $oldDate = '2020-01-01T00:00:00Z';
+        $makeOldClosed = static function (string $name) use ($oldDate): callable {
+            return static function (array $item) use ($oldDate, $name): array {
+                $item['status'] = 'closed';
+                $item['closedAt'] = $oldDate;
+                $item['createdAt'] = $oldDate;
+                $item['updatedAt'] = $oldDate;
+                $item['requester']['name'] = $name;
+                $item['requester']['email'] = strtolower(str_replace(' ', '.', $name)) . '@example.test';
+                $item['comments'][] = ['id' => 'cmt_old_' . substr(md5($name), 0, 8), 'authorId' => 'usr_old', 'authorName' => 'Old Author', 'body' => 'Old private comment body', 'visibility' => 'internal', 'createdAt' => $oldDate];
+                return $item;
+            };
+        };
+        $mutateTicket($oldTicketId, $makeOldClosed('Old Person One'));
+        $mutateTicket($heldTicketId, $makeOldClosed('Held Person Two'));
+        // Add old attachment on old ticket and backdate it.
+        $oldAttPath = $root . '/old-attachment.txt';
+        file_put_contents($oldAttPath, 'old attachment content');
+        $oldAttFile = ['name' => 'old-attachment.txt', 'type' => 'text/plain', 'tmp_name' => $oldAttPath, 'error' => UPLOAD_ERR_OK, 'size' => filesize($oldAttPath)];
+        $oldAttachment = $app->attachmentService->upload($adminCtx, 'ticket', $oldTicketId, $oldAttFile, 'old');
+        $app->store->mutateTenant($tenantId, 'attachments.json', static function (array &$doc) use ($oldAttachment): void {
+            foreach (($doc['items'] ?? []) as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? '') === $oldAttachment->id) {
+                    $doc['items'][$index]['uploadedAt'] = '2020-01-01T00:00:00Z';
+                }
+            }
+        }, ['version' => 1, 'items' => []]);
+        // Old outbox and feedback rows.
+        $app->store->mutateTenant($tenantId, 'outbox.json', static function (array &$doc) use ($tenantId, $oldDate): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'][] = [
+                'id' => 'msg_old_' . substr(md5($tenantId), 0, 8), 'tenantId' => $tenantId, 'ticketId' => '', 'ticketNumber' => '',
+                'kind' => 'update', 'toEmail' => 'old.recipient@example.test', 'toName' => 'Old Recipient', 'replyTo' => null,
+                'subject' => 'Old private subject', 'textBody' => 'Old private email body', 'htmlBody' => '<p>Old private email body</p>',
+                'status' => 'sent', 'transport' => 'smtp', 'error' => null, 'attempts' => 1,
+                'createdAt' => $oldDate, 'updatedAt' => $oldDate, 'sentAt' => $oldDate,
+            ];
+        }, ['version' => 1, 'items' => []]);
+        $app->store->mutateTenant($tenantId, 'feedback.json', static function (array &$doc) use ($tenantId, $oldDate): void {
+            $doc['version'] = 1;
+            $doc['items'] = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'][] = [
+                'id' => 'fb_old_' . substr(md5($tenantId), 0, 8), 'tenantId' => $tenantId, 'ticketId' => 'tkt_old', 'ticketNumber' => 'INC-OLD',
+                'ticketTitle' => 'Old', 'status' => 'submitted', 'score' => 5, 'resolved' => true, 'comment' => 'Personal feedback comment',
+                'consentContact' => true, 'expiresAt' => $oldDate, 'submittedAt' => $oldDate, 'createdAt' => $oldDate, 'updatedAt' => $oldDate,
+            ];
+        }, ['version' => 1, 'items' => []]);
+        $hold = $app->archiveHoldService->create($adminCtx, [
+            'objectType' => 'tickets', 'objectId' => $heldTicketId, 'reason' => 'Litigation hold fixture', 'reference' => 'LEGAL-' . $tag,
+        ]);
+
+        // Dry run changes nothing and reports the held record.
+        $dry = $app->retentionService->run($tenantId, ['dryRun' => true, 'mode' => 'anonymize']);
+        $dryTickets = $dry['tenants'][$tenantId]['tickets'] ?? [];
+        ok(($dryTickets['eligible'] ?? 0) >= 2 && ($dryTickets['skippedHolds'] ?? 0) === 1, 'retention dry-run detects eligible records and legal hold');
+        $oldAfterDry = null;
+        foreach ($app->store->readTenant($tenantId, 'tickets.json', ['items' => []])['items'] as $row) {
+            if (($row['id'] ?? '') === $oldTicketId) { $oldAfterDry = $row; }
+        }
+        same('Old Person One', $oldAfterDry['requester']['name'] ?? null, 'retention dry run leaves data untouched');
+
+        // Anonymise mode: old unheld record/outbox/feedback/attachment anonymised or removed; held and active untouched.
+        $anon = $app->retentionService->run($tenantId, ['dryRun' => false, 'mode' => 'anonymize']);
+        $ticketsDoc = $app->store->readTenant($tenantId, 'tickets.json', ['items' => []]);
+        $byId = [];
+        foreach ($ticketsDoc['items'] as $row) { $byId[$row['id'] ?? ''] = $row; }
+        same('Anonymised requester', $byId[$oldTicketId]['requester']['name'] ?? null, 'old terminal ticket requester anonymised');
+        ok(str_contains((string) ($byId[$oldTicketId]['requester']['email'] ?? ''), '@deleted.invalid'), 'old requester email anonymised');
+        same('[anonymised]', $byId[$oldTicketId]['comments'][0]['body'] ?? null, 'old embedded comment anonymised');
+        same('Held Person Two', $byId[$heldTicketId]['requester']['name'] ?? null, 'legal-held ticket is not anonymised');
+        same('Retention Requester', $byId[(string) $activeTicket['id']]['requester']['name'] ?? null, 'active ticket is not touched');
+        $outboxDoc = $app->store->readTenant($tenantId, 'outbox.json', ['items' => []]);
+        same('anonymised@deleted.invalid', str_starts_with((string) ($outboxDoc['items'][0]['toEmail'] ?? ''), 'anonymised+') ? 'anonymised@deleted.invalid' : (string) ($outboxDoc['items'][0]['toEmail'] ?? ''), 'old outbox email anonymised');
+        same('[anonymised]', $outboxDoc['items'][0]['subject'] ?? null, 'old outbox subject anonymised');
+        $feedbackDoc = $app->store->readTenant($tenantId, 'feedback.json', ['items' => []]);
+        same(null, $feedbackDoc['items'][0]['comment'] ?? null, 'old feedback comment anonymised');
+        same(false, $feedbackDoc['items'][0]['consentContact'] ?? null, 'old feedback consent cleared');
+        same(null, $app->attachmentsRepo->find($tenantId, $oldAttachment->id), 'old attachment metadata removed by retention');
+        ok(!$app->attachmentStorage->exists($oldAttachment->id, $tenantId, 'tiny_tickets'), 'old attachment blob removed by retention');
+
+        // Release hold and hard-delete old terminal records/outbox/feedback.
+        $app->archiveHoldService->release($adminCtx, $hold['id'], 'Hold released for retention fixture');
+        $del = $app->retentionService->run($tenantId, ['dryRun' => false, 'mode' => 'delete']);
+        $ticketsDoc2 = $app->store->readTenant($tenantId, 'tickets.json', ['items' => []]);
+        $remainingIds = array_column($ticketsDoc2['items'], 'id');
+        ok(!in_array($oldTicketId, $remainingIds, true) && !in_array($heldTicketId, $remainingIds, true), 'delete mode removes old terminal records after hold release');
+        ok(in_array((string) $activeTicket['id'], $remainingIds, true), 'delete mode never removes active records');
+        same([], $app->store->readTenant($tenantId, 'outbox.json', ['items' => []])['items'], 'delete mode removes old outbox rows');
+        same([], $app->store->readTenant($tenantId, 'feedback.json', ['items' => []])['items'], 'delete mode removes old feedback rows');
+        $runs = $app->store->readTenant($tenantId, 'retention_runs.json', ['items' => []]);
+        ok(count($runs['items'] ?? []) >= 2, 'retention runs are logged per tenant');
+
+        // Read-only deployment refuses retention mutations but dry-run works.
+        $roCfg = $cfg;
+        $roCfg['read_only'] = true;
+        $roApp = new App($roCfg);
+        $refused = false;
+        try { $roApp->retentionService->run($tenantId, ['dryRun' => false, 'mode' => 'delete']); } catch (Throwable $e) { $refused = str_contains($e->getMessage(), 'read-only'); }
+        ok($refused, 'retention mutations refuse read-only stores');
+        $roDry = $roApp->retentionService->run($tenantId, ['dryRun' => true, 'mode' => 'anonymize']);
+        ok(isset($roDry['tenants'][$tenantId]), 'retention dry-run works in read-only mode');
+
+        // CLI help documents retention and cleanup commands.
+        $out = [];
+        $code = 0;
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/retention') . ' --help 2>&1', $out, $code);
+        same(0, $code, 'retention CLI help works');
+        ok(str_contains(implode("\n", $out), '--mode=anonymize|delete') && str_contains(implode("\n", $out), '--dry-run'), 'retention CLI documents modes and dry-run');
+        $out2 = [];
+        $code2 = 0;
+        exec(escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(dirname(__DIR__) . '/bin/cleanup-attachments') . ' --help 2>&1', $out2, $code2);
+        same(0, $code2, 'attachment cleanup CLI help works');
+        ok(str_contains(implode("\n", $out2), 'orphan'), 'attachment cleanup CLI documents orphan cleanup');
+    } finally {
+        $cleanupDir($root);
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

@@ -18,6 +18,8 @@ final class AttachmentDTO
         public string $uploadedById,
         public string $uploadedByName,
         public string $uploadedAt,
+        public ?string $scanStatus = null,
+        public ?string $scanError = null,
     ) {}
 
     /** @param array<string,mixed> $d */
@@ -37,6 +39,8 @@ final class AttachmentDTO
             (string)($d['uploadedById']??''),
             (string)($d['uploadedByName']??''),
             (string)($d['uploadedAt']??''),
+            isset($d['scanStatus']) && $d['scanStatus'] !== '' ? (string)$d['scanStatus'] : null,
+            isset($d['scanError']) && $d['scanError'] !== '' ? (string)$d['scanError'] : null,
         );
     }
 
@@ -46,7 +50,7 @@ final class AttachmentDTO
         return [
             'id'=>$this->id,'tenantId'=>$this->tenantId,'entityType'=>$this->entityType,'entityId'=>$this->entityId,
             'filename'=>$this->filename,'mime'=>$this->mime,'extension'=>$this->extension,'sizeBytes'=>$this->sizeBytes,
-            'sha256'=>$this->sha256,'description'=>$this->description,'uploadedById'=>$this->uploadedById,'uploadedByName'=>$this->uploadedByName,'uploadedAt'=>$this->uploadedAt,
+            'sha256'=>$this->sha256,'description'=>$this->description,'uploadedById'=>$this->uploadedById,'uploadedByName'=>$this->uploadedByName,'uploadedAt'=>$this->uploadedAt,'scanStatus'=>$this->scanStatus,'scanError'=>$this->scanError,
         ];
     }
 }

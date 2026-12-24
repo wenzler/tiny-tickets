@@ -8487,5 +8487,9 @@ export default {
   "errors.code.scim_invalid_filter": "Некорректный или неподдерживаемый фильтр SCIM.",
   "errors.code.scim_invalid_value": "Некорректное значение атрибута SCIM.",
   "errors.code.scim_uniqueness": "Ресурс SCIM с этим уникальным атрибутом уже существует.",
-  "errors.code.scim_not_found": "Ресурс SCIM не найден."
+  "errors.code.scim_not_found": "Ресурс SCIM не найден.",
+  "errors.code.attachment_infected": "Вложение отклонено антивирусным сканером.",
+  "errors.code.attachment_scan_failed": "Не удалось безопасно проверить вложение, загрузка отклонена.",
+  "ui.attachments.scanClean": "проверено",
+  "ui.attachments.scanError": "ошибка проверки"
 };
