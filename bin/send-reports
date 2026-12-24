@@ -1,0 +1,127 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+/**
+ * Schedule due report subscriptions onto the durable job queue.
+ *
+ * Usage:
+ *   php bin/send-reports [--tenant=<slug|id>] [--subscription=<id>] [--dry-run] [--json]
+ *
+ * Run from cron (for example every minute) together with bin/job-worker --once.
+ * The worker renders the KPI CSV and queues outbox emails; core never sends SMTP.
+ */
+
+$root = dirname(__DIR__);
+require $root . '/src/Autoload.php';
+
+use TinyTickets\App;
+use TinyTickets\Core\HttpException;
+
+$args = [];
+foreach (array_slice($argv ?? [], 1) as $arg) {
+    if ($arg === '--help' || $arg === '-h') {
+        $args['help'] = '1';
+    } elseif (str_starts_with($arg, '--')) {
+        $parts = explode('=', substr($arg, 2), 2);
+        $args[$parts[0]] = $parts[1] ?? '1';
+    }
+}
+if (isset($args['help'])) {
+    echo "Usage: php bin/send-reports [--tenant=<slug|id>] [--subscription=<id>] [--dry-run] [--json]\n";
+    echo "Enqueues due scheduled report jobs (report_deliver). Run bin/job-worker --once to queue outbox emails.\n";
+    exit(0);
+}
+$config = require $root . '/config/config.php';
+$json = isset($args['json']);
+$dryRun = isset($args['dry-run']);
+try {
+    $app = new App($config);
+    if (!$app->setup->isInitialized()) {
+        throw new RuntimeException('Tiny Tickets is not initialized yet.');
+    }
+    $tenantId = null;
+    $tenantArg = trim((string) ($args['tenant'] ?? ''));
+    if ($tenantArg !== '') {
+        $tenant = $app->tenantsRepo->find($tenantArg) ?? $app->tenantsRepo->findBySlug($tenantArg);
+        if ($tenant === null) {
+            throw new RuntimeException('Tenant not found: ' . $tenantArg);
+        }
+        $tenantId = $tenant->id;
+    }
+    if (isset($args['subscription'])) {
+        if ($dryRun) {
+            throw new RuntimeException('--dry-run cannot be combined with --subscription (manual run enqueue).');
+        }
+        $subscriptionId = trim((string) $args['subscription']);
+        $tenantIds = $tenantId !== null ? [$tenantId] : array_map(static fn ($t) => $t->id, $app->tenantsRepo->all());
+        $found = null;
+        foreach ($tenantIds as $candidateTenantId) {
+            $tenant = $app->tenantsRepo->find($candidateTenantId);
+            if ($tenant === null) {
+                continue;
+            }
+            $admin = null;
+            foreach ($app->usersRepo->forTenant($candidateTenantId) as $user) {
+                if ($user->active && !$user->apiOnly && $user->hasRole(\TinyTickets\Support\Roles::TENANT_ADMIN)) {
+                    $admin = $user;
+                    break;
+                }
+            }
+            if ($admin === null) {
+                continue;
+            }
+            $ctx = $app->auth->contextForUser($admin, $candidateTenantId);
+            try {
+                $result = $app->reportSubscriptions->enqueueNow($ctx, $subscriptionId);
+                $found = ['tenant' => $tenant->slug, 'subscriptionId' => $subscriptionId] + $result;
+                break;
+            } catch (HttpException $e) {
+                if ($e->errorCode !== 'report_subscription_not_found') {
+                    throw $e;
+                }
+            }
+        }
+        if ($found === null) {
+            throw new RuntimeException('Report subscription not found: ' . $subscriptionId);
+        }
+        if ($json) {
+            echo json_encode(['ok' => true] + $found, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+        } else {
+            echo sprintf("Queued report delivery job %s for subscription %s (%s)\n", $found['jobId'], $subscriptionId, $found['tenant']);
+        }
+        exit(0);
+    }
+    if (!$dryRun && $app->store->isReadOnly()) {
+        throw new RuntimeException('The data store is read-only; scheduled report jobs cannot be enqueued.');
+    }
+    $summary = $app->reportSubscriptions->enqueueDue($tenantId, $dryRun);
+    if ($json) {
+        echo json_encode(['ok' => true, 'dryRun' => $dryRun] + $summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+    } else {
+        echo sprintf(
+            "Scheduled reports%s: checked=%d due=%d enqueued=%d skipped=%d\n",
+            $dryRun ? ' dry run' : '',
+            $summary['checked'],
+            $summary['due'],
+            $summary['enqueued'],
+            $summary['skipped']
+        );
+        foreach ($summary['jobs'] as $job) {
+            echo sprintf(
+                "  %s  %s  %s  %s\n",
+                $job['name'] ?? $job['subscriptionId'],
+                $job['periodKey'] ?? '',
+                $job['scheduledFor'] ?? '',
+                $job['jobId'] ?? 'due'
+            );
+        }
+    }
+} catch (HttpException $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+} catch (Throwable $e) {
+    fwrite(STDERR, $e->getMessage() . "\n");
+    exit(1);
+}

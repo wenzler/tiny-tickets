@@ -224,6 +224,8 @@ final class RoutePolicyCatalog
             } else {
                 $candidates = ['project'];
             }
+        } elseif (str_starts_with($path, '/api/reports/subscriptions') || str_starts_with($path, '/api/reports/runs')) {
+            $candidates = ['report_subscription'];
         } elseif (str_starts_with($path, '/api/operations') || str_starts_with($path, '/api/reports')) {
             $candidates = ['report'];
         } elseif (str_starts_with($path, '/api/governance/compliance/assessments')) {
@@ -419,6 +421,13 @@ final class RoutePolicyCatalog
             'PATCH /api/platform/main-app' => ['main_app'],
             'GET /api/workspace/plugins' => ['overview', 'manage_plugins'],
             'PATCH /api/workspace/plugins/{id}' => ['manage_plugins'],
+            'GET /api/reports/subscriptions' => ['read'],
+            'POST /api/reports/subscriptions' => ['create'],
+            'GET /api/reports/subscriptions/{id}' => ['read'],
+            'PATCH /api/reports/subscriptions/{id}' => ['update'],
+            'DELETE /api/reports/subscriptions/{id}' => ['delete'],
+            'POST /api/reports/subscriptions/{id}/run' => ['run'],
+            'GET /api/reports/runs' => ['read_log', 'read'],
             'GET /api/notifications' => ['read'],
             'POST /api/notifications/{id}/retry' => ['retry'],
             'GET /api/webhooks' => ['read'],

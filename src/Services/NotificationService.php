@@ -159,6 +159,65 @@ final class NotificationService
     }
 
     /**
+     * Queue a generic tenant-scoped transactional email (scheduled report,
+     * password reset/invite, account notice) through the configured mail
+     * queue. Delivery still belongs to the mail agent.
+     */
+    public function queueTransactionalEmail(
+        TenantDTO $tenant,
+        string $toEmail,
+        string $toName,
+        string $kind,
+        string $subject,
+        string $textBody,
+        string $htmlBody,
+        ?string $groupId = null,
+        ?string $reference = null,
+    ): ?OutboxMessageDTO {
+        $toEmail = strtolower(trim($toEmail));
+        if (!Input::isEmail($toEmail)) {
+            return null;
+        }
+        if ($this->privacy->isRestrictedEmail($tenant->id, $toEmail)) {
+            return null;
+        }
+        $queue = $this->resolveQueue($tenant, $groupId);
+        if (!$queue->enabled || !$queue->outboundEnabled || !Input::isEmail($queue->email)) {
+            return null;
+        }
+        $domain = substr(strrchr($queue->email, '@') ?: '@tiny-tickets.local', 1);
+        $messageId = '<' . bin2hex(random_bytes(12)) . '@' . $domain . '>';
+        $now = Dates::now();
+        $message = new OutboxMessageDTO(
+            id: Ids::new('msg'),
+            tenantId: $tenant->id,
+            ticketId: '',
+            ticketNumber: $reference ?? '',
+            kind: $kind,
+            toEmail: $toEmail,
+            toName: trim($toName),
+            replyTo: null,
+            subject: $this->sanitizeSubject($subject),
+            textBody: $textBody,
+            htmlBody: $htmlBody,
+            status: OutboxMessageDTO::STATUS_QUEUED,
+            transport: null,
+            error: null,
+            attempts: 0,
+            createdAt: $now,
+            updatedAt: $now,
+            sentAt: null,
+            queueId: $queue->id,
+            queueEmail: $queue->email,
+            messageId: $messageId,
+            leaseToken: null,
+            leaseExpiresAt: null,
+        );
+        $this->outbox->save($message);
+        return $message;
+    }
+
+    /**
      * Queue a transactional update for a Work Plaza service request (e.g. a
      * manager approval/rejection decision). Core still only renders into the
      * outbox; delivery remains the mail agent's job.

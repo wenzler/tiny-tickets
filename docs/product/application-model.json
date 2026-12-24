@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.5",
+  "modelVersion": "2026.12.24.6",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -94,8 +94,7 @@
           "Full engineering implementation detail beyond change/test/rollback summaries"
         ],
         "gapIds": [
-          "gap_service_risk_register",
-          "gap_kpi_reporting_exports"
+          "gap_service_risk_register"
         ]
       },
       {
@@ -178,8 +177,7 @@
         "gapIds": [
           "gap_product_goals_backlog_roadmap",
           "gap_knowledge_quality_loop",
-          "gap_shared_tasks_approvals",
-          "gap_kpi_reporting_exports"
+          "gap_shared_tasks_approvals"
         ]
       },
       {
@@ -217,7 +215,6 @@
         "gapIds": [
           "gap_product_area_ownership",
           "gap_product_goals_backlog_roadmap",
-          "gap_kpi_reporting_exports",
           "gap_shared_tasks_approvals"
         ]
       },
@@ -253,7 +250,6 @@
         ],
         "gapIds": [
           "gap_portfolio_inventory_finance",
-          "gap_kpi_reporting_exports",
           "gap_strategy_traceability",
           "gap_product_area_ownership"
         ]
@@ -290,7 +286,6 @@
         "gapIds": [
           "gap_strategy_traceability",
           "gap_portfolio_inventory_finance",
-          "gap_kpi_reporting_exports",
           "gap_product_goals_backlog_roadmap"
         ]
       },
@@ -1557,11 +1552,12 @@
         "owned-scope/per-service CSAT aggregation",
         "standard KPI definitions, bounded date/scope filters, metricFormats and CSV exports",
         "offline checksummed per-tenant KPI read-model snapshots",
-        "service profile and cross-service operations read models"
+        "service profile and cross-service operations read models",
+        "customer/contract dashboard breakdown and filters",
+        "scheduled KPI CSV report subscriptions via durable jobs and mail outbox"
       ],
       "doesNotOwn": [
         "incident SLA clocks (incidents)",
-        "dedicated customer/contract dashboards and scheduled report delivery (#12)",
         "portfolio/product-area/investment reporting until those data models exist"
       ],
       "entities": [
@@ -1624,11 +1620,14 @@
         "public/assets/js/pages/reports.js",
         "public/assets/js/pages/report-kpis.js",
         "public/assets/js/pages/services.js",
-        "public/assets/js/pages/operations.js"
+        "public/assets/js/pages/operations.js",
+        "src/Services/ReportSubscriptionService.php",
+        "src/Services/ReportDeliveryJobHandler.php",
+        "src/Controllers/ReportSubscriptionController.php",
+        "bin/send-reports",
+        "config/forms/report_subscription.json"
       ],
-      "gapIds": [
-        "gap_kpi_reporting_exports"
-      ]
+      "gapIds": []
     },
     {
       "id": "continual_improvement",
@@ -3629,9 +3628,9 @@
     {
       "id": "kpi_reporting_exports",
       "label": "Reporting/KPI suite, customer/contract dashboards and scheduled exports",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "slm_reporting",
-      "summary": "Standard KPI definitions with date-range/timezone/scope filters and metricFormats, incident/request/change/release/problem/knowledge/improvement/customer-contract KPIs, report definitions API, CSV export with formula-injection escaping, KPI report UI and offline checksummed per-tenant read-model snapshots are implemented; dedicated customer/contract dashboard views and scheduled report delivery remain.",
+      "summary": "Standard KPI definitions with date-range/timezone/scope filters and metricFormats, incident/request/change/release/problem/knowledge/improvement/customer-contract KPIs, report definitions API, CSV export with formula-injection escaping and customer/contract dashboard rows, KPI report UI with customer/contract filters and tables, offline checksummed per-tenant read-model snapshots, and tenant-scoped scheduled KPI CSV report subscriptions delivered by durable report_deliver jobs through the tenant mail outbox via bin/send-reports (no direct SMTP) are implemented.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3653,17 +3652,21 @@
         "config/itsm/reports.json",
         "bin/reporting-read-model",
         "public/assets/js/pages/report-kpis.js",
-        "public/assets/js/pages/reports.js"
+        "public/assets/js/pages/reports.js",
+        "src/Services/ReportSubscriptionService.php",
+        "src/Services/ReportDeliveryJobHandler.php",
+        "src/Controllers/ReportSubscriptionController.php",
+        "bin/send-reports",
+        "config/forms/report_subscription.json"
       ],
       "issues": [
         "#12"
       ],
-      "gapIds": [
-        "gap_kpi_reporting_exports"
-      ],
+      "gapIds": [],
       "docs": [
         "docs/reporting.md",
-        "docs/itsm-modules.md"
+        "docs/itsm-modules.md",
+        "docs/jobs.md"
       ]
     },
     {
@@ -3698,7 +3701,7 @@
       "label": "SQL/PDO backend, PostgreSQL partitions, scoped search and background jobs",
       "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Per-tenant isolated storage volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with monthly time partitions for high-volume records and yearly archive_records partitions (#18), scoped full-text search using SQLite FTS5 and PostgreSQL tsvector/GIN with recent-by-default term search, bounded history/archive date ranges and indexed exact reference/id lookup (#19), tenant-runtime durable leased background jobs/CLI worker (#20), tenant blob/cold-archive storage, portable backup/restore into fresh volumes, and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. Global shared storage drivers and backend-to-backend migration scripts were removed by DEC-060. Scheduled report delivery is covered by gap_kpi_reporting_exports.",
+      "summary": "Per-tenant isolated storage volumes (JSON directory, SQLite file or dedicated PostgreSQL database) with monthly time partitions for high-volume records and yearly archive_records partitions (#18), scoped full-text search using SQLite FTS5 and PostgreSQL tsvector/GIN with recent-by-default term search, bounded history/archive date ranges and indexed exact reference/id lookup (#19), tenant-runtime durable leased background jobs/CLI worker (#20), tenant blob/cold-archive storage, portable backup/restore into fresh volumes, and bounded reporting read models/KPI aggregates with offline checksummed snapshots (#21) are implemented. Global shared storage drivers and backend-to-backend migration scripts were removed by DEC-060. Scheduled report delivery is implemented via report_deliver jobs and bin/send-reports.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4795,16 +4798,17 @@
     {
       "id": "kpi_reporting",
       "label": "KPI suite & exportable reports",
-      "status": "partial",
+      "status": "implemented",
       "componentIds": [
         "slm_reporting"
       ],
-      "description": "Standard KPI definitions, date/timezone/scope filters, metricFormats and CSV exports with offline read-model snapshots are implemented in the Reports workspace; dedicated customer/contract dashboard views and scheduled report delivery remain backlog.",
+      "description": "Standard KPI definitions, date/timezone/scope filters, metricFormats, CSV exports, customer/contract dashboard filters and rows, scheduled KPI report subscriptions delivered through durable jobs/mail outbox and offline read-model snapshots are implemented in the Reports workspace.",
       "contentSections": [
         "incident/request KPIs",
         "change/release/problem/knowledge/improvement KPIs",
         "service/customer/contract KPIs",
-        "CSV exports and offline checkpoints"
+        "customer/contract dashboard tables and filters",
+        "CSV exports, offline checkpoints and scheduled deliveries"
       ],
       "roleFit": {
         "service_manager": 4,
@@ -5337,8 +5341,8 @@
     },
     {
       "id": "gap_kpi_reporting_exports",
-      "title": "No customer/contract dashboard views or scheduled report delivery",
-      "description": "Standard KPI definitions, bounded date/timezone/scope filters, metricFormats, CSV exports, KPI report UI and offline checksummed read-model snapshots are implemented (#12); dedicated customer/contract dashboard views and scheduled report delivery through durable jobs remain.",
+      "title": "Customer/contract dashboard views and scheduled report delivery",
+      "description": "Implemented customer/contract filter narrowing and dashboard rows/CSV sections plus tenant-scoped scheduled KPI CSV subscriptions with durable report_deliver jobs, tenant mail outbox delivery, run logs, safe transfer/clone remapping and cascade deletion (#12).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5352,7 +5356,7 @@
         "slm_reporting"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#12"
       ]
@@ -5377,7 +5381,7 @@
     {
       "id": "gap_sql_scale_search_jobs",
       "title": "PostgreSQL partitioning and scoped full-text search",
-      "description": "Implemented PostgreSQL PDO application-store adapter with shared relational collection catalog, monthly RANGE-partitioned tickets/changes/problems/service_requests, LIST-partitioned yearly archive_records, on-demand partition creation, indexed exact lookups, JSONB payloads and proper timestamp/boolean types; SQLite FTS5 and PostgreSQL tsvector/GIN term search with exact reference/id lookup across active+archive, recent default search window (90 days configurable in config/itsm/incidents.json), explicit bounded date range for historical/archived term search with validation and range cap, offline JSON->PostgreSQL migration CLI with read-back verification and unsafe-cutover refusal, read-only mode, PostgreSQL job repository wiring, shared JSON/SQLite/PostgreSQL contract and integration tests, and documented setup/operations/benchmarks/query-plan notes. Scheduled report delivery remains gap_kpi_reporting_exports.",
+      "description": "Implemented PostgreSQL PDO application-store adapter with shared relational collection catalog, monthly RANGE-partitioned tickets/changes/problems/service_requests, LIST-partitioned yearly archive_records, on-demand partition creation, indexed exact lookups, JSONB payloads and proper timestamp/boolean types; SQLite FTS5 and PostgreSQL tsvector/GIN term search with exact reference/id lookup across active+archive, recent default search window (90 days configurable in config/itsm/incidents.json), explicit bounded date range for historical/archived term search with validation and range cap, offline JSON->PostgreSQL migration CLI with read-back verification and unsafe-cutover refusal, read-only mode, PostgreSQL job repository wiring, shared JSON/SQLite/PostgreSQL contract and integration tests, and documented setup/operations/benchmarks/query-plan notes. Scheduled report delivery is implemented via report_deliver jobs and bin/send-reports.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",

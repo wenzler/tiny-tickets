@@ -34,7 +34,9 @@ export async function renderNotificationsPage(navCtx) {
         title: t('pages.tickets.colIncident'),
         sortable: true,
         width: 104,
-        formatter: (value, row) => `<a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(row.ticketId)}">${escapeHtml(value)}</a>`,
+        formatter: (value, row) => row.ticketId
+          ? `<a class="tt-ticket-number" href="#/tickets/${encodeURIComponent(row.ticketId)}">${escapeHtml(value)}</a>`
+          : `<span class="tt-ticket-number">${escapeHtml(value || '-')}</span>`,
       },
       {
         field: 'kind',

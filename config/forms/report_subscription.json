@@ -1,0 +1,258 @@
+{
+  "id": "report_subscription",
+  "title": {
+    "en": "Scheduled KPI report",
+    "de": "Geplanter KPI-Bericht",
+    "ru": "Плановый отчет KPI"
+  },
+  "description": {
+    "en": "The durable worker renders the bounded KPI CSV and queues one email per recipient through the tenant mail outbox. Run bin/send-reports from cron and bin/job-worker --once to deliver.",
+    "de": "Der dauerhafte Worker erstellt die begrenzte KPI-CSV und reiht pro Empfänger eine E-Mail über den Mandanten-Mailausgang ein. Starten Sie bin/send-reports per Cron und bin/job-worker --once für die Zustellung.",
+    "ru": "Фоновый обработчик формирует ограниченный CSV KPI и ставит по одному письму на получателя в почтовую очередь арендатора. Запускайте bin/send-reports по cron и bin/job-worker --once для доставки."
+  },
+  "submitLabel": {
+    "en": "Save schedule",
+    "de": "Zeitplan speichern",
+    "ru": "Сохранить расписание"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Name",
+        "de": "Name",
+        "ru": "Название"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 1,
+      "maxLength": 100,
+      "autocomplete": "off",
+      "requiredMessage": {
+        "en": "Enter a report schedule name.",
+        "de": "Namen für den Berichtszeitplan eingeben.",
+        "ru": "Введите название расписания отчета."
+      }
+    },
+    {
+      "name": "enabled",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активно"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": true,
+      "switch": true,
+      "help": {
+        "en": "Inactive schedules are skipped by bin/send-reports; manual runs remain possible.",
+        "de": "Inaktive Zeitpläne werden von bin/send-reports übersprungen; manuelle Läufe bleiben möglich.",
+        "ru": "Неактивные расписания пропускаются bin/send-reports; ручной запуск остается возможен."
+      }
+    },
+    {
+      "name": "recipients",
+      "label": {
+        "en": "Recipients",
+        "de": "Empfänger",
+        "ru": "Получатели"
+      },
+      "type": "textarea",
+      "col": 12,
+      "rows": 2,
+      "required": true,
+      "maxLength": 1000,
+      "placeholder": {
+        "en": "service-manager@example.test, operations@example.test",
+        "de": "service-manager@example.test, operations@example.test",
+        "ru": "service-manager@example.test, operations@example.test"
+      },
+      "requiredMessage": {
+        "en": "Enter at least one recipient email address.",
+        "de": "Mindestens eine Empfänger-E-Mail-Adresse eingeben.",
+        "ru": "Введите хотя бы один email получателя."
+      },
+      "help": {
+        "en": "Comma or newline separated email addresses (maximum 20). Subject to tenant privacy/email suppression restrictions.",
+        "de": "Durch Komma oder Zeilenumbruch getrennte E-Mail-Adressen (maximal 20). Mandanten-Datenschutz-/E-Mail-Unterdrückungsregeln gelten.",
+        "ru": "Email-адреса через запятую или перенос строки (не более 20). Действуют ограничения приватности и подавления писем арендатора."
+      }
+    },
+    {
+      "name": "schedule",
+      "label": {
+        "en": "Schedule",
+        "de": "Zeitplan",
+        "ru": "Расписание"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "default": "weekly",
+      "options": [
+        {"value": "daily", "label": "Daily"},
+        {"value": "weekly", "label": "Weekly"},
+        {"value": "monthly", "label": "Monthly"}
+      ]
+    },
+    {
+      "name": "dayOfWeek",
+      "label": {
+        "en": "Day of week (UTC)",
+        "de": "Wochentag (UTC)",
+        "ru": "День недели (UTC)"
+      },
+      "type": "select",
+      "col": 4,
+      "default": "1",
+      "visibleIf": {"field": "schedule", "equals": "weekly"},
+      "options": [
+        {"value": "1", "label": "Monday"},
+        {"value": "2", "label": "Tuesday"},
+        {"value": "3", "label": "Wednesday"},
+        {"value": "4", "label": "Thursday"},
+        {"value": "5", "label": "Friday"},
+        {"value": "6", "label": "Saturday"},
+        {"value": "7", "label": "Sunday"}
+      ]
+    },
+    {
+      "name": "dayOfMonth",
+      "label": {
+        "en": "Day of month (UTC)",
+        "de": "Tag des Monats (UTC)",
+        "ru": "День месяца (UTC)"
+      },
+      "type": "number",
+      "col": 4,
+      "default": 1,
+      "min": 1,
+      "max": 28,
+      "visibleIf": {"field": "schedule", "equals": "monthly"},
+      "help": {
+        "en": "Use 1-28 so every month has the day.",
+        "de": "1-28 verwenden, damit der Tag in jedem Monat existiert.",
+        "ru": "Используйте 1-28, чтобы день был в каждом месяце."
+      }
+    },
+    {
+      "name": "hourUtc",
+      "label": {
+        "en": "Hour (UTC)",
+        "de": "Stunde (UTC)",
+        "ru": "Час (UTC)"
+      },
+      "type": "number",
+      "col": 3,
+      "default": 7,
+      "min": 0,
+      "max": 23,
+      "required": true
+    },
+    {
+      "name": "minuteUtc",
+      "label": {
+        "en": "Minute",
+        "de": "Minute",
+        "ru": "Минута"
+      },
+      "type": "number",
+      "col": 3,
+      "default": 0,
+      "min": 0,
+      "max": 59,
+      "required": true
+    },
+    {
+      "name": "windowDays",
+      "label": {
+        "en": "Report window (days)",
+        "de": "Berichtsfenster (Tage)",
+        "ru": "Окно отчета (дни)"
+      },
+      "type": "number",
+      "col": 3,
+      "default": 30,
+      "min": 1,
+      "max": 3660,
+      "required": true
+    },
+    {
+      "name": "timezone",
+      "label": {
+        "en": "Report timezone",
+        "de": "Berichtszeitzone",
+        "ru": "Часовой пояс отчета"
+      },
+      "type": "select",
+      "col": 3,
+      "optionsSource": "timezones"
+    },
+    {
+      "name": "filterCustomerOrganisationId",
+      "label": {
+        "en": "Customer organisation filter",
+        "de": "Filter Kundenorganisation",
+        "ru": "Фильтр организации клиента"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "reportCustomerOrganisations",
+      "emptyOption": {
+        "en": "All customer organisations",
+        "de": "Alle Kundenorganisationen",
+        "ru": "Все организации клиентов"
+      }
+    },
+    {
+      "name": "filterContractId",
+      "label": {
+        "en": "Contract filter",
+        "de": "Filter Vertrag",
+        "ru": "Фильтр договора"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "reportContracts",
+      "emptyOption": {
+        "en": "All contracts",
+        "de": "Alle Verträge",
+        "ru": "Все договоры"
+      }
+    },
+    {
+      "name": "filterServiceId",
+      "label": {
+        "en": "Service filter",
+        "de": "Filter Service",
+        "ru": "Фильтр сервиса"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "reportServices",
+      "emptyOption": {
+        "en": "All services",
+        "de": "Alle Services",
+        "ru": "Все сервисы"
+      }
+    },
+    {
+      "name": "filterGroupId",
+      "label": {
+        "en": "Support group filter",
+        "de": "Filter Support-Gruppe",
+        "ru": "Фильтр группы поддержки"
+      },
+      "type": "select",
+      "col": 6,
+      "optionsSource": "groups",
+      "emptyOption": {
+        "en": "All support groups",
+        "de": "Alle Support-Gruppen",
+        "ru": "Все группы поддержки"
+      }
+    }
+  ]
+}

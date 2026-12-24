@@ -60,6 +60,8 @@ final class TenantDeletionService
         'webhook_subscriptions.json',
         'webhook_events.json',
         'webhook_deliveries.json',
+        'report_subscriptions.json',
+        'report_runs.json',
         'projects.json',
         'work_items.json',
         'sprints.json',

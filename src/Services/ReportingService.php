@@ -373,6 +373,22 @@ final class ReportingService
         }
         $organisations = array_map(static fn (array $r): CustomerOrganisationDTO => CustomerOrganisationDTO::fromArray($r), $read('customer_organisations', false, $filter('customer_organisations')));
         $contracts = array_map(static fn (array $r): ContractDTO => ContractDTO::fromArray($r), $read('customer_contracts', false, $filter('customer_contracts')));
+        // Filter options stay complete (within the caller's visible scope) so the
+        // dashboard controls can switch between customers/contracts after a filter.
+        $optionQuery = clone $q;
+        $optionQuery->customerOrganisationId = null;
+        $optionQuery->contractId = null;
+        $optionOrgs = array_map(static fn (array $r): CustomerOrganisationDTO => CustomerOrganisationDTO::fromArray($r), $this->queries->query($tenantId, 'customer_organisations', $optionQuery, $optionQuery->limit, false, $filter('customer_organisations'))['rows']);
+        $optionContracts = array_map(static fn (array $r): ContractDTO => ContractDTO::fromArray($r), $this->queries->query($tenantId, 'customer_contracts', $optionQuery, $optionQuery->limit, false, $filter('customer_contracts'))['rows']);
+        if ($q->customerOrganisationId !== null) {
+            $organisations = array_values(array_filter($organisations, static fn (CustomerOrganisationDTO $o): bool => $o->id === $q->customerOrganisationId));
+            $contracts = array_values(array_filter($contracts, static fn (ContractDTO $c): bool => $c->organisationId === $q->customerOrganisationId));
+        }
+        if ($q->contractId !== null) {
+            $contracts = array_values(array_filter($contracts, static fn (ContractDTO $c): bool => $c->id === $q->contractId));
+            $contractOrgIds = array_values(array_unique(array_map(static fn (ContractDTO $c): string => $c->organisationId, $contracts)));
+            $organisations = array_values(array_filter($organisations, static fn (CustomerOrganisationDTO $o): bool => in_array($o->id, $contractOrgIds, true)));
+        }
 
         $activeStatuses = ['new', 'assigned', 'in_progress', 'on_hold'];
         $resolvedStatuses = ['resolved', 'closed'];
@@ -621,6 +637,107 @@ final class ReportingService
         }
         foreach ($tickets as $t) { if ($t->customerOrganisationId !== null) { $customerStats['affectedIncidents']++; } }
 
+        // Customer/contract dashboard rows derived from the same filtered tenant datasets.
+        $feedbackByTicket = [];
+        foreach ($feedbacks as $fb) {
+            $feedbackByTicket[$fb->ticketId] ??= $fb;
+        }
+        $contractsByOrg = [];
+        foreach ($contracts as $contract) {
+            $contractsByOrg[$contract->organisationId][] = $contract;
+        }
+        $orgBreakdown = [];
+        foreach ($organisations as $org) {
+            $orgTickets = array_values(array_filter($tickets, static fn (TicketDTO $t): bool => $t->customerOrganisationId === $org->id));
+            $openOrClosed = 0;
+            $major = 0;
+            $orgFeedback = [];
+            foreach ($orgTickets as $t) {
+                if (in_array($t->status, $activeStatuses, true)) {
+                    $openOrClosed++;
+                }
+                if ($t->majorIncident) {
+                    $major++;
+                }
+                if (isset($feedbackByTicket[$t->id])) {
+                    $orgFeedback[] = $feedbackByTicket[$t->id];
+                }
+            }
+            $orgRequests = array_filter($requests, static fn (ServiceRequestDTO $r): bool => $r->customerOrganisationId === $org->id);
+            $orgRequestsOpen = count(array_filter($orgRequests, static fn (ServiceRequestDTO $r): bool => !in_array($r->status, ['fulfilled', 'rejected', 'cancelled'], true)));
+            $orgContracts = $contractsByOrg[$org->id] ?? [];
+            $orgActiveContracts = count(array_filter($orgContracts, static fn (ContractDTO $c): bool => $c->status === 'active' && ($c->endDate === null || $c->endDate === '' || $c->endDate >= $todayLocal)));
+            $orgExpiring = count(array_filter($orgContracts, static function (ContractDTO $c) use ($todayLocal, $in90): bool {
+                return $c->status === 'active' && $c->endDate !== null && $c->endDate !== '' && $c->endDate >= $todayLocal && $c->endDate <= $in90;
+            }));
+            $orgCsat = $this->summarizeFeedback($orgFeedback);
+            $orgBreakdown[] = [
+                'id' => $org->id,
+                'name' => $org->name,
+                'code' => $org->code,
+                'status' => $org->status,
+                'accountManagerId' => $org->accountManagerId,
+                'contracts' => count($orgContracts),
+                'activeContracts' => $orgActiveContracts,
+                'expiringWithin90Days' => $orgExpiring,
+                'incidents' => count($orgTickets),
+                'openIncidents' => $openOrClosed,
+                'majorIncidents' => $major,
+                'serviceRequests' => count($orgRequests),
+                'openServiceRequests' => $orgRequestsOpen,
+                'satisfactionPercent' => $orgCsat['satisfactionPercent'],
+                'csatAverage' => $orgCsat['averageScore'],
+                'feedbackResponses' => $orgCsat['responses'],
+            ];
+        }
+        usort($orgBreakdown, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+        $contractBreakdown = [];
+        foreach ($contracts as $contract) {
+            $contractTickets = array_values(array_filter($tickets, static fn (TicketDTO $t): bool => $t->contractId === $contract->id));
+            $contractRequests = array_filter($requests, static fn (ServiceRequestDTO $r): bool => $r->contractId === $contract->id);
+            $contractFeedback = [];
+            foreach ($contractTickets as $t) {
+                if (isset($feedbackByTicket[$t->id])) {
+                    $contractFeedback[] = $feedbackByTicket[$t->id];
+                }
+            }
+            $contractCsat = $this->summarizeFeedback($contractFeedback);
+            $organisation = null;
+            foreach ($organisations as $candidate) {
+                if ($candidate->id === $contract->organisationId) {
+                    $organisation = $candidate;
+                    break;
+                }
+            }
+            $contractBreakdown[] = [
+                'id' => $contract->id,
+                'reference' => $contract->reference,
+                'name' => $contract->name,
+                'organisationId' => $contract->organisationId,
+                'organisationName' => $organisation?->name,
+                'status' => $contract->status,
+                'startDate' => $contract->startDate,
+                'endDate' => $contract->endDate,
+                'active' => $contract->status === 'active' && ($contract->endDate === null || $contract->endDate === '' || $contract->endDate >= $todayLocal),
+                'coveredAssetCount' => count($contract->coveredAssetIds),
+                'incidents' => count($contractTickets),
+                'openIncidents' => count(array_filter($contractTickets, static fn (TicketDTO $t): bool => in_array($t->status, $activeStatuses, true))),
+                'majorIncidents' => count(array_filter($contractTickets, static fn (TicketDTO $t): bool => $t->majorIncident)),
+                'serviceRequests' => count($contractRequests),
+                'openServiceRequests' => count(array_filter($contractRequests, static fn (ServiceRequestDTO $r): bool => !in_array($r->status, ['fulfilled', 'rejected', 'cancelled'], true))),
+                'satisfactionPercent' => $contractCsat['satisfactionPercent'],
+                'csatAverage' => $contractCsat['averageScore'],
+                'feedbackResponses' => $contractCsat['responses'],
+            ];
+        }
+        usort($contractBreakdown, static fn (array $a, array $b): int => strnatcasecmp((string) ($a['organisationName'] ?? ''), (string) ($b['organisationName'] ?? '')) ?: strcmp((string) $a['id'], (string) $b['id']));
+        usort($optionOrgs, static fn (CustomerOrganisationDTO $a, CustomerOrganisationDTO $b): int => strnatcasecmp($a->name, $b->name));
+        usort($optionContracts, static fn (ContractDTO $a, ContractDTO $b): int => strnatcasecmp(($a->reference ?: '') . ' ' . $a->name, ($b->reference ?: '') . ' ' . $b->name));
+        $filterOptions = [
+            'customerOrganisations' => array_map(static fn (CustomerOrganisationDTO $o): array => ['id' => $o->id, 'name' => $o->name, 'code' => $o->code], $optionOrgs),
+            'contracts' => array_map(static fn (ContractDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'reference' => $c->reference, 'organisationId' => $c->organisationId], $optionContracts),
+        ];
+
         $truncated = false;
         foreach ($datasets as $d) { if ($d['truncated']) { $truncated = true; break; } }
         return [
@@ -639,6 +756,8 @@ final class ReportingService
             ],
             'definitions' => $meta['definitions'],
             'metricFormats' => $meta['metricFormats'],
+            'filterOptions' => $filterOptions,
+            'customerDetails' => ['organisations' => $orgBreakdown, 'contracts' => $contractBreakdown],
             'kpis' => [
                 'incidents' => $incident,
                 'service_requests' => $requestStats,
@@ -685,6 +804,18 @@ final class ReportingService
             foreach ($metrics as $metric => $value) {
                 if (is_array($value)) { $value = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
                 $rows[] = ['kpis', $section, $metric, $safe($value), $unitLabel((string) $metric), $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
+            }
+        }
+        foreach (($report['customerDetails']['organisations'] ?? []) as $org) {
+            foreach ($org as $metric => $value) {
+                if (is_array($value)) { $value = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
+                $rows[] = ['customer_organisation', (string) ($org['id'] ?? ''), (string) $metric, $safe($value), '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
+            }
+        }
+        foreach (($report['customerDetails']['contracts'] ?? []) as $contract) {
+            foreach ($contract as $metric => $value) {
+                if (is_array($value)) { $value = json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE); }
+                $rows[] = ['customer_contract', (string) ($contract['id'] ?? ''), (string) $metric, $safe($value), '', $safe($f['from']), $safe($f['to']), $safe($f['timezone'])];
             }
         }
         foreach ($rows as $row) { fputcsv($fh, $row, ',', '"', ''); }

@@ -18,6 +18,30 @@ final class ReportPolicies
         return [
             'appId' => 'tiny_tickets',
             'objectTypes' => [
+                'report_subscription' => [
+                    'label' => 'Scheduled report subscription',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $reportsView,
+                        'read_log' => $reportsView,
+                        'create' => $reportsView,
+                        'update' => $reportsView,
+                        'delete' => $reportsView,
+                        'run' => $reportsView,
+                    ],
+                    'constraints' => [
+                        [
+                            'operations' => ['read', 'read_log', 'create', 'update', 'delete', 'run'],
+                            'check' => static function ($ctx, $obj): ?bool {
+                                if (!is_array($obj)) {
+                                    return false;
+                                }
+                                $tenantId = (string) ($obj['targetTenantId'] ?? $obj['tenantId'] ?? '');
+                                return $tenantId === '' || $tenantId === (string) ($ctx->tenant->id ?? '') ? null : false;
+                            },
+                        ],
+                    ],
+                ],
                 'report' => [
                     'label' => 'Service and KPI report',
                     'allowMasterOverride' => true,

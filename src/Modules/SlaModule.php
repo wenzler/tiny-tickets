@@ -8,6 +8,7 @@ use TinyTickets\Contracts\AppModuleInterface;
 use TinyTickets\App;
 use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Controllers\ReportingController;
+use TinyTickets\Controllers\ReportSubscriptionController;
 use TinyTickets\Controllers\ServiceProfileController;
 use TinyTickets\Controllers\SlaCalendarController;
 use TinyTickets\Controllers\SlaLevelController;
@@ -35,6 +36,7 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface,
         $calendars = new SlaCalendarController($app->slaCalendarService, $app->auth);
         $policy = new SlaPolicyController($app->slaPolicyService, $app->slaAlertService, $app->auth);
         $reports = new ReportingController($app->reportingService, $app->auth);
+        $reportSubs = new ReportSubscriptionController($app->reportSubscriptions, $app->auth);
         $profiles = new ServiceProfileController($app->serviceProfileService, $app->auth);
         $router->get('/api/sla-levels', fn (Request $r, array $p = []) => $levels->index($r));
         $router->patch('/api/sla-levels/{id}', fn (Request $r, array $p) => $levels->update($r, $p));
@@ -49,6 +51,13 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface,
         $router->get('/api/reports/definitions', fn (Request $r, array $p = []) => $reports->definitions($r));
         $router->get('/api/reports/kpis', fn (Request $r, array $p = []) => $reports->kpis($r));
         $router->get('/api/reports/kpis/export', fn (Request $r, array $p = []) => $reports->export($r));
+        $router->get('/api/reports/subscriptions', fn (Request $r, array $p = []) => $reportSubs->index($r));
+        $router->post('/api/reports/subscriptions', fn (Request $r, array $p = []) => $reportSubs->create($r));
+        $router->get('/api/reports/subscriptions/{id}', fn (Request $r, array $p) => $reportSubs->show($r, $p));
+        $router->patch('/api/reports/subscriptions/{id}', fn (Request $r, array $p) => $reportSubs->update($r, $p));
+        $router->delete('/api/reports/subscriptions/{id}', fn (Request $r, array $p) => $reportSubs->delete($r, $p));
+        $router->post('/api/reports/subscriptions/{id}/run', fn (Request $r, array $p) => $reportSubs->run($r, $p));
+        $router->get('/api/reports/runs', fn (Request $r, array $p = []) => $reportSubs->runs($r));
         $router->get('/api/services', fn (Request $r, array $p = []) => $profiles->index($r));
         $router->get('/api/services/{id}/profile', fn (Request $r, array $p) => $profiles->show($r, $p));
         $router->get('/api/operations/dashboard', fn (Request $r, array $p = []) => $profiles->operations($r));
@@ -95,6 +104,32 @@ final class SlaModule implements ModuleInterface, DataAdminContributorInterface,
         }
         usort($contracts, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
         $meta['slaContracts'] = $contracts;
+        }
+        if ($ctx->can('app:tiny_tickets:reports.view')) {
+            $reportOrgs = [];
+            foreach ($app->customerOrganisationsRepo->forTenant($tenantId) as $org) {
+                if ($app->authorization->isVisible($ctx, 'customer_organisation', \TinyTickets\Services\CustomerPolicies::organisationObject($org), 'read')) {
+                    $reportOrgs[] = ['id' => $org->id, 'name' => $org->name, 'code' => $org->code];
+                }
+            }
+            usort($reportOrgs, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
+            $meta['reportCustomerOrganisations'] = $reportOrgs;
+            $reportContracts = [];
+            foreach ($app->contractsRepo->forTenant($tenantId) as $contract) {
+                if ($app->authorization->isVisible($ctx, 'contract', \TinyTickets\Services\CustomerPolicies::contractObject($contract), 'read')) {
+                    $reportContracts[] = ['id' => $contract->id, 'name' => $contract->name, 'reference' => $contract->reference, 'organisationId' => $contract->organisationId];
+                }
+            }
+            usort($reportContracts, static fn (array $a, array $b): int => strnatcasecmp($a['reference'] . ' ' . $a['name'], $b['reference'] . ' ' . $b['name']));
+            $meta['reportContracts'] = $reportContracts;
+            $meta['reportServices'] = $meta['reportServices'] ?? [];
+            foreach ($app->assetsRepo->forTenant($tenantId) as $asset) {
+                if ($asset->type !== 'service') {
+                    continue;
+                }
+                $meta['reportServices'][] = ['id' => $asset->id, 'name' => $asset->name, 'ciNumber' => $asset->ciNumber];
+            }
+            usort($meta['reportServices'], static fn (array $a, array $b): int => strnatcasecmp($a['ciNumber'] . ' ' . $a['name'], $b['ciNumber'] . ' ' . $b['name']));
         }
         $meta['slaPriorities'] = array_map(static fn (array $p): array => ['id' => (string) $p['id'], 'label' => (string) ($p['label'] ?? $p['id'])], $app->itsm->priorities());
         $meta['slaChangeTypes'] = array_map(static fn (array $t): array => ['id' => (string) $t['id'], 'label' => (string) ($t['label'] ?? $t['id'])], $app->itsm->changeTypes());

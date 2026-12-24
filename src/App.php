@@ -152,6 +152,8 @@ use TinyTickets\Services\ImprovementActionService;
 use TinyTickets\Services\CustomerService;
 use TinyTickets\Services\ViewService;
 use TinyTickets\Services\WebhookService;
+use TinyTickets\Services\ReportSubscriptionService;
+use TinyTickets\Services\ReportDeliveryJobHandler;
 use TinyTickets\Services\WebhookDeliveryJobHandler;
 use TinyTickets\Services\VulnerabilityService;
 use TinyTickets\Services\DirectoryProvisioningService;
@@ -385,6 +387,7 @@ final class App
     public readonly JobHandlerRegistry $jobHandlers;
     public readonly JobService $jobService;
     public readonly WebhookService $webhooks;
+    public readonly ReportSubscriptionService $reportSubscriptions;
     public readonly DemoSeeder $demoSeeder;
     public readonly ArchiveService $archiveService;
     public readonly StorageCapabilitiesDTO $storageCapabilities;
@@ -1000,13 +1003,24 @@ final class App
         $this->appEvents->setEventListener(function (array $event): void {
             $this->webhooks->onDomainEvent($event);
         });
+        $this->reportSubscriptions = new ReportSubscriptionService(
+            $this->store,
+            $this->tenantsRepo,
+            $this->usersRepo,
+            $this->auth,
+            $this->reportingService,
+            $this->notifications,
+            $this->authorization
+        );
         $this->demoSeeder = new DemoSeeder($this);
         $this->jobHandlers = new JobHandlerRegistry();
         $this->jobHandlers->register(new SlaCheckJobHandler($this->slaAlertService));
         $this->jobHandlers->register(new ArchiveRecordsJobHandler($this->archiveService));
         $this->jobHandlers->register(new WebhookDeliveryJobHandler($this->webhooks));
+        $this->jobHandlers->register(new ReportDeliveryJobHandler($this->reportSubscriptions));
         $this->jobService = new JobService($this->jobRepository, $this->jobHandlers, $this->tenantsRepo);
         $this->webhooks->setJobService($this->jobService);
+        $this->reportSubscriptions->setJobService($this->jobService);
         $this->tenantTransferService = new TenantTransferService($this);
         $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);
         $projectCatalog = new ProjectCatalog($this->itsm);

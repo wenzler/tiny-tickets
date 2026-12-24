@@ -73,6 +73,14 @@ export class HttpDataSource {
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }
 
+  // --- Scheduled reports ---------------------------------------------------
+  async getReportSubscriptionsOverview() { return (await this.http.get('/reports/subscriptions')).data; }
+  async createReportSubscription(payload) { return (await this.http.post('/reports/subscriptions', payload)).data; }
+  async updateReportSubscription(id, payload) { return (await this.http.patch(`/reports/subscriptions/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteReportSubscription(id) { return (await this.http.delete(`/reports/subscriptions/${encodeURIComponent(id)}`)).data; }
+  async runReportSubscription(id) { return (await this.http.post(`/reports/subscriptions/${encodeURIComponent(id)}/run`, {})).data; }
+  async listReportRuns(params = {}) { return (await this.http.get('/reports/runs', params)).data; }
+
   // --- Integrations & outbound webhooks ----------------------------------
   async getWebhooksOverview() { return (await this.http.get('/webhooks')).data; }
   async listWebhookSubscriptions() { return (await this.http.get('/webhooks/subscriptions')).data; }

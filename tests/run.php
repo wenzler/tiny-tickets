@@ -22451,6 +22451,214 @@ test('outbound webhook subscriptions deliver signed events through the durable w
     }
 });
 
+
+test('scheduled KPI report delivery and customer/contract dashboard use durable jobs, outbox mail, idempotency and tenant lifecycle', function () use ($tmp, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(4)));
+    $root = $tmp . '/report-schedules-' . $tag;
+    mkdir($root, 0770, true);
+    $cleanupDir = static function (string $path) use (&$cleanupDir): void {
+        if (!is_dir($path)) { @unlink($path); return; }
+        foreach (scandir($path) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..') { continue; }
+            $cleanupDir($path . '/' . $entry);
+        }
+        @rmdir($path);
+    };
+    try {
+        $cfg = $config;
+        $cfg['data_dir'] = $root . '/data';
+        $cfg['cold_archive_dir'] = $root . '/cold';
+        $cfg['read_only'] = false;
+        $cfg['session'] = ['name' => 'tt_reports_' . $tag, 'lifetime' => 3600];
+        $app = new App($cfg);
+        $setup = $app->setup->complete([
+            'tenantName' => 'Report Tenant ' . $tag,
+            'tenantSlug' => 'report-tenant-' . $tag,
+            'supportEmail' => 'reports.' . $tag . '@example.test',
+            'mailQueueEmail' => 'no-reply.' . $tag . '@example.test',
+            'adminName' => 'Report Admin',
+            'adminEmail' => 'report.admin.' . $tag . '@example.test',
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $ctx = $app->auth->contextForUser($setup['user'], $setup['tenant']->id);
+        $tenant = $setup['tenant'];
+        $group = $setup['group'];
+        $resource = $app->assetService->create($ctx, ['name' => 'Report Service ' . $tag, 'type' => 'service', 'criticality' => 'high', 'environment' => 'production']);
+        $org = $app->customerService->createOrganisation($ctx, ['name' => 'Report Customer ' . $tag]);
+        $contract = $app->customerService->createContract($ctx, [
+            'organisationId' => $org->id,
+            'name' => 'Report Care Plan ' . $tag,
+            'reference' => 'RPT-' . strtoupper($tag),
+            'status' => 'active',
+            'startDate' => '2026-01-01',
+            'endDate' => '2027-12-31',
+        ]);
+        $otherOrg = $app->customerService->createOrganisation($ctx, ['name' => 'Other Customer ' . $tag]);
+        $otherContract = $app->customerService->createContract($ctx, [
+            'organisationId' => $otherOrg->id,
+            'name' => 'Other Care Plan ' . $tag,
+            'reference' => 'OTH-' . strtoupper($tag),
+            'status' => 'active',
+            'startDate' => '2026-01-01',
+            'endDate' => '2027-12-31',
+        ]);
+        $ticket = $app->ticketService->create($ctx, [
+            'title' => 'Report linked incident ' . $tag,
+            'description' => 'Incident linked to customer and contract for dashboard coverage.',
+            'category' => 'network', 'impact' => 'high', 'urgency' => 'high', 'channel' => 'portal',
+            'requesterName' => 'Report Requester', 'requesterEmail' => 'requester.' . $tag . '@example.test',
+            'notifyRequester' => false,
+            'assetIds' => [$resource->id],
+            'customerOrganisationId' => $org->id,
+            'contractId' => $contract->id,
+        ]);
+        $report = $app->reportingService->kpiReport($ctx, ['from' => gmdate('Y-m-d', strtotime('-10 days')), 'to' => gmdate('Y-m-d'), 'timezone' => 'UTC']);
+        $orgRow = null;
+        foreach (($report['customerDetails']['organisations'] ?? []) as $row) {
+            if (($row['id'] ?? '') === $org->id) { $orgRow = $row; break; }
+        }
+        ok($orgRow !== null && ($orgRow['incidents'] ?? 0) === 1 && ($orgRow['openIncidents'] ?? 0) === 1 && ($orgRow['activeContracts'] ?? 0) === 1, 'customer dashboard row aggregates linked incidents and active contracts');
+        $contractRow = null;
+        foreach (($report['customerDetails']['contracts'] ?? []) as $row) {
+            if (($row['id'] ?? '') === $contract->id) { $contractRow = $row; break; }
+        }
+        ok($contractRow !== null && ($contractRow['incidents'] ?? 0) === 1 && ($contractRow['organisationName'] ?? '') === $org->name && ($contractRow['active'] ?? false) === true, 'contract dashboard row aggregates linked incidents and organisation');
+        $filtered = $app->reportingService->kpiReport($ctx, [
+            'from' => gmdate('Y-m-d', strtotime('-10 days')), 'to' => gmdate('Y-m-d'), 'timezone' => 'UTC',
+            'customerOrganisationId' => $org->id, 'contractId' => $contract->id,
+        ]);
+        same(1, count($filtered['customerDetails']['organisations'] ?? []), 'customer/contract filters narrow dashboard organisations');
+        same($org->id, $filtered['customerDetails']['organisations'][0]['id'] ?? null);
+        same(1, count($filtered['customerDetails']['contracts'] ?? []), 'customer/contract filters narrow dashboard contracts');
+        same($contract->id, $filtered['customerDetails']['contracts'][0]['id'] ?? null);
+        same(2, count($filtered['filterOptions']['customerOrganisations'] ?? []), 'filter options retain all visible customer organisations for switching');
+        same(2, count($filtered['filterOptions']['contracts'] ?? []), 'filter options retain all visible contracts for switching');
+        ok(count($report['customerDetails']['organisations'] ?? []) === 2 && count($report['customerDetails']['contracts'] ?? []) === 2, 'unfiltered dashboard lists every customer organisation and contract');
+        $otherFiltered = $app->reportingService->kpiReport($ctx, [
+            'from' => gmdate('Y-m-d', strtotime('-10 days')), 'to' => gmdate('Y-m-d'), 'timezone' => 'UTC',
+            'customerOrganisationId' => $otherOrg->id,
+        ]);
+        same(1, count($otherFiltered['customerDetails']['contracts'] ?? []), 'customer filter keeps only contracts belonging to that organisation');
+        same($otherContract->id, $otherFiltered['customerDetails']['contracts'][0]['id'] ?? null);
+
+        $validation = expectHttp(fn () => $app->reportSubscriptions->create($ctx, [
+            'name' => 'Bad schedule', 'recipients' => 'not-an-email', 'schedule' => 'weekly', 'dayOfWeek' => 9,
+        ]), 422, 'validation_failed');
+        ok(isset($validation->details['fields']['recipients']) && isset($validation->details['fields']['dayOfWeek']), 'scheduled report validates recipients and weekday');
+
+        $subscription = $app->reportSubscriptions->create($ctx, [
+            'name' => 'Daily ops report ' . $tag,
+            'report' => 'kpis',
+            'format' => 'csv',
+            'recipients' => 'ops.' . $tag . '@example.test, manager.' . $tag . '@example.test',
+            'schedule' => 'daily',
+            'hourUtc' => 0,
+            'minuteUtc' => 0,
+            'timezone' => 'UTC',
+            'windowDays' => 7,
+            'filters' => ['customerOrganisationId' => $org->id, 'contractId' => $contract->id, 'groupId' => $group->id, 'serviceId' => $resource->id],
+            'enabled' => true,
+        ]);
+        same(['ops.' . $tag . '@example.test', 'manager.' . $tag . '@example.test'], $subscription['recipients'], 'recipients are normalized and deduplicated');
+        $list = $app->reportSubscriptions->list($ctx);
+        same(1, count($list), 'subscription list returns tenant schedule');
+
+        // Permissions: non-manager requester cannot manage scheduled reports.
+        $requester = $app->userService->create($ctx, [
+            'name' => 'Report Requester ' . $tag, 'email' => 'plain.' . $tag . '@example.test',
+            'roles' => ['app:tiny_tickets:service_requester'], 'password' => 'Str0ngPassword!123',
+        ]);
+        $requesterCtx = $app->auth->contextForUser($requester, $tenant->id);
+        expectHttp(fn () => $app->reportSubscriptions->list($requesterCtx), 403, 'forbidden');
+        expectHttp(fn () => $app->reportSubscriptions->create($requesterCtx, [
+            'name' => 'Unauthorized', 'recipients' => 'x@example.test', 'schedule' => 'daily',
+        ]), 403, 'forbidden');
+
+        // Scheduling is idempotent per subscription + period.
+        $dueNow = new DateTimeImmutable('2026-12-24T00:00:00Z');
+        $dry = $app->reportSubscriptions->enqueueDue($tenant->id, true, $dueNow);
+        same(1, $dry['due'], 'due subscription detected in dry-run');
+        same(0, $dry['enqueued'], 'dry-run does not enqueue jobs');
+        $first = $app->reportSubscriptions->enqueueDue($tenant->id, false, $dueNow);
+        same(1, $first['enqueued'], 'due subscription enqueues one report_deliver job');
+        $second = $app->reportSubscriptions->enqueueDue($tenant->id, false, $dueNow);
+        same(1, $second['skipped'], 'same period enqueue is idempotent and skipped');
+        $jobs = $app->jobService->listJobs(['tenantId' => $tenant->id, 'type' => \TinyTickets\Services\ReportSubscriptionService::JOB_TYPE]);
+        same(1, $jobs['total'], 'one durable report job exists for the period');
+
+        $dispatch = $app->jobService->dispatchOnce('report-worker-' . $tag, 10);
+        same(1, $dispatch['succeeded'], 'durable worker executes the report job');
+        $outbox = $app->outboxRepo->search($tenant->id, 'scheduled_report', 'createdAt', 'desc', 0, 50);
+        same(2, $outbox['total'], 'one outbox message is queued per recipient');
+        foreach ($outbox['items'] as $message) {
+            same('scheduled_report', $message->kind);
+            ok(str_contains($message->textBody, 'report,section,metric,value,unit,from,to,timezone'), 'queued scheduled report email includes CSV header');
+            ok(str_contains($message->textBody, 'customerOrganisationId') && str_contains($message->textBody, $org->id), 'queued report email carries the saved filter CSV data');
+            ok(str_contains($message->textBody, 'customer_organisation,' . $org->id) && str_contains($message->textBody, 'customer_contract,' . $contract->id), 'queued report CSV includes customer and contract dashboard rows');
+            same($tenant->id, $message->tenantId);
+        }
+        $runs = $app->reportSubscriptions->listRuns($ctx, ['subscriptionId' => $subscription['id']]);
+        same(1, $runs['total'], 'run log records the scheduled delivery');
+        same('queued', $runs['items'][0]['status'] ?? null, 'run log status reflects outbox queueing');
+        same(2, count($runs['items'][0]['messageIds'] ?? []), 'run log records all queued outbox message ids');
+        $current = $app->reportSubscriptions->show($ctx, $subscription['id']);
+        same('queued', $current['lastRunStatus'] ?? null);
+        ok(!empty($current['lastPeriodKey']), 'subscription records the delivered period key');
+        $after = $app->reportSubscriptions->enqueueDue($tenant->id, false, $dueNow);
+        same(0, $after['due'], 'already-delivered period is not due again');
+
+        // Manual run queues a new job and produces another outbox delivery.
+        $manual = $app->reportSubscriptions->enqueueNow($ctx, $subscription['id']);
+        ok(!empty($manual['jobId']), 'manual run queues a report job');
+        $app->jobService->dispatchOnce('report-worker-manual-' . $tag, 10);
+        same(4, $app->outboxRepo->search($tenant->id, 'scheduled_report', 'createdAt', 'desc', 0, 50)['total'], 'manual run queues one message per recipient again');
+        same(2, $app->reportSubscriptions->listRuns($ctx, ['subscriptionId' => $subscription['id']])['total'], 'manual run appends to the run log');
+
+        // Tenant export includes safe subscription configuration but not run history; clone imports schedules and deletion purges them.
+        $bundle = $app->tenantTransferService->export($ctx, $tenant->id, ['mode' => 'blueprint']);
+        ok(isset($bundle['sections']['reportSubscriptions']) && count($bundle['sections']['reportSubscriptions']) === 1, 'tenant export includes scheduled report configuration');
+        ok(!isset($bundle['sections']['reportRuns']), 'tenant export excludes scheduled report run history');
+        ok(!str_contains((string) json_encode($bundle), 'report_runs.json'), 'bundle contains no run-log file payload');
+        $clone = $app->tenantTransferService->cloneTenant($ctx, $bundle, ['name' => 'Report Clone ' . $tag, 'slug' => 'report-clone-' . $tag]);
+        $cloneId = (string) ($clone['tenant']['id'] ?? '');
+        $cloneTenant = $app->tenantsRepo->find($cloneId);
+        ok($cloneTenant !== null, 'report bundle clone creates a tenant');
+        $cloneSubs = $app->store->readTenant($cloneId, 'report_subscriptions.json', ['version' => 1, 'items' => []]);
+        same(1, count($cloneSubs['items'] ?? []), 'cloned tenant receives scheduled report configuration');
+        same(null, $cloneSubs['items'][0]['lastRunId'] ?? null, 'cloned schedule starts without run history');
+        $cloneOrgs = $app->store->readTenant($cloneId, 'customer_organisations.json', ['version' => 1, 'items' => []]);
+        $cloneContracts = $app->store->readTenant($cloneId, 'customer_contracts.json', ['version' => 1, 'items' => []]);
+        $cloneOrgId = '';
+        foreach (($cloneOrgs['items'] ?? []) as $row) {
+            if (($row['name'] ?? '') === 'Report Customer ' . $tag) { $cloneOrgId = (string) $row['id']; }
+        }
+        $cloneContractId = '';
+        foreach (($cloneContracts['items'] ?? []) as $row) {
+            if (($row['organisationId'] ?? '') === $cloneOrgId) { $cloneContractId = (string) $row['id']; }
+        }
+        ok($cloneOrgId !== '' && $cloneOrgId !== $org->id, 'clone remaps customer organisation ids');
+        ok($cloneContractId !== '' && $cloneContractId !== $contract->id, 'clone remaps contract ids');
+        same($cloneOrgId, $cloneSubs['items'][0]['filters']['customerOrganisationId'] ?? null, 'cloned report schedule remaps customer organisation filter');
+        same($cloneContractId, $cloneSubs['items'][0]['filters']['contractId'] ?? null, 'cloned report schedule remaps contract filter');
+        ok(($cloneSubs['items'][0]['filters']['groupId'] ?? '') !== $group->id && ($cloneSubs['items'][0]['filters']['serviceId'] ?? '') !== $resource->id, 'cloned report schedule remaps group and service filters');
+        $app->tenantService->delete($ctx, $cloneId, ['confirmSlug' => $cloneTenant->slug]);
+        ok(!is_file($root . '/data/tenants/' . $cloneId . '/report_subscriptions.json'), 'tenant deletion removes scheduled report storage');
+        ok(!is_file($root . '/data/tenants/' . $cloneId . '/report_runs.json'), 'tenant deletion removes report run storage');
+
+        // Disabled schedules are skipped; deletion removes the subscription.
+        $upd = $app->reportSubscriptions->update($ctx, $subscription['id'], ['enabled' => false]);
+        same(false, $upd['enabled'], 'subscription can be disabled');
+        $disabledDue = $app->reportSubscriptions->enqueueDue($tenant->id, true, new DateTimeImmutable('2026-12-25T00:00:00Z'));
+        same(0, $disabledDue['due'], 'disabled schedule is skipped');
+        $deleted = $app->reportSubscriptions->delete($ctx, $subscription['id']);
+        same(true, $deleted['deleted'], 'subscription delete succeeds');
+        same(0, count($app->reportSubscriptions->list($ctx)), 'deleted subscription is removed');
+    } finally {
+        $cleanupDir($root);
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 
