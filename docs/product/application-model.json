@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.8",
+  "modelVersion": "2026.12.25.9",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3711,9 +3711,9 @@
     {
       "id": "per_app_data_management_views",
       "label": "App-focused data management over the shared registry",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Filter DataAdminRegistry catalog metadata/API by app/module (catalogForContext app scope / ?app=) and surface focused app data-management views without duplicating stores, generic endpoints, maker-checker staging or audit logging.",
+      "summary": "Implemented app-filtered DataAdminRegistry catalog API/metadata over the existing registry, maker-checker and audit flow: catalogForContext(ctx, appId, includeShared) and GET /api/data-admin/catalog?app=<appId>&includeShared=1 with registered-app validation and disabled-app hiding, permission-filtered meta.appDataAdmin[appId] descriptors, reusable #/data?app=<appId> frontend view (only app option lists/resources plus central link/empty state), and dataSource param support. Central #/data remains for cross-app data administrators.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3726,12 +3726,16 @@
       ],
       "sourcePaths": [
         "src/Services/DataAdminRegistry.php",
-        "src/Controllers/DataAdminController.php"
+        "src/Controllers/DataAdminController.php",
+        "src/Modules/DataAdminModule.php",
+        "public/assets/js/pages/categories.js",
+        "public/assets/js/data/data-source.js"
       ],
       "docs": [
         "docs/authorization-layering.md",
         "docs/itsm-modules.md",
-        "docs/platform-shell.md"
+        "docs/platform-shell.md",
+        "docs/design-vision.md"
       ],
       "issues": [
         "#73"
@@ -5783,8 +5787,8 @@
     },
     {
       "id": "gap_per_app_data_management",
-      "title": "Data management is only exposed as a mixed tenant-wide catalogue",
-      "description": "DataAdminRegistry contributors carry app/module/group metadata, but the UI/API exposes one unfiltered #/data catalogue rather than focused app-scoped views for app-contributed option lists/resources; users in an app should see the elements relevant to that app while keeping the shared registry, maker-checker/audit flow and central data-admin view (#73).",
+      "title": "Data management exposed only as a mixed tenant-wide catalogue",
+      "description": "Implemented app-filtered catalog API/metadata (`?app=<appId>&includeShared=1`, `meta.appDataAdmin[appId]`) and reusable `#/data?app=<appId>` view over the shared DataAdminRegistry/maker-checker/audit flow; central `#/data` remains for cross-app data administrators (#73).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5796,7 +5800,7 @@
         "platform_core"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#73"
       ]

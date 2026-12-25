@@ -104,7 +104,7 @@ Milestone 11 delivered the shared framework contracts (`AppDocumentDefinition`/`
 - **#70 (implemented)** extends the existing shared kernel Teams & groups with an explicit `team` assignment scope/manager seam and `ScopedResourceDefinition` team support; no duplicate `teams.json`.
 - **#71** gives Sale Sail records a shared-team reference, ownership/collision visibility and explicit mail sharing modes on `AppSettingsDefinition`, using team-scoped policy predicates.
 - **#72** makes Doc Drawer drawer administration scope-explicit: tenant-wide admin stays intentional, while team/drawer-scoped admin and approval eligibility stay inside that scope and node ACL ceilings.
-- **#73** adds app-filtered `DataAdminRegistry` catalog views/API over the existing registry, maker-checker and audit flow.
+- **#73 (implemented)** adds app-filtered `DataAdminRegistry` catalog views/API, `meta.appDataAdmin` metadata and `#/data?app=<appId>` over the existing registry, maker-checker and audit flow.
 - **#74** delivered this guide plus [`authorization-layering.md`](authorization-layering.md), linked from `AGENTS.md` and the docs index.
 - **#75** trims `README.md` into a concise entry point and moves unique detail into the owning docs without losing information.
 - **#76** documents Sale Sail mail examples and the role/visibility matrix aligned with #71 and the mode matrix, with tests/fixtures where useful.

@@ -14,24 +14,32 @@ import { initDataTable } from '../ui/table.js';
 const TYPES = [['incident','pages.categories.typeIncidents'],['change','pages.categories.typeChanges'],['asset','pages.categories.typeAssets'],['problem','pages.categories.typeProblems'],['service_request','pages.categories.typeServiceRequests'],['knowledge','pages.categories.typeKnowledge']];
 
 export async function renderCategoriesPage(navCtx) {
-  const dataAdminMeta = store.state.meta?.dataAdmin && typeof store.state.meta.dataAdmin === 'object' ? store.state.meta.dataAdmin : null;
+  const appId = String(navCtx.query?.app || '').trim();
+  const appMetaEntry = appId ? (store.state.meta?.appDataAdmin?.[appId] || null) : null;
+  const centralCatalog = store.state.meta?.dataAdmin && typeof store.state.meta.dataAdmin === 'object' ? store.state.meta.dataAdmin : null;
+  const dataAdminMeta = appId ? (appMetaEntry?.catalog || null) : centralCatalog;
+  const appLabel = appId ? (appMetaEntry?.label || appMetaEntry?.brand || appId) : '';
   const canManage = canOperation('data_admin_catalog', 'manage', dataAdminMeta, { capabilityFallback: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] });
   const canApprove = canOperation('data_admin_catalog', 'approve', dataAdminMeta, { capabilityFallback: ['core:data.approve', 'app:tiny_tickets:data.approve'] });
   const canCatalogue = hasCapability('app:tiny_tickets:service_catalog.manage') || hasCapability('app:tiny_tickets:service_catalog.manageOwn');
-  const hasResourceCatalog = Array.isArray(store.state.meta?.dataAdmin?.resources) && store.state.meta.dataAdmin.resources.length > 0;
-  const allowedTabs = [
-    ...(canManage ? ['categories', 'lists', 'sla'] : []),
-    ...(canCatalogue ? ['catalogue'] : []),
-    ...((canManage || canCatalogue) && hasResourceCatalog ? ['resources'] : []),
-    ...(canManage ? ['approvals', 'log'] : []),
-  ];
-  let tab = allowedTabs.includes(navCtx.query?.tab) ? navCtx.query.tab : (canManage ? 'categories' : 'catalogue');
+  const hasResourceCatalog = Array.isArray(dataAdminMeta?.resources) && dataAdminMeta.resources.length > 0;
+  const hasOptionCatalog = Array.isArray(dataAdminMeta?.optionLists) && dataAdminMeta.optionLists.length > 0;
+  const allowedTabs = appId
+    ? [...(hasOptionCatalog ? ['lists'] : []), ...(hasResourceCatalog ? ['resources'] : [])]
+    : [
+        ...(canManage ? ['categories', 'lists', 'sla'] : []),
+        ...(canCatalogue ? ['catalogue'] : []),
+        ...((canManage || canCatalogue) && hasResourceCatalog ? ['resources'] : []),
+        ...(canManage ? ['approvals', 'log'] : []),
+      ];
+  let tab = allowedTabs.includes(navCtx.query?.tab) ? navCtx.query.tab : (appId ? (allowedTabs[0] || '') : (canManage ? 'categories' : 'catalogue'));
   let objectType = navCtx.query?.type || 'incident';
-  let listKey = navCtx.query?.list || 'asset_locations';
+  const appOptionListKeys = appId ? (dataAdminMeta?.optionLists || []).map((row) => String(row.key || row.id || '')) : null;
+  let listKey = navCtx.query?.list || (appOptionListKeys?.length ? appOptionListKeys[0] : 'asset_locations');
   const shell = renderShell({
     path: '/data',
-    title: t('pages.categories.title'),
-    subtitle: t('pages.categories.subtitle'),
+    title: appId ? t('pages.categories.appDataTitle', { app: appLabel }) : t('pages.categories.title'),
+    subtitle: appId ? t('pages.categories.appDataSubtitle', { app: appLabel }) : t('pages.categories.subtitle'),
     actionsHtml: '',
     contentHtml: `<div id="cat-host" class="tt-card"><div class="tt-card-body py-5 text-center text-body-secondary">${escapeHtml(t('pages.categories.loading'))}</div></div>`,
   });
@@ -75,14 +83,38 @@ export async function renderCategoriesPage(navCtx) {
     shell.setHeader({ actionsHtml: actions[tab] || '' });
   }
 
+  function appBannerHtml() {
+    if (!appId) return '';
+    const canOpenCentral = canOperation('data_admin_catalog', 'read', centralCatalog, { capabilityFallback: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] });
+    return renderAlert({
+      tone: 'info',
+      icon: 'bi-grid-1x2',
+      contentHtml: `<div><strong>${escapeHtml(appLabel)}</strong> ${escapeHtml(t('pages.categories.appDataScopeInfo'))}${canOpenCentral ? ` <a href="#/data" class="fw-semibold" data-app-data-all>${escapeHtml(t('pages.categories.appDataAllLink'))}</a>` : ''}</div>`,
+    });
+  }
+
+  function renderAppEmpty() {
+    const canOpenCentral = canOperation('data_admin_catalog', 'read', centralCatalog, { capabilityFallback: ['core:data.manage', 'core:data.approve', 'app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'] });
+    host.innerHTML = `${appBannerHtml()}${renderAlert({
+      tone: 'info',
+      icon: 'bi-inbox',
+      contentHtml: `<div>${escapeHtml(t('pages.categories.appDataEmpty', { app: appLabel }))}${canOpenCentral ? ` <a href="#/data" class="fw-semibold" data-app-data-all>${escapeHtml(t('pages.categories.appDataAllLink'))}</a>` : ''}</div>`,
+    })}`;
+  }
+
   function tabsHtml() {
-    const tabs = [
-      ...(canManage ? [['categories', 'pages.categories.tabCategories'], ['lists', 'pages.categories.tabLists'], ['sla', 'pages.categories.tabSla']] : []),
-      ...(canCatalogue ? [['catalogue', 'pages.categories.tabCatalogue']] : []),
-      ...((canManage || canCatalogue) && hasResourceCatalog ? [['resources', 'pages.categories.tabResources']] : []),
-      ...(canManage ? [['approvals', canApprove ? 'pages.categories.tabApprovals' : 'pages.categories.tabMyChanges']] : []),
-      ...(canManage ? [['log', 'pages.categories.tabLog']] : []),
-    ];
+    const tabs = appId
+      ? [
+          ...(hasOptionCatalog ? [['lists', 'pages.categories.tabLists']] : []),
+          ...(hasResourceCatalog ? [['resources', 'pages.categories.tabResources']] : []),
+        ]
+      : [
+          ...(canManage ? [['categories', 'pages.categories.tabCategories'], ['lists', 'pages.categories.tabLists'], ['sla', 'pages.categories.tabSla']] : []),
+          ...(canCatalogue ? [['catalogue', 'pages.categories.tabCatalogue']] : []),
+          ...((canManage || canCatalogue) && hasResourceCatalog ? [['resources', 'pages.categories.tabResources']] : []),
+          ...(canManage ? [['approvals', canApprove ? 'pages.categories.tabApprovals' : 'pages.categories.tabMyChanges']] : []),
+          ...(canManage ? [['log', 'pages.categories.tabLog']] : []),
+        ];
     return `<div class="tt-change-tabs mb-3" role="tablist">
       ${tabs.map(([id, label]) => `<button class="tt-change-tab${tab === id ? ' active' : ''}" data-data-tab="${id}">${escapeHtml(t(label))}</button>`).join('')}
     </div>`;
@@ -120,7 +152,8 @@ export async function renderCategoriesPage(navCtx) {
   }
 
   function renderLists() {
-    const keys = listData?.listKeys || [];
+    const scopedKeys = appId ? new Set((dataAdminMeta?.optionLists || []).map((row) => String(row.key || row.id || ''))) : null;
+    const keys = (listData?.listKeys || []).filter((row) => !scopedKeys || scopedKeys.has(String(row.key || row.id || '')));
     const entries = listData?.entries || [];
     const descriptor = keys.find((k) => k.key === listKey);
     const enabled = listActions(descriptor);
@@ -130,7 +163,7 @@ export async function renderCategoriesPage(navCtx) {
       if (!r.icon && !r.color && !(r.sortOrder && r.sortOrder !== 100)) return '<span class="text-body-secondary">-</span>';
       return `<span class="d-inline-flex align-items-center gap-2"><span class="tt-stat-icon tt-stat-icon--sm" style="--stat-color: var(--bs-${escapeHtml(r.color || 'primary')});"><i class="bi ${escapeHtml(r.icon || 'bi-tag')}" aria-hidden="true"></i></span><span class="tt-mono small">${escapeHtml(String(r.sortOrder ?? 100))}</span></span>`;
     };
-    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-lists-table" aria-label="${escapeHtml(t('pages.categories.tabLists'))}"></table></div></section>`;
+    host.innerHTML = `${appBannerHtml()}${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ extraHtml: `<div class="d-flex flex-wrap gap-2 align-items-center"><label class="small text-body-secondary" for="list-key">${escapeHtml(t('pages.categories.filterOptionList'))}</label><select id="list-key" class="form-select form-select-sm tt-max-w-300" >${keys.map((k)=>`<option value="${escapeHtml(k.key)}"${k.key===listKey?' selected':''}>${escapeHtml(k.label)}</option>`).join('')}</select><span class="small text-body-secondary">${escapeHtml(descriptor?.description || '')}</span></div>` })}<div class="tt-card-body tt-card-body-flush"><table id="data-lists-table" aria-label="${escapeHtml(t('pages.categories.tabLists'))}"></table></div></section>`;
     renderDataTable('#data-lists-table', {
       entityLabel: t('pages.categories.tabLists'),
       rows: entries,
@@ -191,13 +224,13 @@ export async function renderCategoriesPage(navCtx) {
   }
 
   function renderResources() {
-    const catalog = store.state.meta?.dataAdmin || {};
+    const catalog = dataAdminMeta || {};
     const resources = Array.isArray(catalog.resources) ? catalog.resources : [];
     const kindLabel = (resource) => t(resource.kind === 'option_lists' ? 'pages.categories.resourceKindOptionLists' : 'pages.categories.resourceKindResource');
     const approvalBadge = (resource) => resource.approval
       ? badge(t('pages.categories.resourceMakerChecker'), 'warning', 'bi-shield-check')
       : (resource.auditOnly ? badge(t('pages.categories.resourceAuditOnly'), 'info', 'bi-journal-text') : badge(t('pages.categories.resourceDirect'), 'secondary', 'bi-lightning'));
-    host.innerHTML = `${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-resources-table" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"></table></div></section>`;
+    host.innerHTML = `${appBannerHtml()}${tabsHtml()}<section class="tt-card tt-table-card">${renderCardHead({ titleHtml: escapeHtml(t('pages.categories.resourcesTitle')), subtitleHtml: escapeHtml(t('pages.categories.resourcesSubtitle')) })}<div class="tt-card-body tt-card-body-flush"><table id="data-resources-table" aria-label="${escapeHtml(t('pages.categories.resourcesTitle'))}"></table></div></section>`;
     renderDataTable('#data-resources-table', {
       entityLabel: t('pages.categories.tabResources'),
       rows: resources,
@@ -320,8 +353,23 @@ export async function renderCategoriesPage(navCtx) {
   async function load() {
     renderActions();
     try {
-      if (tab === 'lists') {
+      if (appId && allowedTabs.length === 0) {
+        renderAppEmpty();
+      } else if (tab === 'lists') {
         listData = await dataSource.listDataLists(listKey);
+        const allowedKeys = appId ? new Set((dataAdminMeta?.optionLists || []).map((row) => String(row.key || row.id || ''))) : null;
+        if (allowedKeys !== null) {
+          const nextKeys = (listData?.listKeys || []).filter((row) => allowedKeys.has(String(row.key || row.id || '')));
+          if (nextKeys.length > 0 && !allowedKeys.has(String(listData.listKey || listKey))) {
+            listKey = String(nextKeys[0].key || nextKeys[0].id || listKey);
+            listData = await dataSource.listDataLists(listKey);
+          }
+          listData = { ...(listData || {}), listKeys: nextKeys };
+          if (nextKeys.length === 0) {
+            renderAppEmpty();
+            return;
+          }
+        }
         listKey = listData.listKey || listKey;
         renderActions();
         renderLists();

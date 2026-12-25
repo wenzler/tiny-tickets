@@ -370,6 +370,66 @@ test('Core Data management renders contributed resource catalog and respects per
   assert.match(document.querySelector('[data-data-resource="governance_vocabularies"]').textContent, /update/);
 });
 
+test('app-scoped Data management view shows only app contributions and links back to central management', async () => {
+  store.state.permissions = ['core:data.manage'];
+  const appCatalog = {
+    app: 'doc_drawer', includeShared: false,
+    permissions: { canView: true, canManage: true, canApprove: false },
+    access: { read: true, manage: true, approve: false },
+    resources: [
+      { id: 'drawer_vocabularies', label: 'Drawer vocabularies', description: 'Contributed by Doc Drawer', group: 'Doc Drawer', kind: 'option_list', actions: {}, actionNames: ['list', 'update'], approval: true, auditOnly: false, route: '' },
+    ],
+    optionLists: [
+      { key: 'drawer_vocab', id: 'drawer_vocab', label: 'Drawer vocabulary', description: 'Contributed by Doc Drawer', actions: ['create', 'update'], allowedActions: ['create', 'update'], access: { read: true, manage: true, create: true, update: true, deactivate: false } },
+    ],
+  };
+  store.state.meta = baseMeta({
+    dataAdmin: {
+      permissions: { canView: true, canManage: true, canApprove: true },
+      access: { read: true, manage: true, approve: true },
+      resources: [{ id: 'lists', label: 'Option lists', description: 'Shared lists', group: 'Core', kind: 'option_lists', actions: {}, actionNames: ['list', 'create'], approval: true, auditOnly: false, route: '/data?tab=lists' }],
+      optionLists: [{ key: 'asset_locations', id: 'asset_locations', label: 'Asset locations', actions: ['create', 'update'], allowedActions: ['create', 'update'] }],
+    },
+    appDataAdmin: {
+      doc_drawer: { app: 'doc_drawer', label: 'Doc Drawer', brand: 'Doc Drawer', catalog: appCatalog },
+    },
+  });
+  const calls = [];
+  stubDataSource({
+    listDataLists: async (listKey) => {
+      calls.push(listKey);
+      return {
+        listKey,
+        listKeys: [
+          { key: 'drawer_vocab', id: 'drawer_vocab', label: 'Drawer vocabulary', description: 'Contributed by Doc Drawer', actions: ['create', 'update'], allowedActions: ['create', 'update'], access: { read: true, manage: true, create: true, update: true, deactivate: false } },
+          { key: 'asset_locations', id: 'asset_locations', label: 'Asset locations', description: 'Central list', actions: ['create', 'update'], allowedActions: ['create', 'update'] },
+        ],
+        entries: [{ id: 'drawer_item', listKey, label: 'Drawer value', description: '', icon: '', color: '', sortOrder: 100, base: false, active: true }],
+      };
+    },
+  });
+  await renderCategoriesPage({ query: { app: 'doc_drawer', tab: 'lists' }, params: {}, isCurrent: () => true });
+  const row = await waitFor(() => document.querySelector('#cat-host [data-list-entry="drawer_item"]'));
+  assert.match(document.querySelector('[data-page-title]').textContent, /Data management - Doc Drawer/);
+  assert.match(document.querySelector('#cat-host').textContent, /Showing only data administration contributed by this app/);
+  assert.ok(document.querySelector('#cat-host [data-app-data-all]'), 'app view links back to central data management');
+  assert.deepEqual(Array.from(document.querySelectorAll('[data-data-tab]')).map((el) => el.dataset.dataTab), ['lists', 'resources']);
+  assert.deepEqual(Array.from(document.querySelector('#list-key').options).map((option) => option.value), ['drawer_vocab']);
+  assert.equal(calls.includes('asset_locations'), false, 'central option lists are not requested in app scope');
+  assert.match(row.textContent, /Drawer value/);
+
+  await renderCategoriesPage({ query: { app: 'doc_drawer', tab: 'resources' }, params: {}, isCurrent: () => true });
+  const resource = await waitFor(() => document.querySelector('[data-data-resource="drawer_vocabularies"]'));
+  assert.match(resource.textContent, /Drawer vocabularies/);
+  assert.equal(document.querySelector('[data-data-resource="lists"]'), null, 'central resources hidden in app scope');
+
+  await renderCategoriesPage({ query: { app: 'sale_sail' }, params: {}, isCurrent: () => true });
+  const emptyHost = await waitFor(() => document.querySelector('#cat-host'));
+  await waitFor(() => emptyHost.textContent.includes('does not contribute any editable option lists'));
+  assert.equal(document.querySelector('#data-lists-table'), null);
+  assert.ok(document.querySelector('#cat-host [data-app-data-all]'), 'empty app scope still links to central management');
+});
+
 test('Data management change log renders traceability entries and filters for data-management viewers', async () => {
   store.state.permissions = ['app:tiny_tickets:data.manage', 'app:tiny_tickets:data.approve'];
   const entries = [

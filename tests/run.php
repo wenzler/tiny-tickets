@@ -14469,6 +14469,9 @@ test('core data administration registry exposes contributed resources, option li
         $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', false);
         same(null, $app->dataAdminRegistry->optionListDefinition($tenantId, $listKey), 'disabled app plugin option list is hidden');
         ok(!in_array($resourceId, array_column($app->dataAdminRegistry->resources($tenantId), 'id'), true), 'disabled app plugin resource is hidden');
+        $disabledAppCatalog = $app->dataAdminRegistry->catalogForContext($adminCtx, 'doc_drawer');
+        same([], $disabledAppCatalog['optionLists'], 'disabled app scoped catalog exposes no option lists');
+        same([], $disabledAppCatalog['resources'], 'disabled app scoped catalog exposes no resources');
         $app->workspacePlugins->setEnabled($adminCtx, 'doc_drawer', true);
 
         $dataAdmin = $app->userService->create($adminCtx, [
@@ -14499,6 +14502,22 @@ test('core data administration registry exposes contributed resources, option li
             if (($row['id'] ?? '') === $resourceId) { $customResource = $row; break; }
         }
         ok($customResource !== null && ($customResource['permissions']['canSubmit'] ?? false) === true && ($customResource['permissions']['canApprove'] ?? true) === false, 'contributed resource exposes action and permission metadata');
+        $appScopedCatalog = $app->dataAdminRegistry->catalogForContext($dataCtx, 'doc_drawer');
+        ok(in_array($listKey, array_column($appScopedCatalog['optionLists'], 'key'), true), 'app-filtered catalog includes app option list');
+        ok(in_array($resourceId, array_column($appScopedCatalog['resources'], 'id'), true), 'app-filtered catalog includes app resource');
+        ok(!in_array('asset_locations', array_column($appScopedCatalog['optionLists'], 'key'), true), 'app-filtered catalog excludes other app option lists');
+        ok(!in_array('lists', array_column($appScopedCatalog['resources'], 'id'), true), 'app-filtered catalog excludes shared core resources by default');
+        same('doc_drawer', $appScopedCatalog['app'] ?? null, 'catalog exposes app scope metadata');
+        same(false, $appScopedCatalog['includeShared'] ?? true);
+        $appSharedCatalog = $app->dataAdminRegistry->catalogForContext($dataCtx, 'doc_drawer', true);
+        ok(in_array($listKey, array_column($appSharedCatalog['optionLists'], 'key'), true), 'app-filtered catalog with shared flag keeps app lists');
+        ok(in_array('lists', array_column($appSharedCatalog['resources'], 'id'), true), 'app-filtered catalog with shared flag includes core resources');
+        ok(in_array('doc_drawer', $app->dataAdminRegistry->appIdsWithContributions($tenantId), true), 'app contribution list includes contributing app');
+        $dataAdminMeta = $app->modules->get('data_admin')->contributeMeta($dataCtx, [], $app);
+        ok(isset($dataAdminMeta['appDataAdmin']['doc_drawer']['catalog']), 'data-admin metadata exposes per-app catalog');
+        same('Doc Drawer', $dataAdminMeta['appDataAdmin']['doc_drawer']['label'] ?? null);
+        ok(in_array($listKey, array_column($dataAdminMeta['appDataAdmin']['doc_drawer']['catalog']['optionLists'] ?? [], 'key'), true), 'per-app metadata catalog contains app option list');
+        ok(in_array('asset_locations', array_column($dataAdminMeta['dataAdmin']['optionLists'] ?? [], 'key'), true), 'central dataAdmin metadata remains unfiltered');
         $match = $app->dataAdminRegistry->matchAction($tenantId, $resourcePath . '/rec-42', 'PATCH');
         ok($match !== null && ($match['resource']['id'] ?? '') === $resourceId && ($match['action'] ?? '') === 'update' && ($match['params']['id'] ?? '') === 'rec-42', 'contributed resource endpoint match captures action and id');
         $summary = $app->dataChangeService->describe('POST', $resourcePath, ['label' => 'New plugin record']);
@@ -14512,6 +14531,25 @@ test('core data administration registry exposes contributed resources, option li
         $catalogPayload = json_decode(json_encode($catalogResponse->data), true)['data'] ?? [];
         ok(in_array($listKey, array_column($catalogPayload['optionLists'] ?? [], 'key'), true), 'catalog endpoint includes contributed plugin option list');
         ok(in_array($resourceId, array_column($catalogPayload['resources'] ?? [], 'id'), true), 'catalog endpoint includes contributed plugin resource');
+        $_SESSION = [];
+        $appCatalogResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/data-admin/catalog', ['app' => 'doc_drawer'], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
+        $app->auth->setRequest(null);
+        same(200, $appCatalogResponse->status, 'app-filtered catalog endpoint responds');
+        $appCatalogPayload = json_decode(json_encode($appCatalogResponse->data), true)['data'] ?? [];
+        same('doc_drawer', $appCatalogPayload['app'] ?? null);
+        ok(in_array($listKey, array_column($appCatalogPayload['optionLists'] ?? [], 'key'), true), 'app-filtered catalog endpoint includes app list');
+        ok(!in_array('asset_locations', array_column($appCatalogPayload['optionLists'] ?? [], 'key'), true), 'app-filtered catalog endpoint excludes other app lists');
+        $_SESSION = [];
+        $appSharedResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/data-admin/catalog', ['app' => 'doc_drawer', 'includeShared' => '1'], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
+        $app->auth->setRequest(null);
+        same(200, $appSharedResponse->status, 'app-filtered catalog endpoint supports includeShared');
+        $appSharedPayload = json_decode(json_encode($appSharedResponse->data), true)['data'] ?? [];
+        ok(in_array('lists', array_column($appSharedPayload['resources'] ?? [], 'id'), true), 'includeShared adds core resources');
+        $_SESSION = [];
+        $unknownAppResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/data-admin/catalog', ['app' => 'not_a_real_app'], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
+        $app->auth->setRequest(null);
+        same(422, $unknownAppResponse->status, 'unknown app filter is rejected with validation error');
+        same('validation_failed', $unknownAppResponse->data['error']['code'] ?? null);
         $_SESSION = [];
         $listsResponse = @$app->handle(new \TinyTickets\Core\Request('GET', '/api/lists', ['listKey' => $listKey], ['authorization' => 'Bearer ' . $dataToken, 'accept' => 'application/json'], ''));
         $app->auth->setRequest(null);

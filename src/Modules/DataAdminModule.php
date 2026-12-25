@@ -28,7 +28,7 @@ final class DataAdminModule implements ModuleInterface, DataAdminContributorInte
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $catalog = new DataAdminController($app->dataAdminRegistry, $app->auth);
+        $catalog = new DataAdminController($app->dataAdminRegistry, $app->auth, $app->pluginCatalog);
         $router->get('/api/data-admin/catalog', fn (Request $r, array $p = []) => $catalog->catalog($r));
 
         $lists = new DataListController($app->dataListService, $app->auth);
@@ -49,6 +49,21 @@ final class DataAdminModule implements ModuleInterface, DataAdminContributorInte
         $catalog = $app->dataAdminRegistry->catalogForContext($ctx);
         $meta['dataAdmin'] = $catalog;
         $meta['dataAdminResources'] = $catalog['resources'];
+        $appDataAdmin = [];
+        foreach ($app->dataAdminRegistry->appIdsWithContributions($ctx->tenant->id) as $appId) {
+            $appCatalog = $app->dataAdminRegistry->catalogForContext($ctx, $appId, false);
+            if ($appCatalog['resources'] === [] && $appCatalog['optionLists'] === []) {
+                continue;
+            }
+            $manifest = $app->pluginCatalog->find($appId);
+            $appDataAdmin[$appId] = [
+                'app' => $appId,
+                'label' => (string) ($manifest['label'] ?? ucfirst(str_replace('_', ' ', $appId))),
+                'brand' => (string) ($manifest['brand'] ?? $manifest['label'] ?? ucfirst(str_replace('_', ' ', $appId))),
+                'catalog' => $appCatalog,
+            ];
+        }
+        $meta['appDataAdmin'] = $appDataAdmin;
         return $meta;
     }
 

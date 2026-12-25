@@ -42,16 +42,28 @@ final class DataAdminRegistry
         return CorePolicies::dataAdminOptionListObject($ctx->tenant->id, $definition);
     }
 
-    /** @return array<string, mixed> */
-    private function catalogObject(AuthContextDTO $ctx): array
+    /** @param array<int, array<string, mixed>>|null $resources @param array<string, array<string, mixed>>|null $optionLists @return array<string, mixed> */
+    private function catalogObject(AuthContextDTO $ctx, ?array $resources = null, ?array $optionLists = null): array
     {
         $tenantId = $ctx->tenant->id;
         return [
             'id' => 'catalog',
             'tenantId' => $tenantId,
-            'resources' => array_values($this->resources($tenantId)),
-            'optionLists' => array_values($this->optionListDefinitions($tenantId)),
+            'resources' => array_values($resources ?? $this->resources($tenantId)),
+            'optionLists' => array_values($optionLists ?? $this->optionListDefinitions($tenantId)),
         ];
+    }
+
+    private function matchesAppScope(array $entry, ?string $appId, bool $includeShared): bool
+    {
+        if ($appId === null || $appId === '') {
+            return true;
+        }
+        $app = isset($entry['app']) && is_string($entry['app']) && $entry['app'] !== '' ? $entry['app'] : null;
+        if ($app === $appId) {
+            return true;
+        }
+        return $includeShared && $app === null;
     }
 
     /**
@@ -285,11 +297,11 @@ final class DataAdminRegistry
     }
 
     /** @return array<string, array<string, mixed>> */
-    public function optionListDefinitions(?string $tenantId = null): array
+    public function optionListDefinitions(?string $tenantId = null, ?string $appId = null, bool $includeShared = false): array
     {
         $out = [];
         foreach ($this->optionLists as $key => $definition) {
-            if ($this->appEnabled($tenantId, $definition['app'] ?? null)) {
+            if ($this->appEnabled($tenantId, $definition['app'] ?? null) && $this->matchesAppScope($definition, $appId, $includeShared)) {
                 $out[$key] = $definition;
             }
         }
@@ -312,11 +324,11 @@ final class DataAdminRegistry
      *
      * @return array<string, array<string, mixed>>
      */
-    public function publicOptionLists(?AuthContextDTO $ctx = null): array
+    public function publicOptionLists(?AuthContextDTO $ctx = null, ?string $appId = null, bool $includeShared = false): array
     {
         $tenantId = $ctx?->tenant->id;
         $out = [];
-        foreach ($this->optionListDefinitions($tenantId) as $key => $definition) {
+        foreach ($this->optionListDefinitions($tenantId, $appId, $includeShared) as $key => $definition) {
             if ($ctx !== null && !$this->canViewOptionList($ctx, $definition)) {
                 continue;
             }
@@ -344,15 +356,52 @@ final class DataAdminRegistry
     }
 
     /** @return array<int, array<string, mixed>> */
-    public function resources(?string $tenantId = null): array
+    public function resources(?string $tenantId = null, ?string $appId = null, bool $includeShared = false): array
     {
         $out = [];
         foreach ($this->resources as $resource) {
-            if ($this->appEnabled($tenantId, $resource['app'] ?? null)) {
+            if ($this->appEnabled($tenantId, $resource['app'] ?? null) && $this->matchesAppScope($resource, $appId, $includeShared)) {
                 $out[] = $resource;
             }
         }
         return $out;
+    }
+
+    /** @return string[] enabled app ids that currently contribute at least one option list or resource */
+    public function appIdsWithContributions(?string $tenantId = null): array
+    {
+        $ids = [];
+        foreach ($this->optionListDefinitions($tenantId) as $definition) {
+            $app = $definition['app'] ?? null;
+            if (is_string($app) && $app !== '') {
+                $ids[$app] = true;
+            }
+        }
+        foreach ($this->resources($tenantId) as $resource) {
+            $app = $resource['app'] ?? null;
+            if (is_string($app) && $app !== '') {
+                $ids[$app] = true;
+            }
+        }
+        $out = array_keys($ids);
+        sort($out, SORT_STRING);
+        return $out;
+    }
+
+    /** True when any registered contribution (even disabled) belongs to this app id. */
+    public function hasAppContributions(string $appId): bool
+    {
+        foreach ($this->resources as $resource) {
+            if (($resource['app'] ?? null) === $appId) {
+                return true;
+            }
+        }
+        foreach ($this->optionLists as $definition) {
+            if (($definition['app'] ?? null) === $appId) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @return array<string, mixed>|null */
@@ -502,35 +551,69 @@ final class DataAdminRegistry
         ];
     }
 
-    public function catalogForContext(AuthContextDTO $ctx): array
+    public function catalogForContext(AuthContextDTO $ctx, ?string $appId = null, bool $includeShared = false): array
     {
         $tenantId = $ctx->tenant->id;
+        $appId = $appId !== null && trim($appId) !== '' ? trim($appId) : null;
+        $rawResources = $this->resources($tenantId, $appId, $includeShared);
+        $rawOptionLists = $this->optionListDefinitions($tenantId, $appId, $includeShared);
         $resources = [];
-        foreach ($this->resources($tenantId) as $resource) {
+        foreach ($rawResources as $resource) {
             if ($this->canViewResource($ctx, $resource)) {
                 $resources[] = $this->publicResource($resource, $ctx);
             }
         }
         $optionLists = [];
-        foreach ($this->publicOptionLists($ctx) as $key => $row) {
+        foreach ($this->publicOptionLists($ctx, $appId, $includeShared) as $key => $row) {
             $optionLists[] = $row;
         }
+        $catalogObject = $this->catalogObject($ctx, $rawResources, $rawOptionLists);
+        $access = $this->authorization !== null
+            ? $this->authorization->accessMap($ctx, 'data_admin_catalog', $catalogObject)
+            : [
+                'read' => $resources !== [] || $optionLists !== [],
+                'manage' => $this->subsetCanSubmit($ctx, $rawResources, $rawOptionLists),
+                'approve' => $this->subsetCanApprove($ctx, $rawResources),
+            ];
         return [
+            'app' => $appId,
+            'includeShared' => $appId !== null ? $includeShared : false,
             'resources' => $resources,
             'optionLists' => $optionLists,
             'permissions' => [
-                'canView' => $this->canViewCatalog($ctx),
-                'canManage' => $this->canManageCatalog($ctx),
-                'canApprove' => $this->canApproveCatalog($ctx),
+                'canView' => (bool) ($access['read'] ?? false),
+                'canManage' => (bool) ($access['manage'] ?? false),
+                'canApprove' => (bool) ($access['approve'] ?? false),
             ],
-            'access' => $this->authorization !== null
-                ? $this->authorization->accessMap($ctx, 'data_admin_catalog', $this->catalogObject($ctx))
-                : [
-                    'read' => $this->canViewCatalog($ctx),
-                    'manage' => $this->canManageCatalog($ctx),
-                    'approve' => $this->canApproveCatalog($ctx),
-                ],
+            'access' => $access,
         ];
+    }
+
+    /** @param array<int, array<string, mixed>> $resources @param array<string, array<string, mixed>> $optionLists */
+    private function subsetCanSubmit(AuthContextDTO $ctx, array $resources, array $optionLists): bool
+    {
+        foreach ($resources as $resource) {
+            if ($this->canSubmitResource($ctx, $resource)) {
+                return true;
+            }
+        }
+        foreach ($optionLists as $definition) {
+            if ($this->canManageOptionList($ctx, $definition)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param array<int, array<string, mixed>> $resources */
+    private function subsetCanApprove(AuthContextDTO $ctx, array $resources): bool
+    {
+        foreach ($resources as $resource) {
+            if ($this->canApproveResource($ctx, $resource)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** @param array<string, mixed> $definition */
