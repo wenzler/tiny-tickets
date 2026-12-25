@@ -25291,6 +25291,239 @@ test('declarative domain event pipeline publishes events with recipient resoluti
     same(0, count(array_filter($roApp->domainAuditService->rowsForTenant($tenantId), static fn (array $row): bool => ($row['eventType'] ?? '') === $roEventType)), 'read-only audit projection writes nothing');
 });
 
+
+test('shared scoped resource helpers enforce tenant/owner/queue/CI/project/drawer scopes, filters, sorting, pagination, access maps and version checks', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $otherTenant = $app->tenantService->create($ctx, [
+        'name' => 'Scoped Resource Other ' . $tag, 'slug' => 'scoped-other-' . $tag,
+        'supportEmail' => 'scoped.other.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $group = $app->groupService->create($ctx, ['name' => 'Scoped Resource Group ' . $tag, 'code' => 'SR-' . strtoupper($tag)]);
+    $asset = $app->assetService->create($ctx, [
+        'name' => 'Scoped Resource CI ' . $tag, 'type' => 'server', 'lifecycleStatus' => 'active', 'criticality' => 'medium', 'environment' => 'test',
+    ]);
+    $project = $app->projectService->create($ctx, [
+        'key' => 'S' . strtoupper($tag), 'name' => 'Scoped Resource Project ' . $tag, 'type' => 'kanban', 'status' => 'active',
+    ]);
+    $drawer = $app->drawerService->createDrawer($ctx, ['key' => 'D' . strtoupper($tag), 'name' => 'Scoped Resource Drawer ' . $tag, 'visibility' => 'restricted']);
+    $user = $app->userService->create($ctx, [
+        'name' => 'Scoped Resource User ' . $tag,
+        'email' => 'scoped.resource.' . $tag . '@northwind.example',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [],
+        'assignments' => [
+            ['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'queue', 'scopeId' => $group->id],
+            ['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'ci', 'scopeId' => $asset->id],
+            ['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'project', 'scopeId' => $project->id],
+            ['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'drawer', 'scopeId' => $drawer['id']],
+        ],
+    ]);
+    $userCtx = $app->auth->contextForUser($user);
+    $definition = new \TinyTickets\Resources\ScopedResourceDefinition(
+        id: 'probe_scoped_' . $tag,
+        entityType: 'probe',
+        appId: 'tiny_tickets',
+        operations: ['read', 'update'],
+        permissions: ['read' => 'app:tiny_tickets:tasks.view', 'update' => 'app:tiny_tickets:tasks.manage'],
+        scopeKinds: ['tenant', 'owner', 'queue', 'ci', 'project', 'drawer'],
+        filters: [
+            'status' => 'status',
+            'parentType' => 'parentType',
+            'parentId' => 'parentId',
+            'assigneeId' => 'assigneeId',
+            'groupId' => 'groupId',
+        ],
+        sorts: ['title' => 'title', 'createdAt' => 'createdAt', 'updatedAt' => 'updatedAt', 'order' => 'order'],
+        defaultSort: 'title',
+        defaultOrder: 'asc',
+        defaultLimit: 2,
+        maxLimit: 5,
+        searchFields: ['title', 'status', 'reference'],
+    );
+    $app->scopedResources->register($definition);
+    $rows = [
+        ['id' => 'row_owner', 'tenantId' => $ctx->tenant->id, 'title' => 'Alpha owner', 'status' => 'open', 'ownerId' => $user->id, 'version' => 3],
+        ['id' => 'row_queue', 'tenantId' => $ctx->tenant->id, 'title' => 'Beta queue', 'status' => 'open', 'groupId' => $group->id, 'version' => 1],
+        ['id' => 'row_ci', 'tenantId' => $ctx->tenant->id, 'title' => 'Gamma ci', 'status' => 'closed', 'assetIds' => [$asset->id], 'version' => 1],
+        ['id' => 'row_project', 'tenantId' => $ctx->tenant->id, 'title' => 'Delta project', 'status' => 'open', 'projectId' => $project->id, 'version' => 1],
+        ['id' => 'row_drawer', 'tenantId' => $ctx->tenant->id, 'title' => 'Epsilon drawer', 'status' => 'open', 'drawerId' => $drawer['id'], 'version' => 1],
+        ['id' => 'row_hidden', 'tenantId' => $ctx->tenant->id, 'title' => 'Zeta hidden', 'status' => 'open', 'ownerId' => 'usr_someone_else', 'version' => 1],
+        ['id' => 'row_other_tenant', 'tenantId' => $otherTenant->id, 'title' => 'Theta other tenant', 'status' => 'open', 'ownerId' => $user->id, 'version' => 1],
+    ];
+    $service = $app->scopedResourceService;
+    $access = [
+        'owner' => $service->accessMap($definition, $userCtx, $rows[0]),
+        'queue' => $service->accessMap($definition, $userCtx, $rows[1]),
+        'ci' => $service->accessMap($definition, $userCtx, $rows[2]),
+        'project' => $service->accessMap($definition, $userCtx, $rows[3]),
+        'drawer' => $service->accessMap($definition, $userCtx, $rows[4]),
+        'hidden' => $service->accessMap($definition, $userCtx, $rows[5]),
+        'other' => $service->accessMap($definition, $userCtx, $rows[6]),
+    ];
+    foreach (['owner', 'queue', 'ci', 'project', 'drawer'] as $kind) {
+        same(true, $access[$kind]['read'] ?? false, $kind . ' scope grants read');
+        same(true, $access[$kind]['update'] ?? false, $kind . ' scope grants update');
+    }
+    same(false, $access['hidden']['read'] ?? true, 'unrelated owner/queue/CI/project/drawer row is hidden');
+    same(false, $access['other']['read'] ?? true, 'cross-tenant row is never visible');
+    expectHttp(fn () => $service->guard($definition, $userCtx, 'read', $rows[5]), 403, 'forbidden');
+    expectHttp(fn () => $service->guard($definition, $userCtx, 'read', $rows[6]), 404, 'scoped_resource_not_found');
+    $visible = $service->list($definition, $userCtx, ['limit' => 5], $rows);
+    $visibleIds = array_column($visible['items'], 'id');
+    sort($visibleIds);
+    same(['row_ci', 'row_drawer', 'row_owner', 'row_project', 'row_queue'], $visibleIds, 'list returns only scoped rows in the active tenant');
+    same(['read' => true, 'update' => true], $visible['access'], 'list returns standard access map');
+
+    // Filters/sort/pagination with admin context (tenant-wide cap).
+    $filtered = $service->list($definition, $ctx, ['status' => 'open', 'sort' => 'title', 'order' => 'desc', 'limit' => 2, 'offset' => 1], $rows);
+    same(5, $filtered['total'], 'filtered total excludes closed row before pagination');
+    same(2, $filtered['limit']);
+    same(1, $filtered['offset']);
+    same('title', $filtered['sort']);
+    same('desc', $filtered['order']);
+    same(['row_drawer', 'row_project'], array_column($filtered['items'], 'id'), 'sorting and pagination applied after filtering');
+    $searched = $service->list($definition, $ctx, ['search' => 'gamma'], $rows);
+    same(['row_ci'], array_column($searched['items'], 'id'), 'search filter matches configured search fields');
+    $badLimit = expectHttp(fn () => $service->list($definition, $ctx, ['limit' => 99], $rows), 422, 'validation_failed');
+    ok(isset($badLimit->details['fields']['limit']));
+    $badSort = expectHttp(fn () => $service->list($definition, $ctx, ['sort' => 'secretColumn'], $rows), 422, 'validation_failed');
+    ok(isset($badSort->details['fields']['sort']));
+    $badOrder = expectHttp(fn () => $service->list($definition, $ctx, ['order' => 'sideways'], $rows), 422, 'validation_failed');
+    ok(isset($badOrder->details['fields']['order']));
+
+    // Permission denial and optimistic version check / update whitelist.
+    $requester = $app->userService->create($ctx, [
+        'name' => 'Scoped No Permission ' . $tag, 'email' => 'scoped.noperm.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    $requesterCtx = $app->auth->contextForUser($requester);
+    same(['read' => false, 'update' => false], $service->accessMap($definition, $requesterCtx, $rows[0]), 'missing permissions produce deny access map');
+    expectHttp(fn () => $service->list($definition, $requesterCtx, [], $rows), 403, 'forbidden');
+    expectHttp(fn () => $service->prepareUpdate($definition, $requesterCtx, $rows[0], ['title' => 'Nope'], ['title']), 403, 'forbidden');
+    $conflict = expectHttp(fn () => $service->prepareUpdate($definition, $ctx, $rows[0], ['version' => 2, 'title' => 'Stale'], ['title']), 409, 'version_conflict');
+    same(3, $conflict->details['currentVersion'] ?? null);
+    $clean = $service->prepareUpdate($definition, $ctx, $rows[0], ['version' => 3, 'title' => 'Fresh', 'tenantId' => 'evil', 'ownerId' => 'usr_evil'], ['title']);
+    same(['title' => 'Fresh'], $clean, 'update whitelist strips protected tenant/owner fields');
+    $found = $service->find($definition, $userCtx, $rows, 'row_queue');
+    same('row_queue', $found['id'] ?? null);
+    expectHttp(fn () => $service->find($definition, $userCtx, $rows, 'row_hidden'), 403, 'forbidden');
+    expectHttp(fn () => $service->find($definition, $userCtx, $rows, 'row_other_tenant'), 404, 'scoped_resource_not_found');
+
+    // Migrated representative task/approval list resources are registered and usable.
+    ok($app->scopedResources->get('tasks') !== null && $app->scopedResources->get('approvals') !== null, 'task and approval resources use the shared scoped definitions');
+    $app->tenantService->delete($ctx, $otherTenant->id, ['confirmSlug' => $otherTenant->slug]);
+});
+
+test('typed app settings framework validates, encrypts secrets, audits, exports by policy and rejects read-only writes', function () use ($app, &$adminCtx, $config): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $defId = 'probe_settings_' . $tag;
+    $file = $defId . '.json';
+    $auditSinkCalls = [];
+    $definition = new \TinyTickets\Settings\AppSettingsDefinition(
+        id: $defId,
+        appId: 'tiny_tickets',
+        file: $file,
+        fields: [
+            'enabled' => ['type' => 'bool', 'default' => false],
+            'name' => ['type' => 'string', 'default' => 'default', 'required' => true, 'max' => 50],
+            'mode' => ['type' => 'enum', 'default' => 'a', 'options' => ['a', 'b']],
+            'limit' => ['type' => 'int', 'default' => 5, 'min' => 1, 'max' => 10],
+            'tags' => ['type' => 'string_list', 'default' => []],
+            'apiSecret' => ['type' => 'string', 'encrypted' => true, 'write_only' => true],
+            'note' => ['type' => 'string', 'write_only' => true],
+        ],
+        permissions: ['read' => 'app:tiny_tickets:tasks.view', 'manage' => 'app:tiny_tickets:tasks.manage'],
+        defaultDocumentLabel: 'probe settings',
+        customValidator: static function (array $doc, array $input, \TinyTickets\Dto\AuthContextDTO $actor, array $current): array {
+            if (($doc['mode'] ?? 'a') === 'b' && ($doc['name'] ?? '') === 'forbidden') {
+                return ['name' => 'Name cannot be forbidden in mode b.'];
+            }
+            return [];
+        },
+        auditSink: static function (\TinyTickets\Dto\AuthContextDTO $actor, string $tenantId, array $before, array $after, array $changed) use (&$auditSinkCalls): void {
+            $auditSinkCalls[] = ['changed' => $changed, 'after' => $after];
+        },
+        exportPolicy: ['enabled', 'name', 'mode'],
+        audit: true,
+        writeTimestamps: true,
+    );
+    $app->appSettings->register($definition);
+    $initial = $app->appSettings->get($ctx, $defId);
+    same(false, $initial['settings']['enabled'] ?? null);
+    same('default', $initial['settings']['name'] ?? null);
+    same(5, $initial['settings']['limit'] ?? null);
+    same(false, $initial['settings']['hasApiSecret'] ?? null, 'write-only encrypted secret starts unset');
+    ok(!array_key_exists('apiSecret', $initial['settings']) && !array_key_exists('note', $initial['settings']), 'write-only fields are never exposed in summaries');
+    same(true, $initial['permissions']['canManage'] ?? false);
+
+    $invalid = expectHttp(fn () => $app->appSettings->save($ctx, $defId, ['name' => 'Valid', 'limit' => 99]), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['limit']));
+    $invalidMode = expectHttp(fn () => $app->appSettings->save($ctx, $defId, ['name' => 'Valid', 'mode' => 'c']), 422, 'validation_failed');
+    ok(isset($invalidMode->details['fields']['mode']));
+    $invalidRequired = expectHttp(fn () => $app->appSettings->save($ctx, $defId, ['name' => '']), 422, 'validation_failed');
+    ok(isset($invalidRequired->details['fields']['name']));
+    $invalidCustom = expectHttp(fn () => $app->appSettings->save($ctx, $defId, ['name' => 'forbidden', 'mode' => 'b']), 422, 'validation_failed');
+    same('Name cannot be forbidden in mode b.', $invalidCustom->details['fields']['name'] ?? null);
+
+    $secretPlain = 'settings-super-secret-' . $tag;
+    $saved = $app->appSettings->save($ctx, $defId, [
+        'enabled' => true, 'name' => 'Configured', 'mode' => 'b', 'limit' => 7,
+        'tags' => ['alpha', 'beta', 'alpha'], 'apiSecret' => $secretPlain, 'note' => 'write-only-note',
+    ]);
+    same(true, $saved['settings']['enabled'] ?? null);
+    same('Configured', $saved['settings']['name'] ?? null);
+    same('b', $saved['settings']['mode'] ?? null);
+    same(7, $saved['settings']['limit'] ?? null);
+    same(['alpha', 'beta'], $saved['settings']['tags'] ?? null);
+    same(true, $saved['settings']['hasApiSecret'] ?? null);
+    same(true, $saved['settings']['hasNote'] ?? null);
+    ok(!str_contains(json_encode($saved), $secretPlain) && !str_contains(json_encode($saved), 'write-only-note'), 'save response summary never leaks write-only values');
+    $rawDoc = $app->store->readTenant($ctx->tenant->id, $file, []);
+    ok(!str_contains((string) json_encode($rawDoc), $secretPlain), 'encrypted secret is not stored in plaintext');
+    ok(is_string($rawDoc['apiSecret'] ?? null) && ($rawDoc['apiSecret'] ?? '') !== '', 'encrypted secret ciphertext stored');
+    same(1, count($auditSinkCalls), 'definition audit sink called on save');
+    ok(!str_contains((string) json_encode($auditSinkCalls), $secretPlain), 'audit sink receives sanitized summary only');
+    $auditRows = array_values(array_filter($app->domainAuditService->rowsForTenant($ctx->tenant->id), static fn (array $row): bool => ($row['targetId'] ?? '') === $defId));
+    ok($auditRows !== [] && ($auditRows[0]['action'] ?? '') === 'settings.updated', 'core records settings audit entry');
+    ok(!str_contains((string) json_encode($auditRows), $secretPlain) && !str_contains((string) json_encode($auditRows), 'write-only-note'), 'settings audit never stores secret/write-only values');
+    $exported = $app->appSettings->export($ctx->tenant->id, $defId);
+    same(['enabled' => true, 'name' => 'Configured', 'mode' => 'b'], array_intersect_key($exported, array_flip(['enabled', 'name', 'mode', 'limit', 'tags'])), 'export policy includes only declared fields');
+    ok(!array_key_exists('limit', $exported) && !array_key_exists('tags', $exported) && !array_key_exists('apiSecret', $exported) && !array_key_exists('hasApiSecret', $exported), 'export policy excludes non-exported and write-only/encrypted fields');
+    $importTenant = $app->tenantService->create($ctx, [
+        'name' => 'Settings Import Target ' . $tag, 'slug' => 'settings-import-' . $tag,
+        'supportEmail' => 'settings.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    same(3, $app->appSettings->import($importTenant->id, $defId, $exported, true), 'dry-run import counts exportable fields without writing');
+    same(null, $app->store->readTenant($importTenant->id, $file, [])['enabled'] ?? null, 'dry-run import writes nothing');
+    same(3, $app->appSettings->import($importTenant->id, $defId, $exported));
+    $imported = $app->appSettings->read($importTenant->id, $defId);
+    same(true, $imported['enabled'] ?? null);
+    same('Configured', $imported['name'] ?? null);
+    same(5, $imported['limit'] ?? null, 'non-exported fields remain defaults after import');
+    $app->tenantService->delete($ctx, $importTenant->id, ['confirmSlug' => $importTenant->slug]);
+
+    // Read-only rejection and permission gate.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roApp->appSettings->register($definition);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $ctx->tenant->id);
+    $roRead = $roApp->appSettings->get($roCtx, $defId);
+    ok(isset($roRead['settings']['enabled']), 'read-only deployment can read settings');
+    expectHttp(fn () => $roApp->appSettings->save($roCtx, $defId, ['name' => 'Blocked']), 403, 'read_only');
+    $readonlyUser = $app->userService->create($ctx, [
+        'name' => 'Settings Readonly User ' . $tag, 'email' => 'settings.ro.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester', 'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+    ]);
+    expectHttp(fn () => $app->appSettings->get($app->auth->contextForUser($readonlyUser), 'governance_settings'), 403, 'forbidden');
+    ok($app->appSettings->definition('governance_settings') !== null, 'existing governance settings migrated to typed app settings schema');
+    $govExport = $app->appSettings->export($ctx->tenant->id, 'governance_settings');
+    ok(array_key_exists('enabledOptionalFrameworks', $govExport), 'migrated governance settings export keeps compatible field shape');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

@@ -380,6 +380,8 @@ export default {
   "errors.code.unauthenticated": "Your session has expired. Sign in again.",
   "errors.code.forbidden": "You do not have permission to perform this action.",
   "errors.code.not_found": "The requested resource was not found.",
+  "errors.code.scoped_resource_not_found": "The requested resource was not found.",
+  "errors.code.provider_operation_not_found": "This provider operation is not available.",
   "errors.code.user_notification_not_found": "Notification not found.",
   "errors.code.validation_failed": "Please correct the highlighted fields.",
   "errors.code.conflict": "This action conflicts with the current state.",

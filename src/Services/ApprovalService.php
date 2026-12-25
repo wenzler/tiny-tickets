@@ -30,6 +30,7 @@ final class ApprovalService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?UserNotificationService $userNotifications = null,
         private readonly ?DomainEventPipeline $domainEvents = null,
+        private readonly ?ScopedResourceService $resources = null,
     ) {
     }
 
@@ -72,6 +73,13 @@ final class ApprovalService
             $this->expireIfDue($approval, $ctx);
             $view[] = $this->transform($ctx, $approval, $parent);
         }
+        $total = count($view);
+        if ($this->resources !== null && $this->resources->registry()->get('approvals') !== null) {
+            $query = array_merge($params, ['parentType' => $parent['type'], 'parentId' => $parent['id']]);
+            $result = $this->resources->list($this->resources->definition('approvals'), $ctx, $query, $view);
+            $view = $result['items'];
+            $total = $result['total'];
+        }
         $canRequest = $this->authorization !== null
             ? $this->authorization->can($ctx, 'approval', 'request', ['parentType' => (string) ($parent['type'] ?? '')])
             : $ctx->can('app:tiny_tickets:approvals.request');
@@ -79,7 +87,7 @@ final class ApprovalService
         return [
             'parent' => $parent,
             'approvals' => $view,
-            'total' => count($view),
+            'total' => $total,
             'permissions' => [
                 'canRequest' => $canRequest,
                 'canManage' => $canManage,

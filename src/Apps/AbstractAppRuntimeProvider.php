@@ -135,6 +135,18 @@ abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface
         return [];
     }
 
+    /** @return array<int, \TinyTickets\Resources\ScopedResourceDefinition> */
+    public function scopedResources(): array
+    {
+        return [];
+    }
+
+    /** @return array<int, \TinyTickets\Settings\AppSettingsDefinition> */
+    public function appSettings(App $app): array
+    {
+        return [];
+    }
+
     public function registerRepositories(App $app): void
     {
     }

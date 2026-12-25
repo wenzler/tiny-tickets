@@ -65,6 +65,12 @@ interface AppRuntimeProviderInterface
     /** @return array<int, object> declarative domain event, notification and audit definitions */
     public function domainEvents(): array;
 
+    /** @return array<int, \TinyTickets\Resources\ScopedResourceDefinition> scoped resource definitions */
+    public function scopedResources(): array;
+
+    /** @return array<int, \TinyTickets\Settings\AppSettingsDefinition> typed app settings definitions */
+    public function appSettings(App $app): array;
+
     /** Register app repositories and storage helpers (before core service composition completes). */
     public function registerRepositories(App $app): void;
 

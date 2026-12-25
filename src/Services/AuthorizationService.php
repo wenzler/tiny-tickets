@@ -120,6 +120,11 @@ final class AuthorizationService
         return new AuthorizationDecisionDTO($allowed, $reason, $objectType, $operation, $objectId);
     }
 
+    public function hasObjectType(string $objectType): bool
+    {
+        return $this->registry->hasObjectType(strtolower(trim($objectType)));
+    }
+
     public function can(
         AuthContextDTO $ctx,
         string $objectType,

@@ -92,6 +92,7 @@ final class GovernanceComplianceService
         private readonly ?ProjectRepositoryInterface $projects = null,
         private readonly ?DataListService $lists = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?AppSettingsService $appSettings = null,
     ) {
     }
 
@@ -281,6 +282,14 @@ final class GovernanceComplianceService
     /** @return array{enabledOptionalFrameworks:array<int,string>,updatedAt:?string,updatedByName:?string} */
     public function settings(string $tenantId): array
     {
+        if ($this->appSettings !== null) {
+            $read = $this->appSettings->read($tenantId, 'governance_settings');
+            return [
+                'enabledOptionalFrameworks' => array_values(array_map('strval', is_array($read['enabledOptionalFrameworks'] ?? null) ? $read['enabledOptionalFrameworks'] : [])),
+                'updatedAt' => isset($read['updatedAt']) ? (string) $read['updatedAt'] : null,
+                'updatedByName' => isset($read['updatedByName']) ? (string) $read['updatedByName'] : null,
+            ];
+        }
         if (!$this->store->tenantFileExists($tenantId, self::SETTINGS_FILE)) {
             return ['enabledOptionalFrameworks' => [], 'updatedAt' => null, 'updatedByName' => null];
         }
@@ -317,13 +326,17 @@ final class GovernanceComplianceService
         }
         $tenantId = $ctx->tenant->id;
         $now = Dates::now();
-        $this->store->mutateTenant($tenantId, self::SETTINGS_FILE, static function (array &$doc) use ($clean, $now, $ctx): void {
-            $doc['version'] = 1;
-            $doc['enabledOptionalFrameworks'] = $clean;
-            $doc['updatedAt'] = $now;
-            $doc['updatedBy'] = $ctx->user->id;
-            $doc['updatedByName'] = $ctx->user->name;
-        }, self::SETTINGS_DOC);
+        if ($this->appSettings !== null) {
+            $this->appSettings->save($ctx, 'governance_settings', ['enabledOptionalFrameworks' => $clean]);
+        } else {
+            $this->store->mutateTenant($tenantId, self::SETTINGS_FILE, static function (array &$doc) use ($clean, $now, $ctx): void {
+                $doc['version'] = 1;
+                $doc['enabledOptionalFrameworks'] = $clean;
+                $doc['updatedAt'] = $now;
+                $doc['updatedBy'] = $ctx->user->id;
+                $doc['updatedByName'] = $ctx->user->name;
+            }, self::SETTINGS_DOC);
+        }
         $this->appendAudit($tenantId, $ctx->user->id, $ctx->user->name, 'settings_updated', 'settings', 'framework', ['enabledOptionalFrameworks' => $clean]);
         return [
             'settings' => $this->settings($tenantId),
@@ -5476,6 +5489,9 @@ final class GovernanceComplianceService
     /** @return array<string,mixed> */
     public function exportSettingsForTenant(string $tenantId): array
     {
+        if ($this->appSettings !== null) {
+            return $this->appSettings->export($tenantId, 'governance_settings');
+        }
         return $this->settings($tenantId);
     }
 
@@ -5489,6 +5505,11 @@ final class GovernanceComplianceService
             }
         }
         $enabled = array_values(array_intersect(array_map('strval', is_array($settings['enabledOptionalFrameworks'] ?? null) ? $settings['enabledOptionalFrameworks'] : []), $optionalIds));
+        if ($this->appSettings !== null) {
+            $clean = ['enabledOptionalFrameworks' => $enabled];
+            $this->appSettings->import($tenantId, 'governance_settings', $clean, $dry);
+            return count($enabled) > 0 ? max(1, count($enabled)) : 1;
+        }
         if (!$dry) {
             $now = Dates::now();
             $this->store->mutateTenant($tenantId, self::SETTINGS_FILE, static function (array &$doc) use ($enabled, $now): void {

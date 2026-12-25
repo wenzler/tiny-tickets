@@ -24,6 +24,7 @@ final class TaskService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?UserNotificationService $userNotifications = null,
         private readonly ?DomainEventPipeline $domainEvents = null,
+        private readonly ?ScopedResourceService $resources = null,
     ) {
     }
 
@@ -57,10 +58,18 @@ final class TaskService
         $parent = $this->parents->assertView($ctx, (string) ($params['parentType'] ?? ''), (string) ($params['parentId'] ?? ''));
         $rows = array_values(array_filter($this->tasks->forParent($ctx->tenant->id, $parent['type'], $parent['id']), static fn (TaskDTO $t): bool => !$t->archived));
         $canManage = $this->canManageParent($ctx, $parent['type']);
+        $transformed = array_map(fn (TaskDTO $t): array => $this->transform($ctx, $t), $rows);
+        $total = count($transformed);
+        if ($this->resources !== null && $this->resources->registry()->get('tasks') !== null) {
+            $query = array_merge($params, ['parentType' => $parent['type'], 'parentId' => $parent['id']]);
+            $result = $this->resources->list($this->resources->definition('tasks'), $ctx, $query, $transformed);
+            $transformed = $result['items'];
+            $total = $result['total'];
+        }
         return [
             'parent' => $parent,
-            'tasks' => array_map(fn (TaskDTO $t): array => $this->transform($ctx, $t), $rows),
-            'total' => count($rows),
+            'tasks' => $transformed,
+            'total' => $total,
             'permissions' => ['canManage' => $canManage],
             'access' => ['read' => true, 'create' => $canManage, 'manage' => $canManage],
         ];

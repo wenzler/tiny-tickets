@@ -214,6 +214,67 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         return $params;
     }
 
+    public function scopedResources(): array
+    {
+        return [
+            new \TinyTickets\Resources\ScopedResourceDefinition(
+                id: 'tasks',
+                entityType: 'task',
+                policyType: 'task',
+                appId: 'tiny_tickets',
+                operations: ['read', 'manage', 'update', 'complete'],
+                scopeKinds: ['tenant'],
+                filters: [
+                    'parentType' => 'parentType',
+                    'parentId' => 'parentId',
+                    'status' => 'status',
+                    'assigneeId' => 'assigneeId',
+                    'groupId' => 'groupId',
+                ],
+                sorts: [
+                    'order' => 'order',
+                    'title' => 'title',
+                    'status' => 'status',
+                    'dueAt' => 'dueAt',
+                    'createdAt' => 'createdAt',
+                    'updatedAt' => 'updatedAt',
+                    'assigneeId' => 'assigneeId',
+                ],
+                defaultSort: 'order',
+                defaultOrder: 'asc',
+                defaultLimit: 500,
+                maxLimit: 500,
+                searchFields: ['title', 'description', 'status'],
+            ),
+            new \TinyTickets\Resources\ScopedResourceDefinition(
+                id: 'approvals',
+                entityType: 'approval',
+                policyType: 'approval',
+                appId: 'tiny_tickets',
+                operations: ['read', 'request', 'cancel', 'decide'],
+                scopeKinds: ['tenant'],
+                filters: [
+                    'parentType' => 'parentType',
+                    'parentId' => 'parentId',
+                    'status' => 'status',
+                    'mode' => 'mode',
+                ],
+                sorts: [
+                    'title' => 'title',
+                    'status' => 'status',
+                    'dueAt' => 'dueAt',
+                    'createdAt' => 'createdAt',
+                    'updatedAt' => 'updatedAt',
+                ],
+                defaultSort: 'createdAt',
+                defaultOrder: 'desc',
+                defaultLimit: 500,
+                maxLimit: 500,
+                searchFields: ['title', 'chainName', 'status'],
+            ),
+        ];
+    }
+
     public function domainEvents(): array
     {
         $defs = [];
@@ -476,8 +537,8 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->ticketsRepo, $app->changesRepo, $app->problemsRepo, $app->serviceRequestsRepo, $app->pirRepo,
             $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->pirService
         );
-        $app->taskService = new TaskService($app->tasksRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->userNotificationService, $app->domainEvents);
-        $app->approvalService = new ApprovalService($app->approvalsRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->approvalPolicyService, $app->authorization, $app->userNotificationService, $app->domainEvents);
+        $app->taskService = new TaskService($app->tasksRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->userNotificationService, $app->domainEvents, $app->scopedResourceService);
+        $app->approvalService = new ApprovalService($app->approvalsRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->approvalPolicyService, $app->authorization, $app->userNotificationService, $app->domainEvents, $app->scopedResourceService);
         $app->tinyTicketsPortalApi = new TinyTicketsPortalApi(
             $app->ticketsRepo,
             $app->ticketService,

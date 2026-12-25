@@ -380,6 +380,8 @@ export default {
   "errors.code.unauthenticated": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an.",
   "errors.code.forbidden": "Sie haben keine Berechtigung für diese Aktion.",
   "errors.code.not_found": "Die angeforderte Ressource wurde nicht gefunden.",
+  "errors.code.scoped_resource_not_found": "Die angeforderte Ressource wurde nicht gefunden.",
+  "errors.code.provider_operation_not_found": "Diese Provider-Operation ist nicht verfügbar.",
   "errors.code.user_notification_not_found": "Benachrichtigung nicht gefunden.",
   "errors.code.validation_failed": "Bitte korrigieren Sie die markierten Felder.",
   "errors.code.conflict": "Diese Aktion steht im Konflikt mit dem aktuellen Zustand.",

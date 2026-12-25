@@ -253,6 +253,26 @@ function buildSpec(string $root): array
         'POST /api/tickets/{id}/comments' => 'IncidentCommentCreate',
     ];
     $appsDoc = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $providerOperationMetadata = [];
+    foreach (($appsDoc['apps'] ?? []) as $appDef) {
+        if (!is_array($appDef)) {
+            continue;
+        }
+        $providerClass = trim((string) ($appDef['runtimeProvider'] ?? ''));
+        if ($providerClass === '' || !class_exists($providerClass) || !is_subclass_of($providerClass, \TinyTickets\Contracts\AppRuntimeProviderInterface::class)) {
+            continue;
+        }
+        try {
+            $providerInstance = new $providerClass();
+            foreach ($providerInstance->operations() as $providerOperation) {
+                if ($providerOperation instanceof \TinyTickets\Apps\AppProviderOperation) {
+                    $providerOperationMetadata[] = $providerOperation->metadata();
+                }
+            }
+        } catch (Throwable) {
+            continue;
+        }
+    }
     $appInfo = json_decode((string) @file_get_contents($root . '/config/itsm/app.json'), true);
     $version = is_array($appInfo) ? (string) ($appInfo['version'] ?? '1.0.0') : '1.0.0';
 
@@ -545,6 +565,7 @@ function buildSpec(string $root): array
             'bots' => 'API-only tenant users (accountType=service, apiOnly=true) use ordinary /api routes with full bearer tokens limited by roles/scopes; sidecar AI assistant/suggestion/model-call APIs are explicitly out of scope.',
             'issueLinks' => ['issue9' => 'https://github.com/wenzler/tiny-tickets/issues/9', 'milestone' => 'Core object authorization, JSON security model and frontend visibility'],
         ],
+        'x-tiny-tickets-provider-operations' => $providerOperationMetadata,
         'x-tiny-tickets-authorization' => $catalogExtension,
     ];
     $spec['components']['schemas'] += [

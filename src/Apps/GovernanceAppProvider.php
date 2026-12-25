@@ -78,7 +78,8 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider
             $app->contractsRepo,
             $app->projectsRepo,
             $app->dataListService,
-            $app->authorization
+            $app->authorization,
+            $app->appSettings
         );
         $app->workflowParents->setGovernanceCompliance($app->governanceComplianceService);
         $app->approvalService->setGovernanceCompliance($app->governanceComplianceService);
@@ -110,6 +111,50 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider
             $app->governanceEvidenceProviders,
             $app->authorization
         );
+    }
+
+    public function appSettings(App $app): array
+    {
+        $optionalIds = [];
+        $governance = $app->itsm->get('governance', []);
+        foreach ((is_array($governance['frameworks'] ?? null) ? $governance['frameworks'] : []) as $row) {
+            if (is_array($row) && ($row['optional'] ?? false) === true && isset($row['id'])) {
+                $optionalIds[] = (string) $row['id'];
+            }
+        }
+        $compliance = $app->governanceComplianceService;
+        return [
+            new \TinyTickets\Settings\AppSettingsDefinition(
+                id: 'governance_settings',
+                appId: 'governance',
+                file: 'governance_settings.json',
+                fields: [
+                    'enabledOptionalFrameworks' => [
+                        'type' => 'string_list',
+                        'default' => [],
+                        'storage_key' => 'enabledOptionalFrameworks',
+                    ],
+                ],
+                permissions: ['read' => 'core:governance.view', 'manage' => 'core:governance.manage'],
+                defaultDocumentLabel: 'governance settings',
+                customValidator: static function (array $doc, array $input, \TinyTickets\Dto\AuthContextDTO $ctx, array $current) use ($optionalIds): array {
+                    $requested = $doc['enabledOptionalFrameworks'] ?? [];
+                    foreach ((is_array($requested) ? $requested : []) as $id) {
+                        if (!in_array((string) $id, $optionalIds, true)) {
+                            return ['enabledOptionalFrameworks' => 'Unknown optional framework: ' . (string) $id];
+                        }
+                    }
+                    return [];
+                },
+                exportPolicy: 'include',
+                audit: true,
+                writeTimestamps: true,
+                metadata: ['schema' => 'governance-settings-v1'],
+                authorize: static function (\TinyTickets\Dto\AuthContextDTO $ctx, string $operation, \TinyTickets\Services\AppSettingsService $settings) use ($compliance): bool {
+                    return $operation === 'read' ? $compliance->canView($ctx) : $compliance->canManage($ctx);
+                },
+            ),
+        ];
     }
 
     public function exportTransferBlueprint(App $app, string $tenantId): \TinyTickets\Services\AppTransferExport

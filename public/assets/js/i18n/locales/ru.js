@@ -380,6 +380,8 @@ export default {
   "errors.code.unauthenticated": "Сеанс истёк. Войдите снова.",
   "errors.code.forbidden": "У вас нет разрешения на это действие.",
   "errors.code.not_found": "Запрошенный ресурс не найден.",
+  "errors.code.scoped_resource_not_found": "Запрошенный ресурс не найден.",
+  "errors.code.provider_operation_not_found": "Эта операция провайдера недоступна.",
   "errors.code.user_notification_not_found": "Уведомление не найдено.",
   "errors.code.validation_failed": "Исправьте отмеченные поля.",
   "errors.code.conflict": "Действие конфликтует с текущим состоянием.",

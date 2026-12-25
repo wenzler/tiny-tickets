@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.5",
+  "modelVersion": "2026.12.25.6",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3566,9 +3566,9 @@
     {
       "id": "scoped_crud_policy_app_settings_framework",
       "label": "Shared scoped CRUD/query/authorization helpers and typed app settings framework",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Provide core resource/query/policy helpers for scoped list/detail/action resources and a typed app-settings schema/service so apps stop reimplementing access maps, filtering, validation, audit and custom config document handling.",
+      "summary": "Implemented declarative scoped resource definitions and ScopedResourceService with tenant/owner/queue/CI/project/drawer scope checks, domain policy/permission access maps, validated list filters/search/sort/pagination, optimistic version checks, update whitelisting and guard/find helpers; tasks and approvals lists migrated. Added typed AppSettingsDefinition/AppSettingsService with field schema validation, encrypted/write-only secret summaries, permissions/authorize hooks, core domain audit plus optional sinks, read-only rejection, export/import policy, form metadata and migrated governance settings with unchanged persisted/API shapes.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3577,7 +3577,13 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Resources/ScopedResourceDefinition.php",
+        "src/Resources/ScopedResourceRegistry.php",
+        "src/Services/ScopedResourceService.php",
+        "src/Settings/AppSettingsDefinition.php",
+        "src/Services/AppSettingsService.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/roles-and-directory.md",
@@ -5485,7 +5491,7 @@
     {
       "id": "gap_scoped_crud_policy_app_settings",
       "title": "Scoped CRUD/query policies and app settings are reimplemented per app",
-      "description": "Apps repeat policy descriptors/access maps/list filtering/validation/CRUD transforms and custom settings documents/services. Shared scoped resource/policy helpers and typed app settings framework are needed (#86).",
+      "description": "Implemented shared scoped resource/query/policy helpers and typed app-settings framework, migrated shared tasks/approvals list paths and governance settings while preserving existing files, payloads, permissions and audit semantics (#86).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5496,7 +5502,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#86"
       ]

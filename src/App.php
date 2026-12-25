@@ -74,6 +74,9 @@ use TinyTickets\Governance\Audit\PrivacyAuditSource;
 use TinyTickets\Governance\Audit\DataManagementAuditSource;
 use TinyTickets\Governance\Audit\DomainEventAuditSource;
 use TinyTickets\Services\DomainEventPipeline;
+use TinyTickets\Services\ScopedResourceService;
+use TinyTickets\Services\AppSettingsService;
+use TinyTickets\Resources\ScopedResourceRegistry;
 use TinyTickets\Governance\Audit\AppGrantAuditSource;
 use TinyTickets\Governance\Audit\AppCredentialAuditSource;
 use TinyTickets\Governance\Audit\DrawerConnectorAuditSource;
@@ -365,6 +368,8 @@ final class App
         $this->authorizationPolicies = new AuthorizationPolicyRegistry($this->itsm);
         $this->authorization = new AuthorizationService($this->authorizationPolicies);
         $this->fieldAccess = new FieldAccessService($this->itsm, $this->authorization);
+        $this->scopedResources = new ScopedResourceRegistry();
+        $this->scopedResourceService = new ScopedResourceService($this->authorization, $this->scopedResources);
         $this->forms = FormRegistry::fromDirectory($configDir . '/forms');
         $this->session = new Session($config['session'] ?? []);
         $this->pluginCatalog = new PluginCatalog($configDir . '/plugins.json');
@@ -430,6 +435,12 @@ final class App
         $this->domainEvents = new DomainEventPipeline($this->appEvents, $this->userNotifications, $this->domainAuditService, $this->usersRepo, $this->itsm, $this->readOnly);
         $this->domainEventPipeline = $this->domainEvents;
         $this->domainEventRegistry = $this->domainEvents;
+        $this->appSettings = new AppSettingsService($this->store, $this->usersRepo, $this->authorization, $this->domainAuditService, $this->readOnly);
+        foreach ($this->appRuntime->all() as $provider) {
+            foreach ($provider->scopedResources() as $resourceDefinition) {
+                $this->scopedResources->register($resourceDefinition);
+            }
+        }
         foreach ($this->appRuntime->all() as $provider) {
             $definitions = $provider->domainEvents();
             if ($definitions !== []) {
@@ -613,6 +624,12 @@ final class App
         // --- App domain services -------------------------------------------
         foreach ($this->appRuntime->manifestProviders() as $provider) {
             $provider->registerServices($this);
+        }
+
+        foreach ($this->appRuntime->all() as $provider) {
+            foreach ($provider->appSettings($this) as $settingsDefinition) {
+                $this->appSettings->register($settingsDefinition);
+            }
         }
 
         // --- Governance registration and lifecycle wiring ------------------
