@@ -1,0 +1,308 @@
+{
+  "skywriter": {
+    "defaultProviderMode": "local",
+    "providerModes": [
+      {
+        "id": "local",
+        "label": "Local mock"
+      },
+      {
+        "id": "http",
+        "label": "Remote HTTP"
+      }
+    ],
+    "siteStatuses": [
+      {
+        "id": "requested",
+        "label": "Requested",
+        "color": "secondary",
+        "icon": "bi-hourglass"
+      },
+      {
+        "id": "provisioning",
+        "label": "Provisioning",
+        "color": "info",
+        "icon": "bi-arrow-repeat"
+      },
+      {
+        "id": "ready",
+        "label": "Ready",
+        "color": "success",
+        "icon": "bi-check-circle"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance",
+        "color": "warning",
+        "icon": "bi-tools"
+      },
+      {
+        "id": "failed",
+        "label": "Failed",
+        "color": "danger",
+        "icon": "bi-exclamation-triangle"
+      },
+      {
+        "id": "retired",
+        "label": "Retired",
+        "color": "dark",
+        "icon": "bi-archive"
+      }
+    ],
+    "operationTypes": [
+      {
+        "id": "site.provision",
+        "label": "Provision site",
+        "resourceType": "site"
+      },
+      {
+        "id": "site.update",
+        "label": "Update site",
+        "resourceType": "site"
+      },
+      {
+        "id": "site.delete",
+        "label": "Delete site",
+        "resourceType": "site"
+      },
+      {
+        "id": "site.sync",
+        "label": "Sync site",
+        "resourceType": "site"
+      },
+      {
+        "id": "host.provision",
+        "label": "Provision host",
+        "resourceType": "host"
+      },
+      {
+        "id": "storage.pool.create",
+        "label": "Create storage pool",
+        "resourceType": "storage_pool"
+      },
+      {
+        "id": "network.create",
+        "label": "Create network",
+        "resourceType": "network"
+      },
+      {
+        "id": "virtual_machine.create",
+        "label": "Create virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "operation.sync",
+        "label": "Sync operation",
+        "resourceType": "site"
+      }
+    ],
+    "operationStatuses": [
+      {
+        "id": "queued",
+        "label": "Queued",
+        "color": "secondary"
+      },
+      {
+        "id": "running",
+        "label": "Running",
+        "color": "info"
+      },
+      {
+        "id": "succeeded",
+        "label": "Succeeded",
+        "color": "success"
+      },
+      {
+        "id": "failed",
+        "label": "Failed",
+        "color": "danger"
+      },
+      {
+        "id": "cancelled",
+        "label": "Cancelled",
+        "color": "dark"
+      }
+    ],
+    "resourceTypes": [
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      },
+      {
+        "id": "storage_pool",
+        "label": "Storage pool"
+      },
+      {
+        "id": "network",
+        "label": "Network"
+      },
+      {
+        "id": "virtual_machine",
+        "label": "Virtual machine"
+      }
+    ],
+    "observationStates": [
+      "unknown",
+      "pending",
+      "provisioning",
+      "ready",
+      "running",
+      "stopped",
+      "maintenance",
+      "failed",
+      "retired"
+    ],
+    "hostStates": [
+      {
+        "id": "discovered",
+        "label": "Discovered"
+      },
+      {
+        "id": "quarantined",
+        "label": "Quarantined"
+      },
+      {
+        "id": "enrolled",
+        "label": "Enrolled"
+      },
+      {
+        "id": "available",
+        "label": "Available"
+      },
+      {
+        "id": "assigned",
+        "label": "Assigned"
+      },
+      {
+        "id": "ready",
+        "label": "Ready"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "retired",
+        "label": "Retired"
+      }
+    ],
+    "vmStates": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "defined",
+        "label": "Defined"
+      },
+      {
+        "id": "running",
+        "label": "Running"
+      },
+      {
+        "id": "stopped",
+        "label": "Stopped"
+      },
+      {
+        "id": "error",
+        "label": "Error"
+      },
+      {
+        "id": "deleting",
+        "label": "Deleting"
+      },
+      {
+        "id": "deleted",
+        "label": "Deleted"
+      }
+    ],
+    "units": [
+      "vcpu_hour",
+      "gib_hour",
+      "gib_month",
+      "gib",
+      "ip_hour",
+      "minute",
+      "operation"
+    ],
+    "metrics": [
+      {
+        "id": "compute.vcpu",
+        "label": "vCPU allocation",
+        "unit": "vcpu_hour",
+        "billableCandidate": true
+      },
+      {
+        "id": "compute.memory",
+        "label": "Memory allocation",
+        "unit": "gib_hour",
+        "billableCandidate": true
+      },
+      {
+        "id": "storage.block",
+        "label": "Block storage",
+        "unit": "gib_month",
+        "billableCandidate": true
+      },
+      {
+        "id": "storage.object",
+        "label": "Object storage",
+        "unit": "gib_month",
+        "billableCandidate": true
+      },
+      {
+        "id": "storage.snapshot",
+        "label": "Snapshot storage",
+        "unit": "gib_month",
+        "billableCandidate": true
+      },
+      {
+        "id": "storage.template_iso",
+        "label": "Templates and ISO images",
+        "unit": "gib_month",
+        "billableCandidate": false
+      },
+      {
+        "id": "network.egress",
+        "label": "Network egress",
+        "unit": "gib",
+        "billableCandidate": true
+      },
+      {
+        "id": "network.ingress",
+        "label": "Network ingress",
+        "unit": "gib",
+        "billableCandidate": false
+      },
+      {
+        "id": "network.ip",
+        "label": "Public or floating IP address",
+        "unit": "ip_hour",
+        "billableCandidate": true
+      },
+      {
+        "id": "console.session",
+        "label": "Console session",
+        "unit": "minute",
+        "billableCandidate": false
+      },
+      {
+        "id": "operations.manual",
+        "label": "Provider operation",
+        "unit": "operation",
+        "billableCandidate": false
+      }
+    ],
+    "billingModes": [
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      }
+    ],
+    "defaultBillingMode": "disabled"
+  }
+}

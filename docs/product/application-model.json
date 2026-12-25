@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.13",
+  "modelVersion": "2026.12.25.14",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -884,6 +884,90 @@
       "mapsToOrgRoles": [],
       "label": "SCIM Provisioner",
       "description": "API-only tenant-scoped provisioning principal (core:scim.provision) for SCIM 2.0 Users/Groups sync; cannot administer the tenant or read unrelated data."
+    },
+    {
+      "id": "app:skywriter:platform_admin",
+      "type": "skywriter",
+      "scope": "platform",
+      "purpose": "Owns the Skywriter platform fleet: manages sites, provider settings, approvals and secret-reference metadata without implicit tenant business-data access.",
+      "mapsToOrgRoles": [
+        "portfolio_manager",
+        "service_operations_manager"
+      ],
+      "label": "Skywriter Platform Administrator",
+      "description": "Platform-scoped Skywriter administrator: manages fleet sites (#93), provider settings and operation policies, approves high-risk actions and governs secret-reference metadata."
+    },
+    {
+      "id": "app:skywriter:platform_operator",
+      "type": "skywriter",
+      "scope": "platform",
+      "purpose": "Operates the Skywriter platform fleet: manages sites and operations and reads provider settings without editing them.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Skywriter Platform Operator",
+      "description": "Platform-scoped Skywriter operator: manages fleet sites and site operations and reads hardened provider configuration and health."
+    },
+    {
+      "id": "app:skywriter:site_operator",
+      "type": "skywriter",
+      "scope": "site/tenant",
+      "purpose": "Operates workload lifecycle actions within granted site or team scope without changing the platform fleet or provider settings.",
+      "mapsToOrgRoles": [
+        "service_operations_manager",
+        "people_manager_team_lead"
+      ],
+      "label": "Skywriter Site Operator",
+      "description": "Site/tenant-scoped Skywriter operator: requests, retries and cancels typed infrastructure operations and reviews observed projections."
+    },
+    {
+      "id": "app:skywriter:tenant_operator",
+      "type": "skywriter",
+      "scope": "tenant",
+      "purpose": "Creates and tracks tenant-scoped infrastructure operations and observations for enabled Skywriter sites.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Skywriter Tenant Operator",
+      "description": "Tenant-scoped Skywriter operator: creates idempotent infrastructure operations, reviews observed state and reads provider health."
+    },
+    {
+      "id": "app:skywriter:approver",
+      "type": "skywriter",
+      "scope": "tenant",
+      "purpose": "Reviews and decides high-risk Skywriter operation approvals and reads desired/observed state.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager"
+      ],
+      "label": "Skywriter Approver",
+      "description": "Four-eyes supervisor for Skywriter operations: approves or rejects high-risk operations and reads fleet sites, operations and observed projections."
+    },
+    {
+      "id": "app:skywriter:viewer",
+      "type": "skywriter",
+      "scope": "tenant",
+      "purpose": "Read-only visibility of Skywriter sites, operations, observations, audit entries and provider settings.",
+      "mapsToOrgRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "label": "Skywriter Viewer",
+      "description": "Auditor or interested stakeholder with read-only access to Skywriter desired/observed state, operations, audit log and provider settings summary."
+    },
+    {
+      "id": "app:skywriter:provider_agent",
+      "type": "skywriter_provider",
+      "scope": "tenant",
+      "purpose": "External Skywriter control-plane service principal allowed to ingest operation observations and usage rollups.",
+      "mapsToOrgRoles": [
+        "service_operations_manager"
+      ],
+      "label": "Skywriter Provider Agent",
+      "description": "Actorless provider service principal for Skywriter control-plane callbacks: scoped to observation/operation ingestion and bounded usage rollups, never interactive UI or tenant business data."
     }
   ],
   "components": [
@@ -1950,6 +2034,115 @@
         "src/Services/AttachmentService.php",
         "src/Support/AttachmentStorage.php",
         "config/itsm/attachments.json"
+      ]
+    },
+    {
+      "id": "skywriter",
+      "name": "Skywriter declarative infrastructure control-plane app",
+      "specVersion": "1.0.0",
+      "status": "partial",
+      "responsibility": "Built-in Skywriter app in Tiny Tickets: declarative desired infrastructure intent (sites, KVM hosts, storage, networks, virtual-machine shells), tenant-scoped operations/observations, provider seam, roles/policies, audit/events and sentence-case UI shell. External OCI Skywriter services reconcile and own runtime/lease/plan state.",
+      "owns": [
+        "skywriter manifest app contract and runtime provider",
+        "platform fleet site records in platform control store (#91)",
+        "tenant-scoped skywriter operations and observed-state projections",
+        "Skywriter roles, permissions and object policies",
+        "Skywriter provider seam (deterministic local mock + hardened HTTP adapter skeleton)",
+        "typed skywriter_settings (provider mode/base URL/allowlist/TLS/timeout/retry bounds; no secrets)",
+        "Microsoft-style sentence-case Skywriter navigation shell and settings administration"
+      ],
+      "doesNotOwn": [
+        "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
+        "real libvirt/Ceph/OVN/PXE/Redfish calls or autonomous reconciliation",
+        "secret values (external OpenBao/Vault/Docker/Kubernetes providers; refs only)",
+        "charging/invoicing/billing implementation (usage metering only; charging disabled in stage 1)",
+        "M2 HA/fencing/live migration/rolling upgrades/multi-site/DR"
+      ],
+      "entities": [
+        {
+          "name": "SkywriterSiteDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterSiteDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterOperationDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterOperationDTO.php",
+          "storage": "tenant app document skywriter_operations.json"
+        },
+        {
+          "name": "SkywriterObservationDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterObservationDTO.php",
+          "storage": "tenant app document skywriter_observations.json"
+        }
+      ],
+      "interfaces": [
+        {
+          "kind": "http",
+          "base": "/api/skywriter"
+        },
+        {
+          "kind": "provider",
+          "name": "SkywriterProviderInterface",
+          "methods": [
+            "capabilities",
+            "health",
+            "syncDesired",
+            "getObserved",
+            "createOperation",
+            "getOperation",
+            "cancelOperation"
+          ]
+        },
+        {
+          "kind": "config",
+          "names": [
+            "config/itsm/skywriter.json",
+            "config/forms/skywriter_site.json",
+            "config/forms/skywriter_settings.json"
+          ]
+        },
+        {
+          "kind": "frontend",
+          "name": "public/assets/js/modules/skywriter.js"
+        }
+      ],
+      "dependsOn": [
+        "platform_core"
+      ],
+      "capabilities": [
+        "skywriter_control_plane"
+      ],
+      "gapIds": [
+        "gap_skywriter_control_plane"
+      ],
+      "docs": [
+        "docs/skywriter.md",
+        "docs/itsm-modules.md",
+        "docs/security.md",
+        "docs/install.md"
+      ],
+      "sourcePaths": [
+        "src/Apps/SkywriterAppProvider.php",
+        "src/Modules/SkywriterModule.php",
+        "src/Controllers/SkywriterController.php",
+        "src/Services/SkywriterService.php",
+        "src/Services/SkywriterPolicies.php",
+        "src/Services/LocalSkywriterProvider.php",
+        "src/Services/HttpSkywriterProvider.php",
+        "src/Contracts/SkywriterProviderInterface.php",
+        "src/Contracts/SkywriterRepositoryInterface.php",
+        "src/Data/Json/JsonSkywriterRepository.php",
+        "src/Dto/SkywriterSiteDTO.php",
+        "src/Dto/SkywriterOperationDTO.php",
+        "src/Dto/SkywriterObservationDTO.php",
+        "public/assets/js/modules/skywriter.js",
+        "public/assets/js/pages/skywriter.js",
+        "public/assets/js/pages/skywriter-settings.js",
+        "public/assets/js/ui/skywriter-widgets.js",
+        "config/itsm/skywriter.json"
       ]
     },
     {
@@ -3953,9 +4146,9 @@
     {
       "id": "skywriter_control_plane",
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
-      "status": "planned",
-      "componentId": "platform_core",
-      "summary": "Planned built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99: app contract/provider seam, Docker/OCI image & compose contract with HTTP/mTLS core communication, sites/KVM hosts with nullable ilaRef ILA pointer property, storage/network/IPAM/quota intent, VM shell/console lifecycle, approvals/operation leases/audits/tenant lifecycle, external SecretRef-only secrets contract, usage metering and later per-use billing contracts (billing disabled by default), and Microsoft-style sentence-case menu naming. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "status": "partial",
+      "componentId": "skywriter",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. Remaining slices #92-#99 cover Docker/OCI compose contract, hosts/ilaRef, storage/network/IPAM, VM/console, approvals/leases/callbacks, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3966,7 +4159,20 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Apps/SkywriterAppProvider.php",
+        "src/Modules/SkywriterModule.php",
+        "src/Controllers/SkywriterController.php",
+        "src/Services/SkywriterService.php",
+        "src/Services/SkywriterPolicies.php",
+        "src/Services/LocalSkywriterProvider.php",
+        "src/Services/HttpSkywriterProvider.php",
+        "src/Contracts/SkywriterProviderInterface.php",
+        "src/Data/Json/JsonSkywriterRepository.php",
+        "public/assets/js/modules/skywriter.js",
+        "public/assets/js/pages/skywriter.js",
+        "public/assets/js/pages/skywriter-settings.js"
+      ],
       "docs": [
         "docs/skywriter.md",
         "docs/itsm-modules.md",
@@ -5965,7 +6171,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming.",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell and tests); #92-#99 remain open.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5974,12 +6180,13 @@
         "people_manager_team_lead"
       ],
       "componentIds": [
+        "skywriter",
         "platform_core",
         "assets_dcim",
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "in_progress",
       "issues": [
         "#77",
         "#91",
@@ -8416,6 +8623,38 @@
         "External Skywriter services are packaged as separate OCI images/compose profiles and communicate with Tiny Tickets over HTTP/mTLS/scoped provider tokens only; core remains runnable without Docker/Skywriter",
         "KVM host records carry an external ilaRef ILA pointer property; secret values live only in external vault/secret stores; usage rollups prepare later per-use billing with charging disabled by default",
         "Menu/action/field naming follows Microsoft-style sentence case/proper nouns; docs link from README, ITSM backlog, design-system, security and install references"
+      ]
+    },
+    {
+      "id": "DEC-066",
+      "title": "Implement Skywriter stage 1 foundation slice (#91)",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "Milestone 10 stage 1 planning (#77, docs/skywriter.md) is complete and slice #91 must land the executable foundation without adding external infrastructure dependencies to core.",
+      "decision": "Implement built-in skywriter manifest app/runtime provider with explicit platform-store fleet sites (JsonSkywriterRepository via PlatformControlClientInterface) and tenant app-document operations/observations; add SkywriterPolicies with platform-scoped site mutation constraints, tenant-isolated workload policies and provider-agent permissions; add deterministic LocalSkywriterProvider and hardened HttpSkywriterProvider skeleton using ProviderHttpPolicy/ProviderHttpExecutor; add typed skywriter_settings (providerMode, baseUrl, allowedHosts, verifyTls, timeoutSeconds, maxResponseBytes, retryCount, billingMode=disabled; no secret values), audit/events, forms, i18n and sentence-case UI shell including Skywriter settings admin section.",
+      "rationale": "Establishes an end-to-end desired -> operation -> observed -> audit/event vertical slice against a local mock with no external services, keeps platform fleet records out of tenant exports/deletion by construction, preserves tenant isolation and read-only behavior, and gives #92-#99 stable contracts to extend.",
+      "alternatives": [
+        "Store platform fleet sites in tenant JSON volumes",
+        "Implement external Skywriter services or infrastructure libraries inside core",
+        "Require Docker/Postgres/OpenBao before any Skywriter UI or API works",
+        "Defer role/policy and provider contracts until all resources exist"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Skywriter app can be enabled per tenant and runs end-to-end in local mock mode; disabling gates API/frontend with plugin_disabled",
+        "Platform sites remain excluded from tenant export/clone/delete and require platform-authorized actors for mutation; a redacted read projection supports tenant workload operations",
+        "Provider HTTP calls use existing remote hardening (HTTPS/SSRF/host allowlist/TLS/timeout/response limit/retry/idempotency/correlation); no secrets are stored in settings",
+        "Remaining stage 1 slices #92-#99 extend hosts/storage/network/VM/approvals/secrets/usage/compose/demo on these contracts"
       ]
     }
   ]

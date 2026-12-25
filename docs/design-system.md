@@ -67,7 +67,7 @@ Timeline event prose composes client-side from stable `type` + structured `meta`
 
 ## Current rollout
 
-All page-local domain badge helpers and tone maps are migrated to decorators and shared components: incidents/dashboard/detail, changes/releases/calendar/templates, assets/CMDB, services/operations, problems, knowledge, improvement/PIRs, privacy, customers, notifications, Work Plaza, Sale Sail, and Scope Crepe projects/work items/planning/standup/ceremonies/PRINCE2. Layout templates drive the authenticated and public shell; stat cards and info rows use shared components. Remaining table `formatter` callbacks are genuinely composite cells (row links, stacked meta, action buttons) and can be moved to named cell components incrementally.
+All page-local domain badge helpers and tone maps are migrated to decorators and shared components: incidents/dashboard/detail, changes/releases/calendar/templates, assets/CMDB, services/operations, problems, knowledge, improvement/PIRs, privacy, customers, notifications, Work Plaza, Sale Sail, Skywriter (sentence-case shell and settings), and Scope Crepe projects/work items/planning/standup/ceremonies/PRINCE2. Layout templates drive the authenticated and public shell; stat cards and info rows use shared components. Remaining table `formatter` callbacks are genuinely composite cells (row links, stacked meta, action buttons) and can be moved to named cell components incrementally.
 
 ## Tests
 

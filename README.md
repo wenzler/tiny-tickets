@@ -8,7 +8,7 @@ Tiny Tickets is a small, self-hosted ITSM platform built with dependency-free **
 - **Data-driven ITSM.** Workflows, categories, option lists, roles/permissions, forms, routing, SLA policies and app settings are defined in `config/itsm/*.json`, `config/forms/*.json` and typed app-settings definitions rather than hard-coded screens.
 - **Tenant isolation first.** Every repository query/mutation is tenant-scoped. Tenants can use per-tenant JSON, SQLite or PostgreSQL volumes with tenant blobs/archives; backups/restores create fresh tenant volumes and cascade deletion purges all tenant data.
 - **Explicit authorization layering.** Tenant isolation, capabilities, scoped role assignments (`tenant`, `queue`, `ci`, `project`, `drawer`, `team`, `admin_area`), object policy decisions, field redaction, cross-app provider grants and audit are separate layers. See [`docs/authorization-layering.md`](docs/authorization-layering.md).
-- **Built-in vs plugin/app boundaries.** Apps (Tiny Tickets, Governance, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza) are manifest-declared, toggleable where appropriate, and communicate through generic provider contracts/granted scopes rather than direct repository access. Read [`docs/design-vision.md`](docs/design-vision.md) before contributing.
+- **Built-in vs plugin/app boundaries.** Apps (Tiny Tickets, Governance, Doc Drawer, Scope Crepe, Sale Sail, Skywriter, Work Plaza) are manifest-declared, toggleable where appropriate, and communicate through generic provider contracts/granted scopes rather than direct repository access. Read [`docs/design-vision.md`](docs/design-vision.md) before contributing.
 
 The machine-readable product model is [`docs/product/application-model.json`](docs/product/application-model.json); a detailed capability catalogue is in [`docs/feature-overview.md`](docs/feature-overview.md).
 
@@ -53,7 +53,7 @@ Open <http://127.0.0.1:8080>. The setup wizard creates the first tenant, authent
 - **Work Plaza** – category-first employee portal, request/incident timelines, own product inventory, removal requests, manager approvals, help and feedback. See [`docs/work-plaza.md`](docs/work-plaza.md).
 - **Governance, privacy and archiving** – lifecycle policies, near-line/cold archives, legal holds, compliance frameworks/assessments/obligations/findings, governance audit/evidence ledger, GDPR privacy request centre, retention and orphan cleanup. See [`docs/governance.md`](docs/governance.md), [`docs/archiving.md`](docs/archiving.md), [`docs/privacy-requests.md`](docs/privacy-requests.md), [`docs/retention.md`](docs/retention.md) and [`docs/attachments.md`](docs/attachments.md).
 
-- **Skywriter infrastructure control plane (planned, Milestone 10)** — Declarative site/KVM host/storage/network/VM-shell intent from Tiny Tickets with external OCI control/site-cell/host-runtime providers, ILA host pointers, secret references, usage metering and Microsoft-style navigation; see [`docs/skywriter.md`](docs/skywriter.md).
+- **Skywriter infrastructure control plane (stage 1 foundation implemented, #91; remaining slices #92–#99 planned)** — Built-in `skywriter` manifest app with platform fleet sites, tenant-scoped operations/observed projections, namespaced roles/policies, deterministic local mock provider and hardened HTTP adapter skeleton, typed `skywriter_settings` (no secret values), audit/events and Microsoft-style sentence-case navigation (`Overview`, `Sites`, `Hosts`, `Virtual machines`, `Storage`, `Networks`, `Operations`, `Approvals`, `Audit log`, `Skywriter settings`). External OCI control/site-cell/host-runtime providers, ILA host pointers, secrets references, usage metering and later per-use billing stay planned for #92–#99; see [`docs/skywriter.md`](docs/skywriter.md).
 
 ### Administration, identity and platform
 
@@ -80,7 +80,7 @@ Operational commands and scheduled processes are documented in their owning docs
 | Storage, data files, backups and transfers | [`docs/storage.md`](docs/storage.md), [`docs/tenant-transfer.md`](docs/tenant-transfer.md), [`docs/archiving.md`](docs/archiving.md) |
 | ITSM process rules and modules | [`docs/itsm-modules.md`](docs/itsm-modules.md), [`docs/service-catalogue.md`](docs/service-catalogue.md), [`docs/sla-calendars.md`](docs/sla-calendars.md), [`docs/release-management.md`](docs/release-management.md), [`docs/reporting.md`](docs/reporting.md), [`docs/major-incidents.md`](docs/major-incidents.md) |
 | Sale Sail CRM and mail | [`docs/sale-sail.md`](docs/sale-sail.md), [`docs/sale-sail-mail.md`](docs/sale-sail-mail.md) |
-| Other apps and roadmap | [`docs/doc-drawer.md`](docs/doc-drawer.md), [`docs/project-management.md`](docs/project-management.md), [`docs/prince2.md`](docs/prince2.md), [`docs/work-plaza.md`](docs/work-plaza.md), [`docs/governance.md`](docs/governance.md), [`docs/privacy-requests.md`](docs/privacy-requests.md), [`docs/skywriter.md`](docs/skywriter.md) (Skywriter infrastructure control plane stage 1 plan) |
+| Other apps and roadmap | [`docs/doc-drawer.md`](docs/doc-drawer.md), [`docs/project-management.md`](docs/project-management.md), [`docs/prince2.md`](docs/prince2.md), [`docs/work-plaza.md`](docs/work-plaza.md), [`docs/governance.md`](docs/governance.md), [`docs/privacy-requests.md`](docs/privacy-requests.md), [`docs/skywriter.md`](docs/skywriter.md) (Skywriter stage 1 foundation #91 implemented; plan for #92–#99) |
 | API contract and endpoint notes | [`docs/api-contract.md`](docs/api-contract.md), [`docs/api/openapi.json`](docs/api/openapi.json), [`docs/api/endpoint-notes.md`](docs/api/endpoint-notes.md), [`docs/api/bot-actors.md`](docs/api/bot-actors.md) |
 | Mail, notifications, attachments, jobs and webhooks | [`docs/mail-agent.md`](docs/mail-agent.md), [`docs/user-notifications.md`](docs/user-notifications.md), [`docs/attachments.md`](docs/attachments.md), [`docs/jobs.md`](docs/jobs.md), [`docs/webhooks.md`](docs/webhooks.md) |
 | UI, i18n and design system | [`docs/design-system.md`](docs/design-system.md), [`docs/i18n.md`](docs/i18n.md) |
@@ -104,7 +104,7 @@ npm run test:dom
 npm run test:all
 ```
 
-The PHP suite covers setup/install, auth/roles/scopes/teams, tickets, SLA, routing, assets/DCIM, changes/releases/problems/service requests/knowledge, customers, apps (Governance, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza), privacy, transfers/clones, storage backends and platform checks. DOM tests cover page modules and shared UI widgets. Full suite descriptions and storage-test environment flags are in [`docs/testing.md`](docs/testing.md).
+The PHP suite covers setup/install, auth/roles/scopes/teams, tickets, SLA, routing, assets/DCIM, changes/releases/problems/service requests/knowledge, customers, apps (Governance, Doc Drawer, Scope Crepe, Sale Sail, Skywriter, Work Plaza), privacy, transfers/clones, storage backends and platform checks. DOM tests cover page modules and shared UI widgets, including the Skywriter sentence-case shell, sites/operations/audit flows and settings page. Full suite descriptions and storage-test environment flags are in [`docs/testing.md`](docs/testing.md).
 
 ## Security and license
 

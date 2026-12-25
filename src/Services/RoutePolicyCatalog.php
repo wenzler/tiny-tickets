@@ -324,6 +324,22 @@ final class RoutePolicyCatalog
             } else {
                 $candidates = ['drawer'];
             }
+        } elseif (str_starts_with($path, '/api/skywriter')) {
+            if (str_starts_with($path, '/api/skywriter/sites')) {
+                $candidates = ['skywriter_site'];
+            } elseif (str_starts_with($path, '/api/skywriter/operations')) {
+                $candidates = ['skywriter_operation'];
+            } elseif (str_starts_with($path, '/api/skywriter/observations')) {
+                $candidates = ['skywriter_observation'];
+            } elseif (str_starts_with($path, '/api/skywriter/audit-log')) {
+                $candidates = ['skywriter_audit_log'];
+            } elseif (str_starts_with($path, '/api/skywriter/settings')) {
+                $candidates = ['skywriter_settings'];
+            } elseif (str_starts_with($path, '/api/skywriter/provider')) {
+                $candidates = ['skywriter_provider'];
+            } else {
+                $candidates = ['skywriter'];
+            }
         } elseif (str_starts_with($path, '/api/sale-sail')) {
             $map = [
                 '/leads' => 'sale_sail_lead', '/opportunities' => 'sale_sail_opportunity', '/offers' => 'sale_sail_offer',
@@ -587,6 +603,24 @@ final class RoutePolicyCatalog
             'GET /api/sla-alerts' => ['read'],
             'GET /api/vulnerabilities' => ['read'],
             'POST /api/vulnerabilities/import' => ['manage'],
+            'GET /api/skywriter/overview' => ['read'],
+            'GET /api/skywriter/sites' => ['read'],
+            'POST /api/skywriter/sites' => ['create'],
+            'GET /api/skywriter/sites/{id}' => ['read'],
+            'PATCH /api/skywriter/sites/{id}' => ['update'],
+            'DELETE /api/skywriter/sites/{id}' => ['delete'],
+            'GET /api/skywriter/operations' => ['read'],
+            'POST /api/skywriter/operations' => ['create'],
+            'GET /api/skywriter/operations/{id}' => ['read'],
+            'POST /api/skywriter/operations/{id}/cancel' => ['cancel'],
+            'POST /api/skywriter/operations/{id}/retry' => ['retry'],
+            'GET /api/skywriter/observations' => ['read'],
+            'GET /api/skywriter/observations/{id}' => ['read'],
+            'GET /api/skywriter/audit-log' => ['read'],
+            'GET /api/skywriter/provider/health' => ['health'],
+            'GET /api/skywriter/provider/capabilities' => ['capabilities'],
+            'GET /api/skywriter/settings' => ['read'],
+            'PATCH /api/skywriter/settings' => ['manage'],
         ];
         $key = $method . ' ' . $path;
         if (isset($specific[$key])) {

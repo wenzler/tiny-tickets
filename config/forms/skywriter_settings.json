@@ -1,0 +1,124 @@
+{
+  "id": "skywriter_settings",
+  "title": {
+    "en": "Skywriter settings",
+    "de": "Skywriter-Einstellungen",
+    "ru": "Настройки Skywriter"
+  },
+  "description": {
+    "en": "Choose the local mock provider or a hardened remote control-plane endpoint. Provider credentials and secret values are configured outside Tiny Tickets; never enter secrets here.",
+    "de": "Wählen Sie den lokalen Mock-Anbieter oder einen gehärteten Remote-Endpunkt der Steuerungsebene. Anbieter-Anmeldedaten und Geheimniswerte werden außerhalb von Tiny Tickets konfiguriert; geben Sie hier niemals Geheimnisse ein.",
+    "ru": "Выберите локальный фиктивный провайдер или защищённую удалённую конечную точку плоскости управления. Учётные данные провайдера и секреты настраиваются вне Tiny Tickets; никогда не вводите сюда секреты."
+  },
+  "submitLabel": {
+    "en": "Save settings",
+    "de": "Einstellungen speichern",
+    "ru": "Сохранить настройки"
+  },
+  "fields": [
+    {
+      "name": "providerMode",
+      "label": {
+        "en": "Provider mode",
+        "de": "Anbietermodus",
+        "ru": "Режим провайдера"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterProviderModes"
+    },
+    {
+      "name": "baseUrl",
+      "label": {
+        "en": "Provider base URL",
+        "de": "Basis-URL des Anbieters",
+        "ru": "Базовый URL провайдера"
+      },
+      "type": "url",
+      "col": 6,
+      "required": false,
+      "maxLength": 500,
+      "placeholder": {
+        "en": "https://skywriter-control.example",
+        "de": "https://skywriter-control.example",
+        "ru": "https://skywriter-control.example"
+      },
+      "help": {
+        "en": "Required in remote HTTP mode. Use HTTPS without embedded credentials, query strings or fragments.",
+        "de": "Im Remote-HTTP-Modus erforderlich. HTTPS ohne eingebettete Anmeldedaten, Abfrageparameter oder Fragmente verwenden.",
+        "ru": "Требуется в удалённом HTTP-режиме. Используйте HTTPS без встроенных учётных данных, параметров запроса и фрагментов."
+      }
+    },
+    {
+      "name": "allowedHosts",
+      "label": {
+        "en": "Allowed provider hosts",
+        "de": "Zulässige Anbieter-Hosts",
+        "ru": "Разрешённые хосты провайдера"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "rows": 2,
+      "help": {
+        "en": "One host name per line. Wildcards such as *.example are allowed; leave empty to rely on the default HTTPS and SSRF policy.",
+        "de": "Ein Hostname pro Zeile. Platzhalter wie *.example sind zulässig; leer lassen, um die standardmäßige HTTPS- und SSRF-Richtlinie zu verwenden.",
+        "ru": "Одно имя хоста в строке. Допускаются шаблоны вида *.example; оставьте пустым для стандартной политики HTTPS и SSRF."
+      }
+    },
+    {
+      "name": "verifyTls",
+      "label": {
+        "en": "Verify TLS certificates",
+        "de": "TLS-Zertifikate überprüfen",
+        "ru": "Проверять TLS-сертификаты"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": true
+    },
+    {
+      "name": "timeoutSeconds",
+      "label": {
+        "en": "Request timeout (seconds)",
+        "de": "Anfrage-Timeout (Sekunden)",
+        "ru": "Тайм-аут запроса (секунды)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1,
+      "max": 30,
+      "default": 10
+    },
+    {
+      "name": "maxResponseBytes",
+      "label": {
+        "en": "Maximum response size (bytes)",
+        "de": "Maximale Antwortgröße (Bytes)",
+        "ru": "Максимальный размер ответа (байты)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 1024,
+      "max": 1048576,
+      "default": 1048576
+    },
+    {
+      "name": "retryCount",
+      "label": {
+        "en": "Retry count",
+        "de": "Wiederholungsanzahl",
+        "ru": "Количество повторов"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 0,
+      "max": 5,
+      "default": 2
+    }
+  ]
+}

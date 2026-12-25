@@ -1,0 +1,300 @@
+<?php
+
+declare(strict_types=1);
+
+namespace TinyTickets\Services;
+
+use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\RoleAssignmentDTO;
+
+/**
+ * Authorization policies for Skywriter.
+ *
+ * Fleet sites are platform infrastructure: they live in the platform control
+ * store and only platform-authorized actors may create, change or delete them.
+ * A redacted read projection is visible to tenant viewers so workload
+ * operations can reference sites. Tenant workload operations and observed
+ * projections always follow tenant isolation, read/work/approve separation and
+ * read-only enforcement in the service layer.
+ */
+final class SkywriterPolicies
+{
+    public const ROLE_PLATFORM_ADMIN = 'app:skywriter:platform_admin';
+    public const ROLE_PLATFORM_OPERATOR = 'app:skywriter:platform_operator';
+    public const ROLE_SITE_OPERATOR = 'app:skywriter:site_operator';
+    public const ROLE_TENANT_OPERATOR = 'app:skywriter:tenant_operator';
+    public const ROLE_APPROVER = 'app:skywriter:approver';
+    public const ROLE_VIEWER = 'app:skywriter:viewer';
+    public const ROLE_PROVIDER_AGENT = 'app:skywriter:provider_agent';
+
+    public const ROLE_LABELS = [
+        self::ROLE_PLATFORM_ADMIN => 'Skywriter platform administrator',
+        self::ROLE_PLATFORM_OPERATOR => 'Skywriter platform operator',
+        self::ROLE_SITE_OPERATOR => 'Skywriter site operator',
+        self::ROLE_TENANT_OPERATOR => 'Skywriter tenant operator',
+        self::ROLE_APPROVER => 'Skywriter approver',
+        self::ROLE_VIEWER => 'Skywriter viewer',
+        self::ROLE_PROVIDER_AGENT => 'Skywriter provider agent',
+    ];
+
+    public const SITE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
+    public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
+    public const OBSERVATION_OPERATIONS = ['read'];
+    public const AUDIT_OPERATIONS = ['read'];
+    public const SETTINGS_OPERATIONS = ['read', 'manage'];
+    public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'usage'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+
+    public static function roleLabel(string $role): string
+    {
+        if (isset(self::ROLE_LABELS[$role])) {
+            return self::ROLE_LABELS[$role];
+        }
+        $tail = str_contains($role, ':') ? substr($role, strrpos($role, ':') + 1) : $role;
+        return ucfirst(str_replace('_', ' ', $tail));
+    }
+
+    /**
+     * Platform-scoped authority check. Permission lists are flattened on the
+     * AuthContext, so platform object mutations must verify a platform/global
+     * scope rather than relying on `$ctx->can()` alone.
+     */
+    public static function platformPermission(AuthContextDTO $ctx, string $permission): bool
+    {
+        if (!$ctx->tokenAllows($permission)) {
+            return false;
+        }
+        if ($ctx->isPlatformAdmin()) {
+            return true;
+        }
+        foreach (($ctx->user?->assignments ?? []) as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_PLATFORM) {
+                continue;
+            }
+            if ($ctx->roleAllows($assignment->role, $permission)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function siteReadable(AuthContextDTO $ctx): bool
+    {
+        if (!$ctx->tokenAllows('app:skywriter:view')) {
+            return false;
+        }
+        return $ctx->isPlatformAdmin()
+            || $ctx->can('app:skywriter:view')
+            || self::platformPermission($ctx, 'app:skywriter:view');
+    }
+
+    public static function siteMutable(AuthContextDTO $ctx): bool
+    {
+        return self::platformPermission($ctx, 'app:skywriter:site.manage')
+            || ($ctx->isPlatformAdmin() && $ctx->tokenAllows('app:skywriter:site.manage'));
+    }
+
+    /** @return array<string, mixed> */
+    public static function siteObject(array $site): array
+    {
+        return [
+            'id' => (string) ($site['id'] ?? 'site'),
+            'scope' => 'platform',
+            'name' => (string) ($site['name'] ?? ''),
+            'status' => (string) ($site['status'] ?? 'requested'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function operationObject(array $operation): array
+    {
+        return [
+            'id' => (string) ($operation['id'] ?? 'operation'),
+            'tenantId' => (string) ($operation['tenantId'] ?? ''),
+            'siteId' => (string) ($operation['siteId'] ?? ''),
+            'type' => (string) ($operation['type'] ?? ''),
+            'status' => (string) ($operation['status'] ?? 'queued'),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function observationObject(array $observation): array
+    {
+        return [
+            'id' => (string) ($observation['id'] ?? 'observation'),
+            'tenantId' => (string) ($observation['tenantId'] ?? ''),
+            'siteId' => (string) ($observation['siteId'] ?? ''),
+            'resourceType' => (string) ($observation['resourceType'] ?? 'site'),
+            'resourceId' => (string) ($observation['resourceId'] ?? ''),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function workspaceObject(string $tenantId): array
+    {
+        return ['id' => 'skywriter', 'tenantId' => $tenantId];
+    }
+
+    /** @return array<string, mixed> */
+    public static function settingsObject(string $tenantId): array
+    {
+        return ['id' => 'skywriter_settings', 'tenantId' => $tenantId];
+    }
+
+    /** @return array<string, mixed> */
+    public static function providerObject(string $tenantId): array
+    {
+        return ['id' => 'skywriter_provider', 'tenantId' => $tenantId];
+    }
+
+    /** @return array<string, mixed> */
+    public static function policy(): array
+    {
+        $siteConstraint = static function ($ctx, $obj, $operation = null): bool {
+            return $ctx instanceof AuthContextDTO && self::siteMutable($ctx) ? true : false;
+        };
+        $siteReadConstraint = static function ($ctx, $obj, $operation = null): ?bool {
+            return $ctx instanceof AuthContextDTO && self::siteReadable($ctx) ? true : null;
+        };
+        $operationGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'manage', 'update', 'cancel', 'retry'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'manage', 'update', 'cancel', 'retry'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $objectTypes = [
+            'skywriter_site' => [
+                'label' => 'Skywriter site',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['platform', 'tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:site.manage'],
+                    'update' => ['permission' => 'app:skywriter:site.manage'],
+                    'delete' => ['permission' => 'app:skywriter:site.manage'],
+                    'manage' => ['permission' => 'app:skywriter:site.manage'],
+                ],
+                'constraints' => [
+                    ['operations' => ['read'], 'check' => $siteReadConstraint],
+                    ['operations' => ['create', 'update', 'delete', 'manage'], 'check' => $siteConstraint],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => self::SITE_OPERATIONS,
+                    self::ROLE_PLATFORM_OPERATOR => self::SITE_OPERATIONS,
+                    self::ROLE_SITE_OPERATOR => ['read'],
+                    self::ROLE_TENANT_OPERATOR => ['read'],
+                    self::ROLE_APPROVER => ['read'],
+                    self::ROLE_VIEWER => ['read'],
+                ],
+            ],
+            'skywriter_operation' => [
+                'label' => 'Skywriter operation',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:operation.manage'],
+                    'manage' => ['permission' => 'app:skywriter:operation.manage'],
+                    'update' => ['permission' => 'app:skywriter:operation.manage'],
+                    'delete' => ['permission' => 'app:skywriter:operation.manage'],
+                    'cancel' => ['permission' => 'app:skywriter:operation.manage'],
+                    'retry' => ['permission' => 'app:skywriter:operation.manage'],
+                ],
+                'roleGrants' => $operationGrants,
+            ],
+            'skywriter_observation' => [
+                'label' => 'Skywriter observed state',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => ['read'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read'],
+                    self::ROLE_SITE_OPERATOR => ['read'],
+                    self::ROLE_TENANT_OPERATOR => ['read'],
+                    self::ROLE_APPROVER => ['read'],
+                    self::ROLE_VIEWER => ['read'],
+                ],
+            ],
+            'skywriter_audit_log' => [
+                'label' => 'Skywriter audit log',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => ['read'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read'],
+                    self::ROLE_SITE_OPERATOR => ['read'],
+                    self::ROLE_TENANT_OPERATOR => ['read'],
+                    self::ROLE_APPROVER => ['read'],
+                    self::ROLE_VIEWER => ['read'],
+                ],
+            ],
+            'skywriter_settings' => [
+                'label' => 'Skywriter settings',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permissions' => ['app:skywriter:view', 'app:skywriter:settings.read']],
+                    'manage' => ['permission' => 'app:skywriter:settings.manage'],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => ['read', 'manage'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read'],
+                    self::ROLE_SITE_OPERATOR => ['read'],
+                    self::ROLE_TENANT_OPERATOR => ['read'],
+                    self::ROLE_VIEWER => ['read'],
+                ],
+            ],
+            'skywriter_provider' => [
+                'label' => 'Skywriter provider endpoint',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'platform'],
+                'operations' => [
+                    'health' => ['permission' => 'app:skywriter:view'],
+                    'capabilities' => ['permission' => 'app:skywriter:view'],
+                    'ingest' => ['permission' => 'app:skywriter:provider.ingest'],
+                    'usage' => ['permission' => 'app:skywriter:provider.usage'],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => ['health', 'capabilities', 'ingest', 'usage'],
+                    self::ROLE_PLATFORM_OPERATOR => ['health', 'capabilities'],
+                    self::ROLE_SITE_OPERATOR => ['health', 'capabilities'],
+                    self::ROLE_TENANT_OPERATOR => ['health', 'capabilities'],
+                    self::ROLE_APPROVER => ['health', 'capabilities'],
+                    self::ROLE_VIEWER => ['health', 'capabilities'],
+                    self::ROLE_PROVIDER_AGENT => ['ingest', 'usage'],
+                ],
+            ],
+            'skywriter' => [
+                'label' => 'Skywriter workspace',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'operate' => ['permission' => 'app:skywriter:operation.manage'],
+                    'manage_sites' => ['permission' => 'app:skywriter:site.manage'],
+                    'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
+                    'approve' => ['permission' => 'app:skywriter:approve'],
+                    'view_audit' => ['permission' => 'app:skywriter:view'],
+                    'provider_health' => ['permission' => 'app:skywriter:view'],
+                ],
+                'roleGrants' => [
+                    self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'provider_health'],
+                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'provider_health'],
+                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'provider_health'],
+                    self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
+                    self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
+                ],
+            ],
+        ];
+        return ['appId' => 'skywriter', 'objectTypes' => $objectTypes];
+    }
+}

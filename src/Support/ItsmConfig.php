@@ -116,10 +116,28 @@ final class ItsmConfig
         return (int) ($this->role($id)['rank'] ?? 0);
     }
 
+    /** True for app/kernel roles explicitly declared for platform-scoped assignments. */
+    public function roleIsPlatformScoped(string $role): bool
+    {
+        return (bool) ($this->role($role)['platformScoped'] ?? false);
+    }
+
     /** @return string[] */
     public function roleIds(): array
     {
         return array_map(static fn (array $r): string => (string) $r['id'], $this->roles());
+    }
+
+    /** @return string[] */
+    public function platformScopedRoleIds(): array
+    {
+        $out = [];
+        foreach ($this->roles() as $role) {
+            if (!empty($role['platformScoped']) && isset($role['id'])) {
+                $out[] = (string) $role['id'];
+            }
+        }
+        return $out;
     }
 
     /** @return string[] */

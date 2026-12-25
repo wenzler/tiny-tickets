@@ -1,0 +1,167 @@
+/**
+ * Skywriter administration: provider mode local/http, hardened remote endpoint
+ * bounds, provider health and read-only usage/billing status. Secret values are
+ * never stored in Tiny Tickets settings.
+ */
+import { dataSource } from '../data/index.js';
+import { renderShell } from '../ui/shell.js';
+import { escapeHtml, badge, toast } from '../core/dom.js';
+import { renderAlert, renderCardHead, renderLoadingCard, renderStatCard } from '../ui/components.js';
+import { pageErrorHtml } from '../ui/page-error.js';
+import { t, tOptional } from '../i18n/messages.js';
+import { skywriterDate, skywriterProviderHealthSummary } from '../ui/skywriter-widgets.js';
+
+function providerModeLabel(mode, fallback = '') {
+  const key = `domain.skywriter.providerMode.${String(mode || 'local')}`;
+  return tOptional(key) ?? (fallback || mode || '');
+}
+
+function renderModeOptions(modes, selected) {
+  const list = Array.isArray(modes) && modes.length ? modes : [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }];
+  return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(providerModeLabel(row.id, row.label))}</option>`).join('');
+}
+
+export async function renderSkywriterSettingsPage() {
+  const shell = renderShell({
+    path: '/admin/skywriter/settings',
+    title: t('pages.skywriterSettings.title'),
+    subtitle: t('pages.skywriterSettings.subtitle'),
+    contentHtml: renderLoadingCard({ title: t('pages.skywriterSettings.loading'), lines: [100, 65] }),
+  });
+  let data;
+  try {
+    data = await dataSource.getSkywriterSettings();
+  } catch (error) {
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriterSettings.unavailable'));
+    return;
+  }
+  const settings = data.settings || {};
+  const canManage = Boolean(data.access?.manage);
+  const healthSummary = skywriterProviderHealthSummary(data.provider || {});
+  const billing = data.billing || {};
+  const metrics = Array.isArray(billing.metrics) ? billing.metrics : [];
+  const allowedHosts = Array.isArray(settings.allowedHosts) ? settings.allowedHosts : [];
+
+  shell.setHeader({
+    title: t('pages.skywriterSettings.title'),
+    subtitle: t('pages.skywriterSettings.subtitle'),
+    actionsHtml: badge(canManage ? t('pages.skywriterSettings.manageBadge') : t('pages.skywriterSettings.readOnlyBadge'), canManage ? 'primary' : 'secondary', canManage ? 'bi-shield-check' : 'bi-eye'),
+  });
+
+  shell.contentEl.innerHTML = `<div data-skywriter-settings>
+    ${renderAlert({ tone: 'info', icon: 'bi-shield-lock', contentHtml: escapeHtml(t('pages.skywriterSettings.noSecretsNotice')) })}
+    <div class="row g-3 mb-3">
+      ${renderStatCard({ label: t('pages.skywriter.overview.providerMode'), value: providerModeLabel(settings.providerMode || 'local'), hint: t('pages.skywriterSettings.providerTitle'), tone: 'primary', icon: 'bi-plug', columnClass: 'col-md-4' })}
+      ${renderStatCard({ label: t('pages.skywriter.overview.providerHealth'), value: healthSummary.label, hint: healthSummary.message || healthSummary.version || '', tone: healthSummary.tone, icon: healthSummary.tone === 'success' ? 'bi-check-circle' : 'bi-exclamation-triangle', columnClass: 'col-md-4' })}
+      ${renderStatCard({ label: t('pages.skywriter.overview.billingMode'), value: String(billing.mode || settings.billingMode || 'disabled'), hint: t('pages.skywriterSettings.billingDisabled'), tone: 'secondary', icon: 'bi-receipt', columnClass: 'col-md-4' })}
+    </div>
+    <section class="tt-card mb-3" data-skywriter-settings-provider-card>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-sliders me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.providerTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.providerSubtitle')) })}
+      <div class="tt-card-body">
+        <form data-skywriter-settings-form novalidate>
+          <div class="row g-3">
+            <div class="col-12 col-lg-6">
+              <label class="form-label" for="skywriter-settings-mode">${escapeHtml(t('pages.skywriterSettings.providerModeLabel'))}</label>
+              <select class="form-select" id="skywriter-settings-mode" name="providerMode" data-skywriter-settings-mode ${canManage ? '' : 'disabled'}>
+                ${renderModeOptions(data.providerModes, settings.providerMode || 'local')}
+              </select>
+            </div>
+            <div class="col-12 col-lg-6">
+              <label class="form-label" for="skywriter-settings-base-url">${escapeHtml(t('pages.skywriterSettings.baseUrlLabel'))}</label>
+              <input class="form-control font-monospace" id="skywriter-settings-base-url" name="baseUrl" type="url" maxlength="500" value="${escapeHtml(settings.baseUrl || '')}" placeholder="https://skywriter-control.example" data-skywriter-settings-base-url ${canManage ? '' : 'disabled'}>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.baseUrlHelp'))}</div>
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="skywriter-settings-allowed-hosts">${escapeHtml(t('pages.skywriterSettings.allowedHostsLabel'))}</label>
+              <textarea class="form-control font-monospace" id="skywriter-settings-allowed-hosts" name="allowedHosts" rows="2" data-skywriter-settings-allowed-hosts ${canManage ? '' : 'disabled'} placeholder="skywriter-control.example">${escapeHtml(allowedHosts.join('\n'))}</textarea>
+              <div class="form-text">${escapeHtml(t('pages.skywriterSettings.allowedHostsHelp'))}</div>
+            </div>
+            <div class="col-12 col-lg-4">
+              <div class="form-check mt-2">
+                <input class="form-check-input" type="checkbox" id="skywriter-settings-verify-tls" name="verifyTls" data-skywriter-settings-verify-tls ${settings.verifyTls !== false ? 'checked' : ''} ${canManage ? '' : 'disabled'}>
+                <label class="form-check-label" for="skywriter-settings-verify-tls">${escapeHtml(t('pages.skywriterSettings.verifyTlsLabel'))}</label>
+              </div>
+            </div>
+            <div class="col-6 col-lg-2">
+              <label class="form-label" for="skywriter-settings-timeout">${escapeHtml(t('pages.skywriterSettings.timeoutLabel'))}</label>
+              <input class="form-control" id="skywriter-settings-timeout" name="timeoutSeconds" type="number" min="1" max="30" value="${escapeHtml(String(settings.timeoutSeconds ?? 10))}" data-skywriter-settings-timeout ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-6 col-lg-3">
+              <label class="form-label" for="skywriter-settings-max-response">${escapeHtml(t('pages.skywriterSettings.maxResponseLabel'))}</label>
+              <input class="form-control" id="skywriter-settings-max-response" name="maxResponseBytes" type="number" min="1024" max="1048576" value="${escapeHtml(String(settings.maxResponseBytes ?? 1048576))}" data-skywriter-settings-max-response ${canManage ? '' : 'disabled'}>
+            </div>
+            <div class="col-6 col-lg-3">
+              <label class="form-label" for="skywriter-settings-retries">${escapeHtml(t('pages.skywriterSettings.retryLabel'))}</label>
+              <input class="form-control" id="skywriter-settings-retries" name="retryCount" type="number" min="0" max="5" value="${escapeHtml(String(settings.retryCount ?? 2))}" data-skywriter-settings-retries ${canManage ? '' : 'disabled'}>
+            </div>
+          </div>
+          <div class="d-flex flex-wrap gap-2 align-items-center mt-3">
+            ${canManage ? `<button type="submit" class="btn btn-primary" data-skywriter-settings-save><i class="bi bi-save me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.saveButton'))}</button>` : ''}
+            <span class="small text-body-secondary">${escapeHtml(t('pages.skywriterSettings.updatedAt'))}: ${escapeHtml(skywriterDate(settings.updatedAt))}${settings.updatedByName ? ` - ${escapeHtml(settings.updatedByName)}` : ''}</span>
+          </div>
+        </form>
+      </div>
+    </section>
+    <div class="row g-3">
+      <div class="col-lg-5">
+        <section class="tt-card h-100" data-skywriter-settings-health>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-activity me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.providerHealthTitle'))}`, subtitleHtml: escapeHtml(providerModeLabel(healthSummary.mode || settings.providerMode || 'local')) })}
+          <div class="tt-card-body">
+            <div class="d-flex flex-wrap gap-2 align-items-center mb-2">
+              ${badge(healthSummary.label, healthSummary.tone, healthSummary.status === 'ok' ? 'bi-check-circle' : 'bi-exclamation-triangle')}
+              ${healthSummary.version ? badge(healthSummary.version, 'secondary') : ''}
+            </div>
+            <div class="small text-body-secondary">${escapeHtml(healthSummary.message || t('pages.skywriter.overview.noCapabilities'))}</div>
+          </div>
+        </section>
+      </div>
+      <div class="col-lg-7">
+        <section class="tt-card h-100" data-skywriter-settings-billing>
+          ${renderCardHead({ titleHtml: `<i class="bi bi-receipt me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.billingTitle'))}`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.metricsSubtitle')) })}
+          <div class="tt-card-body">
+            ${renderAlert({ tone: 'info', icon: 'bi-info-circle', contentHtml: escapeHtml(t('pages.skywriterSettings.billingDisabled')) })}
+            ${metrics.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-settings-metrics>
+              <thead><tr>
+                <th scope="col">${escapeHtml(t('pages.skywriterSettings.colMetric'))}</th>
+                <th scope="col">${escapeHtml(t('pages.skywriterSettings.colUnit'))}</th>
+                <th scope="col">${escapeHtml(t('pages.skywriterSettings.colBillable'))}</th>
+              </tr></thead>
+              <tbody>${metrics.map((metric) => `<tr>
+                <td><div class="fw-semibold">${escapeHtml(metric.label || metric.id || '')}</div><div class="small text-body-secondary tt-mono">${escapeHtml(metric.id || '')}</div></td>
+                <td class="tt-mono small">${escapeHtml(metric.unit || '')}</td>
+                <td>${metric.billableCandidate ? badge(t('pages.skywriterSettings.billableYes'), 'info') : badge(t('pages.skywriterSettings.billableNo'), 'secondary')}</td>
+              </tr>`).join('')}</tbody>
+            </table></div>` : ''}
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>`;
+
+  const form = shell.contentEl.querySelector('[data-skywriter-settings-form]');
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!canManage) return;
+    const button = form.querySelector('[data-skywriter-settings-save]');
+    if (button) button.disabled = true;
+    const allowedRaw = form.querySelector('[data-skywriter-settings-allowed-hosts]')?.value || '';
+    const allowedHostsList = allowedRaw.split(/[\r\n,]+/).map((entry) => entry.trim()).filter(Boolean);
+    try {
+      await dataSource.saveSkywriterSettings({
+        providerMode: form.querySelector('[data-skywriter-settings-mode]')?.value || 'local',
+        baseUrl: form.querySelector('[data-skywriter-settings-base-url]')?.value || '',
+        allowedHosts: allowedHostsList,
+        verifyTls: Boolean(form.querySelector('[data-skywriter-settings-verify-tls]')?.checked),
+        timeoutSeconds: Number(form.querySelector('[data-skywriter-settings-timeout]')?.value || 10),
+        maxResponseBytes: Number(form.querySelector('[data-skywriter-settings-max-response]')?.value || 1048576),
+        retryCount: Number(form.querySelector('[data-skywriter-settings-retries]')?.value || 2),
+      });
+      toast(t('pages.skywriterSettings.savedToast'), { type: 'success', title: t('pages.skywriterSettings.title') });
+      await renderSkywriterSettingsPage();
+    } catch (error) {
+      if (button) button.disabled = false;
+      const fields = error?.fields && typeof error.fields === 'object' ? Object.values(error.fields).filter(Boolean) : [];
+      toast(fields[0] || error?.message || t('pages.skywriterSettings.saveFailedMessage'), { type: 'danger', title: t('pages.skywriterSettings.saveFailedTitle') });
+    }
+  });
+}

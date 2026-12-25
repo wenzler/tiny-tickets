@@ -1,0 +1,95 @@
+/** Shared presentational helpers for the built-in Skywriter app shell. */
+import { badge, escapeHtml, formatDateTime } from '../core/dom.js';
+import { t, tOptional } from '../i18n/messages.js';
+
+const STATUS_TONES = {
+  requested: 'secondary',
+  pending: 'secondary',
+  queued: 'secondary',
+  provisioning: 'info',
+  running: 'info',
+  ready: 'success',
+  succeeded: 'success',
+  maintenance: 'warning',
+  failed: 'danger',
+  error: 'danger',
+  retired: 'dark',
+  cancelled: 'dark',
+  stopped: 'dark',
+};
+
+export function skywriterStatusTone(status) {
+  return STATUS_TONES[String(status || '').toLowerCase()] || 'secondary';
+}
+
+export function skywriterStatusBadge(status, label = '') {
+  const key = String(status || '').toLowerCase();
+  const icons = {
+    ready: 'bi-check-circle', succeeded: 'bi-check-circle', failed: 'bi-exclamation-triangle',
+    error: 'bi-exclamation-triangle', provisioning: 'bi-arrow-repeat', running: 'bi-arrow-repeat',
+    queued: 'bi-hourglass', pending: 'bi-hourglass', retired: 'bi-archive', cancelled: 'bi-slash-circle',
+  };
+  return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
+}
+
+export function skywriterProviderModeLabel(mode) {
+  const key = `domain.skywriter.providerMode.${String(mode || 'local')}`;
+  const translated = tOptional(key);
+  return translated ?? (mode === 'http' ? 'Remote HTTP' : 'Local mock');
+}
+
+export function skywriterOperationTypeLabel(operation) {
+  if (operation && typeof operation === 'object' && operation.typeLabel) return String(operation.typeLabel);
+  const type = operation && typeof operation === 'object' ? operation.type : operation;
+  const translated = type ? tOptional(`domain.skywriter.operationType.${String(type)}`) : null;
+  return translated ?? String(type || '');
+}
+
+export function skywriterSiteLabel(site) {
+  if (!site || typeof site !== 'object') return '';
+  const name = String(site.name || site.id || '');
+  return site.location ? `${name} - ${site.location}` : name;
+}
+
+export function skywriterSafeJson(value) {
+  if (value === null || value === undefined) return '';
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch (error) {
+    return String(value);
+  }
+}
+
+export function skywriterDate(value) {
+  if (!value) return '-';
+  try {
+    return formatDateTime(String(value));
+  } catch (error) {
+    return String(value);
+  }
+}
+
+export function skywriterProviderHealthSummary(payload) {
+  const health = payload && typeof payload === 'object' && payload.health ? payload.health : payload;
+  const status = String(health?.status || 'unknown');
+  const mode = String(payload?.mode || health?.provider || 'local');
+  const message = health?.message || health?.error || '';
+  return {
+    status,
+    tone: status === 'ok' ? 'success' : (status === 'error' ? 'danger' : 'warning'),
+    label: status === 'ok' ? t('pages.skywriter.overview.healthy') : (status === 'error' ? t('pages.skywriter.overview.unhealthy') : status),
+    modeLabel: skywriterProviderModeLabel(mode),
+    message,
+    version: String(health?.version || ''),
+    checkedAt: health?.checkedAt || '',
+  };
+}
+
+export function skywriterText(key, fallback = '') {
+  const value = tOptional(key);
+  return value ?? fallback;
+}
+
+export function skywriterEscape(value) {
+  return escapeHtml(value);
+}

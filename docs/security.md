@@ -12,4 +12,4 @@
 
 See also [`authorization-hardening.md`](authorization-hardening.md), [`auth-hardening.md`](auth-hardening.md), [`authorization-layering.md`](authorization-layering.md), [`attachments.md`](attachments.md) and [`privacy-requests.md`](privacy-requests.md).
 
-Skywriter's planned external secret-reference model (no infrastructure secret values in Tiny Tickets; OpenBao/Vault/Docker/Kubernetes providers; #13/#69 production gates) is documented in [`skywriter.md`](skywriter.md).
+Skywriter's stage 1 foundation (#91) stores only provider endpoint/limit settings (`skywriter_settings`) and never secret values; the external secret-reference model (OpenBao/Vault/Docker/Kubernetes providers, no infrastructure secret values in Tiny Tickets; #13/#69 production gates) is documented in [`skywriter.md`](skywriter.md), with the `SecretRef` contract delivered in #97.

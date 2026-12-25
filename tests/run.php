@@ -26111,6 +26111,571 @@ test('typed app settings framework validates, encrypts secrets, audits, exports 
     ok(array_key_exists('enabledOptionalFrameworks', $govExport), 'migrated governance settings export keeps compatible field shape');
 });
 
+
+echo "\nSkywriter foundation app\n";
+
+test('Skywriter app manifest, roles, policies, settings, forms and vocabulary are registered', function () use ($app, &$adminCtx): void {
+    $manifest = $app->pluginCatalog->find('skywriter');
+    ok(is_array($manifest), 'skywriter manifest registered');
+    same('app', $manifest['kind']);
+    same(true, $manifest['builtIn']);
+    same(false, $manifest['alwaysEnabled']);
+    same(['skywriter'], $manifest['moduleIds']);
+    same(['skywriter'], $manifest['frontendModules']);
+    same(['/api/skywriter'], $manifest['apiPrefixes']);
+    same('skywriter', $manifest['storage']['namespace']);
+    same('Skywriter', $manifest['label']);
+    same('Skywriter', $manifest['brand']);
+    same('/skywriter', $manifest['entryRoute']);
+    same('TinyTickets\\Apps\\SkywriterAppProvider', $manifest['runtimeProvider']);
+    same('Add site', $manifest['primaryAction']['label'] ?? null);
+    ok(array_filter($manifest['adminSections'], static fn (array $section): bool => $section['label'] === 'Skywriter settings' && $section['href'] === '/admin/skywriter/settings') !== [], 'Skywriter settings admin section registered');
+    ok(in_array('site.created', $manifest['events'], true) && in_array('observation.recorded', $manifest['events'], true));
+    $module = $app->modules->get('skywriter');
+    ok($module instanceof \TinyTickets\Contracts\AppModuleInterface, 'Skywriter module implements app contract');
+    same('skywriter', $module->appId());
+    same('skywriter', $module->storageNamespace());
+    same(['/api/skywriter'], $manifest['apiPrefixes']);
+    ok($module instanceof \TinyTickets\Contracts\AuthorizationPolicyContributorInterface);
+
+    $config = $app->itsm->get('skywriter', []);
+    ok(is_array($config) && $config !== [], 'skywriter config fragment loaded');
+    same('local', $config['defaultProviderMode'] ?? null);
+    same('disabled', $config['defaultBillingMode'] ?? null);
+    same(['local', 'http'], array_column($config['providerModes'] ?? [], 'id'));
+    same(['disabled'], array_column($config['billingModes'] ?? [], 'id'));
+    $metricIds = array_column($config['metrics'] ?? [], 'id');
+    ok(in_array('compute.vcpu', $metricIds, true) && in_array('storage.block', $metricIds, true) && in_array('network.ip', $metricIds, true) && in_array('console.session', $metricIds, true), 'planned usage metrics present');
+    same('vcpu_hour', ($config['metrics'][0]['unit'] ?? null));
+    ok(in_array('discovered', array_column($config['hostStates'] ?? [], 'id'), true) && in_array('quarantined', array_column($config['hostStates'] ?? [], 'id'), true));
+    ok(in_array('pending', array_column($config['vmStates'] ?? [], 'id'), true) && in_array('deleted', array_column($config['vmStates'] ?? [], 'id'), true));
+    ok(in_array('ready', array_column($config['siteStatuses'] ?? [], 'id'), true));
+
+    $roleExpectations = [
+        'app:skywriter:platform_admin' => ['app:skywriter:site.manage', 'app:skywriter:settings.manage', 'app:skywriter:secret.manage'],
+        'app:skywriter:platform_operator' => ['app:skywriter:site.manage', 'app:skywriter:settings.read'],
+        'app:skywriter:site_operator' => ['app:skywriter:operation.manage'],
+        'app:skywriter:tenant_operator' => ['app:skywriter:operation.manage'],
+        'app:skywriter:approver' => ['app:skywriter:approve'],
+        'app:skywriter:viewer' => ['app:skywriter:view'],
+        'app:skywriter:provider_agent' => ['app:skywriter:provider.ingest', 'app:skywriter:provider.usage'],
+    ];
+    foreach ($roleExpectations as $role => $permissions) {
+        ok($app->itsm->role($role) !== null, 'skywriter role registered: ' . $role);
+        foreach ($permissions as $permission) {
+            ok($app->itsm->permissionsForRole($role) !== null && in_array($permission, $app->itsm->permissionsForRole($role), true), $role . ' grants ' . $permission);
+        }
+    }
+    ok($app->itsm->roleIsPlatformScoped('app:skywriter:platform_admin'), 'platform admin role is platform-scoped');
+    ok($app->itsm->roleIsPlatformScoped('app:skywriter:platform_operator'), 'platform operator role is platform-scoped');
+    ok(!$app->itsm->roleIsPlatformScoped('app:skywriter:tenant_operator'), 'tenant operator is not platform-scoped');
+
+    foreach (['skywriter_site', 'skywriter_operation', 'skywriter_observation', 'skywriter_audit_log', 'skywriter_settings', 'skywriter_provider', 'skywriter'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'skywriter authorization object type registered: ' . $objectType);
+    }
+    $settingsDef = $app->appSettings->definition('skywriter_settings');
+    same('skywriter', $settingsDef->appId);
+    same('skywriter_settings.json', $settingsDef->file);
+    same(['providerMode', 'baseUrl', 'allowedHosts', 'verifyTls', 'timeoutSeconds', 'maxResponseBytes', 'retryCount', 'billingMode'], $settingsDef->fieldNames());
+    ok(!array_key_exists('token', $settingsDef->fields) && !array_key_exists('password', $settingsDef->fields), 'settings store no secret values');
+    ok($app->forms->has('skywriter_site') && $app->forms->has('skywriter_settings'), 'skywriter forms auto-discovered');
+    $siteForm = $app->forms->get('skywriter_site');
+    ok(array_column($siteForm['fields'] ?? [], 'name') === ['name', 'location', 'description']);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $siteObject = ['id' => 'site', 'scope' => 'platform'];
+    ok($app->authorization->can($ctx, 'skywriter_site', 'manage', $siteObject), 'master can manage platform sites');
+    ok($app->authorization->accessMap($ctx, 'skywriter', ['id' => 'skywriter', 'tenantId' => $ctx->tenant->id])['read'], 'master workspace read access map set');
+});
+
+test('Skywriter enablement, platform-scoped role assignment and API gating enforce permissions', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Role Tenant ' . $tag, 'slug' => 'skywriter-role-' . $tag,
+        'supportEmail' => 'skywriter.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', false);
+    ok(!$app->platformService->isApiPathEnabled($tenant->id, '/api/skywriter/sites'), 'disabled Skywriter API prefix gated');
+    expectHttp(fn () => $app->skywriterService->overview($ctx), 403, 'plugin_disabled');
+    $enabled = $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    ok(in_array('skywriter', $enabled['enabled'], true), 'tenant can enable Skywriter');
+    ok($app->platformService->isApiPathEnabled($tenant->id, '/api/skywriter/sites'));
+
+    $password = 'Str0ngPassword!123';
+    $platformUser = $app->userService->create($ctx, [
+        'name' => 'Sky Platform ' . $tag, 'email' => 'sky.platform.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]);
+    $platformCtx = $app->auth->contextForUser($platformUser, $tenant->id);
+    ok(\TinyTickets\Services\SkywriterPolicies::siteMutable($platformCtx), 'platform-scoped Skywriter role can mutate platform sites');
+    ok($app->authorization->can($platformCtx, 'skywriter_site', 'manage', ['id' => 'site', 'scope' => 'platform']));
+    expectHttp(fn () => $app->userService->create($ctx, [
+        'name' => 'Bad Scope ' . $tag, 'email' => 'bad.scope.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:tenant_operator', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]), 422, 'validation_failed');
+
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky Operator ' . $tag, 'email' => 'sky.operator.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    ok(!\TinyTickets\Services\SkywriterPolicies::siteMutable($operatorCtx), 'tenant-scoped operator cannot mutate platform sites');
+    ok($app->authorization->can($operatorCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']), 'tenant operator has site read projection');
+    expectHttp(fn () => $app->skywriterService->createSite($operatorCtx, ['name' => 'Forbidden Site']), 403, 'forbidden');
+
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky Viewer ' . $tag, 'email' => 'sky.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    ok($app->authorization->can($viewerCtx, 'skywriter_site', 'read', ['id' => 'site', 'scope' => 'platform']));
+    ok(!$app->authorization->can($viewerCtx, 'skywriter_operation', 'create', ['id' => 'new', 'tenantId' => $tenant->id]));
+    expectHttp(fn () => $app->skywriterService->createOperation($viewerCtx, ['type' => 'site.sync', 'siteId' => 'missing']), 403, 'forbidden');
+
+    // Tenant administrator may not grant a platform-scoped role.
+    $tenantAdmin = $app->userService->create($ctx, [
+        'name' => 'Sky Tenant Admin ' . $tag, 'email' => 'sky.admin.' . $tag . '@example.test',
+        'role' => 'core:tenant_administrator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $tenantAdminCtx = $app->auth->contextForUser($tenantAdmin, $tenant->id);
+    expectHttp(fn () => $app->userService->create($tenantAdminCtx, [
+        'name' => 'Escalated ' . $tag, 'email' => 'sky.escalated.' . $tag . '@example.test',
+        'assignments' => [['role' => 'app:skywriter:platform_admin', 'scopeType' => 'platform', 'scopeId' => null]],
+        'password' => $password, 'active' => true,
+    ]), 422, 'validation_failed');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Skywriter local mock exercises desired -> operation -> observed -> audit with idempotency and tenant isolation', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenantA = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter A ' . $tag, 'slug' => 'skywriter-a-' . $tag,
+        'supportEmail' => 'sky.a.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $tenantB = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter B ' . $tag, 'slug' => 'skywriter-b-' . $tag,
+        'supportEmail' => 'sky.b.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctxA = $app->auth->contextForUser($adminCtx->user, $tenantA->id);
+    $ctxB = $app->auth->contextForUser($adminCtx->user, $tenantB->id);
+    $app->workspacePlugins->setEnabled($ctxA, 'skywriter', true);
+    $app->workspacePlugins->setEnabled($ctxB, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operatorA = $app->userService->create($ctxA, [
+        'name' => 'Sky Operator A ' . $tag, 'email' => 'sky.op.a.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorACtx = $app->auth->contextForUser($operatorA, $tenantA->id);
+    $operatorB = $app->userService->create($ctxB, [
+        'name' => 'Sky Operator B ' . $tag, 'email' => 'sky.op.b.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorBCtx = $app->auth->contextForUser($operatorB, $tenantB->id);
+    $viewerA = $app->userService->create($ctxA, [
+        'name' => 'Sky Viewer A ' . $tag, 'email' => 'sky.viewer.a.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerACtx = $app->auth->contextForUser($viewerA, $tenantA->id);
+
+    $siteName = 'Frankfurt Site ' . $tag;
+    $createdSite = $app->skywriterService->createSite($ctxA, ['name' => $siteName, 'location' => 'Frankfurt, Germany', 'description' => 'Primary stage 1 mock site.']);
+    $siteId = (string) $createdSite['id'];
+    ok(str_starts_with($siteId, 'sws_'), 'site id generated');
+    same('ready', $createdSite['status'], 'local mock provider applies desired site');
+    same(1, $createdSite['desiredGeneration']);
+    same(1, $createdSite['observedGeneration']);
+    same('succeeded', $createdSite['operation']['status'] ?? null, 'site create records succeeded operation');
+    ok(is_file($app->store->directory() . '/skywriter_fleet.json'), 'platform fleet document is in control store root');
+    $tenantADir = $app->store->tenantDirectory($tenantA->id);
+    ok(!is_file($tenantADir . '/skywriter_fleet.json') && !is_file($tenantADir . '/apps/skywriter/skywriter_fleet.json'), 'platform fleet document not stored in tenant volume');
+    ok(is_file($tenantADir . '/apps/skywriter/skywriter_operations.json'), 'tenant operations stored in app document');
+    ok(is_file($tenantADir . '/apps/skywriter/skywriter_observations.json'), 'tenant observations stored in app document');
+
+    $audit = $app->skywriterService->auditLog($ctxA, []);
+    $auditActions = array_column($audit['items'], 'action');
+    foreach (['site.created', 'operation.created', 'operation.succeeded', 'observation.recorded'] as $action) {
+        ok(in_array($action, $auditActions, true), 'audit/event projection recorded: ' . $action);
+    }
+    ok(!str_contains((string) json_encode($audit['items']), 'password'), 'audit excludes secrets');
+
+    $idem = 'sw-idem-' . $tag;
+    $first = $app->skywriterService->createOperation($operatorACtx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'input' => ['reason' => 'initial sync'], 'idempotencyKey' => $idem,
+    ]);
+    same('succeeded', $first['status'] ?? null);
+    same(false, $first['idempotentReplay'] ?? false);
+    $opCountAfterFirst = count($app->skywriterRepo->operationsForTenant($tenantA->id));
+    $obsCountAfterFirst = count($app->skywriterRepo->observationsForTenant($tenantA->id));
+    $second = $app->skywriterService->createOperation($operatorACtx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'input' => ['reason' => 'initial sync'], 'idempotencyKey' => $idem,
+    ]);
+    same($first['id'], $second['id'], 'duplicate idempotency key returns existing operation');
+    same(true, $second['idempotentReplay'] ?? false);
+    same($opCountAfterFirst, count($app->skywriterRepo->operationsForTenant($tenantA->id)), 'idempotent replay does not duplicate operation');
+    same($obsCountAfterFirst, count($app->skywriterRepo->observationsForTenant($tenantA->id)), 'idempotent replay does not duplicate observation');
+
+    // Tenant B cannot see tenant A operation/observation and has its own idempotency scope.
+    $opA = $app->skywriterRepo->findOperationByIdempotencyKey($tenantA->id, $idem);
+    ok($opA !== null);
+    expectHttp(fn () => $app->skywriterService->showOperation($operatorBCtx, $opA->id), 404, 'not_found');
+    ok(!in_array($opA->id, array_column($app->skywriterService->listOperations($operatorBCtx)['items'], 'id'), true), 'tenant B operation list hides tenant A data');
+    $obsA = $app->skywriterRepo->observationsForTenant($tenantA->id, ['operationId' => $opA->id])[0] ?? null;
+    ok($obsA !== null);
+    expectHttp(fn () => $app->skywriterService->showObservation($operatorBCtx, $obsA->id), 404, 'not_found');
+    $opB = $app->skywriterService->createOperation($operatorBCtx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'idempotencyKey' => $idem,
+    ]);
+    ok(($opB['id'] ?? '') !== $opA->id, 'idempotency key is tenant-scoped');
+    same($tenantB->id, $app->skywriterRepo->findOperation($tenantB->id, (string) $opB['id'])->tenantId);
+
+    // Tenant viewer sees redacted site projection and cannot operate.
+    $listedSites = $app->skywriterService->listSites($viewerACtx);
+    ok(in_array($siteId, array_column($listedSites['items'], 'id'), true));
+    $viewerSite = $listedSites['items'][0];
+    ok(!array_key_exists('createdBy', $viewerSite) && !array_key_exists('updatedBy', $viewerSite) && in_array('createdBy', $viewerSite['redactedFields'] ?? [], true), 'tenant projection redacts platform-only fields');
+    ok(!($viewerSite['access']['update'] ?? true) && !($viewerSite['access']['delete'] ?? true), 'tenant viewer site access map denies platform mutation');
+    expectHttp(fn () => $app->skywriterService->createOperation($viewerACtx, ['type' => 'site.sync', 'siteId' => $siteId]), 403, 'forbidden');
+
+    // Desired update increments generation and records a new operation/observation.
+    $updatedSite = $app->skywriterService->updateSite($ctxA, $siteId, ['location' => 'Frankfurt DC 2']);
+    same(2, $updatedSite['desiredGeneration']);
+    same(2, $updatedSite['observedGeneration']);
+    same('Frankfurt DC 2', $updatedSite['location']);
+    same('succeeded', $updatedSite['operation']['status'] ?? null);
+    same('site.update', $updatedSite['operation']['type'] ?? null);
+    $shown = $app->skywriterService->showSite($ctxA, $siteId);
+    ok(count($shown['operations']) >= 2 && $shown['latestObservation'] !== null, 'site detail returns operations and latest observed state');
+
+    // Failed mock operation can be retried; cancel handles queued/running records.
+    $failed = $app->skywriterService->createOperation($operatorACtx, [
+        'type' => 'site.sync', 'siteId' => $siteId, 'input' => ['simulate' => 'fail'],
+    ]);
+    same('failed', $failed['status'] ?? null);
+    $retrySource = new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: \TinyTickets\Support\Ids::new('swop'),
+        tenantId: $tenantA->id,
+        type: 'site.sync',
+        siteId: $siteId,
+        resourceType: 'site',
+        resourceId: $siteId,
+        status: 'failed',
+        desiredGeneration: 2,
+        providerStatus: 'failed',
+        idempotencyKey: 'retry-source-' . $tag,
+        input: [],
+        error: 'Transient mock failure.',
+        createdAt: \TinyTickets\Support\Dates::now(),
+        updatedAt: \TinyTickets\Support\Dates::now(),
+    );
+    $app->skywriterRepo->saveOperation($retrySource);
+    $retried = $app->skywriterService->retryOperation($operatorACtx, $retrySource->id, []);
+    same('succeeded', $retried['status'] ?? null);
+    same($retrySource->id, $retried['previousOperationId'] ?? null);
+    $queued = new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: \TinyTickets\Support\Ids::new('swop'),
+        tenantId: $tenantA->id,
+        type: 'site.sync',
+        siteId: $siteId,
+        resourceType: 'site',
+        resourceId: $siteId,
+        status: 'queued',
+        desiredGeneration: 2,
+        providerStatus: 'queued',
+        idempotencyKey: 'queued-' . $tag,
+        createdAt: \TinyTickets\Support\Dates::now(),
+        updatedAt: \TinyTickets\Support\Dates::now(),
+    );
+    $app->skywriterRepo->saveOperation($queued);
+    $cancelled = $app->skywriterService->cancelOperation($operatorACtx, $queued->id);
+    same('cancelled', $cancelled['status'] ?? null);
+    expectHttp(fn () => $app->skywriterService->cancelOperation($operatorACtx, (string) $retried['id']), 409, 'conflict');
+
+    // Delete site creates site.delete operation, removes platform record, keeps tenant history.
+    $deleted = $app->skywriterService->deleteSite($ctxA, $siteId);
+    same(true, $deleted['deleted'] ?? null);
+    same('succeeded', $deleted['operation']['status'] ?? null);
+    ok($app->skywriterRepo->findSite($siteId) === null, 'deleted platform site removed from fleet');
+    ok($app->skywriterRepo->operationsForTenant($tenantA->id) !== [], 'tenant operation history retained after site deletion');
+    $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(!str_contains($fleetRaw, $siteId), 'platform fleet document no longer lists deleted site');
+
+    $app->tenantService->delete($adminCtx, $tenantA->id, ['confirmSlug' => $tenantA->slug]);
+    $app->tenantService->delete($adminCtx, $tenantB->id, ['confirmSlug' => $tenantB->slug]);
+});
+
+test('Skywriter settings, read-only refusal, tenant transfer/clone/deletion and platform fleet boundary', function () use ($app, &$adminCtx, $config, $tmp): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $source = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Transfer ' . $tag, 'slug' => 'skywriter-transfer-' . $tag,
+        'supportEmail' => 'sky.transfer.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $source->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Sky Transfer Operator ' . $tag, 'email' => 'sky.transfer.op.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $source->id);
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky Transfer Viewer ' . $tag, 'email' => 'sky.transfer.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $source->id);
+
+    $defaults = $app->skywriterService->settings($ctx);
+    same('local', $defaults['settings']['providerMode'] ?? null);
+    same('disabled', $defaults['settings']['billingMode'] ?? null);
+    same(true, $defaults['permissions']['canManage'] ?? null);
+    expectHttp(fn () => $app->skywriterService->saveSettings($viewerCtx, ['providerMode' => 'local']), 403, 'forbidden');
+    $badMode = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'kubernetes']), 422, 'validation_failed');
+    ok(isset($badMode->details['fields']['providerMode']));
+    $missingUrl = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'http']), 422, 'validation_failed');
+    ok(isset($missingUrl->details['fields']['baseUrl']));
+    $insecure = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'http', 'baseUrl' => 'http://skywriter.example']), 422, 'validation_failed');
+    ok(isset($insecure->details['fields']['baseUrl']));
+    $badHost = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['bad host!']]), 422, 'validation_failed');
+    ok(isset($badHost->details['fields']['allowedHosts']));
+    $notAllowed = expectHttp(fn () => $app->skywriterService->saveSettings($ctx, ['providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['other.example']]), 422, 'validation_failed');
+    ok(isset($notAllowed->details['fields']['baseUrl']));
+    $saved = $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+        'verifyTls' => true, 'timeoutSeconds' => 5, 'maxResponseBytes' => 4096, 'retryCount' => 1,
+    ]);
+    same('http', $saved['settings']['providerMode'] ?? null);
+    same(['skywriter.example'], $saved['settings']['allowedHosts'] ?? null);
+    same(5, $saved['settings']['timeoutSeconds'] ?? null);
+    same(4096, $saved['settings']['maxResponseBytes'] ?? null);
+    same(1, $saved['settings']['retryCount'] ?? null);
+    $auditRows = array_values(array_filter($app->domainAuditService->rowsForTenant($source->id), static fn (array $row): bool => ($row['targetId'] ?? '') === 'skywriter_settings' && ($row['action'] ?? '') === 'settings.updated'));
+    ok($auditRows !== [], 'settings save audited');
+    $restored = $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => [], 'verifyTls' => true, 'timeoutSeconds' => 10, 'maxResponseBytes' => 1048576, 'retryCount' => 2]);
+    same('local', $restored['settings']['providerMode'] ?? null);
+
+    // Create a site + operation/observation for transfer.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Transfer Site ' . $tag, 'location' => 'Leeds']);
+    $sourceSiteId = (string) $site['id'];
+    $op = $app->skywriterService->createOperation($operatorCtx, ['type' => 'site.sync', 'siteId' => $sourceSiteId, 'idempotencyKey' => 'transfer-' . $tag]);
+    $sourceOpId = (string) $op['id'];
+    $sourceOps = $app->skywriterRepo->operationsForTenant($source->id);
+    $sourceObs = $app->skywriterRepo->observationsForTenant($source->id);
+
+    $bundle = $app->tenantTransferService->export($adminCtx, $source->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!isset($bundle['sections']['skywriterSites']) && !isset($bundle['sections']['skywriterFleet']), 'platform fleet sites are never exported');
+    ok(isset($bundle['sections']['skywriterOperations'], $bundle['sections']['skywriterObservations'], $bundle['sections']['skywriterSettings']), 'tenant Skywriter operations/observations/settings exported');
+    ok(count($bundle['sections']['skywriterOperations']) === count($sourceOps));
+    ok(count($bundle['sections']['skywriterObservations']) === count($sourceObs));
+    ok(!str_contains((string) json_encode($bundle['sections']['skywriterOperations']), 'passwordHash'), 'operations export has no secrets');
+
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, [
+        'name' => 'Skywriter Transfer Clone ' . $tag, 'slug' => 'skywriter-transfer-clone-' . $tag,
+    ]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && $cloneId !== $source->id);
+    ok(($clone['counts']['skywriterOperations'] ?? 0) >= 1, 'clone counts operations');
+    ok(($clone['counts']['skywriterObservations'] ?? 0) >= 1, 'clone counts observations');
+    $clonedOps = $app->skywriterRepo->operationsForTenant($cloneId);
+    $clonedObs = $app->skywriterRepo->observationsForTenant($cloneId);
+    ok($clonedOps !== [] && $clonedObs !== []);
+    foreach ($clonedOps as $row) {
+        same($cloneId, $row->tenantId);
+        ok($row->id !== $sourceOpId, 'cloned operation id remapped');
+    }
+    $clonedOpIds = array_map(static fn (\TinyTickets\Dto\SkywriterOperationDTO $row): string => $row->id, $clonedOps);
+    foreach ($clonedObs as $row) {
+        same($cloneId, $row->tenantId);
+        if ($row->operationId !== null) {
+            ok(in_array($row->operationId, $clonedOpIds, true), 'cloned observation operationId remapped to cloned operation');
+        }
+    }
+    $clonedSettings = $app->store->readTenant($cloneId, 'skywriter_settings.json', []);
+    same('local', $clonedSettings['providerMode'] ?? null, 'cloned tenant settings preserved');
+    ok($app->skywriterRepo->findSite($sourceSiteId) !== null, 'platform site remains shared after clone');
+
+    // Deleting tenants purges tenant operations/observations/settings but leaves platform fleet.
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-transfer-clone-' . $tag]);
+    same([], $app->skywriterRepo->operationsForTenant($cloneId));
+    same([], $app->skywriterRepo->observationsForTenant($cloneId));
+    $app->tenantService->delete($adminCtx, $source->id, ['confirmSlug' => $source->slug]);
+    same([], $app->skywriterRepo->operationsForTenant($source->id));
+    ok($app->skywriterRepo->findSite($sourceSiteId) !== null, 'platform fleet record survives tenant deletion');
+
+    // Read-only deployment blocks Skywriter writes and settings changes, reads still work.
+    $roTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter RO ' . $tag, 'slug' => 'skywriter-ro-' . $tag,
+        'supportEmail' => 'sky.ro.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $roCtxEnabled = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roCtxEnabled, 'skywriter', true);
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roTenantCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $read = $roApp->skywriterService->listSites($roTenantCtx);
+    ok(isset($read['items']), 'read-only deployment can read Skywriter sites');
+    expectHttp(fn () => $roApp->skywriterService->createSite($roTenantCtx, ['name' => 'Blocked RO']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->saveSettings($roTenantCtx, ['providerMode' => 'local']), 403, 'read_only');
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => $roTenant->slug]);
+    $app->skywriterRepo->deleteSite($sourceSiteId);
+});
+
+test('Skywriter provider seam: local mock deterministic contract and hardened HTTP skeleton with fake transport', function () use ($app, &$adminCtx): void {
+    $local = new \TinyTickets\Services\LocalSkywriterProvider();
+    $caps = $local->capabilities();
+    same('local', $caps['provider']);
+    ok(in_array('site.provision', $caps['operationTypes'], true));
+    same('ok', $local->health()['status']);
+    same(true, $local->syncDesired(['siteId' => 'sws_x', 'desiredGeneration' => 3])['accepted']);
+    $request = ['operationId' => 'op_1', 'type' => 'site.sync', 'resourceType' => 'site', 'resourceId' => 'sws_x', 'siteId' => 'sws_x', 'desiredGeneration' => 3, 'idempotencyKey' => 'idem-local'];
+    $op = $local->createOperation($request);
+    same('succeeded', $op['status']);
+    same($op['id'], $local->createOperation($request)['id'], 'local provider idempotent');
+    same('ready', $local->getObserved(['operationId' => 'op_1', 'providerOperationId' => $op['id']])['items'][0]['state'] ?? null);
+    $cancelled = $local->cancelOperation($op['id']);
+    same(false, $cancelled['cancelled'], 'completed local operation not cancellable');
+    $queued = $local->createOperation(['operationId' => 'op_2', 'type' => 'site.sync', 'input' => ['simulate' => 'fail']]);
+    same('failed', $queued['status']);
+    same('failed', $local->getObserved(['operationId' => 'op_2', 'providerOperationId' => $queued['id']])['items'][0]['state'] ?? null);
+
+    $transport = new class implements \TinyTickets\Contracts\HttpTransportInterface {
+        public array $requests = [];
+        public array $queue = [];
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            $next = array_shift($this->queue);
+            if ($next instanceof \Throwable) {
+                throw $next;
+            }
+            return is_array($next) ? $next : ['status' => 200, 'body' => '{}'];
+        }
+    };
+    $provider = new \TinyTickets\Services\HttpSkywriterProvider(
+        'https://skywriter.example/base',
+        $transport,
+        ['allowedHosts' => ['skywriter.example'], 'verifyTls' => true, 'timeoutSeconds' => 5, 'maxResponseBytes' => 1024, 'maxRetries' => 0, 'retryBackoffMs' => 0],
+        static fn (): string => 'provider-token'
+    );
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['provider' => 'control', 'apiVersion' => 'v1', 'features' => ['sites']]])];
+    $caps = $provider->capabilities();
+    same('control', $caps['provider']);
+    $last = end($transport->requests);
+    same('GET', $last['method']);
+    same('https://skywriter.example/base/api/v1/capabilities', $last['url']);
+    $authHeader = implode("\n", $last['headers']);
+    ok(str_contains($authHeader, 'Authorization: Bearer provider-token'), 'bearer token header supplied from non-settings supplier');
+
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['status' => 'ok', 'provider' => 'control', 'version' => '1.0'])];
+    same('ok', $provider->health()['status'], 'HTTP health accepts unwrapped object');
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['accepted' => true, 'desiredGeneration' => 4]])];
+    same(4, $provider->syncDesired(['siteId' => 'sws_x', 'desiredGeneration' => 4])['desiredGeneration']);
+    $last = end($transport->requests);
+    same('POST', $last['method']);
+    same('https://skywriter.example/base/api/v1/desired', $last['url']);
+    ok(str_contains((string) $last['body'], '"desiredGeneration":4'));
+
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['items' => [['resourceId' => 'sws_x', 'state' => 'ready']]]])];
+    $observed = $provider->getObserved(['tenantId' => 'ten_1', 'siteId' => 'sws_x', 'resourceType' => 'site']);
+    same('ready', $observed['items'][0]['state'] ?? null);
+    $last = end($transport->requests);
+    ok(str_contains($last['url'], '/api/v1/observed?') && str_contains($last['url'], 'siteId=sws_x'));
+
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_op_1', 'status' => 'succeeded']])];
+    $created = $provider->createOperation([
+        'operationId' => 'swop_1', 'type' => 'site.sync', 'siteId' => 'sws_x', 'desiredGeneration' => 4,
+        'idempotencyKey' => 'idem-http-1', 'correlationId' => 'corr-http-1', 'input' => ['x' => 1],
+    ]);
+    same('ctrl_op_1', $created['id']);
+    $last = end($transport->requests);
+    same('POST', $last['method']);
+    same('https://skywriter.example/base/api/v1/operations', $last['url']);
+    $headerText = implode("\n", $last['headers']);
+    ok(str_contains($headerText, 'X-Idempotency-Key: idem-http-1'));
+    ok(str_contains($headerText, 'X-Correlation-Id: corr-http-1'));
+    ok(str_contains($headerText, 'Content-Type: application/json'));
+
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_op_1', 'status' => 'succeeded']])];
+    same('succeeded', $provider->getOperation('ctrl_op_1')['status']);
+    $last = end($transport->requests);
+    same('https://skywriter.example/base/api/v1/operations/ctrl_op_1', $last['url']);
+    $transport->queue[] = ['status' => 200, 'body' => json_encode(['data' => ['id' => 'ctrl_op_1', 'status' => 'cancelled']])];
+    same('cancelled', $provider->cancelOperation('ctrl_op_1')['status']);
+    $last = end($transport->requests);
+    same('https://skywriter.example/base/api/v1/operations/ctrl_op_1/cancel', $last['url']);
+
+    $transport->queue[] = ['status' => 400, 'body' => json_encode(['error' => ['code' => 'validation_failed', 'message' => 'Bad operation']])];
+    $e = expectHttp(fn () => $provider->cancelOperation('ctrl_op_2'), 400, 'validation_failed');
+    ok(isset($e->details['correlationId']));
+    $transport->queue[] = ['status' => 503, 'body' => json_encode(['error' => ['code' => 'control_unavailable', 'message' => 'Down']])];
+    expectHttp(fn () => $provider->health(), 502, 'control_unavailable');
+    $transport->queue[] = ['status' => 200, 'body' => str_repeat('x', 1500)];
+    expectHttp(fn () => $provider->health(), 502, 'provider_response_too_large');
+    $transport->queue[] = ['status' => 302, 'body' => ''];
+    expectHttp(fn () => $provider->health(), 502, 'provider_redirect_blocked');
+    $blocked = new \TinyTickets\Services\HttpSkywriterProvider(
+        'https://skywriter.example',
+        $transport,
+        ['allowedHosts' => ['other.example'], 'maxRetries' => 0]
+    );
+    expectHttp(fn () => $blocked->health(), 502, 'provider_host_not_allowed');
+
+    $options = \TinyTickets\Services\HttpSkywriterProvider::optionsFromSettings([
+        'verifyTls' => false, 'allowedHosts' => ['skywriter.example'], 'timeoutSeconds' => 99,
+        'maxResponseBytes' => 99999999, 'retryCount' => 99,
+    ]);
+    same(false, $options['verifyTls']);
+    same(30, $options['timeoutSeconds']);
+    same(1048576, $options['maxResponseBytes']);
+    same(5, $options['maxRetries']);
+
+    // Service provider mode selection uses the HTTP factory when configured to http.
+    $stub = new class implements \TinyTickets\Contracts\SkywriterProviderInterface {
+        public array $calls = [];
+        public function capabilities(): array { $this->calls[] = 'capabilities'; return ['provider' => 'stub', 'apiVersion' => 'v1', 'features' => ['sites']]; }
+        public function health(): array { $this->calls[] = 'health'; return ['status' => 'ok', 'provider' => 'stub', 'version' => 'stub-1']; }
+        public function syncDesired(array $snapshot): array { $this->calls[] = 'syncDesired'; return ['accepted' => true, 'desiredGeneration' => (int) ($snapshot['desiredGeneration'] ?? 1)]; }
+        public function getObserved(array $scope): array {
+            $this->calls[] = 'getObserved';
+            return ['items' => [[
+                'resourceType' => $scope['resourceType'] ?? 'site', 'resourceId' => $scope['resourceId'] ?? '', 'siteId' => $scope['siteId'] ?? '',
+                'desiredGeneration' => 1, 'observedGeneration' => 1, 'state' => 'ready', 'providerStatus' => 'succeeded',
+                'observed' => ['provider' => 'stub'], 'lastError' => null, 'observedAt' => \TinyTickets\Support\Dates::now(),
+            ]]];
+        }
+        public function createOperation(array $request): array {
+            $this->calls[] = 'createOperation';
+            return ['id' => 'stub_op_1', 'status' => 'succeeded', 'providerStatus' => 'succeeded', 'desiredGeneration' => $request['desiredGeneration'] ?? 1, 'observedGeneration' => 1];
+        }
+        public function getOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'succeeded']; }
+        public function cancelOperation(string $operationId): array { return ['id' => $operationId, 'status' => 'cancelled']; }
+    };
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter HTTP Mode ' . bin2hex(random_bytes(3)), 'slug' => 'skywriter-http-' . bin2hex(random_bytes(3)),
+        'supportEmail' => 'sky.http@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $app->skywriterService->saveSettings($ctx, [
+        'providerMode' => 'http', 'baseUrl' => 'https://skywriter.example', 'allowedHosts' => ['skywriter.example'],
+    ]);
+    $service = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), $app->itsm, $app->workspacePlugins,
+        $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService, false,
+        static fn (array $settings): \TinyTickets\Contracts\SkywriterProviderInterface => $stub
+    );
+    $health = $service->providerHealth($ctx);
+    same('http', $health['mode']);
+    same('ok', $health['health']['status'] ?? null);
+    $site = $service->createSite($ctx, ['name' => 'HTTP Mode Site ' . bin2hex(random_bytes(3))]);
+    same('succeeded', $site['operation']['status'] ?? null);
+    ok(in_array('createOperation', $stub->calls, true) && in_array('getObserved', $stub->calls, true), 'service uses configured HTTP provider factory');
+    $app->skywriterService->saveSettings($ctx, ['providerMode' => 'local', 'baseUrl' => '', 'allowedHosts' => []]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

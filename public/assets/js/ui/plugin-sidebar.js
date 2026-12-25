@@ -157,6 +157,7 @@ const PLUGIN_NOTE_KEYS = {
   scope_crepe: 'ui.pluginSidebar.noteProjects',
   doc_drawer: 'ui.pluginSidebar.noteDocDrawer',
   sale_sail: 'ui.pluginSidebar.noteSaleSail',
+  skywriter: 'ui.pluginSidebar.noteSkywriter',
   governance: 'ui.pluginSidebar.noteGovernance',
 };
 
@@ -492,6 +493,41 @@ export function renderSaleSailSidebar(shell, active = 'overview', leadId = '', l
   shell.sidebarBodyEl.innerHTML = saleSailSidebarBodyHtml({ active, leadId, leadLabel });
 }
 
+/** Skywriter infrastructure control-plane navigation tree. */
+export function skywriterSidebarBodyHtml({ active = 'overview' } = {}) {
+  const groups = [
+    { key: 'fleet', label: t('pages.skywriter.nav.fleet'), icon: 'bi-hdd-rack', links: [
+      { key: 'overview', href: '#/skywriter', label: t('pages.skywriter.nav.overview'), icon: 'bi-speedometer2' },
+      { key: 'sites', href: '#/skywriter/sites', label: t('pages.skywriter.nav.sites'), icon: 'bi-geo-alt' },
+      { key: 'hosts', href: '#/skywriter/hosts', label: t('pages.skywriter.nav.hosts'), icon: 'bi-hdd-rack' },
+      { key: 'virtual-machines', href: '#/skywriter/virtual-machines', label: t('pages.skywriter.nav.virtualMachines'), icon: 'bi-pc-display' },
+    ] },
+    { key: 'resources', label: t('pages.skywriter.nav.resources'), icon: 'bi-boxes', links: [
+      { key: 'storage', href: '#/skywriter/storage', label: t('pages.skywriter.nav.storage'), icon: 'bi-hdd-stack' },
+      { key: 'networks', href: '#/skywriter/networks', label: t('pages.skywriter.nav.networks'), icon: 'bi-diagram-3' },
+      { key: 'templates', href: '#/skywriter/templates', label: t('pages.skywriter.nav.templates'), icon: 'bi-file-earmark-richtext' },
+      { key: 'images', href: '#/skywriter/images', label: t('pages.skywriter.nav.images'), icon: 'bi-disc' },
+    ] },
+    { key: 'operations', label: t('pages.skywriter.nav.operationsGroup'), icon: 'bi-arrow-repeat', links: [
+      { key: 'operations', href: '#/skywriter/operations', label: t('pages.skywriter.nav.operations'), icon: 'bi-arrow-repeat' },
+      { key: 'approvals', href: '#/skywriter/approvals', label: t('pages.skywriter.nav.approvals'), icon: 'bi-check2-square' },
+      { key: 'audit-log', href: '#/skywriter/audit-log', label: t('pages.skywriter.nav.auditLog'), icon: 'bi-journal-check' },
+    ] },
+  ];
+  const linksHtml = (links) => links.map((link) => `<a class="tt-tree-link${link.key === active ? ' active' : ''}" href="${link.href}"${link.key === active ? ' aria-current="page"' : ''} data-skywriter-nav="${link.key}"><i class="bi ${link.icon}" aria-hidden="true"></i><span>${escapeHtml(link.label)}</span></a>`).join('');
+  return `<nav class="tt-plugin-tree tt-project-tree" aria-label="${escapeHtml(t('pages.skywriter.nav.navigation'))}" data-skywriter-sidebar>
+    ${groups.map((group) => `<div class="tt-tree-group" data-skywriter-nav-group="${group.key}">
+      <div class="tt-tree-label"><i class="bi ${group.icon}" aria-hidden="true"></i>${escapeHtml(group.label)}</div>
+      <div class="tt-tree-links">${linksHtml(group.links)}</div>
+    </div>`).join('')}
+  </nav>`;
+}
+
+export function renderSkywriterSidebar(shell, active = 'overview') {
+  if (!shell?.sidebarBodyEl) return;
+  shell.sidebarBodyEl.innerHTML = skywriterSidebarBodyHtml({ active });
+}
+
 /** Governance app navigation tree (used by the app and non-403 error pages). */
 export function governanceSidebarBodyHtml({ active = 'lifecycle' } = {}) {
   const canViewGovernance = store.can('core:governance.view') || store.can('core:governance.manage') || store.can('core:governance.audit');
@@ -556,6 +592,21 @@ export function hydratePluginSidebar(shell, path = '', pluginId = '') {
   }
   if (id === 'work_plaza') {
     renderWorkPlazaSidebar(shell, 'offerings', path);
+    return true;
+  }
+  if (id === 'skywriter') {
+    let active = 'overview';
+    if (path.startsWith('/skywriter/sites')) active = 'sites';
+    else if (path.startsWith('/skywriter/hosts')) active = 'hosts';
+    else if (path.startsWith('/skywriter/virtual-machines')) active = 'virtual-machines';
+    else if (path.startsWith('/skywriter/storage')) active = 'storage';
+    else if (path.startsWith('/skywriter/networks')) active = 'networks';
+    else if (path.startsWith('/skywriter/templates')) active = 'templates';
+    else if (path.startsWith('/skywriter/images')) active = 'images';
+    else if (path.startsWith('/skywriter/operations')) active = 'operations';
+    else if (path.startsWith('/skywriter/approvals')) active = 'approvals';
+    else if (path.startsWith('/skywriter/audit-log')) active = 'audit-log';
+    renderSkywriterSidebar(shell, active);
     return true;
   }
   if (id === 'sale_sail') {

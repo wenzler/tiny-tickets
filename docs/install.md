@@ -191,4 +191,4 @@ Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve 
 
 ## Containerized deployment reference
 
-Container/OCI image and compose profiles for Tiny Tickets core plus external Skywriter control/site-cell/host-agent/bootstrap/console services are planned in [`skywriter.md`](skywriter.md#4-dockeroci-image-build-and-deployment-plan); the default PHP/JSON/SQLite installation described above remains dependency-free and Docker-free.
+Container/OCI image and compose profiles for Tiny Tickets core plus external Skywriter control/site-cell/host-agent/bootstrap/console services are planned in [`skywriter.md`](skywriter.md#4-dockeroci-image-build-and-deployment-plan) for milestone slice #92; the Skywriter foundation (#91) runs in local mock mode with no containers, and the default PHP/JSON/SQLite installation described above remains dependency-free and Docker-free.

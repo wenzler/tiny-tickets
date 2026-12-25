@@ -597,8 +597,10 @@ final class UserService
                 $errors[$field] = 'Only the master administrator role can have global scope above tenants.';
                 return [];
             }
-            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PLATFORM && $assignment->role !== Roles::PLATFORM_ADMIN) {
-                $errors[$field] = 'Only the platform administrator role can have platform scope.';
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PLATFORM
+                && $assignment->role !== Roles::PLATFORM_ADMIN
+                && !$this->config->roleIsPlatformScoped($assignment->role)) {
+                $errors[$field] = 'Only the platform administrator role or declared platform-scoped app roles can have platform scope.';
                 return [];
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_ALL_TENANTS && $assignment->role !== Roles::TENANT_ADMIN) {
@@ -679,7 +681,7 @@ final class UserService
             && !$ctx->isMasterAdmin() && !$ctx->tenantCan('core:admin.users')) {
             throw HttpException::forbidden('Only tenant administrators can delegate administrative areas.');
         }
-        foreach ($privileged as $role) {
+        foreach (array_merge($privileged, $this->config->platformScopedRoleIds()) as $role) {
             $had = in_array($role, $currentRoles, true);
             $has = in_array($role, $nextRoles, true);
             if (!$canPrivileged && ($had || $has) && $had !== $has) {
@@ -692,7 +694,7 @@ final class UserService
             }
         }
         if (!$canPrivileged) {
-            foreach ($privileged as $role) {
+            foreach (array_merge($privileged, $this->config->platformScopedRoleIds()) as $role) {
                 if (in_array($role, $nextRoles, true) && !in_array($role, $currentRoles, true)) {
                     $errors[$field] = sprintf('Only platform administrators can grant the %s role.', $this->config->roleLabel($role));
                     return;

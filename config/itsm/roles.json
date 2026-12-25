@@ -378,6 +378,64 @@
       "rank": 22,
       "color": "info",
       "permission": "app:sale_sail:mail.agent"
+    },
+    {
+      "id": "app:skywriter:platform_admin",
+      "label": "Skywriter platform administrator",
+      "description": "Platform-scoped owner of Skywriter fleet sites, provider settings, approvals and secret-reference metadata; no tenant business data access unless separately granted.",
+      "rank": 46,
+      "color": "danger",
+      "permission": "app:skywriter:site.manage",
+      "platformScoped": true
+    },
+    {
+      "id": "app:skywriter:platform_operator",
+      "label": "Skywriter platform operator",
+      "description": "Platform-scoped operator who manages Skywriter sites and operations and reads provider settings without editing them.",
+      "rank": 36,
+      "color": "info",
+      "permission": "app:skywriter:site.manage",
+      "platformScoped": true
+    },
+    {
+      "id": "app:skywriter:site_operator",
+      "label": "Skywriter site operator",
+      "description": "Operates sites and workload operations within granted site/team scopes; does not manage platform fleet or provider settings.",
+      "rank": 32,
+      "color": "info",
+      "permission": "app:skywriter:operation.manage"
+    },
+    {
+      "id": "app:skywriter:approver",
+      "label": "Skywriter approver",
+      "description": "Reviews and decides Skywriter high-risk operation approvals and can read desired/observed state.",
+      "rank": 34,
+      "color": "warning",
+      "permission": "app:skywriter:approve"
+    },
+    {
+      "id": "app:skywriter:tenant_operator",
+      "label": "Skywriter tenant operator",
+      "description": "Creates and tracks tenant-scoped infrastructure operations and observations for enabled Skywriter sites.",
+      "rank": 28,
+      "color": "primary",
+      "permission": "app:skywriter:operation.manage"
+    },
+    {
+      "id": "app:skywriter:viewer",
+      "label": "Skywriter viewer",
+      "description": "Read-only visibility of Skywriter sites, operations, observations, audit entries and provider settings.",
+      "rank": 20,
+      "color": "secondary",
+      "permission": "app:skywriter:view"
+    },
+    {
+      "id": "app:skywriter:provider_agent",
+      "label": "Skywriter provider agent",
+      "description": "External Skywriter control-plane service principal allowed to ingest operation observations and usage rollups; no interactive UI access.",
+      "rank": 12,
+      "color": "secondary",
+      "permission": "app:skywriter:provider.ingest"
     }
   ]
 }

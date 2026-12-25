@@ -612,6 +612,105 @@
       "runtimeProvider": "TinyTickets\\Apps\\SaleSailAppProvider"
     },
     {
+      "id": "skywriter",
+      "kind": "app",
+      "moduleId": "skywriter",
+      "label": "Skywriter",
+      "brand": "Skywriter",
+      "version": "1.0.0",
+      "description": "Declarative infrastructure control plane: sites, KVM hosts, storage, networks and virtual-machine shells with approvals, audit and observed-state projections.",
+      "railIcon": "bi-hdd-rack-fill",
+      "railShortLabel": "SW",
+      "entryRoute": "/skywriter",
+      "sidebarNote": "Declarative infrastructure control plane",
+      "primaryAction": {
+        "id": "add-site",
+        "label": "Add site",
+        "labelKey": "pages.skywriter.addSite",
+        "icon": "bi-plus-lg",
+        "href": "/skywriter/sites?new=1",
+        "permission": "app:skywriter:site.manage"
+      },
+      "manifest": {
+        "manifestVersion": 1,
+        "apiVersion": "v1",
+        "authModel": "shared-session-or-bearer",
+        "runtime": "in-shell-frontend",
+        "exposedScopes": [
+          "infrastructure:read",
+          "infrastructure:write",
+          "operations:read",
+          "operations:write",
+          "usage:read"
+        ],
+        "requestedGrants": [],
+        "moduleIds": [
+          "skywriter"
+        ],
+        "frontendModules": [
+          "skywriter"
+        ],
+        "apiPrefixes": [
+          "/api/skywriter"
+        ]
+      },
+      "builtIn": true,
+      "alwaysEnabled": false,
+      "moduleIds": [
+        "skywriter"
+      ],
+      "frontendModules": [
+        "skywriter"
+      ],
+      "apiPrefixes": [
+        "/api/skywriter"
+      ],
+      "adminSections": [
+        {
+          "id": "skywriter_settings",
+          "group": "Infrastructure",
+          "label": "Skywriter settings",
+          "icon": "bi-hdd-rack",
+          "href": "/admin/skywriter/settings",
+          "permissions": [
+            "app:skywriter:settings.manage",
+            "app:skywriter:settings.read",
+            "core:admin.tenant",
+            "core:admin.platform"
+          ],
+          "description": "Skywriter provider mode, remote control-plane endpoint allowlist, TLS, timeout/retry bounds and billing status."
+        }
+      ],
+      "storage": {
+        "namespace": "skywriter",
+        "migrations": []
+      },
+      "frontend": {
+        "mode": "bundled",
+        "mount": "/apps/skywriter"
+      },
+      "api": {
+        "base": "/api/skywriter",
+        "canonical": "/api/apps/skywriter"
+      },
+      "provides": [
+        "skywriter"
+      ],
+      "requires": [],
+      "events": [
+        "site.created",
+        "site.updated",
+        "site.deleted",
+        "operation.created",
+        "operation.succeeded",
+        "operation.failed",
+        "operation.cancelled",
+        "operation.retried",
+        "observation.recorded"
+      ],
+      "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider"
+    },
+    {
       "id": "governance",
       "kind": "app",
       "moduleId": "governance",

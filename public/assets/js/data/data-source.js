@@ -943,6 +943,24 @@ export class HttpDataSource {
   async getSaleSailMailSettings() { return (await this.http.get('/sale-sail/mail/settings')).data; }
   async saveSaleSailMailSettings(payload) { return (await this.http.patch('/sale-sail/mail/settings', payload)).data; }
   async getSaleSailInboundPolicy() { return (await this.http.get('/sale-sail/inbound-policy')).data; }
+  async getSkywriterOverview() { return (await this.http.get('/skywriter/overview')).data; }
+  async listSkywriterSites(params = {}) { return (await this.http.get('/skywriter/sites', params)).data; }
+  async getSkywriterSite(id) { return (await this.http.get(`/skywriter/sites/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterSite(payload) { return (await this.http.post('/skywriter/sites', payload)).data; }
+  async updateSkywriterSite(id, payload) { return (await this.http.patch(`/skywriter/sites/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterSite(id) { return (await this.http.delete(`/skywriter/sites/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterOperations(params = {}) { return (await this.http.get('/skywriter/operations', params)).data; }
+  async getSkywriterOperation(id) { return (await this.http.get(`/skywriter/operations/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterOperation(payload) { return (await this.http.post('/skywriter/operations', payload)).data; }
+  async cancelSkywriterOperation(id) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/cancel`, {})).data; }
+  async retrySkywriterOperation(id, payload = {}) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/retry`, payload)).data; }
+  async listSkywriterObservations(params = {}) { return (await this.http.get('/skywriter/observations', params)).data; }
+  async getSkywriterObservation(id) { return (await this.http.get(`/skywriter/observations/${encodeURIComponent(id)}`)).data; }
+  async getSkywriterAuditLog(params = {}) { return (await this.http.get('/skywriter/audit-log', params)).data; }
+  async getSkywriterProviderHealth() { return (await this.http.get('/skywriter/provider/health')).data; }
+  async getSkywriterProviderCapabilities() { return (await this.http.get('/skywriter/provider/capabilities')).data; }
+  async getSkywriterSettings() { return (await this.http.get('/skywriter/settings')).data; }
+  async saveSkywriterSettings(payload) { return (await this.http.patch('/skywriter/settings', payload)).data; }
   async listSaleSailMailThreads(params = {}) { return (await this.http.get('/sale-sail/mail/threads', params)).data; }
   async getSaleSailMailThread(id) { return (await this.http.get(`/sale-sail/mail/threads/${encodeURIComponent(id)}`)).data; }
   async createSaleSailMailDraft(payload) { return (await this.http.post('/sale-sail/mail/messages', payload)).data; }

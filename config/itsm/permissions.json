@@ -85,7 +85,12 @@
       "core:governance.risk.manage",
       "core:data.manage",
       "core:admin.storage",
-      "core:admin.integrations"
+      "core:admin.integrations",
+      "app:skywriter:view",
+      "app:skywriter:operation.manage",
+      "app:skywriter:approve",
+      "app:skywriter:settings.read",
+      "app:skywriter:settings.manage"
     ],
     "app:tiny_tickets:incident_manager": [
       "app:tiny_tickets:approvals.decide",
@@ -481,6 +486,43 @@
       "core:delegated.groups",
       "core:delegated.mail",
       "core:delegated.audit"
+    ],
+    "app:skywriter:platform_admin": [
+      "app:skywriter:view",
+      "app:skywriter:site.manage",
+      "app:skywriter:operation.manage",
+      "app:skywriter:approve",
+      "app:skywriter:settings.read",
+      "app:skywriter:settings.manage",
+      "app:skywriter:secret.manage"
+    ],
+    "app:skywriter:platform_operator": [
+      "app:skywriter:view",
+      "app:skywriter:site.manage",
+      "app:skywriter:operation.manage",
+      "app:skywriter:settings.read"
+    ],
+    "app:skywriter:site_operator": [
+      "app:skywriter:view",
+      "app:skywriter:operation.manage",
+      "app:skywriter:settings.read"
+    ],
+    "app:skywriter:tenant_operator": [
+      "app:skywriter:view",
+      "app:skywriter:operation.manage",
+      "app:skywriter:settings.read"
+    ],
+    "app:skywriter:viewer": [
+      "app:skywriter:view",
+      "app:skywriter:settings.read"
+    ],
+    "app:skywriter:approver": [
+      "app:skywriter:view",
+      "app:skywriter:approve"
+    ],
+    "app:skywriter:provider_agent": [
+      "app:skywriter:provider.ingest",
+      "app:skywriter:provider.usage"
     ]
   }
 }
