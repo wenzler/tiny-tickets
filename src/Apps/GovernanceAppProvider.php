@@ -66,7 +66,7 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider
             $app->assetsRepo,
             $app->usersRepo,
             $app->workspacePlugins,
-            $app->drawerService,
+            $app->appContracts->require('doc_drawer.governance_evidence', \TinyTickets\Contracts\DrawerEvidenceContractInterface::class),
             $app->serviceProfileService,
             $app->tenantsRepo,
             $app->notifications,

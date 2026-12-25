@@ -24736,6 +24736,140 @@ test('generic document privacy and archive adapters handle preview, export, reda
     $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
 });
 
+
+final class M11ProbeAppProvider extends \TinyTickets\Apps\AbstractAppRuntimeProvider
+{
+    public function appId(): string { return 'probe_m11'; }
+
+    public function documents(): array
+    {
+        return ['probe_m11_notes.json' => $this->doc('probe_m11_notes.json')];
+    }
+
+    public function modules(): array
+    {
+        return [new class implements \TinyTickets\Modules\ModuleInterface {
+            public function id(): string { return 'probe_m11_module'; }
+            public function registerRoutes(\TinyTickets\Core\Router $router, \TinyTickets\App $app): void
+            {
+                $router->get('/api/probe-m11/ping', static fn (\TinyTickets\Core\Request $r, array $p = []) => \TinyTickets\Core\Response::json(['data' => ['ok' => true]]));
+            }
+            public function contributeMeta(\TinyTickets\Dto\AuthContextDTO $ctx, array $meta, \TinyTickets\App $app): array
+            {
+                $meta['probeM11'] = true;
+                return $meta;
+            }
+        }];
+    }
+
+    public function serviceDefinitions(): array
+    {
+        return [
+            'probe_dependency' => ['factory' => static fn (\TinyTickets\Core\AppServiceRegistry $services): string => 'dependency-value'],
+            'probe_service' => [
+                'factory' => static fn (\TinyTickets\Core\AppServiceRegistry $services): object => new class($services->get('probe_dependency')) {
+                    public function __construct(private readonly string $dependency) {}
+                    public function value(): string { return 'service:' . $this->dependency; }
+                },
+                'dependencies' => ['probe_dependency'],
+            ],
+        ];
+    }
+}
+
+test('service registry validates dependencies, cycles and missing services and auto-composes manifest provider modules/services', function () use ($app, &$adminCtx, $config, $root, $tmp): void {
+    $registry = new \TinyTickets\Core\AppServiceRegistry();
+    $events = [];
+    $registry->factory('base', static function () use (&$events): string { $events[] = 'base'; return 'base'; });
+    $registry->factory('derived', static function ($services) use (&$events): string { $events[] = 'derived'; return 'derived:' . $services->get('base'); }, ['base']);
+    same(['base', 'derived'], $registry->validate(), 'service validation returns dependency order');
+    same('derived:base', $registry->get('derived'));
+    same(['base', 'derived'], $events, 'dependencies resolve before dependants');
+
+    $cycle = new \TinyTickets\Core\AppServiceRegistry();
+    $cycle->factory('a', static fn (): string => 'a', ['b']);
+    $cycle->factory('b', static fn (): string => 'b', ['a']);
+    $cycleError = '';
+    try { $cycle->validate(); } catch (RuntimeException $e) { $cycleError = $e->getMessage(); }
+    ok(str_contains($cycleError, 'Circular app service dependency'), 'service dependency cycles fail fast');
+    $missing = new \TinyTickets\Core\AppServiceRegistry();
+    $missing->factory('a', static fn (): string => 'a', ['missing']);
+    $missingError = '';
+    try { $missing->validate(); } catch (RuntimeException $e) { $missingError = $e->getMessage(); }
+    ok(str_contains($missingError, 'Missing app service dependency'), 'unknown service dependencies fail fast');
+    $duplicate = new \TinyTickets\Core\AppServiceRegistry();
+    $duplicate->register('dup', 'one');
+    $dupError = '';
+    try { $duplicate->factory('dup', static fn (): string => 'two'); } catch (RuntimeException $e) { $dupError = $e->getMessage(); }
+    ok(str_contains($dupError, 'already registered'), 'duplicate service registration fails fast');
+
+    $probeTag = bin2hex(random_bytes(3));
+    $cfgDir = $tmp . '/m11-config-' . $probeTag;
+    mkdir($cfgDir, 0770, true);
+    symlink($root . '/config/itsm', $cfgDir . '/itsm');
+    symlink($root . '/config/forms', $cfgDir . '/forms');
+    $plugins = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    $plugins['apps'][] = [
+        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11', 'moduleIds' => ['probe_m11_module'],
+        'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
+        'storage' => ['namespace' => 'probe_m11', 'migrations' => []],
+        'frontend' => ['mode' => 'bundled', 'mount' => '/apps/probe-m11'],
+        'api' => ['base' => '/api/probe-m11', 'canonical' => '/api/probe-m11'],
+        'provides' => ['probe_m11'], 'requires' => [], 'events' => [],
+    ];
+    file_put_contents($cfgDir . '/plugins.json', json_encode($plugins, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    $probeData = $tmp . '/m11-data-' . $probeTag;
+    mkdir($probeData, 0770, true);
+    $probeConfig = $config;
+    $probeConfig['config_dir'] = $cfgDir;
+    $probeConfig['data_dir'] = $probeData;
+    $probeConfig['cold_archive_dir'] = $probeData . '/cold-archive';
+    $probeApp = new \TinyTickets\App($probeConfig);
+    ok($probeApp->modules->get('probe_m11_module') !== null, 'manifest provider module auto-registered without App.php edits');
+    ok($probeApp->appRuntime->has('probe_m11'), 'manifest runtime provider auto-registered');
+    same('probe_m11', $probeApp->appRuntime->appForFile('probe_m11_notes.json'));
+    same('service:dependency-value', $probeApp->services()->get('probe_service')->value(), 'provider lazy services resolve through registry');
+});
+
+test('cross-app provider contracts remove direct repository injection and keep disabled-app pointers safe', function () use ($app, &$adminCtx): void {
+    foreach (['tiny_tickets.references', 'scope_crepe.references', 'doc_drawer.references', 'sale_sail.attachment_entities', 'doc_drawer.governance_evidence'] as $contract) {
+        ok($app->appContracts->has($contract), 'registered cross-app contract: ' . $contract);
+    }
+    $projectRefs = $app->appContracts->require('scope_crepe.references', \TinyTickets\Contracts\ProjectReferenceContractInterface::class);
+    $drawerRefs = $app->appContracts->require('doc_drawer.references', \TinyTickets\Contracts\DrawerReferenceContractInterface::class);
+    $ttRefs = $app->appContracts->require('tiny_tickets.references', \TinyTickets\Contracts\TinyTicketsContractInterface::class);
+    ok(!$projectRefs->projectExists($adminCtx->tenant->id, 'prj_missing'), 'project contract rejects unknown project ids');
+    same(null, $projectRefs->workItemProjectId($adminCtx->tenant->id, 'wi_missing'));
+    ok(!$drawerRefs->drawerExists($adminCtx->tenant->id, 'drw_missing'));
+    ok(!$ttRefs->hasRecord($adminCtx->tenant->id, 'ticket', 'tkt_missing'));
+    ok(!in_array('$app->projectsRepo', array_map('trim', file(dirname(__DIR__) . '/src/Apps/TinyTicketsAppProvider.php')), true) && !str_contains((string) file_get_contents(dirname(__DIR__) . '/src/Apps/ScopeCrepeAppProvider.php'), '$app->ticketsRepo'), 'app providers do not wire other apps repositories directly');
+
+    $tag = bin2hex(random_bytes(3));
+    $project = $app->projectService->create($adminCtx, [
+        'key' => 'M' . strtoupper($tag), 'name' => 'M11 Pointer Project ' . $tag, 'type' => 'kanban', 'status' => 'active',
+    ]);
+    $projectId = $project->id;
+    $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', false);
+    try {
+        $ticket = $app->ticketService->create($adminCtx, [
+            'title' => 'Disabled app pointer ' . $tag, 'description' => 'Ticket keeps an ID-only project pointer while Scope Crepe is disabled.',
+            'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+            'requesterName' => 'Pointer Requester', 'requesterEmail' => 'pointer.' . $tag . '@example.test',
+            'notifyRequester' => false, 'projectId' => $projectId,
+        ]);
+        same($projectId, $ticket['projectId'] ?? null, 'valid project pointer remains safe when the owning app is disabled');
+        $invalid = expectHttp(fn () => $app->ticketService->create($adminCtx, [
+            'title' => 'Invalid pointer ' . $tag, 'description' => 'Invalid project pointer should be rejected.',
+            'category' => 'software', 'impact' => 'low', 'urgency' => 'low', 'channel' => 'portal',
+            'requesterName' => 'Pointer Requester', 'requesterEmail' => 'pointer.invalid.' . $tag . '@example.test',
+            'notifyRequester' => false, 'projectId' => 'prj_missing_' . $tag,
+        ]), 422, 'validation_failed');
+        ok(isset($invalid->details['fields']['projectId']), 'unknown pointer rejected even when Scope Crepe is disabled');
+    } finally {
+        $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
+    }
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

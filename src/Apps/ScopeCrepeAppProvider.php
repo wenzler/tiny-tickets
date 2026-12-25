@@ -60,6 +60,7 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
         $app->standupsRepo = new JsonStandupRepository($app->store);
         $app->standupSessionsRepo = new JsonStandupSessionRepository($app->store);
         $app->ceremonySessionsRepo = new JsonCeremonySessionRepository($app->store);
+        $app->appContracts->register('scope_crepe.references', new \TinyTickets\Services\ProjectReferenceAdapter($app->projectsRepo, $app->workItemsRepo));
     }
 
     public function registerSupportServices(App $app): void
@@ -71,8 +72,8 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
     {
         $projectCatalog = new ProjectCatalog($app->itsm);
         $app->projectInsights = new ProjectInsightsService($app->projectsRepo, $app->sprintsRepo, $app->workItemsRepo, $app->projectHistoryRepo, $projectCatalog, $app->projectAccess);
-        $app->prince2Service = new Prince2Service($app->store, $app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->ticketsRepo, $app->changesRepo, $app->releasesRepo, $app->usersRepo, $app->projectInsights, $app->projectAccess, $projectCatalog);
-        $app->projectService = new ProjectService($app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->usersRepo, $projectCatalog, $app->projectAccess, $app->ticketsRepo, $app->problemsRepo, $app->ceremonySessionsRepo, $app->prince2Service, $app->appEvents);
+        $app->prince2Service = new Prince2Service($app->store, $app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->appContracts->require('tiny_tickets.references', \TinyTickets\Contracts\TinyTicketsContractInterface::class), $app->usersRepo, $app->projectInsights, $app->projectAccess, $projectCatalog);
+        $app->projectService = new ProjectService($app->projectsRepo, $app->workItemsRepo, $app->sprintsRepo, $app->usersRepo, $projectCatalog, $app->projectAccess, $app->appContracts->require('tiny_tickets.references', \TinyTickets\Contracts\TinyTicketsContractInterface::class), $app->ceremonySessionsRepo, $app->prince2Service, $app->appEvents);
         $app->workItemService = new WorkItemService($app->workItemsRepo, $app->projectsRepo, $app->sprintsRepo, $app->usersRepo, $projectCatalog, $app->itsm, $app->projectAccess, $app->projectInsights, $app->appEvents);
         $app->sprintService = new SprintService($app->sprintsRepo, $app->projectsRepo, $app->workItemsRepo, $app->workItemService, $projectCatalog, $app->projectAccess, $app->ceremonySessionsRepo, $app->projectInsights);
         $app->standupService = new StandupService($app->standupsRepo, $app->standupSessionsRepo, $app->projectsRepo, $app->usersRepo, $projectCatalog, $app->projectAccess);

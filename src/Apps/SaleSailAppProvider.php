@@ -52,6 +52,7 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
     public function registerRepositories(App $app): void
     {
         $app->saleSailRepo = new JsonSaleSailRepository($app->store);
+        $app->appContracts->register('sale_sail.attachment_entities', new \TinyTickets\Services\SaleSailAttachmentEntityContract($app->saleSailRepo));
     }
 
     public function registerServices(App $app): void

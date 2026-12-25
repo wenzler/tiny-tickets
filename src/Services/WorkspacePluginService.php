@@ -2,8 +2,8 @@
 declare(strict_types=1);
 namespace TinyTickets\Services;
 
-use TinyTickets\Contracts\DrawerRepositoryInterface;
-use TinyTickets\Contracts\ProjectRepositoryInterface;
+use TinyTickets\Contracts\DrawerReferenceContractInterface;
+use TinyTickets\Contracts\ProjectReferenceContractInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\AuthContextDTO;
@@ -82,8 +82,8 @@ final class WorkspacePluginService
     /** @param array<string, array<string, mixed>>|null $catalog optional manifest catalogue keyed by plugin id */
     public function __construct(
         private readonly StorageInterface $store,
-        private readonly ProjectRepositoryInterface $projects,
-        private readonly ?DrawerRepositoryInterface $drawers = null,
+        private readonly ?ProjectReferenceContractInterface $projects = null,
+        private readonly ?DrawerReferenceContractInterface $drawers = null,
         ?array $catalog = null,
         private readonly ?AuthorizationService $authorization = null,
     ) {
@@ -140,10 +140,10 @@ final class WorkspacePluginService
         if (isset($this->catalog['work_plaza'])) {
             $ids[] = 'work_plaza';
         }
-        if (isset($this->catalog[self::PROJECTS]) && $this->projects->forTenant($tenantId) !== []) {
+        if (isset($this->catalog[self::PROJECTS]) && $this->projects !== null && $this->projects->tenantHasProjects($tenantId)) {
             $ids[] = self::PROJECTS;
         }
-        if ($this->drawers !== null && isset($this->catalog[self::DOC_DRAWER]) && $this->drawers->drawersForTenant($tenantId) !== []) {
+        if ($this->drawers !== null && isset($this->catalog[self::DOC_DRAWER]) && $this->drawers->tenantHasDrawers($tenantId)) {
             $ids[] = self::DOC_DRAWER;
         }
         if (isset($this->catalog[self::SALE_SAIL])) {

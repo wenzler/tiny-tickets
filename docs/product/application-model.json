@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.2",
+  "modelVersion": "2026.12.25.3",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3485,9 +3485,9 @@
     {
       "id": "auto_composed_modules_service_contracts",
       "label": "Auto-composed modules/services and the service registry/cross-app provider contracts",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Replace manual module registration and App service-bag construction with manifest/provider-driven service and module composition, dependency/cycle validation, and explicit cross-app provider contracts instead of direct repository/service injection.",
+      "summary": "Implemented core AppServiceRegistry with provider-declared lazy service factories, dependency ordering, cycle detection and missing-service validation; modules are composed from manifest-selected runtime providers instead of an App.php module list; cross-app project/work-item/drawer pointer validation, Tiny Tickets read/ticket access, Sale Sail attachment entity ownership and Doc Drawer governance evidence moved behind explicit AppContractRegistry contracts.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3496,7 +3496,17 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Core/AppServiceRegistry.php",
+        "src/App.php",
+        "src/Apps/AbstractAppRuntimeProvider.php",
+        "src/Services/AppContractRegistry.php",
+        "src/Services/ProjectReferenceAdapter.php",
+        "src/Services/DrawerReferenceAdapter.php",
+        "src/Services/TinyTicketsContractAdapter.php",
+        "src/Services/SaleSailAttachmentEntityContract.php",
+        "src/Services/DrawerEvidenceAdapter.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/platform-shell.md"
@@ -5419,7 +5429,7 @@
     {
       "id": "gap_auto_composed_modules_services",
       "title": "Module/service composition remains manual in App.php and cross-app providers still inject concrete services/repositories",
-      "description": "Runtime providers improved ownership but App.php still registers all modules and services manually and several built-ins still call other apps repositories/services directly. A service registry, manifest-driven modules and explicit cross-app provider contracts are needed (#84).",
+      "description": "Implemented provider-declared module/service composition via AppServiceRegistry with dependency/cycle validation, removed the manual App.php module registration block, and moved cited cross-app repository/service injections behind explicit contracts registered in AppContractRegistry (Scope Crepe project pointers, Drawer pointers/evidence, Tiny Tickets read/ticket access and Sale Sail attachment ownership). Governance subject reads remain a documented core read-model/aggregator boundary (#84).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5430,7 +5440,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#84"
       ]

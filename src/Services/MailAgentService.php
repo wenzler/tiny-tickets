@@ -7,7 +7,7 @@ namespace TinyTickets\Services;
 use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Contracts\OutboxRepositoryInterface;
-use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\TinyTicketsContractInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\CommentDTO;
@@ -30,7 +30,7 @@ final class MailAgentService
     public function __construct(
         private readonly OutboxRepositoryInterface $outbox,
         private readonly MailQueueRepositoryInterface $queues,
-        private readonly TicketRepositoryInterface $tickets,
+        private readonly ?TinyTicketsContractInterface $tickets = null,
         private readonly NotificationService $notifications,
         private readonly StorageInterface $store,
         private readonly ?AuthorizationService $authorization = null,
@@ -272,7 +272,7 @@ final class MailAgentService
         if ($outboxMessage === null) {
             return ['status' => 'ignored', 'reason' => 'no_reference_match'];
         }
-        $ticket = $this->tickets->find($ctx->tenant->id, $outboxMessage->ticketId);
+        $ticket = $this->tickets?->findTicket($ctx->tenant->id, $outboxMessage->ticketId);
         if ($ticket === null) {
             return ['status' => 'ignored', 'reason' => 'ticket_missing'];
         }
@@ -311,7 +311,7 @@ final class MailAgentService
         );
         $ticket->version++;
         $ticket->updatedAt = $now;
-        $this->tickets->save($ticket);
+        $this->tickets?->saveTicket($ticket);
         return ['status' => 'accepted', 'ticketId' => $ticket->id, 'ticketNumber' => $ticket->number, 'commentId' => $comment->id];
     }
 
@@ -373,7 +373,7 @@ final class MailAgentService
 
     private function appendTicketEvent(OutboxMessageDTO $message, string $type, string $text): void
     {
-        $ticket = $this->tickets->find($message->tenantId, $message->ticketId);
+        $ticket = $this->tickets?->findTicket($message->tenantId, $message->ticketId);
         if ($ticket === null) {
             return;
         }
@@ -393,7 +393,7 @@ final class MailAgentService
             ],
         );
         $ticket->updatedAt = Dates::now();
-        $this->tickets->save($ticket);
+        $this->tickets?->saveTicket($ticket);
     }
 
     private function cleanTransport(mixed $value): string

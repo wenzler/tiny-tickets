@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace TinyTickets\Services;
 
-use TinyTickets\Contracts\ChangeRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
-use TinyTickets\Contracts\ReleaseRepositoryInterface;
 use TinyTickets\Contracts\SprintRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
-use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\TinyTicketsContractInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Contracts\WorkItemRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -38,9 +36,7 @@ final class Prince2Service
         private readonly ProjectRepositoryInterface $projects,
         private readonly WorkItemRepositoryInterface $workItems,
         private readonly SprintRepositoryInterface $sprints,
-        private readonly TicketRepositoryInterface $tickets,
-        private readonly ChangeRepositoryInterface $changes,
-        private readonly ReleaseRepositoryInterface $releases,
+        private readonly TinyTicketsContractInterface $tinyTickets,
         private readonly UserRepositoryInterface $users,
         private readonly ProjectInsightsService $insights,
         private readonly ProjectAccessService $access,
@@ -923,13 +919,9 @@ final class Prince2Service
                 break;
             }
         }
-        $tenantTickets = [];
-        foreach ($this->tickets->forTenant($tenantId) as $ticket) {
-            $tenantTickets[$ticket->id] = true;
-        }
         $linkedTickets = Input::stringList($raw['linkedTicketIds'] ?? []);
         foreach ($linkedTickets as $ticketId) {
-            if (!isset($tenantTickets[$ticketId])) {
+            if (!$this->tinyTickets->hasRecord($tenantId, 'ticket', $ticketId)) {
                 $errors['linkedTicketIds'] = 'Linked incidents must exist in this tenant.';
                 break;
             }
@@ -1026,9 +1018,9 @@ final class Prince2Service
                 $errors['linkedSprintId'] = 'Select a sprint from this project.';
             }
         }
-        $linkedTicketId = $this->validateLinkedId($tenantId, $raw['linkedTicketId'] ?? null, $this->tickets->forTenant($tenantId), 'linkedTicketId', 'Linked incident was not found in this tenant.', $errors);
-        $linkedChangeId = $this->validateLinkedId($tenantId, $raw['linkedChangeId'] ?? null, $this->changes->forTenant($tenantId), 'linkedChangeId', 'Linked change was not found in this tenant.', $errors);
-        $linkedReleaseId = $this->validateLinkedId($tenantId, $raw['linkedReleaseId'] ?? null, $this->releases->forTenant($tenantId), 'linkedReleaseId', 'Linked release was not found in this tenant.', $errors);
+        $linkedTicketId = $this->validateLinkedRecord($tenantId, 'ticket', $raw['linkedTicketId'] ?? null, 'linkedTicketId', 'Linked incident was not found in this tenant.', $errors);
+        $linkedChangeId = $this->validateLinkedRecord($tenantId, 'change', $raw['linkedChangeId'] ?? null, 'linkedChangeId', 'Linked change was not found in this tenant.', $errors);
+        $linkedReleaseId = $this->validateLinkedRecord($tenantId, 'release', $raw['linkedReleaseId'] ?? null, 'linkedReleaseId', 'Linked release was not found in this tenant.', $errors);
         $linkedProductId = trim((string) ($raw['linkedProductId'] ?? ''));
         $linkedProductId = $linkedProductId !== '' ? $linkedProductId : null;
         if ($linkedProductId !== null) {
@@ -1066,16 +1058,14 @@ final class Prince2Service
     }
 
     /** @param array<int, object> $rows @return array<string, mixed>|null */
-    private function validateLinkedId(string $tenantId, mixed $value, array $rows, string $field, string $message, array &$errors): ?string
+    private function validateLinkedRecord(string $tenantId, string $recordType, mixed $value, string $field, string $message, array &$errors): ?string
     {
         $id = trim((string) ($value ?? ''));
         if ($id === '') {
             return null;
         }
-        foreach ($rows as $row) {
-            if (isset($row->id) && (string) $row->id === $id && (!isset($row->tenantId) || (string) $row->tenantId === $tenantId)) {
-                return $id;
-            }
+        if ($this->tinyTickets->hasRecord($tenantId, $recordType, $id)) {
+            return $id;
         }
         $errors[$field] = $message;
         return null;

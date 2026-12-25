@@ -6,6 +6,7 @@ namespace TinyTickets\Services;
 
 use Throwable;
 use TinyTickets\Contracts\AssetRepositoryInterface;
+use TinyTickets\Contracts\DrawerEvidenceContractInterface;
 use TinyTickets\Contracts\ContractRepositoryInterface;
 use TinyTickets\Contracts\CustomerOrganisationRepositoryInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
@@ -78,7 +79,7 @@ final class GovernanceComplianceService
         private readonly AssetRepositoryInterface $assets,
         private readonly UserRepositoryInterface $users,
         private readonly WorkspacePluginService $plugins,
-        private readonly DrawerService $drawers,
+        private readonly DrawerEvidenceContractInterface $drawers,
         private readonly ServiceProfileService $profiles,
         private readonly ?TenantRepositoryInterface $tenants = null,
         private readonly ?NotificationService $notifications = null,

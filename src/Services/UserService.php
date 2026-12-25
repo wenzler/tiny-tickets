@@ -8,8 +8,8 @@ use TinyTickets\Contracts\AssetRepositoryInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Auth\UserDirectoryManager;
 use TinyTickets\Contracts\UserRepositoryInterface;
-use TinyTickets\Contracts\ProjectRepositoryInterface;
-use TinyTickets\Contracts\DrawerRepositoryInterface;
+use TinyTickets\Contracts\ProjectReferenceContractInterface;
+use TinyTickets\Contracts\DrawerReferenceContractInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\ApiTokenDTO;
 use TinyTickets\Dto\AuthContextDTO;
@@ -39,8 +39,8 @@ final class UserService
         private readonly ?UserDirectoryManager $directoryManager = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryService $directoryService = null,
-        private readonly ?ProjectRepositoryInterface $projects = null,
-        private readonly ?DrawerRepositoryInterface $drawers = null,
+        private readonly ?ProjectReferenceContractInterface $projectReferences = null,
+        private readonly ?DrawerReferenceContractInterface $drawerReferences = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?TenantQuotaService $quotas = null) {
     }
@@ -628,12 +628,12 @@ final class UserService
                 return [];
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_PROJECT
-                && ($this->projects === null || $assignment->scopeId === null || $this->projects->find($ctx->tenant->id, $assignment->scopeId) === null)) {
+                && ($this->projectReferences === null || $assignment->scopeId === null || !$this->projectReferences->projectExists($ctx->tenant->id, $assignment->scopeId))) {
                 $errors[$field] = 'One or more scoped projects do not exist in this tenant.';
                 return [];
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER
-                && ($this->drawers === null || $assignment->scopeId === null || $this->drawers->findDrawer($ctx->tenant->id, $assignment->scopeId) === null)) {
+                && ($this->drawerReferences === null || $assignment->scopeId === null || !$this->drawerReferences->drawerExists($ctx->tenant->id, $assignment->scopeId))) {
                 $errors[$field] = 'One or more scoped drawers do not exist in this tenant.';
                 return [];
             }

@@ -6,7 +6,6 @@ namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\MailQueueRepositoryInterface;
 use TinyTickets\Contracts\OutboxRepositoryInterface;
-use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\MailQueueDTO;
 use TinyTickets\Dto\OutboxMessageDTO;
@@ -36,7 +35,6 @@ final class NotificationService
     public function __construct(
         private readonly OutboxRepositoryInterface $outbox,
         private readonly PrivacyService $privacy,
-        private readonly TicketRepositoryInterface $tickets,
         private readonly MailQueueRepositoryInterface $queues,
         private readonly ItsmConfig $config,
         private readonly string $baseUrl,

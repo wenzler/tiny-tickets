@@ -59,6 +59,7 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
     {
         $app->drawersRepo = new JsonDrawerRepository($app->store);
         $app->drawerStorage = new DrawerStorage($app->store);
+        $app->appContracts->register('doc_drawer.references', new \TinyTickets\Services\DrawerReferenceAdapter($app->drawersRepo));
     }
 
     public function registerSupportServices(App $app): void
@@ -83,6 +84,7 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
         );
         $app->drawerConnectors = $connectorConfig;
         $app->drawerService = new DrawerService($app->drawersRepo, $app->drawerStorage, $app->usersRepo, $app->itsm, $app->drawerAccess, $app->groupsRepo, $app->store, $app->drawerConnectors, $app->drawerArchiveService, $app->appEvents);
+        $app->appContracts->register('doc_drawer.governance_evidence', new \TinyTickets\Services\DrawerEvidenceAdapter($app->drawerService));
     }
 
     public function archiveProviders(App $app): array

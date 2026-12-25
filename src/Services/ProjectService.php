@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\CeremonySessionRepositoryInterface;
-use TinyTickets\Contracts\ProblemRepositoryInterface;
+use TinyTickets\Contracts\TinyTicketsContractInterface;
 use TinyTickets\Contracts\ProjectRepositoryInterface;
-use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\SprintRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Contracts\WorkItemRepositoryInterface;
@@ -30,8 +29,7 @@ final class ProjectService
         private readonly UserRepositoryInterface $users,
         private readonly ProjectCatalog $catalog,
         private readonly ProjectAccessService $access,
-        private readonly ?TicketRepositoryInterface $tickets = null,
-        private readonly ?ProblemRepositoryInterface $problems = null,
+        private readonly ?TinyTicketsContractInterface $tinyTickets = null,
         private readonly ?CeremonySessionRepositoryInterface $ceremonySessions = null,
         private readonly ?Prince2Service $prince2 = null,
         private readonly ?AppEventService $events = null,
@@ -900,48 +898,13 @@ final class ProjectService
     /** @return array<int, array<string, mixed>> */
     private function linkedIncidents(AuthContextDTO $ctx, string $projectId): array
     {
-        if ($this->tickets === null) {
-            return [];
-        }
-        $rows = [];
-        foreach ($this->tickets->forTenant($ctx->tenant->id) as $ticket) {
-            if ($ticket->archived || $ticket->projectId !== $projectId) {
-                continue;
-            }
-            $rows[] = [
-                'id' => $ticket->id,
-                'number' => $ticket->number,
-                'title' => $ticket->title,
-                'status' => $ticket->status,
-                'priority' => $ticket->priority,
-                'workItemId' => $ticket->workItemId,
-            ];
-        }
-        usort($rows, static fn (array $a, array $b): int => strcmp($b['number'], $a['number']));
-        return $rows;
+        return $this->tinyTickets?->projectLinkedIncidents($ctx, $projectId) ?? [];
     }
 
     /** @return array<int, array<string, mixed>> */
     private function linkedProblems(AuthContextDTO $ctx, string $projectId): array
     {
-        if ($this->problems === null) {
-            return [];
-        }
-        $rows = [];
-        foreach ($this->problems->forTenant($ctx->tenant->id) as $problem) {
-            if ($problem->archived || $problem->projectId !== $projectId) {
-                continue;
-            }
-            $rows[] = [
-                'id' => $problem->id,
-                'reference' => $problem->reference,
-                'title' => $problem->title,
-                'status' => $problem->status,
-                'priority' => $problem->priority,
-                'workItemId' => $problem->workItemId,
-            ];
-        }
-        usort($rows, static fn (array $a, array $b): int => strcmp($b['reference'], $a['reference']));
-        return $rows;
+        return $this->tinyTickets?->projectLinkedProblems($ctx, $projectId) ?? [];
     }
+
 }

@@ -5,7 +5,7 @@ use TinyTickets\Contracts\AssetRepositoryInterface; use TinyTickets\Contracts\Ch
 use TinyTickets\Contracts\GroupRepositoryInterface; use TinyTickets\Contracts\ProblemRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface; use TinyTickets\Contracts\TicketRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface; use TinyTickets\Core\HttpException;
-use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ProblemDTO; use TinyTickets\Contracts\ProjectRepositoryInterface; use TinyTickets\Contracts\WorkItemRepositoryInterface;
+use TinyTickets\Dto\AuthContextDTO; use TinyTickets\Dto\ProblemDTO; use TinyTickets\Contracts\ProjectReferenceContractInterface;
 use TinyTickets\Dto\TimelineEventDTO;
 use TinyTickets\Support\Dates; use TinyTickets\Support\Ids; use TinyTickets\Support\Input; use TinyTickets\Support\ItsmConfig; use TinyTickets\Support\TableQuery;
 final class ProblemService
@@ -17,8 +17,7 @@ final class ProblemService
         private readonly ChangeRepositoryInterface $changes, private readonly ItsmConfig $config,
         private readonly ?CategoryService $categories = null,
         private readonly ?CustomerService $customers = null,
-        private readonly ?ProjectRepositoryInterface $projects = null,
-        private readonly ?WorkItemRepositoryInterface $workItems = null,
+        private readonly ?ProjectReferenceContractInterface $projectReferences = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
     ) {}
@@ -132,8 +131,8 @@ final class ProblemService
         $customerOrgId=trim((string)($raw['customerOrganisationId']??''))?:null; $contractId=trim((string)($raw['contractId']??''))?:null;
         if($this->customers!==null){ if($customerOrgId!==null&&$this->customers->findOrganisation($ctx->tenant->id,$customerOrgId)===null) $errors['customerOrganisationId']='Select a customer organisation in this tenant.'; if($contractId!==null){ $c=$this->customers->findContract($ctx->tenant->id,$contractId); if($c===null) $errors['contractId']='Select a contract in this tenant.'; elseif($customerOrgId!==null&&$c->organisationId!==$customerOrgId) $errors['contractId']='The selected contract does not belong to the selected customer organisation.'; elseif($customerOrgId===null) $customerOrgId=$c->organisationId; } } else { $customerOrgId=null; $contractId=null; }
         $projectId=trim((string)($raw['projectId']??''))?:null; $workItemId=trim((string)($raw['workItemId']??''))?:null;
-        if($projectId!==null && $this->projects!==null && $this->projects->find($ctx->tenant->id,$projectId)===null){ $errors['projectId']='Select a project from this tenant.'; $projectId=null; }
-        if($workItemId!==null && $this->workItems!==null){ $wi=$this->workItems->find($ctx->tenant->id,$workItemId); if($wi===null){ $errors['workItemId']='Select a project work item from this tenant.'; $workItemId=null; } elseif($projectId!==null && $wi->projectId!==$projectId){ $errors['workItemId']='The selected work item does not belong to the selected project.'; $workItemId=null; } elseif($projectId===null){ $projectId=$wi->projectId; } }
+        if($projectId!==null && $this->projectReferences!==null && !$this->projectReferences->projectExists($ctx->tenant->id,$projectId)){ $errors['projectId']='Select a project from this tenant.'; $projectId=null; }
+        if($workItemId!==null && $this->projectReferences!==null){ $wiProjectId=$this->projectReferences->workItemProjectId($ctx->tenant->id,$workItemId); if($wiProjectId===null){ $errors['workItemId']='Select a project work item from this tenant.'; $workItemId=null; } elseif($projectId!==null && $wiProjectId!==$projectId){ $errors['workItemId']='The selected work item does not belong to the selected project.'; $workItemId=null; } elseif($projectId===null){ $projectId=$wiProjectId; } }
         if($projectId===null) $workItemId=null;
         return ['title'=>$title,'description'=>$description,'category'=>$category,'priority'=>$priority,'ownerId'=>$ownerId!==''?$ownerId:null,'supportGroupId'=>$groupId!==''?$groupId:null,'assetIds'=>$assetIds,'incidentIds'=>$incidentIds,'changeIds'=>$changeIds,'symptoms'=>$str('symptoms',0,4000),'workaround'=>$str('workaround',0,4000),'rootCause'=>$str('rootCause',0,4000),'resolutionNotes'=>$str('resolutionNotes',0,4000),'customerOrganisationId'=>$customerOrgId,'contractId'=>$contractId,'projectId'=>$projectId,'workItemId'=>$workItemId];
     }

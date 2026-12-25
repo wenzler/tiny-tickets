@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\AssetRepositoryInterface;
-use TinyTickets\Contracts\ProjectRepositoryInterface;
-use TinyTickets\Contracts\WorkItemRepositoryInterface;
+use TinyTickets\Contracts\ProjectReferenceContractInterface;
 use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\KnowledgeRepositoryInterface;
 use TinyTickets\Contracts\SequenceRepositoryInterface;
@@ -59,8 +58,7 @@ final class TicketService
         private readonly ?PirService $pirs = null,
         private readonly ?CustomerService $customers = null,
         private readonly ?DirectoryProvisioningService $directoryProvisioning = null,
-        private readonly ?ProjectRepositoryInterface $projects = null,
-        private readonly ?WorkItemRepositoryInterface $workItems = null,
+        private readonly ?ProjectReferenceContractInterface $projectReferences = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
         private readonly ?TenantQuotaService $quotas = null,
@@ -1600,22 +1598,22 @@ final class TicketService
     {
         $projectId = $projectId !== null && trim($projectId) !== '' ? trim($projectId) : null;
         $workItemId = $workItemId !== null && trim($workItemId) !== '' ? trim($workItemId) : null;
-        if ($projectId !== null && $this->projects !== null && $this->projects->find($ctx->tenant->id, $projectId) === null) {
+        if ($projectId !== null && $this->projectReferences !== null && !$this->projectReferences->projectExists($ctx->tenant->id, $projectId)) {
             $errors['projectId'] = 'Select a project from this tenant.';
             return;
         }
-        if ($workItemId !== null && $this->workItems !== null) {
-            $item = $this->workItems->find($ctx->tenant->id, $workItemId);
-            if ($item === null) {
+        if ($workItemId !== null && $this->projectReferences !== null) {
+            $itemProjectId = $this->projectReferences->workItemProjectId($ctx->tenant->id, $workItemId);
+            if ($itemProjectId === null) {
                 $errors['workItemId'] = 'Select a project work item from this tenant.';
                 return;
             }
-            if ($projectId !== null && $item->projectId !== $projectId) {
+            if ($projectId !== null && $itemProjectId !== $projectId) {
                 $errors['workItemId'] = 'The selected work item does not belong to the selected project.';
                 return;
             }
             if ($projectId === null) {
-                $projectId = $item->projectId;
+                $projectId = $itemProjectId;
             }
         }
         $ticket->projectId = $projectId;

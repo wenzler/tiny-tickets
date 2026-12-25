@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\StorageInterface;
-use TinyTickets\Contracts\TicketRepositoryInterface;
+use TinyTickets\Contracts\TinyTicketsContractInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\TimelineEventDTO;
@@ -24,7 +24,7 @@ final class PrivacyService
 
     public function __construct(
         private readonly UserRepositoryInterface $users,
-        private readonly TicketRepositoryInterface $tickets,
+        private readonly ?TinyTicketsContractInterface $tickets = null,
         private readonly ?StorageInterface $store = null,
     ) {
     }
@@ -60,7 +60,7 @@ final class PrivacyService
         }
         [$tenantId, $ticketId] = $segments;
 
-        $ticket = $this->tickets->find($tenantId, $ticketId);
+        $ticket = $this->tickets?->findTicket($tenantId, $ticketId);
         if ($ticket === null) {
             throw HttpException::notFound('This unsubscribe link is invalid or has expired.', 'invalid_unsubscribe_token');
         }
@@ -89,7 +89,7 @@ final class PrivacyService
         );
         $ticket->version++;
         $ticket->updatedAt = $now;
-        $this->tickets->save($ticket);
+        $this->tickets?->saveTicket($ticket);
 
         return [
             'ticketNumber' => $ticket->number,

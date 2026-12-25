@@ -181,6 +181,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         $app->slaCalendarsRepo = new JsonSlaCalendarRepository($app->store);
         $app->slaPoliciesRepo = new JsonSlaPolicyRepository($app->store);
         $app->slaAlertsRepo = new JsonSlaAlertRepository($app->store);
+        $app->appContracts->register('tiny_tickets.references', new \TinyTickets\Services\TinyTicketsContractAdapter($app->ticketsRepo, $app->changesRepo, $app->releasesRepo, $app->problemsRepo));
     }
 
     public function registerSupportServices(App $app): void
@@ -277,8 +278,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->pirService,
             $app->customerService,
             $app->directoryProvisioning,
-            $app->projectsRepo,
-            $app->workItemsRepo,
+            $app->appContracts->require('scope_crepe.references', \TinyTickets\Contracts\ProjectReferenceContractInterface::class),
             $app->authorization,
             $app->appEvents,
             $app->tenantQuotas,
@@ -313,7 +313,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->itsm,
             $app->assetsRepo
         );
-        $app->problemService = new ProblemService($app->problemsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->ticketsRepo, $app->changesRepo, $app->itsm, $app->categoryService, $app->customerService, $app->projectsRepo, $app->workItemsRepo, $app->authorization, $app->appEvents);
+        $app->problemService = new ProblemService($app->problemsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->ticketsRepo, $app->changesRepo, $app->itsm, $app->categoryService, $app->customerService, $app->appContracts->require('scope_crepe.references', \TinyTickets\Contracts\ProjectReferenceContractInterface::class), $app->authorization, $app->appEvents);
         $app->serviceCatalogService = new ServiceCatalogService($app->serviceCatalogRepo, $app->usersRepo, $app->groupsRepo, $app->customerContactsRepo, $app->contractsRepo, $app->itsm, $app->dataListService, $app->assetsRepo);
         $app->serviceRequestService = new ServiceRequestService($app->serviceRequestsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->categoryService, $app->dataListService, $app->customerService, $app->directoryProvisioning, $app->serviceCatalogService, $app->approvalsRepo, $app->sla, $app->fulfilmentHooks, $app->approvalPolicyService, $app->authorization, $app->appEvents, $app->fieldAccess, $app->userNotificationService);
         $app->knowledgeService = new KnowledgeService(
@@ -403,7 +403,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         );
         $app->reportingService = new ReportingService($app->assetsRepo, $app->serviceProfileService, $app->vulnerabilityService, new ReportingQueryService($app->store, $app->itsm), $app->itsm, $app->sla, $app->authorization, $app->changesRepo, $app->knowledgeService);
         $app->reportingReadModelService = new ReportingReadModelService($app->store, $app->reportingService);
-        $app->attachmentService = new AttachmentService($app->attachmentsRepo, $app->attachmentStorage, $app->itsm, $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->knowledgeService, $app->assetService, $app->saleSailRepo, $app->authorization, $app->appEvents, $app->tenantQuotas, $app->attachmentScanner, $app->attachmentAudit);
+        $app->attachmentService = new AttachmentService($app->attachmentsRepo, $app->attachmentStorage, $app->itsm, $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->knowledgeService, $app->assetService, $app->appContracts->require('sale_sail.attachment_entities', \TinyTickets\Contracts\AttachmentEntityContractInterface::class), $app->authorization, $app->appEvents, $app->tenantQuotas, $app->attachmentScanner, $app->attachmentAudit);
     }
 
     public function archiveProviders(App $app): array

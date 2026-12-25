@@ -22,6 +22,7 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Core\Request;
 use TinyTickets\Core\Response;
 use TinyTickets\Core\Router;
+use TinyTickets\Core\AppServiceRegistry;
 use TinyTickets\Core\Session;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\StorageCapabilitiesDTO;
@@ -51,6 +52,7 @@ use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Data\Json\JsonAccessGrantRepository;
 use TinyTickets\Services\AccessGrantService;
+use TinyTickets\Services\AppContractRegistry;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
 use TinyTickets\Services\AuthorizationService;
 use TinyTickets\Services\DataAdminRegistry;
@@ -299,198 +301,57 @@ final class App
     public ItsmConfig $itsm;
     public Session $session;
     public StorageInterface $store;
+    public TenantStorageRouter $platformStore;
+    public StorageCapabilitiesDTO $storageCapabilities;
     public FormRegistry $forms;
     public ModuleRegistry $modules;
     public AppRuntimeRegistry $appRuntime;
-    public bool $readOnly;
-
-    public JsonUserRepository $usersRepo;
-    public JsonAssetRepository $assetsRepo;
-    public JsonAttachmentRepository $attachmentsRepo;
-    public AttachmentStorage $attachmentStorage;
-    public JsonArchiveStore $archiveStore;
-    public JsonChangeRepository $changesRepo;
-    public JsonReleaseRepository $releasesRepo;
-    public JsonChangeTemplateRepository $changeTemplatesRepo;
-    public JsonChangeCalendarWindowRepository $calendarWindowsRepo;
-    public JsonFeedbackRepository $feedbackRepo;
-    public JsonPirRepository $pirRepo;
-    public JsonImprovementActionRepository $improvementActionsRepo;
-    public JsonCustomerOrganisationRepository $customerOrganisationsRepo;
-    public JsonCustomerContactRepository $customerContactsRepo;
-    public JsonCustomerSiteRepository $customerSitesRepo;
-    public JsonContractRepository $contractsRepo;
-    public JsonViewRepository $viewsRepo;
-    public JsonVulnerabilityRepository $vulnerabilitiesRepo;
-    public PlatformControlClientInterface $tenantsRepo;
-    public JsonGroupRepository $groupsRepo;
-    public JsonRoutingRuleRepository $rulesRepo;
-    public JsonTicketRepository $ticketsRepo;
-    public JsonTaskRepository $tasksRepo;
-    public JsonApprovalRepository $approvalsRepo;
-    public JsonUserNotificationRepository $userNotificationsRepo;
-    public JsonMajorIncidentUpdateRepository $majorIncidentUpdatesRepo;
-    public JsonOutboxRepository $outboxRepo;
-    public JsonSequenceRepository $sequenceRepo;
-    public JsonMailQueueRepository $mailQueuesRepo;
-    public JsonTenantDirectoryRepository $directoriesRepo;
-    public JsonCategoryRepository $categoriesRepo;
-    public JsonDataListRepository $dataListsRepo;
-    public JsonSlaLevelRepository $slaLevelsRepo;
-    public JsonSlaCalendarRepository $slaCalendarsRepo;
-    public JsonSlaPolicyRepository $slaPoliciesRepo;
-    public JsonSlaAlertRepository $slaAlertsRepo;
-    public JsonProblemRepository $problemsRepo;
-    public JsonServiceRequestRepository $serviceRequestsRepo;
-    public JsonKnowledgeRepository $knowledgeRepo;
-    public JsonKnowledgeFeedbackRepository $knowledgeFeedbackRepo;
-    public JsonKnowledgeVersionRepository $knowledgeVersionRepo;
-
-    public SlaService $sla;
-    public CredentialVerifier $credentialVerifier;
-    public UserDirectoryManager $userDirectories;
-    public AuthManager $authManager;
-    public AssetService $assetService;
-    public AttachmentService $attachmentService;
-    public ChangeService $changeService;
-    public ReleaseService $releaseService;
-    public ChangeTemplateService $changeTemplateService;
-    public ChangeCalendarWindowService $calendarWindowService;
-    public FeedbackService $feedbackService;
-    public PirService $pirService;
-    public ImprovementActionService $improvementActionService;
-    public CustomerService $customerService;
-    public DirectoryProvisioningService $directoryProvisioning;
-    public ViewService $viewService;
-    public VulnerabilityService $vulnerabilityService;
-    public PrivacyService $privacy;
-    public PrivacyRequestService $privacyRequests;
-    public PrivacySubjectProviderRegistry $privacyProviders;
-    public NotificationService $notifications;
-    public RoutingEngine $routingEngine;
-    public SetupService $setup;
-    public AuthService $auth;
-    public TenantService $tenantService;
-    public TenantTransferService $tenantTransferService;
-    public GroupService $groupService;
-    public UserService $userService;
-    public RoutingRuleService $routingRuleService;
-    public TicketService $ticketService;
-    public MajorIncidentService $majorIncidentService;
-    public WorkPlazaService $workPlazaService;
-    public WorkPlazaInventoryService $workPlazaInventory;
-    public FulfilmentHookRegistry $fulfilmentHooks;
-    public WorkflowParentService $workflowParents;
-    public TaskService $taskService;
-    public ApprovalService $approvalService;
-    public UserNotificationService $userNotificationService;
-    public UserNotificationService $userNotifications;
-    public ApprovalPolicyService $approvalPolicyService;
-    public NotificationSettingsService $notificationSettingsService;
-    public SupportQueueService $supportQueueService;
-    public MetaService $metaService;
-    public DirectoryService $directoryService;
-    public MailQueueService $mailQueueService;
-    public MailAgentService $mailAgentService;
-    public MailAgentSetupService $mailAgentSetupService;
-    public CategoryService $categoryService;
-    public DataAdminRegistry $dataAdminRegistry;
-    public AccessGrantService $accessGrants;
+    public PluginCatalog $pluginCatalog;
     public AuthorizationPolicyRegistry $authorizationPolicies;
     public AuthorizationService $authorization;
-    public DataListService $dataListService;
-    public SlaLevelService $slaLevelService;
-    public SlaCalendarService $slaCalendarService;
-    public SlaPolicyService $slaPolicyService;
-    public SlaAlertService $slaAlertService;
-    public ProblemService $problemService;
-    public ServiceRequestService $serviceRequestService;
-    public ServiceCatalogService $serviceCatalogService;
-    public ServiceCatalogRepositoryInterface $serviceCatalogRepo;
-    public KnowledgeService $knowledgeService;
-    public ServiceProfileService $serviceProfileService;
-    public ReportingService $reportingService;
-    public ReportingReadModelService $reportingReadModelService;
-    public DataChangeService $dataChangeService;
-    public DataAuditService $dataAuditService;
-    public TenantDeletionService $tenantDeletionService;
-    public \TinyTickets\Contracts\JobRepositoryInterface $jobRepository;
-    public JobHandlerRegistry $jobHandlers;
-    public JobService $jobService;
-    public WebhookService $webhooks;
-    public AuthSecurityService $authSecurity;
-    public OidcService $oidc;
     public FieldAccessService $fieldAccess;
-    public TenantQuotaService $tenantQuotas;
-    public AttachmentAuditService $attachmentAudit;
-    public AttachmentScannerService $attachmentScanner;
-    public AttachmentMaintenanceService $attachmentMaintenance;
-    public RetentionService $retentionService;
-    public ScimService $scimService;
-    public ReportSubscriptionService $reportSubscriptions;
-    public DemoSeeder $demoSeeder;
-    public ArchiveService $archiveService;
-    public StorageCapabilitiesDTO $storageCapabilities;
-    public TenantStorageRouter $platformStore;
-    public TenantStorageService $tenantStorageService;
-    public TenantBackupService $tenantBackupService;
-    public TenantResolver $tenantResolver;
-    public PlatformControlClientInterface $platformControl;
-    public AppContextService $appContexts;
-    public AppEventService $appEvents;
-    public AppProviderRegistry $appProviders;
-    public JsonDrawerRepository $drawersRepo;
-    public DrawerStorage $drawerStorage;
-    public DrawerAccessService $drawerAccess;
-    public DrawerConnectorService $drawerConnectors;
-    public DrawerArchiveService $drawerArchiveService;
-    public DrawerService $drawerService;
-    public DataLifecycleService $dataLifecycleService;
-    public ArchiveObjectProviderRegistry $archiveObjectProviders;
-    public ArchiveHoldService $archiveHoldService;
-    public ArchiveStorageProviderInterface $coldArchiveProvider;
-    public GovernanceComplianceService $governanceComplianceService;
-    public GovernanceLedgerService $governanceLedgerService;
-    public GovernanceAuditSourceRegistry $governanceAuditSources;
-    public GovernanceEvidenceProviderRegistry $governanceEvidenceProviders;
-    public JsonProjectRepository $projectsRepo;
-    public JsonWorkItemRepository $workItemsRepo;
-    public JsonSprintRepository $sprintsRepo;
-    public JsonProjectHistoryRepository $projectHistoryRepo;
-    public JsonStandupRepository $standupsRepo;
-    public JsonStandupSessionRepository $standupSessionsRepo;
-    public JsonCeremonySessionRepository $ceremonySessionsRepo;
-    public ProjectAccessService $projectAccess;
-    public CeremonyService $ceremonyService;
-    public ProjectService $projectService;
-    public \TinyTickets\Services\ScopeCrepeProviderApi $scopeCrepeProviderApi;
-    public ProjectInsightsService $projectInsights;
-    public Prince2Service $prince2Service;
-    public WorkItemService $workItemService;
-    public SprintService $sprintService;
-    public StandupService $standupService;
-    public WorkspacePluginService $workspacePlugins;
-    public AppGrantService $appGrants;
-    public AppCredentialService $appCredentials;
-    public RemoteProviderEndpointService $providerEndpoints;
-    public AppTokenService $appTokens;
-    public TinyTicketsPortalApi $tinyTicketsPortalApi;
-    public JsonSaleSailRepository $saleSailRepo;
-    public TinyTicketsCustomerApi $tinyTicketsCustomerApi;
-    public SaleSailMailService $saleSailMailService;
-    public SaleSailService $saleSailService;
-    public PluginCatalog $pluginCatalog;
-    public PlatformService $platformService;
-
-
+    public bool $readOnly;
     public string $baseUrl;
     public string $basePath;
     private Router $router;
     private array $config;
+    private AppServiceRegistry $serviceRegistry;
+
+    public function services(): AppServiceRegistry
+    {
+        return $this->serviceRegistry;
+    }
+
+    public function registerService(string $id, mixed $value, array $dependencies = []): void
+    {
+        $this->serviceRegistry->register($id, $value, $dependencies);
+    }
+
+    public function registerServiceFactory(string $id, callable $factory, array $dependencies = []): void
+    {
+        $this->serviceRegistry->factory($id, $factory, $dependencies);
+    }
+
+    public function __set(string $name, mixed $value): void
+    {
+        $this->serviceRegistry->register($name, $value);
+    }
+
+    public function __get(string $name): mixed
+    {
+        return $this->serviceRegistry->get($name);
+    }
+
+    public function __isset(string $name): bool
+    {
+        return $this->serviceRegistry->has($name);
+    }
 
     public function __construct(array $config)
     {
         $this->config = $config;
+        $this->serviceRegistry = new AppServiceRegistry();
+        $this->appContracts = new AppContractRegistry();
         $configDir = (string) $config['config_dir'];
         $dataDir = (string) $config['data_dir'];
         $this->basePath = self::normalizeBasePath((string) ($config['base_path'] ?? ''));
@@ -511,6 +372,14 @@ final class App
         }
         $this->appRuntime = new AppRuntimeRegistry($runtimeProviders);
         $this->appRuntime->validate($this->pluginCatalog);
+        foreach ($this->appRuntime->all() as $provider) {
+            foreach ($provider->serviceDefinitions() as $serviceId => $definition) {
+                if (!is_array($definition) || !isset($definition['factory']) || !is_callable($definition['factory'])) {
+                    throw new \RuntimeException('Invalid service definition from provider ' . $provider->appId() . ': ' . $serviceId);
+                }
+                $this->serviceRegistry->factory((string) $serviceId, $definition['factory'], is_array($definition['dependencies'] ?? null) ? array_values(array_map('strval', $definition['dependencies'])) : []);
+            }
+        }
         // Local JSON control plane: tenants, identities, throttles and control jobs.
         // Tenant business data is routed to each tenant's isolated storage volume.
         $controlStore = new JsonFileStore($dataDir, $this->readOnly);
@@ -561,7 +430,7 @@ final class App
         }
 
         // Kernel services that depend on app repositories.
-        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->projectsRepo, $this->drawersRepo, $this->pluginCatalog->byId(), $this->authorization);
+        $this->workspacePlugins = new WorkspacePluginService($this->store, $this->appContracts->optional('scope_crepe.references'), $this->appContracts->optional('doc_drawer.references'), $this->pluginCatalog->byId(), $this->authorization);
         $this->dataAdminRegistry = new DataAdminRegistry($this->workspacePlugins, $this->authorization);
         $this->dataListService = new DataListService($this->dataListsRepo, $this->dataAdminRegistry);
         foreach ($this->appRuntime->all() as $provider) {
@@ -581,7 +450,7 @@ final class App
         $this->appProviders = new AppProviderRegistry();
 
         // --- Domain infrastructure ------------------------------------------
-        $this->privacy = new PrivacyService($this->usersRepo, $this->ticketsRepo, $this->store);
+        $this->privacy = new PrivacyService($this->usersRepo, $this->appContracts->optional('tiny_tickets.references'), $this->store);
         $baseUrl = (string) ($config['app_url'] ?? '');
         if ($baseUrl === '') {
             $baseUrl = self::detectBaseUrl($this->basePath);
@@ -590,7 +459,6 @@ final class App
         $this->notifications = new NotificationService(
             $this->outboxRepo,
             $this->privacy,
-            $this->ticketsRepo,
             $this->mailQueuesRepo,
             $this->itsm,
             $this->baseUrl,
@@ -691,14 +559,14 @@ final class App
         );
         $this->mailQueueService = new MailQueueService($this->mailQueuesRepo, $this->authorization);
         $this->supportQueueService = new SupportQueueService($this->groupsRepo, $this->mailQueuesRepo, $this->usersRepo, $this->notificationSettingsService, $this->itsm);
-        $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->ticketsRepo, $this->notifications, $this->store, $this->authorization);
+        $this->mailAgentService = new MailAgentService($this->outboxRepo, $this->mailQueuesRepo, $this->appContracts->optional('tiny_tickets.references'), $this->notifications, $this->store, $this->authorization);
         $this->mailAgentSetupService = new MailAgentSetupService($this->mailQueuesRepo, $this->usersRepo, $this->itsm, $this->baseUrl, $this->authorization);
         $this->jobRepository = new JsonJobRepository($this->store);
         $this->tenantDeletionService = new TenantDeletionService($this->store, $this->attachmentStorage, $this->jobRepository, $this->coldArchiveProvider, $this->appRuntime);
         $this->tenantService = new TenantService($this->tenantsRepo, $this->itsm, $this->mailQueuesRepo, $this->tenantDeletionService, $this->authorization, $this->usersRepo);
         $this->tenantStorageService = new TenantStorageService($this->tenantsRepo, $this->store, $this->usersRepo, $this->authorization);
         $this->groupService = new GroupService($this->groupsRepo, $this->itsm, $this->authorization);
-        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->projectsRepo, $this->drawersRepo, $this->authorization, $this->tenantQuotas);
+        $this->userService = new UserService($this->usersRepo, $this->groupsRepo, $this->itsm, $this->assetsRepo, $this->userDirectories, $this->customerService, $this->directoryService, $this->appContracts->optional('scope_crepe.references'), $this->appContracts->optional('doc_drawer.references'), $this->authorization, $this->tenantQuotas);
         $this->accessGrants = new AccessGrantService(
             new JsonAccessGrantRepository($this->store),
             $this->usersRepo,
@@ -724,40 +592,17 @@ final class App
 
         // --- Modules and routes --------------------------------------------
         $this->modules = new ModuleRegistry();
-        $this->modules->register(new CoreModule());
-        $this->modules->register(new ScimModule());
-        $this->modules->register(new IntegrationModule());
-        $this->modules->register(new ControlModule());
-        $this->modules->register(new IncidentModule());
-        $this->modules->register(new ChangeModule());
-        $this->modules->register(new ReleaseModule());
-        $this->modules->register(new ProblemModule());
-        $this->modules->register(new RoutingRuleModule());
-        $this->modules->register(new DataAdminModule());
-        $this->modules->register(new \TinyTickets\Modules\GovernanceModule());
-        $this->modules->register(new NotificationSettingsModule());
-        $this->modules->register(new SupportQueueModule());
-        $this->modules->register(new WorkflowModule());
-        $this->modules->register(new UserNotificationModule());
-        $this->modules->register(new PlatformModule());
-        $this->modules->register(new I18nModule());
-        $this->modules->register(new ServiceRequestModule());
-        $this->modules->register(new ServiceCatalogModule());
-        $this->modules->register(new KnowledgeModule());
-        $this->modules->register(new SlaModule());
-        $this->modules->register(new AdminModule());
-        $this->modules->register(new AssetModule());
-        $this->modules->register(new CategoryModule());
-        $this->modules->register(new AttachmentModule());
-        $this->modules->register(new ImprovementModule());
-        $this->modules->register(new CustomerModule());
-        $this->modules->register(new ViewModule());
-        $this->modules->register(new SecurityModule());
-        $this->modules->register(new ProjectModule());
-        $this->modules->register(new DrawerModule());
-        $this->modules->register(new WorkPlazaModule());
-        $this->modules->register(new TinyTicketsPortalModule());
-        $this->modules->register(new SaleSailModule());
+        foreach ($this->appRuntime->all() as $provider) {
+            foreach ($provider->modules() as $module) {
+                if (is_string($module) && class_exists($module)) {
+                    $module = new $module();
+                }
+                if (!$module instanceof \TinyTickets\Modules\ModuleInterface) {
+                    throw new \RuntimeException('Provider ' . $provider->appId() . ' returned an invalid module.');
+                }
+                $this->modules->register($module);
+            }
+        }
         foreach ($this->modules->all() as $module) {
             if ($module instanceof AuthorizationPolicyContributorInterface) {
                 $this->authorizationPolicies->registerContributor(
@@ -831,6 +676,7 @@ final class App
         $this->tenantBackupService = new TenantBackupService($this->tenantTransferService, $this->tenantService, $this->tenantStorageService);
         $this->demoSeeder = new DemoSeeder($this);
 
+        $this->serviceRegistry->validate();
         $router = new Router();
         $this->modules->registerRoutes($router, $this);
 
