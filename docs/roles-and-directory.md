@@ -1,6 +1,6 @@
 # Roles, scopes and per-tenant directories
 
-Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user. Tenant-aware login resolves the tenant before authentication (`/t/<slug>/`, host/domain/subdomain, `tenant` query/body or shared selector); duplicate email addresses are allowed across tenants and resolved inside the selected tenant, while platform principals (`core:platform_administrator`, compatibility `core:master_administrator`) remain in the control plane above tenants.
+Tiny Tickets uses BMC Helix-inspired role names and **scoped role assignments** rather than a single flat role per user. The full layered model (tenant isolation, actor context, capabilities, scoped assignments, object policy, field redaction, cross-app boundaries and the enterprise layering gaps) is documented in [`authorization-layering.md`](authorization-layering.md); the contributor direction is in [`design-vision.md`](design-vision.md). Tenant-aware login resolves the tenant before authentication (`/t/<slug>/`, host/domain/subdomain, `tenant` query/body or shared selector); duplicate email addresses are allowed across tenants and resolved inside the selected tenant, while platform principals (`core:platform_administrator`, compatibility `core:master_administrator`) remain in the control plane above tenants.
 
 ## Role catalog
 
@@ -34,6 +34,7 @@ A role assignment is `{role, scopeType, scopeId}` with `scopeType`:
 - `queue` - a support group / support queue (`scopeId` = group id)
 - `ci` - a specific configuration item (`scopeId` = asset id)
 - `project` / `drawer` - a Scope Crepe project or Doc Drawer drawer (`scopeId` = object id)
+- `team` - planned Milestone 9 scope over an existing shared kernel Teams & groups record (`groups.json` / `/api/groups`); support-queue routing remains Tiny Tickets application configuration, not a separate team store. Team-scoped manager assignments narrow authority to that team and never become tenant-wide admin.
 - `admin_area` - one bounded tenant administration area (`scopeId` = `users`, `groups`, `mail` or `audit`; only for `core:delegated_admin`; area definitions live in `config/itsm/delegated-admins.json`)
 
 Examples:
@@ -44,7 +45,7 @@ Examples:
 - `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` - combines self-service creation with queue management.
 - `core:delegated_admin` at `admin_area:users` plus `admin_area:audit` - manages ordinary tenant users and reads auth/attachment audit logs, but cannot manage groups, mail accounts, tenant settings or administrative targets.
 
-`AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before.
+`AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before. Shared kernel Teams & groups (`GroupDTO`/`GroupService`, `users.json` `groupIds`, `/api/groups`, `config/forms/team.json`) own tenant team identity/membership and are valid ACL principals; Milestone 9 reworks team-scoped visibility/management as an increment on these shared records rather than a duplicate team model. See [`authorization-layering.md`](authorization-layering.md) for the design and enterprise gaps.
 
 ## HTTP, CSP and session hardening
 

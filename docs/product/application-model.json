@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.6",
+  "modelVersion": "2026.12.25.7",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -989,6 +989,8 @@
         "sql_scale_search_jobs"
       ],
       "docs": [
+        "docs/authorization-layering.md",
+        "docs/design-vision.md",
         "docs/architecture-modules.md",
         "docs/storage.md",
         "docs/jobs.md",
@@ -1084,7 +1086,8 @@
       ],
       "docs": [
         "docs/roles-and-directory.md",
-        "docs/customers.md"
+        "docs/customers.md",
+        "docs/authorization-layering.md"
       ],
       "sourcePaths": [
         "src/Auth",
@@ -2022,7 +2025,8 @@
         "docs/tenant-transfer.md",
         "docs/archiving.md",
         "docs/storage.md",
-        "docs/demo.md"
+        "docs/demo.md",
+        "docs/authorization-layering.md"
       ],
       "sourcePaths": [
         "src/Services/TenantService.php",
@@ -2322,7 +2326,8 @@
         "doc_drawer_workspace"
       ],
       "docs": [
-        "docs/doc-drawer.md"
+        "docs/doc-drawer.md",
+        "docs/authorization-layering.md"
       ],
       "sourcePaths": [
         "src/Modules/DrawerModule.php",
@@ -3598,10 +3603,10 @@
     },
     {
       "id": "tenant_team_scoping",
-      "label": "Tenant team layer for sales and drawer ownership",
+      "label": "Team-scoped ownership seam over shared kernel Teams & groups",
       "status": "planned",
       "componentId": "platform_core",
-      "summary": "Tenant-scoped teams with members/managers shared by Sale Sail sales teams and Doc Drawer team drawers; support groups remain routing-only; export/clone/delete lifecycle and team-scoped access/ownership seams.",
+      "summary": "Extend existing shared kernel Teams & groups records (groups.json, /api/groups, config/forms/team.json) with a team-scoped role-assignment/manager seam, team scope support in AuthorizationService/ScopedResourceService and team metadata for apps; no duplicate teams.json. Membership remains tenant-scoped group membership and support-queue routing stays Tiny Tickets application configuration. Export/clone/delete remapping covers team references.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3612,8 +3617,15 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Dto/GroupDTO.php",
+        "src/Services/GroupService.php",
+        "src/Dto/RoleAssignmentDTO.php",
+        "src/Resources/ScopedResourceDefinition.php"
+      ],
       "docs": [
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
         "docs/roles-and-directory.md",
         "docs/sale-sail.md",
         "docs/doc-drawer.md"
@@ -3630,7 +3642,7 @@
       "label": "Sale Sail sales teams, ownership indicators and mail sharing modes",
       "status": "planned",
       "componentId": "platform_core",
-      "summary": "Team-scoped sales views, prominent owner/team badges and collision warnings across leads/opportunities/companies/contacts, explicit owner-only/team-shared/tenant-view-all mail visibility with manager oversight/audit, and concrete mail examples/visibility matrix.",
+      "summary": "Team-scoped sales views over shared kernel Teams & groups, prominent owner/team badges and collision warnings across leads/opportunities/companies/contacts, explicit owner-only/team-shared/tenant-view-all mail visibility on typed app settings with manager oversight/audit, and concrete mail examples/visibility matrix (#76).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3640,8 +3652,14 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/SaleSailService.php",
+        "src/Services/SaleSailPolicies.php",
+        "src/Services/SaleSailMailService.php"
+      ],
       "docs": [
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
         "docs/sale-sail.md"
       ],
       "issues": [
@@ -3657,7 +3675,7 @@
       "label": "Scoped drawer administration, team-owned drawers and approval isolation",
       "status": "planned",
       "componentId": "doc_drawer",
-      "summary": "Explicit non-tenant-scoped drawer/team admin and approval semantics, team-owned drawers with manager oversight, no cross-drawer/cross-team approval or admin leaks, preserved four-eyes and node ACL ceilings.",
+      "summary": "Explicit drawer vs team vs tenant administration and approval scope: tenant-scoped drawer_admin stays intentionally tenant-wide, team/drawer-scoped managers act only within owned drawers/teams, no cross-drawer/cross-team approval or admin leaks, and four-eyes plus node ACL ceilings stay intact.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3667,8 +3685,14 @@
       "views": [
         "doc_drawer_workspace"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/DrawerAccessService.php",
+        "src/Services/DrawerService.php",
+        "src/Services/DrawerPolicies.php"
+      ],
       "docs": [
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
         "docs/doc-drawer.md",
         "docs/roles-and-directory.md"
       ],
@@ -3684,7 +3708,7 @@
       "label": "App-focused data management over the shared registry",
       "status": "planned",
       "componentId": "platform_core",
-      "summary": "Filter catalog metadata by app/module and surface focused app data-management views without duplicating DataAdminRegistry stores, generic endpoints, maker-checker staging or audit logging.",
+      "summary": "Filter DataAdminRegistry catalog metadata/API by app/module (catalogForContext app scope / ?app=) and surface focused app data-management views without duplicating stores, generic endpoints, maker-checker staging or audit logging.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3695,8 +3719,12 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Services/DataAdminRegistry.php",
+        "src/Controllers/DataAdminController.php"
+      ],
       "docs": [
+        "docs/authorization-layering.md",
         "docs/itsm-modules.md",
         "docs/platform-shell.md"
       ],
@@ -3706,6 +3734,38 @@
       "gapIds": [
         "gap_per_app_data_management"
       ]
+    },
+    {
+      "id": "design_vision_and_contributor_guide",
+      "label": "Design vision, built-in/plugin contributor guide and authorization layering guide",
+      "status": "implemented",
+      "componentId": "platform_core",
+      "summary": "Direction-level docs/design-vision.md compares built-in vs plugin/app contributions, maps canonical mechanisms/checklists and dos/don'ts; docs/authorization-layering.md documents tenant/capability/scope/object-policy/field/app-boundary/audit layers, read-work-admin separation, Milestone 9 increment designs and honest enterprise universal-layering gaps. Linked from AGENTS.md, README.md, architecture/roles/platform/scoped-resource docs and the product model.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
+        "AGENTS.md"
+      ],
+      "docs": [
+        "docs/design-vision.md",
+        "docs/authorization-layering.md",
+        "docs/architecture-modules.md",
+        "docs/roles-and-directory.md"
+      ],
+      "issues": [
+        "#74"
+      ],
+      "gapIds": []
     },
     {
       "id": "skywriter_control_plane",
@@ -5509,8 +5569,8 @@
     },
     {
       "id": "gap_tenant_team_layer",
-      "title": "No reusable tenant team layer for sales and drawer ownership",
-      "description": "Tenant users, support groups (service-desk routing) and directory groups exist, but there is no generic organizational team with member/manager roles that Sale Sail sales teams or Doc Drawer team-owned drawers can share. Support groups must not be overloaded as sales/drawer teams (#70).",
+      "title": "Shared Teams & groups lack an explicit team-scoped manager/authorization seam",
+      "description": "Shared kernel Teams & groups already own tenant team/group identity, membership (UserDTO.groupIds) and ACL principals (groups.json, /api/groups, config/forms/team.json); support-queue routing is Tiny Tickets application configuration over those records. What is missing is an explicit team role-assignment scope/manager seam, team scope support in AuthorizationService/ScopedResourceService and team metadata/reference lifecycle for apps such as Sale Sail and Doc Drawer. Extend the shared records; do not create a duplicate teams.json (#70).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5531,7 +5591,7 @@
     {
       "id": "gap_sales_team_mail_privacy",
       "title": "Sale Sail lacks sales teams, ownership collision cues and explicit mail sharing modes",
-      "description": "Sale Sail has owner-scoped records (own + unassigned vs manager viewAll) and owner filters, but no sales-team layer/team views, no prominent company/contact ownership collision indicators, and no explicit thread/mailbox privacy policy separating own/unassigned/team/manager/compliance visibility. Raw notes also request concrete mail examples and a role visibility matrix (#71, #76).",
+      "description": "Sale Sail has owner-scoped records (own + unassigned vs manager viewAll) and owner filters, but no shared-team layer/team views, no prominent company/contact ownership collision indicators, and no explicit thread/mailbox privacy policy separating own/unassigned/team/manager/compliance visibility. Reworked to reference shared kernel Teams & groups through teamId fields, express mail sharing as typed app settings (owner_only default, team_shared, tenant_view_all) and document concrete examples/role visibility matrix (#71, #76).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5552,7 +5612,7 @@
     {
       "id": "gap_drawer_team_admin_scope",
       "title": "Doc Drawer drawer-admin/team isolation and approval scoping are unclear",
-      "description": "Drawer-scoped role assignments and ACLs exist, but tenant-scoped drawer_admin can administer and approve all drawers; templates/connectors/global admin capabilities are tenant-level and there is no team/manager drawer ownership model. Teams/managers need scoped drawer administration and approval isolation without accidental tenant-wide admin (#72).",
+      "description": "Drawer-scoped role assignments and ACLs exist, but the difference between intentionally tenant-wide drawer_admin and drawer/team-scoped administration is unclear; templates/connectors/global admin capabilities are tenant-level and there is no shared-team drawer ownership model. Reworked #72 keeps tenant-scoped drawer_admin intentionally tenant-wide, adds drawer/team manager scope and approval isolation (shared Teams & groups), and ensures drawer/team grants never imply tenant-wide manage_drawers/edit_any or cross-drawer approval (#72).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5591,8 +5651,8 @@
     },
     {
       "id": "gap_design_vision_docs",
-      "title": "No high-level design-vision/plugin guide and README duplicates detailed docs",
-      "description": "Architecture/design rules are spread across AGENTS.md and many docs, with no concise direction guide for built-in vs plugin app contributors and a ~965-line README duplicating feature/API/data/test details. Add a DESIGN_VISION guide linked from AGENTS and slim README into a concise overview with documentation links (#74, #75).",
+      "title": "README duplicates detailed docs and obscures the documentation entry point",
+      "description": "The design-vision/contributor direction (#74) is delivered by docs/design-vision.md and docs/authorization-layering.md, linked from AGENTS.md and the docs. Remaining: the ~1000-line README still duplicates feature/data-file/API/test details that belong in owning docs; slim it into a concise overview with documentation links while relocating unique detail (#75).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5604,9 +5664,28 @@
       "severity": "low",
       "status": "open",
       "issues": [
-        "#74",
         "#75"
       ]
+    },
+    {
+      "id": "gap_enterprise_authorization_layering",
+      "title": "Enterprise universal authorization/identity/operations layering remains above the application framework",
+      "description": "Tiny Tickets provides tenant isolation, additive capabilities, scoped assignments, an in-process object policy resolver, field redaction, cross-app grant/scope boundaries and audit/lifecycle hooks. It is not a universal enterprise IAM/policy platform: deeper layering is still required for a versioned ABAC/ReBAC policy engine with simulation/obligations, organisation/team/tenant hierarchies and directory team sync, external identity federation (SAML/WebAuthn/SCIM group lifecycle/governance), just-in-time delegation/impersonation and SoD conflict engines, unified declarative row/column entitlements with policy-aware query pushdown, WORM/SIEM audit integrity, central KMS/BYOK/classification/DLP, residency-aware routing/search, distributed session/rate-limit/HA runtime, and sandboxed integration/event-bus isolation. See docs/authorization-layering.md for the canonical gap table and boundaries.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "directory_identity",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": []
     },
     {
       "id": "gap_skywriter_control_plane",
@@ -7890,6 +7969,42 @@
         "service_operations_manager",
         "portfolio_manager",
         "strategic_product_manager"
+      ]
+    },
+    {
+      "id": "DEC-061",
+      "title": "Rework Milestone 9 as an increment on Milestone 11 with a layered authorization guide and explicit enterprise boundaries",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "Milestone 11 delivered shared app documents/transfer, provider operations/dispatcher, service/contract registries, domain event/audit projections and scoped-resource/app-settings helpers. Milestone 9 issues still assumed pre-M11 mechanisms and treated shared kernel Teams & groups (already implemented for identity/membership/ACL and support-queue separation) as absent, while the role/visibility/auth layer and remaining enterprise universal-layering gaps were spread across AGENTS.md and feature docs with no direction guide.",
+      "decision": "Deliver docs/design-vision.md as the direction guide for built-in vs plugin/app contributors (canonical mechanisms, dos/don'ts, feature checklist) and docs/authorization-layering.md as the nine-layer role/visibility/scoping/authorization model (tenant/identity/capabilities/scoped assignments/object policy/scoped queries/field privacy/cross-app boundary/audit-lifecycle), read-vs-work-vs-admin visibility contract, Milestone 9 increment design and explicit enterprise layering gap table. Link both from AGENTS.md, README.md, architecture/roles/platform/scoped-resource docs and the product model. Rework issues #70-#76 to extend existing shared Teams & groups with a team scope/manager seam (#70) rather than duplicating teams.json, use typed app settings/policy predicates for Sale Sail teams/mail modes (#71), make drawer vs team vs tenant administration and approval scope explicit (#72), app-filter DataAdminRegistry views (#73), keep README cleanup (#75) and Sale Sail mail examples/visibility matrix (#76) open, and mark the design-vision/contributor guide (#74) delivered.",
+      "rationale": "Milestone 9 should add app/team capabilities on Milestone 11 contracts instead of duplicating framework or team stores. A direction guide plus a dedicated authorization layering guide gives humans and AI agents one place to understand intention, invariants, visibility semantics and honest enterprise boundaries without turning AGENTS.md into a tutorial.",
+      "alternatives": [
+        "Implement #70-#76 against the stale issue text and add a duplicate teams.json",
+        "Fold the authorization guide into AGENTS.md or feature docs",
+        "Treat current RBAC/object policies as complete enterprise IAM and omit universal-layering gaps"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity",
+        "doc_drawer",
+        "admin_governance",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "docs/design-vision.md and docs/authorization-layering.md become the entry point for architecture direction, built-in/plugin boundaries and role/visibility/auth layering; AGENTS.md links to them and keeps operational rules concise",
+        "Milestone 9 shared-team work extends groups.json/shared Teams & groups with team-scoped assignments/manager seams, preserving existing storage, APIs and queue semantics",
+        "The product model separately tracks the delivered guide capability, the remaining README cleanup gap, reworked Milestone 9 gaps and an acknowledged open enterprise authorization/operations layering gap",
+        "No runtime storage/API/data format changes are introduced by this documentation/backlog rework; existing tests/i18n/OpenAPI checks remain the compatibility baseline"
       ]
     }
   ]

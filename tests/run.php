@@ -7643,6 +7643,19 @@ test('application model JSON is internally consistent and aligned with role cata
     same('after all all things should serve role responsibilities to give people the right tools and views at hand', $model['ownerQuote']);
     ok(is_file(dirname(__DIR__) . '/docs/product/application-model.schema.json'));
     ok(is_file(dirname(__DIR__) . '/docs/product/design-guide.md'));
+    ok(is_file(dirname(__DIR__) . '/docs/design-vision.md'), 'design vision and contributor guide exists');
+    ok(is_file(dirname(__DIR__) . '/docs/authorization-layering.md'), 'authorization layering guide exists');
+    $agentsDoc = (string) file_get_contents(dirname(__DIR__) . '/AGENTS.md');
+    ok(str_contains($agentsDoc, 'docs/design-vision.md') && str_contains($agentsDoc, 'docs/authorization-layering.md'), 'AGENTS links the design vision and authorization layering guides');
+    ok(str_contains((string) file_get_contents(dirname(__DIR__) . '/docs/authorization-layering.md'), 'Where enterprise systems still need deeper universal layering'), 'authorization guide documents enterprise universal-layering gaps');
+    $guideCap = null;
+    foreach (($model['capabilities'] ?? []) as $capabilityRow) {
+        if (($capabilityRow['id'] ?? '') === 'design_vision_and_contributor_guide') {
+            $guideCap = $capabilityRow;
+            break;
+        }
+    }
+    ok(is_array($guideCap) && ($guideCap['status'] ?? '') === 'implemented', 'product model marks design vision/contributor guide implemented');
     $roleIds = [];
     foreach ($model['organizationModel']['roles'] as $role) {
         $roleIds[$role['id']] = true;

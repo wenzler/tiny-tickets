@@ -1,6 +1,6 @@
 # AGENTS.md - working agreement for AI agents
 
-This file captures the project owner's expectations for AI-assisted work on **Tiny Tickets**. Read it before changing code, configuration, docs or the GitHub backlog. When in doubt, follow the conventions already visible in the surrounding code and `docs/`.
+This file captures the project owner's expectations for AI-assisted work on **Tiny Tickets**. Read it before changing code, configuration, docs or the GitHub backlog. Start with [`docs/design-vision.md`](docs/design-vision.md) for architecture direction, built-in vs plugin contribution rules and boundaries, and [`docs/authorization-layering.md`](docs/authorization-layering.md) for role, visibility, scoping and authorization layers (including enterprise layering gaps). When in doubt, follow the conventions already visible in the surrounding code and `docs/`.
 
 ## AI behaviour preferences
 
@@ -68,6 +68,10 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 - **ITSM semantics over shortcuts.** Model real processes with sensible states, audit events, owner/group scopes, supplier customer data, contracts/entitlements, SLA overrides and separation of duties (e.g. four-eyes change approval).
 - **Security and privacy are baseline.** Requester-visible vs staff/internal data is separated; email never leaks internal notes/resolution details; attachment uploads are allow-listed/MIME-checked; tokens are hashed; demo deployments can run read-only.
 - **Demo tenant is a showcase.** Seed data should exercise new features coherently (customers, routing, DCIM, vulnerabilities, service reports) and remain isolated from real tenants.
+
+## Authorization and visibility direction
+
+Use the layered model in [`docs/authorization-layering.md`](docs/authorization-layering.md): tenant isolation first, then capabilities, scoped assignments, object policy decisions, scoped query helpers, field redaction and cross-app grant/scope boundaries. Read, work/edit and administer decisions stay separate; scoped assignments never widen tenant authority; the server is the security boundary. Document where a requirement would need deeper enterprise-level universal layering rather than approximating it with a local role check.
 
 ## Repository map
 
