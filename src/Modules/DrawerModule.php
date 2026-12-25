@@ -89,7 +89,8 @@ final class DrawerModule implements ModuleInterface, AuthorizationPolicyContribu
             return $meta;
         }
         $drawers = [];
-        $canManageAny = $app->drawerAccess->canManageDrawers($ctx);
+        $canManageDrawers = $app->drawerAccess->canManageDrawers($ctx);
+        $canManageAny = $canManageDrawers;
         $canEditAny = $app->drawerAccess->canEditAnyDrawer($ctx);
         foreach ($app->drawersRepo->drawersForTenant($ctx->tenant->id) as $drawer) {
             if (!$app->drawerAccess->canView($ctx, $drawer)) {
@@ -107,6 +108,8 @@ final class DrawerModule implements ModuleInterface, AuthorizationPolicyContribu
                 'key' => $drawer->key,
                 'name' => $drawer->name,
                 'visibility' => $drawer->visibility,
+                'teamId' => $drawer->teamId,
+                'teamName' => $drawer->teamId !== null ? $app->groupsRepo->find($ctx->tenant->id, $drawer->teamId)?->name : null,
                 'isOwner' => $app->drawerAccess->isOwner($ctx, $drawer),
                 'isMember' => $app->drawerAccess->isMember($ctx, $drawer),
                 'accessMap' => $app->drawerAccess->drawerAccessMap($ctx, $drawer),
@@ -114,10 +117,11 @@ final class DrawerModule implements ModuleInterface, AuthorizationPolicyContribu
         }
         $meta['drawers'] = $drawers;
         $meta['drawerPermissions'] = [
-            'canManage' => $canManageAny,
+            'canManage' => $canManageDrawers,
+            'canManageAnyDrawer' => $canManageAny,
             'canEdit' => $canEditAny,
             'accessMap' => [
-                'manage_drawers' => $canManageAny,
+                'manage_drawers' => $canManageDrawers,
                 'edit_any' => $canEditAny,
             ],
         ];
@@ -157,6 +161,12 @@ final class DrawerModule implements ModuleInterface, AuthorizationPolicyContribu
             }
             usort($drawerGroups, static fn (array $a, array $b): int => strnatcasecmp($a['name'], $b['name']));
             $meta['drawerGroups'] = $drawerGroups;
+            $meta['drawerTeams'] = array_map(static fn (array $group): array => [
+                'id' => $group['id'],
+                'label' => $group['name'] . ' (' . $group['code'] . ')',
+                'name' => $group['name'],
+                'code' => $group['code'],
+            ], $drawerGroups);
         }
         return $meta;
     }

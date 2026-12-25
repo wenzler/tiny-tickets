@@ -235,6 +235,10 @@ final class DrawerAccessService
                         $allowed = true;
                         break;
                     }
+                    if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TEAM && $drawer->teamId !== null && $drawer->teamId !== '' && $assignment->scopeId === $drawer->teamId && $roleAllows($assignment->role, $permission)) {
+                        $allowed = true;
+                        break;
+                    }
                 }
             }
             if (!$allowed) {
@@ -247,6 +251,9 @@ final class DrawerAccessService
                 }
             }
             $perms[$key] = $allowed;
+        }
+        if ($drawer->teamId !== null && $drawer->teamId !== '' && in_array($drawer->teamId, $user->groupIds, true)) {
+            $perms['view'] = true;
         }
         if ($includeTenantVisibility && $drawer->visibility === 'tenant') {
             $perms['view'] = true;
@@ -487,6 +494,12 @@ final class DrawerAccessService
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id) {
                 return true;
             }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TEAM && $drawer->teamId !== null && $drawer->teamId !== '' && $assignment->scopeId === $drawer->teamId) {
+                return true;
+            }
+        }
+        if ($drawer->teamId !== null && $drawer->teamId !== '' && in_array($drawer->teamId, $ctx->user->groupIds, true)) {
+            return true;
         }
         foreach ($drawer->access as $entry) {
             if ($this->principalMatchesUser($ctx->user, $entry)) {

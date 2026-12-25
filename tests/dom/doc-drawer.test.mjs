@@ -216,6 +216,7 @@ test('Doc Drawer home shows app rail, New drawer sidebar action, drawer cards an
   assert.equal(window.location.hash, '#/drawer', 'query flag is cleared before opening the new drawer modal');
   const keyInput = await waitFor(() => document.querySelector('.modal.show input[name="key"]'));
   keyInput.value = 'OPS';
+  assert.equal(drawerModal.querySelector('select[name="teamId"]') !== null, true, 'new drawer form includes optional team ownership');
   drawerModal.querySelector('input[name="name"]').value = 'Operations runbooks';
   drawerModal.querySelector('[data-modal-submit]').click();
   await waitFor(() => createdDrawers.length === 1);

@@ -272,6 +272,7 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
             $raw['id'] = $mappedDrawer;
             $raw['tenantId'] = $realTarget;
             $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $userMap) ?? $ctxAuth->user->id;
+            $raw['teamId'] = is_string($raw['teamId'] ?? null) && $raw['teamId'] !== '' ? ($this->mapId($raw['teamId'], $groupMap) ?? null) : null;
             $access = [];
             foreach ((is_array($raw['access'] ?? null) ? $raw['access'] : []) as $entry) {
                 if (!is_array($entry)) {

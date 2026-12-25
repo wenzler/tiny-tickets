@@ -2041,14 +2041,15 @@ final class DrawerService
             $errors['description'] = 'Description must be 2000 characters or fewer.';
         }
         $visibility = $this->visibility($input);
+        $teamId = $this->teamId($ctx, $input['teamId'] ?? null, null, $errors);
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
         $now = Dates::now();
         $drawer = new DrawerDTO(Ids::new('drw'), $ctx->tenant->id, $key, $name, $description, $visibility, $ctx->user->id, $now, $now, false, [
             ['principalType' => 'user', 'principalId' => $ctx->user->id, 'role' => DrawerPolicies::ROLE_ADMIN],
-        ]);
-        $this->appendAccessEvent($drawer, $ctx, 'drawer_access_updated', 'Drawer created with owner admin access.', ['scope' => 'drawer', 'entryCount' => 1]);
+        ], [], $teamId);
+        $this->appendAccessEvent($drawer, $ctx, 'drawer_access_updated', 'Drawer created with owner admin access.', ['scope' => 'drawer', 'entryCount' => 1, 'teamId' => $teamId]);
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);
     }
@@ -2078,6 +2079,10 @@ final class DrawerService
         if (array_key_exists('visibility', $input) || array_key_exists('restricted', $input)) {
             $drawer->visibility = $this->visibility($input, $drawer->visibility);
         }
+        $previousTeamId = $drawer->teamId;
+        if (array_key_exists('teamId', $input)) {
+            $drawer->teamId = $this->teamId($ctx, $input['teamId'], $drawer, $errors);
+        }
         if (array_key_exists('archived', $input)) {
             $archived = Input::bool($input['archived'], $drawer->archived);
             if ($archived && !$drawer->archived) {
@@ -2090,8 +2095,30 @@ final class DrawerService
             throw HttpException::validation($errors);
         }
         $drawer->updatedAt = Dates::now();
+        if ($previousTeamId !== $drawer->teamId) {
+            $this->appendAccessEvent($drawer, $ctx, 'drawer_team_updated', $drawer->teamId === null ? 'Drawer team ownership cleared.' : 'Drawer team ownership updated.', ['teamId' => $drawer->teamId]);
+        }
         $this->repo->saveDrawer($drawer);
         return $this->detail($ctx, $drawer);
+    }
+
+    /** @param array<string, string> $errors */
+    private function teamId(AuthContextDTO $ctx, mixed $raw, ?DrawerDTO $existing, array &$errors): ?string
+    {
+        if ($raw === null || (is_string($raw) && trim($raw) === '')) {
+            return null;
+        }
+        if (!is_string($raw) && !is_int($raw)) {
+            $errors['teamId'] = 'Select a valid team.';
+            return $existing?->teamId;
+        }
+        $teamId = trim((string) $raw);
+        $group = $this->groups?->find($ctx->tenant->id, $teamId);
+        if ($group === null || (!$group->active && $existing?->teamId !== $teamId)) {
+            $errors['teamId'] = 'Select an active team from this tenant.';
+            return $existing?->teamId;
+        }
+        return $teamId;
     }
 
     /** @return array<string, mixed> */
@@ -2483,7 +2510,9 @@ final class DrawerService
     {
         $roleMap = $this->rolePermissionsByRole();
         foreach ($user->assignments as $assignment) {
-            if ($assignment->scopeType !== \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_DRAWER || $assignment->scopeId !== $drawer->id) {
+            $matchesDrawer = $assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id;
+            $matchesTeam = $drawer->teamId !== null && $drawer->teamId !== '' && $assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_TEAM && $assignment->scopeId === $drawer->teamId;
+            if (!$matchesDrawer && !$matchesTeam) {
                 continue;
             }
             $perms = $roleMap[$assignment->role] ?? [];
@@ -2504,7 +2533,9 @@ final class DrawerService
     {
         $labels = [];
         foreach ($user->assignments as $assignment) {
-            if ($assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id && str_contains($assignment->role, 'doc_drawer')) {
+            $matchesDrawer = $assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_DRAWER && $assignment->scopeId === $drawer->id;
+            $matchesTeam = $drawer->teamId !== null && $drawer->teamId !== '' && $assignment->scopeType === \TinyTickets\Dto\RoleAssignmentDTO::SCOPE_TEAM && $assignment->scopeId === $drawer->teamId;
+            if (($matchesDrawer || $matchesTeam) && str_contains($assignment->role, 'doc_drawer')) {
                 $labels[] = DrawerPolicies::roleLabel($assignment->role);
             }
         }
@@ -3213,6 +3244,8 @@ final class DrawerService
             'visibility' => $drawer->visibility,
             'archived' => $drawer->archived,
             'createdBy' => $drawer->createdBy,
+            'teamId' => $drawer->teamId,
+            'teamName' => $drawer->teamId !== null ? $this->groups?->find($ctx->tenant->id, $drawer->teamId)?->name : null,
             'isOwner' => $this->access->isOwner($ctx, $drawer),
             'isMember' => $this->access->isMember($ctx, $drawer),
             'createdAt' => $drawer->createdAt,

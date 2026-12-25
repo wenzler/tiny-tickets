@@ -240,6 +240,7 @@ export async function renderDrawerSpacePage(navCtx) {
       ${renderChip({ contentHtml: `<i class="bi bi-folder2" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.folderCount', { count: String(counts.folders || 0) }))}` })}
       ${renderChip({ contentHtml: `<i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.fileCount', { count: String(counts.files || 0) }))}` })}
       ${badge(data.visibility === 'restricted' ? t('pages.drawerSpace.restricted') : t('pages.drawerSpace.tenantWideRead'), data.visibility === 'restricted' ? 'warning' : 'info', data.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
+      ${data.teamName ? renderChip({ contentHtml: `<i class="bi bi-people-fill" aria-hidden="true"></i>${escapeHtml(t('pages.drawerSpace.teamOwnership', { team: data.teamName }))}` }) : ''}
     </div>
     <div class="row g-4">
       <div class="col-xl-8">
@@ -332,7 +333,7 @@ export async function renderDrawerSpacePage(navCtx) {
         const updated = await openFormModal({
           title: t('pages.drawerSpace.settingsTitle', { key: data.key }),
           formName: 'drawer',
-          values: { key: data.key, name: data.name, description: data.description || '', visibility: data.visibility, restricted: data.visibility === 'restricted' },
+          values: { key: data.key, name: data.name, description: data.description || '', visibility: data.visibility, restricted: data.visibility === 'restricted', teamId: data.teamId || '' },
           submitLabel: t('pages.drawerSpace.saveDrawer'),
           onSubmit: (values) => dataSource.updateDrawer(data.id, values),
         });

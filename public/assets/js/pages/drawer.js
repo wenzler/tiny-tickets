@@ -24,6 +24,7 @@ function drawerIdentityHtml(drawer) {
       <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
         <span class="tt-ticket-number">${escapeHtml(drawer.key)}</span>
         ${badge(drawer.visibility === 'restricted' ? t('pages.drawer.restricted') : t('pages.drawer.tenantWideRead'), drawer.visibility === 'restricted' ? 'warning' : 'info', drawer.visibility === 'restricted' ? 'bi-lock' : 'bi-people')}
+        ${drawer.teamName ? badge(drawer.teamName, 'secondary', 'bi-people-fill') : ''}
         ${drawer.storageStage === 'stage1' ? badge(t('pages.drawer.nearLineBadge'), 'dark', 'bi-archive') : (drawer.archived ? badge(t('pages.tickets.archived'), 'secondary', 'bi-archive') : '')}
       </div>
       <h2 class="h5 fw-bold mb-1">${drawer.storageStage === 'stage1' ? escapeHtml(drawer.name) : `<a class="text-reset text-decoration-none" href="#/drawer/drawers/${encodeURIComponent(drawer.id)}">${escapeHtml(drawer.name)}</a>`}</h2>

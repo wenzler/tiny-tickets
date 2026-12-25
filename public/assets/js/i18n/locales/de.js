@@ -4942,6 +4942,7 @@ export default {
   "pages.drawerSpace.documentFallback": "Dokument",
   "pages.drawerSpace.restrictedSubtree": "Eingeschränkter Teilbaum",
   "pages.drawerSpace.restricted": "Eingeschränkt",
+  "pages.drawerSpace.teamOwnership": "Team: {team}",
   "pages.drawerSpace.emptyFolder": "Leerer Ordner",
   "pages.drawerSpace.newDocumentTitle": "Neues Dokument",
   "pages.drawerSpace.createDraftSubmit": "Entwurf erstellen",

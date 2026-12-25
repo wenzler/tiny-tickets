@@ -4942,6 +4942,7 @@ export default {
   "pages.drawerSpace.documentFallback": "документ",
   "pages.drawerSpace.restrictedSubtree": "Ограниченное поддерево",
   "pages.drawerSpace.restricted": "Ограничено",
+  "pages.drawerSpace.teamOwnership": "Команда: {team}",
   "pages.drawerSpace.emptyFolder": "Пустая папка",
   "pages.drawerSpace.newDocumentTitle": "Новый документ",
   "pages.drawerSpace.createDraftSubmit": "Создать черновик",

@@ -53,6 +53,13 @@ Doc Drawer is a tenant-configurable Tiny Tickets workspace plugin (brand **Doc D
 - AD/LDAP group mappings: directory users' last-synchronised group DNs/names are stored on the user (`directoryGroups` during DirectoryProvisioningService sync), and drawer ACL `directory_group` entries match full DN or CN case-insensitively. Changes apply on the user's next LDAP sign-in/provisioning or after an administrator triggers **Refresh directory groups** (Administration -> Authentication, `POST /api/tenants/{id}/directory/sync-groups`); manual user/group entries apply immediately.
 - Drawer editors can toggle **Restricted** on a page in the editor; restricted pages require drawer read scope and drawer-admin approval.
 
+### Team-owned drawers and scope-explicit administration (#72)
+
+- Drawers may carry an optional `teamId` referencing an active shared kernel Teams & groups record (`config/forms/drawer.json` team select, `/api/drawer/drawers` create/update validation, audit event `drawer_team_updated`). Team members (`UserDTO.groupIds`) can read a restricted team drawer; editing/review/publish/manage requires a drawer role via explicit drawer ACL or a team-scoped role assignment (`app:doc_drawer:drawer_admin` etc at `team:<groupId>`).
+- Tenant-scoped `drawer_admin`/`drawer.manage` remains intentionally a tenant-wide Doc Drawer administrator (only tenant admins/break-glass or explicit tenant assignment): team/drawer-scoped assignments never satisfy `manage_drawers`, `edit_any`, tenant template creation/management, tenant connector management or tenant-wide archive restore. `DrawerModule::contributeMeta()` keeps `manage_drawers` tenant-scoped while exposing drawer team options/directories to actors who can manage a drawer.
+- Approval eligibility (`DrawerAccessService::approvalVerdict`) is derived from the same drawer/team/node permission resolver, so publishers/admins from another drawer/team cannot see, manage or approve team drawer revisions; node restrict-only ACL ceilings and four-eyes/strict policy remain unchanged. Team ownership remaps through the shared group map on tenant export/clone and drawer team changes are audited in `accessEvents`.
+- Drawer list/detail views show owner/team/visibility scope and only expose site-wide administration controls when the actor truly has tenant-wide permission.
+
 ### Roles and scoping foundation
 - New roles in `config/itsm/roles.json` / `permissions.json`:
   - `drawer_reader` - `drawer.view`

@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.9",
+  "modelVersion": "2026.12.25.10",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3678,9 +3678,9 @@
     {
       "id": "drawer_team_admin_scope",
       "label": "Scoped drawer administration, team-owned drawers and approval isolation",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "doc_drawer",
-      "summary": "Explicit drawer vs team vs tenant administration and approval scope: tenant-scoped drawer_admin stays intentionally tenant-wide, team/drawer-scoped managers act only within owned drawers/teams, no cross-drawer/cross-team approval or admin leaks, and four-eyes plus node ACL ceilings stay intact.",
+      "summary": "Implemented optional DrawerDTO.teamId ownership over shared kernel Teams & groups with active/tenant validation and audited changes; team members can read restricted team drawers; team/drawer-scoped drawer_admin roles manage/edit/publish only matching drawer/team while tenant-scoped drawer_admin remains intentionally tenant-wide; tenant templates/connectors/manage_drawers/edit_any stay tenant-scoped; approval eligibility/effective previews use team/drawer-aware permission resolution, preserving node restrict-only ceilings and four-eyes; DrawerModule metadata exposes team options/scope flags, UI shows team ownership and optional team select, and tenant transfer clones remap teamId through the shared group map.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3691,14 +3691,20 @@
         "doc_drawer_workspace"
       ],
       "sourcePaths": [
-        "src/Services/DrawerAccessService.php",
+        "src/Dto/DrawerDTO.php",
         "src/Services/DrawerService.php",
-        "src/Services/DrawerPolicies.php"
+        "src/Services/DrawerAccessService.php",
+        "src/Modules/DrawerModule.php",
+        "src/Apps/DocDrawerAppProvider.php",
+        "config/forms/drawer.json",
+        "public/assets/js/pages/drawer.js",
+        "public/assets/js/pages/drawer-space.js",
+        "public/assets/js/ui/drawer-modals.js"
       ],
       "docs": [
+        "docs/doc-drawer.md",
         "docs/design-vision.md",
         "docs/authorization-layering.md",
-        "docs/doc-drawer.md",
         "docs/roles-and-directory.md"
       ],
       "issues": [
@@ -5767,8 +5773,8 @@
     },
     {
       "id": "gap_drawer_team_admin_scope",
-      "title": "Doc Drawer drawer-admin/team isolation and approval scoping are unclear",
-      "description": "Drawer-scoped role assignments and ACLs exist, but the difference between intentionally tenant-wide drawer_admin and drawer/team-scoped administration is unclear; templates/connectors/global admin capabilities are tenant-level and there is no shared-team drawer ownership model. Reworked #72 keeps tenant-scoped drawer_admin intentionally tenant-wide, adds drawer/team manager scope and approval isolation (shared Teams & groups), and ensures drawer/team grants never imply tenant-wide manage_drawers/edit_any or cross-drawer approval (#72).",
+      "title": "Doc Drawer drawer-admin/team isolation and approval scoping unclear",
+      "description": "Implemented team-owned drawers (`teamId` over shared Teams & groups), team member read access, team/drawer-scoped drawer manager administration/approval isolation, explicit tenant-wide drawer_admin/template/connector behavior, team metadata/UI/audit and clone remapping while preserving node ACL ceilings and four-eyes (#72).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5780,7 +5786,7 @@
         "platform_core"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#72"
       ]

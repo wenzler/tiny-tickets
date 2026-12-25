@@ -102,7 +102,7 @@ export async function openNewDrawerModal() {
   const created = await openFormModal({
     title: t('ui.drawerModals.newDrawerTitle'),
     formName: 'drawer',
-    values: { visibility: 'tenant', restricted: false },
+    values: { visibility: 'tenant', restricted: false, teamId: '' },
     submitLabel: t('ui.drawerModals.createDrawerSubmit'),
     onSubmit: (values) => dataSource.createDrawer(values),
   });

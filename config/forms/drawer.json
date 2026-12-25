@@ -85,6 +85,24 @@
       "optionsSource": "drawerVisibilities",
       "default": "tenant",
       "optionLabelField": "label"
+    },
+    {
+      "name": "teamId",
+      "label": {
+        "en": "Team / group ownership (optional)",
+        "de": "Team-/Gruppenverantwortung (optional)",
+        "ru": "Ответственность команды / группы (необязательно)"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "drawerTeams",
+      "optionLabelField": "label",
+      "help": {
+        "en": "Team members can read the drawer. Team-scoped drawer managers act only within this team; tenant-wide drawer admin and tenant templates/connectors remain separate.",
+        "de": "Teammitglieder können den Drawer lesen. Teambezogene Drawer-Manager handeln nur innerhalb dieses Teams; mandantenweite Drawer-Administration sowie Vorlagen/Konnektoren bleiben getrennt.",
+        "ru": "Участники команды могут читать хранилище. Менеджеры с областью команды действуют только в этой команде; общеарендаторское администрирование, шаблоны и коннекторы остаются отдельными."
+      }
     }
   ]
 }

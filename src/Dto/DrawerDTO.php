@@ -20,6 +20,7 @@ final class DrawerDTO
         public array $access = [],
         /** @var array<int, array<string, mixed>> */
         public array $accessEvents = [],
+        public ?string $teamId = null,
     ) {
     }
 
@@ -64,6 +65,7 @@ final class DrawerDTO
             (bool) ($d['archived'] ?? false),
             $access,
             $accessEvents,
+            isset($d['teamId']) && $d['teamId'] !== '' ? (string) $d['teamId'] : null,
         );
     }
 
@@ -76,6 +78,7 @@ final class DrawerDTO
             'createdAt' => $this->createdAt, 'updatedAt' => $this->updatedAt, 'archived' => $this->archived,
             'access' => array_values($this->access),
             'accessEvents' => array_values($this->accessEvents),
+            'teamId' => $this->teamId,
         ];
     }
 }

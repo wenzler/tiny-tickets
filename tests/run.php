@@ -25599,6 +25599,124 @@ test('team-scoped assignments validate shared teams and integrate with authoriza
     $app->tenantService->delete($adminCtx, $cloneTenantId, ['confirmSlug' => 'team-scope-clone-' . $tag]);
 });
 
+test('team-owned drawers scope team manager administration and approval without tenant-wide access', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Drawer Team Tenant ' . $tag,
+        'slug' => 'drawer-team-' . $tag,
+        'supportEmail' => 'drawer.team.' . $tag . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $teamA = $app->groupService->create($ctx, ['name' => 'Drawer Team A ' . $tag, 'code' => 'DA-' . strtoupper($tag)]);
+    $teamB = $app->groupService->create($ctx, ['name' => 'Drawer Team B ' . $tag, 'code' => 'DB-' . strtoupper($tag)]);
+    $inactive = $app->groupService->create($ctx, ['name' => 'Drawer Team Inactive ' . $tag, 'code' => 'DI-' . strtoupper($tag)]);
+    $app->groupService->deactivate($ctx, $inactive->id);
+
+    $manager = $app->userService->create($ctx, [
+        'name' => 'Drawer Team Manager ' . $tag,
+        'email' => 'drawer.manager.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:doc_drawer:drawer_admin', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+    ]);
+    $member = $app->userService->create($ctx, [
+        'name' => 'Drawer Team Member ' . $tag,
+        'email' => 'drawer.member.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$teamA->id],
+        'role' => 'app:tiny_tickets:service_requester',
+    ]);
+    $outsider = $app->userService->create($ctx, [
+        'name' => 'Drawer Outsider Manager ' . $tag,
+        'email' => 'drawer.outsider.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$teamB->id],
+        'assignments' => [['role' => 'app:doc_drawer:drawer_admin', 'scopeType' => 'team', 'scopeId' => $teamB->id]],
+    ]);
+    $managerCtx = $app->auth->contextForUser($app->usersRepo->findById($manager->id));
+    $memberCtx = $app->auth->contextForUser($app->usersRepo->findById($member->id));
+    $outsiderCtx = $app->auth->contextForUser($app->usersRepo->findById($outsider->id));
+
+    $invalid = expectHttp(fn () => $app->drawerService->createDrawer($ctx, [
+        'key' => 'T' . strtoupper($tag), 'name' => 'Invalid team drawer ' . $tag, 'visibility' => 'restricted', 'teamId' => $inactive->id,
+    ]), 422, 'validation_failed');
+    ok(isset($invalid->details['fields']['teamId']), 'inactive team drawer ownership rejected');
+    $drawer = $app->drawerService->createDrawer($ctx, [
+        'key' => 'T' . strtoupper($tag), 'name' => 'Team A Drawer ' . $tag, 'visibility' => 'restricted', 'teamId' => $teamA->id,
+    ]);
+    same($teamA->id, $drawer['teamId'] ?? null);
+    same($teamA->name, $drawer['teamName'] ?? null);
+
+    // Team membership grants restricted-drawer read only.
+    $memberView = $app->drawerService->showDrawer($memberCtx, $drawer['id']);
+    same(true, $memberView['accessMap']['view'] ?? false);
+    same(false, $memberView['accessMap']['edit'] ?? true, 'team member cannot edit without drawer role');
+    same(true, $app->drawerAccess->isMember($memberCtx, $app->drawersRepo->findDrawer($tenant->id, $drawer['id'])));
+    expectHttp(fn () => $app->drawerService->updateDrawer($memberCtx, $drawer['id'], ['name' => 'Nope']), 403, 'forbidden');
+
+    // Team-scoped drawer_admin manages only the team's drawer and never tenant-wide drawer creation/connectors/templates.
+    same(true, $app->drawerAccess->canManage($managerCtx, $drawer['id']));
+    same(false, $app->drawerAccess->canManageDrawers($managerCtx), 'team-scoped drawer admin is not tenant-wide manage_drawers');
+    same(false, $app->drawerAccess->canManageConnectors($managerCtx), 'team-scoped drawer admin cannot manage tenant connectors');
+    expectHttp(fn () => $app->drawerService->createDrawer($managerCtx, ['key' => 'X' . strtoupper($tag), 'name' => 'Nope ' . $tag]), 403, 'forbidden');
+    $managerTemplates = $app->drawerService->listTemplates($managerCtx);
+    same(false, $managerTemplates['permissions']['canManage'] ?? true, 'team-scoped drawer admin cannot manage tenant templates');
+    expectHttp(fn () => $app->drawerService->createTemplate($managerCtx, ['label' => 'Nope', 'markdown' => '# Nope']), 403, 'forbidden');
+    $renamed = $app->drawerService->updateDrawer($managerCtx, $drawer['id'], ['name' => 'Team A Drawer Updated ' . $tag]);
+    same('Team A Drawer Updated ' . $tag, $renamed['name']);
+    $app->drawerService->updateDrawer($ctx, $drawer['id'], ['teamId' => $teamB->id]);
+    $app->drawerService->updateDrawer($ctx, $drawer['id'], ['teamId' => $teamA->id]);
+    ok(in_array('drawer_team_updated', array_column($app->drawerService->showDrawer($ctx, $drawer['id'])['accessEvents'] ?? [], 'type'), true), 'team ownership change is audited');
+
+    // Other team manager cannot see/manage or approve this drawer's content.
+    $outsiderList = array_column($app->drawerService->listDrawers($outsiderCtx)['drawers'], 'id');
+    ok(!in_array($drawer['id'], $outsiderList, true), 'outsider team manager cannot list another team restricted drawer');
+    expectHttp(fn () => $app->drawerService->showDrawer($outsiderCtx, $drawer['id']), 403, 'forbidden');
+    expectHttp(fn () => $app->drawerService->updateDrawer($outsiderCtx, $drawer['id'], ['name' => 'Nope']), 403, 'forbidden');
+
+    $page = $app->drawerService->createNode($managerCtx, $drawer['id'], [
+        'type' => 'page', 'title' => 'Team runbook ' . $tag, 'markdown' => '# Team runbook', 'message' => 'Initial team page',
+    ]);
+    $nodeId = (string) ($page['node']['id'] ?? '');
+    ok($nodeId !== '', 'team manager creates page in team drawer');
+    $drawerDto = $app->drawersRepo->findDrawer($tenant->id, $drawer['id']);
+    $nodeDto = $app->drawersRepo->findNode($tenant->id, $nodeId);
+    $nodes = $app->drawersRepo->nodesForDrawer($tenant->id, $drawer['id']);
+    ok($drawerDto !== null && $nodeDto !== null);
+    $outsiderVerdict = $app->drawerAccess->approvalVerdict($outsiderCtx, $drawerDto, $nodes, $nodeDto, $manager->id);
+    same(false, $outsiderVerdict['authorized'], 'other team manager cannot approve team drawer revision');
+    $managerVerdict = $app->drawerAccess->approvalVerdict($managerCtx, $drawerDto, $nodes, $nodeDto, 'someone_else');
+    same(true, $managerVerdict['authorized'], 'team manager can approve within team drawer');
+
+    // Metadata exposes team ownership/options without making tenant-wide manage_drawers true.
+    $managerMeta = $app->modules->get('drawer')->contributeMeta($managerCtx, [], $app);
+    same(false, $managerMeta['drawerPermissions']['accessMap']['manage_drawers'] ?? true, 'meta manage_drawers stays false for team manager');
+    ok(isset($managerMeta['drawerTeams']), 'drawer manager metadata exposes team options');
+    $adminMeta = $app->modules->get('drawer')->contributeMeta($ctx, [], $app);
+    same(true, $adminMeta['drawerPermissions']['accessMap']['manage_drawers'] ?? false, 'tenant admin retains tenant-wide drawer management');
+
+    // Tenant transfer/clone remaps drawer team ownership through the shared group map.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, [
+        'name' => 'Drawer Team Clone ' . $tag, 'slug' => 'drawer-team-clone-' . $tag,
+    ]);
+    $cloneTenantId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneTenantId !== '', 'drawer team tenant clone created');
+    $clonedGroup = null;
+    foreach ($app->groupsRepo->forTenant($cloneTenantId) as $group) {
+        if ($group->code === $teamA->code) { $clonedGroup = $group; break; }
+    }
+    $clonedDrawer = $app->drawersRepo->findDrawerByKey($cloneTenantId, 'T' . strtoupper($tag));
+    ok($clonedGroup !== null && $clonedDrawer !== null);
+    same($clonedGroup->id, $clonedDrawer->teamId, 'cloned drawer team ownership remapped to cloned group');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $cloneTenantId, ['confirmSlug' => 'drawer-team-clone-' . $tag]);
+});
+
 test('typed app settings framework validates, encrypts secrets, audits, exports by policy and rejects read-only writes', function () use ($app, &$adminCtx, $config): void {
     $tag = bin2hex(random_bytes(3));
     $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
