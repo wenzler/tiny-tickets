@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.24.9",
+  "modelVersion": "2026.12.25.1",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3420,6 +3420,140 @@
       ]
     },
     {
+      "id": "provider_http_operation_framework",
+      "label": "Generic provider HTTP operation dispatch and shared remote client layer",
+      "status": "planned",
+      "componentId": "integrations_extensibility",
+      "summary": "Declare provider operations once with scopes/actorless/idempotency metadata, dispatch them through one core authenticated/audited provider HTTP contract, preserve existing portal routes as aliases, and share remote client/envelope/endpoint resolution across Work Plaza, Sale Sail and future apps.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/platform-shell.md",
+        "docs/api/bot-actors.md"
+      ],
+      "issues": [
+        "#82"
+      ],
+      "gapIds": [
+        "gap_provider_http_operations"
+      ]
+    },
+    {
+      "id": "declarative_app_storage_transfer_descriptors",
+      "label": "Declarative app storage, lifecycle and transfer descriptors with default privacy/archive adapters",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Declare each app document/entity once (JSON namespace, SQL schema, archive type, deletion/migration, transfer section/dependencies) and derive storage/lifecycle/transfer metadata plus default document-backed privacy/archive behavior from a generic engine.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/storage.md",
+        "docs/tenant-transfer.md"
+      ],
+      "issues": [
+        "#83"
+      ],
+      "gapIds": [
+        "gap_declarative_storage_transfer"
+      ]
+    },
+    {
+      "id": "auto_composed_modules_service_contracts",
+      "label": "Auto-composed modules/services and the service registry/cross-app provider contracts",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Replace manual module registration and App service-bag construction with manifest/provider-driven service and module composition, dependency/cycle validation, and explicit cross-app provider contracts instead of direct repository/service injection.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/platform-shell.md"
+      ],
+      "issues": [
+        "#84"
+      ],
+      "gapIds": [
+        "gap_auto_composed_modules_services"
+      ]
+    },
+    {
+      "id": "domain_event_notification_audit_pipeline",
+      "label": "Declarative domain event, notification and audit pipeline",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Publish one typed domain event from app services and let core definitions handle app events/webhooks, in-app notifications, dedupe/recipient resolution/redaction and audit projections consistently.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/user-notifications.md",
+        "docs/platform-shell.md"
+      ],
+      "issues": [
+        "#85"
+      ],
+      "gapIds": [
+        "gap_domain_event_notification_audit"
+      ]
+    },
+    {
+      "id": "scoped_crud_policy_app_settings_framework",
+      "label": "Shared scoped CRUD/query/authorization helpers and typed app settings framework",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "Provide core resource/query/policy helpers for scoped list/detail/action resources and a typed app-settings schema/service so apps stop reimplementing access maps, filtering, validation, audit and custom config document handling.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [],
+      "docs": [
+        "docs/architecture-modules.md",
+        "docs/roles-and-directory.md",
+        "docs/platform-shell.md"
+      ],
+      "issues": [
+        "#86"
+      ],
+      "gapIds": [
+        "gap_scoped_crud_policy_app_settings"
+      ]
+    },
+    {
       "id": "tenant_team_scoping",
       "label": "Tenant team layer for sales and drawer ownership",
       "status": "planned",
@@ -5233,6 +5367,101 @@
       "status": "resolved",
       "issues": [
         "#69"
+      ]
+    },
+    {
+      "id": "gap_provider_http_operations",
+      "title": "Provider HTTP endpoints and remote clients still require per-app controllers and envelope plumbing",
+      "description": "Only Tiny Tickets has a provider HTTP controller; Scope Crepe operations are local-only and remote clients duplicate token/envelope handling. A generic provider operation descriptor and core HTTP/client layer are needed (#82).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#82"
+      ]
+    },
+    {
+      "id": "gap_declarative_storage_transfer",
+      "title": "Provider storage/lifecycle metadata is duplicated and transfer/privacy/archive handlers repeat low-level mechanics",
+      "description": "Runtime providers repeat document metadata across methods and implement transfer/remapping/privacy/archive loops by hand. One declarative document/transfer descriptor and generic engines are needed (#83).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#83"
+      ]
+    },
+    {
+      "id": "gap_auto_composed_modules_services",
+      "title": "Module/service composition remains manual in App.php and cross-app providers still inject concrete services/repositories",
+      "description": "Runtime providers improved ownership but App.php still registers all modules and services manually and several built-ins still call other apps repositories/services directly. A service registry, manifest-driven modules and explicit cross-app provider contracts are needed (#84).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#84"
+      ]
+    },
+    {
+      "id": "gap_domain_event_notification_audit",
+      "title": "Domain events, notifications and audit projections are wired manually per service",
+      "description": "In-app notifications, app event outbox entries and audit records are emitted by hand in each domain service with repeated recipient/dedupe/redaction plumbing. A declarative event/notification/audit pipeline is needed (#85).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#85"
+      ]
+    },
+    {
+      "id": "gap_scoped_crud_policy_app_settings",
+      "title": "Scoped CRUD/query policies and app settings are reimplemented per app",
+      "description": "Apps repeat policy descriptors/access maps/list filtering/validation/CRUD transforms and custom settings documents/services. Shared scoped resource/policy helpers and typed app settings framework are needed (#86).",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#86"
       ]
     },
     {

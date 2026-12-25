@@ -116,6 +116,18 @@ The built-in **Governance** app (`governance`, `builtIn: true`, `alwaysEnabled: 
 1. **Versioned domain API boundary and remote frontend mode** - OpenAPI 3.1 contract/route coverage (`docs/api/openapi.json`, `bin/openapi.php --check`) and policy metadata are implemented; remaining: generated client SDK, pagination/concurrency/idempotency contracts, authenticated blob/upload endpoints, and app frontends served as separately deployable static bundles against the shared API (same-origin/reverse-proxy first, not arbitrary remote iframes).
 2. **Stateless multi-frontend runtime and per-tenant PostgreSQL topology** - per-tenant PostgreSQL volumes, time/archive partitions, scoped full-text search (`#18`/`#19`) and tenant-runtime jobs are implemented; remaining topology work is shared session/token state, shared rate-limit/cache, object-storage adapters for tenant blob paths, single-flight setup/workers, primary + HA standby/read replicas via PgBouncer/cluster endpoint (not per-frontend DB-node round-robin), and external app frontends consuming tenant-realm APIs.
 
+## Framework abstraction follow-through (#82-#86)
+
+Milestone 11 covers the remaining app-facing framework seams exposed after #68/#69:
+
+- **#82 Generic provider HTTP operations and shared remote clients** - declare provider operations once (scopes, actorless allowance, idempotency, handler) and dispatch them through one core authenticated/audited provider HTTP contract with existing portal routes as aliases; share remote client/envelope/endpoint resolution across App/Work Plaza/Sale Sail adapters.
+- **#83 Declarative storage, lifecycle and transfer descriptors** - one descriptor per app document/entity derives JSON/SQL routing, deletion/migration/archive metadata and transfer sections; generic transfer engine and default document-backed privacy/archive adapters replace repeated provider loops.
+- **#84 Auto-composed modules/services and cross-app contracts** - manifest/provider-driven module registration and service registry with dependency/cycle checks replace the manual `App.php` module list/service bag; remaining direct cross-app repository/service injections move behind provider contracts or documented read models.
+- **#85 Declarative domain event, notification and audit pipeline** - services publish one domain event; core event/notification/audit definitions handle outbox/webhooks, in-app notifications, recipient resolution/dedupe/redaction and audit projections.
+- **#86 Shared scoped CRUD/query/authorization and app-settings framework** - reusable resource/query/policy builders and a typed app-settings schema/service remove repeated per-app access-map/filter/validation/config plumbing.
+
+These issues are planned in GitHub Milestone 11 and tracked in `docs/product/application-model.json`; no storage/bundle/API format changes are part of the milestone without an offline migration.
+
 ## Tests
 
 - PHP (`tests/run.php`): unified manifest catalogue (Tiny Tickets/Scope Crepe/Doc Drawer/Work Plaza/Sale Sail, built-in/exposed scopes/requested grants/module/API ownership/adminSections), auth summary default local handler, shared/contributed admin overview entries (enabled+permission filtered), main-app default/selection/rejection of invalid or disabled apps, metadata contribution/fallback, Tiny Tickets per-tenant disable/enable with API-prefix and module-meta gating, routing owned by TT while users/groups/mail queues/outbox remain enabled, permission gating.
