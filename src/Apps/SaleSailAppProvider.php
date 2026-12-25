@@ -85,7 +85,9 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
             $app->store,
             $app->usersRepo,
             $app->privacy,
-            $app->authorization
+            $app->authorization,
+            $app->groupsRepo,
+            $app->appSettings
         );
         $app->saleSailService = new SaleSailService(
             $app->saleSailRepo,
@@ -99,7 +101,8 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
             $app->authorization,
             $app->appEvents,
             $app->userNotificationService,
-            $app->domainEvents
+            $app->domainEvents,
+            $app->groupsRepo
         );
     }
 
@@ -111,6 +114,80 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
     public function privacyProviders(App $app): array
     {
         return [new SaleSailPrivacyProvider($app->saleSailRepo)];
+    }
+
+    public function appSettings(App $app): array
+    {
+        $normalizeDomain = static function (string $domain): string {
+            $domain = strtolower(trim($domain));
+            $domain = ltrim($domain, '@');
+            $domain = preg_replace('/^https?:\/\//', '', $domain) ?? $domain;
+            $domain = explode('/', $domain)[0];
+            $domain = explode(':', $domain)[0];
+            $domain = rtrim($domain, '.');
+            if (str_starts_with($domain, 'www.')) {
+                $domain = substr($domain, 4);
+            }
+            return preg_match('/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/', $domain) === 1 ? $domain : '';
+        };
+        return [
+            new \TinyTickets\Settings\AppSettingsDefinition(
+                id: 'sale_sail_mail_settings',
+                appId: 'sale_sail',
+                file: 'sale_sail_mail_settings.json',
+                fields: [
+                    'defaultAccountId' => ['type' => 'string', 'default' => '', 'storage_key' => 'defaultAccountId'],
+                    'allowedDomains' => ['type' => 'string_list', 'default' => [], 'storage_key' => 'allowedDomains'],
+                    'unknownSenderPolicy' => [
+                        'type' => 'enum',
+                        'options' => ['create_lead', 'ignore'],
+                        'default' => 'create_lead',
+                        'storage_key' => 'unknownSenderPolicy',
+                    ],
+                    'sharingMode' => [
+                        'type' => 'enum',
+                        'options' => ['owner_only', 'team_shared', 'tenant_view_all'],
+                        'default' => 'owner_only',
+                        'storage_key' => 'sharingMode',
+                    ],
+                ],
+                permissions: ['read' => 'app:sale_sail:view', 'manage' => 'app:sale_sail:mail.manage'],
+                defaultDocumentLabel: 'Sale Sail mail settings',
+                customValidator: static function (array $doc, array $input, \TinyTickets\Dto\AuthContextDTO $ctx, array $current) use ($app, $normalizeDomain): array {
+                    $errors = [];
+                    $defaultAccountId = trim((string) ($doc['defaultAccountId'] ?? ''));
+                    if ($defaultAccountId !== '') {
+                        $account = $app->mailQueuesRepo->find($ctx->tenant->id, $defaultAccountId);
+                        if ($account === null || !$account->enabled || !$account->outboundEnabled) {
+                            $errors['defaultAccountId'] = 'Choose an enabled outbound mail account.';
+                        }
+                    }
+                    $domains = is_array($doc['allowedDomains'] ?? null) ? $doc['allowedDomains'] : [];
+                    if (count($domains) > 100) {
+                        $errors['allowedDomains'] = 'Up to 100 allowed domains can be configured.';
+                    } else {
+                        foreach ($domains as $domain) {
+                            $value = trim((string) $domain);
+                            if ($value === '' || $normalizeDomain($value) !== $value) {
+                                $errors['allowedDomains'] = 'Enter valid domain names such as partner.example.';
+                                break;
+                            }
+                        }
+                    }
+                    return $errors;
+                },
+                exportPolicy: 'include',
+                audit: true,
+                writeTimestamps: true,
+                metadata: ['schema' => 'sale-sail-mail-settings-v1'],
+                authorize: static function (\TinyTickets\Dto\AuthContextDTO $ctx, string $operation): bool {
+                    if ($operation === 'manage') {
+                        return $ctx->isMasterAdmin() || $ctx->tenantCan('core:admin.tenant') || $ctx->tenantCan('app:sale_sail:mail.manage');
+                    }
+                    return $ctx->can('app:sale_sail:view') || $ctx->can('app:sale_sail:mail.use') || $ctx->can('app:sale_sail:manage') || $ctx->can('app:sale_sail:mail.manage') || $ctx->can('core:admin.tenant');
+                },
+            ),
+        ];
     }
 
     public function exportTransferBlueprint(App $app, string $tenantId): \TinyTickets\Services\AppTransferExport
@@ -189,6 +266,9 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
             $settingsRow = $sections['saleSailMailSettings'];
             $settingsRow['tenantId'] = $realTarget;
             $settingsRow['defaultAccountId'] = '';
+            $settingsRow['sharingMode'] = in_array($settingsRow['sharingMode'] ?? null, ['owner_only', 'team_shared', 'tenant_view_all'], true)
+                ? $settingsRow['sharingMode']
+                : 'owner_only';
             $settingsRow['updatedAt'] = \TinyTickets\Support\Dates::now();
             $counts['saleSailMailSettings'] = 1;
             if (!$dry && $realTarget !== '') {
@@ -206,6 +286,7 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
         $realTarget = $ctx->realTenant();
         $dry = $ctx->dryRun;
         $userMap = &$maps['user'];
+        $groupMap = &$maps['group'];
         $orgMap = &$maps['org'];
         $contactMap = &$maps['contact'];
         $contractMap = &$maps['contract'];
@@ -247,6 +328,11 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
                 $raw['tenantId'] = $realTarget !== '' ? $realTarget : (string) ($raw['tenantId'] ?? '');
                 if (array_key_exists('ownerId', $raw)) {
                     $raw['ownerId'] = $this->mapId($raw['ownerId'], $userMap);
+                }
+                if (array_key_exists('teamId', $raw)) {
+                    $raw['teamId'] = is_string($raw['teamId']) && $raw['teamId'] !== ''
+                        ? ($this->mapId($raw['teamId'], $groupMap) ?? null)
+                        : null;
                 }
                 switch ($sectionName) {
                     case 'saleSailCompanies':

@@ -110,3 +110,127 @@ Domain data-format changes still ship explicit offline `bin/migrate-*` scripts (
 ## Acceptance matrix
 
 The PHP suite covers the tenant isolation matrix: JSON/SQLite/PostgreSQL per-tenant volumes, mixed backend configuration, duplicate emails across tenants, domain/path/query/subdomain resolution, pre-auth branding, realm mismatch rejection, per-tenant blob and cold archive isolation, tenant-runtime job placement and scoped dispatch, app namespace/lifecycle preservation, backup checksum rejection, restore into a fresh volume with attachments, tenant deletion cleanup and read-only mode. PostgreSQL application tests run when `TINY_TICKETS_TEST_POSTGRES_DSN` and `pdo_pgsql` are configured; SQLite tests run when `pdo_sqlite` is loaded.
+
+## Data files reference (moved from README)
+
+
+> Reference material moved from the former README during the #75 documentation cleanup; kept here so no detail is lost.
+
+## Data files reference
+
+Everything is stored in the data directory (`data/` by default). The local JSON control plane keeps only platform files at the root (`secrets.json`, `tenants.json`, `rate_limits.json`, platform `jobs.json`). Each tenant owns a physically isolated volume (`tenants/<tenantId>/` for JSON, a per-tenant SQLite file or a dedicated PostgreSQL database) containing all tenant documents, `archive/<year>/`, Governance lifecycle/stage-2/review/approval/hold/obligation documents, `counters.json`, tenant `jobs.json`, outbox/mail queues, `attachments/`, `drawer_blobs/`, `cold_archive/` and app namespaces. Stage-2 cold archives default inside the tenant blob area (`cold_archive/`) via `ArchiveStorageProviderInterface`/`LocalColdArchiveProvider`; `TINY_TICKETS_COLD_ARCHIVE_DIR` remains an optional provider root override. Each JSON file is a document with a `version` field and a sibling `.lock` file. Files are written with mode `0660`; `secrets.json` is restricted to `0600` on POSIX hosts. See [`docs/storage.md`](storage.md).
+
+The table below lists `secrets.json`, `tenants.json` and `rate_limits.json` at the data root; all other files live inside `tenants/<tenantId>/`.
+
+| File | Contents |
+| --- | --- |
+| `secrets.json` | Application secret and user database with role assignments, auth source/external id and hashed API tokens (not web-served). |
+| `jobs.json` | Platform/global durable job queue in the control plane; tenant-runtime jobs live in each tenant volume (`tenants/<tenantId>/jobs.json` or the tenant SQL volume) with redacted payloads, leases, attempts/backoff, results, errors and idempotency keys. Not exported in tenant bundles; tenant jobs purged on cascade deletion. |
+| `tenants.json` | Tenant registry: id, name, slug, support email, timezone, brand colour, domains, logo URL, login message, encrypted storage profile, timestamps. |
+| `groups.json` | Support groups: id, tenantId, name, code, description, email, routing strategy/cursor, active flag. |
+| `assets.json` | Configuration items (services, software, servers): ITIL attributes, type-specific fields, lifecycle status and decommission record. |
+| `changes.json` | Change requests: classification, plans, schedule window, affected `assetIds`, workflow status, approval/implementation/cancellation fields and audit events. |
+| `change_templates.json` | Tenant change templates / standard change models: defaults, prefilled plans, optional weekly UTC schedule, `preApproved`, active flag and version. |
+| `change_calendar_windows.json` | Change freeze/blackout and maintenance windows: name, type, UTC start/end, description, optional CI ids and active flag. |
+| `releases.json` | Releases/deployments: `REL-...` reference, name/version, owner/support group, status, UTC planned window, optional maintenance window, linked changes, go/no-go checklist, actual start/end, outcome (`deployed`/`rolled_back`/`failed`), notes, rollback reason, verification result, linked incidents and audit events. |
+| `feedback.json` | Post-closure CSAT invitations/responses: ticket snapshot, status, expiration, score, resolved flag, comment, contact consent and submission timestamp. |
+| `pirs.json` | Post-incident reviews: linked incident, status, summary, timeline notes, root cause, what went well/poorly, lessons learned, facilitator and publish date. |
+| `improvement_actions.json` | Continual improvement register: source, owner, priority, status, due date, benefit, progress notes and completion timestamp. |
+| `problems.json` | Problem records: statement, category, priority, owner/group, linked incidents/changes/CIs, workaround, root cause, resolution notes and timeline events. |
+| `service_requests.json` | Service request records: catalogue item, requester, approval/fulfilment state, notes, pricing/quantity/product snapshot metadata and timeline events. |
+| `work_plaza_products.json` | Work Plaza-owned user product/subscription inventory: offering/product key, active/removed status, quantity, pricing lines, source/removal request references, removal catalogue mapping, lifecycle timestamps and manager adjustment events. |
+| `sale_sail_companies.json` | Sale Sail isolated prospect companies: name, website, industry, location/contact fields, status/source, optional shared-team `teamId`, Tiny Tickets converted organisation id and timestamps. |
+| `sale_sail_contacts.json` | Sale Sail isolated prospect contacts: company link, name, email/phone/title, notes, source, optional shared-team `teamId` and Tiny Tickets converted contact id. |
+| `sale_sail_campaigns.json` | Sale Sail campaigns: name, product/portfolio, call context, owned call script, info materials, info-package email template, key messages, objection handling and timestamps. |
+| `sale_sail_leads.json` | Sale Sail leads: campaign link, company profile (industry, employees, turnover, profit trend, key people), contact fields, personal company/contact notes, call-script override, referrer fields, source/status/rating, owner, optional shared-team `teamId`, value/currency (EUR default), call reason/interest/needs, timeline/budget, current solution/incumbents, stakeholders, notes, next step, next-action type/time, best call time, call attempts, do-not-call flag, callback timestamp, checklist state, converted Tiny Tickets links and contact timestamps. |
+| `sale_sail_opportunities.json` | Sale Sail opportunities: optional lead link, company/contact, stage, amount/currency, probability, expected close, owner, optional shared-team `teamId`, checklist state, win/loss reason, closed timestamp and converted Tiny Tickets customer/contract links. |
+| `sale_sail_offers.json` | Sale Sail offer snapshots: mandatory opportunity link (lead derived), title, offer type (`preliminary`/`formal`), amount/currency, status (`draft`/`pending_approval`/`changes_requested`/`prepared`/`sent`/`accepted`/`declined`/`superseded`), customer-facing wording (`bodyText`), internal notes, approval submit/decision actor/time/note, sent timestamp/actor and linked mail message/thread ids, with PDF attachments stored through the shared attachment store (`sale_sail_offer`) and shown as price history on lead and opportunity workspaces. |
+| `sale_sail_activities.json` | Sale Sail calls, emails, info emails, offerings, follow-ups, meetings, notes, tasks and onboarding tasks: lead/opportunity links, subject/body, direction, due/completed timestamps, owner, source and external Message-ID dedupe key. |
+| `sale_sail_mail_threads.json` | Sale Sail CRM mail conversation threads: subject, lead/opportunity/company/contact links, owner, optional shared-team `teamId`, last-message time/count and timestamps. |
+| `sale_sail_mail_messages.json` | Plain-text Sale Sail mail messages (`bodyText` only, no HTML): thread/account/sender/recipient fields, RFC `messageId`/`inReplyTo`/`references`, owner, draft/queued/leased/sent/failed/received state, lease/attempt/error/delivery timestamps and source. |
+| `sale_sail_mail_settings.json` | Typed tenant Sale Sail mail policy (`AppSettingsDefinition sale_sail_mail_settings`): default shared sender account id, explicit allowed inbound domains, unknown-sender policy (`create_lead`/`ignore`), mail sharing mode (`owner_only` default, `team_shared`, `tenant_view_all`), audit/update actor/time. |
+| `sale_sail_mail_agents.json` | Sale Sail mail-agent heartbeat records (agent name/version/accounts/last seen); operational only, never exported. |
+| `app_provider_endpoints.json` | Per-tenant remote app/provider endpoint config: base URL, explicit host allowlist, HTTPS/TLS/SSRF/private-host flags, timeout/response-size/retry bounds, active flag and AES-256-GCM encrypted write-only credentials; sanitized summaries only, excluded from exports/clones/backups and purged on deletion. |
+| `webhook_subscriptions.json` | Tenant outbound webhook subscriptions: name, URL, AES-256-GCM encrypted write-only signing secret, selected event types (`*` or catalog IDs), active flag, allow-listed `X-*` headers and last-delivery summary. Secrets are never returned or exported. |
+| `webhook_events.json` | Tenant canonical domain event outbox (`tiny-tickets.event.v1`): event id/type/version, privacy level, actor, entity id/reference, safe payload snapshot, correlation/idempotency keys and timestamps; operational history, not exported. |
+| `webhook_deliveries.json` | Webhook delivery log: subscription/event links, target URL, status (`queued`/`delivered`/`retrying`/`dead_letter`), attempts, generation, last HTTP status/error and timestamps; operational history, not exported. |
+| `knowledge.json` | KCS knowledge articles: title, summary, body, category, `audience` (`internal` agents-only default or `end_user` for Work Plaza Help), tags, linked CIs, `ownerId`, `reviewIntervalDays`, `reviewDueAt`, `lastReviewedAt`, lifecycle state and events. |
+| `knowledge_feedback.json` | Tenant knowledge helpfulness votes: article id, source (`staff`/`requester`/`public_token`), helpful boolean, optional comment, submitter id/name/role or hashed public token, created timestamp; deduped per user or token. |
+| `knowledge_versions.json` | Immutable knowledge article snapshots: article id, version number, title/summary/body/category/audience/asset tags/owner/review settings/status, source (`created`/`update`/`published`/`restored`/`migrated`), note, creator and timestamp. |
+| `sla_levels.json` | Per-tenant SLA matrix by CI business criticality and environment (response/resolution minutes and availability target). |
+| `sla_calendars.json` | Tenant SLA business calendars: name, IANA timezone, 24/7 flag, weekly working intervals, holiday dates, default/active flags and optional support-group/CI/contract assignments. |
+| `sla_policies.json` | Tenant SLA policy: incident/request/change pause statuses, service-request response/fulfilment targets by priority, change implementation targets by type and near-breach threshold. |
+| `sla_alerts.json` | Idempotent near-breach/breach escalation log keyed by entity, clock and threshold with due/remaining details and queued outbox message reference. |
+| `tenant_categories.json` | Tenant custom categories per object type; immutable base categories come from `config/itsm/*.json`. |
+| `customer_organisations.json` | Customer organisations: name/code/status, account manager, description, LDAP source/directory scope. |
+| `customer_contacts.json` | Customer contacts: organisation, optional linked tenant user, name/email/phone/title/location, VIP, preferred contact, LDAP DN. |
+| `customer_sites.json` | Customer sites: organisation, name, country/location/address, timezone, service hours. |
+| `customer_contracts.json` | Customer contracts/entitlements: reference, status, term dates, support hours, availability, incident SLA overrides and covered CIs. |
+| `views.json` | Saved shared/private cross-entity views: sections, filters, owner, icon, shared default flag. |
+| `view_preferences.json` | Per-user personal default view selection (tenant + user + view id). |
+| `vulnerabilities.json` | Generic imported vulnerability definitions (CVE/identifier, severity/CVSS, affected CPE product/version ranges, references, source). |
+| `archive/<year>/*.json` | Per-tenant archived closed/cancelled/completed records partitioned by terminal year (core ITSM records plus provider packages for Doc Drawer, Scope Crepe projects, Sale Sail, Work Plaza inventory, customers and contracts); excluded from normal active searches but resolvable by id and read-only when applicable. |
+| `governance_lifecycle_*.json`, `governance_archive_holds.json` | Governance lifecycle policies/revision, bounded ledger, stage-2 index/tombstones, review queue, four-eyes approval requests/decisions and legal/retention holds; policies export with blueprints/clones while operational lifecycle state is purged on tenant deletion. |
+| `governance_obligations.json` | Tenant obligation register overrides/custom entries: framework/regulator/recurrence/evidence owner, per-service applicability, configurable notification clocks and evidence acknowledgement status/notes/timestamp/actor; exported with blueprints/clones and purged on tenant deletion. |
+| `attachments.json` | Attachment metadata: id, tenant, entity type/id, sanitised filename, MIME, extension, size, SHA-256, description, uploader and timestamp. Binary blobs live in the owning tenant's blob directory (`attachments/` by default or configured `blobPath`) with generated ids and deny-all `.htaccess` (never committed). |
+| `tenant_value_lists.json` | Tenant custom option-list entries (locations, service hours, availability targets, vendors, operating systems, environments, service catalogue, Work Plaza catalogue categories with icon/colour/order); base entries come from `config/itsm/*.json`. |
+| `tickets.json` | Incident aggregates including requester details and email preference, classification, assignment, linked `assetIds`, SLA state, comments and timeline events. |
+| `routing_rules.json` | Ordered routing rules with match mode, conditions, target group and assignment strategy. |
+| `outbox.json` | Queued, leased, sent and failed mail records with recipient, subject, rendered bodies, queue/message ids, lease state, attempts, transport and error. |
+| `user_notifications.json` | Per-user in-app notification inbox entries: recipient `userId`, `appId`, stable `type`, safe `entityType`/`entityId`/`reference`/`params`, `actionHref`, actor, `createdAt`/`readAt` and optional `dedupeKey`; capped at 200 newest per user, excluded from tenant export/clone/backup as personal operational state and purged on tenant deletion. |
+| `privacy_requests.json` | Tenant privacy/GDPR data-subject requests: reference, type, requester contact, status/verification/deadline metadata, requester-visible and internal audit events, erasure preview, prepared export metadata/bundle (temporary, expires) and intake rate-limit buckets. Export bundles are stripped on tenant export/clone. |
+| `privacy_restrictions.json` | Tenant requester-email processing/email suppression restrictions applied through privacy requests and checked by outbound notification composition. |
+| `counters.json` | Per-tenant sequence counters (stored inside each tenant directory) for incidents, CIs, changes, releases, problems, service requests and knowledge articles (`INC-000001`, `CI-000001`, `CHG-000001`, `REL-000001`, `PRB-000001`, `SR-000001`, `KB-000001`). |
+| `rate_limits.json` | Hashed sign-in throttle buckets (keyed by hash of IP + email). |
+| `mail_queues.json` | Tenant mail accounts (legacy filename): name, 1:1 mailbox/From email, enabled/default/outbound/inbound capability flags and timestamps. |
+| `tenant_directories.json` | Per-tenant LDAP/AD connection config, auto-provisioning/organisation/group attributes and AD group -> role mappings; bind password encrypted with AES-256-GCM (not plaintext). |
+| `mail_agents.json` | Last heartbeat metadata reported by mail agents (name, version, accounts, last error, last seen). |
+
+`secrets.json` schema:
+
+```json
+{
+  "version": 1,
+  "app": {
+    "initialized": true,
+    "appSecret": "<64 hex characters>",
+    "credentialHashSecretEncrypted": "v1:... (AES-256-GCM wrapped key for app-credential secret hashes; survives app-secret rotation)",
+    "secretRotatedAt": "2026-01-01T00:00:00.000Z (optional)",
+    "setupCompletedAt": "2026-01-01T00:00:00.000Z"
+  },
+  "users": [
+    {
+      "id": "usr_...",
+      "tenantId": "ten_...",
+      "name": "Alex Morgan",
+      "email": "alex@example.org",
+      "title": "",
+      "passwordHash": "<password_hash() digest or empty for LDAP users>",
+      "roles": ["core:master_administrator"],
+      "assignments": [
+        {"role": "core:master_administrator", "scopeType": "tenant", "scopeId": null}
+      ],
+      "groupIds": ["grp_..."],
+      "authSource": "local",
+      "externalId": null,
+      "directoryId": null,
+      "accountType": "person",
+      "apiOnly": false,
+      "active": true,
+      "createdAt": "...",
+      "updatedAt": "...",
+      "lastLoginAt": null,
+      "apiTokens": [
+        {"id": "tok_...", "name": "mail-agent-1", "type": "mail_gateway",
+         "abilities": ["core:mail.agent"], "tokenHash": "<sha256>", "createdAt": "...", "lastUsedAt": null}
+      ]
+    }
+  ]
+}
+```
+
+The file holds password hashes (not plaintext passwords), scoped role assignments, support-group memberships, hashed API tokens, optional LDAP linkage, plus the application secret used to sign unsubscribe tokens and encrypt directory bind passwords. It lives outside `public/` and is never served by the web server. `data/.htaccess` additionally denies all access if a host is misconfigured. Plaintext passwords and plaintext API tokens are never stored, and the API never returns `passwordHash` or token hashes.
+
+## Storage capabilities and migration
+
+The active tenant storage volume advertises explicit limits through `StorageCapabilitiesDTO` (`GET /api/health` -> `data.storage` and `/api/auth/context` -> `storage`): driver, tenant-scoped tree, archive partitions, transactions, multi-writer safety, full-text history search and materialized read models. JSON is the dependency-free default per-tenant volume for small/demo/test deployments; SQL/PDO (per-tenant SQLite file, dedicated per-tenant PostgreSQL database) is implemented behind the same repository contracts. Repository contract scenarios live in `tests/storage_contract.php` and run against JSON, SQLite (when `pdo_sqlite` is loaded) and PostgreSQL when `TINY_TICKETS_TEST_POSTGRES_DSN` is set. See [`docs/storage.md`](storage.md) for the tenant volume layout, blob storage, backup/restore, capability boundary and scoped search contract.

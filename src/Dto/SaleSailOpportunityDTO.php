@@ -37,6 +37,7 @@ final class SaleSailOpportunityDTO
         public ?string $convertedContractId = null,
         public ?string $convertedAt = null,
         public string $winReason = '',
+        public ?string $teamId = null,
     ) {
     }
 
@@ -78,6 +79,7 @@ final class SaleSailOpportunityDTO
             $n('convertedContractId'),
             $n('convertedAt'),
             (string) ($data['winReason'] ?? ''),
+            $n('teamId'),
         );
     }
 
@@ -110,6 +112,7 @@ final class SaleSailOpportunityDTO
             'convertedContractId' => $this->convertedContractId,
             'convertedAt' => $this->convertedAt,
             'winReason' => $this->winReason,
+            'teamId' => $this->teamId,
         ];
     }
 }

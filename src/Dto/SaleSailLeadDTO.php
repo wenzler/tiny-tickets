@@ -64,6 +64,7 @@ final class SaleSailLeadDTO
         public string $referrerEmail = '',
         public string $referrerPhone = '',
         public ?string $referredFromLeadId = null,
+        public ?string $teamId = null,
     ) {
     }
 
@@ -131,6 +132,7 @@ final class SaleSailLeadDTO
             (string) ($data['referrerEmail'] ?? ''),
             (string) ($data['referrerPhone'] ?? ''),
             $n('referredFromLeadId'),
+            $n('teamId'),
         );
     }
 
@@ -188,6 +190,7 @@ final class SaleSailLeadDTO
             'referrerEmail' => $this->referrerEmail,
             'referrerPhone' => $this->referrerPhone,
             'referredFromLeadId' => $this->referredFromLeadId,
+            'teamId' => $this->teamId,
         ];
     }
 }

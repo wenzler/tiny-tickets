@@ -97,3 +97,174 @@ This release adds the next layer of ITIL process objects on top of incidents, ch
 ## Lifecycle archiving
 
 Closed history grows without bound in any ITSM. `bin/archive-records` moves terminal incidents, changes, problems and service requests older than N days into `data/tenants/<tenantId>/archive/<year>/<type>.json` (partitioned by terminal year per tenant). Active lists exclude archived records; details remain resolvable by id but read-only; incidents expose `archived=hide|include|only`; reports include archived incidents for prior-year SLO trends. See [`docs/archiving.md`](archiving.md).
+
+## Core ITSM rules and workflows (moved from README)
+
+
+> Reference material moved from the former README during the #75 documentation cleanup; kept here so no detail is lost.
+
+## Core ITSM rules reference
+
+All values below come from the `config/itsm/*.json` fragments.
+
+### Statuses and workflow
+
+Statuses: `new`, `assigned`, `in_progress`, `on_hold`, `resolved`, `closed`, `cancelled`. Active statuses (counted as open on the dashboard) are `new`, `assigned`, `in_progress`, `on_hold`.
+
+| From | Allowed next statuses |
+| --- | --- |
+| `new` | `assigned`, `in_progress`, `cancelled` |
+| `assigned` | `in_progress`, `on_hold`, `cancelled` |
+| `in_progress` | `on_hold`, `resolved`, `cancelled` |
+| `on_hold` | `in_progress`, `resolved`, `cancelled` |
+| `resolved` | `closed`, `in_progress` (reopen) |
+| `closed` | `in_progress` (reopen) |
+| `cancelled` | none (terminal; no updates or comments) |
+
+Additional rules:
+
+- Assigning a group or assignee to a `new` incident moves it to `assigned` automatically.
+- Moving to `resolved` or `closed` requires a resolution code and resolution notes (at least 5 characters).
+- Reopening (`resolved`/`closed` -> `in_progress`) clears `resolvedAt`, `closedAt`, the resolution code and notes. Resolution details can be corrected while the incident stays resolved or closed.
+- A requester's public reply on a `resolved` or `closed` incident automatically reopens it to `in_progress` (internal notes and staff replies do not).
+- Updates may include `version`; if it does not match the stored ticket version the API returns `409 version_conflict`.
+
+### Configuration items (asset management)
+
+Basic CMDB records are stored in `assets.json`. Every CI has a per-tenant human number (`CI-000001`, ...), a stable `ciNumber`, a tenant id and these common ITIL-style attributes:
+
+| Attribute | Notes |
+| --- | --- |
+| CI name and description | Required name (2-120 chars) and optional description. |
+| CI type | `service`, `software` or `server` (from `assetTypes` in `config/itsm/assets.json`). |
+| Lifecycle status | `planned`, `active`, `maintenance` or `decommissioned` (from `assetLifecycleStatuses`). New CIs default to `active`. `decommissioned` can only be set through the decommission action. |
+| Business criticality | `critical`, `high`, `medium` or `low`. |
+| Environment | `production`, `staging`, `test`, `development` or `disaster_recovery`. |
+| Ownership & support | Optional CI owner (a user in the tenant) and support group. |
+| Location | Optional physical or logical location. |
+| Governance dates | Optional `goLiveDate`, `endOfSupportDate` (cannot precede go-live) and `reviewDate` (`YYYY-MM-DD`). |
+| Notes | Optional free-text notes (2,000 chars). |
+
+Type-specific fields (fields that do not apply to a CI's type are cleared when its type changes):
+
+- **Service:** service hours, availability target.
+- **Software:** vendor, version, licence type (`commercial`, `open_source`, `saas`, `freeware`, `internal`, `other`), licence count (0-1,000,000) and licence expiry.
+- **Server:** hostname/FQDN, IPv4/IPv6 address, operating system, vendor/manufacturer, model, serial number and a tenant-unique asset tag.
+
+Incident links and decommission rules:
+
+- Staff roles with `app:tiny_tickets:tickets.update` can relate an incident to zero, one or more CIs in the incident create/edit form. Requesters cannot link CIs through the API. Linked CIs are shown in the incident sidebar as summaries (name, CI number, type, lifecycle and criticality) and `ci_links_changed` audit events (staff-only) record added/removed links.
+- Decommissioned CIs are hidden from new incident links, cannot be linked to new incidents, cannot be edited and cannot be decommissioned again. Existing links to them are kept and labelled "Decommissioned".
+- `POST /api/assets/{id}/decommission` requires a reason (3-500 chars), records `decommissionedAt`, `decommissionReason` and `decommissionedById`, and is refused with `409 asset_in_use` while any incident in an active status (`new`, `assigned`, `in_progress`, `on_hold`) is linked to the CI. Resolved, closed and cancelled incidents do not block decommissioning.
+- `POST /api/assets/{id}/reactivate` returns a decommissioned CI to `active` and clears the decommission record (the previous reason is not retained).
+- The asset register page (`#/admin/assets`) supports type/lifecycle/criticality/environment filters, a detail view with linked incidents (scoped to the viewer's incident access), and decommission/reactivate actions.
+- Incident email notifications do not include linked CIs.
+
+### Change management
+
+Changes live in `changes.json` and get per-tenant references (`CHG-000001`, ...). Fields: title, description (what is changing), reason for change, type (`standard`, `normal`, `emergency`), risk (`low`, `medium`, `high`, `critical`), impact (`low`, `medium`, `high`), category, planned start/end (stored in UTC), affected CIs (`assetIds`, at least one), implementation plan, rollback/back-out plan, test plan. Implementation, rollback and test plans are required (10-5,000 characters each). Draft/submitted/rejected changes can be edited; approved, in-progress and past changes are read-only. Editing a rejected change returns it to draft for resubmission.
+
+**Workflow and approval**
+
+| From | Action | To | Who / notes |
+| --- | --- | --- | --- |
+| - | Create | `draft` | `app:tiny_tickets:changes.manage` (app:tiny_tickets:change_coordinator, app:tiny_tickets:change_manager, core:master_administrator). |
+| `draft` / `rejected` | Submit (`POST /api/changes/{id}/submit`) | `submitted` | `app:tiny_tickets:changes.manage`. Clears any previous decision. |
+| `submitted` | Approve (`POST /api/changes/{id}/approve`) | `approved` | `app:tiny_tickets:changes.approve` (app:tiny_tickets:change_manager, core:master_administrator), **not the creator**, and only when there are no collisions. Optional note up to 500 chars. |
+| `submitted` | Reject (`POST /api/changes/{id}/reject`, `{reason}`) | `rejected` | `app:tiny_tickets:changes.approve`, **not the creator**. Reason 3-500 chars required. |
+| `submitted` | Edit (`PATCH`) | `submitted` | `app:tiny_tickets:changes.manage`; useful to resolve collisions before approval. |
+| `approved` | Start (`POST /api/changes/{id}/start`) | `in_progress` | `app:tiny_tickets:changes.manage`; blocked while collisions exist. |
+| `in_progress` | Complete (`POST /api/changes/{id}/complete`, `{outcome, implementationNotes?}`) | `completed` or `failed` | `app:tiny_tickets:changes.manage`; `outcome` is `completed` or `failed` (failed/rolled back). Notes up to 2,000 chars. |
+| `draft` / `submitted` / `approved` | Cancel (`POST /api/changes/{id}/cancel`, `{reason}`) | `cancelled` | `app:tiny_tickets:changes.manage`; reason 3-500 chars required. |
+
+`app:tiny_tickets:changes.manage` is granted to `app:tiny_tickets:change_coordinator`, `app:tiny_tickets:change_manager` and (by wildcard) `core:master_administrator`. `app:tiny_tickets:changes.approve` is granted to `app:tiny_tickets:change_manager` and `core:master_administrator`. Scoped assignments (queue/CI) restrict which changes a user can see/manage/approve; change roles have no incident or asset-management permissions unless combined with another role.
+
+**Collision handling**
+
+- Every active change is checked against other changes in `approved` or `in_progress` status that share at least one affected CI, excluding itself.
+- If the other change is `in_progress`, it collides regardless of planned windows (`reason: in_progress`).
+- If the other change is `approved` and the planned windows overlap (`startA < endB && startB < endA`), it collides (`reason: overlap`).
+- Drafts, submitted, approved and in-progress changes show a live collision list/count on the overview and detail pages. **Approval and start return `409 change_collision`** with the collision list in `error.details.collisions` while any collision remains. Editing a submitted change (for example moving its window or changing CIs) updates the collision check immediately. Once the conflicting change is cancelled or moves to a past status, the block clears.
+- Collisions are scoped per tenant and use the stored UTC timestamps.
+
+**Overview: Current / Upcoming / Past**
+
+`GET /api/changes` returns `{scope, ownedCiCount, current, upcoming, past, counts}`:
+
+- **Current:** `in_progress`.
+- **Upcoming:** `draft`, `submitted`, `approved` (sorted by planned start ascending).
+- **Past:** `completed`, `failed`, `rejected`, `cancelled` (sorted by planned start descending).
+
+Full-scope users (`app:tiny_tickets:changes.viewAll`) see changes in scope with creator, type, status, risk, impact, schedule window, affected CIs, collision count and links to the detail page. The overview includes Current / Upcoming / Past / Collisions counters.
+
+**Who sees what**
+
+- **Full (`app:tiny_tickets:changes.viewAll`):** `app:tiny_tickets:change_coordinator`, `app:tiny_tickets:change_manager`, `core:master_administrator` - changes in assignment scope (tenant, support queue or CI) with full detail: description, reason, plans, schedule, affected CIs, approval/implementation/cancellation info, collision list, capability flags and audit timeline (`change_created`, `change_updated`, `change_submitted`, `change_approved`, `change_rejected`, `change_started`, `change_completed`, `change_failed`, `change_cancelled`).
+- **Basic for CI owners (everyone else, based on ownership rather than role):** a user who is recorded as `ownerId` on an affected CI sees `approved`, `in_progress`, `completed` and `failed` changes affecting **their own CIs only**. The basic projection exposes reference, title, description, reason, type, status, risk, impact label, planned start/end and only the owned affected CIs. It never includes implementation/rollback/test plans, approvals, decisions, collision data, audit events or other CIs. Draft, submitted, rejected and cancelled changes are hidden from CI owners. The **My CI changes** overview uses the same Current / Upcoming / Past grouping.
+- **My CIs:** users without `app:tiny_tickets:assets.view` who own CIs get a read-only **My CIs** page with detailed CI information (lifecycle, classification, environment, location, linked incidents within their scope) and no edit/decommission actions. Staff with `app:tiny_tickets:assets.view` use the full Assets & CIs page. CI owners can be any tenant user, including requesters.
+
+### Priority matrix
+
+Priority is derived from impact (rows) and urgency (columns):
+
+| Impact \ Urgency | High | Medium | Low |
+| --- | --- | --- | --- |
+| **High** | `critical` | `high` | `medium` |
+| **Medium** | `high` | `medium` | `low` |
+| **Low** | `medium` | `low` | `low` |
+
+`majorIncident: true` forces priority to `critical` (P1) regardless of the matrix.
+
+### SLA policy
+
+Tenant business calendars (`sla_calendars.json`) define weekly working intervals in an IANA timezone, holidays and assignments to contracts, CIs/services and support groups; tenants without calendars keep the legacy 24/7 UTC behaviour. Incident targets use contract/customer entitlement -> service/CI SLA matrix -> priority defaults, while service requests and changes use the tenant SLA policy maps. `#/sla` (API `/api/sla-calendars`, `/api/sla-policy`, `/api/sla-alerts`) manages calendars, policy and alerts; ticket/service-request/change detail shows the effective policy source, calendar and pause history. `php bin/sla-check` detects near-breach/breach thresholds idempotently and queues staff escalation pointers through the outbox. See [`docs/sla-calendars.md`](sla-calendars.md).
+
+| Priority | Label | Response target | Resolution target |
+| --- | --- | --- | --- |
+| `critical` | P1 - Critical | 15 minutes | 240 minutes (4 hours) |
+| `high` | P2 - High | 30 minutes | 480 minutes (8 hours) |
+| `medium` | P3 - Medium | 120 minutes | 1440 minutes (24 hours) |
+| `low` | P4 - Low | 480 minutes | 2880 minutes (48 hours) |
+
+- Targets are copied onto the ticket when it is created.
+- The first public reply from staff (a user with `app:tiny_tickets:tickets.update`) stops the response clock; resolving or closing also stops it if it has not already been stopped.
+- Moving to `on_hold` (or another configured incident pause status) pauses only the resolution clock. Leaving it adds the paused duration to the resolution due date and records pause history/events.
+- Reopening adds the time spent `resolved` or `closed` back to the resolution due date, so waiting on the requester does not count against SLA.
+- Changing priority recalculates both targets from `createdAt`, preserving accumulated paused time.
+- Cancelled incidents are never reported as breached; their resolution state is `cancelled`.
+- A pending resolution is flagged `atRisk`/near breach when it is not paused and the remaining time is at most the larger of 15 minutes or the configured near-breach percentage (default 20%) of the resolution target.
+
+### Roles, scopes and capabilities
+
+Role definitions live in `config/itsm/roles.json` and permission grants in `config/itsm/permissions.json`; role assignment semantics, BMC Helix-style naming and directory integration are documented in [`docs/roles-and-directory.md`](roles-and-directory.md).
+
+| Role | Scope | Capabilities |
+| --- | --- | --- |
+| `core:platform_administrator` | Platform | Platform control-plane principal (`tenantId: null`): `core:admin.platform`, `core:admin.tenants`, `core:admin.storage`; provisions tenants, domains/DNS policy, storage providers/regions, app catalogue and platform health/settings. No tenant business data access unless also granted `core:tenant_administrator` assignments (specific tenants or `all_tenants`). |
+| `core:master_administrator` | Global (temporary compatibility) | Temporary composition of platform administration plus an all-tenants `tenant_administrator` grant; wildcard `*`. Kept for existing installations; prefer `core:platform_administrator` plus explicit tenant-administrator assignments. Records have `tenantId: null` and are not tenant users. |
+| `core:tenant_administrator` | Tenant (one or many) | Regular tenant-scoped administration role assigned over one or more tenants (`scopeType: tenant` with `scopeId`, or `all_tenants` grant) and, for pdo/pgsql/JSON, never above the tenant boundary. `core:admin.users`, `core:admin.groups`, `admin.routing`, `core:admin.notifications`, `core:admin.tenant`, `core:admin.storage`, `core:admin.mail`, `app:tiny_tickets:assets.view`/`app:tiny_tickets:assets.manage`, full incident workflow, `app:tiny_tickets:changes.viewBasic`. |
+| `core:delegated_admin` | Tenant / bounded `admin_area` | Delegated tenant administration role with one or more `admin_area` scopes (`users`, `groups`, `mail`, `audit`): `core:delegated.users`, `core:delegated.groups`, `core:delegated.mail`, `core:delegated.audit`. Limited to the named area(s); cannot edit tenant/delegated administrators, grant delegated/privileged roles or change tenant settings. See [`docs/authorization-hardening.md`](authorization-hardening.md). |
+| `app:tiny_tickets:incident_manager` | Tenant / queue / CI | `app:tiny_tickets:tickets.viewAll`, create/update/assign/commentInternal, `app:tiny_tickets:major_incidents.manage`, `core:admin.groups`/`routing`/`notifications`, `app:tiny_tickets:assets.view`/`app:tiny_tickets:assets.manage`, `app:tiny_tickets:changes.viewBasic`. |
+| `app:tiny_tickets:incident_coordinator` | Tenant / queue / CI | `app:tiny_tickets:tickets.viewGroup`, create/createOnBehalf/update/assign/commentInternal, `app:tiny_tickets:major_incidents.manage`, `app:tiny_tickets:assets.view`, `app:tiny_tickets:changes.viewBasic`. |
+| `app:tiny_tickets:change_manager` | Tenant / queue / CI | `app:tiny_tickets:changes.viewAll`, `app:tiny_tickets:changes.manage`, `app:tiny_tickets:changes.approve` (four-eyes; sole eligible change manager self-approval audited, strict toggle blocks it). |
+| `app:tiny_tickets:change_coordinator` | Tenant / queue / CI | `app:tiny_tickets:changes.viewAll`, `app:tiny_tickets:changes.manage`. |
+| `app:tiny_tickets:configuration_manager` | Tenant / queue / CI | `app:tiny_tickets:assets.view`, `app:tiny_tickets:assets.manage`, `app:tiny_tickets:changes.viewBasic`. |
+| `core:message_gateway` | Tenant | `core:mail.agent` for message-gateway API tokens / `bin/mail-agent`. |
+| `app:tiny_tickets:ci_discovery` | Tenant | `app:tiny_tickets:ci.register`, `app:tiny_tickets:ci.updateAny` for discovery/autoregistration tokens. |
+| `app:tiny_tickets:service_requester` | Tenant | `app:tiny_tickets:tickets.create`, `app:tiny_tickets:service_requests.create`, `app:tiny_tickets:service_requests.viewOwn` (own submissions only; no KCS/change workspace). |
+
+**Scoped assignments.** Each user record stores `assignments: [{role, scopeType, scopeId}]` where `scopeType` is `platform` (platform admins), `all_tenants` (tenant-admin grant across all tenants), `tenant` (`scopeId` null for the active tenant or a tenant id for a tenant-list grant), `queue` (support group/team id), `ci` (asset id), `project`, `drawer`, `team` (shared kernel Teams & groups id; team managers are role assignments at `team:<groupId>`) or `admin_area` (delegated administration). `roles` is kept as the derived distinct role list for compatibility. Multiple assignments combine additively; for example `app:tiny_tickets:incident_coordinator @ queue:Network Team`, `app:tiny_tickets:configuration_manager @ ci:CI-000001` and `app:tiny_tickets:change_manager @ tenant` on the same user. The `role`/`roles` input shorthand still creates tenant-scoped assignments; role ids themselves must be canonical namespaced ids from `config/itsm/roles.json` (old pre-namespacing keys are not accepted at runtime).
+
+**Administration rules:**
+
+- `core:platform_administrator` accounts (and compatibility `core:master_administrator`) create/delete tenants and manage platform control. Platform principals are control-plane records (`tenantId: null`), excluded from tenant user lists/support groups/CI ownership, and enter tenant data only through explicit `core:tenant_administrator` assignments (`tenant:<id>` or `all_tenants`). Platform administrators appoint tenant administrators and grant/revoke privileged roles; tenant administrators manage non-administrative tenant users inside their assigned tenants.
+- `core:tenant_administrator` can manage non-administrative users/role assignments inside their tenant (local users in a local tenant; directory-provisioned users in an LDAP tenant); nobody can change their own roles/assignments or deactivate themselves; the last active master administrator cannot be demoted or deactivated.
+- Identity namespace is enforced per tenant: a local tenant uses local accounts; a tenant with a configured directory requires every tenant account (people, tenant administrators and service accounts) to be `authSource: ldap` with an `externalId` DN. Global `core:platform_administrator` and `core:master_administrator` records (`tenantId: null`) sit in the control plane and are always local installation accounts. Local interactive accounts need a password meeting the password policy (`password_hash()` stored); LDAP interactive accounts have no local password hash. Service / API-key-only accounts have `accountType: service` or `apiOnly: true`, no interactive password, and can only use bearer API tokens.
+- API tokens are per-user, hashed, shown once and restricted by type (`full`, `mail_gateway`, `sale_sail_inbound`, `sale_sail_mail_gateway`, `ci_register`, `ci_register_update`). `full` inherits the user's role permissions; other types require the corresponding role capabilities.
+
+**Visibility and object scopes:**
+
+- **Incidents:** `app:tiny_tickets:tickets.viewAll` at tenant scope sees every incident in the active tenant. Otherwise incidents are visible if the user is the requester, assignee, reporter, member of the routed support group, or has a queue/CI-scoped assignment granting `app:tiny_tickets:tickets.viewAll`/`app:tiny_tickets:tickets.viewGroup`/`app:tiny_tickets:tickets.update` that covers the incident's group or linked CIs. Scoped updates require `app:tiny_tickets:tickets.update` on the ticket's queue/CI (or assignee/reporter); requesters see only incidents whose requester email matches theirs.
+- **Configuration items:** `app:tiny_tickets:assets.view`/`app:tiny_tickets:assets.manage` at tenant scope see/manage all CIs. Scoped assignments see only CIs they own, whose support group matches a scoped queue, or whose id matches a scoped CI; owners still get detailed My CIs/basic change information. `app:tiny_tickets:ci.register` tokens can create new CIs; `app:tiny_tickets:ci.updateAny` tokens can list/update any CI in the tenant but cannot decommission.
+- **Changes:** full visibility (`app:tiny_tickets:changes.viewAll`) is filtered by assignment scope (tenant, affected CIs' support queues, or affected CI ids); CI owners without change roles still see only basic information for approved/past changes affecting owned CIs. Manage/approve actions require `app:tiny_tickets:changes.manage`/`app:tiny_tickets:changes.approve` in the change's scope and (for approval) a different user from the creator.
+- **Tenant isolation:** every repository query and mutation is keyed by tenant id; tenant users cannot read or modify another tenant's data.

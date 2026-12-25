@@ -119,13 +119,9 @@ final class SaleSailModule implements ModuleInterface, AuthorizationPolicyContri
             return $meta;
         }
         $tenantId = $ctx->tenant->id;
-        $owners = [];
-        foreach ($app->usersRepo->forTenant($tenantId) as $user) {
-            if ($user->active && $app->saleSailService->isSalesUser($user)) {
-                $owners[] = ['id' => $user->id, 'label' => $user->name];
-            }
-        }
+        $owners = $app->saleSailService->ownerOptions($ctx);
         $meta['saleSailOwners'] = $owners;
+        $meta['saleSailTeams'] = $app->saleSailService->teamOptions($ctx);
         $options = $app->saleSailService->metadataOptions($ctx);
         $meta['saleSailCompanies'] = array_map(
             static fn (SaleSailCompanyDTO $c): array => ['id' => $c->id, 'name' => $c->name, 'label' => $c->name],

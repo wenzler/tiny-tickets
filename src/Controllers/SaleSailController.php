@@ -24,7 +24,7 @@ final class SaleSailController
     public function overview(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->overview($ctx, $this->query($request, ['ownerId', 'owner']))]);
+        return Response::json(['data' => $this->saleSail->overview($ctx, $this->query($request, ['ownerId', 'owner', 'teamId']))]);
     }
 
     public function checklist(Request $request): Response
@@ -63,7 +63,7 @@ final class SaleSailController
     public function leads(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->leads($ctx, $this->query($request, ['status', 'search', 'q', 'reminder', 'ownerId', 'owner']))]);
+        return Response::json(['data' => $this->saleSail->leads($ctx, $this->query($request, ['status', 'search', 'q', 'reminder', 'ownerId', 'owner', 'teamId']))]);
     }
 
     public function createLead(Request $request): Response
@@ -105,7 +105,7 @@ final class SaleSailController
     public function opportunities(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->opportunities($ctx, $this->query($request, ['stage', 'search', 'q', 'ownerId', 'owner']))]);
+        return Response::json(['data' => $this->saleSail->opportunities($ctx, $this->query($request, ['stage', 'search', 'q', 'ownerId', 'owner', 'teamId']))]);
     }
 
     public function createOpportunity(Request $request): Response
@@ -219,7 +219,7 @@ final class SaleSailController
     public function companies(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->companies($ctx, $this->query($request, ['search', 'q']))]);
+        return Response::json(['data' => $this->saleSail->companies($ctx, $this->query($request, ['search', 'q', 'teamId']))]);
     }
 
     public function createCompany(Request $request): Response
@@ -243,7 +243,7 @@ final class SaleSailController
     public function contacts(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->contacts($ctx, $this->query($request, ['search', 'q']))]);
+        return Response::json(['data' => $this->saleSail->contacts($ctx, $this->query($request, ['search', 'q', 'teamId']))]);
     }
 
     public function createContact(Request $request): Response
@@ -303,7 +303,7 @@ final class SaleSailController
     public function reports(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->saleSail->reports($ctx, $this->query($request, ['ownerId', 'owner']))]);
+        return Response::json(['data' => $this->saleSail->reports($ctx, $this->query($request, ['ownerId', 'owner', 'teamId']))]);
     }
 
     public function inbound(Request $request): Response
@@ -330,7 +330,7 @@ final class SaleSailController
     public function mailThreads(Request $request): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->mail->threads($ctx, $this->query($request, ['leadId', 'opportunityId', 'companyId', 'contactId', 'status', 'ownerId', 'owner']))]);
+        return Response::json(['data' => $this->mail->threads($ctx, $this->query($request, ['leadId', 'opportunityId', 'companyId', 'contactId', 'status', 'ownerId', 'owner', 'teamId']))]);
     }
 
     public function showMailThread(Request $request, array $params): Response

@@ -171,6 +171,7 @@ final class DemoSeeder
             ['applications', 'Applications & Data', 'APPS', 'Business applications, integration and databases.'],
             ['security', 'Security', 'SECURITY', 'Identity, endpoint and security operations.'],
             ['workplace', 'Workplace Technology', 'WORKPLACE', 'End-user devices, collaboration and onboarding.'],
+            ['sales', 'North America Sales', 'SALES-NA', 'Sales team for North America prospects and shared CRM mail.'],
         ] as [$key, $name, $code, $description]) {
             $group = $this->app->groupService->create($tenantMasterCtx, [
                 'name' => $name, 'code' => $code, 'description' => $description,
@@ -282,8 +283,8 @@ final class DemoSeeder
             ['demo-governance-board', 'demo-governance-board@northwind.example', 'Demo Governance Board', 'Governance Board', ['core:governance_board'], []],
             ['demo-governance-reviewer', 'demo-governance-reviewer@northwind.example', 'Demo Governance Reviewer', 'Governance Reviewer', ['core:governance_reviewer'], []],
             ['demo-governance-auditor', 'demo-governance-auditor@northwind.example', 'Demo Governance Auditor', 'Governance Auditor', ['core:governance_auditor'], []],
-            ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], []],
-            ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], []],
+            ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], [$this->groups['sales']['id'] ?? '']],
+            ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], [$this->groups['sales']['id'] ?? '']],
         ];
         foreach ($defs as [$login, $email, $name, $title, $roles, $groupIds]) {
             if ($this->demoAccountExists($email)) {
@@ -1895,6 +1896,7 @@ final class DemoSeeder
             $now = Dates::now();
             $ownerId = $this->userId('demo-sales-rep') ?? $this->userId('demo');
             $managerId = $this->userId('demo-sales-manager') ?? $ownerId;
+            $salesTeamId = $this->groupId('sales');
             $campaign = new SaleSailCampaignDTO(
                 id: Ids::new('ssm'), tenantId: $tenantId, name: 'Managed Service Desk - Q3 outbound', product: 'Managed Service Desk',
                 context: 'Outbound campaign to operations and IT leaders at growing companies. Lead with slow triage, shared-inbox pain and predictable per-user support.',
@@ -1909,14 +1911,19 @@ final class DemoSeeder
             $this->app->saleSailRepo->saveCampaign($campaign);
             $companyA = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Harbour Logistics Ltd', 'https://harbour-logistics.example', 'Transport & logistics', '+44 20 7946 0110', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Regional freight operator evaluating a managed service desk pilot.', null, null, $now, $now);
             $contactA = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyA->id, 'Priya Nair', 'priya.nair@harbour-logistics.example', '+44 7700 900110', 'Operations Director', 'Decision maker for service operations.', 'outbound_call', null, null, $now, $now);
+            $companyA->teamId = $salesTeamId;
+            $contactA->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveCompany($companyA);
             $this->app->saleSailRepo->saveContact($contactA);
             $checklistNew = ['research_company' => true, 'find_decision_maker' => true, 'confirm_person' => true];
             $leadNew = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyA->id, $contactA->id, $companyA->name, $contactA->name, $contactA->email, $contactA->phone, $contactA->jobTitle, 'outbound_call', 'working', 'warm', $ownerId, 24000.0, 'EUR', 'Uses a shared inbox for IT issues; frustrated by slow triage.', 'Book a 20-minute discovery call for Tuesday morning.', $checklistNew, null, null, null, null, null, null, $now, $now, 'Slow triage and shared inbox pain', null, 'Cut triage delays and give staff a single service desk', 'Before the Q3 renewal', '', $this->date(2) . 'T09:30:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Regional freight operator with two depots using a shared mailbox.', 'Priya owns service operations and is the main decision maker.');
+            $leadNew->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveLead($leadNew);
 
             $companyB = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, 'Meadow Retail Group', 'https://meadow-retail.example', 'Retail', '+44 20 7946 0120', 'Manchester', 'United Kingdom', 'active', 'referral', 'Existing customer expansion: interested in a service desk uplift.', null, null, $now, $now);
             $contactB = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $companyB->id, 'Tom Alvarez', 'tom.alvarez@meadow-retail.example', '+44 7700 900120', 'Head of IT Service', 'Technical evaluator and budget holder for the uplift.', 'referral', null, null, $now, $now);
+            $companyB->teamId = $salesTeamId;
+            $contactB->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveCompany($companyB);
             $this->app->saleSailRepo->saveContact($contactB);
             $allDone = [];
@@ -1924,9 +1931,11 @@ final class DemoSeeder
                 $allDone[$item['id']] = true;
             }
             $leadQualified = new SaleSailLeadDTO(Ids::new('ssl'), $tenantId, $companyB->id, $contactB->id, $companyB->name, $contactB->name, $contactB->email, $contactB->phone, $contactB->jobTitle, 'referral', 'qualified', 'hot', $managerId, 36000.0, 'EUR', 'Wants a six-month managed service desk pilot with quarterly review.', 'Confirm start date and prepare draft contract.', $allDone, null, null, null, null, null, null, $now, $now, 'Wants a six-month managed service desk pilot with quarterly review.', null, 'Wants a six-month managed service desk pilot with quarterly review.', 'Q3 pilot start after budget approval', '35-40k EUR annual', $this->date(3) . 'T14:00:00.000Z', 'call', 0, '', false, '', '', $campaign->id, 'Retail group expanding service desk to stores.', 'Tom is technical evaluator and budget holder.');
+            $leadQualified->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveLead($leadQualified);
 
             $opportunity = new SaleSailOpportunityDTO(Ids::new('sso'), $tenantId, $leadQualified->id, 'Meadow Retail - service desk uplift', $companyB->name, $contactB->name, $contactB->email, 'proposal', 36000.0, 'EUR', 50, $this->date(21), $managerId, 'Sent proposal; follow up on Thursday to confirm the start date.', 'Pilot proposal shared with Tom.', '', $allDone, null, $now, $now);
+            $opportunity->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveOpportunity($opportunity);
             $harbourOpportunity = new SaleSailOpportunityDTO(
                 Ids::new('sso'), $tenantId, $leadNew->id, 'Harbour Logistics - discovery opportunity',
@@ -1934,6 +1943,7 @@ final class DemoSeeder
                 $this->date(14), $ownerId, 'Book a 20-minute discovery call for Tuesday morning.',
                 'Early opportunity prepared alongside the discovery offer.', '', $checklistNew, null, $now, $now
             );
+            $harbourOpportunity->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveOpportunity($harbourOpportunity);
             $this->app->saleSailRepo->saveOffer(new SaleSailOfferDTO(
                 id: Ids::new('ssf'), tenantId: $tenantId, leadId: $leadQualified->id, opportunityId: $opportunity->id,
@@ -1983,6 +1993,7 @@ final class DemoSeeder
                     'defaultAccountId' => $mailAccount->id,
                     'allowedDomains' => [],
                     'unknownSenderPolicy' => 'create_lead',
+                    'sharingMode' => 'team_shared',
                     'updatedAt' => $now,
                     'updatedById' => $ownerId,
                 ]);
@@ -1993,6 +2004,7 @@ final class DemoSeeder
                 leadId: $leadNew->id, opportunityId: null, companyId: $companyA->id, contactId: $contactA->id,
                 ownerId: $ownerId, lastMessageAt: $now, messageCount: 2, createdAt: $now, updatedAt: $now
             );
+            $mailThread->teamId = $salesTeamId;
             $this->app->saleSailRepo->saveMailThread($mailThread);
             $inboundMessage = new SaleSailMailMessageDTO(
                 id: Ids::new('sse'), tenantId: $tenantId, threadId: $mailThread->id,
@@ -2059,6 +2071,8 @@ final class DemoSeeder
             foreach ($coldTable as $index => $row) {
                 $coldCompany = new SaleSailCompanyDTO(Ids::new('ssc'), $tenantId, $row[0], 'https://' . strtolower(str_replace([' ', '&'], ['', ''], $row[0])) . '.example', 'Professional services', '', 'Bristol', 'United Kingdom', 'prospect', 'outbound_call', 'Demo cold-call test contact.', null, null, $now, $now);
                 $coldContact = new SaleSailContactDTO(Ids::new('ssp'), $tenantId, $coldCompany->id, $row[1], $row[2], $row[3], $row[4], 'Demo cold-call test contact.', 'outbound_call', null, null, $now, $now);
+                $coldCompany->teamId = $salesTeamId;
+                $coldContact->teamId = $salesTeamId;
                 $this->app->saleSailRepo->saveCompany($coldCompany);
                 $this->app->saleSailRepo->saveContact($coldContact);
                 $coldChecklist = ['research_company' => true, 'find_decision_maker' => $index % 2 === 0];
@@ -2074,6 +2088,7 @@ final class DemoSeeder
                     callAttempts: 0, bestCallTime: $row[9], doNotCall: false, currentSolution: $row[7], stakeholders: $row[8],
                     campaignId: $campaign->id, companyNotes: 'Demo cold-call test company note.', contactNotes: 'Demo cold-call test contact note.'
                 );
+                $coldLead->teamId = $salesTeamId;
                 $this->app->saleSailRepo->saveLead($coldLead);
             }
         } catch (\Throwable $e) {

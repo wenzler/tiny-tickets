@@ -69,6 +69,65 @@ export function saleSailOwnerOptionsHtml(selected = '', { unassigned = true, all
   return parts.join('');
 }
 
+function defaultSaleSailTeamId() {
+  const teams = Array.isArray(store.state.meta?.saleSailTeams) ? store.state.meta.saleSailTeams : [];
+  return teams.length === 1 ? String(teams[0].id ?? '') : '';
+}
+
+export function saleSailTeamOptionsHtml(selected = '', { all = false, unassigned = false } = {}) {
+  const teams = Array.isArray(store.state.meta?.saleSailTeams) ? store.state.meta.saleSailTeams : [];
+  const parts = [];
+  if (all) parts.push(`<option value=""${selected === '' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.allTeams'))}</option>`);
+  if (unassigned) parts.push(`<option value="unassigned"${selected === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.noTeam'))}</option>`);
+  for (const team of teams) {
+    const id = String(team.id ?? team.value ?? '');
+    if (!id) continue;
+    parts.push(`<option value="${escapeHtml(id)}"${selected === id ? ' selected' : ''}>${escapeHtml(team.label || team.name || id)}</option>`);
+  }
+  return parts.join('');
+}
+
+export function saleSailTeamBadge(row) {
+  const teamId = String(row?.teamId || '');
+  if (!teamId) return '';
+  const label = row?.teamName || (Array.isArray(store.state.meta?.saleSailTeams) ? (store.state.meta.saleSailTeams.find((team) => String(team.id) === teamId)?.label || '') : '') || teamId;
+  return badge(label, 'info', 'bi-people');
+}
+
+export function saleSailOwnershipBadge(row) {
+  const ownership = row?.ownership;
+  if (!ownership || typeof ownership !== 'object') {
+    if (row?.ownerId === null) return badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation');
+    return '';
+  }
+  if (ownership.yours) return badge(t('pages.saleSail.ownershipYours'), 'success', 'bi-person-check');
+  if (ownership.unassigned) return badge(t('pages.saleSail.unassigned'), 'warning', 'bi-person-exclamation');
+  if (ownership.otherTeam) return badge(t('pages.saleSail.ownershipOtherTeam'), 'secondary', 'bi-diagram-3');
+  return badge(t('pages.saleSail.ownershipColleague'), 'light', 'bi-person');
+}
+
+export function saleSailCollisionAlert(row) {
+  const collision = row?.collision;
+  if (!collision || !collision.message) return '';
+  return renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", className: "py-2 px-3 mb-2", dataAttrs: { "data-sale-sail-collision": row?.ownership?.state || 'collision' }, contentHtml: `<div class="small">${escapeHtml(collision.message)}</div>` });
+}
+
+export function saleSailTeamFilterHtml({ id = 'sale-sail-team-filter', attr = 'data-sale-sail-team-filter', value = '', allLabel = '', unassigned = true } = {}) {
+  const teams = Array.isArray(store.state.meta?.saleSailTeams) ? store.state.meta.saleSailTeams : [];
+  if (!teams.length) return '';
+  return `<label class="small text-body-secondary" for="${escapeHtml(id)}">${escapeHtml(t('pages.saleSail.team'))}</label>
+    <select class="form-select form-select-sm" id="${escapeHtml(id)}" ${attr} aria-label="${escapeHtml(t('pages.saleSail.filterByTeamAria'))}">
+      <option value=""${value === '' ? ' selected' : ''}>${escapeHtml(allLabel || t('pages.saleSail.allTeams'))}</option>
+      ${unassigned ? `<option value="unassigned"${value === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.saleSail.noTeam'))}</option>` : ''}
+      ${teams.map((team) => `<option value="${escapeHtml(team.id)}"${value === team.id ? ' selected' : ''}>${escapeHtml(team.label || team.name || team.id)}</option>`).join('')}
+    </select>`;
+}
+
+export function saleSailMailSharingModeLabel(mode) {
+  const key = String(mode || 'owner_only');
+  return tOptional(`domain.saleSail.mailSharingMode.${key}`) ?? (key === 'team_shared' ? 'Team shared' : (key === 'tenant_view_all' ? 'Tenant view all' : 'Owner only'));
+}
+
 export function titleCase(value) {
   return String(value || '').replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
 }
@@ -166,7 +225,8 @@ export async function openLeadModal(lead, onSaved, presets = {}) {
     industry: lead.industry || lead.company?.industry || '', website: lead.website || lead.company?.website || '',
     city: lead.city || lead.company?.city || '', country: lead.country || lead.company?.country || '',
     companyDescription: lead.companyDescription || lead.company?.description || '',
-  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', ...presets };
+    teamId: lead.teamId || '',
+  } : { currency: 'EUR', source: 'outbound_call', status: 'new', rating: 'warm', nextActionType: 'call', doNotCall: false, callAttempts: 0, campaignId: '', industry: '', website: '', city: '', country: '', companyDescription: '', teamId: defaultSaleSailTeamId(), ...presets };
   try {
     const saved = await openFormModal({
       title: lead ? t('ui.saleSailWidgets.editLeadTitle', { company: lead.companyName }) : t('ui.saleSailWidgets.newLeadTitle'),
@@ -205,7 +265,8 @@ export async function openOpportunityModal(opportunity, onSaved, presets = {}) {
     amount: opportunity.amount, currency: opportunity.currency, probability: opportunity.probability,
     expectedCloseDate: opportunity.expectedCloseDate || '', ownerId: opportunity.ownerId || '',
     nextStep: opportunity.nextStep, lostReason: opportunity.lostReason, winReason: opportunity.winReason || '', notes: opportunity.notes,
-  } : { stage: 'prospecting', currency: 'EUR', ...presets };
+    teamId: opportunity.teamId || '',
+  } : { stage: 'prospecting', currency: 'EUR', teamId: defaultSaleSailTeamId(), ...presets };
   try {
     const saved = await openFormModal({
       title: opportunity ? t('ui.saleSailWidgets.editOpportunityTitle', { name: opportunity.name }) : t('ui.saleSailWidgets.newOpportunityTitle'),
@@ -237,6 +298,7 @@ export function opportunityPresetsFromLead(lead) {
     ownerId: lead.ownerId || '',
     nextStep: lead.nextStep || '',
     notes: lead.notes || '',
+    teamId: lead.teamId || defaultSaleSailTeamId(),
     stage: 'qualification',
   };
 }
@@ -495,7 +557,8 @@ export async function openCompanyModal(company, onSaved) {
       values: company ? {
         name: company.name, status: company.status, website: company.website, industry: company.industry,
         phone: company.phone, city: company.city, country: company.country, description: company.description,
-      } : { status: 'prospect' },
+        teamId: company.teamId || '',
+      } : { status: 'prospect', teamId: defaultSaleSailTeamId() },
       onSubmit: async (payload) => (company ? dataSource.updateSaleSailCompany(company.id, payload) : dataSource.createSaleSailCompany(payload)),
     });
     if (saved) {
@@ -515,7 +578,8 @@ export async function openContactModal(contact, onSaved) {
       values: contact ? {
         companyId: contact.companyId || '', name: contact.name, email: contact.email,
         phone: contact.phone, jobTitle: contact.jobTitle, notes: contact.notes,
-      } : {},
+        teamId: contact.teamId || '',
+      } : { teamId: defaultSaleSailTeamId() },
       onSubmit: async (payload) => (contact ? dataSource.updateSaleSailContact(contact.id, payload) : dataSource.createSaleSailContact(payload)),
     });
     if (saved) {
@@ -946,6 +1010,7 @@ export function mailThreadsHtml(threads, { canSend = false, showLinks = false } 
         <div>
           <div class="fw-semibold">${escapeHtml(thread.subject || t('ui.saleSailWidgets.noSubjectFallback'))}</div>
           <div class="small text-body-secondary">${escapeHtml(t(messages.length === 1 ? 'ui.saleSailWidgets.threadMessageCountOne' : 'ui.saleSailWidgets.threadMessageCountMany', { count: String(messages.length) }))}${thread.lastMessageAt ? ` - ${escapeHtml(t('ui.saleSailWidgets.threadLastMessageInline', { date: safeDate(thread.lastMessageAt, true) }))}` : ''}${thread.ownerName ? ` - ${escapeHtml(thread.ownerName)}` : (thread.ownerId === null ? ` - ${escapeHtml(t('pages.problemDetail.unassigned'))}` : '')}</div>
+          <div class="d-flex flex-wrap gap-1 mt-1">${saleSailOwnershipBadge({ ownership: thread.ownership, ownerId: thread.ownerId })}${saleSailTeamBadge(thread)}${thread.sharingMode ? badge(saleSailMailSharingModeLabel(thread.sharingMode), 'secondary', 'bi-shield-lock') : ''}</div>
         </div>
         ${canCompose ? `<div class="d-flex flex-wrap gap-1"><button type="button" class="btn btn-outline-primary btn-sm" data-sale-sail-mail-reply="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-reply me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.replyButton'))}</button><button type="button" class="btn btn-outline-secondary btn-sm" data-sale-sail-mail-forward="${escapeHtml(thread.id || '')}" data-sale-sail-mail-compose-thread><i class="bi bi-forward me-1" aria-hidden="true"></i>${escapeHtml(t('ui.saleSailWidgets.forwardButton'))}</button></div>` : ''}
       </div>
@@ -1198,7 +1263,7 @@ export async function hydrateLeadMailCard(shell, lead, canSend) {
   }
 }
 
-export async function renderMailbox(shell, state = { status: '', ownerId: '' }) {
+export async function renderMailbox(shell, state = { status: '', ownerId: '', teamId: '' }) {
   const canManage = canOperation('sale_sail', 'manage', null, { capabilityFallback: ['app:sale_sail:manage'] });
   const canApproveOffers = canOperation('sale_sail', 'approve', null, { capabilityFallback: ['app:sale_sail:offers.approve'] });
   const canUse = canOperation('sale_sail', 'mail_use', null, { capabilityFallback: ['app:sale_sail:mail.use'] }) || canManage || canOperation('sale_sail', 'mail_manage', null, { capabilityFallback: ['app:sale_sail:mail.manage'] });
@@ -1211,7 +1276,7 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '' }) 
     });
     let data;
     try {
-      data = await dataSource.listSaleSailMailThreads({ status: state.status || '', ownerId: state.ownerId || '' });
+      data = await dataSource.listSaleSailMailThreads({ status: state.status || '', ownerId: state.ownerId || '', teamId: state.teamId || '' });
     } catch (error) {
       shell.contentEl.innerHTML = pageErrorHtml(error, t('ui.saleSailWidgets.mailUnavailableTitle'));
       return;
@@ -1234,6 +1299,8 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '' }) 
         <select class="form-select form-select-sm" id="sale-sail-mail-status-filter" data-sale-sail-mail-status-filter class="form-select form-select-sm tt-max-w-200">${statusOptions.map(([value, label]) => `<option value="${value}"${state.status === value ? ' selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>
         <label class="small text-body-secondary" for="sale-sail-mail-owner-filter">${escapeHtml(t('pages.problemDetail.owner'))}</label>
         <select class="form-select form-select-sm" id="sale-sail-mail-owner-filter" data-sale-sail-mail-owner-filter class="tt-max-w-220"><option value="">${escapeHtml(t('ui.saleSailWidgets.allVisibleMailOption'))}</option><option value="me"${state.ownerId === 'me' ? ' selected' : ''}>${escapeHtml(t('ui.saleSailWidgets.myMailOption'))}</option><option value="unassigned"${state.ownerId === 'unassigned' ? ' selected' : ''}>${escapeHtml(t('pages.problemDetail.unassigned'))}</option>${owners.map((owner) => `<option value="${escapeHtml(owner.id)}"${state.ownerId === owner.id ? ' selected' : ''}>${escapeHtml(owner.label || owner.name || owner.id)}</option>`).join('')}</select>
+        ${saleSailTeamFilterHtml({ id: 'sale-sail-mail-team-filter', attr: 'data-sale-sail-mail-team-filter', value: state.teamId || '', allLabel: t('pages.saleSail.allTeams'), unassigned: true })}
+        <span class="ms-auto small text-body-secondary" data-sale-sail-mail-sharing-mode>${badge(t('ui.saleSailWidgets.mailSharingModeBadge', { mode: saleSailMailSharingModeLabel(settings.sharingMode || 'owner_only') }), 'secondary', 'bi-shield-lock')}</span>
       </div></div></div>
       <div class="tt-card"><div class="tt-card-body">
         ${mailThreadsHtml(threads, { canSend: canUse && settingsCanSend, showLinks: true })}
@@ -1243,6 +1310,7 @@ export async function renderMailbox(shell, state = { status: '', ownerId: '' }) 
     bindMailThreadControls(shell.contentEl, { threads, settings, lead: null, onChanged });
     shell.contentEl.querySelector('[data-sale-sail-mail-status-filter]')?.addEventListener('change', (event) => { state.status = event.target.value || ''; void draw(); });
     shell.contentEl.querySelector('[data-sale-sail-mail-owner-filter]')?.addEventListener('change', (event) => { state.ownerId = event.target.value || ''; void draw(); });
+    shell.contentEl.querySelector('[data-sale-sail-mail-team-filter]')?.addEventListener('change', (event) => { state.teamId = event.target.value || ''; void draw(); });
     shell.actionsEl.querySelector('[data-sale-sail-mail-compose-global]')?.addEventListener('click', () => {
       openMailComposeModal({ lead: null, settings, mode: 'new', onSent: onChanged });
     });

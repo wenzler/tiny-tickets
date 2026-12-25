@@ -20,6 +20,7 @@ final class SaleSailMailThreadDTO
         public int $messageCount = 0,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public ?string $teamId = null,
     ) {
     }
 
@@ -39,6 +40,7 @@ final class SaleSailMailThreadDTO
             max(0, (int) ($data['messageCount'] ?? 0)),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $n('teamId'),
         );
     }
 
@@ -58,6 +60,7 @@ final class SaleSailMailThreadDTO
             'messageCount' => $this->messageCount,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'teamId' => $this->teamId,
         ];
     }
 }

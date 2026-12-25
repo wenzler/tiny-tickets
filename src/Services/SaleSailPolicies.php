@@ -67,6 +67,7 @@ final class SaleSailPolicies
             'id' => $lead->id,
             'tenantId' => $lead->tenantId,
             'ownerId' => $lead->ownerId,
+            'teamId' => $lead->teamId,
             'status' => $lead->status,
             'companyName' => $lead->companyName,
             'converted' => $lead->status === 'converted',
@@ -80,6 +81,7 @@ final class SaleSailPolicies
             'id' => $opportunity->id,
             'tenantId' => $opportunity->tenantId,
             'ownerId' => $opportunity->ownerId,
+            'teamId' => $opportunity->teamId,
             'stage' => $opportunity->stage,
             'converted' => $opportunity->convertedOrganisationId !== null,
         ];
@@ -102,13 +104,15 @@ final class SaleSailPolicies
     }
 
     /** @param string[] $ownerIds @return array<string, mixed> */
-    public static function ownershipObject(string $id, string $tenantId, bool $linked, array $ownerIds, array $extra = []): array
+    /** @param string[] $ownerIds @param string[] $teamIds */
+    public static function ownershipObject(string $id, string $tenantId, bool $linked, array $ownerIds, array $teamIds = [], array $extra = []): array
     {
         return $extra + [
             'id' => $id,
             'tenantId' => $tenantId,
             'linked' => $linked,
             'ownerIds' => array_values($ownerIds),
+            'teamIds' => array_values(array_filter($teamIds, static fn ($id): bool => is_string($id) && $id !== '')),
         ];
     }
 
@@ -137,6 +141,7 @@ final class SaleSailPolicies
             'id' => $thread->id,
             'tenantId' => $thread->tenantId,
             'ownerId' => $thread->ownerId,
+            'teamId' => $thread->teamId,
             'leadId' => $thread->leadId,
             'opportunityId' => $thread->opportunityId,
             'companyId' => $thread->companyId,
@@ -193,17 +198,68 @@ final class SaleSailPolicies
         return ['id' => 'inbound', 'tenantId' => $tenantId];
     }
 
+    public static function canViewAllTenant($ctx): bool
+    {
+        return $ctx->tenantCan('app:sale_sail:viewAll');
+    }
+
+    public static function teamScopedManager($ctx, mixed $teamId, string $permission = 'app:sale_sail:manage'): bool
+    {
+        if (!is_string($teamId) || $teamId === '' || $ctx->user === null) {
+            return false;
+        }
+        foreach ($ctx->user->assignments as $assignment) {
+            if ($assignment->scopeType !== 'team' || $assignment->scopeId !== $teamId) {
+                continue;
+            }
+            if (!$ctx->roleAllows($assignment->role, 'app:sale_sail:viewAll')) {
+                continue;
+            }
+            if ($ctx->roleAllows($assignment->role, $permission)
+                || $ctx->roleAllows($assignment->role, 'app:sale_sail:manage')
+                || $ctx->roleAllows($assignment->role, 'app:sale_sail:mail.manage')) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public static function teamAllowsRead($ctx, mixed $teamId): bool
+    {
+        if (!is_string($teamId) || $teamId === '') {
+            return false;
+        }
+        if (self::canViewAllTenant($ctx)) {
+            return true;
+        }
+        return $ctx->isTeamMember($teamId) || self::teamScopedManager($ctx, $teamId);
+    }
+
+    public static function teamAllowsManage($ctx, mixed $teamId, string $permission = 'app:sale_sail:manage'): bool
+    {
+        if (!is_string($teamId) || $teamId === '') {
+            return false;
+        }
+        if (self::canViewAllTenant($ctx) && ($ctx->can($permission) || $ctx->can('app:sale_sail:manage'))) {
+            return true;
+        }
+        return self::teamScopedManager($ctx, $teamId, $permission);
+    }
+
     /** @param array<int, string|null> $ownerIds */
     public static function recordVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         if (!array_key_exists('ownerId', $object)) {
             return false;
         }
         $ownerId = $object['ownerId'];
-        return $ownerId === null || $ownerId === $ctx->user->id;
+        if ($ownerId === null || $ownerId === $ctx->user->id) {
+            return true;
+        }
+        return self::teamAllowsRead($ctx, $object['teamId'] ?? null);
     }
 
     /** @param array<int, string|null> $ownerIds */
@@ -212,16 +268,19 @@ final class SaleSailPolicies
         if (!$ctx->can('app:sale_sail:manage')) {
             return false;
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $ownerId = $object['ownerId'] ?? null;
-        return $ownerId !== null && $ownerId === $ctx->user->id;
+        if ($ownerId !== null && $ownerId === $ctx->user->id) {
+            return true;
+        }
+        return self::teamAllowsManage($ctx, $object['teamId'] ?? null);
     }
 
     public static function ownershipVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $linked = (bool) ($object['linked'] ?? false);
@@ -233,12 +292,17 @@ final class SaleSailPolicies
                 return true;
             }
         }
+        foreach (($object['teamIds'] ?? []) as $teamId) {
+            if (self::teamAllowsRead($ctx, $teamId)) {
+                return true;
+            }
+        }
         return false;
     }
 
     public static function offerVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         if (empty($object['linked'])) {
@@ -246,6 +310,11 @@ final class SaleSailPolicies
         }
         foreach (($object['ownerIds'] ?? []) as $ownerId) {
             if ($ownerId === null || $ownerId === $ctx->user->id) {
+                return true;
+            }
+        }
+        foreach (($object['teamIds'] ?? []) as $teamId) {
+            if (self::teamAllowsRead($ctx, $teamId)) {
                 return true;
             }
         }
@@ -257,11 +326,16 @@ final class SaleSailPolicies
         if (!$ctx->can('app:sale_sail:manage')) {
             return false;
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         foreach (($object['ownerIds'] ?? []) as $ownerId) {
             if ($ownerId !== null && $ownerId === $ctx->user->id) {
+                return true;
+            }
+        }
+        foreach (($object['teamIds'] ?? []) as $teamId) {
+            if (self::teamAllowsManage($ctx, $teamId)) {
                 return true;
             }
         }
@@ -270,21 +344,37 @@ final class SaleSailPolicies
 
     public static function threadVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
-        if (!empty($object['leadExists'])) {
-            return self::recordVisible($ctx, ['ownerId' => $object['leadOwnerId'] ?? null]);
+        $ownerId = !empty($object['leadExists'])
+            ? ($object['leadOwnerId'] ?? null)
+            : (!empty($object['opportunityExists']) ? ($object['opportunityOwnerId'] ?? null) : ($object['ownerId'] ?? null));
+        $teamId = $object['teamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
+        $mode = (string) ($object['sharingMode'] ?? 'owner_only');
+        if ($mode === 'tenant_view_all') {
+            return true;
         }
-        if (!empty($object['opportunityExists'])) {
-            return self::recordVisible($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null]);
+        // Managers and team-scoped managers keep explicit oversight in every mode.
+        if (self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage')
+            || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')) {
+            return true;
         }
-        return self::recordVisible($ctx, ['ownerId' => $object['ownerId'] ?? null]);
+        if ($ownerId === null || $ownerId === $ctx->user->id) {
+            return true;
+        }
+        if ($mode === 'team_shared') {
+            return self::teamAllowsRead($ctx, $teamId);
+        }
+        return false;
     }
 
     public static function threadManageable($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
+            return false;
+        }
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $ownerId = null;
@@ -295,12 +385,17 @@ final class SaleSailPolicies
         } else {
             $ownerId = $object['ownerId'] ?? null;
         }
-        return $ownerId !== null && $ownerId === $ctx->user->id;
+        if ($ownerId !== null && $ownerId === $ctx->user->id) {
+            return true;
+        }
+        $teamId = $object['teamId'] ?? $object['leadTeamId'] ?? $object['opportunityTeamId'] ?? null;
+        return self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')
+            || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage');
     }
 
     public static function messageVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $thread = is_array($object['thread'] ?? null) ? $object['thread'] : null;
@@ -317,24 +412,33 @@ final class SaleSailPolicies
             && !$ctx->can('app:sale_sail:mail.manage')) {
             return false;
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $ownerId = $object['ownerId'] ?? null;
-        return $ownerId !== null && $ownerId === $ctx->user->id;
+        if ($ownerId !== null && $ownerId === $ctx->user->id) {
+            return true;
+        }
+        $thread = is_array($object['thread'] ?? null) ? $object['thread'] : null;
+        if ($thread !== null) {
+            $teamId = $thread['teamId'] ?? $thread['leadTeamId'] ?? $thread['opportunityTeamId'] ?? null;
+            return self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:manage')
+                || self::teamAllowsManage($ctx, $teamId, 'app:sale_sail:mail.manage');
+        }
+        return false;
     }
 
     public static function activityVisible($ctx, array $object): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $leadId = $object['leadId'] ?? null;
         $opportunityId = $object['opportunityId'] ?? null;
-        if ($leadId !== null && !empty($object['leadExists']) && self::recordVisible($ctx, ['ownerId' => $object['leadOwnerId'] ?? null])) {
+        if ($leadId !== null && !empty($object['leadExists']) && self::recordVisible($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'teamId' => $object['leadTeamId'] ?? null])) {
             return true;
         }
-        if ($opportunityId !== null && !empty($object['opportunityExists']) && self::recordVisible($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null])) {
+        if ($opportunityId !== null && !empty($object['opportunityExists']) && self::recordVisible($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'teamId' => $object['opportunityTeamId'] ?? null])) {
             return true;
         }
         if ($leadId === null && $opportunityId === null) {
@@ -349,17 +453,17 @@ final class SaleSailPolicies
         if (!$ctx->can('app:sale_sail:manage')) {
             return false;
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if (self::canViewAllTenant($ctx)) {
             return true;
         }
         $ownerId = $object['ownerId'] ?? null;
         if ($ownerId !== null && $ownerId === $ctx->user->id) {
             return true;
         }
-        if (!empty($object['leadExists']) && self::recordManageable($ctx, ['ownerId' => $object['leadOwnerId'] ?? null])) {
+        if (!empty($object['leadExists']) && self::recordManageable($ctx, ['ownerId' => $object['leadOwnerId'] ?? null, 'teamId' => $object['leadTeamId'] ?? null])) {
             return true;
         }
-        if (!empty($object['opportunityExists']) && self::recordManageable($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null])) {
+        if (!empty($object['opportunityExists']) && self::recordManageable($ctx, ['ownerId' => $object['opportunityOwnerId'] ?? null, 'teamId' => $object['opportunityTeamId'] ?? null])) {
             return true;
         }
         return false;

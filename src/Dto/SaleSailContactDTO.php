@@ -21,6 +21,7 @@ final class SaleSailContactDTO
         public ?string $convertedAt = null,
         public string $createdAt = '',
         public string $updatedAt = '',
+        public ?string $teamId = null,
     ) {
     }
 
@@ -41,6 +42,7 @@ final class SaleSailContactDTO
             $n('convertedAt'),
             (string) ($data['createdAt'] ?? ''),
             (string) ($data['updatedAt'] ?? ''),
+            $n('teamId'),
         );
     }
 
@@ -61,6 +63,7 @@ final class SaleSailContactDTO
             'convertedAt' => $this->convertedAt,
             'createdAt' => $this->createdAt,
             'updatedAt' => $this->updatedAt,
+            'teamId' => $this->teamId,
         ];
     }
 }

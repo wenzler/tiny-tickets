@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.10",
+  "modelVersion": "2026.12.25.12",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3645,9 +3645,9 @@
     {
       "id": "sales_team_ownership_mail_privacy",
       "label": "Sale Sail sales teams, ownership indicators and mail sharing modes",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Team-scoped sales views over shared kernel Teams & groups, prominent owner/team badges and collision warnings across leads/opportunities/companies/contacts, explicit owner-only/team-shared/tenant-view-all mail visibility on typed app settings with manager oversight/audit, and concrete mail examples/visibility matrix (#76).",
+      "summary": "Implemented Sale Sail shared-team ownership over existing Teams & groups (`teamId` on leads/opportunities/companies/contacts/mail threads, active-tenant validation, unambiguous owner-team defaults), permission-scoped team/owner metadata and filters across workspace/reports/mail, ownership/team/collision cues and read-vs-work separation (team colleagues read-only; owner, tenant viewAll manager or team-scoped manager can edit/claim/transfer), typed `sale_sail_mail_settings` sharing modes (`owner_only` default, `team_shared`, `tenant_view_all`) enforced across threads/messages/attachments/linked cards with typed audit, tenant transfer group-id remapping, demo team/mode fixtures, and concrete mail flows/role visibility matrix in docs/sale-sail-mail.md (#71, #76).",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3658,14 +3658,35 @@
         "admin_governance"
       ],
       "sourcePaths": [
+        "src/Dto/SaleSailLeadDTO.php",
+        "src/Dto/SaleSailOpportunityDTO.php",
+        "src/Dto/SaleSailCompanyDTO.php",
+        "src/Dto/SaleSailContactDTO.php",
+        "src/Dto/SaleSailMailThreadDTO.php",
         "src/Services/SaleSailService.php",
         "src/Services/SaleSailPolicies.php",
-        "src/Services/SaleSailMailService.php"
+        "src/Services/SaleSailMailService.php",
+        "src/Services/SaleSailAttachmentEntityContract.php",
+        "src/Modules/SaleSailModule.php",
+        "src/Controllers/SaleSailController.php",
+        "src/Apps/SaleSailAppProvider.php",
+        "config/forms/sale_sail_lead.json",
+        "config/forms/sale_sail_opportunity.json",
+        "config/forms/sale_sail_company.json",
+        "config/forms/sale_sail_contact.json",
+        "public/assets/js/pages/sale-sail.js",
+        "public/assets/js/pages/sale-sail-mail-settings.js",
+        "public/assets/js/ui/sale-sail-widgets.js",
+        "src/Services/DemoSeeder.php",
+        "tests/run.php",
+        "tests/dom/sale-sail.test.mjs"
       ],
       "docs": [
         "docs/design-vision.md",
         "docs/authorization-layering.md",
-        "docs/sale-sail.md"
+        "docs/sale-sail.md",
+        "docs/sale-sail-mail.md",
+        "docs/demo.md"
       ],
       "issues": [
         "#71",
@@ -5752,8 +5773,8 @@
     },
     {
       "id": "gap_sales_team_mail_privacy",
-      "title": "Sale Sail lacks sales teams, ownership collision cues and explicit mail sharing modes",
-      "description": "Sale Sail has owner-scoped records (own + unassigned vs manager viewAll) and owner filters, but no shared-team layer/team views, no prominent company/contact ownership collision indicators, and no explicit thread/mailbox privacy policy separating own/unassigned/team/manager/compliance visibility. Reworked to reference shared kernel Teams & groups through teamId fields, express mail sharing as typed app settings (owner_only default, team_shared, tenant_view_all) and document concrete examples/role visibility matrix (#71, #76).",
+      "title": "Sale Sail team ownership, ownership collision cues and explicit mail sharing modes",
+      "description": "Implemented shared-team `teamId` ownership/validation/defaults on Sale Sail leads, opportunities, companies, contacts and mail threads; permission-scoped team filters/options and reports by team; ownership/team/collision cues and read-vs-work separation (team colleagues read-only, owners/managers/team-scoped managers work); explicit typed `sale_sail_mail_settings.sharingMode` (`owner_only` default, `team_shared`, `tenant_view_all`) enforced across threads, messages, attachments and linked cards with audit; tenant transfer group map remapping; demo sales team/sharing-mode fixtures; and docs/sale-sail-mail.md with concrete flows and a role/visibility matrix tested by PHP/DOM suites (#71, #76).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5765,7 +5786,7 @@
         "mail_gateway"
       ],
       "severity": "high",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#71",
         "#76"
@@ -5814,7 +5835,7 @@
     {
       "id": "gap_design_vision_docs",
       "title": "README duplicates detailed docs and obscures the documentation entry point",
-      "description": "The design-vision/contributor direction (#74) is delivered by docs/design-vision.md and docs/authorization-layering.md, linked from AGENTS.md and the docs. Remaining: the ~1000-line README still duplicates feature/data-file/API/test details that belong in owning docs; slim it into a concise overview with documentation links while relocating unique detail (#75).",
+      "description": "Implemented: docs/design-vision.md and docs/authorization-layering.md remain the linked direction guides, and README.md is now a concise overview/entry point (~110 lines) with quick start/install/restore/security/license basics and a documentation index. Unique detailed content moved into owning docs: feature catalogue (docs/feature-overview.md), data-files/secrets reference (docs/storage.md), core ITSM rules (docs/itsm-modules.md), mail/outbox/unsubscribe reference (docs/mail-agent.md), API endpoint notes (docs/api/endpoint-notes.md), runtime configuration/authentication reference (docs/install.md), repository architecture/extending notes (docs/architecture-modules.md), security baseline (docs/security.md) and testing guide (docs/testing.md); relative links were checked (#75).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5824,7 +5845,7 @@
         "platform_core"
       ],
       "severity": "low",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#75"
       ]
@@ -8280,6 +8301,65 @@
         "Milestone 12 groups app federation, standalone app frontend and identity federation; Milestone 13 isolates stateless multi-node/PostgreSQL HA topology",
         "Legacy pre-namespacing role names remain retired (no runtime aliases); stale docs claiming canonicalisation were corrected and the design-vision/authorization guides stay linked to AGENTS.md",
         "No runtime behavior/storage change is implied by roadmap capture itself; implementation starts under the respective 3.x issues"
+      ]
+    },
+    {
+      "id": "DEC-063",
+      "title": "Give Sale Sail shared-team ownership, collision cues and explicit audited mail sharing modes",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "Sale Sail records and mail were owner-scoped with manager viewAll and implicit mail secrecy; reps needed shared-team views/ownership collision warnings and explicit privacy modes without duplicating teams or widening team managers to tenant admin.",
+      "decision": "Add nullable `teamId` over active shared kernel Teams & groups on leads/opportunities/companies/contacts/mail threads with unambiguous owner-team defaults and team reassignment; expose permission-scoped team/owner options and filters, ownership/team/primary-owner/collision cues, and read-vs-work separation (team colleagues read-only; owner, tenant viewAll manager or team-scoped manager works). Store explicit `sharingMode` on typed AppSettingsDefinition `sale_sail_mail_settings` with `owner_only` default preserving own/unassigned/linked-owner/manager visibility, `team_shared` same-team read, and `tenant_view_all` tenant read; enforce the policy across threads, messages, attachments, linked cards and UI, audit changes, remap team ids on tenant clone, and document concrete mail flows and the role/visibility matrix in docs/sale-sail-mail.md (#71, #76).",
+      "rationale": "Reps get team awareness and collision avoidance without silent editing of colleague records, mail privacy is an explicit validated/audited mode rather than incidental access, and shared Teams & groups/typed app settings are reused instead of creating duplicate stores or role checks.",
+      "alternatives": [
+        "Duplicate a Sale Sail teams store/API",
+        "Let team members edit colleague records silently",
+        "Treat mail secrecy as implicit ownership only and promise secrecy from tenant admins/auditors",
+        "Hard-code sharing mode checks instead of typed app settings and policy predicates"
+      ],
+      "components": [
+        "platform_core",
+        "mail_gateway"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Sale Sail records/mail reference shared teams; team members get a scoped read view with ownership/team/collision badges while edit/send/claim/transfer/admin remain separated",
+        "Mail sharing defaults to backward-compatible owner_only and can be switched to team_shared/tenant_view_all only by tenant-wide mail.manage/admin with audit",
+        "Attachment and linked-card access resolve the same thread/message predicate; out-of-team/cross-tenant requests return consistent 403/404 with no leaked counts",
+        "docs/sale-sail-mail.md provides examples and the role/visibility matrix; PHP/DOM tests cover modes, teams, collision cues, transfer/clone remapping and UI controls"
+      ]
+    },
+    {
+      "id": "DEC-064",
+      "title": "Slim README into a documentation entry point and relocate unique detail into owning docs",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "README had grown past 1000 lines with long feature bullets, detailed data-file/API/testing tables, configuration/authentication reference and security notes duplicating or obscuring owning docs and the design-vision/authorization guides.",
+      "decision": "Rewrite README.md as a concise overview (~110 lines) covering positioning/architecture, requirements, quick start/demo/read-only/install/restore pointers, grouped functional overview links, configuration/operations pointers, documentation index, test commands, security/license and direction-guide links. Relocate unique detail without deletion: feature detail to docs/feature-overview.md, data files/secrets schema to docs/storage.md, core ITSM rules to docs/itsm-modules.md, notifications/outbox/unsubscribe to docs/mail-agent.md, API endpoint notes to docs/api/endpoint-notes.md, runtime configuration/authentication to docs/install.md, repository architecture/extending notes to docs/architecture-modules.md, security baseline to docs/security.md and testing details to docs/testing.md (#75).",
+      "rationale": "A short README keeps onboarding focused while maintaining discoverability and preserving detailed reference material in the correct owners; relative links remain checked and no runtime behavior changes are needed.",
+      "alternatives": [
+        "Keep the single long README and only add links",
+        "Delete detailed README sections without relocating them",
+        "Generate README from docs automatically"
+      ],
+      "components": [
+        "platform_core"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "consequences": [
+        "README is a concise entry point with working links to install, storage, API, roles/security, apps, design-vision/authorization-layering and testing docs",
+        "Detailed feature, data-file, ITSM-rule, endpoint, config/auth, security and testing reference lives in owning docs and remains discoverable from the documentation index",
+        "No application behavior, storage or API changes are introduced by the documentation cleanup"
       ]
     }
   ]

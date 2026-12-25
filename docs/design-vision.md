@@ -102,11 +102,11 @@ The detailed model is in [`authorization-layering.md`](authorization-layering.md
 Milestone 11 delivered the shared framework contracts (`AppDocumentDefinition`/`transfer engine`, `AppProviderOperation`/dispatcher/remote client, service registry/cross-app contracts, `DomainEventPipeline`, `ScopedResourceDefinition`/`AppSettingsDefinition`). Milestone 9 is therefore reworked as an **increment**, not a parallel framework:
 
 - **#70 (implemented)** extends the existing shared kernel Teams & groups with an explicit `team` assignment scope/manager seam and `ScopedResourceDefinition` team support; no duplicate `teams.json`.
-- **#71** gives Sale Sail records a shared-team reference, ownership/collision visibility and explicit mail sharing modes on `AppSettingsDefinition`, using team-scoped policy predicates.
+- **#71 (implemented)** gives Sale Sail records a shared-team reference, ownership/collision visibility and explicit mail sharing modes on `AppSettingsDefinition`, using team-scoped policy predicates; shared-team views remain read-only for colleagues while owners/managers work, and `owner_only`/`team_shared`/`tenant_view_all` apply consistently to threads, messages, attachments and linked cards with typed audit.
 - **#72 (implemented)** makes Doc Drawer drawer administration scope-explicit: tenant-wide admin stays intentional, while team-owned drawers, team/drawer-scoped admin and approval eligibility stay inside that scope and node ACL ceilings.
 - **#73 (implemented)** adds app-filtered `DataAdminRegistry` catalog views/API, `meta.appDataAdmin` metadata and `#/data?app=<appId>` over the existing registry, maker-checker and audit flow.
 - **#74** delivered this guide plus [`authorization-layering.md`](authorization-layering.md), linked from `AGENTS.md` and the docs index.
-- **#75** trims `README.md` into a concise entry point and moves unique detail into the owning docs without losing information.
-- **#76** documents Sale Sail mail examples and the role/visibility matrix aligned with #71 and the mode matrix, with tests/fixtures where useful.
+- **#75 (implemented)** trims `README.md` into a concise entry point (~110 lines) with a documentation index and moves unique detail into owning docs (`feature-overview.md`, `storage.md`, `itsm-modules.md`, `mail-agent.md`, `api/endpoint-notes.md`, `install.md`, `architecture-modules.md`, `security.md`, `testing.md`) without losing information.
+- **#76 (implemented)** documents Sale Sail mail examples and the role/visibility matrix aligned with #71 in [`sale-sail-mail.md`](sale-sail-mail.md), with PHP/DOM tests and demo team/sharing-mode fixtures.
 
 GitHub issues and [`product/application-model.json`](product/application-model.json) carry the current-state decisions and acceptance criteria for each item.

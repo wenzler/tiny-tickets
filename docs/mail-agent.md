@@ -212,3 +212,44 @@ Example config skeleton:
 | POST | `/api/sale-sail/agent/mail/heartbeat` | Record a Sale Sail mail-agent heartbeat. |
 
 Bearer API tokens bypass CSRF (they are not ambient session cookies) and are bound to the owning user's tenant. Tokens are further restricted by their type; mail gateway endpoints require the user to hold the `message_gateway` role and a token granting `mail.agent`.
+
+## Core notifications, mail accounts and unsubscribe (moved from README)
+
+> Reference material moved from the former README during the #75 documentation cleanup; kept here so no detail is lost.
+
+Core renders and queues notifications but **never talks SMTP or IMAP**. Each tenant has one or more **mail queues** (`mail_queues.json`), each associated 1:1 with one mailbox email address (default `no-reply@<slug>.example`). Messages are stored in `outbox.json` with a stable `messageId` and queue email; a message-gateway agent (`bin/mail-agent`, see [`docs/mail-agent.md`](mail-agent.md)) leases queued messages, sends them via its configured SMTP account, retries transient failures locally, reports sent/failed status and polls IMAP only for mail-daemon DSN/bounce notifications. All outbound messages are **no-reply** (`Reply-To` empty) and point generically to the incident in the UI.
+
+**What triggers an email**
+
+- **Customer (requester only, no CC/BCC):**
+  - A new incident acknowledgement, when the requester's `notifyRequester` preference is enabled.
+  - Public status changes (assigned, in progress, on hold, resolved, closed, reopened, cancelled).
+  - A staff public reply **only when explicitly marked as via email** (`viaEmail: true` on the comment); requesters are never emailed their own replies.
+- **Staff notifications (new incident / updates):** active assignee and active members of the incident's support group (who have incident-working permissions), excluding the acting user and requester email. New incidents queue `agent_created` mail; status, assignment/support-group changes and public replies queue generic `agent_update` mail. Internal notes are never emailed, even as staff pointers.
+- Customer emails contain only the incident number/title/status, the generic portal/privacy/unsubscribe links, and the public reply text that was explicitly marked as via email. Staff emails contain only the incident pointer/title/status/priority and a portal link.
+
+**What emails never include**
+
+- Internal notes, internal resolution notes, assignee names, routing decisions, linked CI details or other incidents (customer mail).
+- Sensitive ticket description/note bodies in staff update mail (it is a generic pointer to sign in).
+- Tracking pixels, remote images, rewritten links or marketing content. Templates use inline content and local links.
+
+**Outbox, delivery and retries**
+
+- Outbox statuses: `queued` -> `leased` -> `sent` / `failed` (expired leases can be reclaimed). Core attempts no direct delivery and has no background retry worker; the mail agent is responsible for SMTP delivery/retries and reports final failures with error text.
+- Queueing creates an internal `notification_queued` timeline event; agent `ack` appends `notification_sent`, and agent `fail`/DSN bounce appends `notification_failed` with a failed marker on the ticket. Outbox list responses mask recipients and omit bodies; `canRetry` is true for non-sent messages.
+- A user with `core:admin.notifications` can requeue a failed/queued/leased message from the Email log page via `POST /api/notifications/{id}/retry`; requeuing resets it to `queued` with lease/error cleared. Retrying a sent message returns `409 already_sent`.
+- IMAP is used by the agent only to scan for delivery-status notifications and report bounces by original `Message-ID`; the optional `bin/mail-inbound-agent` skeleton is **not recommended**, requires a sender-domain whitelist (or, for `saleSailInbound`, fetches Sale Sail's known/allowed prospect-domain policy and converts HTML parts/attachments before forwarding) and only appends requester public replies whose `In-Reply-To`/`References` match an existing notification. The standalone `mail-agent` profile `saleSailMail`/`mailProfile: "sale_sail"` handles Sale Sail mail leases.
+- The Email log page (`#/admin/notifications`) shows masked outbox records; **Mail queues & agents** (`#/admin/mail`) manages tenant queue email addresses and shows agent heartbeats.
+
+**Unsubscribe flow**
+
+1. Customer emails link to `/#/unsubscribe?token=...`; opening the page only shows a confirmation card (GET never changes state).
+2. Confirming sends `POST /api/privacy/unsubscribe` with the token (CSRF-protected for browser sessions).
+3. On success, `notifyRequester` is set to `false` for that requester on that incident, an `email_unsubscribed` event is added to the public timeline, and further customer emails for the incident are suppressed. Calling it again is safe and reports `alreadyUnsubscribed: true`.
+
+The token is `base64url(tenantId|ticketId)` followed by `.` and an HMAC-SHA256 signature using the application secret from `secrets.json`. It contains only internal IDs and no personal data.
+
+**Privacy page, request centre and retention**
+
+`/#/privacy` is the dedicated sidebar-free privacy page for all apps (tenant/neutral branding, no app shell/sidebar/rail; reachable from the user dropdown in every app) with requester intake (access, portability, erasure, rectification, restriction, objection, consent withdrawal, complaint/other) and signed email status links. Privacy handlers - tenant administrators, `core:governance_manager` and the dedicated `core:governance_privacy_officer` role holding `core:governance.privacy.manage` - work the cross-app queue in Governance -> Privacy & data rights (`#/governance/privacy`): manual identity verification, statutory deadlines/extensions/clock stops, prepared/released short-lived JSON subject exports, cross-app erasure previews with legal-hold override reasons, irreversible anonymisation/redaction and rectification/restriction/consent withdrawal across Tiny Tickets, Doc Drawer, Scope Crepe, Sale Sail, Work Plaza, core accounts and archive stages, with audit history on every action. Restriction flags suppress outbound notification composition and Sale Sail mail sends. Policy defaults live in `config/itsm/privacy.json`; tenant files are `privacy_requests.json` and `privacy_restrictions.json`, included in export/clone (temporary export bundles stripped) and cascade purged. Legacy `app:tiny_tickets:privacy_officer`/`app:tiny_tickets:privacy.manage` role assignments migrate offline with `bin/migrate-governance-privacy-roles`. See [`docs/privacy-requests.md`](privacy-requests.md). Tiny Tickets does not automatically purge incident history outside executed erasure requests; retention and deletion are operator-managed. Protect `outbox.json`, `privacy_requests.json`, `privacy_restrictions.json`, `secrets.json`, `tenant_directories.json` and mail-agent configuration files (credentials) accordingly; mail-agent logs may contain recipient/mail metadata.

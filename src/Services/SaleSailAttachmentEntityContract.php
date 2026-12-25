@@ -9,6 +9,7 @@ use TinyTickets\Contracts\SaleSailRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SaleSailMailMessageDTO;
+use TinyTickets\Dto\SaleSailMailThreadDTO;
 use TinyTickets\Dto\SaleSailOfferDTO;
 
 /** Sale Sail-owned attachment entity visibility/ownership checks. */
@@ -74,6 +75,19 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
 
     public function assertDeleteTarget(AuthContextDTO $ctx, string $entityType, string $entityId): void
     {
+        if ($entityType === 'sale_sail_mail_message') {
+            $message = $this->saleSail->findMailMessage($ctx->tenant->id, $entityId);
+            if ($message === null) {
+                throw HttpException::notFound('The related mail message was not found.', 'attachment_entity_not_found');
+            }
+            if ($message->status !== 'draft') {
+                throw new HttpException(409, 'mail_not_draft', 'Attachments can only be removed from draft Sale Sail mail.');
+            }
+            if (!$this->messageManageable($ctx, $message)) {
+                throw new HttpException(403, 'sale_sail_record_forbidden', 'This mail message belongs to another sales owner.');
+            }
+            return;
+        }
         if ($entityType !== 'sale_sail_offer') {
             return;
         }
@@ -112,7 +126,7 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         if (!$ctx->can('app:sale_sail:view') && !$ctx->can('app:sale_sail:manage')) {
             throw HttpException::forbidden('You do not have permission to view this offer.');
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if ($ctx->tenantCan('app:sale_sail:viewAll')) {
             return;
         }
         $visible = false;
@@ -120,14 +134,14 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         if ($offer->leadId !== null) {
             $linked = true;
             $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
-            if ($lead !== null && ($lead->ownerId === null || $lead->ownerId === $ctx->user->id)) {
+            if ($lead !== null && ($lead->ownerId === null || $lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $lead->teamId))) {
                 $visible = true;
             }
         }
         if ($offer->opportunityId !== null) {
             $linked = true;
             $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
-            if ($opportunity !== null && ($opportunity->ownerId === null || $opportunity->ownerId === $ctx->user->id)) {
+            if ($opportunity !== null && ($opportunity->ownerId === null || $opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsRead($ctx, $opportunity->teamId))) {
                 $visible = true;
             }
         }
@@ -141,47 +155,55 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         if (!$ctx->can('app:sale_sail:manage')) {
             return false;
         }
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if ($ctx->tenantCan('app:sale_sail:viewAll')) {
             return true;
         }
         if ($offer->leadId !== null) {
             $lead = $this->saleSail->findLead($ctx->tenant->id, $offer->leadId);
-            if ($lead !== null && $lead->ownerId === $ctx->user->id) {
+            if ($lead !== null && ($lead->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $lead->teamId))) {
                 return true;
             }
         }
         if ($offer->opportunityId !== null) {
             $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $offer->opportunityId);
-            if ($opportunity !== null && $opportunity->ownerId === $ctx->user->id) {
+            if ($opportunity !== null && ($opportunity->ownerId === $ctx->user->id || SaleSailPolicies::teamAllowsManage($ctx, $opportunity->teamId))) {
                 return true;
             }
         }
         return false;
     }
 
+    private function threadPolicy(SaleSailMailThreadDTO $thread): array
+    {
+        $lead = $thread->leadId !== null ? $this->saleSail->findLead($thread->tenantId, $thread->leadId) : null;
+        $opportunity = $thread->opportunityId !== null ? $this->saleSail->findOpportunity($thread->tenantId, $thread->opportunityId) : null;
+        $stored = $this->saleSail->mailSettings($thread->tenantId);
+        $mode = strtolower(trim((string) ($stored['sharingMode'] ?? 'owner_only')));
+        if (!in_array($mode, ['owner_only', 'team_shared', 'tenant_view_all'], true)) {
+            $mode = 'owner_only';
+        }
+        return SaleSailPolicies::mailThreadObject($thread, [
+            'teamId' => $thread->teamId ?? $lead?->teamId ?? $opportunity?->teamId,
+            'sharingMode' => $mode,
+            'leadExists' => $lead !== null,
+            'leadOwnerId' => $lead?->ownerId,
+            'leadTeamId' => $lead?->teamId,
+            'opportunityExists' => $opportunity !== null,
+            'opportunityOwnerId' => $opportunity?->ownerId,
+            'opportunityTeamId' => $opportunity?->teamId,
+        ]);
+    }
+
     private function messageVisible(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
     {
-        if ($ctx->can('app:sale_sail:viewAll')) {
+        if ($ctx->tenantCan('app:sale_sail:viewAll')) {
             return true;
         }
-        $ownerVisible = static fn (?string $ownerId): bool => $ownerId === null || $ownerId === $ctx->user->id;
         $thread = $this->saleSail->findMailThread($ctx->tenant->id, $message->threadId);
         if ($thread !== null) {
-            if ($thread->leadId !== null) {
-                $lead = $this->saleSail->findLead($ctx->tenant->id, $thread->leadId);
-                if ($lead !== null) {
-                    return $ownerVisible($lead->ownerId);
-                }
-            }
-            if ($thread->opportunityId !== null) {
-                $opportunity = $this->saleSail->findOpportunity($ctx->tenant->id, $thread->opportunityId);
-                if ($opportunity !== null) {
-                    return $ownerVisible($opportunity->ownerId);
-                }
-            }
-            return $ownerVisible($thread->ownerId);
+            return SaleSailPolicies::threadVisible($ctx, $this->threadPolicy($thread));
         }
-        return $ownerVisible($message->ownerId);
+        return $message->ownerId === null || $message->ownerId === $ctx->user?->id;
     }
 
     private function messageManageable(AuthContextDTO $ctx, SaleSailMailMessageDTO $message): bool
@@ -189,6 +211,17 @@ final class SaleSailAttachmentEntityContract implements AttachmentEntityContract
         if (!$ctx->can('app:sale_sail:mail.use') && !$ctx->can('app:sale_sail:manage') && !$ctx->can('app:sale_sail:mail.manage')) {
             return false;
         }
-        return $ctx->can('app:sale_sail:viewAll') || ($message->ownerId !== null && $message->ownerId === $ctx->user->id);
+        if ($ctx->tenantCan('app:sale_sail:viewAll')) {
+            return true;
+        }
+        if ($message->ownerId !== null && $message->ownerId === $ctx->user?->id) {
+            return true;
+        }
+        $thread = $this->saleSail->findMailThread($ctx->tenant->id, $message->threadId);
+        if ($thread !== null) {
+            $threadObject = $this->threadPolicy($thread);
+            return SaleSailPolicies::messageManageable($ctx, SaleSailPolicies::mailMessageObject($message, ['thread' => $threadObject]));
+        }
+        return false;
     }
 }

@@ -16796,6 +16796,292 @@ test('Sale Sail ownership, assignment, unassigned inbound leads and manager owne
     ok(str_contains(implode("\n", $migrationOut2), 'Records changed: 0'), 'approval migration is idempotent');
 });
 
+test('Sale Sail teams, ownership cues and mail sharing modes enforce scoped visibility and lifecycle remapping', function () use ($app, &$adminCtx): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Sales Team Tenant ' . $tag, 'slug' => 'sales-team-' . strtolower($tag),
+        'supportEmail' => 'sales.team.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'sale_sail', true);
+    $teamA = $app->groupService->create($ctx, ['name' => 'North America ' . $tag, 'code' => 'NA-' . strtoupper($tag)]);
+    $teamB = $app->groupService->create($ctx, ['name' => 'Europe ' . $tag, 'code' => 'EU-' . strtoupper($tag)]);
+    $inactive = $app->groupService->create($ctx, ['name' => 'Dormant Sales ' . $tag, 'code' => 'DS-' . strtoupper($tag)]);
+    $app->groupService->deactivate($ctx, $inactive->id);
+    $otherTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Other Sales Team Tenant ' . $tag, 'slug' => 'other-sales-team-' . strtolower($tag),
+        'supportEmail' => 'other.sales.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $otherCtx = $app->auth->contextForUser($adminCtx->user, $otherTenant->id);
+    $foreignTeam = $app->groupService->create($otherCtx, ['name' => 'Foreign Team ' . $tag, 'code' => 'FT-' . strtoupper($tag)]);
+
+    $repA = $app->userService->create($ctx, [
+        'name' => 'Team Rep A ' . $tag, 'email' => 'team.rep.a.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:sale_sail:sales_rep', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $repB = $app->userService->create($ctx, [
+        'name' => 'Team Rep B ' . $tag, 'email' => 'team.rep.b.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:sale_sail:sales_rep', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $repC = $app->userService->create($ctx, [
+        'name' => 'Team Rep C ' . $tag, 'email' => 'team.rep.c.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamB->id],
+        'assignments' => [['role' => 'app:sale_sail:sales_rep', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $teamManager = $app->userService->create($ctx, [
+        'name' => 'Team A Manager ' . $tag, 'email' => 'team.a.manager.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [$teamA->id],
+        'assignments' => [['role' => 'app:sale_sail:sales_manager', 'scopeType' => 'team', 'scopeId' => $teamA->id]],
+    ]);
+    $salesManager = $app->userService->create($ctx, [
+        'name' => 'Sales Manager ' . $tag, 'email' => 'sales.manager.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123', 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:sale_sail:sales_manager', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $repACtx = $app->auth->contextForUser($app->usersRepo->findById($repA->id));
+    $repBCtx = $app->auth->contextForUser($app->usersRepo->findById($repB->id));
+    $repCCtx = $app->auth->contextForUser($app->usersRepo->findById($repC->id));
+    $teamManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($teamManager->id));
+    $salesManagerCtx = $app->auth->contextForUser($app->usersRepo->findById($salesManager->id));
+    ok(!$teamManagerCtx->tenantCan('app:sale_sail:viewAll') && $teamManagerCtx->managesTeam($teamA->id, ['app:sale_sail:manage']), 'team-scoped sales manager has team authority without tenant-wide view-all');
+    ok($salesManagerCtx->tenantCan('app:sale_sail:viewAll') && $salesManagerCtx->tenantCan('app:sale_sail:mail.manage'), 'tenant sales manager retains tenant-wide oversight');
+
+    // Permission-scoped team and owner metadata.
+    $repMeta = $app->modules->get('sale_sail')->contributeMeta($repACtx, [], $app);
+    same([$teamA->id], array_column($repMeta['saleSailTeams'] ?? [], 'id'), 'rep team options include only active teams they belong to');
+    $managerMeta = $app->modules->get('sale_sail')->contributeMeta($salesManagerCtx, [], $app);
+    $managerTeamIds = array_column($managerMeta['saleSailTeams'] ?? [], 'id');
+    ok(in_array($teamA->id, $managerTeamIds, true) && in_array($teamB->id, $managerTeamIds, true) && !in_array($inactive->id, $managerTeamIds, true), 'manager team options list active tenant teams only');
+    $repOwnerIds = array_column($repMeta['saleSailOwners'] ?? [], 'id');
+    ok(in_array($repA->id, $repOwnerIds, true) && in_array($repB->id, $repOwnerIds, true) && !in_array($repC->id, $repOwnerIds, true), 'non-manager owner options stay within permitted teams');
+    $teamManagerMeta = $app->modules->get('sale_sail')->contributeMeta($teamManagerCtx, [], $app);
+    same([$teamA->id], array_column($teamManagerMeta['saleSailTeams'] ?? [], 'id'), 'team-scoped manager sees only managed/member teams in options');
+    $teamManagerOwnerIds = array_column($teamManagerMeta['saleSailOwners'] ?? [], 'id');
+    ok(in_array($teamManager->id, $teamManagerOwnerIds, true) && !in_array($repC->id, $teamManagerOwnerIds, true), 'team-scoped manager owner options stay within managed/member teams');
+
+    // Default team ownership and active-team validation.
+    $leadA = $app->saleSailService->createLead($repACtx, [
+        'companyName' => 'North Prospect ' . $tag, 'contactName' => 'Nora North',
+        'email' => 'nora.' . $tag . '@north-' . $tag . '.example', 'source' => 'outbound_call',
+        'status' => 'working', 'estimatedValue' => 9000, 'currency' => 'EUR',
+    ]);
+    same($teamA->id, $leadA['teamId'] ?? null, 'lead defaults to the owner single active team');
+    same($teamA->name, $leadA['teamName'] ?? null);
+    same($teamA->id, $leadA['company']['teamId'] ?? null, 'company created with the lead inherits its team');
+    same($teamA->id, $leadA['contact']['teamId'] ?? null, 'contact created with the lead inherits its team');
+    $inactiveErr = expectHttp(fn () => $app->saleSailService->createLead($repACtx, [
+        'companyName' => 'Inactive Team Prospect ' . $tag, 'contactName' => 'Ivy Inactive',
+        'email' => 'ivy.' . $tag . '@inactive-' . $tag . '.example', 'teamId' => $inactive->id,
+    ]), 422, 'validation_failed');
+    ok(isset($inactiveErr->details['fields']['teamId']), 'inactive team ownership is rejected');
+    $foreignErr = expectHttp(fn () => $app->saleSailService->createLead($repACtx, [
+        'companyName' => 'Foreign Team Prospect ' . $tag, 'contactName' => 'Fred Foreign',
+        'email' => 'fred.' . $tag . '@foreign-' . $tag . '.example', 'teamId' => $foreignTeam->id,
+    ]), 422, 'validation_failed');
+    ok(isset($foreignErr->details['fields']['teamId']), 'cross-tenant team ownership is rejected');
+    $repTeamErr = expectHttp(fn () => $app->saleSailService->createLead($repACtx, [
+        'companyName' => 'Other Team Prospect ' . $tag, 'contactName' => 'Uma Unauthorized',
+        'email' => 'uma.' . $tag . '@other-' . $tag . '.example', 'teamId' => $teamB->id,
+    ]), 422, 'validation_failed');
+    ok(isset($repTeamErr->details['fields']['teamId']), 'rep cannot assign team ownership outside their own teams');
+
+    // Team read view vs owner-only work/edit/claim/transfer.
+    $repBView = $app->saleSailService->leadShow($repBCtx, $leadA['id']);
+    same('colleague_owned', $repBView['ownership']['state'] ?? null, 'team colleague reads with colleague-owned state');
+    same(false, $repBView['permissions']['canManage'] ?? true, 'team colleague cannot edit colleague lead');
+    $repBList = $app->saleSailService->leads($repBCtx, ['teamId' => $teamA->id]);
+    ok(in_array($leadA['id'], array_column($repBList['items'], 'id'), true), 'team filter shows team colleague leads');
+    expectHttp(fn () => $app->saleSailService->leadShow($repCCtx, $leadA['id']), 404, 'sale_sail_lead_not_found');
+    expectHttp(fn () => $app->saleSailService->updateLead($repBCtx, $leadA['id'], ['notes' => 'Team edit without ownership']), 403, 'sale_sail_record_forbidden');
+    expectHttp(fn () => $app->saleSailService->assignLead($repBCtx, $leadA['id'], ['ownerId' => $repB->id]), 403, 'sale_sail_assign_forbidden');
+    expectHttp(fn () => $app->saleSailService->claimLead($repBCtx, $leadA['id']), 409, 'lead_already_owned');
+    $managedLead = $app->saleSailService->updateLead($teamManagerCtx, $leadA['id'], ['notes' => 'Team manager note']);
+    same('Team manager note', $managedLead['notes'] ?? null, 'team-scoped manager edits records within managed team');
+    expectHttp(fn () => $app->saleSailService->updateLead($teamManagerCtx, $leadA['id'], ['teamId' => $teamB->id]), 422, 'validation_failed');
+    $leadB = $app->saleSailService->createLead($salesManagerCtx, [
+        'companyName' => 'Europe Prospect ' . $tag, 'contactName' => 'Eva Europe',
+        'email' => 'eva.' . $tag . '@europe-' . $tag . '.example', 'ownerId' => $repC->id, 'teamId' => $teamB->id,
+    ]);
+    same($teamB->id, $leadB['teamId'] ?? null, 'manager explicitly assigns another active team');
+    expectHttp(fn () => $app->saleSailService->updateLead($teamManagerCtx, $leadB['id'], ['notes' => 'Cross-team manager edit']), 404, 'sale_sail_lead_not_found');
+    ok(!in_array($leadB['id'], array_column($app->saleSailService->leads($repACtx, ['teamId' => $teamA->id])['items'], 'id'), true), 'team filter hides other-team leads');
+
+    // Shared company/contact cues and team filters.
+    $companiesA = $app->saleSailService->companies($repBCtx, ['teamId' => $teamA->id]);
+    $companyA = null;
+    foreach ($companiesA['items'] as $row) {
+        if (($row['name'] ?? '') === $leadA['companyName']) { $companyA = $row; break; }
+    }
+    ok($companyA !== null && ($companyA['primaryOwnerName'] ?? '') === $repA->name, 'team colleague sees primary owner on shared company');
+    ok(str_contains((string) ($companyA['collision']['message'] ?? ''), 'Colleague-owned'), 'shared company shows ownership collision warning');
+    ok(!in_array($leadB['companyId'] ?? '', array_column($app->saleSailService->companies($repACtx)['items'], 'id'), true), 'other-team company stays hidden');
+    $contactsA = $app->saleSailService->contacts($repBCtx, ['teamId' => $teamA->id]);
+    ok($contactsA['total'] >= 1 && ($contactsA['items'][0]['teamName'] ?? '') === $teamA->name, 'team filter and team name apply to contacts');
+
+    // Create an opportunity and offer on the team lead; team read-only vs manager work rules.
+    $oppA = $app->saleSailService->createOpportunity($repACtx, [
+        'name' => 'North Opportunity ' . $tag, 'leadId' => $leadA['id'], 'companyName' => $leadA['companyName'],
+        'contactName' => $leadA['contactName'], 'email' => $leadA['email'], 'stage' => 'proposal',
+        'amount' => 9000, 'currency' => 'EUR', 'probability' => 50, 'expectedCloseDate' => '2030-07-15',
+    ]);
+    same($teamA->id, $oppA['teamId'] ?? null, 'opportunity inherits team from linked lead');
+    $offerA = $app->saleSailService->createOffer($repACtx, [
+        'title' => 'North Offer ' . $tag, 'amount' => 9000, 'currency' => 'EUR',
+        'bodyText' => 'Team visible offer', 'opportunityId' => $oppA['id'],
+    ]);
+    ok(in_array($offerA['id'], array_column($app->saleSailService->offers($repBCtx)['items'], 'id'), true), 'team colleague can read offers linked to team opportunities');
+    expectHttp(fn () => $app->saleSailService->updateOffer($repBCtx, $offerA['id'], ['title' => 'Colleague edit']), 403, 'sale_sail_record_forbidden');
+    $oppList = $app->saleSailService->opportunities($repBCtx, ['teamId' => $teamA->id]);
+    ok(in_array($oppA['id'], array_column($oppList['items'], 'id'), true), 'opportunity team filter works');
+
+    // Reports team filtering.
+    $reportTeamA = $app->saleSailService->reports($salesManagerCtx, ['teamId' => $teamA->id]);
+    same($teamA->id, $reportTeamA['teamFilter'] ?? null);
+    ok(($reportTeamA['leads']['total'] ?? 0) === 1 && ($reportTeamA['byTeam'][0]['teamName'] ?? '') === $teamA->name, 'reports filter by team and summarize by team');
+
+    // Mail settings use typed app settings, validate modes and audit changes.
+    $app->appSettings->definition('sale_sail_mail_settings');
+    $account = $app->mailQueueService->create($ctx, [
+        'name' => 'Team Sales ' . $tag, 'email' => 'team.sales.' . $tag . '@example.test',
+        'enabled' => true, 'outboundEnabled' => true, 'inboundEnabled' => true,
+    ]);
+    $defaultMailSettings = $app->saleSailMailService->settings($repACtx);
+    same('owner_only', $defaultMailSettings['sharingMode'] ?? null, 'mail sharing defaults to owner_only');
+    $savedDefault = $app->saleSailMailService->saveSettings($salesManagerCtx, [
+        'defaultAccountId' => $account->id, 'sharingMode' => 'owner_only', 'allowedDomains' => ['partner-' . $tag . '.example'],
+    ]);
+    same('owner_only', $savedDefault['sharingMode'] ?? null);
+    expectHttp(fn () => $app->saleSailMailService->saveSettings($teamManagerCtx, ['sharingMode' => 'team_shared']), 403, 'sale_sail_mail_manage_forbidden');
+    expectHttp(fn () => $app->saleSailMailService->saveSettings($salesManagerCtx, ['sharingMode' => 'everyone']), 422, 'validation_failed');
+
+    $draft = $app->saleSailMailService->createDraft($repACtx, [
+        'leadId' => $leadA['id'], 'toEmails' => [$leadA['email']], 'subject' => 'Team mail ' . $tag,
+        'bodyText' => 'Team visibility test body', 'accountId' => $account->id,
+    ]);
+    $threadId = (string) $draft['threadId'];
+    $tmpFile = sys_get_temp_dir() . '/tt-sail-team-mail-' . $tag . '.txt';
+    file_put_contents($tmpFile, 'Team attachment bytes');
+    try {
+        $uploaded = $app->attachmentService->upload($repACtx, 'sale_sail_mail_message', $draft['id'], [
+            'name' => 'team-note.txt', 'type' => 'text/plain', 'tmp_name' => $tmpFile, 'error' => UPLOAD_ERR_OK, 'size' => filesize($tmpFile),
+        ]);
+    } finally {
+        @unlink($tmpFile);
+    }
+    $threadA = $app->saleSailMailService->threadShow($repACtx, $threadId);
+    same($teamA->id, $threadA['teamId'] ?? null, 'new thread inherits team from linked lead');
+    same('owner_only', $threadA['sharingMode'] ?? null);
+
+    // owner_only: colleague cannot read; team manager retains oversight; other team hidden.
+    ok(!in_array($threadId, array_column($app->saleSailMailService->threads($repBCtx)['items'], 'id'), true), 'owner_only hides colleague mail thread');
+    expectHttp(fn () => $app->saleSailMailService->threadShow($repBCtx, $threadId), 404, 'sale_sail_mail_thread_not_found');
+    expectHttp(fn () => $app->attachmentService->download($repBCtx, $uploaded->id), 404);
+    $managerThread = $app->saleSailMailService->threadShow($teamManagerCtx, $threadId);
+    same($teamA->id, $managerThread['teamId'] ?? null, 'team manager can read team mail under owner_only');
+    $managerEdit = $app->saleSailMailService->updateDraft($teamManagerCtx, $draft['id'], ['bodyText' => 'Team manager edited body']);
+    same('Team manager edited body', $managerEdit['bodyText'] ?? null, 'team manager can edit team mail within team authority');
+
+    // team_shared: same-team colleagues read threads, messages and attachments but cannot edit/send.
+    $sharedSettings = $app->saleSailMailService->saveSettings($salesManagerCtx, ['sharingMode' => 'team_shared']);
+    same('team_shared', $sharedSettings['sharingMode'] ?? null);
+    $repBThreads = $app->saleSailMailService->threads($repBCtx, ['teamId' => $teamA->id]);
+    ok(in_array($threadId, array_column($repBThreads['items'], 'id'), true), 'team_shared exposes team mail in list');
+    $repBThread = $app->saleSailMailService->threadShow($repBCtx, $threadId);
+    same('team_shared', $repBThread['sharingMode'] ?? null);
+    same(false, $repBThread['permissions']['canCompose'] ?? true, 'team_shared colleague cannot compose on colleague thread');
+    ok(count($repBThread['messages']) >= 1 && count($repBThread['messages'][0]['attachments'] ?? []) === 1, 'team_shared exposes messages and attachment metadata');
+    $downloaded = $app->attachmentService->download($repBCtx, $uploaded->id);
+    same('Team attachment bytes', $downloaded['bytes'], 'team_shared allows colleague attachment download');
+    expectHttp(fn () => $app->saleSailMailService->updateDraft($repBCtx, $draft['id'], ['subject' => 'Colleague edit']), 403, 'sale_sail_record_forbidden');
+    expectHttp(fn () => $app->saleSailMailService->sendMessage($repBCtx, $draft['id']), 403, 'sale_sail_record_forbidden');
+    $tmpUpload = sys_get_temp_dir() . '/tt-sail-team-upload-' . $tag . '.txt';
+    file_put_contents($tmpUpload, 'Blocked');
+    try {
+        expectHttp(fn () => $app->attachmentService->upload($repBCtx, 'sale_sail_mail_message', $draft['id'], [
+            'name' => 'blocked.txt', 'type' => 'text/plain', 'tmp_name' => $tmpUpload, 'error' => UPLOAD_ERR_OK, 'size' => 7,
+        ]), 403, 'sale_sail_record_forbidden');
+    } finally {
+        @unlink($tmpUpload);
+    }
+    expectHttp(fn () => $app->saleSailMailService->threadShow($repCCtx, $threadId), 404, 'sale_sail_mail_thread_not_found');
+
+    // tenant_view_all: all tenant Sale Sail viewers can read, still cannot work/send another owner's draft.
+    $tenantSettings = $app->saleSailMailService->saveSettings($salesManagerCtx, ['sharingMode' => 'tenant_view_all']);
+    same('tenant_view_all', $tenantSettings['sharingMode'] ?? null);
+    $repCThread = $app->saleSailMailService->threadShow($repCCtx, $threadId);
+    same('tenant_view_all', $repCThread['sharingMode'] ?? null);
+    ok(count($repCThread['messages']) >= 1, 'tenant_view_all exposes message body to any Sale Sail viewer');
+    same('Team attachment bytes', $app->attachmentService->download($repCCtx, $uploaded->id)['bytes'], 'tenant_view_all allows attachment download');
+    expectHttp(fn () => $app->saleSailMailService->updateDraft($repCCtx, $draft['id'], ['subject' => 'Tenant colleague edit']), 403, 'sale_sail_record_forbidden');
+    expectHttp(fn () => $app->saleSailMailService->sendMessage($repCCtx, $draft['id']), 403, 'sale_sail_record_forbidden');
+
+    // Mode change audit records typed app settings audit entries.
+    $auditRows = array_values(array_filter(
+        $app->domainAuditService->rowsForTenant($tenant->id),
+        static fn (array $row): bool => ($row['targetId'] ?? '') === 'sale_sail_mail_settings' && ($row['action'] ?? '') === 'settings.updated'
+    ));
+    ok($auditRows !== [], 'mail sharing mode changes are audited through typed app settings');
+    $auditJson = (string) json_encode($auditRows);
+    ok(str_contains($auditJson, 'tenant_view_all') && str_contains($auditJson, 'team_shared'), 'audit captures sharing mode changes');
+
+    // Team ownership change propagates to linked mail threads and enforces active team checks.
+    $moveLead = $app->saleSailService->createLead($repACtx, [
+        'companyName' => 'Team Move Prospect ' . $tag, 'contactName' => 'Mona Move',
+        'email' => 'mona.' . $tag . '@move-' . $tag . '.example',
+    ]);
+    $moveDraft = $app->saleSailMailService->createDraft($repACtx, [
+        'leadId' => $moveLead['id'], 'toEmails' => [$moveLead['email']], 'subject' => 'Move mail ' . $tag,
+        'bodyText' => 'Move body', 'accountId' => $account->id,
+    ]);
+    expectHttp(fn () => $app->saleSailService->updateLead($repACtx, $moveLead['id'], ['teamId' => $teamB->id]), 422, 'validation_failed');
+    $moved = $app->saleSailService->updateLead($salesManagerCtx, $moveLead['id'], ['teamId' => $teamB->id]);
+    same($teamB->id, $moved['teamId'] ?? null);
+    $movedThread = $app->saleSailMailService->threadShow($salesManagerCtx, (string) $moveDraft['threadId']);
+    same($teamB->id, $movedThread['teamId'] ?? null, 'linked mail thread team follows lead team reassignment');
+    ok(in_array($moveLead['id'], array_column($app->saleSailService->leads($repCCtx)['items'], 'id'), true), 'reassigned team lead becomes visible to new team');
+
+    // Export/clone remaps group ids for Sale Sail records, mail threads and preserves sharing mode.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, [
+        'name' => 'Sales Team Clone ' . $tag, 'slug' => 'sales-team-clone-' . strtolower($tag),
+    ]);
+    $cloneTenantId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneTenantId !== '', 'sales team tenant clone created');
+    $cloneGroups = $app->groupsRepo->forTenant($cloneTenantId);
+    $cloneTeamA = null;
+    foreach ($cloneGroups as $group) {
+        if ($group->code === $teamA->code) { $cloneTeamA = $group; break; }
+    }
+    ok($cloneTeamA !== null && $cloneTeamA->id !== $teamA->id, 'cloned tenant has remapped team group');
+    $clonedLeads = $app->saleSailRepo->leadsForTenant($cloneTenantId);
+    $clonedLeadA = null;
+    $clonedMovedLead = null;
+    foreach ($clonedLeads as $clonedLead) {
+        if ($clonedLead->email === $leadA['email']) { $clonedLeadA = $clonedLead; }
+        if ($clonedLead->email === $moveLead['email']) { $clonedMovedLead = $clonedLead; }
+    }
+    ok($clonedLeadA !== null && $clonedLeadA->teamId === $cloneTeamA->id, 'cloned lead team reference remapped to cloned group');
+    $cloneTeamB = null;
+    foreach ($cloneGroups as $group) {
+        if ($group->code === $teamB->code) { $cloneTeamB = $group; break; }
+    }
+    ok($clonedMovedLead !== null && $cloneTeamB !== null && $clonedMovedLead->teamId === $cloneTeamB->id, 'cloned reassigned lead remaps to cloned second team');
+    $clonedThreads = $app->saleSailRepo->mailThreadsForTenant($cloneTenantId);
+    $clonedThreadMatch = null;
+    foreach ($clonedThreads as $clonedThread) {
+        if ($clonedThread->subject === $threadA['subject']) { $clonedThreadMatch = $clonedThread; break; }
+    }
+    ok($clonedThreadMatch !== null && $clonedThreadMatch->teamId === $cloneTeamA->id, 'cloned mail thread remaps team ownership');
+    $clonedSettings = $app->store->readTenant($cloneTenantId, 'sale_sail_mail_settings.json', []);
+    same('tenant_view_all', $clonedSettings['sharingMode'] ?? null, 'cloned mail settings preserve sharing mode');
+
+    $app->tenantService->delete($adminCtx, $cloneTenantId, ['confirmSlug' => 'sales-team-clone-' . strtolower($tag)]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => 'sales-team-' . strtolower($tag)]);
+    $app->tenantService->delete($adminCtx, $otherTenant->id, ['confirmSlug' => 'other-sales-team-' . strtolower($tag)]);
+});
+
 test('Sale Sail reminders, attempts, do-not-call, follow-up calendar and win/loss reasons work', function () use ($app, &$adminCtx): void {
     $tag = bin2hex(random_bytes(3));
     $tenantId = $adminCtx->tenant->id;

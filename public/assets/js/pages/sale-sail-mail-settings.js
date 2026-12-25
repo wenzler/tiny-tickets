@@ -20,6 +20,15 @@ function renderPolicyOptions(selected) {
   return options.map(([value, labelKey]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(t(labelKey))}</option>`).join('');
 }
 
+function renderSharingOptions(selected) {
+  const options = [
+    ['owner_only', 'pages.saleSailMailSettings.sharingModeOwnerOnly'],
+    ['team_shared', 'pages.saleSailMailSettings.sharingModeTeamShared'],
+    ['tenant_view_all', 'pages.saleSailMailSettings.sharingModeTenantViewAll'],
+  ];
+  return options.map(([value, labelKey]) => `<option value="${value}"${value === selected ? ' selected' : ''}>${escapeHtml(t(labelKey))}</option>`).join('');
+}
+
 export async function renderSaleSailMailSettingsPage(navCtx) {
   const shell = renderShell({
     path: '/admin/sale-sail/mail',
@@ -78,6 +87,13 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
               </select>
               <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.unknownPolicyHelp'))}</div>
             </div>
+            <div class="col-12 col-lg-6">
+              <label class="form-label" for="sale-sail-mail-sharing-mode">${escapeHtml(t('pages.saleSailMailSettings.sharingModeLabel'))}</label>
+              <select class="form-select" id="sale-sail-mail-sharing-mode" name="sharingMode" data-sale-sail-mail-sharing-mode ${canManage ? '' : 'disabled'}>
+                ${renderSharingOptions(settings.sharingMode || 'owner_only')}
+              </select>
+              <div class="form-text">${escapeHtml(t('pages.saleSailMailSettings.sharingModeHelp'))}</div>
+            </div>
             <div class="col-12">
               <label class="form-label" for="sale-sail-mail-allowed-domains">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsLabel'))} <span class="text-body-secondary fw-normal">${escapeHtml(t('pages.saleSailMailSettings.allowedDomainsHint'))}</span></label>
               <textarea class="form-textarea form-control font-monospace" id="sale-sail-mail-allowed-domains" name="allowedDomains" rows="3" data-sale-sail-mail-allowed-domains ${canManage ? '' : 'disabled'} placeholder="partner.example">${escapeHtml(allowed.join('\n'))}</textarea>
@@ -128,6 +144,7 @@ export async function renderSaleSailMailSettingsPage(navCtx) {
       await dataSource.saveSaleSailMailSettings({
         defaultAccountId: form.querySelector('[data-sale-sail-mail-default-account]')?.value || '',
         unknownSenderPolicy: form.querySelector('[data-sale-sail-mail-unknown-policy]')?.value || 'create_lead',
+        sharingMode: form.querySelector('[data-sale-sail-mail-sharing-mode]')?.value || 'owner_only',
         allowedDomains: form.querySelector('[data-sale-sail-mail-allowed-domains]')?.value || '',
       });
       toast(t('pages.saleSailMailSettings.savedToast'), { type: 'success', title: t('pages.saleSailMailSettings.title') });

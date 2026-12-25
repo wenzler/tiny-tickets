@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace TinyTickets\Services;
 
 use TinyTickets\Contracts\SaleSailCustomerApiClientInterface;
+use TinyTickets\Contracts\GroupRepositoryInterface;
 use TinyTickets\Contracts\SaleSailRepositoryInterface;
 use TinyTickets\Contracts\UserRepositoryInterface;
 use TinyTickets\Core\HttpException;
@@ -45,6 +46,7 @@ final class SaleSailService
         private readonly ?AppEventService $events = null,
         private readonly ?UserNotificationService $userNotifications = null,
         private readonly ?DomainEventPipeline $domainEvents = null,
+        private readonly ?GroupRepositoryInterface $groups = null,
     ) {
     }
 
@@ -71,6 +73,147 @@ final class SaleSailService
         return $this->allows($ctx, 'app:sale_sail:view');
     }
 
+    /** @return array<int, array{id:string,label:string}> */
+    public function teamOptions(AuthContextDTO $ctx): array
+    {
+        if ($this->groups === null) {
+            return [];
+        }
+        $canSeeAll = $this->canViewAll($ctx) || $ctx->tenantCan('app:sale_sail:assign');
+        $out = [];
+        foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {
+            if (!$group->active) {
+                continue;
+            }
+            if (!$canSeeAll && !$ctx->isTeamMember($group->id) && !SaleSailPolicies::teamAllowsManage($ctx, $group->id)) {
+                continue;
+            }
+            $out[] = ['id' => $group->id, 'label' => $group->name];
+        }
+        usort($out, static fn (array $a, array $b): int => strnatcasecmp($a['label'], $b['label']));
+        return $out;
+    }
+
+    /** @return string[] */
+    private function teamIdsForUser(?string $userId, string $tenantId): array
+    {
+        if ($userId === null || $userId === '' || $this->users === null || $this->groups === null) {
+            return [];
+        }
+        $user = $this->users->findById($userId);
+        if ($user === null || $user->tenantId !== $tenantId) {
+            return [];
+        }
+        $active = [];
+        foreach ($this->groups->forTenant($tenantId) as $group) {
+            if ($group->active) {
+                $active[$group->id] = true;
+            }
+        }
+        return array_values(array_filter($user->groupIds, static fn (string $id): bool => isset($active[$id])));
+    }
+
+    private function defaultTeamForOwner(AuthContextDTO $ctx, ?string $ownerId): ?string
+    {
+        $ownerId = $ownerId !== null && $ownerId !== '' ? $ownerId : ($ctx->user?->id ?? '');
+        $teams = $this->teamIdsForUser($ownerId, $ctx->tenant->id);
+        return count($teams) === 1 ? $teams[0] : null;
+    }
+
+    /** @param array<string, string> $errors */
+    private function teamIdFromInput(AuthContextDTO $ctx, array $input, ?string $existing, array &$errors, ?string $ownerId = null): ?string
+    {
+        if (!array_key_exists('teamId', $input)) {
+            if ($existing === null) {
+                return $this->defaultTeamForOwner($ctx, $ownerId);
+            }
+            return $existing;
+        }
+        $raw = $input['teamId'];
+        $teamId = null;
+        if ($raw !== null && !(is_string($raw) && trim($raw) === '')) {
+            if (!is_string($raw) && !is_int($raw)) {
+                $errors['teamId'] = 'Select a valid team.';
+                return $existing;
+            }
+            $teamId = trim((string) $raw);
+            if ($this->groups === null) {
+                $errors['teamId'] = 'Teams are not available.';
+                return $existing;
+            }
+            $group = $this->groups->find($ctx->tenant->id, $teamId);
+            if ($group === null || (!$group->active && $existing !== $teamId)) {
+                $errors['teamId'] = 'Select an active team from this tenant.';
+                return $existing;
+            }
+            $canAnyTeam = $this->canViewAll($ctx) || $ctx->tenantCan('app:sale_sail:assign');
+            if ($existing !== $teamId && !$canAnyTeam && !$ctx->isTeamMember($teamId) && !SaleSailPolicies::teamAllowsManage($ctx, $teamId)) {
+                $errors['teamId'] = 'You can only assign records to a team you belong to.';
+                return $existing;
+            }
+        }
+        $canAnyTeam = $this->canViewAll($ctx) || $ctx->tenantCan('app:sale_sail:assign');
+        if ($existing !== null && $teamId === null && !$canAnyTeam) {
+            $errors['teamId'] = 'Only a sales manager can remove team ownership.';
+            return $existing;
+        }
+        return $teamId;
+    }
+
+    private function teamName(?string $teamId, string $tenantId): string
+    {
+        if ($teamId === null || $teamId === '' || $this->groups === null) {
+            return '';
+        }
+        return $this->groups->find($tenantId, $teamId)?->name ?? '';
+    }
+
+    private function teamVisible(AuthContextDTO $ctx, ?string $teamId): bool
+    {
+        return SaleSailPolicies::teamAllowsRead($ctx, $teamId);
+    }
+
+    /** @return array<int, array{id:string,label:string}> */
+    public function ownerOptions(AuthContextDTO $ctx): array
+    {
+        if ($this->users === null) {
+            return [];
+        }
+        $tenantId = $ctx->tenant->id;
+        $canSeeAll = $this->canViewAll($ctx) || $ctx->tenantCan('app:sale_sail:assign');
+        $teamMemberIds = [];
+        if (!$canSeeAll && $this->groups !== null) {
+            foreach ($this->groups->forTenant($tenantId) as $group) {
+                if (!$group->active) {
+                    continue;
+                }
+                if ($ctx->isTeamMember($group->id) || SaleSailPolicies::teamAllowsManage($ctx, $group->id)) {
+                    $teamMemberIds[$group->id] = true;
+                }
+            }
+        }
+        $out = [];
+        foreach ($this->users->forTenant($tenantId) as $user) {
+            if (!$user->active || !$this->isSalesUser($user)) {
+                continue;
+            }
+            if (!$canSeeAll && $user->id !== $ctx->user?->id) {
+                $shared = false;
+                foreach ($user->groupIds as $groupId) {
+                    if (isset($teamMemberIds[$groupId])) {
+                        $shared = true;
+                        break;
+                    }
+                }
+                if (!$shared) {
+                    continue;
+                }
+            }
+            $out[] = ['id' => $user->id, 'label' => $user->name];
+        }
+        return $out;
+    }
+
     /** @param array<string, mixed> $params @return array<string, mixed> */
     public function overview(AuthContextDTO $ctx, array $params = []): array
     {
@@ -79,13 +222,32 @@ final class SaleSailService
         $allLeads = $this->repo->leadsForTenant($tenantId);
         $allOpportunities = $this->repo->opportunitiesForTenant($tenantId);
         $allActivities = $this->repo->activitiesForTenant($tenantId);
-        $visibleLeads = array_values(array_filter($allLeads, fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId)));
-        $visibleOpportunities = array_values(array_filter($allOpportunities, fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId)));
+        $visibleLeads = array_values(array_filter($allLeads, fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)));
+        $visibleOpportunities = array_values(array_filter($allOpportunities, fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId, $opp->teamId)));
         $visibleActivities = $this->filterVisibleActivities($ctx, $allActivities, $visibleLeads, $visibleOpportunities);
         $ownerFilter = $this->ownerFilterValue($params);
+        $teamFilter = $this->teamFilterValue($params);
         $leads = $ownerFilter === '' ? $visibleLeads : array_values(array_filter($visibleLeads, fn (SaleSailLeadDTO $lead): bool => $this->ownerMatchesFilter($lead->ownerId, $ctx, $ownerFilter)));
         $opportunities = $ownerFilter === '' ? $visibleOpportunities : array_values(array_filter($visibleOpportunities, fn (SaleSailOpportunityDTO $opp): bool => $this->ownerMatchesFilter($opp->ownerId, $ctx, $ownerFilter)));
         $activities = $ownerFilter === '' ? $visibleActivities : array_values(array_filter($visibleActivities, fn (SaleSailActivityDTO $activity): bool => $this->ownerMatchesFilter($activity->ownerId, $ctx, $ownerFilter)));
+        if ($teamFilter !== '') {
+            $matchedLeadIds = [];
+            $leads = array_values(array_filter($leads, static function (SaleSailLeadDTO $lead) use ($teamFilter, &$matchedLeadIds): bool {
+                $ok = ($lead->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($lead->teamId ?? '') === '');
+                if ($ok) { $matchedLeadIds[$lead->id] = true; }
+                return $ok;
+            }));
+            $matchedOppIds = [];
+            $opportunities = array_values(array_filter($opportunities, static function (SaleSailOpportunityDTO $opp) use ($teamFilter, &$matchedOppIds): bool {
+                $ok = ($opp->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($opp->teamId ?? '') === '');
+                if ($ok) { $matchedOppIds[$opp->id] = true; }
+                return $ok;
+            }));
+            $activities = array_values(array_filter($activities, static function (SaleSailActivityDTO $activity) use ($matchedLeadIds, $matchedOppIds): bool {
+                return ($activity->leadId !== null && isset($matchedLeadIds[$activity->leadId]))
+                    || ($activity->opportunityId !== null && isset($matchedOppIds[$activity->opportunityId]));
+            }));
+        }
         $allOffers = $this->repo->offersForTenant($tenantId);
         $pendingOfferApprovals = count(array_filter($allOffers, fn (SaleSailOfferDTO $offer): bool => $offer->status === 'pending_approval' && $this->offerVisibleTo($ctx, $offer)));
         $unassignedLeads = count(array_filter($visibleLeads, static fn (SaleSailLeadDTO $lead): bool => $lead->ownerId === null && !in_array($lead->status, ['converted', 'disqualified'], true)));
@@ -231,8 +393,8 @@ final class SaleSailService
     public function metadataOptions(AuthContextDTO $ctx): array
     {
         $tenantId = $ctx->tenant->id;
-        $leads = array_values(array_filter($this->repo->leadsForTenant($tenantId), fn (SaleSailLeadDTO $l): bool => $this->canViewRecord($ctx, $l->ownerId)));
-        $opportunities = array_values(array_filter($this->repo->opportunitiesForTenant($tenantId), fn (SaleSailOpportunityDTO $o): bool => $this->canViewRecord($ctx, $o->ownerId)));
+        $leads = array_values(array_filter($this->repo->leadsForTenant($tenantId), fn (SaleSailLeadDTO $l): bool => $this->canViewRecord($ctx, $l->ownerId, $l->teamId)));
+        $opportunities = array_values(array_filter($this->repo->opportunitiesForTenant($tenantId), fn (SaleSailOpportunityDTO $o): bool => $this->canViewRecord($ctx, $o->ownerId, $o->teamId)));
         $visibleCompanyIds = $this->visibleCompanyIds($ctx);
         $visibleContactIds = $this->visibleContactIds($ctx);
         $companies = array_values(array_filter($this->repo->companiesForTenant($tenantId), static fn (SaleSailCompanyDTO $c): bool => $visibleCompanyIds === null || in_array($c->id, $visibleCompanyIds, true)));
@@ -679,11 +841,15 @@ final class SaleSailService
         $this->requireView($ctx);
         $items = array_values(array_filter(
             $this->repo->leadsForTenant($ctx->tenant->id),
-            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId)
+            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)
         ));
         $ownerFilter = $this->ownerFilterValue($params);
         if ($ownerFilter !== '') {
             $items = array_values(array_filter($items, fn (SaleSailLeadDTO $lead): bool => $this->ownerMatchesFilter($lead->ownerId, $ctx, $ownerFilter)));
+        }
+        $teamFilter = $this->teamFilterValue($params);
+        if ($teamFilter !== '') {
+            $items = array_values(array_filter($items, static fn (SaleSailLeadDTO $lead): bool => ($lead->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($lead->teamId ?? '') === '')));
         }
         $counts = array_fill_keys(SaleSailLeadDTO::STATUSES, 0);
         $now = Dates::now();
@@ -716,7 +882,7 @@ final class SaleSailService
             }));
         }
         usort($items, static fn (SaleSailLeadDTO $a, SaleSailLeadDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
-        return ['items' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead, $ctx), $items), 'total' => count($items), 'counts' => $counts, 'reminderCounts' => $reminderCounts, 'ownerFilter' => $ownerFilter];
+        return ['items' => array_map(fn (SaleSailLeadDTO $lead): array => $this->leadView($lead, $ctx), $items), 'total' => count($items), 'counts' => $counts, 'reminderCounts' => $reminderCounts, 'ownerFilter' => $ownerFilter, 'teamFilter' => $teamFilter];
     }
 
     /** @return array<string, mixed> */
@@ -741,9 +907,9 @@ final class SaleSailService
         }
         $now = Dates::now();
         $tenantId = $ctx->tenant->id;
-        $company = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now);
+        $company = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now, $clean['teamId'] ?? null);
         $company = $this->saveLeadCompanyProfile($company, $clean, $now);
-        $contact = $this->findOrCreateContact($tenantId, $company->id, $clean['contactName'], $clean['email'], $clean['phone'], $clean['jobTitle'], $clean['source'], $now);
+        $contact = $this->findOrCreateContact($tenantId, $company->id, $clean['contactName'], $clean['email'], $clean['phone'], $clean['jobTitle'], $clean['source'], $now, $clean['teamId'] ?? null);
         $lead = new SaleSailLeadDTO(
             id: Ids::new('ssl'),
             tenantId: $tenantId,
@@ -789,6 +955,7 @@ final class SaleSailService
             referrerEmail: $clean['referrerEmail'],
             referrerPhone: $clean['referrerPhone'],
             referredFromLeadId: $clean['referredFromLeadId'],
+            teamId: $clean['teamId'] ?? null,
         );
         $this->repo->saveLead($lead);
         $this->publishDomainEvent($ctx, 'sale_sail', 'lead.created', [
@@ -805,7 +972,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $existing = $this->findVisibleLeadOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $existing->ownerId, 'lead');
+        $this->assertRecordManageable($ctx, $existing->ownerId, 'lead', $existing->teamId);
         if ($existing->status === 'converted') {
             throw HttpException::conflict('Converted leads are linked to Tiny Tickets customers and can no longer be edited here.', 'lead_already_converted');
         }
@@ -829,7 +996,7 @@ final class SaleSailService
         $tenantId = $ctx->tenant->id;
         $companyId = $existing->companyId;
         if ($companyId === null) {
-            $companyId = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now)->id;
+            $companyId = $this->findOrCreateCompany($tenantId, $clean['companyName'], $clean['source'], $now, $clean['teamId'] ?? null)->id;
         } else {
             $company = $this->repo->findCompany($tenantId, $companyId);
             if ($company !== null) {
@@ -844,20 +1011,20 @@ final class SaleSailService
                     $company->source,
                     $clean['companyDescription'] !== '' ? $clean['companyDescription'] : $company->description,
                     $company->convertedOrganisationId, $company->convertedAt,
-                    $company->createdAt, $now
+                    $company->createdAt, $now, $company->teamId
                 ));
             }
         }
         $contactId = $existing->contactId;
         if ($contactId === null) {
-            $contactId = $this->findOrCreateContact($tenantId, $companyId, $clean['contactName'], $clean['email'], $clean['phone'], $clean['jobTitle'], $clean['source'], $now)->id;
+            $contactId = $this->findOrCreateContact($tenantId, $companyId, $clean['contactName'], $clean['email'], $clean['phone'], $clean['jobTitle'], $clean['source'], $now, $clean['teamId'] ?? null)->id;
         } else {
             $contact = $this->repo->findContact($tenantId, $contactId);
             if ($contact !== null) {
                 $this->repo->saveContact(new SaleSailContactDTO(
                     $contact->id, $contact->tenantId, $companyId, $clean['contactName'], $clean['email'],
                     $clean['phone'], $clean['jobTitle'], $contact->notes, $contact->source,
-                    $contact->convertedContactId, $contact->convertedAt, $contact->createdAt, $now
+                    $contact->convertedContactId, $contact->convertedAt, $contact->createdAt, $now, $contact->teamId
                 ));
             }
         }
@@ -912,6 +1079,7 @@ final class SaleSailService
             referrerEmail: $clean['referrerEmail'],
             referrerPhone: $clean['referrerPhone'],
             referredFromLeadId: $clean['referredFromLeadId'],
+            teamId: $clean['teamId'] ?? $existing->teamId,
         );
         if ($clean['status'] !== $existing->status && $clean['status'] === 'qualified') {
             $company = $companyId !== null ? $this->repo->findCompany($tenantId, (string) $companyId) : null;
@@ -924,6 +1092,9 @@ final class SaleSailService
             }
         }
         $this->repo->saveLead($lead);
+        if ($lead->teamId !== $existing->teamId || $lead->ownerId !== $existing->ownerId) {
+            $this->reassignLinkedMail($tenantId, $lead->id, null, $existing->ownerId, $lead->ownerId, $now, $lead->teamId);
+        }
         return $this->leadDetail($lead, $ctx);
     }
 
@@ -932,7 +1103,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $lead = $this->findVisibleLeadOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead');
+        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead', $lead->teamId);
         if ($lead->status === 'converted') {
             throw HttpException::conflict('Converted leads are kept as an audit trail to their Tiny Tickets customer records.', 'lead_already_converted');
         }
@@ -968,7 +1139,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $lead = $this->findVisibleLeadOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead');
+        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead', $lead->teamId);
         if ($lead->status === 'converted') {
             throw HttpException::conflict('Converted leads can no longer change their checklist.', 'lead_already_converted');
         }
@@ -1026,11 +1197,15 @@ final class SaleSailService
         $this->requireView($ctx);
         $items = array_values(array_filter(
             $this->repo->opportunitiesForTenant($ctx->tenant->id),
-            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId)
+            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId, $opp->teamId)
         ));
         $ownerFilter = $this->ownerFilterValue($params);
         if ($ownerFilter !== '') {
             $items = array_values(array_filter($items, fn (SaleSailOpportunityDTO $opp): bool => $this->ownerMatchesFilter($opp->ownerId, $ctx, $ownerFilter)));
+        }
+        $teamFilter = $this->teamFilterValue($params);
+        if ($teamFilter !== '') {
+            $items = array_values(array_filter($items, static fn (SaleSailOpportunityDTO $opp): bool => ($opp->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($opp->teamId ?? '') === '')));
         }
         $counts = array_fill_keys(SaleSailOpportunityDTO::STAGES, 0);
         foreach ($items as $opportunity) {
@@ -1045,7 +1220,7 @@ final class SaleSailService
             $items = array_values(array_filter($items, static fn (SaleSailOpportunityDTO $o): bool => str_contains(mb_strtolower($o->name . ' ' . $o->companyName . ' ' . $o->contactName . ' ' . $o->email), $search)));
         }
         usort($items, static fn (SaleSailOpportunityDTO $a, SaleSailOpportunityDTO $b): int => strcmp($b->updatedAt, $a->updatedAt));
-        return ['items' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o, $ctx), $items), 'total' => count($items), 'counts' => $counts, 'ownerFilter' => $ownerFilter];
+        return ['items' => array_map(fn (SaleSailOpportunityDTO $o): array => $this->opportunityView($o, $ctx), $items), 'total' => count($items), 'counts' => $counts, 'ownerFilter' => $ownerFilter, 'teamFilter' => $teamFilter];
     }
 
     /** @return array<string, mixed> */
@@ -1093,6 +1268,7 @@ final class SaleSailService
             createdAt: $now,
             updatedAt: $now,
             winReason: $clean['winReason'],
+            teamId: $clean['teamId'] ?? null,
         );
         $this->repo->saveOpportunity($opportunity);
         if ($opportunity->stage === 'won') {
@@ -1112,7 +1288,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $existing = $this->findVisibleOpportunityOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $existing->ownerId, 'opportunity');
+        $this->assertRecordManageable($ctx, $existing->ownerId, 'opportunity', $existing->teamId);
         if ($existing->convertedOrganisationId !== null) {
             throw HttpException::conflict('Converted opportunities are linked to Tiny Tickets customers and can no longer be edited here.', 'opportunity_already_converted');
         }
@@ -1154,8 +1330,12 @@ final class SaleSailService
             convertedContractId: $existing->convertedContractId,
             convertedAt: $existing->convertedAt,
             winReason: $clean['winReason'],
+            teamId: $clean['teamId'] ?? $existing->teamId,
         );
         $this->repo->saveOpportunity($opportunity);
+        if ($opportunity->teamId !== $existing->teamId || $opportunity->ownerId !== $existing->ownerId) {
+            $this->reassignLinkedMail($ctx->tenant->id, null, $opportunity->id, $existing->ownerId, $opportunity->ownerId, $now, $opportunity->teamId);
+        }
         if ($existing->stage !== 'won' && $opportunity->stage === 'won') {
             $this->publishDomainEvent($ctx, 'sale_sail', 'opportunity.won', [
                 'opportunityId' => $opportunity->id,
@@ -1173,7 +1353,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $opportunity = $this->findVisibleOpportunityOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity');
+        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity', $opportunity->teamId);
         if ($opportunity->convertedOrganisationId !== null) {
             throw HttpException::conflict('Converted opportunities are linked to Tiny Tickets customers and must be kept as an audit trail.', 'opportunity_already_converted');
         }
@@ -1553,9 +1733,12 @@ final class SaleSailService
         }
         $now = Dates::now();
         $lead->ownerId = $ctx->user->id;
+        if ($lead->teamId === null) {
+            $lead->teamId = $this->defaultTeamForOwner($ctx, $ctx->user->id);
+        }
         $lead->updatedAt = $now;
         $this->repo->saveLead($lead);
-        $this->reassignLinkedMail($ctx->tenant->id, $lead->id, null, null, $ctx->user->id, $now);
+        $this->reassignLinkedMail($ctx->tenant->id, $lead->id, null, null, $ctx->user->id, $now, $lead->teamId);
         $this->recordAssignmentActivity($ctx, $lead->id, null, 'Lead', null, $ctx->user->id, $now, 'claimed');
         return $this->leadDetail($lead, $ctx);
     }
@@ -1569,15 +1752,23 @@ final class SaleSailService
             throw HttpException::forbidden('You can only transfer leads you own; ask a sales manager to reassign others.', 'sale_sail_assign_forbidden');
         }
         $ownerId = $this->assignableOwner($ctx, $input['ownerId'] ?? null);
+        $errors = [];
+        $teamId = array_key_exists('teamId', $input)
+            ? $this->teamIdFromInput($ctx, $input, $lead->teamId, $errors)
+            : ($lead->teamId ?? $this->defaultTeamForOwner($ctx, $ownerId));
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
         $oldOwner = $lead->ownerId;
-        if ($oldOwner === $ownerId) {
+        if ($oldOwner === $ownerId && $lead->teamId === $teamId) {
             return $this->leadDetail($lead, $ctx);
         }
         $now = Dates::now();
         $lead->ownerId = $ownerId;
+        $lead->teamId = $teamId;
         $lead->updatedAt = $now;
         $this->repo->saveLead($lead);
-        $this->reassignLinkedMail($ctx->tenant->id, $lead->id, null, $oldOwner, $ownerId, $now);
+        $this->reassignLinkedMail($ctx->tenant->id, $lead->id, null, $oldOwner, $ownerId, $now, $teamId);
         $this->recordAssignmentActivity($ctx, $lead->id, null, 'Lead', $oldOwner, $ownerId, $now, 'assigned');
         return $this->leadDetail($lead, $ctx);
     }
@@ -1592,9 +1783,12 @@ final class SaleSailService
         }
         $now = Dates::now();
         $opportunity->ownerId = $ctx->user->id;
+        if ($opportunity->teamId === null) {
+            $opportunity->teamId = $this->defaultTeamForOwner($ctx, $ctx->user->id);
+        }
         $opportunity->updatedAt = $now;
         $this->repo->saveOpportunity($opportunity);
-        $this->reassignLinkedMail($ctx->tenant->id, null, $opportunity->id, null, $ctx->user->id, $now);
+        $this->reassignLinkedMail($ctx->tenant->id, null, $opportunity->id, null, $ctx->user->id, $now, $opportunity->teamId);
         $this->recordAssignmentActivity($ctx, $opportunity->leadId, $opportunity->id, 'Opportunity', null, $ctx->user->id, $now, 'claimed');
         return $this->opportunityDetail($opportunity, $ctx);
     }
@@ -1608,15 +1802,23 @@ final class SaleSailService
             throw HttpException::forbidden('You can only transfer opportunities you own; ask a sales manager to reassign others.', 'sale_sail_assign_forbidden');
         }
         $ownerId = $this->assignableOwner($ctx, $input['ownerId'] ?? null);
+        $errors = [];
+        $teamId = array_key_exists('teamId', $input)
+            ? $this->teamIdFromInput($ctx, $input, $opportunity->teamId, $errors)
+            : ($opportunity->teamId ?? $this->defaultTeamForOwner($ctx, $ownerId));
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
         $oldOwner = $opportunity->ownerId;
-        if ($oldOwner === $ownerId) {
+        if ($oldOwner === $ownerId && $opportunity->teamId === $teamId) {
             return $this->opportunityDetail($opportunity, $ctx);
         }
         $now = Dates::now();
         $opportunity->ownerId = $ownerId;
+        $opportunity->teamId = $teamId;
         $opportunity->updatedAt = $now;
         $this->repo->saveOpportunity($opportunity);
-        $this->reassignLinkedMail($ctx->tenant->id, null, $opportunity->id, $oldOwner, $ownerId, $now);
+        $this->reassignLinkedMail($ctx->tenant->id, null, $opportunity->id, $oldOwner, $ownerId, $now, $teamId);
         $this->recordAssignmentActivity($ctx, $opportunity->leadId, $opportunity->id, 'Opportunity', $oldOwner, $ownerId, $now, 'assigned');
         return $this->opportunityDetail($opportunity, $ctx);
     }
@@ -1626,7 +1828,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $opportunity = $this->findVisibleOpportunityOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity');
+        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity', $opportunity->teamId);
         if ($opportunity->convertedOrganisationId !== null) {
             throw HttpException::conflict('Converted opportunities can no longer change their checklist.', 'opportunity_already_converted');
         }
@@ -1697,6 +1899,10 @@ final class SaleSailService
         if ($search !== '') {
             $items = array_values(array_filter($items, static fn (SaleSailCompanyDTO $c): bool => str_contains(mb_strtolower($c->name . ' ' . $c->industry . ' ' . $c->city . ' ' . $c->country), $search)));
         }
+        $teamFilter = $this->teamFilterValue($params);
+        if ($teamFilter !== '') {
+            $items = array_values(array_filter($items, static fn (SaleSailCompanyDTO $c): bool => ($c->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($c->teamId ?? '') === '')));
+        }
         usort($items, static fn (SaleSailCompanyDTO $a, SaleSailCompanyDTO $b): int => strnatcasecmp($a->name, $b->name));
         $contactCounts = [];
         foreach ($this->repo->contactsForTenant($ctx->tenant->id) as $contact) {
@@ -1704,7 +1910,7 @@ final class SaleSailService
                 $contactCounts[$contact->companyId] = ($contactCounts[$contact->companyId] ?? 0) + 1;
             }
         }
-        return ['items' => array_map(fn (SaleSailCompanyDTO $c): array => $this->companyView($c, $contactCounts[$c->id] ?? 0, $ctx), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailCompanyDTO $c): array => $this->companyView($c, $contactCounts[$c->id] ?? 0, $ctx), $items), 'total' => count($items), 'teamFilter' => $teamFilter];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1712,7 +1918,7 @@ final class SaleSailService
     {
         $this->requireManage($ctx);
         $errors = [];
-        $clean = $this->validateCompany($input, null, $errors);
+        $clean = $this->validateCompany($ctx, $input, null, $errors);
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
@@ -1720,7 +1926,7 @@ final class SaleSailService
         $company = new SaleSailCompanyDTO(
             Ids::new('ssc'), $ctx->tenant->id, $clean['name'], $clean['website'], $clean['industry'],
             $clean['phone'], $clean['city'], $clean['country'], $clean['status'], 'manual', $clean['description'],
-            null, null, $now, $now
+            null, null, $now, $now, $clean['teamId'] ?? null
         );
         $this->repo->saveCompany($company);
         return $this->companyView($company, null, $ctx);
@@ -1736,14 +1942,14 @@ final class SaleSailService
         }
         $merged = array_merge($existing->toArray(), $input);
         $errors = [];
-        $clean = $this->validateCompany($merged, $existing, $errors);
+        $clean = $this->validateCompany($ctx, $merged, $existing, $errors);
         if ($errors !== []) {
             throw HttpException::validation($errors);
         }
         $company = new SaleSailCompanyDTO(
             $existing->id, $existing->tenantId, $clean['name'], $clean['website'], $clean['industry'],
             $clean['phone'], $clean['city'], $clean['country'], $clean['status'], $existing->source, $clean['description'],
-            $existing->convertedOrganisationId, $existing->convertedAt, $existing->createdAt, Dates::now()
+            $existing->convertedOrganisationId, $existing->convertedAt, $existing->createdAt, Dates::now(), $clean['teamId'] ?? $existing->teamId
         );
         $this->repo->saveCompany($company);
         return $this->companyView($company, null, $ctx);
@@ -1782,8 +1988,12 @@ final class SaleSailService
         if ($search !== '') {
             $items = array_values(array_filter($items, static fn (SaleSailContactDTO $c): bool => str_contains(mb_strtolower($c->name . ' ' . $c->email . ' ' . $c->jobTitle), $search)));
         }
+        $teamFilter = $this->teamFilterValue($params);
+        if ($teamFilter !== '') {
+            $items = array_values(array_filter($items, static fn (SaleSailContactDTO $c): bool => ($c->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($c->teamId ?? '') === '')));
+        }
         usort($items, static fn (SaleSailContactDTO $a, SaleSailContactDTO $b): int => strnatcasecmp($a->name, $b->name));
-        return ['items' => array_map(fn (SaleSailContactDTO $c): array => $this->contactView($c, $companies, $ctx), $items), 'total' => count($items)];
+        return ['items' => array_map(fn (SaleSailContactDTO $c): array => $this->contactView($c, $companies, $ctx), $items), 'total' => count($items), 'teamFilter' => $teamFilter];
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
@@ -1798,7 +2008,7 @@ final class SaleSailService
         $now = Dates::now();
         $contact = new SaleSailContactDTO(
             Ids::new('ssp'), $ctx->tenant->id, $clean['companyId'], $clean['name'], $clean['email'],
-            $clean['phone'], $clean['jobTitle'], $clean['notes'], 'manual', null, null, $now, $now
+            $clean['phone'], $clean['jobTitle'], $clean['notes'], 'manual', null, null, $now, $now, $clean['teamId'] ?? null
         );
         $this->repo->saveContact($contact);
         return $this->contactView($contact, $this->companyNames($ctx->tenant->id), $ctx);
@@ -1821,7 +2031,7 @@ final class SaleSailService
         $contact = new SaleSailContactDTO(
             $existing->id, $existing->tenantId, $clean['companyId'], $clean['name'], $clean['email'],
             $clean['phone'], $clean['jobTitle'], $clean['notes'], $existing->source,
-            $existing->convertedContactId, $existing->convertedAt, $existing->createdAt, Dates::now()
+            $existing->convertedContactId, $existing->convertedAt, $existing->createdAt, Dates::now(), $clean['teamId'] ?? $existing->teamId
         );
         $this->repo->saveContact($contact);
         return $this->contactView($contact, $this->companyNames($ctx->tenant->id), $ctx);
@@ -1850,11 +2060,11 @@ final class SaleSailService
         $this->requireView($ctx);
         $visibleLeads = array_values(array_filter(
             $this->repo->leadsForTenant($ctx->tenant->id),
-            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId)
+            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)
         ));
         $visibleOpportunities = array_values(array_filter(
             $this->repo->opportunitiesForTenant($ctx->tenant->id),
-            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId)
+            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId, $opp->teamId)
         ));
         $items = $this->filterVisibleActivities($ctx, $this->repo->activitiesForTenant($ctx->tenant->id), $visibleLeads, $visibleOpportunities);
         $leadId = trim((string) ($params['leadId'] ?? ''));
@@ -1884,11 +2094,11 @@ final class SaleSailService
         }
         if ($clean['leadId'] !== null) {
             $lead = $this->findVisibleLeadOrFail($ctx, $clean['leadId']);
-            $this->assertRecordManageable($ctx, $lead->ownerId, 'lead');
+            $this->assertRecordManageable($ctx, $lead->ownerId, 'lead', $lead->teamId);
         }
         if ($clean['opportunityId'] !== null) {
             $opportunity = $this->findVisibleOpportunityOrFail($ctx, $clean['opportunityId']);
-            $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity');
+            $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity', $opportunity->teamId);
         }
         $now = Dates::now();
         $activity = new SaleSailActivityDTO(
@@ -2584,7 +2794,7 @@ final class SaleSailService
                 'description' => $record['description'],
             ];
             $companyErrors = [];
-            $companyClean = $this->validateCompany($companyInput, null, $companyErrors);
+            $companyClean = $this->validateCompany($ctx, $companyInput, null, $companyErrors);
             foreach ($companyErrors as $field => $message) {
                 if (!isset($rowErrors[$field])) {
                     $rowErrors[$field] = $message;
@@ -2679,6 +2889,7 @@ final class SaleSailService
                     referrerEmail: $clean['referrerEmail'],
                     referrerPhone: $clean['referrerPhone'],
                     referredFromLeadId: $clean['referredFromLeadId'],
+                    teamId: $clean['teamId'] ?? null,
                 );
                 $this->repo->saveLead($lead);
                 $leadsByEmail[$lead->email] = $lead;
@@ -2707,7 +2918,7 @@ final class SaleSailService
             throw HttpException::forbidden('Your role cannot transfer leads into Tiny Tickets.', 'sale_sail_transfer_forbidden');
         }
         $lead = $this->findVisibleLeadOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead');
+        $this->assertRecordManageable($ctx, $lead->ownerId, 'lead', $lead->teamId);
         if ($lead->status === 'converted' || $lead->convertedOrganisationId !== null) {
             throw HttpException::conflict('This lead has already been transferred into Tiny Tickets.', 'lead_already_converted');
         }
@@ -2762,7 +2973,7 @@ final class SaleSailService
             $this->repo->saveCompany(new SaleSailCompanyDTO(
                 $company->id, $company->tenantId, $company->name, $company->website, $company->industry,
                 $company->phone, $company->city, $company->country, 'active', $company->source,
-                $company->description, $organisationId, $now, $company->createdAt, $now
+                $company->description, $organisationId, $now, $company->createdAt, $now, $company->teamId
             ));
         }
         $contact = $lead->contactId !== null ? $this->repo->findContact($tenantId, $lead->contactId) : null;
@@ -2770,7 +2981,7 @@ final class SaleSailService
             $this->repo->saveContact(new SaleSailContactDTO(
                 $contact->id, $contact->tenantId, $contact->companyId, $contact->name, $contact->email,
                 $contact->phone, $contact->jobTitle, $contact->notes, $contact->source,
-                $contactId, $now, $contact->createdAt, $now
+                $contactId, $now, $contact->createdAt, $now, $contact->teamId
             ));
         }
 
@@ -2798,6 +3009,7 @@ final class SaleSailService
             closedAt: in_array($stage, SaleSailOpportunityDTO::CLOSED_STAGES, true) ? $now : null,
             createdAt: $now,
             updatedAt: $now,
+            teamId: $lead->teamId,
         );
         $this->repo->saveOpportunity($opportunity);
 
@@ -2837,7 +3049,7 @@ final class SaleSailService
         }
         $tenantId = $ctx->tenant->id;
         $opportunity = $this->findVisibleOpportunityOrFail($ctx, $id);
-        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity');
+        $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity', $opportunity->teamId);
         if ($opportunity->convertedOrganisationId !== null) {
             throw HttpException::conflict('This opportunity has already been converted into Tiny Tickets.', 'opportunity_already_converted');
         }
@@ -2909,7 +3121,7 @@ final class SaleSailService
             $this->repo->saveCompany(new SaleSailCompanyDTO(
                 $prospectCompany->id, $prospectCompany->tenantId, $prospectCompany->name, $prospectCompany->website, $prospectCompany->industry,
                 $prospectCompany->phone, $prospectCompany->city, $prospectCompany->country, 'active', $prospectCompany->source,
-                $prospectCompany->description, $organisationId, $now, $prospectCompany->createdAt, $now
+                $prospectCompany->description, $organisationId, $now, $prospectCompany->createdAt, $now, $prospectCompany->teamId
             ));
         }
         $prospectContact = $linkedLead?->contactId !== null ? $this->repo->findContact($tenantId, (string) $linkedLead->contactId) : null;
@@ -2925,7 +3137,7 @@ final class SaleSailService
             $this->repo->saveContact(new SaleSailContactDTO(
                 $prospectContact->id, $prospectContact->tenantId, $prospectContact->companyId, $prospectContact->name, $prospectContact->email,
                 $prospectContact->phone, $prospectContact->jobTitle, $prospectContact->notes, $prospectContact->source,
-                $contactId, $now, $prospectContact->createdAt, $now
+                $contactId, $now, $prospectContact->createdAt, $now, $prospectContact->teamId
             ));
         }
 
@@ -2970,7 +3182,8 @@ final class SaleSailService
             $contactId,
             $contractId,
             $now,
-            $winReason
+            $winReason,
+            $opportunity->teamId ?? $linkedLead?->teamId
         );
         $this->repo->saveOpportunity($convertedOpportunity);
         $onboarding = $this->createOnboardingPlan($ctx, $tenantId, $linkedLead?->id, $opportunity->id, $companyName, $contactName, $opportunity->ownerId ?? $ctx->user->id, $now);
@@ -3030,11 +3243,11 @@ final class SaleSailService
         $tenantId = $ctx->tenant->id;
         $visibleLeads = array_values(array_filter(
             $this->repo->leadsForTenant($tenantId),
-            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId)
+            fn (SaleSailLeadDTO $lead): bool => $this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)
         ));
         $visibleOpportunities = array_values(array_filter(
             $this->repo->opportunitiesForTenant($tenantId),
-            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId)
+            fn (SaleSailOpportunityDTO $opp): bool => $this->canViewRecord($ctx, $opp->ownerId, $opp->teamId)
         ));
         $visibleActivities = $this->filterVisibleActivities(
             $ctx,
@@ -3043,9 +3256,28 @@ final class SaleSailService
             $visibleOpportunities
         );
         $ownerFilter = $this->ownerFilterValue($params);
+        $teamFilter = $this->teamFilterValue($params);
         $leads = $ownerFilter === '' ? $visibleLeads : array_values(array_filter($visibleLeads, fn (SaleSailLeadDTO $lead): bool => $this->ownerMatchesFilter($lead->ownerId, $ctx, $ownerFilter)));
         $opportunities = $ownerFilter === '' ? $visibleOpportunities : array_values(array_filter($visibleOpportunities, fn (SaleSailOpportunityDTO $opp): bool => $this->ownerMatchesFilter($opp->ownerId, $ctx, $ownerFilter)));
         $activities = $ownerFilter === '' ? $visibleActivities : array_values(array_filter($visibleActivities, fn (SaleSailActivityDTO $activity): bool => $this->ownerMatchesFilter($activity->ownerId, $ctx, $ownerFilter)));
+        if ($teamFilter !== '') {
+            $matchedLeadIds = [];
+            $leads = array_values(array_filter($leads, static function (SaleSailLeadDTO $lead) use ($teamFilter, &$matchedLeadIds): bool {
+                $ok = ($lead->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($lead->teamId ?? '') === '');
+                if ($ok) { $matchedLeadIds[$lead->id] = true; }
+                return $ok;
+            }));
+            $matchedOppIds = [];
+            $opportunities = array_values(array_filter($opportunities, static function (SaleSailOpportunityDTO $opp) use ($teamFilter, &$matchedOppIds): bool {
+                $ok = ($opp->teamId ?? '') === $teamFilter || ($teamFilter === 'unassigned' && ($opp->teamId ?? '') === '');
+                if ($ok) { $matchedOppIds[$opp->id] = true; }
+                return $ok;
+            }));
+            $activities = array_values(array_filter($activities, static function (SaleSailActivityDTO $activity) use ($matchedLeadIds, $matchedOppIds): bool {
+                return ($activity->leadId !== null && isset($matchedLeadIds[$activity->leadId]))
+                    || ($activity->opportunityId !== null && isset($matchedOppIds[$activity->opportunityId]));
+            }));
+        }
         $template = $this->checklistTemplate();
 
         $bySource = [];
@@ -3199,7 +3431,20 @@ final class SaleSailService
         $byOwner = array_values($ownerRows);
         usort($byOwner, static fn (array $a, array $b): int => ($a['ownerId'] === null ? 1 : ($b['ownerId'] === null ? -1 : strnatcasecmp($a['ownerName'], $b['ownerName']))));
 
+        $teamRows = [];
+        foreach (array_merge($leads, $opportunities) as $row) {
+            $teamId = $row->teamId ?? '';
+            $teamRows[$teamId] ??= ['teamId' => $teamId !== '' ? $teamId : null, 'teamName' => $teamId !== '' ? $this->teamName($teamId, $tenantId) : 'Unassigned', 'leads' => 0, 'opportunities' => 0];
+            if ($row instanceof SaleSailLeadDTO) {
+                $teamRows[$teamId]['leads']++;
+            } else {
+                $teamRows[$teamId]['opportunities']++;
+            }
+        }
         return [
+            'ownerFilter' => $ownerFilter,
+            'teamFilter' => $teamFilter,
+            'byTeam' => array_values($teamRows),
             'leads' => [
                 'total' => count($leads),
                 'converted' => $converted,
@@ -3266,6 +3511,7 @@ final class SaleSailService
         $row['callbackDue'] = $lead->callbackAt !== null && Dates::diffMs($now, $lead->callbackAt) <= 0;
         $row += $this->leadUrgency($lead, $now);
         $row['ownerName'] = $this->ownerName($lead->ownerId, $lead->tenantId);
+        $row['teamName'] = $this->teamName($lead->teamId, $lead->tenantId);
         $row['company'] = $company !== null ? [
             'id' => $company->id,
             'name' => $company->name,
@@ -3854,7 +4100,8 @@ final class SaleSailService
             null,
             null,
             $now,
-            $now
+            $now,
+            $companyClean['teamId'] ?? null
         );
         $this->repo->saveCompany($company);
         return [$company, true];
@@ -3905,7 +4152,8 @@ final class SaleSailService
             null,
             null,
             $now,
-            $now
+            $now,
+            $clean['teamId'] ?? null
         );
         $this->repo->saveContact($contact);
         return [$contact, true];
@@ -3964,6 +4212,7 @@ final class SaleSailService
         }
         $rawOwnerId = $input['ownerId'] ?? ($existing?->ownerId ?? '');
         $ownerId = $this->validateOwner($ctx, $rawOwnerId, $errors, $existing?->ownerId === $rawOwnerId && $existing?->ownerId !== null, $existing?->ownerId);
+        $teamId = $this->teamIdFromInput($ctx, $input, $existing?->teamId, $errors, $ownerId);
         $estimatedValue = 0.0;
         $rawValue = $input['estimatedValue'] ?? 0;
         if ($rawValue !== '' && $rawValue !== null) {
@@ -4093,6 +4342,7 @@ final class SaleSailService
             'status' => $status,
             'rating' => $rating,
             'ownerId' => $ownerId,
+            'teamId' => $teamId,
             'estimatedValue' => $estimatedValue,
             'currency' => $currency,
             'notes' => $notes,
@@ -4186,6 +4436,7 @@ final class SaleSailService
         }
         $rawOwnerId = $input['ownerId'] ?? ($existing?->ownerId ?? '');
         $ownerId = $this->validateOwner($ctx, $rawOwnerId, $errors, $existing?->ownerId === $rawOwnerId && $existing?->ownerId !== null, $existing?->ownerId);
+        $teamId = $this->teamIdFromInput($ctx, $input, $existing?->teamId, $errors, $ownerId);
         $nextStep = trim((string) ($input['nextStep'] ?? ''));
         if (mb_strlen($nextStep) > 300) {
             $errors['nextStep'] = 'Next step must be 300 characters or fewer.';
@@ -4214,6 +4465,7 @@ final class SaleSailService
             'probability' => $probability ?? 10,
             'expectedCloseDate' => $expectedCloseDate,
             'ownerId' => $ownerId,
+            'teamId' => $teamId,
             'nextStep' => $nextStep,
             'notes' => $notes,
             'lostReason' => $lostReason,
@@ -4222,7 +4474,7 @@ final class SaleSailService
     }
 
     /** @param array<string, mixed> $input */
-    private function validateCompany(array $input, ?SaleSailCompanyDTO $existing, array &$errors): array
+    private function validateCompany(AuthContextDTO $ctx, array $input, ?SaleSailCompanyDTO $existing, array &$errors): array
     {
         $name = trim((string) ($input['name'] ?? ''));
         if (mb_strlen($name) < 2 || mb_strlen($name) > 160) {
@@ -4254,8 +4506,10 @@ final class SaleSailService
         if (mb_strlen($description) > 2000) {
             $errors['description'] = 'Description must be 2000 characters or fewer.';
         }
+        $teamId = $this->teamIdFromInput($ctx, $input, $existing?->teamId, $errors);
         return [
             'name' => $name,
+            'teamId' => $teamId,
             'website' => $website,
             'industry' => $texts['industry'],
             'phone' => $texts['phone'],
@@ -4301,8 +4555,10 @@ final class SaleSailService
         if (mb_strlen($notes) > 2000) {
             $errors['notes'] = 'Notes must be 2000 characters or fewer.';
         }
+        $teamId = $this->teamIdFromInput($ctx, $input, $existing?->teamId, $errors);
         return [
             'companyId' => $companyId !== '' ? $companyId : null,
+            'teamId' => $teamId,
             'name' => $name,
             'email' => $email,
             'phone' => $phone,
@@ -4437,11 +4693,11 @@ final class SaleSailService
         ];
         if ($ctx !== null) {
             $detail['permissions'] = [
-                'canManage' => $this->canManageRecord($ctx, $lead->ownerId),
-                'canAssign' => $this->canManageRecord($ctx, $lead->ownerId),
+                'canManage' => $this->canManageRecord($ctx, $lead->ownerId, $lead->teamId),
+                'canAssign' => $this->canManageRecord($ctx, $lead->ownerId, $lead->teamId),
                 'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $lead->ownerId === null,
                 'canApproveOffers' => $this->canApproveOffers($ctx),
-                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $lead->ownerId),
+                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $lead->ownerId, $lead->teamId),
             ];
             $detail['access'] = $this->leadAccessMap($ctx, $lead);
         }
@@ -4463,11 +4719,13 @@ final class SaleSailService
         $campaign = $lead->campaignId !== null ? $this->repo->findCampaign($lead->tenantId, $lead->campaignId) : null;
         $row['campaignName'] = $campaign?->name ?? '';
         $row['ownerName'] = $this->ownerName($lead->ownerId, $lead->tenantId);
+        $row['teamName'] = $this->teamName($lead->teamId, $lead->tenantId);
         if ($ctx !== null) {
+            $row['ownership'] = $this->ownershipState($ctx, $lead->ownerId, $lead->teamId);
             $row['permissions'] = [
-                'canManage' => $this->canManageRecord($ctx, $lead->ownerId),
+                'canManage' => $this->canManageRecord($ctx, $lead->ownerId, $lead->teamId),
                 'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $lead->ownerId === null,
-                'canAssign' => $this->canManageRecord($ctx, $lead->ownerId),
+                'canAssign' => $this->canAssignRecords($ctx) || ($lead->ownerId === $ctx->user?->id),
             ];
             $row['access'] = $this->leadAccessMap($ctx, $lead);
         }
@@ -4559,11 +4817,11 @@ final class SaleSailService
         ];
         if ($ctx !== null) {
             $detail['permissions'] = [
-                'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId),
-                'canAssign' => $this->canManageRecord($ctx, $opportunity->ownerId),
+                'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId, $opportunity->teamId),
+                'canAssign' => $this->canManageRecord($ctx, $opportunity->ownerId, $opportunity->teamId),
                 'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $opportunity->ownerId === null,
                 'canApproveOffers' => $this->canApproveOffers($ctx),
-                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $opportunity->ownerId),
+                'canTransfer' => $this->allows($ctx, 'app:sale_sail:transfer') && $this->canManageRecord($ctx, $opportunity->ownerId, $opportunity->teamId),
             ];
             $detail['access'] = $this->opportunityAccessMap($ctx, $opportunity);
         }
@@ -4842,11 +5100,13 @@ final class SaleSailService
         $row['converted'] = $opportunity->convertedOrganisationId !== null;
         $row['conversionReady'] = $opportunity->stage === 'won' && $opportunity->convertedOrganisationId === null && $progress['complete'];
         $row['ownerName'] = $this->ownerName($opportunity->ownerId, $opportunity->tenantId);
+        $row['teamName'] = $this->teamName($opportunity->teamId, $opportunity->tenantId);
         if ($ctx !== null) {
+            $row['ownership'] = $this->ownershipState($ctx, $opportunity->ownerId, $opportunity->teamId);
             $row['permissions'] = [
-                'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId),
+                'canManage' => $this->canManageRecord($ctx, $opportunity->ownerId, $opportunity->teamId),
                 'canClaim' => $this->allows($ctx, 'app:sale_sail:manage') && $opportunity->ownerId === null,
-                'canAssign' => $this->canManageRecord($ctx, $opportunity->ownerId),
+                'canAssign' => $this->canAssignRecords($ctx) || ($opportunity->ownerId === $ctx->user?->id),
             ];
             $row['access'] = $this->opportunityAccessMap($ctx, $opportunity);
         }
@@ -4862,7 +5122,20 @@ final class SaleSailService
             static fn (SaleSailContactDTO $c): bool => $c->companyId === $company->id
         ));
         $row['converted'] = $company->convertedOrganisationId !== null;
+        $row['teamName'] = $this->teamName($company->teamId, $company->tenantId);
+        $owners = [];
+        foreach ($this->repo->leadsForTenant($company->tenantId) as $lead) {
+            if ($lead->companyId === $company->id && $lead->ownerId !== null) {
+                $owners[$lead->ownerId] = true;
+            }
+        }
+        $primaryOwnerId = array_key_first($owners);
+        $row['primaryOwnerId'] = $primaryOwnerId;
+        $row['primaryOwnerName'] = $primaryOwnerId !== null ? $this->ownerName($primaryOwnerId, $company->tenantId) : '';
+        $row['ownerCount'] = count($owners);
         if ($ctx !== null) {
+            $row['ownership'] = $this->ownershipState($ctx, $primaryOwnerId, $company->teamId, count($owners) > 1);
+            $row['collision'] = $this->collisionState($ctx, $primaryOwnerId, $company->teamId, count($owners) > 1);
             $row['access'] = $this->companyAccessMap($ctx, $company);
         }
         return $row;
@@ -4874,10 +5147,68 @@ final class SaleSailService
         $row = $contact->toArray();
         $row['companyName'] = $contact->companyId !== null ? ($companies[$contact->companyId] ?? '') : '';
         $row['converted'] = $contact->convertedContactId !== null;
+        $row['teamName'] = $this->teamName($contact->teamId, $contact->tenantId);
+        $owners = [];
+        foreach ($this->repo->leadsForTenant($contact->tenantId) as $lead) {
+            if ($lead->contactId === $contact->id && $lead->ownerId !== null) {
+                $owners[$lead->ownerId] = true;
+            }
+        }
+        $primaryOwnerId = array_key_first($owners);
+        $row['primaryOwnerId'] = $primaryOwnerId;
+        $row['primaryOwnerName'] = $primaryOwnerId !== null ? $this->ownerName($primaryOwnerId, $contact->tenantId) : '';
+        $row['ownerCount'] = count($owners);
         if ($ctx !== null) {
+            $row['ownership'] = $this->ownershipState($ctx, $primaryOwnerId, $contact->teamId, count($owners) > 1);
+            $row['collision'] = $this->collisionState($ctx, $primaryOwnerId, $contact->teamId, count($owners) > 1);
             $row['access'] = $this->contactAccessMap($ctx, $contact);
         }
         return $row;
+    }
+
+    /** @return array{state:string,label:string,yours:bool,unassigned:bool,colleagueOwned:bool,otherTeam:bool,teamReadable:bool} */
+    private function ownershipState(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId, bool $shared = false): array
+    {
+        $yours = $ownerId !== null && $ownerId === $ctx->user?->id;
+        $unassigned = $ownerId === null;
+        $teamReadable = $this->teamVisible($ctx, $teamId);
+        $otherTeam = $teamId !== null && !$teamReadable && !$this->canViewAll($ctx) && $ownerId !== $ctx->user?->id;
+        $state = $yours ? 'yours' : ($unassigned ? 'unassigned' : (($otherTeam) ? 'other_team' : 'colleague_owned'));
+        $label = match ($state) {
+            'yours' => 'Yours',
+            'unassigned' => 'Unassigned',
+            'other_team' => 'Other team',
+            default => 'Colleague-owned',
+        };
+        return [
+            'state' => $state,
+            'label' => $label,
+            'yours' => $yours,
+            'unassigned' => $unassigned,
+            'colleagueOwned' => $state === 'colleague_owned',
+            'otherTeam' => $otherTeam,
+            'teamReadable' => $teamReadable,
+            'shared' => $shared,
+        ];
+    }
+
+    /** @return array{ownedByOther:bool,shared:bool,message:string} */
+    private function collisionState(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId, bool $shared = false): array
+    {
+        $ownedByOther = $ownerId !== null && $ownerId !== $ctx->user?->id;
+        $sameTeam = $this->teamVisible($ctx, $teamId);
+        $message = '';
+        if ($shared || $ownedByOther) {
+            $otherName = $ownerId !== null ? $this->ownerName($ownerId, $ctx->tenant->id) : '';
+            if ($shared) {
+                $message = 'Shared record with multiple owners' . ($otherName !== '' ? ' including ' . $otherName : '') . '.';
+            } elseif ($ownedByOther && $sameTeam) {
+                $message = 'Colleague-owned by ' . ($otherName !== '' ? $otherName : 'another sales user') . ' in your team; editing requires ownership or manager authority.';
+            } elseif ($ownedByOther) {
+                $message = 'Owned by another sales user' . ($otherName !== '' ? ' (' . $otherName . ')' : '') . '; editing requires ownership or manager authority.';
+            }
+        }
+        return ['ownedByOther' => $ownedByOther, 'shared' => $shared, 'message' => $message];
     }
 
     /** @return array<string, mixed> */
@@ -5237,37 +5568,56 @@ final class SaleSailService
             $country !== '' ? $country : $company->country,
             $company->status, $company->source,
             $description !== '' ? $description : $company->description,
-            $company->convertedOrganisationId, $company->convertedAt, $company->createdAt, $now
+            $company->convertedOrganisationId, $company->convertedAt, $company->createdAt, $now, $company->teamId
         );
         $this->repo->saveCompany($updated);
         return $updated;
     }
 
-    private function findOrCreateCompany(string $tenantId, string $name, string $source, string $now): SaleSailCompanyDTO
+    private function findOrCreateCompany(string $tenantId, string $name, string $source, string $now, ?string $teamId = null): SaleSailCompanyDTO
     {
         $normalised = mb_strtolower(trim($name));
         foreach ($this->repo->companiesForTenant($tenantId) as $company) {
             if (mb_strtolower(trim($company->name)) === $normalised) {
+                if ($company->teamId === null && $teamId !== null) {
+                    $updated = new SaleSailCompanyDTO(
+                        $company->id, $company->tenantId, $company->name, $company->website, $company->industry,
+                        $company->phone, $company->city, $company->country, $company->status, $company->source,
+                        $company->description, $company->convertedOrganisationId, $company->convertedAt,
+                        $company->createdAt, $now, $teamId
+                    );
+                    $this->repo->saveCompany($updated);
+                    return $updated;
+                }
                 return $company;
             }
         }
         $company = new SaleSailCompanyDTO(
-            Ids::new('ssc'), $tenantId, trim($name), '', '', '', '', '', 'prospect', $source, '', null, null, $now, $now
+            Ids::new('ssc'), $tenantId, trim($name), '', '', '', '', '', 'prospect', $source, '', null, null, $now, $now, $teamId
         );
         $this->repo->saveCompany($company);
         return $company;
     }
 
-    private function findOrCreateContact(string $tenantId, string $companyId, string $name, string $email, string $phone, string $jobTitle, string $source, string $now): SaleSailContactDTO
+    private function findOrCreateContact(string $tenantId, string $companyId, string $name, string $email, string $phone, string $jobTitle, string $source, string $now, ?string $teamId = null): SaleSailContactDTO
     {
         $email = strtolower(trim($email));
         foreach ($this->repo->contactsForTenant($tenantId) as $contact) {
             if ($email !== '' && $contact->email === $email) {
+                if ($contact->teamId === null && $teamId !== null) {
+                    $updated = new SaleSailContactDTO(
+                        $contact->id, $contact->tenantId, $contact->companyId, $contact->name, $contact->email,
+                        $contact->phone, $contact->jobTitle, $contact->notes, $contact->source,
+                        $contact->convertedContactId, $contact->convertedAt, $contact->createdAt, $now, $teamId
+                    );
+                    $this->repo->saveContact($updated);
+                    return $updated;
+                }
                 return $contact;
             }
         }
         $contact = new SaleSailContactDTO(
-            Ids::new('ssp'), $tenantId, $companyId, trim($name), $email, trim($phone), trim($jobTitle), '', $source, null, null, $now, $now
+            Ids::new('ssp'), $tenantId, $companyId, trim($name), $email, trim($phone), trim($jobTitle), '', $source, null, null, $now, $now, $teamId
         );
         $this->repo->saveContact($contact);
         return $contact;
@@ -5545,13 +5895,17 @@ final class SaleSailService
     {
         $linked = false;
         $owners = [];
+        $teams = $company->teamId !== null ? [$company->teamId] : [];
         foreach ($this->repo->leadsForTenant($company->tenantId) as $lead) {
             if ($lead->companyId === $company->id) {
                 $linked = true;
                 $owners[] = $lead->ownerId;
+                if ($lead->teamId !== null) {
+                    $teams[] = $lead->teamId;
+                }
             }
         }
-        $object = SaleSailPolicies::ownershipObject($company->id, $company->tenantId, $linked, $owners);
+        $object = SaleSailPolicies::ownershipObject($company->id, $company->tenantId, $linked, $owners, array_values(array_unique($teams)));
         return $this->authAccessMap($ctx, 'sale_sail_company', $object, SaleSailPolicies::COMPANY_OPERATIONS);
     }
 
@@ -5560,13 +5914,17 @@ final class SaleSailService
     {
         $linked = false;
         $owners = [];
+        $teams = $contact->teamId !== null ? [$contact->teamId] : [];
         foreach ($this->repo->leadsForTenant($contact->tenantId) as $lead) {
             if ($lead->contactId === $contact->id) {
                 $linked = true;
                 $owners[] = $lead->ownerId;
+                if ($lead->teamId !== null) {
+                    $teams[] = $lead->teamId;
+                }
             }
         }
-        $object = SaleSailPolicies::ownershipObject($contact->id, $contact->tenantId, $linked, $owners);
+        $object = SaleSailPolicies::ownershipObject($contact->id, $contact->tenantId, $linked, $owners, array_values(array_unique($teams)));
         return $this->authAccessMap($ctx, 'sale_sail_contact', $object, SaleSailPolicies::CONTACT_OPERATIONS);
     }
 
@@ -5578,8 +5936,10 @@ final class SaleSailService
         $object = SaleSailPolicies::activityObject($activity, [
             'leadExists' => $lead !== null,
             'leadOwnerId' => $lead?->ownerId,
+            'leadTeamId' => $lead?->teamId,
             'opportunityExists' => $opportunity !== null,
             'opportunityOwnerId' => $opportunity?->ownerId,
+            'opportunityTeamId' => $opportunity?->teamId,
         ]);
         return $this->authAccessMap($ctx, 'sale_sail_activity', $object, SaleSailPolicies::ACTIVITY_OPERATIONS);
     }
@@ -5602,7 +5962,7 @@ final class SaleSailService
     private function findVisibleLeadOrFail(AuthContextDTO $ctx, string $id): SaleSailLeadDTO
     {
         $lead = $this->repo->findLead($ctx->tenant->id, $id);
-        if ($lead === null || !$this->canViewRecord($ctx, $lead->ownerId)) {
+        if ($lead === null || !$this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)) {
             throw HttpException::notFound('Lead not found.', 'sale_sail_lead_not_found');
         }
         return $lead;
@@ -5611,7 +5971,7 @@ final class SaleSailService
     private function findVisibleOpportunityOrFail(AuthContextDTO $ctx, string $id): SaleSailOpportunityDTO
     {
         $opportunity = $this->repo->findOpportunity($ctx->tenant->id, $id);
-        if ($opportunity === null || !$this->canViewRecord($ctx, $opportunity->ownerId)) {
+        if ($opportunity === null || !$this->canViewRecord($ctx, $opportunity->ownerId, $opportunity->teamId)) {
             throw HttpException::notFound('Opportunity not found.', 'sale_sail_opportunity_not_found');
         }
         return $opportunity;
@@ -5648,7 +6008,7 @@ final class SaleSailService
 
     private function canViewAll(AuthContextDTO $ctx): bool
     {
-        return $this->allows($ctx, 'app:sale_sail:viewAll');
+        return $ctx->tenantCan('app:sale_sail:viewAll');
     }
 
     private function canAssignRecords(AuthContextDTO $ctx): bool
@@ -5693,36 +6053,38 @@ final class SaleSailService
         }
     }
 
-    private function canViewRecord(AuthContextDTO $ctx, ?string $ownerId): bool
+    private function canViewRecord(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId = null): bool
     {
         if ($this->authorization !== null) {
             return $this->authorization->can($ctx, 'sale_sail_lead', 'read', [
                 'id' => 'record',
                 'tenantId' => $ctx->tenant->id,
                 'ownerId' => $ownerId,
+                'teamId' => $teamId,
             ]);
         }
-        return $this->canViewAll($ctx) || $ownerId === null || $ownerId === $ctx->user->id;
+        return $this->canViewAll($ctx) || $ownerId === null || $ownerId === $ctx->user->id || $this->teamVisible($ctx, $teamId);
     }
 
-    private function canManageRecord(AuthContextDTO $ctx, ?string $ownerId): bool
+    private function canManageRecord(AuthContextDTO $ctx, ?string $ownerId, ?string $teamId = null): bool
     {
         if ($this->authorization !== null) {
             return $this->authorization->can($ctx, 'sale_sail_lead', 'manage', [
                 'id' => 'record',
                 'tenantId' => $ctx->tenant->id,
                 'ownerId' => $ownerId,
+                'teamId' => $teamId,
             ]);
         }
         if (!$this->canManage($ctx)) {
             return false;
         }
-        return $this->canViewAll($ctx) || ($ownerId !== null && $ownerId === $ctx->user->id);
+        return $this->canViewAll($ctx) || ($ownerId !== null && $ownerId === $ctx->user->id) || SaleSailPolicies::teamAllowsManage($ctx, $teamId);
     }
 
-    private function assertRecordManageable(AuthContextDTO $ctx, ?string $ownerId, string $label): void
+    private function assertRecordManageable(AuthContextDTO $ctx, ?string $ownerId, string $label, ?string $teamId = null): void
     {
-        if ($this->canManageRecord($ctx, $ownerId)) {
+        if ($this->canManageRecord($ctx, $ownerId, $teamId)) {
             return;
         }
         if ($ownerId === null) {
@@ -5737,6 +6099,16 @@ final class SaleSailService
         $value = $params['ownerId'] ?? ($params['owner'] ?? '');
         $value = strtolower(trim((string) $value));
         return $value === 'all' ? '' : $value;
+    }
+
+    private function teamFilterValue(array $params): string
+    {
+        $value = trim((string) ($params['teamId'] ?? ''));
+        $lower = strtolower($value);
+        if ($lower === 'none' || $lower === 'unassigned') {
+            return 'unassigned';
+        }
+        return $lower === 'all' ? '' : $value;
     }
 
     private function ownerMatchesFilter(?string $ownerId, AuthContextDTO $ctx, string $filter): bool
@@ -5792,13 +6164,13 @@ final class SaleSailService
         }
         if ($activity->leadId !== null) {
             $lead = $this->repo->findLead($ctx->tenant->id, $activity->leadId);
-            if ($lead !== null && $this->canManageRecord($ctx, $lead->ownerId)) {
+            if ($lead !== null && $this->canManageRecord($ctx, $lead->ownerId, $lead->teamId)) {
                 return $activity;
             }
         }
         if ($activity->opportunityId !== null) {
             $opportunity = $this->repo->findOpportunity($ctx->tenant->id, $activity->opportunityId);
-            if ($opportunity !== null && $this->canManageRecord($ctx, $opportunity->ownerId)) {
+            if ($opportunity !== null && $this->canManageRecord($ctx, $opportunity->ownerId, $opportunity->teamId)) {
                 return $activity;
             }
         }
@@ -5819,12 +6191,12 @@ final class SaleSailService
                 continue;
             }
             $linked[$lead->companyId] = true;
-            if ($this->canViewRecord($ctx, $lead->ownerId)) {
+            if ($this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)) {
                 $visible[$lead->companyId] = true;
             }
         }
         foreach ($this->repo->companiesForTenant($tenantId) as $company) {
-            if (!isset($linked[$company->id])) {
+            if (!isset($linked[$company->id]) || $this->teamVisible($ctx, $company->teamId)) {
                 $visible[$company->id] = true;
             }
         }
@@ -5845,12 +6217,12 @@ final class SaleSailService
                 continue;
             }
             $linked[$lead->contactId] = true;
-            if ($this->canViewRecord($ctx, $lead->ownerId)) {
+            if ($this->canViewRecord($ctx, $lead->ownerId, $lead->teamId)) {
                 $visible[$lead->contactId] = true;
             }
         }
         foreach ($this->repo->contactsForTenant($tenantId) as $contact) {
-            if (!isset($linked[$contact->id])) {
+            if (!isset($linked[$contact->id]) || $this->teamVisible($ctx, $contact->teamId)) {
                 $visible[$contact->id] = true;
             }
         }
@@ -5862,11 +6234,15 @@ final class SaleSailService
     {
         $linked = false;
         $owners = [];
+        $teams = [];
         if ($offer->leadId !== null) {
             $lead = $this->repo->findLead($offer->tenantId, $offer->leadId);
             if ($lead !== null) {
                 $linked = true;
                 $owners[] = $lead->ownerId;
+                if ($lead->teamId !== null) {
+                    $teams[] = $lead->teamId;
+                }
             }
         }
         if ($offer->opportunityId !== null) {
@@ -5874,15 +6250,18 @@ final class SaleSailService
             if ($opportunity !== null) {
                 $linked = true;
                 $owners[] = $opportunity->ownerId;
+                if ($opportunity->teamId !== null) {
+                    $teams[] = $opportunity->teamId;
+                }
             }
         }
-        return ['linked' => $linked, 'owners' => $owners];
+        return ['linked' => $linked, 'owners' => $owners, 'teams' => array_values(array_unique($teams))];
     }
 
     private function offerPolicyObject(SaleSailOfferDTO $offer): array
     {
         $info = $this->offerAccessInfo($offer);
-        return SaleSailPolicies::offerObject($offer, (bool) $info['linked'], $info['owners']);
+        return SaleSailPolicies::offerObject($offer, (bool) $info['linked'], $info['owners'], ['teamIds' => $info['teams']]);
     }
 
     private function offerVisibleTo(AuthContextDTO $ctx, SaleSailOfferDTO $offer): bool
@@ -5899,6 +6278,11 @@ final class SaleSailService
         }
         foreach ($info['owners'] as $ownerId) {
             if ($this->canViewRecord($ctx, $ownerId)) {
+                return true;
+            }
+        }
+        foreach ($info['teams'] as $teamId) {
+            if ($this->teamVisible($ctx, $teamId)) {
                 return true;
             }
         }
@@ -5919,6 +6303,11 @@ final class SaleSailService
         $info = $this->offerAccessInfo($offer);
         foreach ($info['owners'] as $ownerId) {
             if ($ownerId !== null && $ownerId === $ctx->user->id) {
+                return true;
+            }
+        }
+        foreach ($info['teams'] as $teamId) {
+            if (SaleSailPolicies::teamAllowsManage($ctx, $teamId)) {
                 return true;
             }
         }
@@ -5946,11 +6335,11 @@ final class SaleSailService
         $unchangedOpportunity = $existing !== null && $existing->opportunityId === $opportunityId;
         if ($leadId !== null && !$unchangedLead) {
             $lead = $this->findVisibleLeadOrFail($ctx, $leadId);
-            $this->assertRecordManageable($ctx, $lead->ownerId, 'lead');
+            $this->assertRecordManageable($ctx, $lead->ownerId, 'lead', $lead->teamId);
         }
         if ($opportunityId !== null && !$unchangedOpportunity) {
             $opportunity = $this->findVisibleOpportunityOrFail($ctx, $opportunityId);
-            $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity');
+            $this->assertRecordManageable($ctx, $opportunity->ownerId, 'opportunity', $opportunity->teamId);
         }
     }
 
@@ -5970,7 +6359,7 @@ final class SaleSailService
         return $owner->id;
     }
 
-    private function reassignLinkedMail(string $tenantId, ?string $leadId, ?string $opportunityId, ?string $oldOwnerId, ?string $newOwnerId, string $now): void
+    private function reassignLinkedMail(string $tenantId, ?string $leadId, ?string $opportunityId, ?string $oldOwnerId, ?string $newOwnerId, string $now, ?string $teamId = null): void
     {
         $threadIds = [];
         foreach ($this->repo->mailThreadsForTenant($tenantId) as $thread) {
@@ -5982,6 +6371,11 @@ final class SaleSailService
             $threadIds[$thread->id] = true;
             if ($thread->ownerId !== $newOwnerId) {
                 $thread->ownerId = $newOwnerId;
+                $thread->updatedAt = $now;
+                $this->repo->saveMailThread($thread);
+            }
+            if ($teamId !== null && $thread->teamId !== $teamId) {
+                $thread->teamId = $teamId;
                 $thread->updatedAt = $now;
                 $this->repo->saveMailThread($thread);
             }

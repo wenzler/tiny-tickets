@@ -127,3 +127,64 @@ Rotating the installation app secret re-encrypts secrets protected by `Crypto` (
 - `2` - CLI usage error (unknown option, missing value or unexpected positional argument).
 
 Successful output prints the data directory, tenant ID/name/slug, master admin email, first group code, default mailbox, dump section/record/warning summary and optional demo tenant ID. It never prints passwords.
+
+## Runtime configuration and authentication reference (moved from README)
+
+
+> Reference material moved from the former README during the #75 documentation cleanup; kept here so no detail is lost.
+
+## Runtime configuration (moved from README)
+
+Runtime settings live in `config/config.php` and can be overridden with environment variables.
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `TINY_TICKETS_DATA_DIR` | `<project>/data` | Directory for all JSON data, locks and logs. Relative paths resolve against the installation root so CLI and web share the same tree. |
+| `TINY_TICKETS_URL` | auto-detected | Public base URL used to build links in emails, including any subdirectory prefix (for example `https://tickets.example.org/tickets`). |
+| `TINY_TICKETS_APP_TOKEN_TTL` | `300` | Lifetime in seconds (1-3600) of short-lived delegated cross-app tokens issued by `POST /api/platform/app-tokens/exchange`. |
+| `TINY_TICKETS_BASE_PATH` | auto-detected | URL path prefix when installed in a subdirectory (for example `/tickets`). Detected from `SCRIPT_NAME`; set explicitly if routing is rewritten unusually. |
+| `TINY_TICKETS_DEBUG` | `false` | When true, HTTP 500 responses include exception class, message, file and line in `error.details`. |
+| `TINY_TICKETS_AUTH_BASIC` | `true` | Enable HTTP Basic / Apache Basic authentication verified against the user's configured backend (local password hash or LDAP bind). Set to `0` to disable it. |
+| `TINY_TICKETS_AUTH_BASIC_REALM` | `Tiny Tickets` | Realm name used in the `WWW-Authenticate: Basic` challenge on invalid Basic credentials. |
+| `TINY_TICKETS_WEBHOOK_ALLOW_PRIVATE_HOSTS` | `false` | Explicit isolation override allowing outbound webhook URLs to target private/localhost addresses; keep false in production (SSRF guard). |
+| `TINY_TICKETS_HSTS` / `TINY_TICKETS_SECURITY_HSTS` | `false` | Enable `Strict-Transport-Security` on API and HTML shell responses; only enable after every route is verified HTTPS-terminated. |
+| `TINY_TICKETS_HSTS_MAX_AGE` | `31536000` | HSTS max-age in seconds. |
+| `TINY_TICKETS_SESSION_NAME` | `tiny_tickets_sid` | Session cookie name. |
+| `TINY_TICKETS_SESSION_SAMESITE` | `Lax` | `Lax`, `Strict` or `None`; `None` forces `Secure`; invalid values fall back to `Lax`. |
+| `TINY_TICKETS_SESSION_SECURE` | auto | Empty uses detected HTTPS (`X-Forwarded-Proto` aware); `1`/`0` force Secure for explicit proxy setups. HttpOnly is always on. |
+
+
+SMTP/IMAP credentials, SASL/TLS settings, retries and filter plugins live in the separate mail agent configuration ([`docs/mail-agent.md`](mail-agent.md)); core only stores tenant mail queues and the outbox.
+
+If `TINY_TICKETS_URL` is empty, the base URL for email links is detected from the request (`Host` header, HTTPS / `X-Forwarded-Proto` and the detected subdirectory base path). Set `TINY_TICKETS_URL` explicitly in production so email links are always correct.
+
+## Authentication provider reference (moved from README)
+
+**Interactive login:** `POST /api/auth/login` resolves the tenant before authentication (path/domain/subdomain/query/body or shared selector), finds the tenant-bound user by email (duplicate emails across tenants are allowed) and verifies credentials with `CredentialVerifier`. Local accounts (`authSource: local`) use `password_verify` against the hash in `secrets.json`; LDAP/AD accounts (`authSource: ldap`) authenticate by simple bind against their tenant's configured directory connection (`DirectoryService` -> `LdapClient`, supporting LDAPS or StartTLS with TLS verification). A successful login establishes a session + CSRF token.
+
+**HTTP Basic:** send `Authorization: Basic base64(email:password)` (for example `curl -u user@example.org:password`). `BasicAuthProvider` uses the same `CredentialVerifier`, so both local and LDAP users work and Basic attempts share the login throttle. Rejected credentials return `401 invalid_basic_credentials` as JSON **without** a second `WWW-Authenticate` challenge, avoiding browser prompt loops when Apache already challenges the request. Basic credentials are only used to establish a new session when no Tiny Tickets session exists; an established session (for example via the login form) is authoritative even if the outer Apache credentials differ. `/api/auth/session` returns `200 {authenticated:false}` for invalid Basic credentials and before setup, so the setup wizard/login page is never blocked by an Apache Basic fence.
+
+**Apache Basic Auth:** when Apache authenticates and sets `REMOTE_USER`, Tiny Tickets accepts the request only when Apache also forwards the Basic credentials (`CGIPassAuth On` or equivalent), `REMOTE_USER` equals the Basic username (use the user's email address), and the forwarded password verifies against the user's backend. An Apache htpasswd/LDAP front gate with a different password is rejected. Apache LDAP can be used as an outer fence; Tiny Tickets still verifies the user backend unless Basic is disabled.
+
+```apache
+<Directory /var/www/tiny-tickets/public>
+    AuthType Basic
+    AuthName "Tiny Tickets"
+    AuthBasicProvider file
+    AuthUserFile /etc/apache2/tiny-tickets.htpasswd
+    Require valid-user
+    CGIPassAuth On
+</Directory>
+```
+
+Add `Alias /tickets /var/www/tiny-tickets/public` above the `<Directory>` block to serve the same install under a subdirectory. The SPA completes the CSRF-protected flow with the browser's Basic credentials and its normal session cookie. Direct non-browser Basic API clients should use a cookie jar and the CSRF token from `/api/auth/session` or `/api/auth/context` for mutating requests, or use a Bearer API token instead.
+
+**Per-tenant LDAP/AD and identity provider abstraction:** `UserDirectoryProviderInterface` (`type`, `supports`, `authenticate`, `lookup`, `resolveSource`) is implemented by `LocalUserDirectoryProvider` and `LdapUserDirectoryProvider`; `UserDirectoryManager` selects the provider by user/tenant and enforces the one-namespace rule. A tenant with a configured directory uses LDAP for every tenant user - people (including tenant administrators) and service accounts alike. Platform principals (`core:platform_administrator` and compatibility `core:master_administrator`) are global accounts above tenants and are always local installation-level accounts, outside every tenant namespace. In a local tenant all accounts are local. When provisioning an LDAP tenant account (including a service/API-only account), Tiny Tickets verifies that the selected DN actually exists in the directory (base-object LDAP lookup) and rejects missing entries. Platform principals with a tenant-administrator grant (or compatibility masters) and tenant administrators with `core:admin.auth` configure the directory connection per tenant (setup wizard step, Setup -> Authentication / Workspace & directory, or API), test it and switch the tenant backend; they look up directory entries and provision them as `authSource: ldap` users with an `externalId` DN; tenant administrators can provision non-admin directory users in their assigned tenants. Bind passwords are encrypted at rest with AES-256-GCM using the application secret; only a sanitized config (`hasBindPassword`) is returned by the API. Only platform administrators (or compatibility masters) grant `core:tenant_administrator`/`core:master_administrator`/`core:platform_administrator`; directory settings/backend switching require a platform principal with a tenant grant, compatibility master, or `core:admin.auth` for the tenant. The built-in LDAP client is a dependency-free BER implementation for simple bind + subtree search (no PHP ldap extension); directory configs are stored in `tenant_directories.json`.
+
+**Service accounts / API-key-only accounts:** users have `accountType: person|service` and an `apiOnly` flag. Selecting `service` forces `apiOnly: true` and clears any password hash; API-key-only/service accounts are rejected by form login, HTTP/Apache Basic, LDAP bind and session establishment (`CredentialVerifier`/`AuthService`), and authenticate only with `Authorization: Bearer tt_...` API tokens. In an LDAP tenant service accounts are still provisioned from a directory entry (external DN) and only switch to token-only access after provisioning; in a local tenant they are local passwordless tenant records. Service accounts are ordinary tenant users derived solely by their flags/roles: if their roles and support-group membership qualify they can be assigned incidents, be routing candidates, own CIs and count as support-group members - only authentication is restricted to API tokens.
+
+**API tokens (application/Bearer auth):** accounts can have hashed API tokens managed under **Users & roles -> API tokens** (plaintext `tt_...` shown once, SHA-256 hash stored). Requests with `Authorization: Bearer tt_...` authenticate without a session/CSRF token, are bound to the owning user's tenant, inherit the user's roles and are restricted by token type: `full` (inherit roles), `mail_gateway` (`core:mail.agent`, requires `core:message_gateway` role), `sale_sail_inbound` (`app:sale_sail:inbound.receive`), `sale_sail_mail_gateway` (`app:sale_sail:mail.agent`), `ci_register` (`app:tiny_tickets:ci.register` only) and `ci_register_update` (`app:tiny_tickets:ci.register` + `app:tiny_tickets:ci.updateAny`). Invalid bearer requests do not fall back to a session. Service accounts are created with `accountType: service` and are forced API-key-only.
+
+**Pluggable provider architecture:** `src/Auth/AuthProviderInterface.php` defines `name()`, `credentialsFingerprint(Request)` and `authenticate(Request): ?UserDTO`; `AuthManager` holds ordered providers registered in `App::makeAuthManager()`. Additional SSO/OIDC providers can be added without touching controllers or the UI.
+
+Basic authentication is disabled when `TINY_TICKETS_AUTH_BASIC=0`. Always serve Basic authentication over HTTPS.

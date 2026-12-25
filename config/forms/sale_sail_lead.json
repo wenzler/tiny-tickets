@@ -315,6 +315,27 @@
       }
     },
     {
+      "name": "teamId",
+      "label": {
+        "en": "Team",
+        "de": "Team",
+        "ru": "Команда"
+      },
+      "type": "select",
+      "col": 4,
+      "optionsSource": "saleSailTeams",
+      "emptyOption": {
+        "en": "No team",
+        "de": "Kein Team",
+        "ru": "Без команды"
+      },
+      "help": {
+        "en": "Shared team visibility comes from Teams & groups. Work and editing still follow ownership and manager authority.",
+        "de": "Die Sichtbarkeit im Team kommt aus Teams & Gruppen. Arbeiten und Bearbeiten folgen weiterhin Eigentümerschaft und Managerrechten.",
+        "ru": "Видимость команды берётся из команд и групп. Работа и редактирование по-прежнему зависят от владельца и прав менеджера."
+      }
+    },
+    {
       "name": "estimatedValue",
       "label": {
         "en": "Estimated value",

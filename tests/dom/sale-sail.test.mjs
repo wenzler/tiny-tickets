@@ -2109,3 +2109,179 @@ test('Sale Sail overview, detail, offer widgets and mail settings consume server
   assert.equal(settingsHost.querySelector('[data-sale-sail-mail-settings-save]'), null, 'mail settings access manage=false hides save despite legacy canManage=true');
   assert.equal(settingsHost.querySelector('[data-sale-sail-mail-default-account]').disabled, true, 'mail settings access manage=false disables inputs');
 });
+
+
+test('Sale Sail team filters, ownership badges and collision cues guide shared records', async () => {
+  store.state.meta = {
+    ...baseMeta(),
+    saleSailTeams: [
+      { id: 'grp_na', label: 'North America' },
+      { id: 'grp_eu', label: 'Europe' },
+    ],
+  };
+  const leadCalls = [];
+  const sharedLead = {
+    ...makeLead(false),
+    id: 'ssl_team', teamId: 'grp_na', teamName: 'North America', ownerId: 'usr_colleague', ownerName: 'Colleague Rep',
+    ownership: { state: 'colleague_owned', yours: false, unassigned: false, colleagueOwned: true, otherTeam: false, teamReadable: true },
+    collision: { ownedByOther: true, shared: false, message: 'Colleague-owned by Colleague Rep in your team; editing requires ownership or manager authority.' },
+    permissions: { canManage: false, canClaim: false, canAssign: false, canTransfer: false },
+    access: { read: true, manage: false, update: false, delete: false, claim: false, assign: false, transfer: false, checklist: false },
+  };
+  const assigned = [];
+  stubDataSource({
+    listSaleSailLeads: async (params) => {
+      leadCalls.push(params);
+      return {
+        items: [sharedLead], total: 1, counts: { working: 1 }, reminderCounts: { overdue: 0, stale: 0 },
+        ownerFilter: params.ownerId || '', teamFilter: params.teamId || '',
+      };
+    },
+    getSaleSailLead: async () => sharedLead,
+    assignSaleSailLead: async (id, payload) => { assigned.push({ id, payload }); return sharedLead; },
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: { outboundAccounts: [], canSend: false } }),
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads', query: {}, params: {} });
+  const leadRow = await waitFor(() => document.querySelector('[data-sale-sail-lead="ssl_team"]'));
+  assert.match(leadRow.textContent, /North America/, 'lead row shows the shared team badge');
+  assert.match(leadRow.textContent, /Colleague-owned/, 'lead row distinguishes colleague-owned records');
+  const teamFilter = document.querySelector('[data-sale-sail-leads-team-filter]');
+  assert.ok(teamFilter, 'team filter is rendered when teams are available');
+  teamFilter.value = 'grp_eu';
+  teamFilter.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => leadCalls.some((call) => call.teamId === 'grp_eu'));
+  assert.equal(leadCalls.at(-1).teamId, 'grp_eu', 'lead list passes the selected team filter to the API');
+
+  store.state.permissions = ['app:sale_sail:view', 'app:sale_sail:manage', 'app:sale_sail:assign', 'app:sale_sail:transfer'];
+  stubDataSource({
+    getSaleSailLead: async () => ({
+      ...sharedLead,
+      permissions: { canManage: true, canClaim: false, canAssign: true, canTransfer: true },
+      access: { read: true, manage: true, update: true, delete: false, claim: false, assign: true, transfer: true, checklist: true },
+    }),
+    assignSaleSailLead: async (id, payload) => { assigned.push({ id, payload }); return sharedLead; },
+    listSaleSailMailThreads: async () => ({ items: [], total: 0, settings: { outboundAccounts: [], canSend: false } }),
+  });
+  await renderSaleSailPage({ path: '/sale-sail/leads/ssl_team', query: {}, params: {} });
+  const detail = await waitFor(() => document.querySelector('[data-sale-sail-lead-detail="ssl_team"]'));
+  const collision = await waitFor(() => detail.querySelector('[data-sale-sail-collision]'));
+  assert.match(collision.textContent, /Colleague-owned by Colleague Rep/);
+  const teamSelect = detail.querySelector('[data-sale-sail-assign-lead-team]');
+  assert.ok(teamSelect, 'manager can reassign team ownership on lead detail');
+  assert.equal(teamSelect.value, 'grp_na');
+  teamSelect.value = 'grp_eu';
+  detail.querySelector('[data-sale-sail-assign-lead-save]').click();
+  await waitFor(() => assigned.length === 1);
+  assert.equal(assigned[0].payload.teamId, 'grp_eu', 'team reassignment is sent with owner assignment');
+});
+
+test('Sale Sail companies and contacts render team badges, primary owners, collision warnings and team filters', async () => {
+  store.state.meta = {
+    ...baseMeta(),
+    saleSailTeams: [{ id: 'grp_na', label: 'North America' }],
+  };
+  const companyCalls = [];
+  const contactCalls = [];
+  stubDataSource({
+    listSaleSailCompanies: async (params) => {
+      companyCalls.push(params);
+      return {
+        items: [{
+          id: 'ssc_team', name: 'North Prospect', status: 'prospect', industry: 'Retail', source: 'outbound_call',
+          teamId: 'grp_na', teamName: 'North America', contactCount: 1, converted: false,
+          primaryOwnerId: 'usr_colleague', primaryOwnerName: 'Colleague Rep', ownerCount: 2,
+          ownership: { state: 'colleague_owned', colleagueOwned: true },
+          collision: { ownedByOther: true, shared: true, message: 'Shared record with multiple owners including Colleague Rep.' },
+          access: { read: true, create: false, manage: false, update: false, delete: false },
+        }],
+        total: 1,
+      };
+    },
+    listSaleSailContacts: async (params) => {
+      contactCalls.push(params);
+      return {
+        items: [{
+          id: 'ssp_team', name: 'Nora North', email: 'nora@north.example', jobTitle: 'Buyer', companyName: 'North Prospect',
+          teamId: 'grp_na', teamName: 'North America', converted: false,
+          primaryOwnerId: 'usr_colleague', primaryOwnerName: 'Colleague Rep', ownerCount: 1,
+          ownership: { state: 'colleague_owned', colleagueOwned: true },
+          collision: { ownedByOther: true, shared: false, message: 'Colleague-owned by Colleague Rep in your team; editing requires ownership or manager authority.' },
+          access: { read: true, create: false, manage: false, update: false, delete: false },
+        }],
+        total: 1,
+      };
+    },
+  });
+  await renderSaleSailPage({ path: '/sale-sail/companies', query: {}, params: {} });
+  const companyRow = await waitFor(() => document.querySelector('[data-sale-sail-company="ssc_team"]'));
+  assert.match(companyRow.textContent, /North America/);
+  assert.match(companyRow.textContent, /Colleague-owned/);
+  assert.match(companyRow.textContent, /Primary owner:[\s\S]*Colleague Rep/);
+  assert.ok(companyRow.querySelector('[data-sale-sail-collision]'));
+  const contactRow = await waitFor(() => document.querySelector('[data-sale-sail-contact="ssp_team"]'));
+  assert.match(contactRow.textContent, /North America/);
+  assert.match(contactRow.textContent, /Colleague Rep/);
+  assert.ok(contactRow.querySelector('[data-sale-sail-collision]'));
+  const filter = document.querySelector('[data-sale-sail-companies-team-filter]');
+  assert.ok(filter, 'companies workspace renders team filter');
+  filter.value = 'grp_na';
+  filter.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => companyCalls.some((call) => call.teamId === 'grp_na') && contactCalls.some((call) => call.teamId === 'grp_na'));
+});
+
+test('Sale Sail mail sharing mode settings and mailbox ownership indicators render and save', async () => {
+  let saved = null;
+  const settings = {
+    accounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', enabled: true, outboundEnabled: true }],
+    outboundAccounts: [{ id: 'mq_sales', name: 'Sale Sail', email: 'sales@northwind.example', enabled: true, outboundEnabled: true }],
+    defaultAccountId: 'mq_sales', allowedDomains: [], unknownSenderPolicy: 'create_lead', sharingMode: 'team_shared',
+    knownDomains: [], agents: { items: [] }, permissions: { canManage: true, canSend: true },
+    access: { read: true, manage: true, send: true },
+  };
+  stubDataSource({
+    getSaleSailMailSettings: async () => settings,
+    saveSaleSailMailSettings: async (payload) => { saved = payload; return { ...settings, ...payload }; },
+  });
+  await renderSaleSailMailSettingsPage({ path: '/admin/sale-sail/mail', isCurrent: () => true });
+  const host = await waitFor(() => document.querySelector('[data-sale-sail-mail-settings]'));
+  const modeSelect = host.querySelector('[data-sale-sail-mail-sharing-mode]');
+  assert.ok(modeSelect, 'mail sharing mode control is rendered');
+  assert.equal(modeSelect.value, 'team_shared');
+  modeSelect.value = 'tenant_view_all';
+  host.querySelector('[data-sale-sail-mail-settings-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => saved !== null);
+  assert.equal(saved.sharingMode, 'tenant_view_all', 'sharing mode is saved through mail settings API');
+
+  store.state.meta = {
+    ...baseMeta(),
+    saleSailTeams: [{ id: 'grp_na', label: 'North America' }],
+  };
+  const threadCalls = [];
+  const thread = {
+    id: 'sst_team', subject: 'Team follow-up', teamId: 'grp_na', teamName: 'North America',
+    ownerId: 'usr_colleague', ownerName: 'Colleague Rep', sharingMode: 'team_shared', lastMessageAt: '2026-12-20T09:10:00Z',
+    ownership: { yours: false, unassigned: false, colleagueOwned: true, teamShared: true, teamReadable: true, mode: 'team_shared' },
+    messages: [{ id: 'sse_team', direction: 'outbound', status: 'queued', fromEmail: 'sales@northwind.example', toEmails: ['priya@harbour.example'], subject: 'Team follow-up', bodyText: 'Shared body', createdAt: '2026-12-20T09:10:00Z', attachments: [] }],
+    permissions: { canCompose: false, canViewAll: false },
+    access: { read: true, compose: false, manage: false },
+  };
+  stubDataSource({
+    listSaleSailMailThreads: async (params) => {
+      threadCalls.push(params);
+      return { items: [thread], total: 1, settings: { outboundAccounts: [], canSend: true, sharingMode: 'team_shared' } };
+    },
+    getSaleSailMailSettings: async () => settings,
+  });
+  await renderSaleSailPage({ path: '/sale-sail/mail', query: {}, params: {} });
+  const mailbox = await waitFor(() => document.querySelector('[data-sale-sail-mailbox]'));
+  assert.match(mailbox.querySelector('[data-sale-sail-mail-sharing-mode]').textContent, /Team shared/);
+  const threadEl = mailbox.querySelector('[data-sale-sail-mail-thread="sst_team"]');
+  assert.match(threadEl.textContent, /North America/, 'mail thread shows team ownership');
+  assert.match(threadEl.textContent, /Colleague-owned/, 'mail thread shows ownership state');
+  assert.match(threadEl.textContent, /Team shared/, 'mail thread shows sharing mode');
+  const mailTeamFilter = mailbox.querySelector('[data-sale-sail-mail-team-filter]');
+  assert.ok(mailTeamFilter, 'mailbox renders team filter');
+  mailTeamFilter.value = 'grp_na';
+  mailTeamFilter.dispatchEvent(new Event('change', { bubbles: true }));
+  await waitFor(() => threadCalls.some((call) => call.teamId === 'grp_na'));
+});
