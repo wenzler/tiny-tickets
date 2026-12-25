@@ -560,8 +560,16 @@ final class UserService
 
         $validRoles = $this->config->roleIds();
         $validGroups = [];
+        $activeTeams = [];
         foreach ($this->groups->forTenant($ctx->tenant->id) as $group) {
             $validGroups[$group->id] = true;
+            if ($group->active) {
+                $activeTeams[$group->id] = true;
+            }
+        }
+        $existingAssignmentKeys = [];
+        foreach (($existing?->assignments ?? []) as $existingAssignment) {
+            $existingAssignmentKeys[$existingAssignment->key()] = true;
         }
         $validAssets = [];
         if ($this->assets !== null) {
@@ -622,6 +630,13 @@ final class UserService
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && !isset($validGroups[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped support queues do not exist in this tenant.';
                 return [];
+            }
+            if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_TEAM) {
+                $teamId = $assignment->scopeId ?? '';
+                if ($teamId === '' || (!isset($activeTeams[$teamId]) && !isset($existingAssignmentKeys[$assignment->key()]))) {
+                    $errors[$field] = 'One or more scoped teams do not exist or are inactive in this tenant.';
+                    return [];
+                }
             }
             if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_CI && !isset($validAssets[$assignment->scopeId ?? ''])) {
                 $errors[$field] = 'One or more scoped configuration items do not exist in this tenant.';

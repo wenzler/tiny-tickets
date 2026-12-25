@@ -7,13 +7,14 @@ namespace TinyTickets\Resources;
 /** Declarative scoped resource metadata for reusable CRUD/query/policy helpers. */
 final class ScopedResourceDefinition
 {
-    public const SCOPE_KINDS = ['tenant', 'owner', 'queue', 'ci', 'project', 'drawer'];
+    public const SCOPE_KINDS = ['tenant', 'owner', 'queue', 'ci', 'project', 'drawer', 'team'];
     private const SCOPE_FIELD_DEFAULTS = [
         'owner' => ['ownerId', 'assigneeId', 'createdById', 'requestedById', 'uploadedById'],
         'queue' => ['queueId', 'groupId', 'supportGroupId'],
         'ci' => ['assetId', 'ciId', 'assetIds', 'ciIds'],
         'project' => ['projectId'],
         'drawer' => ['drawerId', 'drawerIds'],
+        'team' => ['teamId', 'teamIds'],
     ];
 
     /**

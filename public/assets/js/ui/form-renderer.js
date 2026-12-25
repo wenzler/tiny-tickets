@@ -697,9 +697,14 @@ export class FormRenderer {
     this.values[field.name] = rows;
   }
 
-  assignmentScopeOptions(scopeType) {
+  assignmentScopeOptions(scopeType, item = {}) {
     if (scopeType === 'queue') {
       return (this.meta.groups || []).map((group) => ({ value: String(group.id), label: `${group.name}${group.active === false ? t('ui.formRenderer.inactiveSuffix') : ''}` }));
+    }
+    if (scopeType === 'team') {
+      return (this.meta.groups || [])
+        .filter((group) => group.active !== false || String(group.id) === String(item.scopeId || ''))
+        .map((group) => ({ value: String(group.id), label: `${group.name}${group.active === false ? t('ui.formRenderer.inactiveSuffix') : ''}` }));
     }
     if (scopeType === 'ci') {
       const assets = Array.isArray(this.meta.assets) && this.meta.assets.length ? this.meta.assets : (this.meta.ownedAssets || []);
@@ -719,8 +724,8 @@ export class FormRenderer {
 
   assignmentRowHtml(item = {}) {
     const roles = (this.meta.roles || []).map((role) => `<option value="${escapeHtml(role.id)}"${String(item.role || '') === String(role.id) ? ' selected' : ''}>${escapeHtml(role.label || role.id)}</option>`).join('');
-    const scopeType = ['tenant', 'queue', 'ci', 'project', 'drawer', 'admin_area'].includes(item.scopeType) ? item.scopeType : 'tenant';
-    const scopeOptions = this.assignmentScopeOptions(scopeType);
+    const scopeType = ['tenant', 'queue', 'ci', 'project', 'drawer', 'team', 'admin_area'].includes(item.scopeType) ? item.scopeType : 'tenant';
+    const scopeOptions = this.assignmentScopeOptions(scopeType, item);
     const scopeSelect = scopeType === 'tenant'
       ? `<select class="form-select form-select-sm" data-assignment-field="scopeId" disabled><option value="">${escapeHtml(t('ui.formRenderer.wholeTenant'))}</option></select>`
       : `<select class="form-select form-select-sm" data-assignment-field="scopeId"><option value="">${escapeHtml(t('ui.formRenderer.selectEllipsis'))}</option>${scopeOptions.map((opt) => `<option value="${escapeHtml(opt.value)}"${String(item.scopeId || '') === opt.value ? ' selected' : ''}>${escapeHtml(opt.label)}</option>`).join('')}</select>`;
@@ -732,6 +737,7 @@ export class FormRenderer {
         <option value="ci"${scopeType === 'ci' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.configurationItem'))}</option>
         <option value="project"${scopeType === 'project' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.project'))}</option>
         <option value="drawer"${scopeType === 'drawer' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.drawer'))}</option>
+        <option value="team"${scopeType === 'team' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.team'))}</option>
         <option value="admin_area"${scopeType === 'admin_area' ? ' selected' : ''}>${escapeHtml(t('ui.formRenderer.adminArea'))}</option>
       </select>
       ${scopeSelect}

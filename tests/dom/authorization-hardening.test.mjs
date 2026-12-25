@@ -106,6 +106,46 @@ test('FormRenderer renders delegated administration area scopes and submits admi
   ]);
 });
 
+test('FormRenderer renders active team scope options and submits a team-scoped assignment', () => {
+  store.state.meta = baseAdminMeta({
+    roles: [
+      { id: 'app:tiny_tickets:support_agent', label: 'Support Agent' },
+      { id: 'app:tiny_tickets:incident_manager', label: 'Incident Manager' },
+    ],
+    groups: [
+      { id: 'grp_active', name: 'Region North', code: 'RN', active: true },
+      { id: 'grp_inactive', name: 'Dormant Team', code: 'DOR', active: false },
+    ],
+  });
+  const renderer = new FormRenderer({
+    form: {
+      id: 'user_team_test',
+      fields: [{ name: 'assignments', label: 'Scoped role assignments', type: 'role-assignments', col: 12 }],
+    },
+    meta: store.state.meta,
+    permissions: ['core:admin.users'],
+    values: { assignments: [{ role: 'app:tiny_tickets:support_agent', scopeType: 'team', scopeId: 'grp_active' }] },
+    onSubmit: async () => {},
+  });
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  renderer.mount(host);
+  const wrapper = host.querySelector('[data-field="assignments"]');
+  const row = wrapper.querySelector('[data-assignment-row]');
+  assert.ok(row);
+  const scopeType = row.querySelector('[data-assignment-field="scopeType"]');
+  assert.equal(scopeType.value, 'team');
+  assert.match(scopeType.textContent, /Team/);
+  const scopeId = row.querySelector('[data-assignment-field="scopeId"]');
+  assert.equal(scopeId.value, 'grp_active');
+  assert.deepEqual(Array.from(scopeId.options).map((option) => option.value), ['', 'grp_active']);
+  scopeId.value = 'grp_active';
+  scopeId.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.deepEqual(renderer.getValues().assignments, [
+    { role: 'app:tiny_tickets:support_agent', scopeType: 'team', scopeId: 'grp_active' },
+  ]);
+});
+
 test('Administration navigation exposes only delegated areas granted to the actor', () => {
   store.state.permissions = ['core:delegated.users'];
   renderShell({ path: '/admin/users', title: 'Users & roles', subtitle: '', contentHtml: '' });

@@ -76769,6 +76769,7 @@
             "ci",
             "project",
             "drawer",
+            "team",
             "admin_area"
         ],
         "permissions": [

@@ -498,7 +498,7 @@ final class TenantTransferService
                     continue; // Never import global master privileges into a tenant.
                 }
                 $scopeId = null;
-                if ($assignment->scopeType === RoleAssignmentDTO::SCOPE_QUEUE && $assignment->scopeId !== null) {
+                if (in_array($assignment->scopeType, [RoleAssignmentDTO::SCOPE_QUEUE, RoleAssignmentDTO::SCOPE_TEAM], true) && $assignment->scopeId !== null) {
                     $scopeId = $groupMap[$assignment->scopeId] ?? null;
                     if ($scopeId === null) {
                         continue;

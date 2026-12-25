@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.7",
+  "modelVersion": "2026.12.25.8",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3603,10 +3603,10 @@
     },
     {
       "id": "tenant_team_scoping",
-      "label": "Team-scoped ownership seam over shared kernel Teams & groups",
-      "status": "planned",
+      "label": "Team scoping and manager seams over shared kernel Teams & groups",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Extend existing shared kernel Teams & groups records (groups.json, /api/groups, config/forms/team.json) with a team-scoped role-assignment/manager seam, team scope support in AuthorizationService/ScopedResourceService and team metadata for apps; no duplicate teams.json. Membership remains tenant-scoped group membership and support-queue routing stays Tiny Tickets application configuration. Export/clone/delete remapping covers team references.",
+      "summary": "Implemented explicit team role-assignment scope and manager helpers over existing shared kernel Teams & groups (no duplicate teams.json): RoleAssignmentDTO/AuthContextDTO team scope with teamIds/isTeamMember/scopedTeamIds/managesTeam helpers, AuthorizationService team scope fields, ScopedResourceDefinition/ScopedResourceService team filtering, UserService validation of active same-tenant teams (preserving existing assignments), shared group remapping on tenant export/clone, Users/FormRenderer team scope UI and i18n, docs/tests.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3621,14 +3621,19 @@
         "src/Dto/GroupDTO.php",
         "src/Services/GroupService.php",
         "src/Dto/RoleAssignmentDTO.php",
-        "src/Resources/ScopedResourceDefinition.php"
+        "src/Dto/AuthContextDTO.php",
+        "src/Services/AuthorizationService.php",
+        "src/Services/UserService.php",
+        "src/Resources/ScopedResourceDefinition.php",
+        "src/Services/ScopedResourceService.php",
+        "src/Services/TenantTransferService.php",
+        "public/assets/js/ui/form-renderer.js"
       ],
       "docs": [
         "docs/design-vision.md",
         "docs/authorization-layering.md",
         "docs/roles-and-directory.md",
-        "docs/sale-sail.md",
-        "docs/doc-drawer.md"
+        "docs/scoped-resources-and-settings.md"
       ],
       "issues": [
         "#70"
@@ -3766,6 +3771,153 @@
         "#74"
       ],
       "gapIds": []
+    },
+    {
+      "id": "install_to_install_app_federation",
+      "label": "Install-to-install app federation and versioned provider API v1",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "3.x federation foundation: explicit connected-installation/peer registry (remote install/tenant identity, base URL, API/provider version, scopes, trust/credential references, health/audit), versioned provider API v1 contract with compatibility/idempotency/concurrency rules, cross-install external references and scoped incident-linking operations. Separate installs keep separate databases and interact only through provider APIs/events.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Apps/AppProviderOperation.php",
+        "src/Services/ProviderOperationDispatcher.php",
+        "src/Services/RemoteProviderEndpointService.php",
+        "src/Services/AppGrantService.php",
+        "src/Services/AppTokenService.php"
+      ],
+      "docs": [
+        "docs/platform-shell.md",
+        "docs/api-contract.md",
+        "docs/design-vision.md",
+        "docs/authorization-layering.md"
+      ],
+      "issues": [
+        "#87"
+      ],
+      "gapIds": [
+        "gap_install_to_install_app_federation"
+      ]
+    },
+    {
+      "id": "standalone_remote_app_frontend",
+      "label": "Standalone/remote app frontend deployment and auth contract",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "3.x standalone app frontend/backend deployments on their own origin serving only their app UI and consuming versioned Tiny Tickets/provider APIs without editing the in-shell frontend module registry. Configurable API base/origin, OIDC/IdP/trusted-token auth (not shared PHP session), CSP/CORS/CSRF rules, asset hosting/versioning, OpenAPI client support and deployment docs; bundled in-shell mode remains supported.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/PluginCatalog.php",
+        "src/Services/AppContextService.php",
+        "src/Services/AppTokenService.php",
+        "public/assets/js/app.js",
+        "public/assets/js/modules/index.js",
+        "public/assets/js/core/http.js"
+      ],
+      "docs": [
+        "docs/platform-shell.md",
+        "docs/api-contract.md",
+        "docs/design-vision.md",
+        "docs/authorization-layering.md"
+      ],
+      "issues": [
+        "#88"
+      ],
+      "gapIds": [
+        "gap_standalone_remote_app_frontend"
+      ]
+    },
+    {
+      "id": "cross_install_identity_federation",
+      "label": "Identity federation for cross-install users (OIDC/SAML/token exchange; LDAP baseline)",
+      "status": "planned",
+      "componentId": "directory_identity",
+      "summary": "3.x user identity federation across installations/apps: shared IdP/OIDC (and SAML where required) with claim/tenant mapping and JIT rules, audience/scope-bound short-lived user-delegated cross-install tokens/trusted exchange, revocation/audit/lifecycle, and explicit documentation that LDAP/AD is a per-install credential baseline rather than SSO. Service/actorless principals remain non-user and cannot impersonate.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/Services/AuthService.php",
+        "src/Services/OidcService.php",
+        "src/Services/AuthSecurityService.php",
+        "src/Services/AppTokenService.php",
+        "src/Services/AppCredentialService.php",
+        "src/Auth/*"
+      ],
+      "docs": [
+        "docs/auth-hardening.md",
+        "docs/roles-and-directory.md",
+        "docs/scim.md",
+        "docs/platform-shell.md",
+        "docs/authorization-layering.md"
+      ],
+      "issues": [
+        "#89"
+      ],
+      "gapIds": [
+        "gap_cross_install_identity_federation"
+      ]
+    },
+    {
+      "id": "stateless_multi_node_ha",
+      "label": "Stateless multi-node Tiny Tickets and PostgreSQL HA topology",
+      "status": "planned",
+      "componentId": "platform_core",
+      "summary": "3.x HA/scale-out for one logical installation: active-active stateless web/API nodes over one shared PostgreSQL primary with hot standby/failover proxy/fencing and stale-tolerant read replicas only. Requires shared control plane, sessions/secrets/rate limits, object storage for blobs/cold archives, shared jobs/events, and concurrency-safe document/collection/counter writes with row locking/optimistic concurrency/serializable retry/idempotency. Single-host JSON/SQLite remain single-node profiles.",
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "views": [
+        "admin_governance"
+      ],
+      "sourcePaths": [
+        "src/App.php",
+        "src/Data/Tenant/TenantStorageRouter.php",
+        "src/Data/Sql/PostgresDocumentStore.php",
+        "src/Data/Sql/PostgresConnection.php",
+        "src/Data/Sql/PostgresJobRepository.php",
+        "src/Core/Session.php",
+        "src/Services/LoginThrottle.php"
+      ],
+      "docs": [
+        "docs/storage.md",
+        "docs/jobs.md",
+        "docs/platform-shell.md",
+        "docs/design-vision.md",
+        "docs/authorization-layering.md"
+      ],
+      "issues": [
+        "#90"
+      ],
+      "gapIds": [
+        "gap_stateless_multi_node_ha"
+      ]
     },
     {
       "id": "skywriter_control_plane",
@@ -5569,8 +5721,8 @@
     },
     {
       "id": "gap_tenant_team_layer",
-      "title": "Shared Teams & groups lack an explicit team-scoped manager/authorization seam",
-      "description": "Shared kernel Teams & groups already own tenant team/group identity, membership (UserDTO.groupIds) and ACL principals (groups.json, /api/groups, config/forms/team.json); support-queue routing is Tiny Tickets application configuration over those records. What is missing is an explicit team role-assignment scope/manager seam, team scope support in AuthorizationService/ScopedResourceService and team metadata/reference lifecycle for apps such as Sale Sail and Doc Drawer. Extend the shared records; do not create a duplicate teams.json (#70).",
+      "title": "Shared Teams & groups lacked an explicit team-scoped manager/authorization seam",
+      "description": "Implemented team-scoped role assignments/manager helpers over existing shared kernel Teams & groups (no duplicate teams.json): RoleAssignmentDTO/AuthContextDTO team scope and helpers, Authorization/ScopedResource team checks, UserService active-team validation, FormRenderer/Users UI, tenant export/clone group remapping, docs and tests (#70).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5583,7 +5735,7 @@
         "directory_identity"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#70"
       ]
@@ -5686,6 +5838,85 @@
       "severity": "medium",
       "status": "open",
       "issues": []
+    },
+    {
+      "id": "gap_install_to_install_app_federation",
+      "title": "No explicit install-to-install app federation/peer registry or versioned provider API v1",
+      "description": "Milestone 11 provider operations/grants/tokens/remote endpoints exist, but there is no explicit connected-installation/peer identity/trust registry, versioned provider API v1 compatibility contract, cross-install external-reference model or scoped remote incident-linking operations. Tracked as 3.x milestone 12 #87.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#87"
+      ]
+    },
+    {
+      "id": "gap_standalone_remote_app_frontend",
+      "title": "Remote/standalone app frontends have manifest metadata but no deployment/auth contract",
+      "description": "Manifest frontend.mode accepts remote, but frontend modules are statically bundled into the in-shell app and there is no standalone asset hosting/API-base configuration, independent OIDC/IdP auth flow, CSP/CORS/CSRF contract or versioned client/deployment story. Tracked as 3.x milestone 12 #88.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#88"
+      ]
+    },
+    {
+      "id": "gap_cross_install_identity_federation",
+      "title": "No cross-install user identity federation beyond per-install login/API tokens",
+      "description": "Local/LDAP/OIDC/SCIM per-install identity exists and LDAP/AD shares credentials, but there is no shared IdP SSO/trusted user token exchange between installations and no documented federated tenant/user lifecycle. Tracked as 3.x milestone 12 #89.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "people_manager_team_lead"
+      ],
+      "componentIds": [
+        "directory_identity",
+        "platform_core"
+      ],
+      "severity": "medium",
+      "status": "open",
+      "issues": [
+        "#89"
+      ]
+    },
+    {
+      "id": "gap_stateless_multi_node_ha",
+      "title": "Single installation still has node-local state and non-safe shared-write concurrency for multi-node HA",
+      "description": "PostgreSQL transactions/job SKIP LOCKED exist, but platform control plane/sessions/app secret/rate limits/local blobs/cold archives/local jobs and JSON/SQLite volumes are node-local; document/collection/counter mutations need row locking/optimistic concurrency/serializable retry and idempotency across web nodes, plus documented hot-standby/failover/fencing topology. Tracked as 3.x milestone 13 #90.",
+      "affectedRoles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager"
+      ],
+      "componentIds": [
+        "platform_core"
+      ],
+      "severity": "high",
+      "status": "open",
+      "issues": [
+        "#90"
+      ]
     },
     {
       "id": "gap_skywriter_control_plane",
@@ -8005,6 +8236,40 @@
         "Milestone 9 shared-team work extends groups.json/shared Teams & groups with team-scoped assignments/manager seams, preserving existing storage, APIs and queue semantics",
         "The product model separately tracks the delivered guide capability, the remaining README cleanup gap, reworked Milestone 9 gaps and an acknowledged open enterprise authorization/operations layering gap",
         "No runtime storage/API/data format changes are introduced by this documentation/backlog rework; existing tests/i18n/OpenAPI checks remain the compatibility baseline"
+      ]
+    },
+    {
+      "id": "DEC-062",
+      "title": "Plan the 3.x federation, standalone frontend, identity federation and HA roadmap",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "After Milestone 11 and the Milestone 9 design/authorization guides, the owner clarified that remote apps/providers were intended for separately deployed apps and multi-install federations, not a global plugin directory; cross-install identity needs federation beyond LDAP credentials, and long-term scale-out/HA needs one logical installation over shared PostgreSQL with safe multi-node writes.",
+      "decision": "Create GitHub 3.x milestones 12/13 and issues #87-#90 with explicit design-time assumptions/out-of-scope boundaries, and mirror them as planned capabilities/gaps in the product model: install-to-install app federation/versioned provider API v1 (#87); standalone/remote app frontend deployment and auth contract (#88); identity federation for cross-install users (#89); stateless multi-node Tiny Tickets and PostgreSQL HA topology (#90). Record that separate-database federated installs are not multi-master shared DB, and that one-installation HA requires shared control plane/sessions/secrets/blobs/rate limits plus PostgreSQL write-path concurrency/idempotency hardening.",
+      "rationale": "Keeps the 3.x direction explicit and reviewable without prematurely expanding Milestone 9/Milestone 11 or implying unsupported remote/H.A. behavior. Splitting app federation from single-installation HA prevents conflating separate ownership boundaries with clustered database operations.",
+      "alternatives": [
+        "Fold remote/HA assumptions into the current app framework without product boundaries",
+        "Treat remote mode as a global plugin/app marketplace",
+        "Implement multi-master shared writes without stateless/shared-state prerequisites"
+      ],
+      "components": [
+        "platform_core",
+        "directory_identity",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "product_owner",
+        "product_area_owner",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Product model tracks 3.x federation/frontend/identity/HA as planned capabilities/gaps with issues #87-#90 and design boundaries",
+        "Milestone 12 groups app federation, standalone app frontend and identity federation; Milestone 13 isolates stateless multi-node/PostgreSQL HA topology",
+        "Legacy pre-namespacing role names remain retired (no runtime aliases); stale docs claiming canonicalisation were corrected and the design-vision/authorization guides stay linked to AGENTS.md",
+        "No runtime behavior/storage change is implied by roadmap capture itself; implementation starts under the respective 3.x issues"
       ]
     }
   ]

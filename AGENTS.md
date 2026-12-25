@@ -18,6 +18,7 @@ This file captures the project owner's expectations for AI-assisted work on **Ti
 - **Write backlog items for a forgetful AI.** GitHub issues must include current-state context, concrete design decisions, file/route/name hints, acceptance criteria, and explicit out-of-scope boundaries.
 - **Verify, don't claim.** Run the relevant test suites before saying work is complete; report the exact commands and results. Do not leave temporary data in `data/`.
 - **Finish requested changes cleanly.** For completed project work: run tests, check `git diff --check`, commit with a clear summary and push to `origin main` unless the owner says otherwise. Never force-push or rewrite history unless explicitly asked. Never commit secrets/tokens or dirty `data/` files.
+- **Finish cross-cutting changes across the whole surface.** When a change affects a shared mechanism or pattern (authorization/scopes, tenant storage/transfer/archive/privacy, metadata/forms/navigation, app manifests/contracts/provider APIs, design-system/i18n, roles/permissions, or lifecycle hooks), enumerate every affected app/module/surface and architecture/guiding doc, product-model entry and test before calling it done. Do not update only some apps or leave guiding/architecture docs stale when a contract, mechanism or boundary changes — finish all affected places in the same change, or record explicit follow-up issues and update the documented status/limits honestly.
 - **Communicate concisely.** Lead with outcomes; mention files/commits and test results; call out behaviour changes or trade-offs. When a question asks for an opinion/design check, give the recommendation and then implement if the owner has effectively asked for the fix.
 - **GitHub access.** Use the installed `gh`/git tooling with the environment's GitHub token; keep credentials out of tracked files and logs.
 
@@ -95,6 +96,6 @@ Use the layered model in [`docs/authorization-layering.md`](docs/authorization-l
 6. Integrate tenant transfer (`TenantTransferService`) and deletion (`TenantDeletionService`) for new files/entities.
 7. For a persisted-data format change, add an offline migration script under `bin/` to rewrite existing files to the current generation; do not add runtime compatibility fix-ups.
 8. Add PHP + DOM tests, including permission/isolation/transfer/delete cases and regression checks.
-9. Update README/docs/test counts; run `npm run test:all`; check `git diff --check`.
+9. Audit cross-app/cross-module impact and update architecture/guiding docs, product model and README/docs/test counts (including every affected app/pattern, not just one); run `npm run test:all`; check `git diff --check`.
 10. Commit and push to `main` when the change is complete.
 11. Update relevant GitHub issues/backlog with implementation notes or enough detail for another agent.

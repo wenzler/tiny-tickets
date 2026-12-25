@@ -6,9 +6,9 @@
     "ru": "Пользователь"
   },
   "description": {
-    "en": "Users can hold scoped roles (tenant, support queue or CI). Every tenant uses one identity namespace: local accounts or LDAP/Active Directory. Service accounts are API-key-only principals; only master administrators may be local accounts in an LDAP-managed tenant.",
-    "de": "Benutzer können bereichsbezogene Rollen halten (Mandant, Support-Warteschlange oder CI). Jeder Mandant nutzt einen Identitätsnamensraum: lokale Konten oder LDAP/Active Directory. Service-Konten sind reine API-Schlüssel-Prinzipale; nur Master-Administratoren dürfen in einem LDAP-verwalteten Mandanten lokale Konten sein.",
-    "ru": "Пользователи могут иметь роли с областями (тенант, очередь поддержки или CI). Каждый тенант использует одно пространство имён: локальные учётные записи или LDAP/Active Directory. Служебные учётные записи - принципалы только с API-ключом; только главные администраторы могут быть локальными учётными записями в тенанте с управлением LDAP."
+    "en": "Users can hold scoped roles (tenant, team, support queue, CI, project, drawer or admin area). Every tenant uses one identity namespace: local accounts or LDAP/Active Directory. Service accounts are API-key-only principals; only master administrators may be local accounts in an LDAP-managed tenant.",
+    "de": "Benutzer können bereichsbezogene Rollen halten (Mandant, Team, Support-Warteschlange, CI, Projekt, Ablage oder Verwaltungsbereich). Jeder Mandant nutzt einen Identitätsnamensraum: lokale Konten oder LDAP/Active Directory. Service-Konten sind reine API-Schlüssel-Prinzipale; nur Master-Administratoren dürfen in einem LDAP-verwalteten Mandanten lokale Konten sein.",
+    "ru": "Пользователи могут иметь роли с областями (тенант, команда, очередь поддержки, CI, проект, хранилище или область администрирования). Каждый тенант использует одно пространство имён: локальные учётные записи или LDAP/Active Directory. Служебные учётные записи - принципалы только с API-ключом; только главные администраторы могут быть локальными учётными записями в тенанте с управлением LDAP."
   },
   "submitLabel": {
     "en": "Save user",
@@ -181,9 +181,9 @@
         "ru": "Выберите хотя бы одну роль."
       },
       "help": {
-        "en": "Shortcut for tenant-wide roles. Use the scoped assignments field below for queue/CI scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
-        "de": "Abkürzung für mandantenweite Rollen. Verwenden Sie das Feld für bereichsbezogene Zuweisungen unten für Warteschlangen-/CI-Bereiche. In LDAP-Mandanten müssen alle Nicht-Master-Konten (einschließlich Service-Konten) aus dem Verzeichnis bereitgestellt werden. Nur Master-Administratoren können Mandanten- oder Master-Administratorrollen vergeben.",
-        "ru": "Ярлык для ролей уровня тенанта. Используйте поле назначений с областями ниже для областей очередей/CI. В тенантах LDAP все учётные записи, кроме главного администратора (включая служебные), должны создаваться из каталога. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
+        "en": "Shortcut for tenant-wide roles. Use the scoped assignments field below for team, queue, CI, project, drawer or admin-area scopes. In LDAP tenants all non-master accounts (including service accounts) must be provisioned from the directory. Only master administrators can grant tenant administrator or master administrator roles.",
+        "de": "Abkürzung für mandantenweite Rollen. Verwenden Sie das Feld für bereichsbezogene Zuweisungen unten für Team-, Warteschlangen-, CI-, Projekt-, Ablage- oder Verwaltungsbereichs-Bereiche. In LDAP-Mandanten müssen alle Nicht-Master-Konten (einschließlich Service-Konten) aus dem Verzeichnis bereitgestellt werden. Nur Master-Administratoren können Mandanten- oder Master-Administratorrollen vergeben.",
+        "ru": "Ярлык для ролей уровня тенанта. Используйте поле назначений с областями ниже для областей команды, очереди, CI, проекта, хранилища или администрирования. В тенантах LDAP все учётные записи, кроме главного администратора (включая служебные), должны создаваться из каталога. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
       }
     },
     {
@@ -196,9 +196,9 @@
       "type": "role-assignments",
       "col": 12,
       "help": {
-        "en": "Add one row per role and scope (Tenant, Support queue, or CI). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
-        "de": "Eine Zeile pro Rolle und Geltungsbereich (Mandant, Support-Warteschlange oder CI) hinzufügen. Mandantenweite Rollen oben werden automatisch einbezogen. Nur Master-Administratoren können Mandanten- und Master-Administratorrollen vergeben.",
-        "ru": "Добавьте по одной строке на роль и область (тенант, очередь поддержки или CI). Роли на уровне тенанта выше включаются автоматически. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
+        "en": "Add one row per role and scope (Tenant, Team, Support queue, CI, Project, Drawer or Admin area). Tenant-wide roles above are included automatically. Only master administrators can grant tenant administrator/master administrator roles.",
+        "de": "Eine Zeile pro Rolle und Geltungsbereich (Mandant, Team, Support-Warteschlange, CI, Projekt, Ablage oder Verwaltungsbereich) hinzufügen. Mandantenweite Rollen oben werden automatisch einbezogen. Nur Master-Administratoren können Mandanten- und Master-Administratorrollen vergeben.",
+        "ru": "Добавьте по одной строке на роль и область (тенант, команда, очередь поддержки, CI, проект, хранилище или область администрирования). Роли на уровне тенанта выше включаются автоматически. Только главные администраторы могут назначать роли администратора и главного администратора тенанта."
       }
     },
     {

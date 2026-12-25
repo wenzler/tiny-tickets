@@ -183,6 +183,66 @@ final class AuthContextDTO
         return $out;
     }
 
+    /** @return string[] shared kernel Teams & groups ids the actor belongs to */
+    public function teamIds(): array
+    {
+        if ($this->user === null) {
+            return [];
+        }
+        $out = [];
+        foreach ($this->user->groupIds as $groupId) {
+            if (is_string($groupId) && $groupId !== '' && !in_array($groupId, $out, true)) {
+                $out[] = $groupId;
+            }
+        }
+        return $out;
+    }
+
+    public function isTeamMember(string $teamId): bool
+    {
+        return $teamId !== '' && in_array($teamId, $this->teamIds(), true);
+    }
+
+    /**
+     * Shared group ids explicitly carrying this permission through a team-scoped
+     * role assignment (tenant-wide capability holders are not listed).
+     *
+     * @param string[] $permissions
+     * @return string[]
+     */
+    public function scopedTeamIds(array $permissions): array
+    {
+        $out = [];
+        foreach (($this->user?->assignments ?? []) as $assignment) {
+            if ($assignment->scopeType !== RoleAssignmentDTO::SCOPE_TEAM || $assignment->scopeId === null) {
+                continue;
+            }
+            foreach ($permissions as $permission) {
+                if ($this->tokenAllows($permission) && $this->roleAllows($assignment->role, $permission)) {
+                    if (!in_array($assignment->scopeId, $out, true)) {
+                        $out[] = $assignment->scopeId;
+                    }
+                    break;
+                }
+            }
+        }
+        return $out;
+    }
+
+    /** True when the actor has the permission tenant-wide or via team-scoped role assignment. */
+    public function managesTeam(string $teamId, array $permissions): bool
+    {
+        if ($teamId === '') {
+            return false;
+        }
+        foreach ($permissions as $permission) {
+            if ($this->allowsScoped((string) $permission, RoleAssignmentDTO::SCOPE_TEAM, [$teamId])) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function hasRole(string $role): bool
     {
         return $this->user !== null && $this->user->hasRole(Roles::canonical($role));

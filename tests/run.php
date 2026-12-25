@@ -25429,6 +25429,138 @@ test('shared scoped resource helpers enforce tenant/owner/queue/CI/project/drawe
     $app->tenantService->delete($ctx, $otherTenant->id, ['confirmSlug' => $otherTenant->slug]);
 });
 
+test('team-scoped assignments validate shared teams and integrate with authorization, scoped resources and tenant transfer', function () use ($app, &$adminCtx, &$networkGroup): void {
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Team Scope Tenant ' . $tag,
+        'slug' => 'team-scope-' . $tag,
+        'supportEmail' => 'team.scope.' . $tag . '@example.test',
+        'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $group = $app->groupService->create($ctx, ['name' => 'Region North ' . $tag, 'code' => 'RN-' . strtoupper($tag)]);
+    $inactive = $app->groupService->create($ctx, ['name' => 'Dormant Team ' . $tag, 'code' => 'DOR-' . strtoupper($tag)]);
+    $app->groupService->deactivate($ctx, $inactive->id);
+
+    $invalidInactive = expectHttp(fn () => $app->userService->create($ctx, [
+        'name' => 'Invalid Inactive Team User ' . $tag,
+        'email' => 'invalid.team.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $inactive->id]],
+    ]), 422, 'validation_failed');
+    ok(isset($invalidInactive->details['fields']['assignments']), 'inactive team scope rejected');
+
+    $invalidCrossTenant = expectHttp(fn () => $app->userService->create($ctx, [
+        'name' => 'Invalid Cross Tenant Team User ' . $tag,
+        'email' => 'invalid.cross.team.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $networkGroup->id]],
+    ]), 422, 'validation_failed');
+    ok(isset($invalidCrossTenant->details['fields']['assignments']), 'cross-tenant team scope rejected');
+
+    $manager = $app->userService->create($ctx, [
+        'name' => 'Team Manager ' . $tag,
+        'email' => 'team.manager.' . $tag . '@example.test',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$group->id],
+        'assignments' => [['role' => 'app:tiny_tickets:support_agent', 'scopeType' => 'team', 'scopeId' => $group->id]],
+    ]);
+    same('team', $manager->assignments[0]->scopeType);
+    same($group->id, $manager->assignments[0]->scopeId);
+    $managerCtx = $app->auth->contextForUser($manager);
+    ok(in_array($group->id, $managerCtx->teamIds(), true) && $managerCtx->isTeamMember($group->id), 'team membership comes from shared group membership');
+    ok(!$managerCtx->tenantCan('app:tiny_tickets:tasks.view'), 'team-scoped assignment is not tenant-wide');
+    ok($managerCtx->allowsScoped('app:tiny_tickets:tasks.view', 'team', [$group->id]), 'team scope authorisation matches assigned team');
+    ok(!$managerCtx->allowsScoped('app:tiny_tickets:tasks.view', 'team', [$inactive->id]), 'team scope does not match another team');
+    same([$group->id], $managerCtx->scopedTeamIds(['app:tiny_tickets:tasks.view']), 'scoped team ids list assignment team');
+    ok($managerCtx->managesTeam($group->id, ['app:tiny_tickets:tasks.view']), 'team manager helper grants team only');
+    ok(!$managerCtx->managesTeam($inactive->id, ['app:tiny_tickets:tasks.view']), 'team manager helper denies other teams');
+
+    // Policy resolver: team scope matches teamId objects, but never satisfies tenant-only operations.
+    $objectType = 'probe_team_' . strtolower($tag);
+    $policy = [
+        'appId' => 'tiny_tickets',
+        'objectTypes' => [
+            $objectType => [
+                'label' => 'Team probe',
+                'operations' => [
+                    'team_read' => ['permissions' => ['app:tiny_tickets:tasks.view'], 'scopeTypes' => ['team']],
+                    'tenant_read' => ['permissions' => ['app:tiny_tickets:tasks.view'], 'scopeTypes' => ['tenant']],
+                ],
+            ],
+        ],
+    ];
+    $contributor = new class($policy) implements \TinyTickets\Contracts\AuthorizationPolicyContributorInterface {
+        public function __construct(private array $policy) {}
+        public function authorizationPolicy(): array { return $this->policy; }
+    };
+    $app->authorizationPolicies->registerContributor($contributor, 'team_probe');
+    same(true, $app->authorization->can($managerCtx, $objectType, 'team_read', ['id' => 'row_team', 'tenantId' => $tenant->id, 'teamId' => $group->id]));
+    same(false, $app->authorization->can($managerCtx, $objectType, 'team_read', ['id' => 'row_other_team', 'tenantId' => $tenant->id, 'teamId' => $inactive->id]));
+    same(false, $app->authorization->can($managerCtx, $objectType, 'tenant_read', ['id' => 'row_tenant', 'tenantId' => $tenant->id]));
+
+    $definition = new \TinyTickets\Resources\ScopedResourceDefinition(
+        id: 'team_probe_resource_' . $tag,
+        entityType: 'team_probe',
+        appId: 'tiny_tickets',
+        operations: ['read', 'update'],
+        permissions: ['read' => 'app:tiny_tickets:tasks.view', 'update' => 'app:tiny_tickets:tasks.manage'],
+        scopeKinds: ['tenant', 'team'],
+        filters: ['status' => 'status'],
+        sorts: ['title' => 'title'],
+        defaultSort: 'title',
+        defaultOrder: 'asc',
+    );
+    $rows = [
+        ['id' => 'row_team', 'tenantId' => $tenant->id, 'title' => 'Team row', 'status' => 'open', 'teamId' => $group->id],
+        ['id' => 'row_other_team', 'tenantId' => $tenant->id, 'title' => 'Other team row', 'status' => 'open', 'teamId' => $inactive->id],
+        ['id' => 'row_other_tenant', 'tenantId' => $adminCtx->tenant->id, 'title' => 'Other tenant row', 'status' => 'open', 'teamId' => $group->id],
+    ];
+    $service = $app->scopedResourceService;
+    same(['read' => true, 'update' => true], $service->accessMap($definition, $managerCtx, $rows[0]), 'team scoped resource grants matching row');
+    same(['read' => false, 'update' => false], $service->accessMap($definition, $managerCtx, $rows[1]), 'team scoped resource denies other team');
+    same(['read' => false, 'update' => false], $service->accessMap($definition, $managerCtx, $rows[2]), 'team scoped resource denies other tenant');
+    same(['row_team'], array_column($service->list($definition, $managerCtx, [], $rows)['items'], 'id'), 'team scoped resource list filters to team');
+
+    // Tenant transfer/clone remaps team-scoped assignments through the shared group map.
+    $check = $app->userService->update($ctx, $manager->id, ['title' => 'Team Manager Updated']);
+    same('Team Manager Updated', $check->title, 'updating a user preserves an existing team-scoped assignment');
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'blueprint', 'includeAttachments' => false]);
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, [
+        'name' => 'Team Scope Clone ' . $tag,
+        'slug' => 'team-scope-clone-' . $tag,
+    ]);
+    $cloneTenantId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneTenantId !== '', 'tenant clone created');
+    $clonedGroups = $app->groupsRepo->forTenant($cloneTenantId);
+    $clonedGroup = null;
+    foreach ($clonedGroups as $candidate) {
+        if ($candidate->code === $group->code) {
+            $clonedGroup = $candidate;
+            break;
+        }
+    }
+    ok($clonedGroup !== null && $clonedGroup->id !== $group->id, 'cloned tenant has a remapped shared group');
+    $clonedUser = null;
+    foreach ($app->usersRepo->forTenant($cloneTenantId) as $candidate) {
+        if ($candidate->email === $manager->email) {
+            $clonedUser = $candidate;
+            break;
+        }
+    }
+    ok($clonedUser !== null, 'cloned tenant contains transferred user');
+    $teamAssignments = array_values(array_filter($clonedUser->assignments, static fn ($a): bool => $a->scopeType === 'team'));
+    same(1, count($teamAssignments), 'cloned user keeps team-scoped assignment');
+    same($clonedGroup->id, $teamAssignments[0]->scopeId, 'team-scoped assignment remapped to cloned group id');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    $app->tenantService->delete($adminCtx, $cloneTenantId, ['confirmSlug' => 'team-scope-clone-' . $tag]);
+});
+
 test('typed app settings framework validates, encrypts secrets, audits, exports by policy and rejects read-only writes', function () use ($app, &$adminCtx, $config): void {
     $tag = bin2hex(random_bytes(3));
     $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);

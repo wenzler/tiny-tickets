@@ -22,7 +22,7 @@ Roles are capability bundles defined in `config/itsm/*.json`. Users can hold sev
 | `ci_discovery` | Tenant | Application role for CI discovery/autoregistration tokens (`ci.register` and `ci.updateAny`, further restricted by token type). |
 | `service_requester` | Tenant | Self-service portal user: reports incidents, follows up on their own tickets; CI ownership still grants My CIs / basic change views. |
 
-Legacy role keys (`master_admin`, `tenant_admin`, `manager`, `agent`, `change_agent`, `requester`) are accepted on input and automatically mapped to the canonical ids.
+Role identifiers are exact canonical namespaced ids from `config/itsm/roles.json` (`core:*` / `app:<appId>:*`); `Roles::canonical()` only trims whitespace and retains no aliases. Previously documented pre-namespacing role keys (`master_admin`, `tenant_admin`, `manager`, `agent`, `change_agent`, `requester`) are retired and rejected on input; retired roles with persisted assignments move through explicit offline `bin/migrate-*` scripts (for example `bin/migrate-governance-privacy-roles`). The `role`/`roles` user-input shorthand remains supported as a way to create tenant-scoped assignments, not as role-name aliasing.
 
 ## Scoped assignments
 
@@ -34,7 +34,7 @@ A role assignment is `{role, scopeType, scopeId}` with `scopeType`:
 - `queue` - a support group / support queue (`scopeId` = group id)
 - `ci` - a specific configuration item (`scopeId` = asset id)
 - `project` / `drawer` - a Scope Crepe project or Doc Drawer drawer (`scopeId` = object id)
-- `team` - planned Milestone 9 scope over an existing shared kernel Teams & groups record (`groups.json` / `/api/groups`); support-queue routing remains Tiny Tickets application configuration, not a separate team store. Team-scoped manager assignments narrow authority to that team and never become tenant-wide admin.
+- `team` - an existing active shared kernel Teams & groups record (`groups.json` / `/api/groups`, `scopeId` = group id). Team membership is `UserDTO.groupIds`; team managers/authority use role assignments at `team:<groupId>` (for example a manager role scoped to a team). Support-queue routing remains Tiny Tickets application configuration, not a separate team store. Team-scoped assignments narrow authority to that team and never become tenant-wide admin; inactive/cross-tenant team scopes are rejected for new assignments.
 - `admin_area` - one bounded tenant administration area (`scopeId` = `users`, `groups`, `mail` or `audit`; only for `core:delegated_admin`; area definitions live in `config/itsm/delegated-admins.json`)
 
 Examples:
@@ -45,7 +45,7 @@ Examples:
 - `service_requester` at `tenant` plus `incident_manager` at `queue:Service Desk` - combines self-service creation with queue management.
 - `core:delegated_admin` at `admin_area:users` plus `admin_area:audit` - manages ordinary tenant users and reads auth/attachment audit logs, but cannot manage groups, mail accounts, tenant settings or administrative targets.
 
-`AuthContextDTO` exposes both capability checks (`can`) and scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before. Shared kernel Teams & groups (`GroupDTO`/`GroupService`, `users.json` `groupIds`, `/api/groups`, `config/forms/team.json`) own tenant team identity/membership and are valid ACL principals; Milestone 9 reworks team-scoped visibility/management as an increment on these shared records rather than a duplicate team model. See [`authorization-layering.md`](authorization-layering.md) for the design and enterprise gaps.
+`AuthContextDTO` exposes capability checks (`can`), scoped checks (`tenantCan`, `allowsScoped`, `scopedQueueIds`, `scopedCiIds`, `scopedTeamIds`) and team helpers (`teamIds`, `isTeamMember`, `managesTeam`); services apply scope predicates to lists and object actions. Tenant-wide roles behave as before. Shared kernel Teams & groups (`GroupDTO`/`GroupService`, `users.json` `groupIds`, `/api/groups`, `config/forms/team.json`) own tenant team identity/membership and are valid ACL principals; `AuthorizationService` and `ScopedResourceDefinition`/`ScopedResourceService` accept `team` scope with `teamId`/`teamIds` object fields, and team-scoped user assignments remap through the shared group map on tenant export/clone. See [`authorization-layering.md`](authorization-layering.md) for the design and enterprise gaps.
 
 ## HTTP, CSP and session hardening
 

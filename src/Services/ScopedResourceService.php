@@ -435,7 +435,13 @@ final class ScopedResourceService
             if ($objectIds === []) {
                 continue;
             }
-            $scopeType = $kind === 'queue' ? RoleAssignmentDTO::SCOPE_QUEUE : ($kind === 'ci' ? RoleAssignmentDTO::SCOPE_CI : ($kind === 'project' ? RoleAssignmentDTO::SCOPE_PROJECT : RoleAssignmentDTO::SCOPE_DRAWER));
+            $scopeType = match ($kind) {
+                'queue' => RoleAssignmentDTO::SCOPE_QUEUE,
+                'ci' => RoleAssignmentDTO::SCOPE_CI,
+                'project' => RoleAssignmentDTO::SCOPE_PROJECT,
+                'team' => RoleAssignmentDTO::SCOPE_TEAM,
+                default => RoleAssignmentDTO::SCOPE_DRAWER,
+            };
             if ($permissions !== []) {
                 foreach ($permissions as $permission) {
                     if ($ctx->allowsScoped($permission, $scopeType, $objectIds)) {
