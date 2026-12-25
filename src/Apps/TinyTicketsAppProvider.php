@@ -128,6 +128,92 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
     {
         return ['customers', 'contracts'];
     }
+    public function operations(): array
+    {
+        $portal = static fn (string $method): \Closure => static function (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params) use ($method): array {
+            $clean = self::operationParams($params);
+            $id = (string) ($params['id'] ?? $params['projectId'] ?? '');
+            return match ($method) {
+                'overview' => $app->tinyTicketsPortalApi->overview($ctx, $calling),
+                'categories' => $app->tinyTicketsPortalApi->categories($ctx, $calling),
+                'ci_references' => $app->tinyTicketsPortalApi->ciReferences($ctx, $calling, $clean),
+                'catalogue_list' => $app->tinyTicketsPortalApi->catalogueList($ctx, $calling, $clean),
+                'catalogue_show' => $app->tinyTicketsPortalApi->catalogueShow($ctx, $calling, $id),
+                'request_list' => $app->tinyTicketsPortalApi->requestList($ctx, $calling),
+                'request_create' => $app->tinyTicketsPortalApi->submitRequest($ctx, $calling, $clean),
+                'request_show' => $app->tinyTicketsPortalApi->requestShow($ctx, $calling, $id),
+                'request_action' => $app->tinyTicketsPortalApi->requestAction($ctx, $calling, $id, self::withoutKeys($clean, ['id'])),
+                'request_message' => $app->tinyTicketsPortalApi->requestMessage($ctx, $calling, $id, self::withoutKeys($clean, ['id'])),
+                'incident_list' => $app->tinyTicketsPortalApi->incidentList($ctx, $calling),
+                'incident_show' => $app->tinyTicketsPortalApi->incidentShow($ctx, $calling, $id),
+                'incident_reply' => $app->tinyTicketsPortalApi->incidentReply($ctx, $calling, $id, self::withoutKeys($clean, ['id'])),
+                'feedback_list' => $app->tinyTicketsPortalApi->feedbackList($ctx, $calling),
+                'approval_inbox' => $app->tinyTicketsPortalApi->approvalInbox($ctx, $calling),
+                'approval_decide' => $app->tinyTicketsPortalApi->decideApproval($ctx, $calling, $id, self::withoutKeys($clean, ['id'])),
+                'help_list' => $app->tinyTicketsPortalApi->helpList($ctx, $calling, $clean),
+                'help_show' => $app->tinyTicketsPortalApi->helpShow($ctx, $calling, $id),
+                'customers_organisations' => $app->tinyTicketsCustomerApi->organisations($ctx, $calling, $clean),
+                'customers_contacts' => $app->tinyTicketsCustomerApi->contacts($ctx, $calling, $clean),
+                'customers_contracts' => $app->tinyTicketsCustomerApi->contracts($ctx, $calling, $clean),
+                'customers_transfer' => $app->tinyTicketsCustomerApi->transfer($ctx, $calling, $clean),
+                default => throw new \TinyTickets\Core\HttpException(404, 'provider_operation_not_found', 'Unknown provider operation: ' . $method),
+            };
+        };
+        $base = '/api/tiny-tickets/v1/portal';
+        $op = static fn (string $name, \Closure $handler, array $scopes = [], bool $actorless = false, bool $mutating = false, array $aliases = [], int $status = 200, ?string $description = null): \TinyTickets\Apps\AppProviderOperation
+            => new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets', name: $name, handler: $handler,
+                scopes: $scopes, actorless: $actorless, mutating: $mutating,
+                aliases: $aliases, successStatus: $status, description: $description,
+            );
+        return [
+            $op('overview', $portal('overview'), [], false, false, [['method' => 'GET', 'path' => $base . '/overview']], 200, 'Portal overview and capability flags.'),
+            $op('catalogue.categories', $portal('categories'), ['service_catalog:read'], true, false, [['method' => 'GET', 'path' => $base . '/categories']], 200, 'Eligible catalogue categories.'),
+            $op('cmdb.reference', $portal('ci_references'), ['cmdb:reference'], true, false, [['method' => 'GET', 'path' => $base . '/cis']], 200, 'Minimal configuration item reference labels.'),
+            $op('catalogue.list', $portal('catalogue_list'), ['service_catalog:read'], true, false, [['method' => 'GET', 'path' => $base . '/catalogue']], 200, 'Eligible catalogue offerings.'),
+            $op('catalogue.show', $portal('catalogue_show'), ['service_catalog:read'], true, false, [['method' => 'GET', 'path' => $base . '/catalogue/{id}']], 200, 'Eligible catalogue offering detail.'),
+            $op('request.list', $portal('request_list'), ['service_requests:read'], false, false, [['method' => 'GET', 'path' => $base . '/requests']], 200, 'Own service requests.'),
+            $op('request.create', $portal('request_create'), ['service_requests:write', 'service_catalog:read'], false, true, [['method' => 'POST', 'path' => $base . '/requests']], 201, 'Submit a catalogue request.'),
+            $op('request.show', $portal('request_show'), ['service_requests:read'], false, false, [['method' => 'GET', 'path' => $base . '/requests/{id}']], 200, 'Own service request detail.'),
+            $op('request.action', $portal('request_action'), ['service_requests:write'], false, true, [['method' => 'POST', 'path' => $base . '/requests/{id}/action']], 200, 'Cancel or reopen an own service request.'),
+            $op('request.message', $portal('request_message'), ['service_requests:write'], false, true, [['method' => 'POST', 'path' => $base . '/requests/{id}/messages']], 201, 'Add a requester follow-up message.'),
+            $op('incident.list', $portal('incident_list'), ['incidents:read'], false, false, [['method' => 'GET', 'path' => $base . '/incidents']], 200, 'Own incidents.'),
+            $op('incident.show', $portal('incident_show'), ['incidents:read'], false, false, [['method' => 'GET', 'path' => $base . '/incidents/{id}']], 200, 'Own incident detail.'),
+            $op('incident.reply', $portal('incident_reply'), ['incidents:write'], false, true, [['method' => 'POST', 'path' => $base . '/incidents/{id}/replies']], 201, 'Public reply to an own incident.'),
+            $op('feedback.list', $portal('feedback_list'), ['feedback:read'], false, false, [['method' => 'GET', 'path' => $base . '/feedback']], 200, 'Own closure feedback.'),
+            $op('approval.inbox', $portal('approval_inbox'), ['approvals:read'], false, false, [['method' => 'GET', 'path' => $base . '/approvals']], 200, 'Pending approvals assigned to the acting user.'),
+            $op('approval.decide', $portal('approval_decide'), ['approvals:write'], false, true, [['method' => 'POST', 'path' => $base . '/approvals/{id}/decision']], 200, 'Decide or delegate an assigned approval step.'),
+            $op('help.list', $portal('help_list'), ['knowledge:read'], true, false, [['method' => 'GET', 'path' => $base . '/help']], 200, 'Published end-user help articles.'),
+            $op('help.show', $portal('help_show'), ['knowledge:read'], true, false, [['method' => 'GET', 'path' => $base . '/help/{id}']], 200, 'Published end-user help article detail.'),
+            $op('customers.organisations', $portal('customers_organisations'), ['customers:read'], false, false, [], 200, 'Customer organisation projection for Sale Sail.'),
+            $op('customers.contacts', $portal('customers_contacts'), ['customers:read'], false, false, [], 200, 'Customer contact projection for Sale Sail.'),
+            $op('customers.contracts', $portal('customers_contracts'), ['contracts:read'], false, false, [], 200, 'Customer contract projection for Sale Sail.'),
+            $op('customers.transfer', $portal('customers_transfer'), ['customers:write'], false, true, [], 200, 'Create Tiny Tickets customer records from a converted Sale Sail lead.'),
+        ];
+    }
+
+    /** @param array<string,mixed> $params @return array<string,mixed> */
+    private static function operationParams(array $params): array
+    {
+        $clean = [];
+        foreach ($params as $key => $value) {
+            if (is_string($key) && str_starts_with($key, '_')) {
+                continue;
+            }
+            $clean[$key] = $value;
+        }
+        return $clean;
+    }
+
+    /** @param array<string,mixed> $params @param string[] $keys @return array<string,mixed> */
+    private static function withoutKeys(array $params, array $keys): array
+    {
+        foreach ($keys as $key) {
+            unset($params[$key]);
+        }
+        return $params;
+    }
+
     public function modules(): array
     {
         return [
@@ -354,16 +440,6 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->userNotificationService
         );
         $app->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($app->customerService, $app->appGrants);
-        $app->appProviders->register('tiny_tickets', function (AuthContextDTO $ctx, string $operation, array $params) use ($app): array {
-            $calling = (string) ($params['callingApp'] ?? \TinyTickets\Services\AppGrantService::APP_WORK_PLAZA);
-            return match ($operation) {
-                'overview' => $app->tinyTicketsPortalApi->overview($ctx, $calling),
-                'catalogue.list' => $app->tinyTicketsPortalApi->catalogueList($ctx, $calling, is_array($params['params'] ?? null) ? $params['params'] : []),
-                'requests.list' => $app->tinyTicketsPortalApi->requestList($ctx, $calling),
-                'customers.organisations' => $app->tinyTicketsCustomerApi->organisations($ctx, $calling),
-                default => throw new \TinyTickets\Core\HttpException(404, 'app_provider_operation_not_found', 'Unknown provider operation: ' . $operation),
-            };
-        });
         $app->viewService = new ViewService(
             $app->viewsRepo,
             $app->ticketService,

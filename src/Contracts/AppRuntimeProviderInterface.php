@@ -59,6 +59,9 @@ interface AppRuntimeProviderInterface
     /** @return array<int, \TinyTickets\Modules\ModuleInterface|string> modules owned by this app */
     public function modules(): array;
 
+    /** @return array<int, \TinyTickets\Apps\AppProviderOperation> declared provider operations */
+    public function operations(): array;
+
     /** Register app repositories and storage helpers (before core service composition completes). */
     public function registerRepositories(App $app): void;
 

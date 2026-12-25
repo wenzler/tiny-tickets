@@ -46,6 +46,34 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
             'prince2_governance.json' => $this->doc('prince2_governance.json', ['archiveType' => 'prince2_governance']),
         ];
     }
+    public function operations(): array
+    {
+        return [
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'scope_crepe',
+                name: 'projects.show',
+                handler: static function (\TinyTickets\App $app, \TinyTickets\Dto\AuthContextDTO $ctx, string $calling, array $params): array {
+                    return $app->scopeCrepeProviderApi->projectShow($ctx, $calling, (string) ($params['projectId'] ?? $params['id'] ?? ''));
+                },
+                scopes: ['projects:read'],
+                description: 'Read one Scope Crepe project through the provider boundary.',
+                response: ['shape' => 'project'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'scope_crepe',
+                name: 'work_items.list',
+                handler: static function (\TinyTickets\App $app, \TinyTickets\Dto\AuthContextDTO $ctx, string $calling, array $params): array {
+                    $input = is_array($params['params'] ?? null) ? $params['params'] : $params;
+                    unset($input['callingApp'], $input['_correlationId'], $input['_idempotencyKey']);
+                    return $app->scopeCrepeProviderApi->workItemList($ctx, $calling, $input);
+                },
+                scopes: ['work_items:read'],
+                description: 'List accessible Scope Crepe work items through the provider boundary.',
+                response: ['shape' => 'work_items_page'],
+            ),
+        ];
+    }
+
     public function modules(): array
     {
         return [new \TinyTickets\Modules\ProjectModule()];
@@ -79,14 +107,6 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
         $app->standupService = new StandupService($app->standupsRepo, $app->standupSessionsRepo, $app->projectsRepo, $app->usersRepo, $projectCatalog, $app->projectAccess);
         $app->ceremonyService = new CeremonyService($app->ceremonySessionsRepo, $app->projectsRepo, $app->sprintsRepo, $app->usersRepo, $app->workItemService, $projectCatalog, $app->projectAccess);
         $app->scopeCrepeProviderApi = new \TinyTickets\Services\ScopeCrepeProviderApi($app->projectService, $app->workItemService, $app->appGrants, $app->authorization);
-        $app->appProviders->register('scope_crepe', function (\TinyTickets\Dto\AuthContextDTO $ctx, string $operation, array $params) use ($app): array {
-            $calling = (string) ($params['callingApp'] ?? \TinyTickets\Services\AppGrantService::APP_DOC_DRAWER);
-            return match ($operation) {
-                'projects.show' => $app->scopeCrepeProviderApi->projectShow($ctx, $calling, (string) ($params['projectId'] ?? '')),
-                'work_items.list' => $app->scopeCrepeProviderApi->workItemList($ctx, $calling, is_array($params['params'] ?? null) ? $params['params'] : []),
-                default => throw new \TinyTickets\Core\HttpException(404, 'app_provider_operation_not_found', 'Unknown provider operation: ' . $operation),
-            };
-        });
     }
 
     public function archiveProviders(App $app): array

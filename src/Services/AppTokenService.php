@@ -31,6 +31,7 @@ final class AppTokenService
         private readonly int $ttlSeconds = 300,
         private readonly ?AppCredentialService $credentials = null,
         private readonly ?AuthorizationService $authorization = null,
+        private readonly ?ProviderOperationRegistry $operations = null,
     ) {
     }
 
@@ -224,7 +225,7 @@ final class AppTokenService
         } else {
             $scopes = $allowed;
         }
-        if ($actorless && !$this->catalog->allowsActorlessOperation($providerAppId, '*') && $this->catalog->actorlessOperations($providerAppId) === []) {
+        if ($actorless && !$this->catalog->allowsActorlessOperation($providerAppId, '*') && $this->catalog->actorlessOperations($providerAppId) === [] && !($this->operations?->hasActorlessOperations($providerAppId) ?? false)) {
             throw new HttpException(403, 'actorless_forbidden', 'Actorless provider credentials are not enabled for this provider app.');
         }
         $now = time();

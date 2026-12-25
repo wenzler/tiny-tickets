@@ -27,7 +27,7 @@ final class TinyTicketsPortalModule implements ModuleInterface, AppModuleInterfa
 
     public function registerRoutes(Router $router, App $app): void
     {
-        $controller = new TinyTicketsPortalController($app->tinyTicketsPortalApi, $app->auth, $app->workspacePlugins);
+        $controller = new TinyTicketsPortalController($app->providerOperationController);
         $base = '/api/tiny-tickets/v1/portal';
 
         $router->get($base . '/overview', fn (Request $r, array $p = []) => $controller->overview($r));

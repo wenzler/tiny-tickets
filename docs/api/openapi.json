@@ -2692,6 +2692,611 @@
                 }
             }
         },
+        "/api/apps/{provider}/{operation}": {
+            "get": {
+                "operationId": "getApiAppsByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "GET /api/apps/{provider}/{operation}",
+                "description": "GET endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions."
+                }
+            },
+            "post": {
+                "operationId": "postApiAppsByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "POST /api/apps/{provider}/{operation}",
+                "description": "POST endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "putApiAppsByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "PUT /api/apps/{provider}/{operation}",
+                "description": "PUT endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patchApiAppsByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "PATCH /api/apps/{provider}/{operation}",
+                "description": "PATCH endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiAppsByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "DELETE /api/apps/{provider}/{operation}",
+                "description": "DELETE endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions."
+                }
+            }
+        },
         "/api/assets": {
             "get": {
                 "operationId": "getApiAssets",
@@ -75673,6 +76278,485 @@
             ]
         }
     },
+    "x-tiny-tickets-provider-operations": [
+        {
+            "provider": "tiny_tickets",
+            "name": "overview",
+            "scopes": [],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/overview",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/overview"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Portal overview and capability flags."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "catalogue.categories",
+            "scopes": [
+                "service_catalog:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/catalogue.categories",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/categories"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Eligible catalogue categories."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "cmdb.reference",
+            "scopes": [
+                "cmdb:reference"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/cmdb.reference",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/cis"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Minimal configuration item reference labels."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "catalogue.list",
+            "scopes": [
+                "service_catalog:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/catalogue.list",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/catalogue"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Eligible catalogue offerings."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "catalogue.show",
+            "scopes": [
+                "service_catalog:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/catalogue.show",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/catalogue/{id}"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Eligible catalogue offering detail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "request.list",
+            "scopes": [
+                "service_requests:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/request.list",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/requests"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Own service requests."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "request.create",
+            "scopes": [
+                "service_requests:write",
+                "service_catalog:read"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/request.create",
+            "aliases": [
+                {
+                    "method": "POST",
+                    "path": "/api/tiny-tickets/v1/portal/requests"
+                }
+            ],
+            "successStatus": 201,
+            "response": [],
+            "description": "Submit a catalogue request."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "request.show",
+            "scopes": [
+                "service_requests:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/request.show",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/requests/{id}"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Own service request detail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "request.action",
+            "scopes": [
+                "service_requests:write"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/request.action",
+            "aliases": [
+                {
+                    "method": "POST",
+                    "path": "/api/tiny-tickets/v1/portal/requests/{id}/action"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Cancel or reopen an own service request."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "request.message",
+            "scopes": [
+                "service_requests:write"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/request.message",
+            "aliases": [
+                {
+                    "method": "POST",
+                    "path": "/api/tiny-tickets/v1/portal/requests/{id}/messages"
+                }
+            ],
+            "successStatus": 201,
+            "response": [],
+            "description": "Add a requester follow-up message."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.list",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incident.list",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/incidents"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Own incidents."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.show",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incident.show",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/incidents/{id}"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Own incident detail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.reply",
+            "scopes": [
+                "incidents:write"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/incident.reply",
+            "aliases": [
+                {
+                    "method": "POST",
+                    "path": "/api/tiny-tickets/v1/portal/incidents/{id}/replies"
+                }
+            ],
+            "successStatus": 201,
+            "response": [],
+            "description": "Public reply to an own incident."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "feedback.list",
+            "scopes": [
+                "feedback:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/feedback.list",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/feedback"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Own closure feedback."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "approval.inbox",
+            "scopes": [
+                "approvals:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/approval.inbox",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/approvals"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Pending approvals assigned to the acting user."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "approval.decide",
+            "scopes": [
+                "approvals:write"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/approval.decide",
+            "aliases": [
+                {
+                    "method": "POST",
+                    "path": "/api/tiny-tickets/v1/portal/approvals/{id}/decision"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Decide or delegate an assigned approval step."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "help.list",
+            "scopes": [
+                "knowledge:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/help.list",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/help"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Published end-user help articles."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "help.show",
+            "scopes": [
+                "knowledge:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/help.show",
+            "aliases": [
+                {
+                    "method": "GET",
+                    "path": "/api/tiny-tickets/v1/portal/help/{id}"
+                }
+            ],
+            "successStatus": 200,
+            "response": [],
+            "description": "Published end-user help article detail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "customers.organisations",
+            "scopes": [
+                "customers:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/customers.organisations",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Customer organisation projection for Sale Sail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "customers.contacts",
+            "scopes": [
+                "customers:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/customers.contacts",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Customer contact projection for Sale Sail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "customers.contracts",
+            "scopes": [
+                "contracts:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/customers.contracts",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Customer contract projection for Sale Sail."
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "customers.transfer",
+            "scopes": [
+                "customers:write"
+            ],
+            "actorless": false,
+            "mutating": true,
+            "idempotent": false,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/customers.transfer",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Create Tiny Tickets customer records from a converted Sale Sail lead."
+        },
+        {
+            "provider": "scope_crepe",
+            "name": "projects.show",
+            "scopes": [
+                "projects:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/scope_crepe/projects.show",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "project"
+            },
+            "description": "Read one Scope Crepe project through the provider boundary."
+        },
+        {
+            "provider": "scope_crepe",
+            "name": "work_items.list",
+            "scopes": [
+                "work_items:read"
+            ],
+            "actorless": false,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/scope_crepe/work_items.list",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "work_items_page"
+            },
+            "description": "List accessible Scope Crepe work items through the provider boundary."
+        }
+    ],
     "x-tiny-tickets-authorization": {
         "schema": "tiny-tickets-security-catalog-v1",
         "schemaVersion": 1,
@@ -95682,14 +96766,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 583,
+            "totalRoutes": 588,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 5,
-                "policy": 545,
+                "policy": 550,
                 "public": 23
             },
-            "policyMappedRoutes": 564,
+            "policyMappedRoutes": 569,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -95852,7 +96936,7 @@
                 "categories": 4,
                 "changes": 19,
                 "control": 13,
-                "core": 32,
+                "core": 37,
                 "customers": 12,
                 "data_admin": 9,
                 "drawer": 53,

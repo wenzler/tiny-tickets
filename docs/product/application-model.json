@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.3",
+  "modelVersion": "2026.12.25.4",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3422,9 +3422,9 @@
     {
       "id": "provider_http_operation_framework",
       "label": "Generic provider HTTP operation dispatch and shared remote client layer",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "integrations_extensibility",
-      "summary": "Declare provider operations once with scopes/actorless/idempotency metadata, dispatch them through one core authenticated/audited provider HTTP contract, preserve existing portal routes as aliases, and share remote client/envelope/endpoint resolution across Work Plaza, Sale Sail and future apps.",
+      "summary": "Implemented provider operation descriptors declared once by runtime providers (scopes, actorless allowance, mutating/idempotent metadata, HTTP method/path, aliases, handler and response metadata), a generic local/HTTP ProviderOperationDispatcher and controller at /api/apps/{provider}/{operation} with delegated token/audience/plugin/grant/scope/actorless checks, correlation/idempotency propagation and structured errors, portal alias routes delegated to the same dispatcher, OpenAPI operation metadata, and a shared RemoteProviderClient used by App, Work Plaza and the new Sale Sail HTTP customer adapter.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3433,7 +3433,16 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Apps/AppProviderOperation.php",
+        "src/Services/ProviderOperationRegistry.php",
+        "src/Services/ProviderOperationDispatcher.php",
+        "src/Controllers/ProviderOperationController.php",
+        "src/Support/RemoteProviderClient.php",
+        "src/Services/HttpWorkPlazaApiClient.php",
+        "src/Services/HttpSaleSailCustomerApiClient.php",
+        "src/Services/HttpAppApiClient.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/platform-shell.md",
@@ -5391,7 +5400,7 @@
     {
       "id": "gap_provider_http_operations",
       "title": "Provider HTTP endpoints and remote clients still require per-app controllers and envelope plumbing",
-      "description": "Only Tiny Tickets has a provider HTTP controller; Scope Crepe operations are local-only and remote clients duplicate token/envelope handling. A generic provider operation descriptor and core HTTP/client layer are needed (#82).",
+      "description": "Implemented declarative provider operation metadata and generic provider HTTP dispatcher with /api/apps/{provider}/{operation} paths, legacy portal aliases sharing identical payloads/statuses/errors, Scope Crepe connector and Sale Sail customer operations exposed generically, and shared remote client/envelope/security plumbing for App, Work Plaza and Sale Sail adapters (#82).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5402,7 +5411,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#82"
       ]

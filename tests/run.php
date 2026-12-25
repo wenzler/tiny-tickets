@@ -24762,6 +24762,43 @@ final class M11ProbeAppProvider extends \TinyTickets\Apps\AbstractAppRuntimeProv
         }];
     }
 
+    public function operations(): array
+    {
+        return [
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'probe_m11',
+                name: 'ping',
+                actorless: true,
+                handler: static fn (\TinyTickets\App $app, \TinyTickets\Dto\AuthContextDTO $ctx, string $calling, array $params): array => [
+                    'operation' => 'ping',
+                    'callingApp' => $calling,
+                    'tenantId' => $ctx->tenant->id,
+                    'echo' => $params['echo'] ?? null,
+                    'correlationId' => $params['_correlationId'] ?? null,
+                    'idempotencyKey' => $params['_idempotencyKey'] ?? null,
+                ],
+                response: ['shape' => 'probe_ping'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'probe_m11',
+                name: 'echo.post',
+                mutating: true,
+                handler: static fn (\TinyTickets\App $app, \TinyTickets\Dto\AuthContextDTO $ctx, string $calling, array $params): array => [
+                    'operation' => 'echo.post',
+                    'callingApp' => $calling,
+                    'echo' => $params['echo'] ?? null,
+                ],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'probe_m11',
+                name: 'fail',
+                handler: static function (): array {
+                    throw new \TinyTickets\Core\HttpException(409, 'provider_probe_conflict', 'Probe operation conflict.');
+                },
+            ),
+        ];
+    }
+
     public function serviceDefinitions(): array
     {
         return [
@@ -24809,9 +24846,15 @@ test('service registry validates dependencies, cycles and missing services and a
     symlink($root . '/config/itsm', $cfgDir . '/itsm');
     symlink($root . '/config/forms', $cfgDir . '/forms');
     $plugins = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($plugins['apps'] as &$appEntry) {
+        if (($appEntry['id'] ?? '') === 'tiny_tickets') {
+            $appEntry['manifest']['requestedGrants'][] = ['app' => 'probe_m11', 'scopes' => []];
+        }
+    }
+    unset($appEntry);
     $plugins['apps'][] = [
         'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11', 'moduleIds' => ['probe_m11_module'],
-        'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
+        'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'alwaysEnabled' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
         'storage' => ['namespace' => 'probe_m11', 'migrations' => []],
         'frontend' => ['mode' => 'bundled', 'mount' => '/apps/probe-m11'],
         'api' => ['base' => '/api/probe-m11', 'canonical' => '/api/probe-m11'],
@@ -24868,6 +24911,200 @@ test('cross-app provider contracts remove direct repository injection and keep d
     } finally {
         $app->workspacePlugins->setEnabled($adminCtx, 'scope_crepe', true);
     }
+});
+
+
+test('generic provider operation dispatcher exposes provider operations locally and over HTTP with shared boundary checks and remote clients', function () use ($app, &$adminCtx, $config, $root, $tmp): void {
+    // Descriptor metadata is declared once by providers and exposed to OpenAPI generation.
+    $catalogueOp = $app->providerOperations->get('tiny_tickets', 'catalogue.list');
+    ok($catalogueOp !== null && $catalogueOp->actorless && $catalogueOp->method() === 'GET' && $catalogueOp->isIdempotent());
+    ok(!$app->providerOperations->get('tiny_tickets', 'request.create')?->isIdempotent());
+    ok($app->providerOperations->get('scope_crepe', 'projects.show') !== null, 'Scope Crepe connector operation registered through provider contract');
+    $meta = $app->providerOperations->metadata();
+    ok(count($meta) >= 24 && isset($meta[0]['provider'], $meta[0]['name'], $meta[0]['scopes'], $meta[0]['aliases']));
+
+    $probeTag = bin2hex(random_bytes(3));
+    $cfgDir = $tmp . '/m11-provider-config-' . $probeTag;
+    mkdir($cfgDir, 0770, true);
+    symlink($root . '/config/itsm', $cfgDir . '/itsm');
+    symlink($root . '/config/forms', $cfgDir . '/forms');
+    $plugins = json_decode((string) file_get_contents($root . '/config/plugins.json'), true, 512, JSON_THROW_ON_ERROR);
+    foreach ($plugins['apps'] as &$appEntry) {
+        if (($appEntry['id'] ?? '') === 'tiny_tickets') {
+            $appEntry['manifest']['requestedGrants'][] = ['app' => 'probe_m11', 'scopes' => []];
+        }
+    }
+    unset($appEntry);
+    $plugins['apps'][] = [
+        'id' => 'probe_m11', 'kind' => 'app', 'label' => 'Probe M11', 'moduleIds' => ['probe_m11_module'],
+        'apiPrefixes' => ['/api/probe-m11'], 'builtIn' => true, 'alwaysEnabled' => true, 'runtimeProvider' => 'M11ProbeAppProvider',
+        'storage' => ['namespace' => 'probe_m11', 'migrations' => []],
+        'frontend' => ['mode' => 'bundled', 'mount' => '/apps/probe-m11'],
+        'api' => ['base' => '/api/probe-m11', 'canonical' => '/api/probe-m11'],
+        'provides' => ['probe_m11'], 'requires' => [], 'events' => [],
+    ];
+    file_put_contents($cfgDir . '/plugins.json', json_encode($plugins, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+    $probeConfig = $config;
+    $probeConfig['config_dir'] = $cfgDir;
+    $probeApp = new \TinyTickets\App($probeConfig);
+    $ctx = $probeApp->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $probeApp->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    ok($probeApp->providerOperations->has('probe_m11', 'ping'), 'test provider operation registered without App.php/route edits');
+    same(true, $probeApp->providerOperations->get('probe_m11', 'ping')?->isIdempotent(), 'read operation metadata is idempotent');
+    same(false, $probeApp->providerOperations->get('probe_m11', 'echo.post')?->isIdempotent(), 'mutating metadata flag is respected');
+    same('GET', $probeApp->providerOperations->get('probe_m11', 'ping')?->method());
+    same('POST', $probeApp->providerOperations->get('probe_m11', 'echo.post')?->method());
+
+    // Local in-process dispatch through the same operation contract.
+    $localClient = new \TinyTickets\Services\LocalAppApiClient($probeApp->appProviders, 'tiny_tickets', 'probe_m11');
+    $local = $localClient->call($ctx, 'ping', ['echo' => 'local']);
+    same('ping', $local['operation'] ?? null);
+    same('tiny_tickets', $local['callingApp'] ?? null);
+    same('local', $local['echo'] ?? null);
+    same('probe_m11', $probeApp->providerOperations->get('probe_m11', 'ping')?->provider);
+
+    $callHttp = function (string $method, string $path, ?string $token, array $query = [], ?array $body = null, array $headers = []) use ($probeApp): \TinyTickets\Core\Response {
+        $_SESSION = [];
+        if ($token !== null) {
+            $headers['authorization'] = 'Bearer ' . $token;
+        }
+        if ($body !== null) {
+            $headers['content-type'] = 'application/json';
+        }
+        $request = new \TinyTickets\Core\Request($method, $path, $query, $headers, $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$probeApp->handle($request);
+        $probeApp->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+    $issued = $probeApp->appTokens->issue($ctx, ['appId' => 'tiny_tickets', 'providerApp' => 'probe_m11']);
+    $token = (string) ($issued['token'] ?? '');
+    ok(str_starts_with($token, 'ttapp_'), 'delegated token issued for test provider operation');
+    $http = $callHttp('GET', '/api/apps/probe_m11/ping', $token, ['echo' => 'remote'], null, ['x-correlation-id' => 'corr-probe-1', 'x-idempotency-key' => 'idem-probe-1']);
+    same(200, $http->status, 'test provider operation works over generic HTTP path: ' . json_encode($http->data));
+    same('ping', $http->data['data']['operation'] ?? null);
+    same('tiny_tickets', $http->data['data']['callingApp'] ?? null);
+    same('remote', $http->data['data']['echo'] ?? null);
+    same('corr-probe-1', $http->data['data']['correlationId'] ?? null, 'correlation id propagated into operation handler');
+    same('idem-probe-1', $http->data['data']['idempotencyKey'] ?? null, 'idempotency key propagated into operation handler');
+    same('corr-probe-1', $http->headers['X-Correlation-Id'] ?? null, 'correlation id returned to caller');
+    $post = $callHttp('POST', '/api/apps/probe_m11/echo.post', $token, [], ['echo' => 'posted']);
+    same(200, $post->status);
+    same('posted', $post->data['data']['echo'] ?? null);
+    $wrongMethod = $callHttp('GET', '/api/apps/probe_m11/echo.post', $token);
+    same(405, $wrongMethod->status);
+    same('method_not_allowed', $wrongMethod->data['error']['code'] ?? null);
+    $unknown = $callHttp('GET', '/api/apps/probe_m11/missing', $token);
+    same(404, $unknown->status);
+    same('provider_operation_not_found', $unknown->data['error']['code'] ?? null);
+    $failed = $callHttp('GET', '/api/apps/probe_m11/fail', $token);
+    same(409, $failed->status);
+    same('provider_probe_conflict', $failed->data['error']['code'] ?? null, 'structured provider error envelope returned');
+    $audience = $callHttp('GET', '/api/apps/scope_crepe/projects.show', $token, ['projectId' => 'prj_missing']);
+    same(403, $audience->status, 'delegated app token audience is enforced for generic provider operations');
+    same('app_token_audience', $audience->data['error']['code'] ?? null);
+    $noToken = $callHttp('GET', '/api/apps/probe_m11/ping', null);
+    same(401, $noToken->status, 'unauthenticated generic provider operation is rejected');
+    $userToken = (string) ($probeApp->userService->createApiToken($ctx, $ctx->user->id, ['name' => 'probe-user-' . $probeTag, 'type' => 'full'])['token'] ?? '');
+    $normalBearer = $callHttp('GET', '/api/apps/probe_m11/ping', $userToken);
+    same(403, $normalBearer->status, 'ordinary user bearer token cannot call provider operations');
+    same('app_token_required', $normalBearer->data['error']['code'] ?? null);
+
+    // Existing Tiny Tickets portal aliases and generic operations share payloads/statuses/errors.
+    $wpToken = $probeApp->appTokens->issue($ctx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets']);
+    $genericCatalogue = $callHttp('GET', '/api/apps/tiny_tickets/catalogue.list', (string) $wpToken['token']);
+    $aliasCatalogue = $callHttp('GET', '/api/tiny-tickets/v1/portal/catalogue', (string) $wpToken['token']);
+    same($genericCatalogue->status, $aliasCatalogue->status, 'generic operation and legacy portal alias statuses match');
+    same($genericCatalogue->data, $aliasCatalogue->data, 'generic operation and legacy portal alias payloads match');
+    $narrow = $probeApp->appTokens->issue($ctx, ['appId' => 'work_plaza', 'providerApp' => 'tiny_tickets', 'scopes' => ['knowledge:read']]);
+    $scopeDenied = $callHttp('GET', '/api/apps/tiny_tickets/catalogue.list', (string) $narrow['token']);
+    same(403, $scopeDenied->status);
+    same('app_token_scope_missing', $scopeDenied->data['error']['code'] ?? null, 'generic provider operation enforces token scope subset');
+    $helpGeneric = $callHttp('GET', '/api/apps/tiny_tickets/help.list', (string) $narrow['token']);
+    same(200, $helpGeneric->status);
+    $probeApp->workspacePlugins->setEnabled($ctx, 'work_plaza', false);
+    $disabled = $callHttp('GET', '/api/apps/tiny_tickets/catalogue.list', (string) $wpToken['token']);
+    same(403, $disabled->status);
+    same('plugin_disabled', $disabled->data['error']['code'] ?? null, 'generic provider operation checks calling/provider app enablement');
+    $probeApp->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    $probeApp->workspacePlugins->setEnabled($ctx, 'tiny_tickets', false);
+    $providerDisabled = $callHttp('GET', '/api/apps/tiny_tickets/catalogue.list', (string) $wpToken['token']);
+    same(403, $providerDisabled->status, 'provider app disablement blocks generic operations');
+    same('plugin_disabled', $providerDisabled->data['error']['code'] ?? null);
+    $probeApp->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+
+    // Scope Crepe connector operations are available through the generic operation API and require grant/actor checks.
+    $tenantCtx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $app->workspacePlugins->setEnabled($tenantCtx, 'scope_crepe', true);
+    $app->workspacePlugins->setEnabled($tenantCtx, 'doc_drawer', true);
+    $project = $app->projectService->create($tenantCtx, [
+        'key' => 'G' . strtoupper($probeTag), 'name' => 'Generic operation project ' . $probeTag, 'type' => 'kanban', 'status' => 'active',
+    ]);
+    $drawerToken = $app->appTokens->issue($tenantCtx, ['appId' => 'doc_drawer', 'providerApp' => 'scope_crepe']);
+    $scopeCall = function (string $method, string $path, string $token, array $query = [], ?array $body = null) use ($app): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $token, 'content-type' => 'application/json'];
+        $request = new \TinyTickets\Core\Request($method, $path, $query, $headers, $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    [$status, $projectPayload] = $scopeCall('GET', '/api/apps/scope_crepe/projects.show', (string) $drawerToken['token'], ['projectId' => $project->id]);
+    same(200, $status, 'Scope Crepe projectShow available through generic operation API: ' . json_encode($projectPayload));
+    same($project->id, $projectPayload['data']['id'] ?? null);
+    [$status, $itemsPayload] = $scopeCall('GET', '/api/apps/scope_crepe/work_items.list', (string) $drawerToken['token'], ['projectId' => $project->id]);
+    same(200, $status);
+    ok(isset($itemsPayload['data']['rows']) && is_array($itemsPayload['data']['rows']), 'Scope Crepe work items operation returns list payload');
+    $requestedScopeGrant = $app->appGrants->requestedScopes('doc_drawer', 'scope_crepe');
+    $app->platformService->setAppGrants($tenantCtx, 'doc_drawer', ['grants' => [['app' => 'scope_crepe', 'scopes' => ['work_items:read']]]]);
+    $wrongScopeToken = $app->appTokens->issue($tenantCtx, ['appId' => 'doc_drawer', 'providerApp' => 'scope_crepe']);
+    [$status, $deniedScope] = $scopeCall('GET', '/api/apps/scope_crepe/projects.show', (string) $wrongScopeToken['token'], ['projectId' => $project->id]);
+    same(403, $status);
+    same('app_grant_missing', $deniedScope['error']['code'] ?? null, 'Scope Crepe generic operations enforce tenant grants');
+    $app->platformService->setAppGrants($tenantCtx, 'doc_drawer', ['grants' => [['app' => 'scope_crepe', 'scopes' => $requestedScopeGrant]]]);
+
+    // Shared remote client: Sale Sail HTTP adapter calls Tiny Tickets generic customer operations.
+    $transport = new class($app) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public function __construct(private \TinyTickets\App $app) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array {
+            $parts = parse_url($url);
+            $path = (string) ($parts['path'] ?? '/');
+            $query = [];
+            parse_str((string) ($parts['query'] ?? ''), $query);
+            $parsedHeaders = [];
+            foreach ($headers as $line) {
+                $pos = strpos($line, ':');
+                if ($pos !== false) {
+                    $parsedHeaders[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+                }
+            }
+            $_SESSION = [];
+            $request = new \TinyTickets\Core\Request($method, $path, $query, $parsedHeaders, $body ?? '', [], '127.0.0.1');
+            $response = @$this->app->handle($request);
+            $this->app->auth->setRequest(null);
+            return ['status' => $response->status, 'body' => json_encode($response->data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+        }
+    };
+    $saleSailHttp = new \TinyTickets\Services\HttpSaleSailCustomerApiClient(
+        'http://tickets.test',
+        $transport,
+        static function (\TinyTickets\Dto\AuthContextDTO $actorCtx) use ($app): string {
+            return (string) $app->appTokens->issue($actorCtx, ['appId' => 'sale_sail', 'providerApp' => 'tiny_tickets'])['token'];
+        }
+    );
+    $orgs = $saleSailHttp->organisations($tenantCtx);
+    ok(isset($orgs['items']) && is_array($orgs['items']), 'Sale Sail HTTP customer adapter lists Tiny Tickets organisations');
+    $contacts = $saleSailHttp->contacts($tenantCtx);
+    ok(isset($contacts['items']), 'Sale Sail HTTP customer adapter lists contacts');
+    $contracts = $saleSailHttp->contracts($tenantCtx);
+    ok(isset($contracts['items']), 'Sale Sail HTTP customer adapter lists contracts');
+    $transferred = $saleSailHttp->transfer($tenantCtx, [
+        'companyName' => 'Remote Adapter Customer ' . $probeTag,
+        'contactName' => 'Remote Adapter Contact',
+        'email' => 'remote.adapter.' . strtolower($probeTag) . '@example.test',
+    ]);
+    ok(isset($transferred['organisation']['id'], $transferred['contact']['id']), 'Sale Sail HTTP customer adapter performs transfer through generic operation path');
 });
 
 echo "\n----------------------------------------\n";

@@ -52,6 +52,9 @@ use TinyTickets\Contracts\DataAdminContributorInterface;
 use TinyTickets\Contracts\AuthorizationPolicyContributorInterface;
 use TinyTickets\Data\Json\JsonAccessGrantRepository;
 use TinyTickets\Services\AccessGrantService;
+use TinyTickets\Services\ProviderOperationRegistry;
+use TinyTickets\Services\ProviderOperationDispatcher;
+use TinyTickets\Controllers\ProviderOperationController;
 use TinyTickets\Services\AppContractRegistry;
 use TinyTickets\Services\AuthorizationPolicyRegistry;
 use TinyTickets\Services\AuthorizationService;
@@ -372,6 +375,15 @@ final class App
         }
         $this->appRuntime = new AppRuntimeRegistry($runtimeProviders);
         $this->appRuntime->validate($this->pluginCatalog);
+        $this->providerOperations = new ProviderOperationRegistry();
+        foreach ($this->appRuntime->all() as $provider) {
+            foreach ($provider->operations() as $operation) {
+                if (!$operation instanceof \TinyTickets\Apps\AppProviderOperation) {
+                    throw new \RuntimeException('Provider ' . $provider->appId() . ' returned an invalid provider operation descriptor.');
+                }
+                $this->providerOperations->register($operation);
+            }
+        }
         foreach ($this->appRuntime->all() as $provider) {
             foreach ($provider->serviceDefinitions() as $serviceId => $definition) {
                 if (!is_array($definition) || !isset($definition['factory']) || !is_callable($definition['factory'])) {
@@ -437,17 +449,27 @@ final class App
             $provider->registerSupportServices($this);
         }
         $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo, $this->authorization);
-        $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly, $this->authorization, $this->workspacePlugins);
+        $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly, $this->authorization, $this->workspacePlugins, $this->providerOperations);
+        $this->providerOperationDispatcher = new ProviderOperationDispatcher($this->providerOperations, $this->appGrants);
         $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly, $this->authorization);
         $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
         if ($appTokenTtl < 1 || $appTokenTtl > 3600) {
             $appTokenTtl = 300;
         }
-        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization);
+        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization, $this->providerOperations);
         $this->providerEndpoints = new RemoteProviderEndpointService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->authorization);
         $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization, $this->providerEndpoints);
         $this->appContexts = new AppContextService($this->store, $this->pluginCatalog, $this->workspacePlugins, $this->appGrants);
         $this->appProviders = new AppProviderRegistry();
+        foreach ($this->providerOperations->providerIds() as $providerId) {
+            $this->appProviders->register($providerId, function (AuthContextDTO $ctx, string $operation, array $params) use ($providerId): array {
+                $calling = isset($params['callingApp']) && is_string($params['callingApp']) && $params['callingApp'] !== ''
+                    ? $params['callingApp']
+                    : null;
+                unset($params['callingApp']);
+                return $this->providerOperationDispatcher->dispatchLocal($this, $ctx, $providerId, $operation, $params, $calling);
+            });
+        }
 
         // --- Domain infrastructure ------------------------------------------
         $this->privacy = new PrivacyService($this->usersRepo, $this->appContracts->optional('tiny_tickets.references'), $this->store);
@@ -591,6 +613,7 @@ final class App
         }
 
         // --- Modules and routes --------------------------------------------
+        $this->providerOperationController = new ProviderOperationController($this, $this->providerOperationDispatcher, $this->auth, $this->workspacePlugins, $this->pluginCatalog);
         $this->modules = new ModuleRegistry();
         foreach ($this->appRuntime->all() as $provider) {
             foreach ($provider->modules() as $module) {

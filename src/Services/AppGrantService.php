@@ -63,6 +63,7 @@ final class AppGrantService
         private readonly bool $readOnly = false,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?WorkspacePluginService $plugins = null,
+        private readonly ?ProviderOperationRegistry $operations = null,
     ) {
     }
 
@@ -285,7 +286,9 @@ final class AppGrantService
                 }
             }
         }
-        if ($ctx->isActorless() && !$this->catalog->allowsActorlessOperation($providerAppId, $action)) {
+        if ($ctx->isActorless()
+            && !$this->catalog->allowsActorlessOperation($providerAppId, $action)
+            && !($this->operations?->allowsActorless($providerAppId, $action) ?? false)) {
             $reason = 'actorless_forbidden';
         }
         if ($reason === null && $this->authorization !== null) {

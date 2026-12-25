@@ -84,6 +84,16 @@ final class RoutePolicyCatalog
         if (in_array($key, self::AUTH_ROUTES, true)) {
             return $this->authEntry('bearer-or-session', [['bearerAuth' => []], ['cookieAuth' => []]], [], 'Authentication bootstrap/context endpoint for interactive or bearer actors.', 'auth', 'Authenticated actor context; no object-level operation.');
         }
+        if (str_starts_with($path, '/api/apps/')) {
+            return $this->authEntry(
+                'delegated-app-bearer',
+                [['bearerAuth' => []]],
+                [],
+                'Delegated app token (ttapp_...) for a declared provider operation; operation metadata defines scopes, actorless allowance and HTTP method.',
+                'policy',
+                'ProviderOperationDispatcher checks audience, plugin enablement, tenant grant, token scope subset, actorless operation metadata and actor permissions.'
+            );
+        }
         if (str_starts_with($path, '/api/tiny-tickets/v1/portal')) {
             $scopesByPath = [
                 '/overview' => [], '/categories' => ['service_catalog:read'], '/cis' => ['cmdb:reference'],
@@ -422,7 +432,7 @@ final class RoutePolicyCatalog
             $candidates = ['governance_privacy_route'];
         } elseif (str_starts_with($path, '/api/auth')) {
             $candidates = ['core_platform'];
-        } elseif (str_starts_with($path, '/api/tiny-tickets/v1/portal')) {
+        } elseif (str_starts_with($path, '/api/tiny-tickets/v1/portal') || str_starts_with($path, '/api/apps/')) {
             $candidates = ['core_app_call'];
         } elseif (str_starts_with($path, '/api/sla-alerts')) {
             $candidates = ['data_admin_resource'];

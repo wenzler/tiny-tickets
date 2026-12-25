@@ -42,6 +42,12 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $authController = new AuthController($app->auth, $app->setup, $app->tenantService, $app->metaService, $userTransformer, $tenantTransformer, $app->session, $app->storageCapabilities, $app->workspacePlugins, $app->pluginCatalog, $app->authorization, $app->tenantResolver, $app->store, $app->authSecurity, $app->oidc);
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
+        $providerOperations = $app->providerOperationController;
+        $router->get('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
+        $router->post('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
+        $router->put('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
+        $router->patch('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
+        $router->delete('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
 
         $router->get('/api/health', fn (Request $r, array $p = []) => Response::json([
             'data' => ['status' => 'ok', 'app' => $app->itsm->appName(), 'version' => $app->itsm->appVersion(), 'time' => Dates::now(), 'storage' => $app->storageCapabilities->toArray()],
