@@ -22,6 +22,13 @@ interface AppRuntimeProviderInterface
     public function appId(): string;
 
     /**
+     * Declarative ownership metadata for every tenant document/file owned by this app.
+     *
+     * @return array<string, \TinyTickets\Apps\AppDocumentDefinition>
+     */
+    public function documents(): array;
+
+    /**
      * Relational collection specs keyed by tenant JSON document name.
      *
      * @return array<string, array{table:string,columns:array<string,mixed>,highVolume?:bool}>
@@ -45,6 +52,12 @@ interface AppRuntimeProviderInterface
 
     /** @return string[] legacy flat files handled by the offline JSON layout migration */
     public function layoutMigrationFiles(): array;
+
+    /** @return array<string, array{factory:callable, dependencies?:string[]}> lazy service definitions */
+    public function serviceDefinitions(): array;
+
+    /** @return array<int, \TinyTickets\Modules\ModuleInterface|string> modules owned by this app */
+    public function modules(): array;
 
     /** Register app repositories and storage helpers (before core service composition completes). */
     public function registerRepositories(App $app): void;
@@ -71,6 +84,9 @@ interface AppRuntimeProviderInterface
      * @return array<string,int>
      */
     public function purgeTenantData(string $tenantId, \TinyTickets\Contracts\StorageInterface $store): array;
+
+    /** @return array<string, \TinyTickets\Services\AppTransferSection> declarative transfer sections owned by this app */
+    public function transferSections(): array;
 
     /** Export blueprint/configuration sections owned by this app. */
     public function exportTransferBlueprint(App $app, string $tenantId): AppTransferExport;

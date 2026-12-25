@@ -32,39 +32,23 @@ final class ScopeCrepeAppProvider extends AbstractAppRuntimeProvider
         return 'scope_crepe';
     }
 
-    public function storageFiles(): array
+    public function documents(): array
     {
         return [
-            'projects.json', 'work_items.json', 'sprints.json', 'project_history.json',
-            'project_access.json', 'prince2_governance.json', 'standups.json',
-            'standup_sessions.json', 'ceremony_sessions.json',
+            'projects.json' => $this->doc('projects.json', ['table' => 'projects', 'archiveType' => 'projects', 'columns' => ['key' => 'key', 'name' => 'name', 'type' => 'type']]),
+            'work_items.json' => $this->doc('work_items.json', ['table' => 'work_items', 'archiveType' => 'work_items', 'columns' => ['reference' => 'reference', 'project_id' => 'projectId', 'type' => 'type', 'priority' => 'priority', 'assignee_id' => 'assigneeId']]),
+            'sprints.json' => $this->doc('sprints.json', ['table' => 'sprints', 'archiveType' => 'sprints', 'columns' => ['project_id' => 'projectId', 'name' => 'name']]),
+            'standups.json' => $this->doc('standups.json', ['table' => 'standups', 'archiveType' => 'standups', 'columns' => ['project_id' => 'projectId', 'user_id' => 'userId', 'date' => 'date']]),
+            'standup_sessions.json' => $this->doc('standup_sessions.json', ['table' => 'standup_sessions', 'archiveType' => 'standup_sessions', 'columns' => ['project_id' => 'projectId', 'date' => 'date']]),
+            'ceremony_sessions.json' => $this->doc('ceremony_sessions.json', ['table' => 'ceremony_sessions', 'archiveType' => 'ceremony_sessions', 'columns' => ['project_id' => 'projectId', 'ceremony_id' => 'ceremonyId']]),
+            'project_history.json' => $this->doc('project_history.json'),
+            'project_access.json' => $this->doc('project_access.json'),
+            'prince2_governance.json' => $this->doc('prince2_governance.json', ['archiveType' => 'prince2_governance']),
         ];
     }
-
-    public function storageCollections(): array
+    public function modules(): array
     {
-        return [
-            'projects.json' => ['table' => 'projects', 'columns' => ['key' => 'key', 'name' => 'name', 'type' => 'type']],
-            'work_items.json' => ['table' => 'work_items', 'columns' => ['reference' => 'reference', 'project_id' => 'projectId', 'type' => 'type', 'priority' => 'priority', 'assignee_id' => 'assigneeId']],
-            'sprints.json' => ['table' => 'sprints', 'columns' => ['project_id' => 'projectId', 'name' => 'name']],
-            'standups.json' => ['table' => 'standups', 'columns' => ['project_id' => 'projectId', 'user_id' => 'userId', 'date' => 'date']],
-            'standup_sessions.json' => ['table' => 'standup_sessions', 'columns' => ['project_id' => 'projectId', 'date' => 'date']],
-            'ceremony_sessions.json' => ['table' => 'ceremony_sessions', 'columns' => ['project_id' => 'projectId', 'ceremony_id' => 'ceremonyId']],
-        ];
-    }
-
-    public function deletionFiles(): array
-    {
-        return [
-            'projects.json', 'work_items.json', 'sprints.json', 'project_history.json',
-            'project_access.json', 'prince2_governance.json', 'standups.json',
-            'standup_sessions.json', 'ceremony_sessions.json',
-        ];
-    }
-
-    public function archiveTypes(): array
-    {
-        return ['projects', 'work_items', 'sprints', 'standups', 'standup_sessions', 'ceremony_sessions', 'prince2_governance'];
+        return [new \TinyTickets\Modules\ProjectModule()];
     }
 
     public function registerRepositories(App $app): void

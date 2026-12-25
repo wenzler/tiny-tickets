@@ -25,43 +25,34 @@ final class DocDrawerAppProvider extends AbstractAppRuntimeProvider
         return 'doc_drawer';
     }
 
-    public function storageFiles(): array
-    {
-        return [];
-    }
-
     public function storageFilePrefixes(): array
     {
         return ['drawer_'];
     }
 
-    public function storageCollections(): array
+    public function documents(): array
     {
         return [
-            'drawer_drawers.json' => ['table' => 'drawer_drawers', 'columns' => ['key' => 'key', 'name' => 'name', 'visibility' => 'visibility']],
-            'drawer_nodes.json' => ['table' => 'drawer_nodes', 'columns' => ['drawer_id' => 'drawerId', 'parent_id' => 'parentId', 'type' => 'type', 'title' => 'title', 'restricted' => 'restricted']],
-            'drawer_revisions.json' => ['table' => 'drawer_revisions', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'revision_number' => 'revisionNumber', 'hash' => 'hash', 'created_at' => 'createdAt']],
-            'drawer_files.json' => ['table' => 'drawer_files', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'filename' => 'filename', 'mime' => 'mime', 'sha256' => 'sha256', 'size_bytes' => 'sizeBytes']],
+            'drawer_drawers.json' => $this->doc('drawer_drawers.json', ['table' => 'drawer_drawers', 'archiveType' => 'drawer_drawers', 'columns' => ['key' => 'key', 'name' => 'name', 'visibility' => 'visibility']]),
+            'drawer_nodes.json' => $this->doc('drawer_nodes.json', ['table' => 'drawer_nodes', 'columns' => ['drawer_id' => 'drawerId', 'parent_id' => 'parentId', 'type' => 'type', 'title' => 'title', 'restricted' => 'restricted']]),
+            'drawer_revisions.json' => $this->doc('drawer_revisions.json', ['table' => 'drawer_revisions', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'revision_number' => 'revisionNumber', 'hash' => 'hash', 'created_at' => 'createdAt']]),
+            'drawer_files.json' => $this->doc('drawer_files.json', ['table' => 'drawer_files', 'columns' => ['drawer_id' => 'drawerId', 'node_id' => 'nodeId', 'filename' => 'filename', 'mime' => 'mime', 'sha256' => 'sha256', 'size_bytes' => 'sizeBytes']]),
+            'drawer_templates.json' => $this->doc('drawer_templates.json'),
+            'drawer_comments.json' => $this->doc('drawer_comments.json'),
+            'drawer_manifests.json' => $this->doc('drawer_manifests.json'),
+            'drawer_connectors.json' => $this->doc('drawer_connectors.json'),
+            'drawer_connector_audit.json' => $this->doc('drawer_connector_audit.json'),
+            'drawer_connector_usage.json' => $this->doc('drawer_connector_usage.json'),
         ];
-    }
-
-    public function deletionFiles(): array
-    {
-        return [
-            'drawer_drawers.json', 'drawer_nodes.json', 'drawer_revisions.json', 'drawer_files.json',
-            'drawer_templates.json', 'drawer_comments.json', 'drawer_manifests.json',
-            'drawer_connectors.json', 'drawer_connector_audit.json', 'drawer_connector_usage.json',
-        ];
-    }
-
-    public function archiveTypes(): array
-    {
-        return ['drawer_drawers'];
     }
 
     public function archiveTypePrefixes(): array
     {
         return ['drawer_'];
+    }
+    public function modules(): array
+    {
+        return [new \TinyTickets\Modules\DrawerModule()];
     }
 
     public function registerRepositories(App $app): void

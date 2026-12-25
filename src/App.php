@@ -510,6 +510,7 @@ final class App
             }
         }
         $this->appRuntime = new AppRuntimeRegistry($runtimeProviders);
+        $this->appRuntime->validate($this->pluginCatalog);
         // Local JSON control plane: tenants, identities, throttles and control jobs.
         // Tenant business data is routed to each tenant's isolated storage volume.
         $controlStore = new JsonFileStore($dataDir, $this->readOnly);

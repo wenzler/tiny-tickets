@@ -26,9 +26,14 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider
         return 'governance';
     }
 
-    public function deletionFiles(): array
+    public function storageFilePrefixes(): array
     {
-        return [
+        return ['governance_', 'privacy_'];
+    }
+
+    public function documents(): array
+    {
+        $files = [
             'governance_lifecycle_policies.json', 'governance_lifecycle_ledger.json',
             'governance_lifecycle_stage2.json', 'governance_lifecycle_reviews.json',
             'governance_lifecycle_approvals.json', 'governance_archive_holds.json',
@@ -37,16 +42,20 @@ final class GovernanceAppProvider extends AbstractAppRuntimeProvider
             'governance_settings.json', 'governance_audit.json',
             'privacy_requests.json', 'privacy_restrictions.json',
         ];
-    }
-
-    public function storageFilePrefixes(): array
-    {
-        return ['governance_', 'privacy_'];
+        $documents = [];
+        foreach ($files as $file) {
+            $documents[$file] = $this->doc($file);
+        }
+        return $documents;
     }
 
     public function archiveTypePrefixes(): array
     {
         return ['governance_', 'privacy_'];
+    }
+    public function modules(): array
+    {
+        return [new \TinyTickets\Modules\GovernanceModule()];
     }
 
     public function registerServices(App $app): void

@@ -20,6 +20,9 @@ final class AppRuntimeRegistry
     /** @var array<string, AppRuntimeProviderInterface> */
     private array $providers = [];
 
+    /** @var array<string, string> document file => owning app id */
+    private array $documentOwners = [];
+
     /** @var array<string, array<string, string>>|null */
     private ?array $fileMap = null;
 
@@ -59,6 +62,16 @@ final class AppRuntimeRegistry
         if (isset($this->providers[$appId])) {
             throw new RuntimeException('App runtime provider already registered: ' . $appId);
         }
+        foreach ($provider->documents() as $file => $definition) {
+            $file = (string) $file;
+            if ($file === '' || $definition->file !== $file) {
+                throw new RuntimeException('Invalid app document descriptor key for ' . $appId . ': ' . $file);
+            }
+            if (isset($this->documentOwners[$file])) {
+                throw new RuntimeException('Duplicate storage document ownership for ' . $file . ' (' . $this->documentOwners[$file] . ' and ' . $appId . ')');
+            }
+            $this->documentOwners[$file] = $appId;
+        }
         $this->providers[$appId] = $provider;
         $this->fileMap = null;
         $this->archiveTypeMap = null;
@@ -73,6 +86,76 @@ final class AppRuntimeRegistry
     public function get(string $appId): ?AppRuntimeProviderInterface
     {
         return $this->providers[$appId] ?? null;
+    }
+
+    /** @return array<string, AppDocumentDefinition> */
+    public function allDocuments(): array
+    {
+        $out = [];
+        foreach ($this->providers as $provider) {
+            foreach ($provider->documents() as $file => $definition) {
+                $out[(string) $file] = $definition;
+            }
+        }
+        return $out;
+    }
+
+    public function document(string $file): ?AppDocumentDefinition
+    {
+        foreach ($this->providers as $provider) {
+            $documents = $provider->documents();
+            if (isset($documents[$file])) {
+                return $documents[$file];
+            }
+        }
+        return null;
+    }
+
+    /** Validate manifest coverage and declarative storage metadata; throws on drift. */
+    public function validate(?PluginCatalog $catalog = null): void
+    {
+        foreach ($this->providers as $appId => $provider) {
+            foreach ($provider->documents() as $file => $definition) {
+                if (!$definition instanceof AppDocumentDefinition) {
+                    throw new RuntimeException('Invalid document descriptor for ' . $appId . '/' . $file);
+                }
+                if ($definition->file !== (string) $file || ($this->documentOwners[(string) $file] ?? null) !== $appId) {
+                    throw new RuntimeException('Storage descriptor ownership mismatch for ' . $appId . '/' . $file);
+                }
+                if ($definition->table === null && $definition->columns !== []) {
+                    throw new RuntimeException('Document ' . $file . ' declares columns without a SQL table.');
+                }
+                if ($definition->archiveType !== null && in_array($definition->archiveType, $provider->archiveTypes(), true) === false) {
+                    throw new RuntimeException('Archive descriptor ' . $definition->archiveType . ' is not derived from provider ' . $appId);
+                }
+            }
+            foreach ($provider->storageFiles() as $file) {
+                if ($provider->documents() !== [] && !isset($provider->documents()[(string) $file])) {
+                    throw new RuntimeException('Provider ' . $appId . ' exposes undeclared storage file ' . $file);
+                }
+            }
+        }
+        if ($catalog !== null) {
+            $missing = $this->missingManifestProviders($catalog);
+            if ($missing !== []) {
+                throw new RuntimeException('Manifest apps without runtime providers: ' . implode(', ', $missing));
+            }
+            foreach ($catalog->all() as $app) {
+                $appId = (string) ($app['id'] ?? '');
+                $provider = $this->providers[$appId] ?? null;
+                if ($provider === null) {
+                    continue;
+                }
+                foreach ($provider->documents() as $file => $definition) {
+                    if ($definition->file !== (string) $file || $this->documentOwners[(string) $file] !== $appId) {
+                        throw new RuntimeException('Storage descriptor ownership mismatch for ' . $appId . '/' . $file);
+                    }
+                    if ($definition->table === null && $definition->columns !== []) {
+                        throw new RuntimeException('Document ' . $file . ' declares columns without a SQL table.');
+                    }
+                }
+            }
+        }
     }
 
     /** @return array<string, AppRuntimeProviderInterface> */

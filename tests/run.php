@@ -24533,6 +24533,209 @@ test('offline app-secret rotation re-encrypts stored secrets, preserves service 
     ok($failed, 'rotating to the same secret is rejected');
 });
 
+
+test('declarative app documents derive storage/lifecycle metadata and reject duplicate or invalid ownership', function () use ($app): void {
+    $docs = $app->appRuntime->allDocuments();
+    ok(count($docs) > 80, 'built-in providers declare their tenant documents once');
+    same('tickets.json', $app->appRuntime->document('tickets.json')?->file);
+    same('app', $app->appRuntime->document('sale_sail_leads.json')?->namespace);
+    same('core', $app->appRuntime->document('views.json')?->namespace);
+    same('tiny_tickets', $app->appRuntime->document('tickets.json')?->archiveType ? $app->appRuntime->appForFile('tickets.json') : null);
+    $tt = $app->appRuntime->get('tiny_tickets');
+    ok($tt !== null);
+    ok(in_array('tickets.json', $tt->storageFiles(), true), 'storageFiles derived from documents()');
+    ok(in_array('tickets.json', $tt->deletionFiles(), true), 'deletionFiles derived from documents()');
+    ok(in_array('tickets.json', $tt->layoutMigrationFiles(), true), 'layoutMigrationFiles derived from documents()');
+    ok(isset($tt->storageCollections()['tickets.json']['table']), 'SQL collection spec derived from descriptor');
+    ok(in_array('tickets', $tt->archiveTypes(), true) && in_array('customers', $tt->archiveTypes(), true), 'archive types derived with explicit extras');
+    ok(in_array('work_plaza_products.json', $app->appRuntime->deletionFiles(), true));
+    $app->appRuntime->validate($app->pluginCatalog);
+
+    $registry = new \TinyTickets\Apps\AppRuntimeRegistry([new \TinyTickets\Apps\CoreAppRuntimeProvider()]);
+    $registry->register(new class extends \TinyTickets\Apps\AbstractAppRuntimeProvider {
+        public function appId(): string { return 'descriptor_probe'; }
+        public function documents(): array {
+            return [
+                'probe_notes.json' => $this->doc('probe_notes.json', [
+                    'table' => 'probe_notes', 'columns' => ['title' => 'title'], 'archiveType' => 'probe_notes',
+                ]),
+            ];
+        }
+    });
+    same('descriptor_probe', $registry->appForFile('probe_notes.json'));
+    ok(in_array('probe_notes.json', $registry->deletionFiles(), true));
+    ok(in_array('probe_notes.json', $registry->layoutMigrationFiles(), true));
+    ok(in_array('probe_notes.json', array_keys($registry->storageCollections()), true));
+    same('descriptor_probe', $registry->archiveTypeApp('probe_notes'));
+
+    $duplicate = new class extends \TinyTickets\Apps\AbstractAppRuntimeProvider {
+        public function appId(): string { return 'duplicate_probe'; }
+        public function documents(): array { return ['probe_notes.json' => $this->doc('probe_notes.json')]; }
+    };
+    $threw = false;
+    try { $registry->register($duplicate); } catch (RuntimeException $e) { $threw = str_contains($e->getMessage(), 'Duplicate storage document ownership'); }
+    ok($threw, 'duplicate document ownership is rejected');
+
+    $invalid = false;
+    try { new \TinyTickets\Apps\AppDocumentDefinition('bad.json', columns: ['x' => 'x']); } catch (InvalidArgumentException $e) { $invalid = str_contains($e->getMessage(), 'without a table'); }
+    ok($invalid, 'descriptor rejects columns without a SQL table');
+    $invalid = false;
+    try { new \TinyTickets\Apps\AppDocumentDefinition('../escape.json'); } catch (InvalidArgumentException $e) { $invalid = true; }
+    ok($invalid, 'descriptor rejects path traversal filenames');
+});
+
+test('declarative transfer section engine validates dependencies, supports dry-run parity, natural-key upsert, remapping and secret stripping', function () use ($app, &$adminCtx): void {
+    $ctx = $app->auth->contextForUser($adminCtx->user);
+    $saved = [];
+    $existingId = 'par_existing';
+    $sections = [
+        'children' => new \TinyTickets\Services\AppTransferSection(
+            name: 'children', phase: 'transactions', dependsOn: ['parents'],
+            idPrefix: 'chi', idMap: 'maps.child', stripSecrets: true,
+            prepare: static function (array $raw, \TinyTickets\Services\AppTransferContext $ctx): array {
+                $raw['parentId'] = $ctx->maps['parent'][$raw['parentId']] ?? null;
+                return $raw;
+            },
+            save: static function (array $row) use (&$saved): void { $saved['children'][] = $row; },
+        ),
+        'parents' => new \TinyTickets\Services\AppTransferSection(
+            name: 'parents', phase: 'blueprint',
+            idPrefix: 'par', idMap: 'parent', naturalKeyField: 'code', stripSecrets: true,
+            findExisting: static function (\TinyTickets\Services\AppTransferContext $ctx, string $key, array $row) use (&$existingId): ?string {
+                return $key === 'EXISTING' ? $existingId : null;
+            },
+            export: static fn (): array => [
+                ['id' => 'old1', 'code' => 'existing', 'name' => 'Existing', 'apiToken' => 'secret'],
+                ['id' => 'old2', 'code' => 'new', 'name' => 'New', 'passwordHash' => 'hash'],
+            ],
+            save: static function (array $row) use (&$saved): void { $saved['parents'][] = $row; },
+        ),
+    ];
+    $bundle = [
+        'parents' => [
+            ['id' => 'old1', 'code' => 'existing', 'name' => 'Existing', 'apiToken' => 'secret', 'passwordHash' => 'hash'],
+            ['id' => 'old2', 'code' => 'new', 'name' => 'New'],
+        ],
+        'children' => [
+            ['id' => 'cold1', 'parentId' => 'old2', 'title' => 'Child'],
+        ],
+    ];
+    $engine = new \TinyTickets\Services\AppTransferSectionEngine();
+    $ordered = $engine->validateAndOrder($sections);
+    same(['parents', 'children'], array_keys($ordered), 'dependencies order sections before dependants');
+    $cycle = false;
+    try {
+        $engine->validateAndOrder([
+            'a' => new \TinyTickets\Services\AppTransferSection('a', 'blueprint', dependsOn: ['b']),
+            'b' => new \TinyTickets\Services\AppTransferSection('b', 'blueprint', dependsOn: ['a']),
+        ]);
+    } catch (RuntimeException $e) { $cycle = str_contains($e->getMessage(), 'Circular transfer section dependency'); }
+    ok($cycle, 'transfer section dependency cycles fail fast');
+    $unknown = false;
+    try {
+        $engine->validateAndOrder(['a' => new \TinyTickets\Services\AppTransferSection('a', 'blueprint', dependsOn: ['missing'])]);
+    } catch (RuntimeException $e) { $unknown = str_contains($e->getMessage(), 'Unknown transfer section dependency'); }
+    ok($unknown, 'unknown section dependencies fail fast');
+
+    $dryContext = new \TinyTickets\Services\AppTransferContext(
+        $app, $ctx, 'dry-run', true, true, true, $bundle
+    );
+    $engine->plan($sections, $app, $dryContext, $bundle);
+    $engine->importBlueprint($sections, $app, $dryContext, $bundle);
+    $engine->importTransactions($sections, $app, $dryContext, $bundle);
+    same([], $saved, 'dry-run writes nothing');
+    same(2, $dryContext->counts['parents'] ?? null);
+    same(1, $dryContext->counts['children'] ?? null);
+    same('par_existing', $dryContext->maps['parent']['old1'] ?? null, 'natural-key match reuses existing id');
+    ok(str_starts_with((string) ($dryContext->maps['parent']['old2'] ?? ''), 'par_'));
+    ok(str_starts_with((string) ($dryContext->maps['child']['cold1'] ?? ''), 'chi_'), 'planned maps available for remapping');
+
+    $realContext = new \TinyTickets\Services\AppTransferContext(
+        $app, $ctx, 'ten_transfer_probe', false, true, true, $bundle
+    );
+    $engine->plan($sections, $app, $realContext, $bundle);
+    $engine->importBlueprint($sections, $app, $realContext, $bundle);
+    $engine->importTransactions($sections, $app, $realContext, $bundle);
+    same(2, count($saved['parents'] ?? []));
+    same('par_existing', $saved['parents'][0]['id'] ?? null);
+    ok(!array_key_exists('apiToken', $saved['parents'][0] ?? []) && !array_key_exists('passwordHash', $saved['parents'][0] ?? []));
+    same($realContext->maps['parent']['old2'], $saved['children'][0]['parentId'] ?? null, 'reference remapping uses pre-planned parent id');
+    ok(str_starts_with((string) ($saved['children'][0]['id'] ?? ''), 'chi_'));
+    same('ten_transfer_probe', $saved['children'][0]['tenantId'] ?? null);
+    same('par_existing', $realContext->maps['parent']['old1'] ?? null);
+    ok(isset($realContext->maps['parent']['old2'], $realContext->plannedIds['children']['cold1']), 'planned maps and ids are available before save');
+});
+
+test('generic document privacy and archive adapters handle preview, export, redaction, archive and restore', function () use ($app, &$adminCtx): void {
+    $rows = [
+        ['id' => 'probe_1', 'name' => 'Ada Lovelace', 'email' => 'ada@example.test', 'status' => 'active', 'secret' => 'x'],
+    ];
+    $save = static function (array $row) use (&$rows): void {
+        foreach ($rows as $i => $existing) {
+            if (($existing['id'] ?? null) === ($row['id'] ?? null)) { $rows[$i] = $row; return; }
+        }
+        $rows[] = $row;
+    };
+    $privacy = new \TinyTickets\Privacy\DocumentPrivacyProvider('probe', 'Probe records', [[
+        'count_key' => 'probeRecords', 'preview_type' => 'probe_record', 'preview_label' => static fn (array $row): string => (string) $row['name'],
+        'export_section' => 'probe', 'export_key' => 'records',
+        'load' => static function (string $tenantId) use (&$rows): array { return $rows; },
+        'save' => $save,
+        'match' => static function (array $row, \TinyTickets\Privacy\PrivacySubject $subject): bool {
+            return strtolower((string) $row['email']) === $subject->email || strcasecmp((string) $row['name'], $subject->name) === 0;
+        },
+    ]]);
+    $subject = new \TinyTickets\Privacy\PrivacySubject($adminCtx->tenant->id, 'ada@example.test', 'Ada Lovelace', []);
+    $preview = $privacy->preview($subject);
+    same(1, $preview['counts']['probeRecords'] ?? null);
+    $export = $privacy->export($subject, true);
+    same(1, $export['sections']['probe']['counts']['probeRecords'] ?? null);
+    $rectified = $privacy->rectify($adminCtx, $subject, ['name' => 'Ada Byron', 'email' => 'ada.byron@example.test']);
+    same(1, $rectified['counts']['probeRecords'] ?? null);
+    same('Ada Byron', $rows[0]['name'] ?? null);
+    $erased = $privacy->erase($adminCtx, new \TinyTickets\Privacy\PrivacySubject($adminCtx->tenant->id, 'ada.byron@example.test', 'Ada Byron', []));
+    same(1, $erased['counts']['probeRecords'] ?? null);
+    ok(!str_contains(json_encode($rows), 'ada.byron@example.test') && !str_contains(json_encode($rows), 'Ada Byron'), 'generic privacy erasure redacts matching record');
+
+    $tag = bin2hex(random_bytes(3));
+    $tenant = $app->tenantService->create($adminCtx, ['name' => 'Archive Probe ' . $tag, 'slug' => 'archive-probe-' . $tag]);
+    $tenantId = $tenant->id;
+    $records = [
+        ['id' => 'prb_one', 'label' => 'Old record', 'status' => 'closed', 'updatedAt' => '2024-01-01T00:00:00.000Z'],
+        ['id' => 'prb_two', 'label' => 'Open record', 'status' => 'open', 'updatedAt' => '2024-01-01T00:00:00.000Z'],
+    ];
+    $archive = new \TinyTickets\Archive\DocumentArchiveProvider('probe_archive', $app->store, [
+        'probe_records' => [
+            'meta' => ['label' => 'Probe records', 'defaultAgeDays' => 30, 'archiveUnit' => 'record'],
+            'load' => static function (string $tenantId) use (&$records): array { return $records; },
+            'remove' => static function (string $tenantId, string $id) use (&$records): void {
+                $records = array_values(array_filter($records, static fn (array $r): bool => ($r['id'] ?? '') !== $id));
+            },
+            'restore' => static function (string $tenantId, array $payload) use (&$records): void { $records[] = $payload; },
+            'eligible' => static fn (array $row, int $ageDays): ?string => ($row['status'] ?? '') === 'closed' && ($row['updatedAt'] ?? '') !== '' ? (string) $row['updatedAt'] : null,
+            'label' => static fn (array $row): string => (string) ($row['label'] ?? ''),
+        ],
+    ]);
+    same('probe_archive', $archive->id());
+    ok(isset($archive->objectTypes()['probe_records']));
+    same(2, $archive->activeCount($tenantId, 'probe_records'));
+    $dry = $archive->archiveEligible($tenantId, 'probe_records', 1, true);
+    same(1, $dry['moved'] ?? null);
+    same(2, count($records), 'archive dry-run leaves active records');
+    $moved = $archive->archiveEligible($tenantId, 'probe_records', 1, false);
+    same(1, $moved['moved'] ?? null);
+    same(1, count($records), 'archive removes eligible active record');
+    same(1, $archive->stage1Count($tenantId, 'probe_records'));
+    $entry = $archive->findStage1Entry($tenantId, 'probe_records', 'prb_one');
+    ok($entry !== null);
+    $package = $archive->stage2Package($tenantId, 'probe_records', $entry);
+    $anonymised = $archive->anonymisePackage($tenantId, 'probe_records', $package);
+    ok(($anonymised['anonymisedAt'] ?? '') !== '');
+    $archive->restoreStage1Entry($tenantId, 'probe_records', 'prb_one');
+    same(2, count($records), 'stage1 restore reinstates record');
+    $app->tenantService->delete($adminCtx, $tenantId, ['confirmSlug' => $tenant->slug]);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

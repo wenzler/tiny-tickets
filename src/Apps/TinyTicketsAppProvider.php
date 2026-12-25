@@ -91,69 +91,64 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         return 'tiny_tickets';
     }
 
-    public function storageFiles(): array
+    public function documents(): array
     {
         return [
-            'tickets.json', 'changes.json', 'releases.json', 'problems.json', 'service_requests.json',
-            'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'feedback.json',
-            'pirs.json', 'improvement_actions.json', 'assets.json', 'customer_organisations.json',
-            'customer_contacts.json', 'customer_sites.json', 'customer_contracts.json',
-            'vulnerabilities.json', 'sla_levels.json', 'sla_calendars.json', 'sla_policies.json',
-            'sla_alerts.json', 'change_templates.json', 'change_calendar_windows.json',
-            'service_catalog_items.json', 'major_incident_updates.json',
+            'assets.json' => $this->doc('assets.json', ['table' => 'assets', 'columns' => ['ci_number' => 'ciNumber', 'type' => 'type', 'name' => 'name', 'lifecycle_status' => 'lifecycleStatus', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']]),
+            'tickets.json' => $this->doc('tickets.json', ['table' => 'tickets', 'highVolume' => true, 'archiveType' => 'tickets', 'columns' => ['number' => 'number', 'title' => 'title', 'description' => 'description', 'priority' => 'priority', 'category' => 'category', 'group_id' => 'groupId', 'assignee_id' => 'assigneeId', 'reported_by_id' => 'reportedById', 'requester_name' => ['requester', 'name'], 'requester_email' => ['requester', 'email'], 'resolution_notes' => 'resolutionNotes', 'major_incident' => 'majorIncident', 'created_at' => 'createdAt', 'resolved_at' => 'resolvedAt', 'closed_at' => 'closedAt']]),
+            'changes.json' => $this->doc('changes.json', ['table' => 'changes', 'highVolume' => true, 'archiveType' => 'changes', 'columns' => ['reference' => 'reference', 'title' => 'title', 'type' => 'type', 'risk' => 'risk', 'impact' => 'impact', 'category' => 'category', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'actual_end_at' => 'actualEndAt']]),
+            'problems.json' => $this->doc('problems.json', ['table' => 'problems', 'highVolume' => true, 'archiveType' => 'problems', 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'closed_at' => 'closedAt']]),
+            'service_requests.json' => $this->doc('service_requests.json', ['table' => 'service_requests', 'highVolume' => true, 'archiveType' => 'service_requests', 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'catalog_item' => 'catalogItem', 'requested_by_id' => 'requestedById', 'support_group_id' => 'supportGroupId', 'assignee_id' => 'assigneeId', 'created_at' => 'createdAt', 'fulfilled_at' => 'fulfilledAt']]),
+            'service_catalog_items.json' => $this->doc('service_catalog_items.json', ['table' => 'service_catalog_items', 'columns' => ['code' => 'code', 'name' => 'name', 'category' => 'category', 'visibility' => 'visibility', 'active' => 'active']]),
+            'knowledge.json' => $this->doc('knowledge.json', ['table' => 'knowledge_articles', 'columns' => ['reference' => 'reference', 'title' => 'title', 'category' => 'category']]),
+            'knowledge_feedback.json' => $this->doc('knowledge_feedback.json', ['table' => 'knowledge_feedback', 'columns' => ['article_id' => 'articleId', 'source' => 'source', 'helpful' => 'helpful', 'submitted_by_id' => 'submittedById', 'created_at' => 'createdAt']]),
+            'knowledge_versions.json' => $this->doc('knowledge_versions.json', ['table' => 'knowledge_versions', 'columns' => ['article_id' => 'articleId', 'version' => 'version', 'status' => 'status', 'source' => 'source', 'created_by_id' => 'createdById', 'created_at' => 'createdAt']]),
+            'releases.json' => $this->doc('releases.json', ['table' => 'releases', 'columns' => ['reference' => 'reference', 'name' => 'name', 'version' => 'version', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']]),
+            'sla_levels.json' => $this->doc('sla_levels.json', ['table' => 'sla_levels', 'columns' => ['criticality' => 'criticality', 'environment' => 'environment']]),
+            'sla_calendars.json' => $this->doc('sla_calendars.json', ['table' => 'sla_calendars', 'columns' => ['name' => 'name', 'timezone' => 'timezone', 'is_default' => 'isDefault', 'active' => 'active']]),
+            'sla_policies.json' => $this->doc('sla_policies.json', ['table' => 'sla_policies', 'columns' => ['near_breach_percent' => 'nearBreachPercent']]),
+            'sla_alerts.json' => $this->doc('sla_alerts.json', ['table' => 'sla_alerts', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'reference' => 'reference', 'clock' => 'clock', 'threshold' => 'threshold', 'triggered_at' => 'triggeredAt']]),
+            'change_templates.json' => $this->doc('change_templates.json', ['table' => 'change_templates', 'columns' => ['name' => 'name', 'active' => 'active', 'version' => 'version']]),
+            'change_calendar_windows.json' => $this->doc('change_calendar_windows.json', ['table' => 'change_calendar_windows', 'columns' => ['name' => 'name', 'type' => 'type', 'start_at' => 'start', 'end_at' => 'end', 'active' => 'active']]),
+            'feedback.json' => $this->doc('feedback.json', ['table' => 'feedback', 'columns' => ['ticket_id' => 'ticketId', 'score' => 'score', 'created_at' => 'createdAt']]),
+            'pirs.json' => $this->doc('pirs.json', ['table' => 'pirs', 'columns' => ['ticket_id' => 'ticketId', 'title' => 'title']]),
+            'improvement_actions.json' => $this->doc('improvement_actions.json', ['table' => 'improvement_actions', 'columns' => ['priority' => 'priority', 'owner_id' => 'ownerId', 'source_type' => 'sourceType', 'source_id' => 'sourceId', 'due_date' => 'dueDate']]),
+            'customer_organisations.json' => $this->doc('customer_organisations.json', ['table' => 'customer_organisations', 'archiveType' => 'customer_organisations', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']]),
+            'customer_contacts.json' => $this->doc('customer_contacts.json', ['table' => 'customer_contacts', 'archiveType' => 'customer_contacts', 'columns' => ['name' => 'name', 'email' => 'email', 'organisation_id' => 'organisationId']]),
+            'customer_sites.json' => $this->doc('customer_sites.json', ['table' => 'customer_sites', 'archiveType' => 'customer_sites', 'columns' => ['code' => 'code', 'name' => 'name', 'organisation_id' => 'organisationId']]),
+            'customer_contracts.json' => $this->doc('customer_contracts.json', ['table' => 'contracts', 'archiveType' => 'customer_contracts', 'columns' => ['reference' => 'reference', 'name' => 'name', 'organisation_id' => 'organisationId']]),
+            'vulnerabilities.json' => $this->doc('vulnerabilities.json', ['table' => 'vulnerabilities', 'columns' => ['cve_id' => 'cveId', 'severity' => 'severity']]),
+            'views.json' => $this->doc('views.json', ['namespace' => 'core', 'table' => 'views', 'columns' => ['name' => 'name', 'entity' => 'entity']]),
+            'major_incident_updates.json' => $this->doc('major_incident_updates.json', ['table' => 'major_incident_updates', 'columns' => ['ticket_id' => 'ticketId', 'visibility' => 'visibility', 'channel' => 'channel', 'author_id' => 'authorId', 'next_update_due_at' => 'nextUpdateDueAt', 'created_at' => 'createdAt']]),
+            'routing_rules.json' => $this->doc('routing_rules.json', ['namespace' => 'core', 'table' => 'routing_rules', 'columns' => ['name' => 'name', 'order' => 'order', 'active' => 'active']]),
         ];
     }
 
-    public function storageCollections(): array
+    protected function extraArchiveTypes(): array
     {
-        return [
-            'assets.json' => ['table' => 'assets', 'columns' => ['ci_number' => 'ciNumber', 'type' => 'type', 'name' => 'name', 'lifecycle_status' => 'lifecycleStatus', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
-            'tickets.json' => ['table' => 'tickets', 'highVolume' => true, 'columns' => ['number' => 'number', 'title' => 'title', 'description' => 'description', 'priority' => 'priority', 'category' => 'category', 'group_id' => 'groupId', 'assignee_id' => 'assigneeId', 'reported_by_id' => 'reportedById', 'requester_name' => ['requester', 'name'], 'requester_email' => ['requester', 'email'], 'resolution_notes' => 'resolutionNotes', 'major_incident' => 'majorIncident', 'created_at' => 'createdAt', 'resolved_at' => 'resolvedAt', 'closed_at' => 'closedAt']],
-            'changes.json' => ['table' => 'changes', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'type' => 'type', 'risk' => 'risk', 'impact' => 'impact', 'category' => 'category', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'actual_end_at' => 'actualEndAt']],
-            'problems.json' => ['table' => 'problems', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'category' => 'category', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId', 'created_by_id' => 'createdById', 'created_at' => 'createdAt', 'closed_at' => 'closedAt']],
-            'service_requests.json' => ['table' => 'service_requests', 'highVolume' => true, 'columns' => ['reference' => 'reference', 'title' => 'title', 'priority' => 'priority', 'catalog_item' => 'catalogItem', 'requested_by_id' => 'requestedById', 'support_group_id' => 'supportGroupId', 'assignee_id' => 'assigneeId', 'created_at' => 'createdAt', 'fulfilled_at' => 'fulfilledAt']],
-            'service_catalog_items.json' => ['table' => 'service_catalog_items', 'columns' => ['code' => 'code', 'name' => 'name', 'category' => 'category', 'visibility' => 'visibility', 'active' => 'active']],
-            'knowledge.json' => ['table' => 'knowledge_articles', 'columns' => ['reference' => 'reference', 'title' => 'title', 'category' => 'category']],
-            'knowledge_feedback.json' => ['table' => 'knowledge_feedback', 'columns' => ['article_id' => 'articleId', 'source' => 'source', 'helpful' => 'helpful', 'submitted_by_id' => 'submittedById', 'created_at' => 'createdAt']],
-            'knowledge_versions.json' => ['table' => 'knowledge_versions', 'columns' => ['article_id' => 'articleId', 'version' => 'version', 'status' => 'status', 'source' => 'source', 'created_by_id' => 'createdById', 'created_at' => 'createdAt']],
-            'sla_levels.json' => ['table' => 'sla_levels', 'columns' => ['criticality' => 'criticality', 'environment' => 'environment']],
-            'change_templates.json' => ['table' => 'change_templates', 'columns' => ['name' => 'name', 'active' => 'active', 'version' => 'version']],
-            'change_calendar_windows.json' => ['table' => 'change_calendar_windows', 'columns' => ['name' => 'name', 'type' => 'type', 'start_at' => 'start', 'end_at' => 'end', 'active' => 'active']],
-            'releases.json' => ['table' => 'releases', 'columns' => ['reference' => 'reference', 'name' => 'name', 'version' => 'version', 'owner_id' => 'ownerId', 'support_group_id' => 'supportGroupId']],
-            'sla_calendars.json' => ['table' => 'sla_calendars', 'columns' => ['name' => 'name', 'timezone' => 'timezone', 'is_default' => 'isDefault', 'active' => 'active']],
-            'sla_policies.json' => ['table' => 'sla_policies', 'columns' => ['near_breach_percent' => 'nearBreachPercent']],
-            'sla_alerts.json' => ['table' => 'sla_alerts', 'columns' => ['entity_type' => 'entityType', 'entity_id' => 'entityId', 'reference' => 'reference', 'clock' => 'clock', 'threshold' => 'threshold', 'triggered_at' => 'triggeredAt']],
-            'feedback.json' => ['table' => 'feedback', 'columns' => ['ticket_id' => 'ticketId', 'score' => 'score', 'created_at' => 'createdAt']],
-            'pirs.json' => ['table' => 'pirs', 'columns' => ['ticket_id' => 'ticketId', 'title' => 'title']],
-            'improvement_actions.json' => ['table' => 'improvement_actions', 'columns' => ['priority' => 'priority', 'owner_id' => 'ownerId', 'source_type' => 'sourceType', 'source_id' => 'sourceId', 'due_date' => 'dueDate']],
-            'customer_organisations.json' => ['table' => 'customer_organisations', 'columns' => ['code' => 'code', 'name' => 'name', 'active' => 'active']],
-            'customer_contacts.json' => ['table' => 'customer_contacts', 'columns' => ['name' => 'name', 'email' => 'email', 'organisation_id' => 'organisationId']],
-            'customer_sites.json' => ['table' => 'customer_sites', 'columns' => ['code' => 'code', 'name' => 'name', 'organisation_id' => 'organisationId']],
-            'customer_contracts.json' => ['table' => 'contracts', 'columns' => ['reference' => 'reference', 'name' => 'name', 'organisation_id' => 'organisationId']],
-            'vulnerabilities.json' => ['table' => 'vulnerabilities', 'columns' => ['cve_id' => 'cveId', 'severity' => 'severity']],
-            'views.json' => ['table' => 'views', 'columns' => ['name' => 'name', 'entity' => 'entity']],
-            'major_incident_updates.json' => ['table' => 'major_incident_updates', 'columns' => ['ticket_id' => 'ticketId', 'visibility' => 'visibility', 'channel' => 'channel', 'author_id' => 'authorId', 'next_update_due_at' => 'nextUpdateDueAt', 'created_at' => 'createdAt']],
-        ];
+        return ['customers', 'contracts'];
     }
-
-    public function deletionFiles(): array
+    public function modules(): array
     {
         return [
-            'assets.json', 'tickets.json', 'changes.json', 'problems.json', 'service_requests.json',
-            'knowledge.json', 'knowledge_feedback.json', 'knowledge_versions.json', 'releases.json',
-            'routing_rules.json', 'feedback.json', 'pirs.json', 'improvement_actions.json',
-            'customer_organisations.json', 'customer_contacts.json', 'customer_sites.json',
-            'customer_contracts.json', 'vulnerabilities.json', 'views.json', 'service_catalog_items.json',
-            'change_templates.json', 'change_calendar_windows.json', 'sla_levels.json',
-            'sla_calendars.json', 'sla_policies.json', 'sla_alerts.json', 'major_incident_updates.json',
-        ];
-    }
-
-    public function archiveTypes(): array
-    {
-        return [
-            'tickets', 'changes', 'problems', 'service_requests', 'customers',
-            'customer_organisations', 'customer_contacts', 'customer_sites', 'customer_contracts', 'contracts',
+            new \TinyTickets\Modules\IncidentModule(),
+            new \TinyTickets\Modules\ChangeModule(),
+            new \TinyTickets\Modules\ReleaseModule(),
+            new \TinyTickets\Modules\ProblemModule(),
+            new \TinyTickets\Modules\RoutingRuleModule(),
+            new \TinyTickets\Modules\NotificationSettingsModule(),
+            new \TinyTickets\Modules\SupportQueueModule(),
+            new \TinyTickets\Modules\ServiceRequestModule(),
+            new \TinyTickets\Modules\ServiceCatalogModule(),
+            new \TinyTickets\Modules\KnowledgeModule(),
+            new \TinyTickets\Modules\SlaModule(),
+            new \TinyTickets\Modules\AssetModule(),
+            new \TinyTickets\Modules\CategoryModule(),
+            new \TinyTickets\Modules\ImprovementModule(),
+            new \TinyTickets\Modules\CustomerModule(),
+            new \TinyTickets\Modules\ViewModule(),
+            new \TinyTickets\Modules\SecurityModule(),
+            new \TinyTickets\Modules\TinyTicketsPortalModule(),
         ];
     }
 

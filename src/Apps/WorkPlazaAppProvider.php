@@ -21,19 +21,15 @@ final class WorkPlazaAppProvider extends AbstractAppRuntimeProvider
         return 'work_plaza';
     }
 
-    public function storageFiles(): array
+    public function documents(): array
     {
-        return ['work_plaza_products.json'];
+        return [
+            'work_plaza_products.json' => $this->doc('work_plaza_products.json', ['archiveType' => 'work_plaza_products']),
+        ];
     }
-
-    public function deletionFiles(): array
+    public function modules(): array
     {
-        return ['work_plaza_products.json'];
-    }
-
-    public function archiveTypes(): array
-    {
-        return ['work_plaza_products'];
+        return [new \TinyTickets\Modules\WorkPlazaModule()];
     }
 
     public function registerRepositories(App $app): void
@@ -65,44 +61,32 @@ final class WorkPlazaAppProvider extends AbstractAppRuntimeProvider
         return [new WorkPlazaPrivacyProvider($app->workPlazaInventory)];
     }
 
-    public function exportTransferFull(App $app, string $tenantId, bool $includeAttachments): \TinyTickets\Services\AppTransferExport
+    public function transferSections(): array
     {
-        return new \TinyTickets\Services\AppTransferExport([
-            'workPlazaProducts' => array_map(static fn (\TinyTickets\Dto\WorkPlazaProductDTO $p): array => $p->toArray(), $app->workPlazaInventory->allForTenant($tenantId)),
-        ], []);
+        return [
+            'workPlazaProducts' => new \TinyTickets\Services\AppTransferSection(
+                name: 'workPlazaProducts',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'prd',
+                export: static fn (App $app, string $tenantId): array => array_map(
+                    static fn (\TinyTickets\Dto\WorkPlazaProductDTO $product): array => $product->toArray(),
+                    $app->workPlazaInventory->allForTenant($tenantId)
+                ),
+                prepare: function (array $raw, \TinyTickets\Services\AppTransferContext $ctx): array {
+                    $maps = &$ctx->maps;
+                    $raw['userId'] = $this->mapId($raw['userId'] ?? null, $maps['user']) ?? '';
+                    $raw['sourceRequestId'] = $this->mapId($raw['sourceRequestId'] ?? null, $maps['serviceRequest']) ?? '';
+                    $raw['lastRequestId'] = $this->mapId($raw['lastRequestId'] ?? null, $maps['serviceRequest']) ?? '';
+                    $raw['removalRequestId'] = $this->mapId($raw['removalRequestId'] ?? null, $maps['serviceRequest']) ?? '';
+                    $raw['removalCatalogItemId'] = $this->mapId($raw['removalCatalogItemId'] ?? null, $maps['catalog']);
+                    $raw['events'] = array_values(array_filter(is_array($raw['events'] ?? null) ? $raw['events'] : [], 'is_array'));
+                    return $raw;
+                },
+                save: static function (array $row, \TinyTickets\Services\AppTransferContext $ctx): void {
+                    $ctx->app->workPlazaInventory->save(\TinyTickets\Dto\WorkPlazaProductDTO::fromArray($row));
+                },
+            ),
+        ];
     }
-
-
-    public function importTransferTransactions(App $app, \TinyTickets\Services\AppTransferContext $ctx, array $sections): void
-    {
-        if (!($ctx->full && $ctx->includeTransactions)) {
-            return;
-        }
-        $maps = &$ctx->maps;
-        $counts = &$ctx->counts;
-        $realTarget = $ctx->realTenant();
-        $dry = $ctx->dryRun;
-        $userMap = &$maps['user'];
-        $serviceRequestMap = &$maps['serviceRequest'];
-        $catalogMap = &$maps['catalog'];
-        $counts['workPlazaProducts'] = 0;
-        foreach (($sections['workPlazaProducts'] ?? []) as $raw) {
-            if (!is_array($raw)) {
-                continue;
-            }
-            $raw['id'] = \TinyTickets\Support\Ids::new('prd');
-            $raw['tenantId'] = $realTarget;
-            $raw['userId'] = $this->mapId($raw['userId'] ?? null, $userMap) ?? '';
-            $raw['sourceRequestId'] = $this->mapId($raw['sourceRequestId'] ?? null, $serviceRequestMap) ?? '';
-            $raw['lastRequestId'] = $this->mapId($raw['lastRequestId'] ?? null, $serviceRequestMap) ?? '';
-            $raw['removalRequestId'] = $this->mapId($raw['removalRequestId'] ?? null, $serviceRequestMap) ?? '';
-            $raw['removalCatalogItemId'] = $this->mapId($raw['removalCatalogItemId'] ?? null, $catalogMap);
-            $raw['events'] = array_values(array_filter(is_array($raw['events'] ?? null) ? $raw['events'] : [], 'is_array'));
-            $counts['workPlazaProducts']++;
-            if (!$dry) {
-                $app->workPlazaInventory->save(\TinyTickets\Dto\WorkPlazaProductDTO::fromArray($raw));
-            }
-        }
-    }
-
 }

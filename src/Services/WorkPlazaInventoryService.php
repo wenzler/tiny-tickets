@@ -84,6 +84,17 @@ final class WorkPlazaInventoryService
         }, self::DEFAULT_DOC);
     }
 
+    public function deleteForTenant(string $tenantId, string $id): void
+    {
+        $this->store->mutateTenant($tenantId, self::FILE, static function (array &$doc) use ($tenantId, $id): void {
+            $doc['version'] = 1;
+            $doc['items'] = array_values(array_filter(
+                is_array($doc['items'] ?? null) ? $doc['items'] : [],
+                static fn (mixed $row): bool => !(is_array($row) && ($row['tenantId'] ?? null) === $tenantId && (string) ($row['id'] ?? '') === $id)
+            ));
+        }, self::DEFAULT_DOC);
+    }
+
     /** Built-in fulfilment hook for catalogue items configured with work_plaza_inventory. */
     public function onRequestFulfilled(ServiceRequestDTO $request, ServiceCatalogItemDTO $item): void
     {

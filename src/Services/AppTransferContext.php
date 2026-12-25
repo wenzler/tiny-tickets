@@ -77,6 +77,9 @@ final class AppTransferContext
     /** @var string[] */
     public array $warnings = [];
 
+    /** @var array<string, array<string, string>> pre-planned section ids keyed by original id */
+    public array $plannedIds = [];
+
     /** @var array<string, array<string, string>> extra object maps for access grants */
     public array $objectMaps = [];
 

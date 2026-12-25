@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.1",
+  "modelVersion": "2026.12.25.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3449,9 +3449,9 @@
     {
       "id": "declarative_app_storage_transfer_descriptors",
       "label": "Declarative app storage, lifecycle and transfer descriptors with default privacy/archive adapters",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Declare each app document/entity once (JSON namespace, SQL schema, archive type, deletion/migration, transfer section/dependencies) and derive storage/lifecycle/transfer metadata plus default document-backed privacy/archive behavior from a generic engine.",
+      "summary": "Implemented declarative documents() descriptors per app (JSON namespace, SQL schema, archive type, deletion/migration) whose registry derives routing/schema/lifecycle metadata and validates manifest coverage/duplicate ownership, plus generic transfer section engine (dependencies/cycle check, natural-key upsert, id-map planning, dry-run, remapping, secret stripping) and default document-backed privacy/archive adapters.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3460,7 +3460,16 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Apps/AppDocumentDefinition.php",
+        "src/Apps/AbstractAppRuntimeProvider.php",
+        "src/Apps/AppRuntimeRegistry.php",
+        "src/Services/AppTransferSection.php",
+        "src/Services/AppTransferSectionEngine.php",
+        "src/Services/AppTransferSanitizer.php",
+        "src/Privacy/DocumentPrivacyProvider.php",
+        "src/Archive/DocumentArchiveProvider.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/storage.md",
@@ -5391,7 +5400,7 @@
     {
       "id": "gap_declarative_storage_transfer",
       "title": "Provider storage/lifecycle metadata is duplicated and transfer/privacy/archive handlers repeat low-level mechanics",
-      "description": "Runtime providers repeat document metadata across methods and implement transfer/remapping/privacy/archive loops by hand. One declarative document/transfer descriptor and generic engines are needed (#83).",
+      "description": "Implemented declarative app document descriptors and registry-derived storage/schema/deletion/migration/archive metadata, generic dependency-checked transfer section engine with natural-key/dry-run parity/secret stripping, and reusable document-backed privacy/archive adapters used by Work Plaza while preserving JSON/SQL layouts and tenant bundle shapes (#83).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5402,7 +5411,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#83"
       ]

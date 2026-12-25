@@ -25,19 +25,28 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
         return ['sale_sail_'];
     }
 
-    public function deletionFiles(): array
+    public function documents(): array
     {
-        return [
+        $files = [
             'sale_sail_campaigns.json', 'sale_sail_companies.json', 'sale_sail_contacts.json',
             'sale_sail_leads.json', 'sale_sail_opportunities.json', 'sale_sail_offers.json',
             'sale_sail_activities.json', 'sale_sail_mail_threads.json', 'sale_sail_mail_messages.json',
             'sale_sail_mail_settings.json', 'sale_sail_mail_agents.json',
         ];
+        $documents = [];
+        foreach ($files as $file) {
+            $documents[$file] = $this->doc($file);
+        }
+        return $documents;
     }
 
     public function archiveTypePrefixes(): array
     {
         return ['sale_sail_'];
+    }
+    public function modules(): array
+    {
+        return [new \TinyTickets\Modules\SaleSailModule()];
     }
 
     public function registerRepositories(App $app): void
