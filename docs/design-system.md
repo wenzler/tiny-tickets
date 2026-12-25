@@ -63,6 +63,7 @@ Timeline event prose composes client-side from stable `type` + structured `meta`
 - New table screens must follow the approved table patterns above: Bootstrap Tables in `.tt-table-card` flush bodies; small plain tables with `tt-table` in padded card bodies. Do not add page-local table background overrides.
 - Add semantic tone classes in `components.css`/tokens rather than inline colours in pages.
 - Keep API values raw and unit metadata data-driven; format dates/numbers/units in JS.
+- Navigation/menu items, tabs, buttons and field labels follow Microsoft Writing Style Guide sentence-style capitalization and concise imperative actions: capitalize the first word and proper nouns only (`Virtual machines`, `Storage`, `Networks`, `Add site`, `Create virtual machine`, `Open console`, `Sign in`), not title case or all caps; no trailing punctuation; use an ellipsis only when a command requires more input in a dialog. Keep proper nouns (`Skywriter`, `Tiny Tickets`, `ILA`, `KVM`, `Ceph`, `OVN`) unchanged across en/de/ru.
 
 ## Current rollout
 

@@ -11,3 +11,5 @@
 - **Production basics.** Serve over HTTPS, set `TINY_TICKETS_URL` (including any subdirectory prefix) so email links use the correct public URL, keep `TINY_TICKETS_DEBUG=false`, point the web root (or alias) at `public/`, and make sure `data/` is writable only by the PHP process user. Note that link detection falls back to the `Host` header if `TINY_TICKETS_URL` is unset.
 
 See also [`authorization-hardening.md`](authorization-hardening.md), [`auth-hardening.md`](auth-hardening.md), [`authorization-layering.md`](authorization-layering.md), [`attachments.md`](attachments.md) and [`privacy-requests.md`](privacy-requests.md).
+
+Skywriter's planned external secret-reference model (no infrastructure secret values in Tiny Tickets; OpenBao/Vault/Docker/Kubernetes providers; #13/#69 production gates) is documented in [`skywriter.md`](skywriter.md).

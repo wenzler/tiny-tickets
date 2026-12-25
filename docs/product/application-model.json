@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.12",
+  "modelVersion": "2026.12.25.13",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3955,7 +3955,7 @@
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
       "status": "planned",
       "componentId": "platform_core",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external Skywriter authoring/site-cell/host-runtime/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades (M1 single-site declarative lifecycle; M2 HA/multi-site/DR).",
+      "summary": "Planned built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99: app contract/provider seam, Docker/OCI image & compose contract with HTTP/mTLS core communication, sites/KVM hosts with nullable ilaRef ILA pointer property, storage/network/IPAM/quota intent, VM shell/console lifecycle, approvals/operation leases/audits/tenant lifecycle, external SecretRef-only secrets contract, usage metering and later per-use billing contracts (billing disabled by default), and Microsoft-style sentence-case menu naming. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3968,10 +3968,23 @@
       ],
       "sourcePaths": [],
       "docs": [
-        "docs/skywriter.md"
+        "docs/skywriter.md",
+        "docs/itsm-modules.md",
+        "docs/design-system.md",
+        "docs/security.md",
+        "docs/install.md"
       ],
       "issues": [
-        "#77"
+        "#77",
+        "#91",
+        "#92",
+        "#93",
+        "#94",
+        "#95",
+        "#96",
+        "#97",
+        "#98",
+        "#99"
       ],
       "gapIds": [
         "gap_skywriter_control_plane"
@@ -5952,7 +5965,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane workers keep core dependency-free (#77).",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5968,7 +5981,16 @@
       "severity": "medium",
       "status": "open",
       "issues": [
-        "#77"
+        "#77",
+        "#91",
+        "#92",
+        "#93",
+        "#94",
+        "#95",
+        "#96",
+        "#97",
+        "#98",
+        "#99"
       ]
     },
     {
@@ -8360,6 +8382,40 @@
         "README is a concise entry point with working links to install, storage, API, roles/security, apps, design-vision/authorization-layering and testing docs",
         "Detailed feature, data-file, ITSM-rule, endpoint, config/auth, security and testing reference lives in owning docs and remains discoverable from the documentation index",
         "No application behavior, storage or API changes are introduced by the documentation cleanup"
+      ]
+    },
+    {
+      "id": "DEC-065",
+      "title": "Plan Skywriter stage 1 components, container deployment, secrets, usage billing contracts, ILA host pointers and Microsoft-style menu naming",
+      "status": "accepted",
+      "date": "2026-12-25",
+      "context": "Milestone 10 (#77) has an epic design for Skywriter but no stage 1 plan, component inventory, Docker/OCI deployment contract, secrets/billing direction, ILA pointer property or UI naming convention. Core must stay dependency-free and external infrastructure services must communicate with core only over API contracts.",
+      "decision": "Document the stage 1 plan in docs/skywriter.md and split implementation into milestone 10 issues #91-#99. Define Tiny Tickets core app components (manifest/module/controller/service/policies/DTOs/repo/provider seam/UI/forms/i18n) and external OCI components (skywriter-control api/worker, skywriter-site-cell, skywriter-host-agent, skywriter-bootstrap, skywriter-console-gateway, usage worker; optional/billing worker later) with a Docker image build/compose profile contract, host mount/privilege boundaries and core HTTP/mTLS/actorless-token communication (never shared core storage/DB/secrets). Add nullable KVM-host ilaRef pointer property {id,url?,label?,lastResolvedAt?} to external ILA (pointer only, validated, no credentials), plan secret storage as external SecretRef metadata only (OpenBao/Vault/Docker/Kubernetes providers; no values in core/API/exports/logs), plan stage 1 usage metering (vCPU-hours, GiB-hours, GiB-months, network/console dimensions, idempotent rollups, quotas) with later rate-card/statement/ERP billing disabled by default in stage 1, and adopt Microsoft Writing Style Guide sentence-case/imperative naming for Skywriter menus/buttons/fields (`Virtual machines`, `Storage`, `Networks`, `Add site`, `Create virtual machine`, `Open console`).",
+      "rationale": "Gives implementers and AI agents a complete, bounded stage 1 plan that keeps Tiny Tickets core dependency-free, reuses core identity/approvals/audit/events/tenant lifecycle, separates external reconciliation/data-plane execution into OCI services, preserves future per-use billing without premature charging, avoids secret leakage and aligns UI naming with Microsoft style.",
+      "alternatives": [
+        "Implement Skywriter directly in Tiny Tickets core with libvirt/Ceph/OVN libraries",
+        "Store infrastructure secrets in core encrypted documents",
+        "Skip Docker/compose contract and deploy from source only",
+        "Add billing/charging immediately before usage metering contracts",
+        "Use title-case/all-caps menu labels or leave naming undefined"
+      ],
+      "components": [
+        "platform_core",
+        "assets_dcim",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Stage 1 plan lives in docs/skywriter.md and GitHub milestone 10 has implementation slices #91-#99 under epic #77; no runtime code or external dependencies are added by this planning decision",
+        "External Skywriter services are packaged as separate OCI images/compose profiles and communicate with Tiny Tickets over HTTP/mTLS/scoped provider tokens only; core remains runnable without Docker/Skywriter",
+        "KVM host records carry an external ilaRef ILA pointer property; secret values live only in external vault/secret stores; usage rollups prepare later per-use billing with charging disabled by default",
+        "Menu/action/field naming follows Microsoft-style sentence case/proper nouns; docs link from README, ITSM backlog, design-system, security and install references"
       ]
     }
   ]

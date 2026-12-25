@@ -1,0 +1,265 @@
+# Skywriter infrastructure control plane — architecture and stage 1 plan
+
+Skywriter is the built-in Tiny Tickets app (`skywriter`) for declarative infrastructure: desired sites, KVM hosts, storage, network fabric and virtual-machine shells, with explicit approvals, audit and observed-state projections. Tiny Tickets is the authoring, policy, approval, audit and administration surface; external Skywriter services and host runtimes perform reconciliation. This document is the **Milestone 10 stage 1 plan** (foundation + M1 single-site declarative lifecycle), the component/deployment contract, and the direction for later stages.
+
+The epic remains **#77** (`Built-in Skywriter: autonomous declarative infrastructure control plane`). Stage 1 implementation is split into **#91–#99**; all are planned unless stated otherwise. Nothing in this document adds infrastructure libraries, external daemons or third-party PHP dependencies to Tiny Tickets core.
+
+## 1. Boundaries and non-negotiables
+
+- **Core stays small and dependency-free.** Tiny Tickets provides the manifest app, authoring/control UI and API, platform/tenant storage, roles/policies, shared approvals/tasks, domain events, notifications, Governance audit/ledger projections and provider contracts. It never imports libvirt, Ceph, OVN/OVS, PXE, Redfish, Vault/OpenBao, PostgreSQL, NATS, Temporal, Prometheus or identity-server libraries, and never runs a long-running reconciler or site relay.
+- **External execution is a provider deployment.** `skywriter-control`, `skywriter-site-cell`, `skywriter-host-agent`, `skywriter-bootstrap` and `skywriter-console-gateway` are separately deployed OCI services/agents. They own durable plans, retries, timers, compensations, site snapshots, fencing/epochs, reconcilers and host/VM data-plane calls.
+- **One identity and tenancy model.** Skywriter uses Tiny Tickets tenants, users, roles/assignments, teams, service accounts and approvals. External services do not create a second user directory, tenant store or session system. Core is the source of tenant/project scope and approval decisions; external services cache only the minimum operational identifiers needed for reconciliation and display.
+- **Core is not in the VM data path.** No guest agents, no interactive host login, no direct database/blob access from external containers to Tiny Tickets storage, and no production autonomous self-healing claims before auth/provider hardening (#13/#69). Unknown hardware is quarantined until policy admission.
+- **Current-generation Tiny Tickets data.** Tenant-scoped Skywriter intent, operations, usage and observed projections live in app-owned Tiny Tickets documents with offline `bin/migrate-*` scripts if their persisted shape changes. Raw high-frequency runtime/reconciliation/workflow state belongs to the external control plane, not Tiny Tickets.
+- **Stage 1 = foundation + M1 single-site declarative lifecycle.** Stage 2/M2 (live migration, HA/fencing/auto-restart, drain/rebalance, host replacement, rolling upgrades, multi-site federation/autonomous relays, cross-site DR) is explicitly deferred.
+- **Secrets never live in Tiny Tickets.** Core stores secret references/metadata only; external secret providers own values.
+- **UI naming follows Microsoft style.** Menu items, navigation groups, buttons and field labels use sentence-style capitalization (capitalize the first word and proper nouns only), imperative verbs for actions, no end punctuation and no title case. See §9.
+
+## 2. Stage 1 scope
+
+### In scope
+
+1. **Tiny Tickets `skywriter` app:** manifest/registration, module/controller/routes `/api/skywriter`, roles/permissions/policies, platform and tenant repositories/DTOs, service facade, provider seam (deterministic local mock + hardened HTTP adapter), forms, UI module/pages, en/de/ru i18n, OpenAPI coverage, events/audit/approvals, read-only mode, export/clone/delete policy and demo fixtures.
+2. **Declarative inventory:** sites, KVM hosts (with `ilaRef` ILA pointer property), host images/configs, storage clusters/pools, networks/subnets/fabric profiles, VM specs/pools, templates, ISOs, quotas and operations. Desired records plus observed projections; provider is the source of physical truth.
+3. **Single-site lifecycle through providers:** PXE/Redfish discovery and policy-gated host enrollment, host provisioning to ready, storage pools/volumes/snapshots/clones, OVN/VLAN/network/IPAM, VM shell create/define/start/stop/delete and console sessions, templates/snapshots/clones, bounded observability/alerts projection.
+4. **Operations and governance:** operation records with desired generation, lease/epoch fencing, provider status callbacks, shared approval gates for high-risk actions, event/notification/audit projections, tenant/platform isolation and field privacy.
+5. **Deployment packaging:** Docker/OCI image build plan for Tiny Tickets core and external Skywriter services, compose profiles, health checks, secret injection, mTLS/token boundaries and core communication contracts.
+6. **Future-ready metering:** append-safe usage records/rollups and interfaces so later per-use billing can be added without changing resource models; billing/charging is disabled by default in stage 1.
+
+### Out of scope for stage 1
+
+- Actual production autonomous self-healing, live migration, HA fencing, rolling upgrades, multi-site federation, cross-site DR/backup/replication and automatic host replacement.
+- Guest OS/application management, guest agents, desktop brokering/AD join/profile management, hardware repair/cabling/racking.
+- Embedding or bundling Keycloak/AuthentiK, Vault/OpenBao, PostgreSQL, NATS, Temporal, Prometheus/Grafana/Loki or libvirt/Ceph/OVN/PXE/Redfish control code in Tiny Tickets core or its default install.
+- Charging/invoicing/payment processing; stage 1 collects usage and prepares contracts only.
+- Replacing Tiny Tickets CMDB/assets: Skywriter correlates/provenance-links to CIs; it does not replace the service/asset model.
+
+## 3. Component inventory
+
+### 3.1 Tiny Tickets core components (built-in app)
+
+| Component | Planned paths / names | Responsibility |
+| --- | --- | --- |
+| App manifest/runtime | `config/plugins.json` (`skywriter`), `src/Apps/SkywriterAppProvider.php` | Manifest entry (`builtIn: true`, `kind: app`, storage namespace `skywriter`, API `/api/skywriter`, frontend `skywriter`, events/provides/requires), provider registration, app documents, app settings, transfer/delete/archive/privacy contributions. |
+| Backend module/API | `src/Modules/SkywriterModule.php`, `src/Controllers/SkywriterController.php` | Routes/meta/options and thin HTTP facade for sites, hosts, storage, networks, VMs, operations, approvals, usage, secret refs and provider callbacks. |
+| Service facade | `src/Services/SkywriterService.php` | Validation, policy gates, desired-generation writes, operation creation, provider hand-off, observed projection state, approvals/read-only and lifecycle rules. |
+| Provider seam | `src/Contracts/SkywriterProviderInterface.php`, `src/Services/LocalSkywriterProvider.php`, `src/Services/HttpSkywriterProvider.php` | Deterministic local/mock provider for tests/demo and hardened remote adapter for the external control plane (allowlist, TLS/mTLS, bounded timeouts/response size, idempotency, no secrets in payload/logs). |
+| Persistence | `src/Dto/Skywriter*.php`, `src/Contracts/SkywriterRepositoryInterface.php`, `src/Data/Json/JsonSkywriterRepository.php` | Platform-scoped fleet records and tenant-scoped workload/operation/usage records, current-generation documents, version checks, filtering/pagination hooks; no raw runtime/lease duplication in core. |
+| Authorization/policies | `src/Services/SkywriterPolicies.php`, `config/itsm/roles.json`, `config/itsm/permissions.json` | Object operations and role grants; platform/site/tenant scopes; field redaction; separation of read/work/approve/admin; provider-agent permissions. |
+| Configuration/forms | `config/itsm/skywriter.json`, `config/forms/skywriter_*.json` | Controlled vocabularies (host states, VM states, operation types, storage/network kinds, metrics/units), data-driven forms for sites/hosts/VMs/storage/network/ILA pointers. |
+| Frontend/UI | `public/assets/js/modules/skywriter.js`, `public/assets/js/pages/skywriter*.js`, `public/assets/js/ui/skywriter-widgets.js`, i18n keys | Lazy app shell, sentence-case navigation/pages, provider status/observed projections, approvals/operations, ILA external links, console launch hand-off and clear permission/error states. |
+| Integrations | Shared `ApprovalService`, tasks, `DomainEventPipeline`, `NotificationService`, `AppSettingsDefinition` (`skywriter_settings`), `PlatformControlClientInterface`/platform store | Reuse identity/tenancy/approvals/audit/events/notifications/settings; no duplicate framework mechanics. |
+
+### 3.2 External Skywriter deployable components (OCI images)
+
+These are separate deployable implementation units. Language/runtime choice belongs to the external Skywriter repository; Tiny Tickets depends only on the HTTP/provider contract and OCI deployment contract.
+
+| Service / image | Responsibility | Inputs/owned state | Interfaces |
+| --- | --- | --- | --- |
+| `skywriter-control` (API) | External control-plane API, desired-state compiler, fleet/site registry, operation queue/leases/epoch allocation, provider gateway, usage ingestion/rollup, core audit/observed sync, console session broker. | Durable control DB (PostgreSQL recommended), site registry, operation/plan/lease state, idempotency keys, outbound relay queue. | Core → control HTTPS API (mTLS and/or scoped provider token); control → core `/api/skywriter/provider/*` callbacks; site cells → control outbound HTTPS/mTLS. |
+| `skywriter-control-worker` (same image, worker command) | Background reconciliation scheduler, retries/timeouts/compensations, usage aggregation, stale-site detection, core sync/outbox replay. | Same control DB; bounded worker leases; no core DB access. | Internal DB/queue; control API; core ingestion endpoints. |
+| `skywriter-site-cell` | One per site; stores last signed desired snapshot and local operation/audit buffer; autonomous local reconciliation during WAN loss; enforces local leases/epochs; reports observations/events/usage. | Local durable volume (`/var/lib/skywriter/site`), signed snapshot, local event/lease buffer; no public inbound exposure. | Outbound HTTPS/mTLS to control; local mTLS/unix socket to host agents/bootstrap; no direct core DB. |
+| `skywriter-host-agent` | One per KVM host; libvirt/QEMU lifecycle, OVS/OVN host wiring, Ceph/RBD client attachment, snapshot/clone primitives, host metrics; no guest agent. | Host filesystem/socket mounts (`/run/libvirt`, `/var/lib/libvirt`, `/etc/ceph`, `/run/ovs`), `/dev/kvm`; local state; secrets resolved from mounted secret provider agent, never core. | Local mTLS/unix socket to site cell; libvirt/Ceph/OVN host sockets; host network/pid/devices in container deployment. |
+| `skywriter-bootstrap` | PXE/Redfish onboarding worker for unknown hardware; DHCP/TFTP/HTTP boot or adopted Tinkerbell/MAAS integration; Redfish BMC power/boot/ISO; quarantine until policy admission; enrolls host agents/site cells. | Provisioning network config, boot artifacts, BMC secret refs, enrollment tokens; no core secrets. | Isolated provisioning VLAN/ports; control/site-cell API; Redfish HTTPS to BMC; adopted PXE/MAAS service. |
+| `skywriter-console-gateway` | SPICE/noVNC WebSocket proxy and one-time console session token validation; records session start/end audit metadata; never stores guest credentials. | Short-lived session signing keys/secret refs; no persistent VM data. | Browser/UI → gateway via core/control session hand-off; gateway → site cell/host-agent; control/core auth check. |
+| `skywriter-usage-worker` (same control image worker target or separate image) | Ingests provider/site usage reports, deduplicates by idempotency key, rolls up per tenant/resource/period, sends bounded summaries to core. | Usage ledger/rollups in control DB; no charge/rate card application in stage 1. | Control DB; core `/api/skywriter/provider/usage`; provider metrics feeds. |
+| **Later-stage (not built in stage 1)** `skywriter-billing-worker` | Applies rate cards/adjustments, closes billing periods, emits statements/invoice drafts/exports to external ERP/finance. | Billing accounts/rate cards/invoice exports; no payment credentials in core. | Usage rollups; core data-admin/billing APIs; external accounting adapter. |
+
+### 3.3 Adopted deployment dependencies (optional profiles, never core dependencies)
+
+- **PostgreSQL** — external control-plane durable state/workflow/usage ledger (separate database from Tiny Tickets tenant databases).
+- **OpenBao/Vault** — external secret provider and optional PKI for mTLS/short-lived credentials (stage 1 production prerequisite; dev uses Docker secrets or dev OpenBao).
+- **NATS JetStream** — optional internal event/command bus for control/site cells at scale; stage 1 can start with control DB work queues and add NATS behind the same contract.
+- **Temporal/equivalent** — optional durable workflow engine for M2/complex multi-step upgrades; stage 1 control worker owns bounded plans/retries.
+- **libvirt/QEMU + KVM, Ceph/RBD (+ optional RGW), OVN/OVS** — data-plane hosts/services managed by host agents and site cells.
+- **Tinkerbell/MAAS or equivalent** — optional adopted PXE/Redfish boot orchestration for `skywriter-bootstrap`.
+- **Kea/PowerDNS** — optional IPAM/DNS adapter; stage 1 IPAM remains declarative intent with provider hook.
+- **Prometheus/Grafana/Loki/OpenTelemetry Collector** — optional observability profile; Tiny Tickets projects bounded health/alerts, not raw metrics storage.
+- **Keycloak/AuthentiK** — optional external identity provider for future federation/OIDC; stage 1 uses Tiny Tickets local/LDAP/OIDC auth and service tokens, never a second user store.
+
+### 3.4 Stage 1 domain resources
+
+Platform-scoped fleet records (platform store/control-plane, not tenant exportable): `Site`, `Cluster`, `Host`/`KvmHost`, `HostImage`, `HostConfig`, `StorageCluster`, `StoragePool`, `Network`, `Subnet`, `FabricProfile`, `BootstrapProfile`.
+
+Tenant-scoped workload records (tenant volume/app documents, project/team scopes where applicable): `VmSpec`, `VmPool`, `VirtualMachine`, `Volume`, `Snapshot`, `Template`, `Iso`, `Quota`, `Operation`, `Lease`, `ConsoleSession`, `UsageRecord`/`UsageRollup` (bounded summaries), `SecretRef`, `AuditProjection`/events.
+
+Host lifecycle states: `discovered → quarantined → enrolled → available → assigned → ready → maintenance → retired`. VM shell states: `pending → defined → running → stopped → error → deleting → deleted` (plus operation/lease status separate from observed VM state). Observed provider fields are distinct from desired fields (`desiredGeneration`/`observedGeneration`, `providerStatus`, `lastObservedAt`, `lastError`); conflicts show both, never overwrite desired silently.
+
+### 3.5 ILA pointer on KVM hosts
+
+Every KVM host record has a nullable pointer property to the external **ILA** record: `ilaRef`.
+
+```json
+{
+  "ilaRef": {
+    "id": "ila-host-123",
+    "url": "https://ila.example/hosts/ila-host-123",
+    "label": "Frankfurt KVM 01",
+    "lastResolvedAt": "2026-12-25T10:00:00.000Z"
+  }
+}
+```
+
+- **Pointer only:** `id` is the external ILA key, `url` is an optional http(s) deep link, `label` is a display cache; no ILA inventory fields are duplicated as authoritative Skywriter data and no credentials are allowed in the URL.
+- **Validation:** `id` required when `ilaRef` is set (1–160 chars, safe `[A-Za-z0-9._:/-]`); `url` optional http(s), max 500 chars, no userinfo/query secrets; tenant/platform field policy controls visibility; admins/operators set it via the host form/API and it is searchable/filterable in host lists; UI renders an **ILA pointer** link (opens externally in a new tab) and never blocks saving on ILA availability.
+- **Lifecycle:** platform-host records are not tenant-exported; if a tenant-visible projection includes the pointer, apply field redaction/allowlist rules; clone/import keeps the pointer only where the target tenant has a matching/explicitly retained reference (or clears it with a warning). Optional later ILA lookup adapter can refresh `label`/`lastResolvedAt` asynchronously through a provider, never in the request path.
+
+## 4. Docker/OCI image build and deployment plan
+
+### 4.1 Image set and build contracts
+
+| Image | Build target / planned Dockerfile | Notes |
+| --- | --- | --- |
+| `tiny-tickets-core` | `docker/core/Dockerfile` (future; multi-target `web`, `worker`, `cli`) | PHP 8.3 + Apache (mod_rewrite/headers, matching existing `.htaccess`) or nginx+FPM build target; extensions `json`, `session`, `openssl`, `mbstring`, optional `pdo_sqlite`/`pdo_pgsql`; no Composer; data volume `/var/lib/tiny-tickets`; env `TINY_TICKETS_DATA_DIR=/var/lib/tiny-tickets`; **web** command serves `public/`, **worker** command runs `php bin/job-worker --once`/loop wrapper, **cli** runs `bin/install`/migrations; healthcheck `GET /api/health`; non-root runtime where possible, writable volumes only. |
+| `skywriter-control` | `skywriter/docker/control/Dockerfile` (external repo; targets `api`, `worker`) | Minimal non-root runtime, read-only root filesystem, config from env/mounted files, secrets via files/OpenBao agent; HTTP 8443 mTLS API, `/healthz`, `/readyz`, `/metrics`; DB migrations run as explicit job/CLI command. |
+| `skywriter-site-cell` | `skywriter/docker/site-cell/Dockerfile` | Non-root except local socket/volume permissions; local persistent volume `/var/lib/skywriter/site`; outbound-only 443 to control; `/healthz`; per-site config from env + mounted join/mTLS refs. |
+| `skywriter-host-agent` | `skywriter/docker/host-agent/Dockerfile` | Runs on each KVM host with host PID/network namespace and explicit device/socket/file mounts (`/dev/kvm`, `/run/libvirt`, `/var/lib/libvirt`, `/etc/ceph`, `/run/ovs`); read-only root, no package installs at runtime; signed/pinned image; healthcheck local socket/HTTP; optional systemd unit alternative documented. |
+| `skywriter-bootstrap` | `skywriter/docker/bootstrap/Dockerfile` | Provisioning-network profile: host network and required DHCP/TFTP/HTTP boot ports/caps; isolated VLAN only; BMC/Redfish egress allowlisted; no core network access beyond control API. |
+| `skywriter-console-gateway` | `skywriter/docker/console-gateway/Dockerfile` | Stateless non-root, read-only root; pinned noVNC/SPICE assets; mTLS/secret refs; websocket proxy; health endpoint; no guest credential storage. |
+
+All Skywriter images: pinned base image digests, OCI labels (`org.opencontainers.image.source`, version, revision, licenses), multi-architecture builds (`linux/amd64`, `linux/arm64` where service supports it), SBOM/provenance generation and vulnerability scan in CI, no build secrets baked into layers, no shell/debug tooling in runtime images, graceful shutdown and health/readiness endpoints. Images are versioned independently from Tiny Tickets core; the core app declares a compatible provider API (`v1`) and minimum control-plane capability version.
+
+### 4.2 Compose profiles and local/production deployment
+
+Reference layout (future files; plan is the contract):
+
+- Tiny Tickets repo: `docker/core/Dockerfile` for the core image and `deploy/compose/skywriter/` reference compose examples/contract smoke tests only; core remains runnable without Docker or Skywriter.
+- External Skywriter repo: `docker/control`, `docker/site-cell`, `docker/host-agent`, `docker/bootstrap`, `docker/console-gateway`, build matrix and CI publishing to the operator's registry (placeholder `TINY_TICKETS_REGISTRY`/`SKYWRITER_REGISTRY`).
+- `compose.yaml` profiles:
+  - `core`: `tiny-tickets-core` web + `tiny-tickets-worker` (same image different command) + optional existing `mail-agent` sidecar; named data volume; publish only core HTTP behind TLS reverse proxy.
+  - `skywriter`: `skywriter-control` api + worker, `skywriter-usage-worker`, `skywriter-console-gateway`, one `skywriter-dev-site-cell` for local validation; internal mTLS network; only needed internal ports exposed.
+  - `host`: `skywriter-site-cell` + `skywriter-host-agent` on a KVM host (host mounts/network); not co-located with core by default.
+  - `bootstrap`: `skywriter-bootstrap` on provisioning network; isolated.
+  - `secrets`: OpenBao/Vault (dev/dev mode for demo only, production external managed vault).
+  - `data`: PostgreSQL for external control plane; optional NATS JetStream.
+  - `observability`: Prometheus, Grafana, Loki, OpenTelemetry Collector.
+  - `identity`: optional Keycloak/AuthentiK for future federation tests (not required stage 1).
+- `.env.example` documents non-secret variables; `docker compose config` is checked in CI and compose smoke tests run against mock provider; no secrets are committed; dev secrets use Docker secrets or a gitignored `./.secrets` mount with documented permissions.
+- Tiny Tickets local/mock mode needs no external containers: `skywriter_settings.providerMode=local` uses `LocalSkywriterProvider` for tests/demo; `providerMode=http` points at `skywriter-control` with hardened remote settings.
+
+### 4.3 Communication with Tiny Tickets core
+
+**Rule:** external services communicate with Tiny Tickets over its HTTP API only, using scoped service credentials/mTLS. They never read or write Tiny Tickets data directories, JSON tenant files, SQL tenant databases or `secrets.json`.
+
+| Flow | Direction | Auth / transport | Payloads |
+| --- | --- | --- | --- |
+| Core UI/API operation (create/change/delete desired resource, start/stop VM, request console) | Tiny Tickets `SkywriterService` → `skywriter-control` | Outbound HTTPS from core via `HttpSkywriterProvider`; allowlisted base URL, TLS verify, mTLS client cert or actorless provider token (#69); bounded timeout/retry; idempotency key; no secrets. | Desired record + generation, tenant/project/site IDs, operation ID/type, approval reference, requested lease/epoch, safe metadata. |
+| Control → core callback (operation status, observed state, events, usage rollups, heartbeat/site health) | `skywriter-control` → Tiny Tickets `/api/skywriter/provider/*` | Actorless/provider service principal token scoped to `app:skywriter:provider.ingest` / `provider.usage` / `provider.observed`; mTLS at ingress where enabled; idempotency/dedupe keys; audit actor is the provider service account. | Operation status transitions, observations, audit events, usage records/rollups, health/metrics summaries; never secrets or raw host logs. |
+| Site cell ↔ control | Outbound `skywriter-site-cell` → `skywriter-control` (HTTPS long-poll/lease queue/stream, mTLS) | Site enrollment certificate/token issued by control; site identity pinned; no inbound browser/public route to site cells. | Desired signed snapshot fetch, lease/heartbeat, operation result, local event/usage buffer, drift/fencing report. |
+| Host agent/local bootstrap ↔ site cell | `skywriter-host-agent`/`bootstrap` → local `skywriter-site-cell` over unix socket or mTLS | Local pinned certificates/mTLS; separate host identity; no core token on host agents. | Desired host/VM actions, observed libvirt/Ceph/OVN facts, local metrics, enrollment/join flow. |
+| Console browser session | Core UI → core/control session broker → `skywriter-console-gateway` | Core/control authorization; one-time short-lived console token; mTLS gateway → site cell/host agent; origin/CSP/websocket origin checks. | Session start/stop, VM id/site/tenant, short-lived token ref; audit metadata. |
+| Approvals/notifications | Tiny Tickets core owns `ApprovalService`, tasks and notifications; control references approval IDs/statuses | Internal core auth/rbac; external services do not send SMTP or duplicate approval logic. | Approval request/decision IDs; event/notification projections remain in core. |
+| Secret resolution | External containers → OpenBao/Vault or mounted Docker/Kubernetes secrets | AppRole/Kubernetes auth/short-lived tokens/mTLS; never through Tiny Tickets API. | Secret values remain external; core stores only `secretRef` identifiers/status. |
+
+**Control-plane source of truth:** Tiny Tickets owns desired intent, policy/approval decisions and audit projections; `skywriter-control` owns operational plans/queues/leases/observed snapshots and reports back. Desired and observed are separate fields so a site cell can keep operating autonomously from the last signed desired snapshot during WAN loss.
+
+## 5. Provider contract (stage 1 seam)
+
+`SkywriterProviderInterface` (local mock and HTTP adapter implement the same contract; exact DTO shapes refined in #91):
+
+- `capabilities()` / `health()` — provider/site compatibility and version handshake.
+- `syncDesired(tenantId, Snapshot)` / `getObserved(scope, filters)` — desired generation hand-off and bounded observed projections.
+- `createOperation(OperationRequest)` / `getOperation(operationId)` / `cancelOperation(operationId)` — idempotent requested actions with desired generation, lease/epoch, approval reference and callback correlation.
+- Host/storage/network/VM lifecycle methods through a typed operation catalog (provision host, reimage, create/delete volume/snapshot, create network/subnet, create/start/stop/delete VM, console session request, template/snapshot clone) rather than unbounded shell/SSH commands.
+- `ingestProviderCallback`/webhook-style idempotent processing in `SkywriterService` for observations/operation results/usage/heartbeat; rejects out-of-order generations/lease tokens safely.
+- `usage(scope, period)` and `secretRef` resolution metadata (no secret values returned to core).
+- Local adapter exercises deterministic in-memory/temp storage in PHP tests/demo with no external binaries; remote adapter uses existing `RemoteProviderClient`/`ProviderHttpPolicy` hardening (allowlist, SSRF/TLS, bounded size/timeouts, retries with idempotency, audit/correlation IDs).
+
+## 6. Usage metering and later per-use billing
+
+**Stage 1 collects usage but does not charge.** `billingMode`/billing settings default to disabled; stage 1 exposes read-only usage summaries and stores bounded usage rollups; rate cards, invoices and payment/ERP adapters are later stages.
+
+### Metered resource dimensions (planned)
+
+| Resource / metric key | Unit | Measurement source | Notes |
+| --- | --- | --- | --- |
+| `compute.vcpu` | `vcpu_hour` | Host agent/site cell samples running VM vCPU allocation × running time | Aggregate by tenant/project/VM; sample interval configurable (default 1h, minimum 5m). |
+| `compute.memory` | `gib_hour` | Running VM configured memory × running time | GiB = 2^30 bytes; use configured allocation, not guest balloon stats. |
+| `storage.block` | `gib_month` | Ceph/RBD allocated/used capacity over the period | Average sampled GiB integrated over billing period (or documented policy); snapshots separate. |
+| `storage.object` | `gib_month` | RGW/object bucket sampled bytes | Optional when RGW is deployed. |
+| `storage.snapshot` | `gib_month` | Snapshot logical/allocated GiB over period | Reflect deleted snapshots for the period they existed. |
+| `storage.template_iso` | `gib_month` | Stored templates/ISOs per tenant/shared scope | Shared templates may be platform-funded; scope metadata explicit. |
+| `network.egress` / `network.ingress` | `gib` | Provider/site-cell counters | Optional; OVN counters per VM/network; never bill internal control traffic. |
+| `network.ip` | `ip_hour` | Static/floating IPAM allocations | Optional public/floating addresses only. |
+| `console.session` | `minute` | Console gateway session start/end events | Optional; audit session IDs, no session content. |
+| `operations.manual` | `operation` | Provider operation records | Operational metric only by default; optionally billable later. |
+
+### Stage 1 contracts (issue #98)
+
+- `UsageRecord`: `id`, `tenantId`, optional `projectId`, `resourceType`, `resourceId`, `metric`, `quantity`, `unit`, `periodStart`, `periodEnd`, `source` (`provider`/`site`/`manual`), `idempotencyKey`, `billableCandidate` (bool), safe `metadata`, `ingestedAt`; immutable, validated units/metrics, deduplicated by `idempotencyKey`, field-redacted.
+- `UsageRollup`/usage summary query: bounded grouped totals per tenant/project/site/resource/metric/period; no raw high-frequency series in core. Raw ledger remains in `skywriter-control`; core stores approved bounded rollups for UI/reports/export and future billing.
+- `Quota`/limit intent separate from billing: vCPU/RAM/storage/VM/IP/quota requests evaluated by policy/provider; usage projections show current vs limit; enforcement may be admission-time or provider-side.
+- Event/audit: `usage.recorded`, `usage.rolled_up`, `quota.threshold_reached` safe events; no secrets; tenant export includes tenant-scoped usage summaries per policy, excludes platform/operational-only counters as documented.
+
+### Later-stage billing plan (not stage 1 implementation)
+
+1. **Rate cards and pricing:** data-managed `RateCard` records (scope tenant/project/site/resource class/metric, unit price in token or currency, currency, cadence, tiers/included quantities, effective dates, priority, approval state); reuse existing service-catalogue pricing conventions `{unit: token|currency, amount, cadence, perSeat, currency}` and extend with `metric`/`resourceClass`; seed/demo only; maker-checker/audit; no hard-coded prices.
+2. **Statements/invoice drafts:** `BillingAccount`/cost center optional, period close idempotent, usage rollup × rate card with credits/adjustments/tax notes; export to external ERP/finance adapter; no payment credential storage/PCI in core or Skywriter.
+3. **Service-catalog/Work Plaza integration:** later link VM/storage/network request offerings to Skywriter provisioning/usage and subscription product inventory; preserve existing `Work Plaza`/service-catalogue snapshots and avoid duplicate billing logic.
+4. **Showback/chargeback reports:** usage/usage-cost reports by tenant/project/team/service/CI, export CSV/PDF, governance/audit retention; billing disabled by default until explicitly enabled by tenant/platform policy and legal/finance review.
+
+## 7. Secrets storage plan
+
+- **No secret values in Tiny Tickets core:** never in tenant/platform documents, API responses, audit summaries, exports/clones/backups, logs, frontend state or attachments. Core stores only secret references and non-secret metadata.
+- **`SecretRef` shape (planned):** `id`, `provider` (`openbao`/`vault`/`docker_secret`/`kubernetes_secret`/`dev_file`), `path`/`key` (non-secret locator), optional `version`, `purpose` (`bmc`/`site_join`/`mtls_client`/`object_store`/`console_signing`/`provider_api`...), `scope` (platform/site/host/tenant), `rotationPolicyDays`, `expiresAt`, `lastResolvedAt`, `lastRotatedAt`, `metadata` (non-secret labels only). Resolution happens in external Skywriter/secret-provider agents; core never sees values.
+- **External provider seam:** `SkywriterSecretStoreInterface`/provider adapter in external services (OpenBao/Vault preferred production; Kubernetes secrets/CSI or Docker secrets for container deployments; `dev_file`/env only for local dev). Core can expose secret-ref CRUD/status metadata through `SkywriterService` for admins, requiring `app:skywriter:secret.manage`/platform-admin authority and audited; resolving/using a ref is provider-side.
+- **Credential classes and lifecycle:** site enrollment/join tokens are one-time, short-lived, hashed at rest and rotated on re-enrollment; host-agent/site-cell mTLS certs issued by control PKI/Vault PKI with revocation; BMC/Redfish credentials scoped per host/site and never exposed to tenants; Ceph/RBD/object-store credentials per site/cluster; console session signing key rotated regularly; provider-to-core tokens are actorless service credentials from #69 with minimal scopes and revocation; no SSH interactive host login by default.
+- **Hardening/prerequisites:** production enrollment, BMC, console and host control gates depend on #13 (OIDC/MFA/session/auth audit) and #69 (actorless provider credentials, remote mTLS/SSRF/TLS/timeouts/audit); compose files use Docker secrets/read-only mounts, `.env.example` contains placeholders only; secret rotation/break-glass runbook documented; logs redact secret references where needed.
+- **Tiny Tickets-vs-external split:** core's existing `secrets.json` / encrypted write-only provider credentials may hold only the app-level provider credential metadata/hash needed to authenticate to `skywriter-control`; BMC/site/host/volume encryption/console secrets are external vault-only.
+
+## 8. Authorization, approvals and lifecycle plan
+
+- **Roles (planned namespaced):** `app:skywriter:platform_admin`, `app:skywriter:platform_operator`, `app:skywriter:site_operator`, `app:skywriter:tenant_operator`, `app:skywriter:viewer`, `app:skywriter:approver`, and provider service role(s) `app:skywriter:provider_agent` with permissions `app:skywriter:view`, `...manage`, `...approve`, `...execute`/`...operate`, `...provider.ingest`, `...provider.usage`, `...secret.manage`; exact split finalized in #91/#96. Roles are additive; team/project/tenant scopes follow existing patterns; platform fleet records require platform scope/role, tenant workload records follow tenant/project/team isolation.
+- **Approval/policy gates:** host enrollment, host reimage/retire, storage deletion/snapshot deletion, network/fabric changes, VM delete/console/privileged actions and quota changes follow configured policy; high-risk operations can require shared `ApprovalService` (four-eyes-aware) before provider hand-off. Read-only deployment rejects writes (`403 read_only`).
+- **Audit/events:** desired writes, approval decisions, provider callbacks, operation transitions, lease/epoch changes, secret-ref metadata changes, console session start/stop and usage ingest produce domain audit/event projections with safe details; Governance ledger source registers them; no raw secrets/host logs.
+- **Tenant lifecycle:** tenant-scoped Skywriter documents included in full export/clone/import with remapped tenant/user/project references; platform fleet records excluded; secretRefs exported as locators/metadata (never values) or stripped per policy; cascade deletion purges tenant-scoped records and leaves platform fleet records managed separately; offline migrations for persisted shape changes; archive/privacy providers for tenant records where applicable.
+- **CMDB correlation:** host/VM records can carry provenance references/CI links; reconciliation updates observed status/provenance without silently overwriting CMDB ownership/fields; ILA pointer is a property on KVM hosts as described in §3.5.
+
+## 9. Menu and UI naming — Microsoft style
+
+Use Microsoft Writing Style Guide conventions for Skywriter menus, navigation, buttons, fields and table headers:
+
+- **Sentence-style capitalization:** capitalize the first word and proper nouns only — `Virtual machines`, `Storage pools`, `Audit log`, `Site cells`, `Create host`, `Open console`. Do not use title case (`Virtual Machines`, `Storage Pools`) or all caps.
+- **Concise noun phrases for navigation; imperative verbs for actions.** No trailing periods. Use an ellipsis only when a command opens a dialog that needs more input (`Add storage pool…` if it always opens a dialog; otherwise `Add storage pool`).
+- **Consistent Microsoft-style terms:** `Sign in` (not `Log in`), `Email` (not `E-mail`), `On-premises` (not `on premise`), `Set up` (verb) vs `Setup` (noun), `Virtual machine` (not `VM` in visible labels; `VM` may appear in dense tables/metrics where space is constrained), `IP address`, `Data center` (or consistent local spelling), proper nouns `Skywriter`, `Tiny Tickets`, `ILA`, `KVM`, `Ceph`, `OVN`, `Redfish`.
+- **Planned navigation map (labels to implement in #91/#99):**
+  - Rail/sidebar app label: **Skywriter**
+  - Fleet: **Overview**, **Sites**, **Hosts**, **Virtual machines**
+  - Resources: **Storage**, **Networks**, **Templates**, **Images**
+  - Operations: **Operations**, **Approvals**, **Audit log**
+  - Administration (app-contributed admin section): **Skywriter settings** (under an appropriate Administration group, e.g. Infrastructure or Integrations; exact group follows existing admin grouping).
+  - Detail tabs/sections: **Desired state**, **Observed state**, **ILA pointer**, **Storage**, **Network**, **Operations**, **Approvals**, **Audit log**, **Secrets** (metadata only).
+- **Planned common actions:** `Add site`, `Add host`, `Enroll host`, `Create virtual machine`, `Start`, `Stop`, `Restart`, `Delete`, `Open console`, `Create pool`, `Create volume`, `Create snapshot`, `Clone template`, `Create network`, `Create subnet`, `Approve`, `Reject`, `Request changes`, `Retry operation`, `Refresh`.
+- **Forms/validation copy:** sentence case labels (`Display name`, `ILA pointer`, `Host name`, `Site`, `CPU cores`, `Memory (GiB)`), help text short and plain, errors state what to fix. All new strings go through stable i18n keys in `en`/`de`/`ru`; preserve proper nouns and Microsoft-style sentence case in English.
+
+## 10. Stage 1 slices and GitHub mapping
+
+| Issue | Slice | Primary outcome |
+| --- | --- | --- |
+| **#91** | Foundation: app contract, roles/policies, storage, provider seam, UI shell | `skywriter` manifest/app registered and testable against the local mock provider; sentence-case UI scaffold; no external infra dependency. |
+| **#92** | Docker/OCI images, compose profiles and core communication contract | Core image + external Skywriter service image build/compose contracts, health/mTLS/token boundaries, `skywriter_settings` HTTP/local provider configuration, contract smoke tests. |
+| **#93** | Sites, KVM hosts, ILA pointer and observed inventory | Site/host lifecycle, enrollment policy gate, `ilaRef` property/UI/API, desired vs observed projections, provider operation slice. |
+| **#94** | Storage pools/volumes and network/subnet/IPAM intent | Ceph/RBD storage pool/volume/snapshot and OVN/VLAN/network/subnet desired models, provider operations, quota counters/usage hooks. |
+| **#95** | Virtual machine shell lifecycle and console gateway | `VmSpec`/`VirtualMachine` create/define/start/stop/delete, templates/snapshots/clones, console session hand-off/audit, provider/local-mock vertical slice. |
+| **#96** | Approvals, operation leases/epochs, events/audit, tenant lifecycle | High-risk approval hooks, operation/lease state machine, provider callbacks, event/notification/audit projections, transfer/clone/delete/read-only/archive/privacy coverage. |
+| **#97** | Secrets provider contract and credential hardening | `SecretRef` model, external secret-store contract, dev Docker secrets pattern, no-secret export/API/log guarantee, rotation/revocation/prerequisite docs and tests. |
+| **#98** | Usage metering and later per-use billing contracts | `UsageRecord`/rollup ingestion/query, meter/unit validation, quota/usage projections, billing contracts/schema (disabled by default), later rate-card/statement plan. |
+| **#99** | End-to-end mock-provider verification, demo fixtures and docs/OpenAPI/i18n | Seed/demo fixtures, provider contract conformance tests, PHP/DOM tests, OpenAPI/i18n/docs links, stage 1 acceptance checklist and M2 hand-off list. |
+
+### Stage 1 acceptance gates
+
+- `npm run test:all` remains green; no new PHP/core dependencies or external binaries are required for the default install/test/demo.
+- App enablement, roles/scopes, tenant/platform isolation, approvals, read-only, transfer/clone/delete and mock-provider desired → operation/lease → observed → audit/event flow are covered by PHP/DOM/OpenAPI/i18n tests.
+- HTTP provider adapter uses existing remote hardening (allowlist/TLS/mTLS, timeouts, response limits, idempotency, SSRF policy) and has fake-transport tests; external services communicate only through core API contracts, never core storage.
+- Compose reference and image definitions validate without committed secrets; secrets are references/external only and documented rotation works.
+- Menu/button/field names follow the Microsoft-style convention in §9; en/de/ru keys are complete.
+- `docs/skywriter.md`, `docs/itsm-modules.md`, `docs/design-system.md`, `docs/security.md`, `README.md` docs index and product model link to the plan and accurately distinguish stage 1 from stage 2/M2.
+
+## 11. Risks and open decisions
+
+- **Provider implementation language/bus:** external repo may choose Go/Rust/Python and DB/NATS/Temporal; stage 1 contracts keep those behind the HTTP/provider boundary. Revisit NATS/Temporal only when scale/M2 requires durable multi-step workflows.
+- **Platform-scoped storage:** Tiny Tickets currently has tenant volumes and platform control files; platform fleet records need an explicit platform-app storage contract (planned in #91) rather than abusing a tenant volume.
+- **Host-agent container privileges:** host runtime requires explicit host mounts/capabilities; provide a systemd/package alternative and document the container threat model. Never grant host-agent access to Tiny Tickets core data/secrets.
+- **ILA contract:** `ilaRef` is planned as an external pointer property `{id, url?, label?, lastResolvedAt?}`. If ILA exposes a lookup API, add an asynchronous optional adapter; core display/save must remain resilient without ILA availability.
+- **Billing/tax/ERP:** stage 1 records usage only; later stages need finance/legal decisions on units, rounding, included quotas, currency/token conversion, tax and invoice numbering before enabling billing.
+- **Identity federation:** future enterprise installs may use OIDC/federated identity (#13/#89); stage 1 keeps Tiny Tickets as identity source and external Skywriter services as service consumers, not a second IdP.
