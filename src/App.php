@@ -72,6 +72,8 @@ use TinyTickets\Governance\Audit\LifecycleAuditSource;
 use TinyTickets\Governance\Audit\ComplianceAuditSource;
 use TinyTickets\Governance\Audit\PrivacyAuditSource;
 use TinyTickets\Governance\Audit\DataManagementAuditSource;
+use TinyTickets\Governance\Audit\DomainEventAuditSource;
+use TinyTickets\Services\DomainEventPipeline;
 use TinyTickets\Governance\Audit\AppGrantAuditSource;
 use TinyTickets\Governance\Audit\AppCredentialAuditSource;
 use TinyTickets\Governance\Audit\DrawerConnectorAuditSource;
@@ -424,6 +426,16 @@ final class App
         $this->dataListsRepo = new JsonDataListRepository($this->store);
         $this->fulfilmentHooks = new FulfilmentHookRegistry();
         $this->appEvents = new AppEventService($this->store);
+        $this->domainAuditService = new \TinyTickets\Services\DomainAuditService($this->store, $this->readOnly);
+        $this->domainEvents = new DomainEventPipeline($this->appEvents, $this->userNotifications, $this->domainAuditService, $this->usersRepo, $this->itsm, $this->readOnly);
+        $this->domainEventPipeline = $this->domainEvents;
+        $this->domainEventRegistry = $this->domainEvents;
+        foreach ($this->appRuntime->all() as $provider) {
+            $definitions = $provider->domainEvents();
+            if ($definitions !== []) {
+                $this->domainEvents->registerDefinitions($definitions);
+            }
+        }
         $appConfig = $this->itsm->get('app', []);
         $this->sequenceRepo = new JsonSequenceRepository(
             $this->store,
@@ -607,6 +619,7 @@ final class App
         $this->dataChangeService = new DataChangeService($this->store, $this->dataAdminRegistry, $this->authorization);
         $this->dataAuditService = new DataAuditService($this->store, $this->dataAdminRegistry, $this->authorization);
         $this->governanceAuditSources = new GovernanceAuditSourceRegistry();
+        $this->governanceAuditSources->register(new DomainEventAuditSource($this->domainAuditService));
         $this->governanceEvidenceProviders = new GovernanceEvidenceProviderRegistry();
         foreach ($this->appRuntime->all() as $provider) {
             $provider->registerGovernance($this);

@@ -214,6 +214,61 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         return $params;
     }
 
+    public function domainEvents(): array
+    {
+        $defs = [];
+        $entities = [
+            'ticket.created' => ['ticket', 'ticketId', 'reference', ['status', 'priority', 'groupId', 'version']],
+            'ticket.updated' => ['ticket', 'ticketId', 'reference', ['status', 'previousStatus', 'version', 'commentId', 'visibility']],
+            'ticket.closed' => ['ticket', 'ticketId', 'reference', ['status', 'previousStatus', 'version']],
+            'ticket.status_changed' => ['ticket', 'ticketId', 'reference', ['status', 'fromStatus', 'toStatus', 'version']],
+            'ticket.comment_added' => ['ticket', 'ticketId', 'reference', ['status', 'version', 'commentId', 'visibility']],
+            'service_request.created' => ['service_request', 'serviceRequestId', 'reference', ['status', 'priority', 'catalogueItemId']],
+            'service_request.approved' => ['service_request', 'serviceRequestId', 'reference', ['status', 'priority', 'catalogueItemId']],
+            'service_request.rejected' => ['service_request', 'serviceRequestId', 'reference', ['status', 'priority', 'catalogueItemId']],
+            'service_request.fulfilled' => ['service_request', 'serviceRequestId', 'reference', ['status', 'priority', 'catalogueItemId']],
+            'service_request.cancelled' => ['service_request', 'serviceRequestId', 'reference', ['status', 'priority', 'catalogueItemId']],
+            'task.created' => ['task', 'taskId', 'title', ['parentType', 'parentId', 'status', 'assigneeId', 'dueAt']],
+            'task.updated' => ['task', 'taskId', 'title', ['parentType', 'parentId', 'status', 'assigneeId', 'dueAt']],
+            'task.assigned' => ['task', 'taskId', 'title', ['parentType', 'parentId', 'status', 'assigneeId', 'dueAt']],
+            'task.due' => ['task', 'taskId', 'title', ['parentType', 'parentId', 'status', 'assigneeId', 'dueAt']],
+            'approval.created' => ['approval', 'approvalId', 'title', ['parentType', 'parentId', 'mode', 'status']],
+            'approval.decided' => ['approval', 'approvalId', 'title', ['parentType', 'parentId', 'status', 'selfApproved']],
+            'approval.delegated' => ['approval', 'approvalId', 'title', ['parentType', 'parentId', 'stepId', 'toUserId']],
+            'approval.cancelled' => ['approval', 'approvalId', 'title', ['parentType', 'parentId', 'status']],
+            'approval.expired' => ['approval', 'approvalId', 'title', ['parentType', 'parentId', 'status', 'dueAt']],
+        ];
+        foreach ($entities as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
+            $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::event('tiny_tickets', $type, $entityType, $idKey, $refKey);
+            $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::audit('tiny_tickets', $type, $entityType, $idKey, $refKey, $detailKeys, $type === 'ticket.closed' ? 'info' : 'success');
+        }
+        $notificationTypes = [
+            'tiny_tickets' => [
+                'ticket_assigned', 'ticket_queue', 'ticket_status', 'ticket_reply',
+                'task_assigned', 'task_due',
+                'approval_requested', 'approval_approved', 'approval_rejected',
+                'approval_cancelled', 'approval_expired', 'approval_delegated',
+            ],
+            'work_plaza' => [
+                'approval_requested', 'approval_approved', 'approval_rejected',
+                'approval_cancelled', 'approval_expired', 'approval_delegated',
+                'service_request_approved', 'service_request_rejected', 'service_request_status',
+                'service_request_follow_up', 'service_request_approval_requested',
+            ],
+            'governance' => [
+                'task_assigned', 'task_due',
+                'approval_requested', 'approval_approved', 'approval_rejected',
+                'approval_cancelled', 'approval_expired', 'approval_delegated',
+            ],
+        ];
+        foreach ($notificationTypes as $appId => $types) {
+            foreach ($types as $type) {
+                $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::notification($appId, $type);
+            }
+        }
+        return $defs;
+    }
+
     public function modules(): array
     {
         return [
@@ -370,7 +425,8 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->tenantQuotas,
             $app->fieldAccess,
             $app->knowledgeRepo,
-            $app->userNotificationService
+            $app->userNotificationService,
+            $app->domainEvents
         );
         $app->majorIncidentService = new MajorIncidentService(
             $app->ticketsRepo,
@@ -401,7 +457,7 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
         );
         $app->problemService = new ProblemService($app->problemsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->ticketsRepo, $app->changesRepo, $app->itsm, $app->categoryService, $app->customerService, $app->appContracts->require('scope_crepe.references', \TinyTickets\Contracts\ProjectReferenceContractInterface::class), $app->authorization, $app->appEvents);
         $app->serviceCatalogService = new ServiceCatalogService($app->serviceCatalogRepo, $app->usersRepo, $app->groupsRepo, $app->customerContactsRepo, $app->contractsRepo, $app->itsm, $app->dataListService, $app->assetsRepo);
-        $app->serviceRequestService = new ServiceRequestService($app->serviceRequestsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->categoryService, $app->dataListService, $app->customerService, $app->directoryProvisioning, $app->serviceCatalogService, $app->approvalsRepo, $app->sla, $app->fulfilmentHooks, $app->approvalPolicyService, $app->authorization, $app->appEvents, $app->fieldAccess, $app->userNotificationService);
+        $app->serviceRequestService = new ServiceRequestService($app->serviceRequestsRepo, $app->sequenceRepo, $app->assetsRepo, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->categoryService, $app->dataListService, $app->customerService, $app->directoryProvisioning, $app->serviceCatalogService, $app->approvalsRepo, $app->sla, $app->fulfilmentHooks, $app->approvalPolicyService, $app->authorization, $app->appEvents, $app->fieldAccess, $app->userNotificationService, $app->domainEvents);
         $app->knowledgeService = new KnowledgeService(
             $app->knowledgeRepo,
             $app->sequenceRepo,
@@ -420,8 +476,8 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->ticketsRepo, $app->changesRepo, $app->problemsRepo, $app->serviceRequestsRepo, $app->pirRepo,
             $app->ticketService, $app->changeService, $app->problemService, $app->serviceRequestService, $app->pirService
         );
-        $app->taskService = new TaskService($app->tasksRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->userNotificationService);
-        $app->approvalService = new ApprovalService($app->approvalsRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->approvalPolicyService, $app->authorization, $app->userNotificationService);
+        $app->taskService = new TaskService($app->tasksRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->authorization, $app->userNotificationService, $app->domainEvents);
+        $app->approvalService = new ApprovalService($app->approvalsRepo, $app->workflowParents, $app->usersRepo, $app->groupsRepo, $app->itsm, $app->approvalPolicyService, $app->authorization, $app->userNotificationService, $app->domainEvents);
         $app->tinyTicketsPortalApi = new TinyTicketsPortalApi(
             $app->ticketsRepo,
             $app->ticketService,
@@ -437,7 +493,8 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->itsm,
             $app->appGrants,
             $app->authorization,
-            $app->userNotificationService
+            $app->userNotificationService,
+            $app->domainEvents
         );
         $app->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($app->customerService, $app->appGrants);
         $app->viewService = new ViewService(

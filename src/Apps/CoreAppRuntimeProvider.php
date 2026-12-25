@@ -48,6 +48,7 @@ final class CoreAppRuntimeProvider extends AbstractAppRuntimeProvider
             'report_subscriptions.json' => $this->doc('report_subscriptions.json', ['namespace' => 'core']),
             'report_runs.json' => $this->doc('report_runs.json', ['namespace' => 'core']),
             'user_notifications.json' => $this->doc('user_notifications.json', ['namespace' => 'core']),
+            'domain_audit.json' => $this->doc('domain_audit.json', ['namespace' => 'core']),
         ];
     }
     public function modules(): array

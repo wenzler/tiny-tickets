@@ -25,6 +25,7 @@ final class ServiceRequestService
         private readonly ?AppEventService $events = null,
         private readonly ?FieldAccessService $fields = null,
         private readonly ?UserNotificationService $userNotifications = null,
+        private readonly ?DomainEventPipeline $domainEvents = null,
     ) {}
     private function allows(AuthContextDTO $ctx, string $permission): bool { return $this->authorization !== null ? $this->authorization->allowsCapability($ctx, $permission) : $ctx->can($permission); }
     /** @param string[] $permissions */
@@ -216,7 +217,7 @@ final class ServiceRequestService
             $this->event($r,'service_request_approval_requested',$ctx,'Submitted for manager approval.');
         }
         $this->requests->save($r);
-        $this->events?->emit($ctx, 'tiny_tickets', 'service_request.created', [
+        $this->publishDomainEvent($ctx, 'tiny_tickets', 'service_request.created', [
             'serviceRequestId' => $r->id,
             'reference' => $r->reference,
             'status' => $r->status,
@@ -246,15 +247,27 @@ final class ServiceRequestService
             true, false, $now, $now
         );
         $this->approvals->save($approval);
-        $this->userNotifications?->notifyApprovalPending(
-            $ctx->tenant->id,
-            $approval,
-            $request->reference,
-            UserNotificationService::actionHrefFor('service_request', $request->id, true),
-            $ctx->user->id,
-            $ctx->user->name,
-            'work_plaza'
-        );
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notifyApprovalPending(
+                $ctx,
+                $approval,
+                $request->reference,
+                UserNotificationService::actionHrefFor('service_request', $request->id, true),
+                $ctx->user->id,
+                $ctx->user->name,
+                'work_plaza'
+            );
+        } elseif ($this->userNotifications !== null) {
+            $this->userNotifications->notifyApprovalPending(
+                $ctx->tenant->id,
+                $approval,
+                $request->reference,
+                UserNotificationService::actionHrefFor('service_request', $request->id, true),
+                $ctx->user->id,
+                $ctx->user->name,
+                'work_plaza'
+            );
+        }
     }
     public function applyApprovalDecision(AuthContextDTO $ctx,string $id,string $decision,string $note=''): ServiceRequestDTO {
         if(!$this->allowsAny($ctx,['app:tiny_tickets:approvals.decide','app:tiny_tickets:approvals.manage','app:tiny_tickets:service_requests.approve'])) throw HttpException::forbidden('You do not have permission to decide service request approvals.');
@@ -278,7 +291,7 @@ final class ServiceRequestService
         }
         $r->updatedAt=$now; $this->transitionClock($r,$fromStatus,$r->status,$ctx,$now); $this->requests->save($r);
         $eventType = $r->status === 'approved' ? 'service_request.approved' : 'service_request.rejected';
-        $this->events?->emit($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
+        $this->publishDomainEvent($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
         $approvalId = '';
         foreach ($this->approvalsFor($r) as $approvalRow) {
             if (in_array($approvalRow->status, ['approved', 'rejected'], true)) {
@@ -307,7 +320,7 @@ final class ServiceRequestService
         $eventMap = ['approve' => 'service_request.approved', 'reject' => 'service_request.rejected', 'fulfill' => 'service_request.fulfilled', 'cancel' => 'service_request.cancelled'];
         if (isset($eventMap[$action])) {
             $eventType = $eventMap[$action];
-            $this->events?->emit($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
+            $this->publishDomainEvent($ctx, 'tiny_tickets', $eventType, ['serviceRequestId' => $r->id, 'reference' => $r->reference, 'status' => $r->status, 'priority' => $r->priority, 'catalogueItemId' => $r->catalogueItemId], $eventType . ':' . $r->id . ':' . $r->updatedAt);
         }
         if($action==='fulfill' && $this->fulfilmentHooks!==null){
             $item=($r->catalogueItemId!==null && $this->catalogue!==null) ? $this->catalogue->find($r->tenantId,$r->catalogueItemId) : null;
@@ -394,23 +407,50 @@ final class ServiceRequestService
     /** @param array<string, mixed> $params */
     private function notifyRequesterStatus(ServiceRequestDTO $r, AuthContextDTO $ctx, string $type, array $params, string $dedupeSuffix, ?string $approvalId = null): void
     {
-        if ($this->userNotifications === null) {
+        if ($r->requestedById === null || $r->requestedById === '') {
             return;
         }
         $dedupePrefix = $approvalId !== null ? 'approval:' . $approvalId : 'service_request:' . $r->id;
+        $actionHref = UserNotificationService::actionHrefFor('service_request', $r->id, false);
+        $notificationParams = array_merge(['reference' => $r->reference, 'status' => $r->status], $params);
+        $dedupeKey = $dedupePrefix . ':' . $type . ':' . $dedupeSuffix;
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notify($ctx, 'work_plaza', $type, [
+                'recipientIds' => [$r->requestedById],
+                'entityType' => 'service_request',
+                'entityId' => $r->id,
+                'reference' => $r->reference,
+                'actionHref' => $actionHref,
+                'params' => $notificationParams,
+                'dedupeKey' => $dedupeKey,
+            ]);
+            return;
+        }
+        if ($this->userNotifications === null) {
+            return;
+        }
         $this->userNotifications->notifyMany($r->tenantId, [$r->requestedById], [
             'appId' => 'work_plaza',
             'type' => $type,
             'entityType' => 'service_request',
             'entityId' => $r->id,
             'reference' => $r->reference,
-            'actionHref' => UserNotificationService::actionHrefFor('service_request', $r->id, false),
+            'actionHref' => $actionHref,
             'actorId' => $ctx->user->id,
             'actorName' => $ctx->user->name,
-            'params' => array_merge(['reference' => $r->reference, 'status' => $r->status], $params),
-            'dedupeKey' => $dedupePrefix . ':' . $type . ':' . $dedupeSuffix,
+            'params' => $notificationParams,
+            'dedupeKey' => $dedupeKey,
         ]);
     }
 
     private function event(ServiceRequestDTO $r,string $type,AuthContextDTO $ctx,string $msg,array $meta=[]): void { $r->events[]=new TimelineEventDTO(Ids::new('evt'),$type,Dates::now(),$ctx->user->id,$ctx->user->name,TimelineEventDTO::VISIBILITY_INTERNAL,$msg,$meta); }
+
+    private function publishDomainEvent(AuthContextDTO $ctx, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null): void
+    {
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->publish($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
+            return;
+        }
+        $this->events?->emit($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
+    }
 }

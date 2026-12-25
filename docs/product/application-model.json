@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.25.4",
+  "modelVersion": "2026.12.25.5",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -3530,9 +3530,9 @@
     {
       "id": "domain_event_notification_audit_pipeline",
       "label": "Declarative domain event, notification and audit pipeline",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "Publish one typed domain event from app services and let core definitions handle app events/webhooks, in-app notifications, dedupe/recipient resolution/redaction and audit projections consistently.",
+      "summary": "Implemented DomainEventPipeline with declarative event, notification and audit projection definitions registered by runtime providers without core switchboard edits; core applies payload/param sanitisation, recipient resolvers (user/role/group/queue/owner/assignee/requester/approval steps), dedupe/cap, actorless actorType=app audit, read-only no-op behaviour, outbox/webhook event emission and governance audit ledger source. Migrated tasks, approvals, incident updates, service request/Work Plaza follow-ups and Sale Sail offer approval calls.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -3541,7 +3541,16 @@
       "views": [
         "admin_governance"
       ],
-      "sourcePaths": [],
+      "sourcePaths": [
+        "src/Domain/DomainEventDefinition.php",
+        "src/Domain/DomainEventSanitizer.php",
+        "src/Domain/NotificationDefinition.php",
+        "src/Domain/AuditProjectionDefinition.php",
+        "src/Domain/DomainDefinitionFactory.php",
+        "src/Services/DomainEventPipeline.php",
+        "src/Services/DomainAuditService.php",
+        "src/Governance/Audit/DomainEventAuditSource.php"
+      ],
       "docs": [
         "docs/architecture-modules.md",
         "docs/user-notifications.md",
@@ -5457,7 +5466,7 @@
     {
       "id": "gap_domain_event_notification_audit",
       "title": "Domain events, notifications and audit projections are wired manually per service",
-      "description": "In-app notifications, app event outbox entries and audit records are emitted by hand in each domain service with repeated recipient/dedupe/redaction plumbing. A declarative event/notification/audit pipeline is needed (#85).",
+      "description": "Implemented declarative domain event/notification/audit pipeline and definitions, migrated tasks/approvals/incidents/Work Plaza/Sale Sail call sites through it, added safe payload/param sanitisation, actorless app audit attribution, dedupe/bounded notifications and governance audit source with parity tests (#85).",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -5468,7 +5477,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#85"
       ]

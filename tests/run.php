@@ -25107,6 +25107,190 @@ test('generic provider operation dispatcher exposes provider operations locally 
     ok(isset($transferred['organisation']['id'], $transferred['contact']['id']), 'Sale Sail HTTP customer adapter performs transfer through generic operation path');
 });
 
+
+test('declarative domain event pipeline publishes events with recipient resolution, sanitised notifications, dedupe, actorless audit and read-only safety', function () use ($app, &$adminCtx, $config): void {
+    $tag = bin2hex(random_bytes(3));
+    $ctx = $app->auth->contextForUser($adminCtx->user, $adminCtx->tenant->id);
+    $tenantId = $ctx->tenant->id;
+    $group = $app->groupService->create($ctx, ['name' => 'Domain Event Group ' . $tag, 'code' => 'DE-' . strtoupper($tag)]);
+    $recipient = $app->userService->create($ctx, [
+        'name' => 'Domain Event Recipient ' . $tag,
+        'email' => 'domain.event.' . $tag . '@northwind.example',
+        'role' => 'app:tiny_tickets:service_requester',
+        'password' => 'Str0ngPassword!123',
+        'active' => true,
+        'groupIds' => [$group->id],
+    ]);
+    $eventType = 'probe.event.' . $tag;
+    $notifyType = 'probe_notified_' . $tag;
+    $eventDefinition = new \TinyTickets\Domain\DomainEventDefinition(
+        appId: 'tiny_tickets',
+        type: $eventType,
+        version: 2,
+        entityType: 'probe',
+        entityIdKey: 'probeId',
+        referenceKey: 'reference',
+    );
+    $userNotification = new \TinyTickets\Domain\NotificationDefinition(
+        id: 'probe.user.' . $tag,
+        appId: 'tiny_tickets',
+        type: $notifyType,
+        eventType: $eventType,
+        recipients: ['kind' => 'user', 'path' => 'assigneeId'],
+        entityType: 'probe',
+        entityId: '{probeId}',
+        reference: '{reference}',
+        actionHref: '#/probe/{probeId}',
+        params: static fn (\TinyTickets\Dto\AuthContextDTO $actor, array $data): array => [
+            'reference' => $data['reference'] ?? '',
+            'safe' => $data['safe'] ?? '',
+            'body' => $data['body'] ?? '',
+            'internalNote' => $data['internalNote'] ?? '',
+            'password' => $data['password'] ?? '',
+            'apiToken' => $data['apiToken'] ?? '',
+        ],
+        dedupeKey: 'probe:' . $tag . ':{probeId}',
+    );
+    $roleNotification = new \TinyTickets\Domain\NotificationDefinition(
+        id: 'probe.role.' . $tag,
+        appId: 'tiny_tickets',
+        type: 'probe_role_' . $tag,
+        eventType: $eventType,
+        recipients: ['kind' => 'role', 'roleId' => 'app:tiny_tickets:service_requester'],
+        entityType: 'probe',
+        entityId: '{probeId}',
+        reference: '{reference}',
+        actionHref: '#/probe/{probeId}',
+        params: ['reference' => '{reference}'],
+        dedupeKey: 'probe-role:' . $tag . ':{probeId}',
+    );
+    $groupNotification = new \TinyTickets\Domain\NotificationDefinition(
+        id: 'probe.group.' . $tag,
+        appId: 'tiny_tickets',
+        type: 'probe_group_' . $tag,
+        eventType: $eventType,
+        recipients: ['kind' => 'group', 'path' => 'groupId'],
+        entityType: 'probe',
+        entityId: '{probeId}',
+        reference: '{reference}',
+        actionHref: '#/probe/{probeId}',
+        params: ['reference' => '{reference}'],
+        dedupeKey: 'probe-group:' . $tag . ':{probeId}',
+    );
+    $auditProjection = new \TinyTickets\Domain\AuditProjectionDefinition(
+        id: 'probe.audit.' . $tag,
+        appId: 'tiny_tickets',
+        eventType: $eventType,
+        action: 'probe.entity_updated',
+        summary: 'Probe {reference} updated',
+        targetType: 'probe',
+        targetId: '{probeId}',
+        targetLabel: '{reference}',
+        details: static fn (\TinyTickets\Dto\AuthContextDTO $actor, array $data): array => [
+            'safe' => $data['safe'] ?? '',
+            'body' => $data['body'] ?? '',
+            'internalNote' => $data['internalNote'] ?? '',
+            'apiToken' => $data['apiToken'] ?? '',
+        ],
+        outcome: 'success',
+    );
+    $app->domainEvents->registerDefinitions([$eventDefinition, $userNotification, $roleNotification, $groupNotification, $auditProjection]);
+    $payload = [
+        'probeId' => 'prb_' . $tag,
+        'reference' => 'PROBE-' . $tag,
+        'assigneeId' => $recipient->id,
+        'groupId' => $group->id,
+        'safe' => 'safe-value',
+        'body' => 'secret body text',
+        'internalNote' => 'internal secret note',
+        'password' => 'super-secret-password',
+        'apiToken' => 'tt_secret_token',
+    ];
+    $event = $app->domainEvents->publish($ctx, 'tiny_tickets', $eventType, $payload, 'probe.event:' . $tag);
+    same(2, $event['version'] ?? null, 'published event uses registered version');
+    same('ticket.created' !== $eventType, true);
+    ok(!array_key_exists('body', $event['payload'] ?? []) && !array_key_exists('internalNote', $event['payload'] ?? []) && !array_key_exists('password', $event['payload'] ?? []) && !array_key_exists('apiToken', $event['payload'] ?? []), 'event payload drops body/internal/secret fields');
+    same('PROBE-' . $tag, $event['payload']['reference'] ?? null);
+    same('probe', $event['entity']['type'] ?? null);
+    same('prb_' . $tag, $event['entity']['id'] ?? null);
+
+    $recipientUser = $app->usersRepo->findById($recipient->id);
+    $recipientCtx = $app->auth->contextForUser($recipientUser);
+    $inbox = $app->userNotificationsRepo->forUser($tenantId, $recipient->id);
+    $byType = [];
+    foreach ($inbox as $notification) {
+        $byType[$notification->type] = $notification;
+    }
+    ok(isset($byType[$notifyType], $byType['probe_role_' . $tag], $byType['probe_group_' . $tag]), 'declarative user, role and group/queue recipient resolvers deliver notifications');
+    $notified = $byType[$notifyType];
+    same('probe', $notified->entityType);
+    same('prb_' . $tag, $notified->entityId);
+    same('#/probe/prb_' . $tag, $notified->actionHref);
+    same('safe-value', $notified->params['safe'] ?? null);
+    ok(!array_key_exists('body', $notified->params) && !array_key_exists('internalNote', $notified->params) && !array_key_exists('password', $notified->params) && !array_key_exists('apiToken', $notified->params), 'notification params drop body/internal/secret fields');
+    ok(!str_contains(json_encode($inbox), 'internal secret note') && !str_contains(json_encode($inbox), 'super-secret-password') && !str_contains(json_encode($inbox), 'tt_secret_token'), 'stored notifications never contain leaked notes or secrets');
+
+    $auditRows = array_values(array_filter($app->domainAuditService->rowsForTenant($tenantId), static fn (array $row): bool => ($row['eventType'] ?? '') === $eventType));
+    same(1, count($auditRows), 'audit projection writes one tenant audit entry for the event');
+    same('probe.entity_updated', $auditRows[0]['action'] ?? null);
+    same('prb_' . $tag, $auditRows[0]['targetId'] ?? null);
+    same('PROBE-' . $tag, $auditRows[0]['targetLabel'] ?? null);
+    ok(!str_contains((string) json_encode($auditRows[0]), 'secret body text') && !str_contains((string) json_encode($auditRows[0]), 'internal secret note') && !str_contains((string) json_encode($auditRows[0]), 'super-secret-password'), 'audit details are sanitised');
+    same($ctx->user->id, $auditRows[0]['actorId'] ?? null);
+    // Governance source compatibility is verified through the registered source registry.
+    ok($app->governanceAuditSources->get('domain_events') !== null, 'domain event audit source registered with governance ledger');
+
+    // Duplicate publish with the same idempotency key deduplicates event, notifications and audit.
+    $app->domainEvents->publish($ctx, 'tiny_tickets', $eventType, $payload, 'probe.event:' . $tag);
+    same(1, count(array_filter($app->userNotificationsRepo->forUser($tenantId, $recipient->id), static fn ($n): bool => $n->type === $notifyType)), 'duplicate publish does not duplicate user notifications');
+    same(1, count(array_filter($app->domainAuditService->rowsForTenant($tenantId), static fn (array $row): bool => ($row['eventType'] ?? '') === $eventType)), 'duplicate publish does not duplicate audit entries');
+
+    // Actorless provider principal publishes with actorType=app and no actorId in audit.
+    $actorlessCtx = new \TinyTickets\Dto\AuthContextDTO(
+        user: null,
+        tenant: $ctx->tenant,
+        permissions: [],
+        callingApp: 'tiny_tickets',
+        appScopes: ['service_catalog:read'],
+        appProvider: 'tiny_tickets',
+        appTokenId: 'tok_actorless_probe',
+        appTokenExpiresAt: time() + 60,
+        actorType: 'app',
+        credentialId: 'cred_probe',
+        credentialVersion: 1,
+        actorLabel: 'Probe App',
+        actorless: true,
+    );
+    $actorlessPayload = $payload;
+    $actorlessPayload['probeId'] = 'prb_actorless_' . $tag;
+    $app->domainEvents->publish($actorlessCtx, 'tiny_tickets', $eventType, $actorlessPayload, 'probe.event.actorless:' . $tag);
+    $actorlessAudit = array_values(array_filter(
+        $app->domainAuditService->rowsForTenant($tenantId),
+        static fn (array $row): bool => ($row['eventType'] ?? '') === $eventType && ($row['targetId'] ?? '') === 'prb_actorless_' . $tag
+    ));
+    same(1, count($actorlessAudit), 'actorless event writes audit projection');
+    same('app', $actorlessAudit[0]['actorType'] ?? null, 'actorless audit records actorType=app');
+    ok(array_key_exists('actorId', $actorlessAudit[0]) && $actorlessAudit[0]['actorId'] === null, 'actorless audit actorId is explicitly null');
+    same(true, $actorlessAudit[0]['actorless'] ?? false);
+    ok(!isset($actorlessAudit[0]['actorId']), 'actorless audit carries no user row id');
+
+    // Read-only deployment: notifications/audit projections are no-ops and no event write occurs.
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roEventType = 'probe.readonly.' . $tag;
+    $roApp->domainEvents->registerDefinitions([
+        new \TinyTickets\Domain\DomainEventDefinition('tiny_tickets', $roEventType, 1, 'probe', 'probeId', 'reference'),
+        new \TinyTickets\Domain\NotificationDefinition('probe.ro.notify.' . $tag, 'tiny_tickets', 'probe_ro_' . $tag, $roEventType, ['kind' => 'user', 'path' => 'assigneeId'], 'probe', '{probeId}', '{reference}', '#/probe/{probeId}', [], 'probe-ro:' . $tag . ':{probeId}'),
+        new \TinyTickets\Domain\AuditProjectionDefinition('probe.ro.audit.' . $tag, 'tiny_tickets', $roEventType, 'probe.ro_action', 'RO {reference}', 'probe', '{probeId}', '{reference}'),
+    ]);
+    $roCtx = $roApp->auth->contextForUser($recipientUser, $tenantId);
+    $roResult = $roApp->domainEvents->publish($roCtx, 'tiny_tickets', $roEventType, $actorlessPayload, 'probe.ro:' . $tag);
+    same([], $roResult, 'read-only publication writes no event');
+    same(0, $roApp->domainEvents->notify($roCtx, 'tiny_tickets', 'probe_ro_' . $tag, ['recipientIds' => [$recipient->id]]), 'read-only notification projection returns zero');
+    same(0, count(array_filter($roApp->domainAuditService->rowsForTenant($tenantId), static fn (array $row): bool => ($row['eventType'] ?? '') === $roEventType)), 'read-only audit projection writes nothing');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

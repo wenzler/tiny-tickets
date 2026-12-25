@@ -27,6 +27,22 @@ final class WorkPlazaAppProvider extends AbstractAppRuntimeProvider
             'work_plaza_products.json' => $this->doc('work_plaza_products.json', ['archiveType' => 'work_plaza_products']),
         ];
     }
+    public function domainEvents(): array
+    {
+        return [
+            \TinyTickets\Domain\DomainDefinitionFactory::event('work_plaza', 'request.submitted', 'service_request', 'requestId', null),
+            \TinyTickets\Domain\DomainDefinitionFactory::audit('work_plaza', 'request.submitted', 'service_request', 'requestId', 'requestId', ['status', 'catalogueItemId'], 'success'),
+            \TinyTickets\Domain\DomainDefinitionFactory::event('work_plaza', 'product.requested', 'work_plaza_product', 'productId', null),
+            \TinyTickets\Domain\DomainDefinitionFactory::audit('work_plaza', 'product.requested', 'work_plaza_product', 'productId', 'requestId', ['status', 'productAction', 'requestId'], 'info'),
+            \TinyTickets\Domain\DomainDefinitionFactory::event('work_plaza', 'request.action', 'service_request', 'requestId', 'reference'),
+            \TinyTickets\Domain\DomainDefinitionFactory::audit('work_plaza', 'request.action', 'service_request', 'requestId', 'reference', ['action', 'status'], 'success'),
+            \TinyTickets\Domain\DomainDefinitionFactory::event('work_plaza', 'request.follow_up', 'service_request', 'requestId', 'reference'),
+            \TinyTickets\Domain\DomainDefinitionFactory::audit('work_plaza', 'request.follow_up', 'service_request', 'requestId', 'reference', ['status', 'eventId'], 'info'),
+            \TinyTickets\Domain\DomainDefinitionFactory::event('work_plaza', 'request.decision', 'service_request', 'requestId', 'reference'),
+            \TinyTickets\Domain\DomainDefinitionFactory::audit('work_plaza', 'request.decision', 'service_request', 'requestId', 'reference', ['approvalId', 'status', 'decision'], 'success'),
+        ];
+    }
+
     public function modules(): array
     {
         return [new \TinyTickets\Modules\WorkPlazaModule()];
@@ -49,6 +65,7 @@ final class WorkPlazaAppProvider extends AbstractAppRuntimeProvider
         $app->workPlazaService = new WorkPlazaService(new LocalWorkPlazaApiClient($app->tinyTicketsPortalApi), $app->workPlazaInventory);
         $app->workPlazaService->setAuthorization($app->authorization);
         $app->workPlazaService->setEvents($app->appEvents);
+        $app->workPlazaService->setDomainEvents($app->domainEvents);
     }
 
     public function archiveProviders(App $app): array

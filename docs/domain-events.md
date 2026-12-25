@@ -1,0 +1,59 @@
+# Domain events, notifications and audit projections
+
+Milestone 11 (#85) adds a declarative in-process domain event pipeline on top of the existing tenant app-event outbox (`AppEventService`), in-app notification inbox (`UserNotificationService`) and audit stores. Apps declare event/notification/audit definitions once; domain services publish one typed event or call `notify()` with a stable notification type, and core handles sanitisation, recipient resolution, dedupe, caps, actorless attribution, read-only behaviour and audit projection writes.
+
+## Authoring contract
+
+Providers may return definition objects from `domainEvents()` (or register them at runtime with `$app->domainEvents->registerDefinitions([...])` / `registerEvent()` / `registerNotification()` / `registerAudit()`):
+
+- `TinyTickets\Domain\DomainEventDefinition` - producer `appId`, event `type`, `version`, optional entity shape (`entityType`, `entityIdKey`, `referenceKey`), optional payload sanitizer closure. Published events keep the existing `AppEventService` outbox/webhook payload shape with `version`, `entity`, `actor` and sanitised `payload`.
+- `TinyTickets\Domain\NotificationDefinition` - stable notification type key, optional triggering `eventType`, declarative `recipients` (spec or closure), entity/reference/action-href templates, params template/closure, dedupe key template, optional `dispatch` closure for multi-variant/step notifications. Recipient specs support `user`/`users`/`assignee`/`owner`/`requester` path lookups, `role`, `group`/`queue` membership (with optional permission/exclusion filters), explicit context/payload paths and approval step/ordered approvers.
+- `TinyTickets\Domain\AuditProjectionDefinition` - event type, action/summary/outcome/target/details templates or closures. Rows are stored in tenant `domain_audit.json` with bounded history and deduplicated by event id + projection id, and exposed to the unified Governance audit ledger through `DomainEventAuditSource` (`source=domain_events`).
+
+Example:
+
+```php
+$app->domainEvents->registerDefinitions([
+    new DomainEventDefinition('my_app', 'widget.created', 1, 'widget', 'widgetId', 'reference'),
+    new NotificationDefinition(
+        id: 'my_app.widget.created.notify',
+        appId: 'my_app',
+        type: 'widget_created',
+        eventType: 'widget.created',
+        recipients: ['kind' => 'owner', 'path' => 'ownerId'],
+        entityType: 'widget',
+        entityId: '{widgetId}',
+        reference: '{reference}',
+        actionHref: '#/widgets/{widgetId}',
+        params: ['reference' => '{reference}'],
+        dedupeKey: 'widget.created:{widgetId}',
+    ),
+    new AuditProjectionDefinition(
+        id: 'my_app.widget.created.audit',
+        appId: 'my_app',
+        eventType: 'widget.created',
+        action: 'widget.created',
+        summary: 'Widget {reference} created',
+        targetType: 'widget',
+        targetId: '{widgetId}',
+        targetLabel: '{reference}',
+    ),
+]);
+$app->domainEvents->publish($ctx, 'my_app', 'widget.created', ['widgetId' => $widgetId, 'reference' => $reference, 'ownerId' => $ownerId]);
+```
+
+## Sanitisation and safety
+
+- Event payloads and notification/audit params are recursively filtered to drop secret/token/password/hash/credential keys and internal body/note/content fields; strings are bounded and action hrefs must be in-app `#/...` routes.
+- `UserNotificationService` remains the single writer for `user_notifications.json`; it keeps per-user history capped at 200 and deduplicates by `dedupeKey`.
+- Actorless provider principals (`actorType=app`) publish without a user row: event/audit records carry `actorType: app`, `actorless: true` and `actorId: null`; notifications never fabricate a user actor id.
+- Read-only deployments skip event publication, notification projections and audit writes.
+- Existing DTO timelines and domain-specific audit stores remain unchanged; declarative projections are additive and surfaced by the Governance ledger source registry.
+
+## Migrated call sites
+
+- Shared tasks: task create/update assignment/due notifications and `task.created`/`task.updated`/`task.assigned`/`task.due` events + audit.
+- Shared approvals: pending/ordered/delegated/decided/cancelled/expired notifications and `approval.created`/`approval.decided`/`approval.delegated`/`approval.cancelled`/`approval.expired` events + audit.
+- Tiny Tickets incidents: assignment/queue/status/reply notifications and ticket create/update/comment events + audit; internal notes never enter payloads/params.
+- Service requests / Work Plaza: request submitted/follow-up/action/decision events + audit, approval/decision/status notifications.
+- Sale Sail offers: submitted/approved/changes-requested events + audit and approver/submitter notifications.

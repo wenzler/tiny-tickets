@@ -129,6 +129,12 @@ abstract class AbstractAppRuntimeProvider implements AppRuntimeProviderInterface
         return [];
     }
 
+    /** @return array<int, object> */
+    public function domainEvents(): array
+    {
+        return [];
+    }
+
     public function registerRepositories(App $app): void
     {
     }

@@ -40,7 +40,7 @@ final class AppEventService
     }
 
     /** @param array<string, mixed> $payload @return array<string, mixed> */
-    public function emitForTenant(string $tenantId, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null, ?string $actorId = null, ?string $actorName = null, ?array $entity = null, string $privacy = 'internal'): array
+    public function emitForTenant(string $tenantId, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null, ?string $actorId = null, ?string $actorName = null, ?array $entity = null, string $privacy = 'internal', ?string $actorType = null, bool $actorless = false, int $version = 1): array
     {
         $this->assertAppId($appId);
         $type = trim($type);
@@ -56,7 +56,8 @@ final class AppEventService
         $entity ??= self::deriveEntity($payload);
         $event = null;
         $created = false;
-        $this->storage->mutateTenantApp($tenantId, $appId, self::EVENTS_FILE, static function (array &$doc) use ($tenantId, $appId, $type, $payload, $idempotencyKey, $correlationId, $actorId, $actorName, $entity, $privacy, &$event, &$created): void {
+        $resolvedActorType = $actorType ?? ($actorId !== null && $actorId !== '' ? 'user' : 'system');
+        $this->storage->mutateTenantApp($tenantId, $appId, self::EVENTS_FILE, static function (array &$doc) use ($tenantId, $appId, $type, $payload, $idempotencyKey, $correlationId, $actorId, $actorName, $entity, $privacy, $resolvedActorType, $actorless, $version, &$event, &$created): void {
             $doc['version'] = 1;
             $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
             if ($idempotencyKey !== null && $idempotencyKey !== '') {
@@ -73,7 +74,7 @@ final class AppEventService
                 'tenantId' => $tenantId,
                 'appId' => $appId,
                 'type' => $type,
-                'version' => 1,
+                'version' => max(1, $version),
                 'privacy' => $privacy,
                 'payload' => $payload,
                 'status' => 'queued',
@@ -82,11 +83,11 @@ final class AppEventService
                 'correlationId' => $correlationId,
                 'actorId' => $actorId,
                 'actorName' => $actorName,
-                'actor' => [
+                'actor' => array_merge([
                     'id' => $actorId,
                     'name' => $actorName,
-                    'type' => $actorId !== null && $actorId !== '' ? 'user' : 'system',
-                ],
+                    'type' => $resolvedActorType,
+                ], $actorless ? ['actorless' => true] : []),
                 'entity' => $entity,
                 'occurredAt' => $now,
                 'dispatchedAt' => null,

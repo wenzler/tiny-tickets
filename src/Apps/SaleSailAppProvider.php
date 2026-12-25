@@ -44,6 +44,26 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
     {
         return ['sale_sail_'];
     }
+    public function domainEvents(): array
+    {
+        $defs = [];
+        $events = [
+            'offer.submitted' => ['sale_sail_offer', 'offerId', 'title', ['status', 'leadId', 'opportunityId']],
+            'offer.approved' => ['sale_sail_offer', 'offerId', 'title', ['status', 'leadId', 'opportunityId']],
+            'offer.changes_requested' => ['sale_sail_offer', 'offerId', 'title', ['status', 'leadId', 'opportunityId']],
+            'lead.created' => ['lead', 'leadId', 'reference', ['status', 'ownerId', 'source']],
+            'opportunity.won' => ['opportunity', 'opportunityId', 'reference', ['stage', 'amount', 'currency', 'ownerId']],
+        ];
+        foreach ($events as $type => [$entityType, $idKey, $refKey, $detailKeys]) {
+            $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::event('sale_sail', $type, $entityType, $idKey, $refKey);
+            $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::audit('sale_sail', $type, $entityType, $idKey, $refKey, $detailKeys, 'success');
+        }
+        foreach (['sale_sail_offer_requested', 'sale_sail_offer_approved', 'sale_sail_offer_rejected'] as $type) {
+            $defs[] = \TinyTickets\Domain\DomainDefinitionFactory::notification('sale_sail', $type);
+        }
+        return $defs;
+    }
+
     public function modules(): array
     {
         return [new \TinyTickets\Modules\SaleSailModule()];
@@ -78,7 +98,8 @@ final class SaleSailAppProvider extends AbstractAppRuntimeProvider
             $app->approvalPolicyService,
             $app->authorization,
             $app->appEvents,
-            $app->userNotificationService
+            $app->userNotificationService,
+            $app->domainEvents
         );
     }
 

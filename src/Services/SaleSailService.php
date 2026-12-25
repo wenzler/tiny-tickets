@@ -44,6 +44,7 @@ final class SaleSailService
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?AppEventService $events = null,
         private readonly ?UserNotificationService $userNotifications = null,
+        private readonly ?DomainEventPipeline $domainEvents = null,
     ) {
     }
 
@@ -790,7 +791,7 @@ final class SaleSailService
             referredFromLeadId: $clean['referredFromLeadId'],
         );
         $this->repo->saveLead($lead);
-        $this->events?->emit($ctx, 'sale_sail', 'lead.created', [
+        $this->publishDomainEvent($ctx, 'sale_sail', 'lead.created', [
             'leadId' => $lead->id,
             'status' => $lead->status,
             'ownerId' => $lead->ownerId,
@@ -1095,7 +1096,7 @@ final class SaleSailService
         );
         $this->repo->saveOpportunity($opportunity);
         if ($opportunity->stage === 'won') {
-            $this->events?->emit($ctx, 'sale_sail', 'opportunity.won', [
+            $this->publishDomainEvent($ctx, 'sale_sail', 'opportunity.won', [
                 'opportunityId' => $opportunity->id,
                 'stage' => $opportunity->stage,
                 'amount' => $opportunity->amount,
@@ -1156,7 +1157,7 @@ final class SaleSailService
         );
         $this->repo->saveOpportunity($opportunity);
         if ($existing->stage !== 'won' && $opportunity->stage === 'won') {
-            $this->events?->emit($ctx, 'sale_sail', 'opportunity.won', [
+            $this->publishDomainEvent($ctx, 'sale_sail', 'opportunity.won', [
                 'opportunityId' => $opportunity->id,
                 'stage' => $opportunity->stage,
                 'amount' => $opportunity->amount,
@@ -1380,6 +1381,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'submitted', $now, '');
+        $this->publishOfferEvent($ctx, 'offer.submitted', $offer, 'offer.submitted:' . $offer->id . ':' . $offer->updatedAt);
         $this->notifyOfferApprovers($ctx, $offer, 'sale_sail_offer_requested', 'submitted:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
@@ -1409,6 +1411,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'approved', $now, $note, $verdict['self'] && $verdict['soleApprover']);
+        $this->publishOfferEvent($ctx, 'offer.approved', $offer, 'offer.approved:' . $offer->id . ':' . $offer->updatedAt);
         $this->notifyOfferSubmitter($ctx, $offer, 'sale_sail_offer_approved', 'approved:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
@@ -1535,6 +1538,7 @@ final class SaleSailService
         $offer->updatedAt = $now;
         $this->repo->saveOffer($offer);
         $this->recordOfferApprovalActivity($ctx, $offer, 'changes_requested', $now, $note);
+        $this->publishOfferEvent($ctx, 'offer.changes_requested', $offer, 'offer.changes_requested:' . $offer->id . ':' . $offer->updatedAt);
         $this->notifyOfferSubmitter($ctx, $offer, 'sale_sail_offer_rejected', 'changes_requested:' . $offer->updatedAt);
         return $this->offerView($offer, $ctx);
     }
@@ -6051,11 +6055,26 @@ final class SaleSailService
 
     private function notifyOfferApprovers(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $type, string $dedupeSuffix): void
     {
-        if ($this->userNotifications === null) {
-            return;
-        }
         $recipients = $this->offerApproverIds($offer->tenantId);
         if ($recipients === []) {
+            return;
+        }
+        $actionHref = UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true);
+        $params = ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status];
+        $dedupeKey = 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix;
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notify($ctx, 'sale_sail', $type, [
+                'recipientIds' => $recipients,
+                'entityType' => 'sale_sail_offer',
+                'entityId' => $offer->id,
+                'reference' => $offer->title,
+                'actionHref' => $actionHref,
+                'params' => $params,
+                'dedupeKey' => $dedupeKey,
+            ]);
+            return;
+        }
+        if ($this->userNotifications === null) {
             return;
         }
         $this->userNotifications->notifyMany($offer->tenantId, $recipients, [
@@ -6064,17 +6083,35 @@ final class SaleSailService
             'entityType' => 'sale_sail_offer',
             'entityId' => $offer->id,
             'reference' => $offer->title,
-            'actionHref' => UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true),
+            'actionHref' => $actionHref,
             'actorId' => $ctx->user->id,
             'actorName' => $ctx->user->name,
-            'params' => ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status],
-            'dedupeKey' => 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix,
+            'params' => $params,
+            'dedupeKey' => $dedupeKey,
         ]);
     }
 
     private function notifyOfferSubmitter(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $type, string $dedupeSuffix): void
     {
-        if ($this->userNotifications === null || $offer->submittedById === null || $offer->submittedById === '') {
+        if ($offer->submittedById === null || $offer->submittedById === '') {
+            return;
+        }
+        $actionHref = UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true);
+        $params = ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status];
+        $dedupeKey = 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix;
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notify($ctx, 'sale_sail', $type, [
+                'recipientIds' => [$offer->submittedById],
+                'entityType' => 'sale_sail_offer',
+                'entityId' => $offer->id,
+                'reference' => $offer->title,
+                'actionHref' => $actionHref,
+                'params' => $params,
+                'dedupeKey' => $dedupeKey,
+            ]);
+            return;
+        }
+        if ($this->userNotifications === null) {
             return;
         }
         $this->userNotifications->notifyMany($offer->tenantId, [$offer->submittedById], [
@@ -6083,12 +6120,33 @@ final class SaleSailService
             'entityType' => 'sale_sail_offer',
             'entityId' => $offer->id,
             'reference' => $offer->title,
-            'actionHref' => UserNotificationService::actionHrefFor('sale_sail_offer', $offer->id, true),
+            'actionHref' => $actionHref,
             'actorId' => $ctx->user->id,
             'actorName' => $ctx->user->name,
-            'params' => ['title' => $offer->title, 'offerId' => $offer->id, 'status' => $offer->status],
-            'dedupeKey' => 'sale_sail_offer:' . $offer->id . ':' . $type . ':' . $dedupeSuffix,
+            'params' => $params,
+            'dedupeKey' => $dedupeKey,
         ]);
+    }
+
+    private function publishOfferEvent(AuthContextDTO $ctx, string $type, SaleSailOfferDTO $offer, string $idempotencyKey): void
+    {
+        $payload = [
+            'offerId' => $offer->id,
+            'title' => $offer->title,
+            'status' => $offer->status,
+            'leadId' => $offer->leadId,
+            'opportunityId' => $offer->opportunityId,
+        ];
+        $this->publishDomainEvent($ctx, 'sale_sail', $type, $payload, $idempotencyKey);
+    }
+
+    private function publishDomainEvent(AuthContextDTO $ctx, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null): void
+    {
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->publish($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
+            return;
+        }
+        $this->events?->emit($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
     }
 
     private function recordOfferApprovalActivity(AuthContextDTO $ctx, SaleSailOfferDTO $offer, string $action, string $now, string $note, bool $selfApproved = false): void

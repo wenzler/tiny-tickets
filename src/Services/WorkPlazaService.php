@@ -22,6 +22,7 @@ final class WorkPlazaService
 {
     private ?AuthorizationService $authorization = null;
     private ?AppEventService $events = null;
+    private ?DomainEventPipeline $domainEvents = null;
 
     public function __construct(
         private readonly WorkPlazaApiClientInterface $api,
@@ -37,6 +38,20 @@ final class WorkPlazaService
     public function setEvents(AppEventService $events): void
     {
         $this->events = $events;
+    }
+
+    public function setDomainEvents(DomainEventPipeline $domainEvents): void
+    {
+        $this->domainEvents = $domainEvents;
+    }
+
+    private function publishDomainEvent(AuthContextDTO $ctx, string $type, array $payload, string $idempotencyKey): void
+    {
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->publish($ctx, 'work_plaza', $type, $payload, $idempotencyKey);
+            return;
+        }
+        $this->events?->emit($ctx, 'work_plaza', $type, $payload, $idempotencyKey);
     }
 
     private function allows(AuthContextDTO $ctx, string $permission): bool
@@ -93,9 +108,9 @@ final class WorkPlazaService
                 'status' => (string) ($result['status'] ?? 'new'),
                 'catalogueItemId' => (string) ($input['catalogueItemId'] ?? ''),
             ];
-            $this->events->emit($ctx, 'work_plaza', 'request.submitted', $payload, 'request.submitted:' . $requestId);
+            $this->publishDomainEvent($ctx, 'request.submitted', $payload, 'request.submitted:' . $requestId);
             if (array_key_exists('productId', $input) || array_key_exists('productAction', $input)) {
-                $this->events->emit($ctx, 'work_plaza', 'product.requested', $payload + ['productId' => $input['productId'] ?? null, 'productAction' => $input['productAction'] ?? 'add'], 'product.requested:' . $requestId);
+                $this->publishDomainEvent($ctx, 'product.requested', $payload + ['productId' => $input['productId'] ?? null, 'productAction' => $input['productAction'] ?? 'add'], 'product.requested:' . $requestId);
             }
         }
         return $result;
@@ -116,13 +131,33 @@ final class WorkPlazaService
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function requestAction(AuthContextDTO $ctx, string $id, array $input): array
     {
-        return $this->api->requestAction($ctx, $id, $input);
+        $result = $this->api->requestAction($ctx, $id, $input);
+        $this->publishDomainEvent($ctx, 'request.action', [
+            'requestId' => (string) ($result['id'] ?? $id),
+            'reference' => (string) ($result['reference'] ?? ''),
+            'action' => (string) ($input['action'] ?? ''),
+            'status' => (string) ($result['status'] ?? ''),
+        ], 'request.action:' . $id . ':' . (string) ($result['updatedAt'] ?? '') . ':' . (string) ($input['action'] ?? ''));
+        return $result;
     }
 
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function requestMessage(AuthContextDTO $ctx, string $id, array $input): array
     {
-        return $this->api->requestMessage($ctx, $id, $input);
+        $result = $this->api->requestMessage($ctx, $id, $input);
+        $eventId = '';
+        $events = is_array($result['events'] ?? null) ? $result['events'] : [];
+        $last = $events !== [] ? end($events) : null;
+        if (is_array($last)) {
+            $eventId = (string) ($last['id'] ?? '');
+        }
+        $this->publishDomainEvent($ctx, 'request.follow_up', [
+            'requestId' => (string) ($result['id'] ?? $id),
+            'reference' => (string) ($result['reference'] ?? ''),
+            'status' => (string) ($result['status'] ?? ''),
+            'eventId' => $eventId,
+        ], 'request.follow_up:' . (string) ($result['id'] ?? $id) . ':' . $eventId);
+        return $result;
     }
 
     /** @return array{items:array<int,array<string,mixed>>,counts:array<string,int>} */
@@ -158,7 +193,18 @@ final class WorkPlazaService
     /** @param array<string, mixed> $input @return array<string, mixed> */
     public function decideApproval(AuthContextDTO $ctx, string $approvalId, array $input): array
     {
-        return $this->api->decideApproval($ctx, $approvalId, $input);
+        $result = $this->api->decideApproval($ctx, $approvalId, $input);
+        $request = is_array($result['request'] ?? null) ? $result['request'] : [];
+        $approval = is_array($result['approval'] ?? null) ? $result['approval'] : [];
+        $decision = (string) ($input['action'] ?? $approval['status'] ?? '');
+        $this->publishDomainEvent($ctx, 'request.decision', [
+            'requestId' => (string) ($request['id'] ?? ''),
+            'approvalId' => $approvalId,
+            'reference' => (string) ($request['reference'] ?? ''),
+            'status' => (string) ($request['status'] ?? ''),
+            'decision' => $decision,
+        ], 'request.decision:' . $approvalId . ':' . (string) ($approval['status'] ?? $decision));
+        return $result;
     }
 
     /** @return array{items:array<int,array<string,mixed>>,counts:array<string,int>} */

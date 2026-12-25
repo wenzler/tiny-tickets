@@ -62,6 +62,9 @@ interface AppRuntimeProviderInterface
     /** @return array<int, \TinyTickets\Apps\AppProviderOperation> declared provider operations */
     public function operations(): array;
 
+    /** @return array<int, object> declarative domain event, notification and audit definitions */
+    public function domainEvents(): array;
+
     /** Register app repositories and storage helpers (before core service composition completes). */
     public function registerRepositories(App $app): void;
 

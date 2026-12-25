@@ -55,6 +55,7 @@ final class TinyTicketsPortalApi
         private readonly AppGrantService $grants,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?UserNotificationService $userNotifications = null,
+        private readonly ?DomainEventPipeline $domainEvents = null,
     ) {
     }
 
@@ -292,16 +293,30 @@ final class TinyTicketsPortalApi
         );
         $request->updatedAt = $now;
         $this->serviceRequestsRepo->save($request);
-        if ($this->userNotifications !== null) {
-            foreach ($this->approvalsRepo->forParent($ctx->tenant->id, 'service_request', $request->id) as $approval) {
-                if ($approval->status !== 'pending') {
-                    continue;
-                }
+        foreach ($this->approvalsRepo->forParent($ctx->tenant->id, 'service_request', $request->id) as $approval) {
+            if ($approval->status !== 'pending') {
+                continue;
+            }
+            $actionHref = UserNotificationService::actionHrefFor('service_request', $request->id, true);
+            if ($this->domainEvents !== null) {
+                $this->domainEvents->notifyApprovalPending(
+                    $ctx,
+                    $approval,
+                    $request->reference,
+                    $actionHref,
+                    $ctx->user->id,
+                    $ctx->user->name,
+                    'work_plaza',
+                    [],
+                    'service_request_follow_up',
+                    'follow_up:' . $eventId
+                );
+            } elseif ($this->userNotifications !== null) {
                 $this->userNotifications->notifyApprovalPending(
                     $ctx->tenant->id,
                     $approval,
                     $request->reference,
-                    UserNotificationService::actionHrefFor('service_request', $request->id, true),
+                    $actionHref,
                     $ctx->user->id,
                     $ctx->user->name,
                     'work_plaza',

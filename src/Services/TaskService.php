@@ -23,6 +23,7 @@ final class TaskService
         private readonly GroupRepositoryInterface $groups,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?UserNotificationService $userNotifications = null,
+        private readonly ?DomainEventPipeline $domainEvents = null,
     ) {
     }
 
@@ -127,7 +128,9 @@ final class TaskService
             false
         );
         $this->tasks->save($task);
+        $this->publishTaskEvent($task, $ctx, 'task.created', 'task.created:' . $task->id);
         if ($task->assigneeId !== null) {
+            $this->publishTaskEvent($task, $ctx, 'task.assigned', 'task.assigned:' . $task->id . ':' . $task->assigneeId);
             $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_assigned', 'task:' . $task->id . ':assigned:' . $task->assigneeId);
         }
         return ['parent' => $parent, 'task' => $this->transform($ctx, $task), 'permissions' => $this->permissions($ctx, $task)];
@@ -216,9 +219,12 @@ final class TaskService
         $task->events = array_merge($task->events, $events);
         $task->updatedAt = $now;
         $this->tasks->save($task);
+        $this->publishTaskEvent($task, $ctx, 'task.updated', 'task.updated:' . $task->id . ':' . $task->updatedAt);
         if ($task->assigneeId !== null && $task->assigneeId !== $oldAssigneeId) {
+            $this->publishTaskEvent($task, $ctx, 'task.assigned', 'task.assigned:' . $task->id . ':' . $task->updatedAt . ':' . $task->assigneeId);
             $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_assigned', 'task:' . $task->id . ':assigned:' . $task->updatedAt . ':' . $task->assigneeId);
         } elseif ($task->assigneeId !== null && $task->assigneeId === $oldAssigneeId && $task->dueAt !== $oldDueAt && $task->dueAt !== null) {
+            $this->publishTaskEvent($task, $ctx, 'task.due', 'task.due:' . $task->id . ':' . $task->updatedAt);
             $this->notifyTaskUsers($task, $ctx, [$task->assigneeId], 'task_due', 'task:' . $task->id . ':due:' . $task->updatedAt);
         }
         return ['parent' => $parent, 'task' => $this->transform($ctx, $task), 'permissions' => $this->permissions($ctx, $task)];
@@ -355,19 +361,17 @@ final class TaskService
     /** @param string[] $userIds @param array<string, mixed> $params */
     private function notifyTaskUsers(TaskDTO $task, AuthContextDTO $ctx, array $userIds, string $type, string $dedupeKey, array $params = []): void
     {
-        if ($this->userNotifications === null || $userIds === []) {
+        if ($userIds === []) {
             return;
         }
         $appId = in_array($task->parentType, ['governance_assessment', 'governance_finding'], true) ? 'governance' : 'tiny_tickets';
-        $this->userNotifications->notifyMany($task->tenantId, $userIds, [
+        $notification = [
             'appId' => $appId,
             'type' => $type,
             'entityType' => 'task',
             'entityId' => $task->id,
             'reference' => $task->title,
             'actionHref' => UserNotificationService::actionHrefFor($task->parentType, $task->parentId),
-            'actorId' => $ctx->user->id,
-            'actorName' => $ctx->user->name,
             'params' => array_merge([
                 'taskTitle' => $task->title,
                 'parentType' => $task->parentType,
@@ -376,7 +380,42 @@ final class TaskService
                 'status' => $task->status,
             ], $params),
             'dedupeKey' => $dedupeKey,
+        ];
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notify($ctx, $appId, $type, [
+                'recipientIds' => $userIds,
+                'entityType' => 'task',
+                'entityId' => $task->id,
+                'reference' => $task->title,
+                'actionHref' => $notification['actionHref'],
+                'params' => $notification['params'],
+                'dedupeKey' => $dedupeKey,
+            ]);
+            return;
+        }
+        if ($this->userNotifications === null) {
+            return;
+        }
+        $this->userNotifications->notifyMany($task->tenantId, $userIds, $notification + [
+            'actorId' => $ctx->user->id,
+            'actorName' => $ctx->user->name,
         ]);
+    }
+
+    private function publishTaskEvent(TaskDTO $task, AuthContextDTO $ctx, string $type, string $idempotencyKey): void
+    {
+        $payload = [
+            'taskId' => $task->id,
+            'title' => $task->title,
+            'parentType' => $task->parentType,
+            'parentId' => $task->parentId,
+            'status' => $task->status,
+            'assigneeId' => $task->assigneeId,
+            'dueAt' => $task->dueAt,
+        ];
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->publish($ctx, 'tiny_tickets', $type, $payload, $idempotencyKey);
+        }
     }
 
     private function nullableId(mixed $value): ?string

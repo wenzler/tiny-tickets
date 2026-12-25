@@ -65,6 +65,7 @@ final class TicketService
         private readonly ?FieldAccessService $fields = null,
         private readonly ?KnowledgeRepositoryInterface $knowledge = null,
         private readonly ?UserNotificationService $userNotifications = null,
+        private readonly ?DomainEventPipeline $domainEvents = null,
     ) {
     }
 
@@ -486,7 +487,7 @@ final class TicketService
 
         $this->tickets->save($ticket);
         $this->notifyTicketAssignment($ticket, $ctx, 'created', true);
-        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.created', [
+        $this->publishDomainEvent($ctx, 'tiny_tickets', 'ticket.created', [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
             'status' => $ticket->status,
@@ -1112,7 +1113,7 @@ final class TicketService
             $this->notifyTicketAssignment($ticket, $ctx, 'updated', false, $assigneeChanged, $groupChanged);
         }
         $eventType = $statusChanged && $targetStatus === 'closed' ? 'ticket.closed' : 'ticket.updated';
-        $this->events?->emit($ctx, 'tiny_tickets', $eventType, [
+        $this->publishDomainEvent($ctx, 'tiny_tickets', $eventType, [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
             'status' => $ticket->status,
@@ -1120,7 +1121,7 @@ final class TicketService
             'version' => $ticket->version,
         ], $eventType . ':' . $ticket->id . ':' . $ticket->version);
         if ($statusChanged) {
-            $this->events?->emit($ctx, 'tiny_tickets', 'ticket.status_changed', [
+            $this->publishDomainEvent($ctx, 'tiny_tickets', 'ticket.status_changed', [
                 'ticketId' => $ticket->id,
                 'reference' => $ticket->number,
                 'fromStatus' => $oldStatus,
@@ -1300,7 +1301,7 @@ final class TicketService
                 ]);
             }
         }
-        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.updated', [
+        $this->publishDomainEvent($ctx, 'tiny_tickets', 'ticket.updated', [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
             'status' => $ticket->status,
@@ -1308,7 +1309,7 @@ final class TicketService
             'commentId' => $comment->id,
             'visibility' => $visibility,
         ], 'ticket.comment:' . $comment->id);
-        $this->events?->emit($ctx, 'tiny_tickets', 'ticket.comment_added', [
+        $this->publishDomainEvent($ctx, 'tiny_tickets', 'ticket.comment_added', [
             'ticketId' => $ticket->id,
             'reference' => $ticket->number,
             'status' => $ticket->status,
@@ -1870,7 +1871,24 @@ final class TicketService
         string $dedupeKey,
         array $params = [],
     ): void {
-        if ($this->userNotifications === null || $recipientIds === []) {
+        if ($recipientIds === []) {
+            return;
+        }
+        $actionHref = UserNotificationService::actionHrefFor('ticket', $ticket->id);
+        $safeParams = array_merge(['reference' => $ticket->number, 'status' => $ticket->status], $params);
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->notify($ctx, 'tiny_tickets', $type, [
+                'recipientIds' => $recipientIds,
+                'entityType' => 'ticket',
+                'entityId' => $ticket->id,
+                'reference' => $ticket->number,
+                'actionHref' => $actionHref,
+                'params' => $safeParams,
+                'dedupeKey' => $dedupeKey,
+            ]);
+            return;
+        }
+        if ($this->userNotifications === null) {
             return;
         }
         $this->userNotifications->notifyMany($ticket->tenantId, $recipientIds, [
@@ -1879,12 +1897,21 @@ final class TicketService
             'entityType' => 'ticket',
             'entityId' => $ticket->id,
             'reference' => $ticket->number,
-            'actionHref' => UserNotificationService::actionHrefFor('ticket', $ticket->id),
+            'actionHref' => $actionHref,
             'actorId' => $ctx->user->id,
             'actorName' => $ctx->user->name,
-            'params' => array_merge(['reference' => $ticket->number, 'status' => $ticket->status], $params),
+            'params' => $safeParams,
             'dedupeKey' => $dedupeKey,
         ]);
+    }
+
+    private function publishDomainEvent(AuthContextDTO $ctx, string $appId, string $type, array $payload = [], ?string $idempotencyKey = null, ?string $correlationId = null): void
+    {
+        if ($this->domainEvents !== null) {
+            $this->domainEvents->publish($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
+            return;
+        }
+        $this->events?->emit($ctx, $appId, $type, $payload, $idempotencyKey, $correlationId);
     }
 
     /**
