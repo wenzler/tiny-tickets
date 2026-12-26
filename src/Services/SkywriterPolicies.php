@@ -53,6 +53,7 @@ final class SkywriterPolicies
     public const VM_SIMPLE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
     public const TEMPLATE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'];
     public const CONSOLE_SESSION_OPERATIONS = ['read', 'create', 'start', 'end', 'manage'];
+    public const LEASE_OPERATIONS = ['read', 'manage', 'acquire', 'renew', 'release'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
@@ -328,6 +329,14 @@ final class SkywriterPolicies
             self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
             self::ROLE_SITE_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $leaseGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'manage', 'acquire', 'renew', 'release'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
+            self::ROLE_SITE_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
@@ -676,6 +685,19 @@ final class SkywriterPolicies
                     'manage' => ['permission' => 'app:skywriter:console.use'],
                 ],
                 'roleGrants' => $consoleSessionGrants,
+            ],
+            'skywriter_lease' => [
+                'label' => 'Skywriter operation lease',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'manage' => ['permission' => 'app:skywriter:operation.manage'],
+                    'acquire' => ['permission' => 'app:skywriter:operation.manage'],
+                    'renew' => ['permission' => 'app:skywriter:operation.manage'],
+                    'release' => ['permission' => 'app:skywriter:operation.manage'],
+                ],
+                'roleGrants' => $leaseGrants,
             ],
             'skywriter_operation' => [
                 'label' => 'Skywriter operation',

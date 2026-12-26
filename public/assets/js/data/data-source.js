@@ -1065,6 +1065,9 @@ export class HttpDataSource {
   async getSkywriterConsoleSession(id) { return (await this.http.get(`/skywriter/console-sessions/${encodeURIComponent(id)}`)).data; }
   async startSkywriterConsoleSession(id, payload) { return (await this.http.post(`/skywriter/console-sessions/${encodeURIComponent(id)}/start`, payload)).data; }
   async endSkywriterConsoleSession(id) { return (await this.http.post(`/skywriter/console-sessions/${encodeURIComponent(id)}/end`, {})).data; }
+  async decideSkywriterOperationApproval(id, payload) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/approval`, payload)).data; }
+  async listSkywriterLeases(params = {}) { return (await this.http.get('/skywriter/leases', params)).data; }
+  async releaseSkywriterLease(id, payload = {}) { return (await this.http.post(`/skywriter/leases/${encodeURIComponent(id)}/release`, payload)).data; }
   async listSkywriterOperations(params = {}) { return (await this.http.get('/skywriter/operations', params)).data; }
   async getSkywriterOperation(id) { return (await this.http.get(`/skywriter/operations/${encodeURIComponent(id)}`)).data; }
   async createSkywriterOperation(payload) { return (await this.http.post('/skywriter/operations', payload)).data; }

@@ -106,3 +106,5 @@ When a feature needs one of these outcomes, decide explicitly whether it is an *
 - [ ] Audit/access events, read-only rejection, tenant transfer/clone remapping and cascade deletion are included.
 - [ ] Tests cover allowed, forbidden, scope/team mismatch, requester-vs-staff, cross-tenant, lifecycle and UI visibility states.
 - [ ] Enterprise-level gaps relevant to the change are documented rather than silently treated as solved.
+
+- **Skywriter approval and lease boundaries (#96):** high-risk Skywriter operations use shared `ApprovalService` parents (`skywriter_operation`) with role-based approver steps and four-eyes self-approval enforcement; tenant operators cannot widen approval authority, platform roles remain separate, and provider callbacks validate one-time lease tokens, monotonic epochs, expiry and operation state before transitions. Fields/observed facts/ILA placement pointers remain redacted for non-platform fleet actors; lease and console token hashes are never returned or exported.

@@ -7,7 +7,7 @@ namespace TinyTickets\Dto;
 /** Tenant-scoped Skywriter operation requested against declared infrastructure intent. */
 final class SkywriterOperationDTO
 {
-    public const STATUSES = ['queued', 'running', 'succeeded', 'failed', 'cancelled'];
+    public const STATUSES = ['requested', 'approved', 'leased', 'queued', 'running', 'succeeded', 'failed', 'cancelled'];
 
     /** @param array<string, mixed> $input @param array<string, mixed> $result */
     public function __construct(
@@ -32,6 +32,10 @@ final class SkywriterOperationDTO
         public string $updatedAt = '',
         public ?string $startedAt = null,
         public ?string $completedAt = null,
+        public string $approvalId = '',
+        public string $leaseId = '',
+        public int $epoch = 0,
+        public int $attempts = 0,
     ) {
     }
 
@@ -61,6 +65,10 @@ final class SkywriterOperationDTO
             (string) ($data['updatedAt'] ?? ''),
             $nullable('startedAt'),
             $nullable('completedAt'),
+            (string) ($data['approvalId'] ?? ''),
+            (string) ($data['leaseId'] ?? ''),
+            max(0, (int) ($data['epoch'] ?? 0)),
+            max(0, (int) ($data['attempts'] ?? 0)),
         );
     }
 
@@ -89,6 +97,10 @@ final class SkywriterOperationDTO
             'updatedAt' => $this->updatedAt,
             'startedAt' => $this->startedAt,
             'completedAt' => $this->completedAt,
+            'approvalId' => $this->approvalId,
+            'leaseId' => $this->leaseId,
+            'epoch' => $this->epoch,
+            'attempts' => $this->attempts,
         ];
     }
 }

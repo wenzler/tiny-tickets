@@ -15,6 +15,7 @@ use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterLeaseDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
@@ -53,6 +54,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const TEMPLATES_FILE = 'skywriter_templates.json';
     public const ISOS_FILE = 'skywriter_isos.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
+    public const LEASES_FILE = 'skywriter_leases.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -718,6 +720,32 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteConsoleSession(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::CONSOLE_SESSIONS_FILE, trim($id));
+    }
+
+    public function leasesForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::LEASES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterLeaseDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterLeaseDTO $a, SkywriterLeaseDTO $b): int => strcmp($b->createdAt . '|' . $b->id, $a->createdAt . '|' . $a->id));
+        return $items;
+    }
+
+    public function findLease(string $tenantId, string $id): ?SkywriterLeaseDTO
+    {
+        foreach ($this->leasesForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveLease(SkywriterLeaseDTO $lease): void
+    {
+        $this->saveTenantRow($lease->tenantId, self::LEASES_FILE, $lease->id, $lease->toArray());
+    }
+
+    public function deleteLease(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::LEASES_FILE, trim($id));
     }
 
     /** @return array<int, array<string, mixed>> */

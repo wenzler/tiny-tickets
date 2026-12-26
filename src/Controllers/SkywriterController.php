@@ -285,7 +285,7 @@ final class SkywriterController
     public function deleteFabricProfile(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->skywriter->deleteFabricProfile($ctx, (string) ($params['id'] ?? ''))]);
+        return Response::json(['data' => $this->skywriter->deleteFabricProfile($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function networks(Request $request): Response
@@ -435,7 +435,7 @@ final class SkywriterController
     public function deleteQuota(Request $request, array $params): Response
     {
         $ctx = $this->auth->requireContext();
-        return Response::json(['data' => $this->skywriter->deleteQuota($ctx, (string) ($params['id'] ?? ''))]);
+        return Response::json(['data' => $this->skywriter->deleteQuota($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function evaluateQuota(Request $request, array $params): Response
@@ -748,6 +748,42 @@ final class SkywriterController
     {
         $ctx = $this->auth->requireContext();
         return Response::json(['data' => $this->skywriter->endConsoleSession($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function decideOperationApproval(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->decideOperationApproval($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function leases(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listLeases($ctx, $this->query($request, ['operationId', 'siteId', 'status']))]);
+    }
+
+    public function showLease(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showLease($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function acquireLease(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->acquireLease($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function renewLease(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->renewLease($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function releaseLease(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->releaseLease($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
     public function operations(Request $request): Response

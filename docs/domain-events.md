@@ -57,3 +57,4 @@ $app->domainEvents->publish($ctx, 'my_app', 'widget.created', ['widgetId' => $wi
 - Tiny Tickets incidents: assignment/queue/status/reply notifications and ticket create/update/comment events + audit; internal notes never enter payloads/params.
 - Service requests / Work Plaza: request submitted/follow-up/action/decision events + audit, approval/decision/status notifications.
 - Sale Sail offers: submitted/approved/changes-requested events + audit and approver/submitter notifications.
+- Skywriter governance: site/host/storage/network/VM/template/ISO/console/usage/approval/lease lifecycle events + audit projections (`operation.requested|approved|leased|running|succeeded|failed|cancelled`, `approval.requested|decided`, `lease.acquired|renewed|released|expired`, `console_session.*`, `virtual_machine.*`, `storage_*`, `network*`, `quota.*`, `ip_allocation.*`); payloads exclude raw lease/console tokens and secrets.

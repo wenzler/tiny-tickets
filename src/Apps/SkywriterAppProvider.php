@@ -61,6 +61,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_templates.json',
             'skywriter_isos.json',
             'skywriter_console_sessions.json',
+            'skywriter_leases.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -138,11 +139,21 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'console_session.requested' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'expiresAt']],
             'console_session.started' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'origin', 'startedAt']],
             'console_session.ended' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'endedAt']],
+            'operation.requested' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'approvalId']],
+            'operation.approved' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'approvalId']],
+            'operation.leased' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'leaseId', 'epoch']],
+            'operation.running' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'approvalId', 'leaseId', 'epoch']],
             'operation.created' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration']],
             'operation.succeeded' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.failed' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.cancelled' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.retried' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'previousOperationId', 'siteId', 'desiredGeneration']],
+            'approval.requested' => ['skywriter_operation', 'operationId', 'operationType', ['approvalId', 'gate', 'status', 'siteId', 'desiredGeneration']],
+            'approval.decided' => ['skywriter_operation', 'operationId', 'operationType', ['approvalId', 'gate', 'status', 'decision', 'siteId']],
+            'lease.acquired' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'holder', 'desiredGeneration', 'expiresAt']],
+            'lease.renewed' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'expiresAt']],
+            'lease.released' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'reason']],
+            'lease.expired' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'expiresAt']],
             'observation.recorded' => ['skywriter_observation', 'observationId', 'resourceId', ['state', 'resourceType', 'siteId', 'operationId', 'desiredGeneration', 'observedGeneration']],
             'provider.usage_received' => ['skywriter_usage', 'receiptId', 'scope', ['recordCount', 'periodStart', 'periodEnd']],
             'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
@@ -227,8 +238,12 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             $app->domainAuditService,
             $app->readOnly,
             $httpProviderFactory,
-            $app->appGrants
+            $app->appGrants,
+            $app->approvalService
         );
+        if (isset($app->workflowParents)) {
+            $app->workflowParents->setSkywriterService($app->skywriterService);
+        }
     }
 
     public function appSettings(App $app): array
@@ -377,6 +392,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 prepare: function (array $raw, AppTransferContext $ctx): array {
                     $raw['requestedBy'] = $this->mapId($raw['requestedBy'] ?? null, $ctx->maps['user']) ?? '';
                     $raw['providerOperationId'] = '';
+                    $raw['approvalId'] = '';
+                    $raw['leaseId'] = '';
+                    $raw['epoch'] = 0;
                     $raw['input'] = is_array($raw['input'] ?? null) ? $raw['input'] : [];
                     $raw['result'] = is_array($raw['result'] ?? null) ? $raw['result'] : [];
                     return $raw;

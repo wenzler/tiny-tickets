@@ -790,7 +790,17 @@
         "virtual_machine.snapshot_requested",
         "console_session.requested",
         "console_session.started",
-        "console_session.ended"
+        "console_session.ended",
+        "operation.requested",
+        "operation.approved",
+        "operation.leased",
+        "operation.running",
+        "approval.requested",
+        "approval.decided",
+        "lease.acquired",
+        "lease.renewed",
+        "lease.released",
+        "lease.expired"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

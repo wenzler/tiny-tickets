@@ -670,6 +670,7 @@ final class ApprovalService
         if (!$this->allowsAny($ctx, [
             'app:tiny_tickets:approvals.view', 'app:tiny_tickets:approvals.request',
             'app:tiny_tickets:approvals.decide', 'app:tiny_tickets:approvals.manage',
+            'app:skywriter:approve', 'app:skywriter:view',
             'core:governance.view', 'core:governance.manage', 'core:governance.review',
             'core:governance.approve', 'core:governance.risk.manage',
         ])) {

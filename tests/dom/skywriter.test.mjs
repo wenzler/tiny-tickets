@@ -780,6 +780,38 @@ test('Skywriter virtual machines page renders VM actions, templates, pools, ISO 
   assert.equal(deleted[0], 'swvm_1');
 });
 
+test('Skywriter approvals and leases page decides approvals and releases leases', async () => {
+  const decisionForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_approval_decision.json', import.meta.url), 'utf8'));
+  const decisions = [];
+  const releases = [];
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_approval_decision' ? decisionForm : siteForm),
+    listSkywriterOperations: async () => ({ items: [{ id: 'swop_req1', type: 'virtual_machine.delete', typeLabel: 'Delete virtual machine', status: 'requested', statusLabel: 'Requested', approvalId: 'apr_1', resourceType: 'virtual_machine', resourceId: 'swvm_1', siteId: 'sws_1', access: { read: true } }], total: 1, permissions: { canCreate: true } }),
+    listSkywriterLeases: async () => ({ items: [{ id: 'swlease_1', operationId: 'swop_req1', siteId: 'sws_1', epoch: 2, holder: 'control-worker', status: 'active', expiresAt: '2026-12-26T10:05:00Z', access: { read: true, manage: true } }], total: 1, permissions: { canManageLeases: true } }),
+    decideSkywriterOperationApproval: async (id, payload) => { decisions.push({ id, payload }); return { operation: { id, status: 'approved' }, approval: { id: 'apr_1', status: 'approved' } }; },
+    releaseSkywriterLease: async (id, payload) => { releases.push(id); return { id, status: 'released' }; },
+  });
+  await renderSkywriterPage({ path: '/skywriter/approvals', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-approvals-page]'));
+  assert.ok(page.querySelector('[data-skywriter-approval-row="swop_req1"]'));
+  assert.ok(page.querySelector('[data-skywriter-lease-row="swlease_1"]'));
+  assert.match(page.textContent, /Requested/);
+  document.querySelector('[data-skywriter-approval-decide="swop_req1"][data-skywriter-approval-action="approve"]').click();
+  const modal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => modal.querySelector('select[name="action"]'));
+  assert.equal(modal.querySelector('select[name="action"]').value, 'approve');
+  modal.querySelector('textarea[name="note"]').value = 'Approved in DOM test';
+  modal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => decisions.length === 1);
+  assert.equal(decisions[0].id, 'swop_req1');
+  assert.equal(decisions[0].payload.action, 'approve');
+  assert.equal(decisions[0].payload.note, 'Approved in DOM test');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  document.querySelector('[data-skywriter-release-lease="swlease_1"]').click();
+  await waitFor(() => releases.length === 1);
+  assert.equal(releases[0], 'swlease_1');
+});
+
 test('Skywriter placeholder sections, operation detail and error/plugin-disabled states are clear', async () => {
   stubDataSource({
     getSkywriterOperation: async () => ({ ...failedOperation(), observation: { id: 'swobs_1', state: 'failed', observedGeneration: 1, observedAt: '2026-12-25T10:05:00Z', observed: { provider: 'local' }, access: { read: true } } }),

@@ -28223,6 +28223,237 @@ test('Skywriter virtual machines, specs, pools, templates, ISO media and console
     $app->skywriterRepo->deleteSite((string) $otherSite['id']);
 });
 
+
+echo "\nSkywriter approvals, leases, epochs and operation callbacks\n";
+
+test('Skywriter approval gates, four-eyes decisions, leases, epochs and provider callbacks enforce lifecycle', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Gov ' . $tag, 'slug' => 'skywriter-gov-' . $tag,
+        'supportEmail' => 'sky.gov.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $app->workspacePlugins->setEnabled($ctx, 'tiny_tickets', true);
+    $app->workspacePlugins->setEnabled($ctx, 'work_plaza', true);
+    $password = 'Str0ngPassword!123';
+    $requester = $app->userService->create($ctx, [
+        'name' => 'Sky Requester ' . $tag, 'email' => 'sky.gov.req.' . $tag . '@example.test', 'password' => $password, 'active' => true, 'groupIds' => [],
+        'assignments' => [
+            ['role' => 'app:skywriter:tenant_operator', 'scopeType' => 'tenant', 'scopeId' => null],
+            ['role' => 'app:skywriter:approver', 'scopeType' => 'tenant', 'scopeId' => null],
+        ],
+    ]);
+    $requesterCtx = $app->auth->contextForUser($requester, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Sky Approver ' . $tag, 'email' => 'sky.gov.app.' . $tag . '@example.test', 'password' => $password, 'active' => true, 'groupIds' => [],
+        'assignments' => [['role' => 'app:skywriter:approver', 'scopeType' => 'tenant', 'scopeId' => null]],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['operation.requested', 'operation.approved', 'operation.leased', 'operation.running', 'approval.requested', 'approval.decided', 'lease.acquired', 'lease.expired', 'lease.released'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), 'Skywriter manifest declares governance event: ' . $eventType);
+    }
+    ok($app->authorizationPolicies->hasObjectType('skywriter_lease'), 'Skywriter lease policy object type registered');
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Gov Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Gov Cluster ' . $tag, 'siteId' => $siteId]);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Gov Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Gov Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 100]);
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Gov Network ' . $tag, 'siteId' => $siteId, 'vlan' => 310]);
+    $vmConfig = [
+        'name' => 'Gov VM ' . $tag, 'siteId' => $siteId, 'cpuCores' => 2, 'memoryGiB' => 4, 'firmware' => 'uefi',
+        'disks' => [['sizeGiB' => 10, 'storagePoolId' => (string) $pool['id'], 'bus' => 'virtio']],
+        'nics' => [['networkId' => (string) $network['id'], 'model' => 'virtio']],
+    ];
+    $vm = $app->skywriterService->createVm($ctx, $vmConfig);
+    $vmId = (string) $vm['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'Gov Host ' . $tag, 'siteId' => $siteId]);
+    $hostId = (string) $host['id'];
+    $quota = $app->skywriterService->createQuota($ctx, ['name' => 'Gov Quota ' . $tag, 'resourceType' => 'vm_count', 'limitValue' => 5]);
+    $quotaId = (string) $quota['id'];
+
+    $gatedData = $app->itsm->all();
+    $gatedData['skywriter']['vmGates']['delete']['requireApproval'] = true;
+    $gatedData['skywriter']['hostGates']['enrollment']['requireApproval'] = true;
+    $gatedData['skywriter']['quotaGates']['update']['requireApproval'] = true;
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), new \TinyTickets\Support\ItsmConfig($gatedData),
+        $app->workspacePlugins, $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService,
+        false, null, $app->appGrants, $app->approvalService
+    );
+
+    // Gated VM delete creates a requested operation and shared approval; provider does not execute yet.
+    $firstGate = expectHttp(fn () => $gatedService->deleteVm($requesterCtx, $vmId), 409, 'approval_required');
+    $gateOpId = (string) ($firstGate->details['operationId'] ?? '');
+    $gateApprovalId = (string) ($firstGate->details['approvalId'] ?? '');
+    ok($gateOpId !== '' && $gateApprovalId !== '', 'approval gate returns operation and approval ids');
+    $requestedOp = $app->skywriterRepo->findOperation($tenant->id, $gateOpId);
+    same('requested', $requestedOp?->status, 'gated operation is requested before approval');
+    same($gateApprovalId, $requestedOp?->approvalId);
+    same('defined', $app->skywriterRepo->findVm($tenant->id, $vmId)?->state, 'gated action does not mutate VM before approval');
+    $approvalRow = $app->approvalsRepo->find($tenant->id, $gateApprovalId);
+    same('pending', $approvalRow?->status, 'shared approval request created in pending state');
+    same('skywriter_operation', $approvalRow?->parentType, 'approval parent is Skywriter operation');
+    same($gateOpId, $approvalRow?->parentId);
+
+    // Four-eyes: requester also has approver role but cannot self-approve while another eligible approver exists.
+    $selfApprove = expectHttp(fn () => $gatedService->decideOperationApproval($requesterCtx, $gateOpId, ['action' => 'approve']), 403, 'forbidden');
+    ok($selfApprove instanceof \TinyTickets\Core\HttpException);
+    same('pending', $app->approvalsRepo->find($tenant->id, $gateApprovalId)?->status, 'self-approval leaves approval pending');
+    $approved = $gatedService->decideOperationApproval($approverCtx, $gateOpId, ['action' => 'approve', 'note' => 'Approved for test']);
+    same('approved', $approved['operation']['status'] ?? null, 'approval decision moves operation to approved');
+    same('approved', $approved['approval']['status'] ?? null);
+    $executed = $gatedService->deleteVm($requesterCtx, $vmId, ['approvalId' => $gateApprovalId]);
+    same('deleted', $executed['state'] ?? null, 'approved gated action executes provider');
+    same('succeeded', $executed['operation']['status'] ?? null);
+    same($gateApprovalId, $executed['operation']['approvalId'] ?? null, 'executing operation records approval reference');
+    same('deleted', $app->skywriterRepo->findVm($tenant->id, $vmId)?->observedState);
+
+    // Rejected approval blocks execution and cancels the operation.
+    $vm2 = $app->skywriterService->createVm($ctx, array_merge($vmConfig, ['name' => 'Gov VM 2 ' . $tag]));
+    $vm2Id = (string) $vm2['id'];
+    $rejectGate = expectHttp(fn () => $gatedService->deleteVm($requesterCtx, $vm2Id), 409, 'approval_required');
+    $rejectOpId = (string) ($rejectGate->details['operationId'] ?? '');
+    $rejectApprovalId = (string) ($rejectGate->details['approvalId'] ?? '');
+    $rejected = $gatedService->decideOperationApproval($approverCtx, $rejectOpId, ['action' => 'reject', 'note' => 'Not approved']);
+    same('rejected', $rejected['approval']['status'] ?? null);
+    same('cancelled', $rejected['operation']['status'] ?? null);
+    same('Approval rejected.', $rejected['operation']['error'] ?? null);
+    $afterReject = expectHttp(fn () => $gatedService->deleteVm($requesterCtx, $vm2Id, ['approvalId' => $rejectApprovalId]), 409, 'approval_not_approved');
+    ok($afterReject instanceof \TinyTickets\Core\HttpException);
+    same('defined', $app->skywriterRepo->findVm($tenant->id, $vm2Id)?->state, 'rejected action never mutates VM');
+
+    // Gated host enrollment and quota update use the same shared approval flow.
+    $hostGate = expectHttp(fn () => $gatedService->enrollHost($ctx, $hostId), 409, 'approval_required');
+    $hostOpId = (string) ($hostGate->details['operationId'] ?? '');
+    $hostApprovalId = (string) ($hostGate->details['approvalId'] ?? '');
+    $gatedService->decideOperationApproval($approverCtx, $hostOpId, ['action' => 'approve', 'note' => 'OK']);
+    $enrolled = $gatedService->enrollHost($ctx, $hostId, ['approvalId' => $hostApprovalId]);
+    same('enrolled', $enrolled['state'] ?? null);
+    same('succeeded', $enrolled['operation']['status'] ?? null);
+    $quotaGate = expectHttp(fn () => $gatedService->updateQuota($ctx, $quotaId, ['limitValue' => 10]), 409, 'approval_required');
+    $quotaOpId = (string) ($quotaGate->details['operationId'] ?? '');
+    $quotaApprovalId = (string) ($quotaGate->details['approvalId'] ?? '');
+    $gatedService->decideOperationApproval($approverCtx, $quotaOpId, ['action' => 'approve', 'note' => 'OK']);
+    $quotaUpdated = $gatedService->updateQuota($ctx, $quotaId, ['limitValue' => 10, 'approvalId' => $quotaApprovalId]);
+    same(10, $quotaUpdated['limitValue'] ?? null);
+    same('succeeded', $quotaUpdated['operation']['status'] ?? null);
+
+    // Operation lease acquisition, renewal, expiry, epoch fencing and ordered callbacks.
+    $opId = \TinyTickets\Support\Ids::new('swop');
+    $leaseOp = new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: $opId, tenantId: $tenant->id, type: 'site.sync', siteId: $siteId,
+        resourceType: 'site', resourceId: $siteId, status: 'approved', desiredGeneration: 3,
+        idempotencyKey: 'lease-op-' . $tag, requestedBy: $ctx->actorId(), input: ['reason' => 'lease test'],
+        createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    );
+    $app->skywriterRepo->saveOperation($leaseOp);
+    $leaseResult = $app->skywriterService->acquireLease($ctx, $opId, ['holder' => 'control-worker', 'ttlSeconds' => 120]);
+    $leaseId = (string) ($leaseResult['lease']['id'] ?? '');
+    $leaseToken = (string) ($leaseResult['token'] ?? '');
+    ok(str_starts_with($leaseId, 'swlease_') && $leaseToken !== '');
+    same(1, $leaseResult['lease']['epoch'] ?? null);
+    ok(!array_key_exists('tokenHash', $leaseResult['lease'] ?? []), 'lease acquisition view omits token hash');
+    same('leased', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    $leaseStoredRaw = (string) file_get_contents($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_leases.json');
+    ok(str_contains($leaseStoredRaw, hash('sha256', $leaseToken)) && !str_contains($leaseStoredRaw, $leaseToken), 'lease stores only token hash');
+    $leaseList = $app->skywriterService->listLeases($ctx, ['operationId' => $opId]);
+    same(1, $leaseList['total']);
+    ok(!str_contains((string) json_encode($leaseList), $leaseToken) && !str_contains((string) json_encode($leaseList), hash('sha256', $leaseToken)), 'lease list exposes no token material');
+    $renewed = $app->skywriterService->renewLease($ctx, $leaseId, ['token' => $leaseToken, 'ttlSeconds' => 180]);
+    same('active', $renewed['status'] ?? null);
+    $badRenew = expectHttp(fn () => $app->skywriterService->renewLease($ctx, $leaseId, ['token' => 'wrong']), 403, 'lease_token_invalid');
+    ok($badRenew instanceof \TinyTickets\Core\HttpException);
+
+    $created = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Skywriter operation callback ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.operations'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => $created['clientId'], 'clientSecret' => $created['clientSecret']]);
+    $cbToken = (string) $issued['token'];
+    $callOps = function (array $body, string $idem) use ($app, $cbToken): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $cbToken, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', '/api/skywriter/provider/operations', [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    $wrongLeaseToken = expectHttp(function () use ($callOps, $opId, $leaseId, $tag) {
+        [$status, $data] = $callOps(['operationId' => $opId, 'status' => 'running', 'leaseId' => $leaseId, 'leaseToken' => 'bad', 'epoch' => 1], 'lease-bad-token-' . $tag);
+        throw new \TinyTickets\Core\HttpException($status, (string) ($data['error']['code'] ?? 'unknown'), (string) ($data['error']['message'] ?? 'err'));
+    }, 403, 'lease_token_invalid');
+    ok($wrongLeaseToken instanceof \TinyTickets\Core\HttpException);
+    $staleEpoch = expectHttp(function () use ($callOps, $opId, $leaseId, $leaseToken, $tag) {
+        [$status, $data] = $callOps(['operationId' => $opId, 'status' => 'running', 'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => 0], 'lease-stale-epoch-' . $tag);
+        throw new \TinyTickets\Core\HttpException($status, (string) ($data['error']['code'] ?? 'unknown'), (string) ($data['error']['message'] ?? 'err'));
+    }, 409, 'stale_epoch');
+    ok($staleEpoch instanceof \TinyTickets\Core\HttpException);
+    $runningOp = $callOps(['operationId' => $opId, 'status' => 'running', 'observedGeneration' => 1, 'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => 1], 'lease-running-' . $tag);
+    same(200, $runningOp[0], 'valid leased callback accepted: ' . json_encode($runningOp[1]));
+    same('running', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    $outOfOrder = $callOps(['operationId' => $opId, 'status' => 'succeeded', 'observedGeneration' => 0, 'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => 1], 'lease-stale-gen-' . $tag);
+    same(409, $outOfOrder[0]);
+    same('stale_generation', $outOfOrder[1]['error']['code'] ?? null, 'out-of-order callback generation rejected');
+    $doneOp = $callOps(['operationId' => $opId, 'status' => 'succeeded', 'observedGeneration' => 3, 'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => 1], 'lease-done-' . $tag);
+    same(200, $doneOp[0], 'leased operation completion callback accepted: ' . json_encode($doneOp[1]));
+    same('succeeded', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    same('released', $app->skywriterRepo->findLease($tenant->id, $leaseId)?->status, 'terminal operation callback releases lease');
+
+    // Expired lease rejects callback and marks expired; releasing allows re-lease with higher epoch.
+    $op2Id = \TinyTickets\Support\Ids::new('swop');
+    $app->skywriterRepo->saveOperation(new \TinyTickets\Dto\SkywriterOperationDTO(
+        id: $op2Id, tenantId: $tenant->id, type: 'site.sync', siteId: $siteId,
+        resourceType: 'site', resourceId: $siteId, status: 'approved', desiredGeneration: 2,
+        idempotencyKey: 'lease-op2-' . $tag, requestedBy: $ctx->actorId(),
+        createdAt: \TinyTickets\Support\Dates::now(), updatedAt: \TinyTickets\Support\Dates::now(),
+    ));
+    $lease2 = $app->skywriterService->acquireLease($ctx, $op2Id, ['holder' => 'worker-2', 'ttlSeconds' => 30]);
+    $lease2Id = (string) $lease2['lease']['id'];
+    $lease2Token = (string) $lease2['token'];
+    $lease2Epoch = (int) ($lease2['lease']['epoch'] ?? 0);
+    $storedLease2 = $app->skywriterRepo->findLease($tenant->id, $lease2Id);
+    $storedLease2->expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() - 30);
+    $app->skywriterRepo->saveLease($storedLease2);
+    $expiredCall = $callOps(['operationId' => $op2Id, 'status' => 'running', 'leaseId' => $lease2Id, 'leaseToken' => $lease2Token, 'epoch' => $lease2Epoch], 'lease-expired-' . $tag);
+    same(409, $expiredCall[0]);
+    same('lease_expired', $expiredCall[1]['error']['code'] ?? null);
+    same('expired', $app->skywriterRepo->findLease($tenant->id, $lease2Id)?->status);
+    $releaseExpired = $app->skywriterService->releaseLease($ctx, $lease2Id, ['reason' => 'expired cleanup']);
+    same('released', $releaseExpired['status'] ?? null);
+    same('approved', $app->skywriterRepo->findOperation($tenant->id, $op2Id)?->status);
+    $lease3 = $app->skywriterService->acquireLease($ctx, $op2Id, ['holder' => 'worker-3']);
+    $lease3Id = (string) $lease3['lease']['id'];
+    $lease3Token = (string) $lease3['token'];
+    ok(($lease3['lease']['epoch'] ?? 0) > ($lease2['lease']['epoch'] ?? 0), 're-leased operation advances epoch');
+    $oldLeaseCall = $callOps(['operationId' => $op2Id, 'status' => 'running', 'leaseId' => $lease2Id, 'leaseToken' => $lease2Token, 'epoch' => $lease2Epoch], 'lease-old-' . $tag);
+    same(409, $oldLeaseCall[0]);
+    same('lease_mismatch', $oldLeaseCall[1]['error']['code'] ?? null);
+    $releasedLease3 = $app->skywriterService->releaseLease($ctx, $lease3Id, ['reason' => 'cancelled']);
+    same('released', $releasedLease3['status'] ?? null);
+    same('approved', $app->skywriterRepo->findOperation($tenant->id, $op2Id)?->status);
+
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['approval.requested', 'approval.decided', 'operation.requested', 'operation.approved', 'operation.leased', 'operation.running', 'operation.succeeded', 'lease.acquired', 'lease.renewed', 'lease.released', 'lease.expired'] as $action) {
+        ok(in_array($action, $auditActions, true), 'governance audit projection present: ' . $action);
+    }
+    $rawAudit = (string) json_encode($app->skywriterService->auditLog($ctx)['items']);
+    ok(!str_contains($rawAudit, $leaseToken) && !str_contains($rawAudit, $lease2Token) && !str_contains($rawAudit, $lease3Token), 'audit log never contains raw lease tokens');
+
+    // Leases are operational-only and excluded from tenant export/clone; deletion purges them.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(!array_key_exists('skywriterLeases', $bundle['sections']), 'operation leases are operational-only and not exported');
+    ok(!str_contains((string) json_encode($bundle['sections']), $leaseToken), 'lease tokens are never exported');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->leasesForTenant($tenant->id));
+    same([], $app->skywriterRepo->vmsForTenant($tenant->id));
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

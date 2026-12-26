@@ -13,9 +13,10 @@ use TinyTickets\Dto\AuthContextDTO;
 /** Resolves supported workflow parents and enforces parent-module access. */
 final class WorkflowParentService
 {
-    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment'];
+    public const TYPES = ['ticket', 'change', 'problem', 'service_request', 'pir', 'governance_finding', 'governance_assessment', 'skywriter_operation'];
 
     private ?GovernanceComplianceService $governance = null;
+    private ?SkywriterService $skywriter = null;
 
     public function __construct(
         private readonly TicketRepositoryInterface $tickets,
@@ -34,6 +35,11 @@ final class WorkflowParentService
     public function setGovernanceCompliance(GovernanceComplianceService $governance): void
     {
         $this->governance = $governance;
+    }
+
+    public function setSkywriterService(SkywriterService $skywriter): void
+    {
+        $this->skywriter = $skywriter;
     }
 
     /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
@@ -60,6 +66,9 @@ final class WorkflowParentService
                 'governance_assessment' => $this->governance !== null
                     ? $this->governance->assessmentParent($ctx, $parentId)
                     : throw HttpException::notFound('Governance assessment not found.', 'governance_assessment_not_found'),
+                'skywriter_operation' => $this->skywriter !== null
+                    ? $this->skywriter->approvalParent($ctx, $parentId)
+                    : throw HttpException::notFound('Skywriter operation not found.', 'skywriter_operation_not_found'),
             };
         } catch (HttpException $e) {
             if ($e->status === 422) {
@@ -93,6 +102,12 @@ final class WorkflowParentService
                 break;
             case 'governance_assessment':
                 $parent = $this->governance?->assessmentParent($ctx, $parentId) ?? [
+                    'reference' => '', 'title' => '', 'createdById' => null,
+                ];
+                $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];
+                break;
+            case 'skywriter_operation':
+                $parent = $this->skywriter?->approvalParent($ctx, $parentId) ?? [
                     'reference' => '', 'title' => '', 'createdById' => null,
                 ];
                 $info = ['reference' => (string) ($parent['reference'] ?? ''), 'title' => (string) ($parent['title'] ?? ''), 'createdById' => $parent['createdById'] ?? null];

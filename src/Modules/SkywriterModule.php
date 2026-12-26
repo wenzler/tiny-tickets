@@ -148,6 +148,12 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/console-sessions/{id}', fn (Request $r, array $p) => $controller->showConsoleSession($r, $p));
         $router->post('/api/skywriter/console-sessions/{id}/start', fn (Request $r, array $p) => $controller->startConsoleSession($r, $p));
         $router->post('/api/skywriter/console-sessions/{id}/end', fn (Request $r, array $p) => $controller->endConsoleSession($r, $p));
+        $router->post('/api/skywriter/operations/{id}/approval', fn (Request $r, array $p) => $controller->decideOperationApproval($r, $p));
+        $router->post('/api/skywriter/operations/{id}/lease', fn (Request $r, array $p) => $controller->acquireLease($r, $p));
+        $router->get('/api/skywriter/leases', fn (Request $r, array $p = []) => $controller->leases($r));
+        $router->get('/api/skywriter/leases/{id}', fn (Request $r, array $p) => $controller->showLease($r, $p));
+        $router->post('/api/skywriter/leases/{id}/renew', fn (Request $r, array $p) => $controller->renewLease($r, $p));
+        $router->post('/api/skywriter/leases/{id}/release', fn (Request $r, array $p) => $controller->releaseLease($r, $p));
         $router->get('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->operations($r));
         $router->post('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->createOperation($r));
         $router->get('/api/skywriter/operations/{id}', fn (Request $r, array $p) => $controller->showOperation($r, $p));

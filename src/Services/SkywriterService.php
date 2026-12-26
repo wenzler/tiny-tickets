@@ -17,6 +17,7 @@ use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterLeaseDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
@@ -58,6 +59,7 @@ final class SkywriterService
         private readonly bool $readOnly = false,
         private readonly ?\Closure $httpProviderFactory = null,
         private readonly ?AppGrantService $grants = null,
+        private readonly ?ApprovalService $approvals = null,
     ) {
     }
 
@@ -1997,10 +1999,12 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_pool');
         $pool = $this->findStoragePoolOrFail($id);
+        $gateCluster = $this->repo->findStorageCluster($pool->storageClusterId);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'storageGates', 'poolDelete', $input, ['operationType' => 'storage.pool.delete', 'siteId' => $gateCluster?->siteId ?? '', 'resourceType' => 'storage_pool', 'resourceId' => $pool->id, 'desiredGeneration' => $pool->desiredGeneration, 'input' => ['name' => $pool->name]]);
         $tenantId = $ctx->tenant->id;
         $referencing = array_values(array_filter($this->repo->volumesForTenant($tenantId), static fn (SkywriterVolumeDTO $v): bool => $v->storagePoolId === $pool->id));
         $force = ($input['force'] ?? false) === true;
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         if ($referencing !== []) {
             $this->assertInUseDestructive($input, 'poolDelete', 'skywriter_storage_pool_in_use', 'Storage pool still has volumes; move or delete them first.', ['storagePoolId' => $pool->id]);
         }
@@ -2012,6 +2016,7 @@ final class SkywriterService
             'idempotencyKey' => 'storage-pool-delete-' . $pool->id,
             'input' => ['name' => $pool->name, 'storageClusterId' => $pool->storageClusterId, 'force' => $force, 'approvalRef' => $approvalRef],
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             if ($force && $referencing !== []) {
@@ -2137,12 +2142,13 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
-    public function deleteFabricProfile(AuthContextDTO $ctx, string $id): array
+    public function deleteFabricProfile(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $this->assertCanManageNetworkFleet($ctx, 'skywriter_fabric_profile');
         $profile = $this->findFabricProfileOrFail($id);
+        $this->assertApprovalGate($ctx, 'networkGates', 'fabricProfileDelete', $input, ['operationType' => 'operation.sync', 'siteId' => '', 'resourceType' => 'fabric_profile', 'resourceId' => $profile->id, 'desiredGeneration' => 1, 'input' => ['name' => $profile->name]]);
         foreach ($this->repo->networks() as $network) {
             if ($network->fabricProfileId === $profile->id) {
                 throw HttpException::conflict('Detach networks before deleting this Skywriter fabric profile.', 'skywriter_fabric_profile_in_use');
@@ -2338,9 +2344,10 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageNetworkFleet($ctx, 'skywriter_network');
         $network = $this->findNetworkOrFail($id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'networkGates', 'networkDelete', $input, ['operationType' => 'network.delete', 'siteId' => $network->siteId, 'resourceType' => 'network', 'resourceId' => $network->id, 'desiredGeneration' => $network->desiredGeneration, 'input' => ['name' => $network->name]]);
         $subnets = array_values(array_filter($this->repo->subnets(), static fn (SkywriterSubnetDTO $s): bool => $s->networkId === $network->id));
         $force = ($input['force'] ?? false) === true;
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         if ($subnets !== []) {
             $this->assertInUseDestructive($input, 'networkDelete', 'skywriter_network_in_use', 'Delete or move subnets before deleting this Skywriter network.', ['networkId' => $network->id]);
         }
@@ -2351,6 +2358,7 @@ final class SkywriterService
             'idempotencyKey' => 'network-delete-' . $network->id,
             'input' => ['name' => $network->name, 'siteId' => $network->siteId, 'force' => $force, 'approvalRef' => $approvalRef],
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             if ($force && $subnets !== []) {
@@ -2538,13 +2546,14 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageNetworkFleet($ctx, 'skywriter_subnet');
         $subnet = $this->findSubnetOrFail($id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'networkGates', 'subnetDelete', $input, ['operationType' => 'network.subnet.delete', 'siteId' => $this->repo->findNetwork($subnet->networkId)?->siteId ?? '', 'resourceType' => 'subnet', 'resourceId' => $subnet->id, 'desiredGeneration' => $subnet->desiredGeneration, 'input' => ['name' => $subnet->name]]);
         $network = $this->repo->findNetwork($subnet->networkId);
         $activeAllocations = array_values(array_filter(
             $this->repo->ipAllocationsForTenant($ctx->tenant->id),
             static fn (SkywriterIpAllocationDTO $a): bool => $a->subnetId === $subnet->id && $a->status !== 'released'
         ));
         $force = ($input['force'] ?? false) === true;
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         if ($activeAllocations !== []) {
             $this->assertInUseDestructive($input, 'subnetDelete', 'skywriter_subnet_in_use', 'Release IP allocations before deleting this Skywriter subnet.', ['subnetId' => $subnet->id]);
         }
@@ -2555,6 +2564,7 @@ final class SkywriterService
             'idempotencyKey' => 'subnet-delete-' . $subnet->id,
             'input' => ['name' => $subnet->name, 'networkId' => $subnet->networkId, 'cidr' => $subnet->cidr, 'force' => $force, 'approvalRef' => $approvalRef],
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             if ($force && $activeAllocations !== []) {
@@ -2809,9 +2819,10 @@ final class SkywriterService
         $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'delete', trim($id));
         $tenantId = $ctx->tenant->id;
         $volume = $this->findVolumeOrFail($ctx, $id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'storageGates', 'volumeDelete', $input, ['operationType' => 'storage.volume.delete', 'siteId' => $volume->siteId ?? '', 'resourceType' => 'volume', 'resourceId' => $volume->id, 'desiredGeneration' => $volume->desiredGeneration, 'input' => ['name' => $volume->name]]);
         $snapshots = array_values(array_filter($this->repo->snapshotsForTenant($tenantId), static fn (SkywriterSnapshotDTO $s): bool => $s->volumeId === $volume->id));
         $force = ($input['force'] ?? false) === true;
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         if ($snapshots !== [] || $volume->status === 'attached') {
             $this->assertInUseDestructive($input, 'volumeDelete', 'skywriter_volume_in_use', 'Volume is attached or has snapshots; detach/delete snapshots or use force with an approval reference.', ['volumeId' => $volume->id]);
         }
@@ -2822,6 +2833,7 @@ final class SkywriterService
             'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'volume-delete-' . $volume->id,
             'input' => ['name' => $volume->name, 'sizeGiB' => $volume->sizeGiB, 'force' => $force, 'approvalRef' => $approvalRef],
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             if ($force) {
@@ -2924,10 +2936,11 @@ final class SkywriterService
         $this->assertCanTenantStorage($ctx, 'skywriter_snapshot', 'delete', trim($id));
         $tenantId = $ctx->tenant->id;
         $snapshot = $this->findSnapshotOrFail($ctx, $id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'storageGates', 'snapshotDelete', $input, ['operationType' => 'storage.snapshot.delete', 'siteId' => $this->repo->findVolume($ctx->tenant->id, $snapshot->volumeId)?->siteId ?? '', 'resourceType' => 'snapshot', 'resourceId' => $snapshot->id, 'desiredGeneration' => $snapshot->desiredGeneration, 'input' => ['name' => $snapshot->name]]);
         $volume = $this->repo->findVolume($tenantId, $snapshot->volumeId);
         $clones = array_values(array_filter($this->repo->volumesForTenant($tenantId), static fn (SkywriterVolumeDTO $v): bool => $v->sourceSnapshotId === $snapshot->id));
         $force = ($input['force'] ?? false) === true;
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         if ($clones !== []) {
             $this->assertInUseDestructive($input, 'snapshotDelete', 'skywriter_snapshot_in_use', 'Snapshot is the source of a cloned volume; remove the clone or use force with an approval reference.', ['snapshotId' => $snapshot->id]);
         }
@@ -2938,6 +2951,7 @@ final class SkywriterService
             'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'snapshot-delete-' . $snapshot->id,
             'input' => ['name' => $snapshot->name, 'volumeId' => $snapshot->volumeId, 'sizeGiB' => $snapshot->sizeGiB, 'force' => $force, 'approvalRef' => $approvalRef],
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             if ($force) {
@@ -2996,6 +3010,7 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'create', 'new');
         $tenantId = $ctx->tenant->id;
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'quotaGates', 'create', $input, ['operationType' => 'quota.update', 'siteId' => trim((string) ($input['siteId'] ?? '')), 'resourceType' => 'quota', 'resourceId' => '', 'desiredGeneration' => 1, 'input' => ['name' => trim((string) ($input['name'] ?? ''))]]);
         $errors = [];
         $name = trim((string) ($input['name'] ?? ''));
         $resourceType = trim((string) ($input['resourceType'] ?? ''));
@@ -3034,6 +3049,7 @@ final class SkywriterService
             'desiredGeneration' => $quota->desiredGeneration,
             'idempotencyKey' => 'quota-create-' . $quota->id,
             'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status],
+            'approvalId' => $gateApprovalId,
         ], false);
         $fresh = $this->repo->findQuota($tenantId, $quota->id) ?? $quota;
         return $this->quotaView($ctx, $fresh) + ['operation' => $operation];
@@ -3047,6 +3063,7 @@ final class SkywriterService
         $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'update', trim($id));
         $tenantId = $ctx->tenant->id;
         $quota = $this->findQuotaOrFail($ctx, $id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'quotaGates', 'update', $input, ['operationType' => 'quota.update', 'siteId' => $quota->siteId ?? '', 'resourceType' => 'quota', 'resourceId' => $quota->id, 'desiredGeneration' => $quota->desiredGeneration + 1, 'input' => ['name' => $quota->name]]);
         $errors = [];
         if (array_key_exists('name', $input)) {
             $quota->name = trim((string) $input['name']);
@@ -3095,25 +3112,28 @@ final class SkywriterService
             'desiredGeneration' => $quota->desiredGeneration,
             'idempotencyKey' => 'quota-update-' . $quota->id . '-g' . $quota->desiredGeneration,
             'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status],
+            'approvalId' => $gateApprovalId,
         ], false);
         $fresh = $this->repo->findQuota($tenantId, $quota->id) ?? $quota;
         return $this->quotaView($ctx, $fresh) + ['operation' => $operation];
     }
 
     /** @return array<string, mixed> */
-    public function deleteQuota(AuthContextDTO $ctx, string $id): array
+    public function deleteQuota(AuthContextDTO $ctx, string $id, array $input = []): array
     {
         $this->requireEnabled($ctx);
         $this->assertWritable();
         $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'delete', trim($id));
         $tenantId = $ctx->tenant->id;
         $quota = $this->findQuotaOrFail($ctx, $id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'quotaGates', 'delete', $input, ['operationType' => 'quota.delete', 'siteId' => $quota->siteId ?? '', 'resourceType' => 'quota', 'resourceId' => $quota->id, 'desiredGeneration' => $quota->desiredGeneration, 'input' => ['name' => $quota->name]]);
         $operation = $this->recordOperation($ctx, [
             'type' => 'quota.delete', 'siteId' => $quota->siteId ?? '',
             'resourceType' => 'quota', 'resourceId' => $quota->id,
             'desiredGeneration' => $quota->desiredGeneration,
             'idempotencyKey' => 'quota-delete-' . $quota->id,
             'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue],
+            'approvalId' => $gateApprovalId,
         ], false);
         if (($operation['status'] ?? '') === 'succeeded') {
             $this->repo->deleteQuota($tenantId, $quota->id);
@@ -3132,6 +3152,7 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'evaluate', trim($id));
         $quota = $this->findQuotaOrFail($ctx, $id);
+        $gateApprovalId = $this->assertApprovalGate($ctx, 'quotaGates', 'evaluate', $input, ['operationType' => 'quota.evaluate', 'siteId' => $quota->siteId ?? '', 'resourceType' => 'quota', 'resourceId' => $quota->id, 'desiredGeneration' => $quota->desiredGeneration, 'input' => ['name' => $quota->name]]);
         $requested = max(0, min(1000000000, (int) ($input['amount'] ?? $input['delta'] ?? 0)));
         $current = $this->quotaCurrentUsage($ctx, $quota->resourceType, $quota->siteId);
         $projected = $current + $requested;
@@ -3146,6 +3167,7 @@ final class SkywriterService
                 'currentUsage' => $current, 'requested' => $requested, 'projected' => $projected,
                 'siteId' => $quota->siteId ?? '', 'admitted' => $admitted,
             ],
+            'approvalId' => $gateApprovalId,
         ], false);
         $result = is_array($operation['result'] ?? null) ? $operation['result'] : [];
         if (array_key_exists('admitted', $result)) $admitted = (bool) $result['admitted'];
@@ -3892,7 +3914,7 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $vm = $this->findVmOrFail($ctx, $id);
         if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be converted to templates.', 'skywriter_vm_deleted');
-        $approvalRef = $this->assertVmGate($input, 'template');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'template', ['operationType' => 'template.convert', 'siteId' => $vm->siteId, 'resourceType' => 'template', 'resourceId' => '', 'desiredGeneration' => $vm->desiredGeneration, 'input' => ['sourceVmId' => $vm->id]]);
         $errors = [];
         $name = trim((string) ($input['name'] ?? ($vm->name . ' template')));
         $this->validateVmName($name, $errors);
@@ -3903,7 +3925,7 @@ final class SkywriterService
         $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? $vm->description)), $vm->siteId, $vm->id, $vm->vmSpecId, $config, 'active', 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now);
         $this->repo->saveTemplate($template);
         $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => 1], 'template-created-' . $template->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'template.convert', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => 1, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-convert-' . $vm->id . '-' . $template->id, 'input' => ['sourceVmId' => $vm->id, 'name' => $template->name], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.convert', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => 1, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-convert-' . $vm->id . '-' . $template->id, 'input' => ['sourceVmId' => $vm->id, 'name' => $template->name], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
         return $this->templateView($ctx, $fresh) + ['operation' => $operation];
     }
@@ -3917,7 +3939,7 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $template = $this->findTemplateOrFail($ctx, $id);
         if ($template->status !== 'active') throw HttpException::conflict('Only active Skywriter templates can be cloned.', 'skywriter_template_inactive');
-        $approvalRef = $this->assertVmGate($input, 'clone');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'clone', ['operationType' => 'template.clone', 'siteId' => $template->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => '', 'desiredGeneration' => 1, 'input' => ['templateId' => $template->id, 'name' => trim((string) ($input['name'] ?? ''))]]);
         $errors = [];
         $name = trim((string) ($input['name'] ?? ''));
         $this->validateVmName($name, $errors);
@@ -3936,7 +3958,7 @@ final class SkywriterService
         $vm->templateId = $template->id;
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
@@ -3987,7 +4009,7 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'create', 'new');
         $tenantId = $ctx->tenant->id;
-        $approvalRef = $this->assertVmGate($input, 'create');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'create', ['operationType' => 'virtual_machine.create', 'siteId' => trim((string) ($input['siteId'] ?? '')), 'resourceType' => 'virtual_machine', 'resourceId' => '', 'desiredGeneration' => 1, 'input' => ['name' => trim((string) ($input['name'] ?? ''))]]);
         $errors = [];
         $name = trim((string) ($input['name'] ?? ''));
         $this->validateVmName($name, $errors);
@@ -4014,7 +4036,7 @@ final class SkywriterService
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
         $this->syncVmDesired($ctx, $vm);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.create', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-create-' . $vm->id, 'input' => $this->vmOperationInput($vm, 'defined') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.create', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-create-' . $vm->id, 'input' => $this->vmOperationInput($vm, 'defined') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') {
             $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh);
@@ -4075,14 +4097,14 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $vm = $this->findVmOrFail($ctx, $id);
         if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Virtual machine is already deleting or deleted.', 'skywriter_vm_deleted');
-        $approvalRef = $this->assertVmGate($input, 'delete');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'delete', ['operationType' => 'virtual_machine.delete', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1, 'input' => ['name' => $vm->name]]);
         $previous = $vm->state;
         $vm->state = 'deleting'; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
         $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => 'deleting', 'operationType' => 'virtual_machine.delete', 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
         $this->syncVmDesired($ctx, $vm);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.delete', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-delete-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, 'deleted') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.delete', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-delete-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, 'deleted') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded') {
             $fresh->state = 'deleted'; $fresh->observedState = 'deleted'; $fresh->providerStatus = 'succeeded'; $fresh->updatedAt = Dates::now();
@@ -4119,7 +4141,7 @@ final class SkywriterService
         $tenantId = $ctx->tenant->id;
         $source = $this->findVmOrFail($ctx, $id);
         if (in_array($source->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be cloned.', 'skywriter_vm_deleted');
-        $approvalRef = $this->assertVmGate($input, 'clone');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'clone', ['operationType' => 'virtual_machine.clone', 'siteId' => $source->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => '', 'desiredGeneration' => 1, 'input' => ['sourceVmId' => $source->id]]);
         $errors = [];
         $name = trim((string) ($input['name'] ?? ''));
         $this->validateVmName($name, $errors);
@@ -4137,7 +4159,7 @@ final class SkywriterService
         $vm->attachedVolumeIds = [];
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
         if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
@@ -4151,10 +4173,10 @@ final class SkywriterService
         $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'snapshot', trim($id));
         $vm = $this->findVmOrFail($ctx, $id);
         if (!in_array($vm->state, ['defined', 'running', 'stopped'], true)) throw HttpException::conflict('Only defined, running or stopped virtual machines can be snapshotted.', 'invalid_vm_transition', ['from' => $vm->state, 'to' => 'snapshot']);
-        $approvalRef = $this->assertVmGate($input, 'snapshot');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'snapshot', ['operationType' => 'virtual_machine.snapshot', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'input' => ['name' => trim((string) ($input['name'] ?? ''))]]);
         $snapshotName = trim((string) ($input['name'] ?? ($vm->name . ' snapshot')));
         if (mb_strlen($snapshotName) < 2 || mb_strlen($snapshotName) > 120) throw HttpException::validation(['name' => 'Snapshot name must be between 2 and 120 characters.']);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.snapshot', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-snapshot-' . $vm->id . '-' . bin2hex(random_bytes(4)), 'input' => ['vmName' => $vm->name, 'snapshotName' => $snapshotName, 'volumeIds' => $vm->attachedVolumeIds, 'currentState' => $vm->state, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.snapshot', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-snapshot-' . $vm->id . '-' . bin2hex(random_bytes(4)), 'input' => ['vmName' => $vm->name, 'snapshotName' => $snapshotName, 'volumeIds' => $vm->attachedVolumeIds, 'currentState' => $vm->state, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $this->publish($ctx, 'virtual_machine.snapshot_requested', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'snapshotName' => $snapshotName, 'operationId' => (string) ($operation['id'] ?? '')], 'vm-snapshot-requested-' . $vm->id . '-' . (string) ($operation['id'] ?? ''));
         $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
@@ -4270,7 +4292,7 @@ final class SkywriterService
         $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'create', 'new');
         $vm = $this->findVmOrFail($ctx, $vmId);
         if ($vm->observedState !== 'running') throw HttpException::conflict('The virtual machine must be observed running before opening a console.', 'skywriter_vm_not_running', ['vmId' => $vm->id, 'observedState' => $vm->observedState, 'state' => $vm->state]);
-        $approvalRef = $this->assertVmGate($input, 'console');
+        $approvalRef = $this->assertVmGate($ctx, $input, 'console', ['operationType' => 'virtual_machine.console', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'input' => ['vmId' => $vm->id]]);
         $protocol = strtolower(trim((string) ($input['protocol'] ?? 'vnc')));
         if (!in_array($protocol, $this->configIds('consoleProtocols', SkywriterConsoleSessionDTO::PROTOCOLS), true)) throw HttpException::validation(['protocol' => 'Select a supported console protocol.']);
         $console = is_array($this->config()['console'] ?? null) ? $this->config()['console'] : [];
@@ -4283,7 +4305,7 @@ final class SkywriterService
         $session = new SkywriterConsoleSessionDTO(Ids::new('swcon'), $ctx->tenant->id, $vm->id, $vm->siteId, $protocol, $gatewayUrl, hash('sha256', $token), 'requested', $expiresAt, null, null, null, null, $ctx->actorId(), $ctx->actorName(), $now, $now);
         $this->repo->saveConsoleSession($session);
         $this->publish($ctx, 'console_session.requested', ['sessionId' => $session->id, 'vmId' => $vm->id, 'siteId' => $vm->siteId, 'protocol' => $protocol, 'expiresAt' => $expiresAt], 'console-session-requested-' . $session->id);
-        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.console', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-console-' . $session->id, 'input' => ['vmId' => $vm->id, 'sessionId' => $session->id, 'protocol' => $protocol, 'gatewayUrl' => $gatewayUrl, 'currentState' => $vm->observedState, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.console', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-console-' . $session->id, 'input' => ['vmId' => $vm->id, 'sessionId' => $session->id, 'protocol' => $protocol, 'gatewayUrl' => $gatewayUrl, 'currentState' => $vm->observedState, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findConsoleSession($ctx->tenant->id, $session->id) ?? $session;
         return [
             'session' => $this->consoleSessionView($ctx, $fresh),
@@ -4354,6 +4376,170 @@ final class SkywriterService
         $this->repo->saveConsoleSession($session);
         $this->publish($ctx, 'console_session.ended', ['sessionId' => $session->id, 'vmId' => $session->vmId, 'siteId' => $session->siteId, 'protocol' => $session->protocol, 'endedAt' => $now], 'console-session-ended-' . $session->id);
         return $this->consoleSessionView($ctx, $session);
+    }
+
+    /** @return array{type:string,id:string,reference:string,title:string,createdById:?string} */
+    public function approvalParent(AuthContextDTO $ctx, string $operationId): array
+    {
+        $operation = $this->repo->findOperation($ctx->tenant->id, trim($operationId));
+        if ($operation === null) throw HttpException::notFound('Skywriter operation not found.', 'skywriter_operation_not_found');
+        return [
+            'type' => 'skywriter_operation',
+            'id' => $operation->id,
+            'reference' => $operation->type . ' ' . $operation->id,
+            'title' => 'Skywriter operation ' . $operation->type . ($operation->resourceId !== '' ? ' on ' . $operation->resourceType . ' ' . $operation->resourceId : ''),
+            'createdById' => $operation->requestedBy !== '' ? $operation->requestedBy : null,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function decideOperationApproval(AuthContextDTO $ctx, string $operationId, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $operation = $this->findOperationOrFail($ctx, $operationId);
+        $canManage = $this->authorization->can($ctx, 'skywriter_operation', 'manage', ['id' => $operation->id, 'tenantId' => $ctx->tenant->id]);
+        $canApprove = $ctx->tokenAllows('app:skywriter:approve') && $ctx->can('app:skywriter:approve');
+        if (!$canManage && !$canApprove) throw HttpException::forbidden('You do not have permission to manage or approve Skywriter operations.');
+        if ($operation->approvalId === '') throw HttpException::conflict('This Skywriter operation has no approval request.', 'approval_not_found');
+        if ($this->approvals === null) throw new HttpException(503, 'approval_service_unavailable', 'The shared approval service is not available.');
+        $action = strtolower(trim((string) ($input['action'] ?? 'approve')));
+        if (!in_array($action, ['approve', 'reject'], true)) throw HttpException::validation(['action' => 'Select approve or reject.']);
+        $decisionInput = ['action' => $action, 'note' => trim((string) ($input['note'] ?? $input['decisionNote'] ?? ''))];
+        if ($action === 'reject' && mb_strlen($decisionInput['note']) < 3) throw HttpException::validation(['note' => 'Enter a short reason for rejecting this approval.']);
+        $detail = $this->approvals->decide($ctx, $operation->approvalId, $decisionInput);
+        $approval = is_array($detail['approval'] ?? null) ? $detail['approval'] : [];
+        $status = (string) ($approval['status'] ?? 'pending');
+        $now = Dates::now();
+        if ($status === 'approved') {
+            $operation->status = 'approved'; $operation->providerStatus = 'approved'; $operation->lastError = null;
+            $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
+        } elseif ($status === 'rejected') {
+            $operation->status = 'cancelled'; $operation->providerStatus = 'rejected'; $operation->error = 'Approval rejected.';
+            $operation->completedAt = $now;
+            $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-rejected-' . $operation->id);
+        }
+        $operation->updatedAt = $now;
+        $this->repo->saveOperation($operation);
+        $this->publish($ctx, 'approval.decided', [
+            'operationId' => $operation->id, 'operationType' => $operation->type, 'approvalId' => $operation->approvalId,
+            'gate' => 'operation', 'status' => $status, 'decision' => $action, 'siteId' => $operation->siteId,
+        ], 'skywriter-approval-decided-' . $operation->approvalId . '-' . $status . '-' . $now);
+        return ['operation' => $this->operationView($ctx, $operation), 'approval' => $approval];
+    }
+
+    /** @return array<string, mixed> */
+    public function listLeases(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantLease($ctx, 'read', 'leases');
+        $operationId = trim((string) ($filters['operationId'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->leasesForTenant($ctx->tenant->id) as $lease) {
+            if ($operationId !== '' && $lease->operationId !== $operationId) continue;
+            if ($siteId !== '' && $lease->siteId !== $siteId) continue;
+            if ($status !== '' && $lease->status !== $status) continue;
+            $items[] = $this->leaseView($ctx, $lease);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['operationId' => $operationId, 'siteId' => $siteId, 'status' => $status], 'permissions' => ['canManageLeases' => $this->authorization->can($ctx, 'skywriter_operation', 'manage', ['id' => 'operations', 'tenantId' => $ctx->tenant->id])]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showLease(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantLease($ctx, 'read', trim($id));
+        return $this->leaseView($ctx, $this->findLeaseOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function acquireLease(AuthContextDTO $ctx, string $operationId, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantOperation($ctx, 'manage', trim($operationId));
+        $operation = $this->findOperationOrFail($ctx, $operationId);
+        if (!in_array($operation->status, ['approved', 'queued'], true)) {
+            throw HttpException::conflict('Only approved or queued Skywriter operations can be leased.', 'invalid_operation_status', ['status' => $operation->status]);
+        }
+        if ($operation->status === 'queued' && $operation->approvalId !== '') {
+            throw HttpException::conflict('The Skywriter operation approval has not been approved.', 'approval_not_approved', ['approvalId' => $operation->approvalId]);
+        }
+        $config = is_array($this->config()['leases'] ?? null) ? $this->config()['leases'] : [];
+        $min = max(5, (int) ($config['minTtlSeconds'] ?? 30));
+        $max = max($min, (int) ($config['maxTtlSeconds'] ?? 3600));
+        $ttl = max($min, min($max, (int) ($input['ttlSeconds'] ?? ($config['ttlSeconds'] ?? 300))));
+        $maxEpoch = 0;
+        foreach ($this->repo->leasesForTenant($ctx->tenant->id) as $existing) {
+            if ($existing->operationId === $operation->id || ($operation->siteId !== '' && $existing->siteId === $operation->siteId)) {
+                $maxEpoch = max($maxEpoch, $existing->epoch);
+            }
+        }
+        $epoch = max($maxEpoch + 1, $operation->epoch + 1);
+        $token = bin2hex(random_bytes(24));
+        $now = Dates::now();
+        $cache = [
+            'operationId' => $operation->id, 'type' => $operation->type, 'siteId' => $operation->siteId,
+            'resourceType' => $operation->resourceType, 'resourceId' => $operation->resourceId,
+            'desiredGeneration' => $operation->desiredGeneration, 'input' => $operation->input,
+        ];
+        $lease = new SkywriterLeaseDTO(
+            id: Ids::new('swlease'), tenantId: $ctx->tenant->id, operationId: $operation->id, siteId: $operation->siteId,
+            epoch: $epoch, holder: trim((string) ($input['holder'] ?? $ctx->actorName())) ?: $ctx->actorName(),
+            tokenHash: hash('sha256', $token), desiredGeneration: $operation->desiredGeneration,
+            snapshotHash: hash('sha256', (string) json_encode($cache, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)),
+            status: 'active', expiresAt: gmdate('Y-m-d\TH:i:s\Z', time() + $ttl),
+            createdBy: $ctx->actorId(), createdByName: $ctx->actorName(), createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveLease($lease);
+        $operation->status = 'leased'; $operation->providerStatus = 'leased';
+        $operation->leaseId = $lease->id; $operation->epoch = $epoch; $operation->updatedAt = $now;
+        $this->repo->saveOperation($operation);
+        $this->publish($ctx, 'lease.acquired', $this->leaseEventPayload($lease), 'lease-acquired-' . $lease->id);
+        $this->publish($ctx, 'operation.leased', $this->operationEventPayload($operation), 'operation-leased-' . $operation->id . '-e' . $epoch);
+        return ['lease' => $this->leaseView($ctx, $lease), 'token' => $token, 'operation' => $this->operationView($ctx, $operation)];
+    }
+
+    /** @return array<string, mixed> */
+    public function renewLease(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantLease($ctx, 'manage', trim($id));
+        $lease = $this->findLeaseOrFail($ctx, $id);
+        $this->assertLeaseUsable($ctx, $lease, trim((string) ($input['token'] ?? '')));
+        $config = is_array($this->config()['leases'] ?? null) ? $this->config()['leases'] : [];
+        $min = max(5, (int) ($config['minTtlSeconds'] ?? 30));
+        $max = max($min, (int) ($config['maxTtlSeconds'] ?? 3600));
+        $ttl = max($min, min($max, (int) ($input['ttlSeconds'] ?? ($config['ttlSeconds'] ?? 300))));
+        $lease->expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + $ttl);
+        $lease->updatedAt = Dates::now();
+        $this->repo->saveLease($lease);
+        $this->publish($ctx, 'lease.renewed', $this->leaseEventPayload($lease), 'lease-renewed-' . $lease->id . '-' . $lease->expiresAt);
+        return $this->leaseView($ctx, $lease);
+    }
+
+    /** @return array<string, mixed> */
+    public function releaseLease(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantLease($ctx, 'manage', trim($id));
+        $lease = $this->findLeaseOrFail($ctx, $id);
+        if ($lease->status === 'released') return $this->leaseView($ctx, $lease);
+        $now = Dates::now();
+        $lease->status = 'released'; $lease->releasedAt = $now; $lease->updatedAt = $now;
+        $this->repo->saveLease($lease);
+        $operation = $this->repo->findOperation($ctx->tenant->id, $lease->operationId);
+        if ($operation !== null && $operation->leaseId === $lease->id && in_array($operation->status, ['leased', 'approved'], true)) {
+            $operation->status = 'approved'; $operation->providerStatus = 'approved'; $operation->leaseId = ''; $operation->updatedAt = $now;
+            $this->repo->saveOperation($operation);
+            $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-released-' . $operation->id . '-e' . $lease->epoch);
+        }
+        $this->publish($ctx, 'lease.released', $this->leaseEventPayload($lease) + ['reason' => trim((string) ($input['reason'] ?? ''))], 'lease-released-' . $lease->id);
+        return $this->leaseView($ctx, $lease);
     }
 
     /** @return array<string, mixed> */
@@ -4659,6 +4845,17 @@ final class SkywriterService
         if ($siteId !== '' && !isset($errors['siteId']) && $this->repo->findSite($siteId) === null) {
             $errors['siteId'] = 'Choose an existing Skywriter site.';
         }
+        $approvalId = trim((string) ($input['approvalId'] ?? ''));
+        if (mb_strlen($approvalId) > 80) {
+            $errors['approvalId'] = 'Approval ID must be 80 characters or fewer.';
+        }
+        if ($approvalId !== '' && $this->approvals !== null) {
+            $approvalDetail = $this->approvals->show($ctx, $approvalId);
+            $approvalRow = is_array($approvalDetail['approval'] ?? null) ? $approvalDetail['approval'] : [];
+            if (($approvalRow['status'] ?? '') !== 'approved') {
+                throw HttpException::conflict('The Skywriter operation approval has not been approved.', 'approval_not_approved', ['approvalId' => $approvalId, 'status' => (string) ($approvalRow['status'] ?? '')]);
+            }
+        }
         $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
         if (mb_strlen($idempotencyKey) > 200) {
             $errors['idempotencyKey'] = 'Idempotency key must be 200 characters or fewer.';
@@ -4693,19 +4890,32 @@ final class SkywriterService
             siteId: $siteId,
             resourceType: $resourceType,
             resourceId: $resourceId,
-            status: 'queued',
+            status: $approvalId !== '' ? 'approved' : 'queued',
             desiredGeneration: $desiredGeneration,
             observedGeneration: 0,
-            providerStatus: 'queued',
+            providerStatus: $approvalId !== '' ? 'approved' : 'queued',
             idempotencyKey: $idempotencyKey,
             requestedBy: $ctx->actorId(),
             requestedByName: $ctx->actorName(),
             input: $safeInput,
             createdAt: $now,
             updatedAt: $now,
+            approvalId: $approvalId,
         );
         $this->repo->saveOperation($operation);
         $this->publish($ctx, 'operation.created', $this->operationEventPayload($operation), 'operation-created-' . $operation->id);
+        if ($approvalId !== '') {
+            $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
+        }
+        $operation->status = 'running';
+        $operation->providerStatus = 'running';
+        $operation->attempts = 1;
+        $operation->startedAt = $now;
+        $operation->updatedAt = Dates::now();
+        $this->repo->saveOperation($operation);
+        if ($approvalId !== '') {
+            $this->publish($ctx, 'operation.running', $this->operationEventPayload($operation), 'operation-running-' . $operation->id . '-a1');
+        }
         $provider = $this->providerFor($ctx);
         try {
             $result = $provider->createOperation([
@@ -4719,7 +4929,10 @@ final class SkywriterService
                 'idempotencyKey' => $operation->idempotencyKey,
                 'input' => $operation->input,
                 'requestedBy' => $operation->requestedBy,
-                'approvalRef' => trim((string) ($input['approvalRef'] ?? '')),
+                'approvalRef' => $approvalId !== '' ? $approvalId : trim((string) ($input['approvalRef'] ?? '')),
+                'approvalId' => $approvalId,
+                'leaseId' => $operation->leaseId,
+                'epoch' => $operation->epoch,
             ]);
         } catch (\Throwable $e) {
             $result = [
@@ -4890,7 +5103,10 @@ final class SkywriterService
             throw new HttpException(413, 'payload_too_large', 'The Skywriter provider callback payload exceeds the configured limit.', ['maxBytes' => $maxPayload]);
         }
         $tenantId = $ctx->tenant->id;
+        $rawLeaseToken = isset($payload['leaseToken']) && is_scalar($payload['leaseToken']) ? trim((string) $payload['leaseToken']) : '';
         $safePayload = $this->sanitizeCallbackData($payload);
+        // Lease proof is secret-bearing and never persisted in receipts/results, but the operation callback validator must see it.
+        if ($rawLeaseToken !== '') $safePayload['leaseToken'] = $rawLeaseToken;
         try {
             $payloadHash = hash('sha256', json_encode($safePayload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         } catch (\Throwable) {
@@ -5094,7 +5310,10 @@ final class SkywriterService
             throw HttpException::validation(['status' => 'Select a valid Skywriter operation status.']);
         }
         $transitions = [
-            'queued' => ['queued', 'running', 'succeeded', 'failed', 'cancelled'],
+            'requested' => ['requested', 'approved', 'cancelled', 'failed'],
+            'approved' => ['approved', 'leased', 'running', 'succeeded', 'failed', 'cancelled'],
+            'leased' => ['leased', 'running', 'succeeded', 'failed', 'cancelled'],
+            'queued' => ['queued', 'approved', 'leased', 'running', 'succeeded', 'failed', 'cancelled'],
             'running' => ['running', 'succeeded', 'failed', 'cancelled'],
             'succeeded' => ['succeeded'],
             'failed' => ['failed'],
@@ -5112,7 +5331,23 @@ final class SkywriterService
                 throw HttpException::validation(['observedGeneration' => 'Observed generation must be a whole number.']);
             }
             $observedGeneration = max(0, (int) $payload['observedGeneration']);
+            if ($observedGeneration < $operation->observedGeneration) {
+                throw HttpException::conflict('The provider callback observed generation is older than the recorded operation state.', 'stale_generation', [
+                    'latestObservedGeneration' => $operation->observedGeneration,
+                    'receivedObservedGeneration' => $observedGeneration,
+                ]);
+            }
         }
+        if (array_key_exists('desiredGeneration', $payload)) {
+            $callbackDesired = max(0, (int) $payload['desiredGeneration']);
+            if ($callbackDesired > 0 && $callbackDesired < $operation->desiredGeneration) {
+                throw HttpException::conflict('The provider callback desired generation is older than the recorded operation state.', 'stale_generation', [
+                    'latestDesiredGeneration' => $operation->desiredGeneration,
+                    'receivedDesiredGeneration' => $callbackDesired,
+                ]);
+            }
+        }
+        $this->validateLeaseForCallback($ctx, $operation, $payload);
         $resultData = is_array($payload['result'] ?? null) ? $this->sanitizeCallbackData($payload['result']) : [];
         if (strlen((string) json_encode($resultData, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > 16384) {
             throw HttpException::validation(['result' => 'Operation result is too large.']);
@@ -5137,13 +5372,30 @@ final class SkywriterService
             $operation->completedAt = $now;
         }
         $operation->updatedAt = $now;
+        if ($status === 'running') {
+            $operation->attempts = max(1, $operation->attempts);
+        }
         $this->repo->saveOperation($operation);
-        if ($status === 'failed') {
+        if ($status === 'approved') {
+            $this->publish($ctx, 'operation.approved', $this->operationEventPayload($operation), 'operation-approved-' . $operation->id);
+        } elseif ($status === 'leased') {
+            $this->publish($ctx, 'operation.leased', $this->operationEventPayload($operation), 'operation-leased-' . $operation->id);
+        } elseif ($status === 'running') {
+            $this->publish($ctx, 'operation.running', $this->operationEventPayload($operation), 'operation-running-' . $operation->id . '-a' . $operation->attempts);
+        } elseif ($status === 'failed') {
             $this->publish($ctx, 'operation.failed', $this->operationEventPayload($operation), 'operation-failed-' . $operation->id);
         } elseif ($status === 'succeeded') {
             $this->publish($ctx, 'operation.succeeded', $this->operationEventPayload($operation), 'operation-succeeded-' . $operation->id);
         } elseif ($status === 'cancelled') {
             $this->publish($ctx, 'operation.cancelled', $this->operationEventPayload($operation), 'operation-cancelled-' . $operation->id);
+        }
+        if (in_array($status, ['succeeded', 'failed', 'cancelled'], true) && $operation->leaseId !== '') {
+            $lease = $this->repo->findLease($ctx->tenant->id, $operation->leaseId);
+            if ($lease !== null && $lease->status === 'active') {
+                $lease->status = 'released'; $lease->releasedAt = $now; $lease->updatedAt = $now;
+                $this->repo->saveLease($lease);
+                $this->publish($ctx, 'lease.released', $this->leaseEventPayload($lease) + ['reason' => 'operation_' . $status], 'lease-released-' . $lease->id);
+            }
         }
         return [
             'accepted' => true,
@@ -5475,18 +5727,12 @@ final class SkywriterService
     /** @return array<string, mixed> */
     private function performHostAction(AuthContextDTO $ctx, SkywriterKvmHostDTO $host, string $operationType, string $targetState, array $input, ?string $gateKey): array
     {
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
-        if ($gateKey !== null) {
-            $gates = $this->config()['hostGates'] ?? [];
-            $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
-            if (($gate['requireApproval'] ?? false) === true && $approvalRef === '') {
-                throw HttpException::conflict('Approval is required before this Skywriter host action.', 'approval_required', [
-                    'gate' => $gateKey,
-                    'hostId' => $host->id,
-                    'operationType' => $operationType,
-                ]);
-            }
-        }
+        $gateApprovalId = $gateKey !== null ? $this->assertApprovalGate($ctx, 'hostGates', $gateKey, $input, [
+            'operationType' => $operationType, 'siteId' => $host->siteId, 'resourceType' => 'host',
+            'resourceId' => $host->id, 'desiredGeneration' => $host->desiredGeneration + 1,
+            'input' => ['name' => $host->name, 'state' => $targetState],
+        ]) : '';
+        $approvalRef = trim((string) ($input['approvalRef'] ?? '')) ?: $gateApprovalId;
         $previousState = $host->state;
         $host->state = $targetState;
         $host->desiredGeneration++;
@@ -5527,6 +5773,7 @@ final class SkywriterService
             'idempotencyKey' => $operationType . '-' . $host->id . '-g' . $host->desiredGeneration,
             'input' => $operationInput,
             'approvalRef' => $approvalRef,
+            'approvalId' => $gateApprovalId,
         ], false);
         $fresh = $this->repo->findHost($host->id) ?? $host;
         return $this->hostView($ctx, $fresh) + ['operation' => $operation];
@@ -6714,15 +6961,9 @@ final class SkywriterService
         return ['version' => $version, 'sourceUrl' => $sourceUrl, 'checksum' => $checksum, 'sizeGiB' => $sizeGiB, 'description' => $description, 'active' => ($input['active'] ?? true) !== false];
     }
 
-    private function assertVmGate(array $input, string $gateKey): string
+    private function assertVmGate(AuthContextDTO $ctx, array $input, string $gateKey, array $context): string
     {
-        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
-        $gates = $this->config()['vmGates'] ?? [];
-        $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
-        if (($gate['requireApproval'] ?? false) === true && $approvalRef === '') {
-            throw HttpException::conflict('Approval is required before this Skywriter virtual-machine action.', 'approval_required', ['gate' => $gateKey]);
-        }
-        return $approvalRef;
+        return $this->assertApprovalGate($ctx, 'vmGates', $gateKey, $input, $context);
     }
 
     private function assertVmQuotaAllows(AuthContextDTO $ctx, array $config, ?string $ignoreVmId): void
@@ -6849,14 +7090,14 @@ final class SkywriterService
         if ($allowed === [] || !in_array($vm->state, $allowed, true)) {
             throw HttpException::conflict('This Skywriter virtual-machine transition is not allowed.', 'invalid_vm_transition', ['from' => $vm->state, 'to' => $target, 'allowed' => $allowed]);
         }
-        $approvalRef = $this->assertVmGate($input, $gateKey);
+        $approvalRef = $this->assertVmGate($ctx, $input, $gateKey, ['operationType' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration + 1, 'input' => ['state' => $target]]);
         $previous = $vm->state;
         $vm->state = $target; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
         $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
         $this->repo->saveVm($vm);
         $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => $target, 'operationType' => $opType, 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
         $this->syncVmDesired($ctx, $vm);
-        $operation = $this->recordOperation($ctx, ['type' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: $opType . '-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $target) + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $operation = $this->recordOperation($ctx, ['type' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: $opType . '-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $target) + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef, 'approvalId' => $approvalRef], false);
         $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
         return $this->vmView($ctx, $fresh) + ['operation' => $operation];
     }
@@ -6933,6 +7174,168 @@ final class SkywriterService
         return $raw;
     }
 
+    private function assertApprovalGate(AuthContextDTO $ctx, string $gateGroup, string $gateKey, array $input, array $context): string
+    {
+        $gates = $this->config()[$gateGroup] ?? [];
+        $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
+        if (($gate['requireApproval'] ?? false) !== true) return '';
+        $approvalId = trim((string) ($input['approvalId'] ?? ''));
+        if ($approvalId !== '') {
+            if ($this->approvals === null) return $approvalId;
+            $detail = $this->approvals->show($ctx, $approvalId);
+            $approval = is_array($detail['approval'] ?? null) ? $detail['approval'] : [];
+            if (($approval['parentType'] ?? '') !== 'skywriter_operation') {
+                throw HttpException::conflict('This approval is not attached to a Skywriter operation.', 'approval_mismatch', ['approvalId' => $approvalId]);
+            }
+            if (($approval['status'] ?? '') !== 'approved') {
+                throw HttpException::conflict('The Skywriter operation approval has not been approved.', 'approval_not_approved', ['approvalId' => $approvalId, 'status' => (string) ($approval['status'] ?? '')]);
+            }
+            $parentOperationId = (string) ($approval['parentId'] ?? '');
+            $parentOperation = $parentOperationId !== '' ? $this->repo->findOperation($ctx->tenant->id, $parentOperationId) : null;
+            if ($parentOperation === null) throw HttpException::conflict('This approval is not attached to a valid Skywriter operation.', 'approval_mismatch', ['approvalId' => $approvalId]);
+            $expectedType = trim((string) ($context['operationType'] ?? ''));
+            $expectedResourceId = trim((string) ($context['resourceId'] ?? ''));
+            if ($expectedType !== '' && $parentOperation->type !== $expectedType) throw HttpException::conflict('This approval is for a different Skywriter action.', 'approval_mismatch', ['approvalId' => $approvalId]);
+            if ($expectedResourceId !== '' && $parentOperation->resourceId !== $expectedResourceId) throw HttpException::conflict('This approval is for a different Skywriter resource.', 'approval_mismatch', ['approvalId' => $approvalId]);
+            if ($parentOperation->status === 'requested') {
+                $parentOperation->status = 'approved'; $parentOperation->providerStatus = 'approved'; $parentOperation->approvalId = $approvalId; $parentOperation->updatedAt = Dates::now();
+                $this->repo->saveOperation($parentOperation);
+                $this->publish($ctx, 'operation.approved', $this->operationEventPayload($parentOperation), 'operation-approved-' . $parentOperation->id);
+                $this->publish($ctx, 'approval.decided', ['operationId' => $parentOperation->id, 'operationType' => $parentOperation->type, 'approvalId' => $approvalId, 'gate' => $gateKey, 'status' => 'approved', 'decision' => 'approve', 'siteId' => $parentOperation->siteId], 'skywriter-approval-decided-' . $approvalId . '-approved');
+            }
+            return $approvalId;
+        }
+        if ($this->approvals === null) {
+            $legacyRef = trim((string) ($input['approvalRef'] ?? ''));
+            if ($legacyRef === '') throw HttpException::conflict('Approval is required before this Skywriter action.', 'approval_required', ['gate' => $gateKey]);
+            return '';
+        }
+        $now = Dates::now();
+        $operationId = Ids::new('swop');
+        $operation = new SkywriterOperationDTO(
+            id: $operationId, tenantId: $ctx->tenant->id, type: trim((string) ($context['operationType'] ?? 'operation.sync')),
+            siteId: trim((string) ($context['siteId'] ?? '')), resourceType: trim((string) ($context['resourceType'] ?? 'site')),
+            resourceId: trim((string) ($context['resourceId'] ?? '')), status: 'requested',
+            desiredGeneration: max(1, (int) ($context['desiredGeneration'] ?? 1)), observedGeneration: 0,
+            providerStatus: 'awaiting_approval', idempotencyKey: 'approval-request-' . $operationId,
+            requestedBy: $ctx->actorId(), requestedByName: $ctx->actorName(),
+            input: DomainEventSanitizer::sanitizePayload(is_array($context['input'] ?? null) ? $context['input'] : []),
+            createdAt: $now, updatedAt: $now,
+        );
+        // If an existing operation was passed in context, reuse it; otherwise persist a requested operation.
+        $existingId = trim((string) ($context['existingOperationId'] ?? ''));
+        if ($existingId !== '') {
+            $existing = $this->repo->findOperation($ctx->tenant->id, $existingId);
+            if ($existing !== null) $operation = $existing;
+        }
+        $operation->status = 'requested'; $operation->providerStatus = 'awaiting_approval'; $operation->updatedAt = $now;
+        $this->repo->saveOperation($operation);
+        $this->publish($ctx, 'operation.requested', $this->operationEventPayload($operation), 'operation-requested-' . $operation->id);
+        $chains = $this->config()['approvalChains'] ?? [];
+        $chain = is_array($chains[$gateKey] ?? null) ? $chains[$gateKey] : (is_array($chains['default'] ?? null) ? $chains['default'] : []);
+        $steps = is_array($chain['steps'] ?? null) && $chain['steps'] !== [] ? $chain['steps'] : [['name' => 'Skywriter approver', 'approverType' => 'role', 'approverId' => 'app:skywriter:approver']];
+        $created = $this->approvals->create($ctx, [
+            'parentType' => 'skywriter_operation', 'parentId' => $operation->id,
+            'chainName' => trim((string) ($chain['chainName'] ?? 'Skywriter high-risk action approval')) ?: 'Skywriter high-risk action approval',
+            'title' => trim((string) ($chain['title'] ?? ('Skywriter ' . str_replace('_', ' ', $gateKey) . ' approval'))),
+            'mode' => trim((string) ($chain['mode'] ?? 'single')) ?: 'single',
+            'steps' => $steps,
+        ], true);
+        $approvalId = (string) ($created['approval']['id'] ?? '');
+        $operation->approvalId = $approvalId; $operation->updatedAt = Dates::now();
+        $this->repo->saveOperation($operation);
+        $this->publish($ctx, 'approval.requested', [
+            'operationId' => $operation->id, 'operationType' => $operation->type, 'approvalId' => $approvalId,
+            'gate' => $gateKey, 'status' => 'pending', 'siteId' => $operation->siteId,
+            'desiredGeneration' => $operation->desiredGeneration,
+        ], 'skywriter-approval-requested-' . $approvalId);
+        throw HttpException::conflict('Approval is required before executing this Skywriter action.', 'approval_required', [
+            'gate' => $gateKey, 'operationId' => $operation->id, 'approvalId' => $approvalId,
+            'status' => 'requested',
+        ]);
+    }
+
+    private function assertCanTenantOperation(AuthContextDTO $ctx, string $operation, string $id): void
+    {
+        if (!$this->authorization->can($ctx, 'skywriter_operation', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter operations.');
+        }
+    }
+
+    private function assertCanTenantLease(AuthContextDTO $ctx, string $operation, string $id): void
+    {
+        if (!$this->authorization->can($ctx, 'skywriter_lease', $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter operation leases.');
+        }
+    }
+
+    private function findLeaseOrFail(AuthContextDTO $ctx, string $id): SkywriterLeaseDTO
+    {
+        $lease = $this->repo->findLease($ctx->tenant->id, trim($id));
+        if ($lease === null) throw HttpException::notFound('Skywriter operation lease not found.');
+        return $lease;
+    }
+
+    /** @return array<string, mixed> */
+    private function leaseView(AuthContextDTO $ctx, SkywriterLeaseDTO $lease): array
+    {
+        $raw = $lease->toArray();
+        unset($raw['tokenHash']);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_lease', ['id' => $lease->id, 'tenantId' => $ctx->tenant->id]);
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function leaseEventPayload(SkywriterLeaseDTO $lease): array
+    {
+        return [
+            'leaseId' => $lease->id, 'operationId' => $lease->operationId, 'siteId' => $lease->siteId,
+            'epoch' => $lease->epoch, 'holder' => $lease->holder,
+            'desiredGeneration' => $lease->desiredGeneration, 'expiresAt' => $lease->expiresAt,
+        ];
+    }
+
+    private function assertLeaseUsable(AuthContextDTO $ctx, SkywriterLeaseDTO $lease, string $token = ''): void
+    {
+        if ($lease->status === 'released') throw HttpException::conflict('This Skywriter operation lease has been released.', 'lease_released', ['leaseId' => $lease->id]);
+        if ($lease->status === 'expired' || ($lease->expiresAt !== '' && strtotime($lease->expiresAt) <= time())) {
+            if ($lease->status !== 'expired') {
+                $lease->status = 'expired'; $lease->updatedAt = Dates::now(); $this->repo->saveLease($lease);
+                $this->publish($ctx, 'lease.expired', $this->leaseEventPayload($lease), 'lease-expired-' . $lease->id);
+            }
+            throw HttpException::conflict('This Skywriter operation lease has expired.', 'lease_expired', ['leaseId' => $lease->id, 'expiresAt' => $lease->expiresAt]);
+        }
+        if ($token !== '' && !hash_equals($lease->tokenHash, hash('sha256', $token))) {
+            throw HttpException::forbidden('The Skywriter operation lease token is invalid.', 'lease_token_invalid', ['leaseId' => $lease->id]);
+        }
+        if ($lease->status !== 'active') throw HttpException::conflict('This Skywriter operation lease is not active.', 'lease_inactive', ['leaseId' => $lease->id]);
+    }
+
+    /** @param array<string, mixed> $payload */
+    private function validateLeaseForCallback(AuthContextDTO $ctx, SkywriterOperationDTO $operation, array $payload): void
+    {
+        $payloadLeaseId = trim((string) ($payload['leaseId'] ?? ''));
+        if ($operation->leaseId === '') {
+            if ($payloadLeaseId !== '') throw HttpException::conflict('This Skywriter operation has no active lease.', 'lease_mismatch', ['leaseId' => $payloadLeaseId]);
+            return;
+        }
+        $lease = $this->repo->findLease($ctx->tenant->id, $operation->leaseId);
+        if ($lease === null || $payloadLeaseId !== $lease->id) {
+            throw HttpException::conflict('The provider callback lease does not match the active operation lease.', 'lease_mismatch', ['leaseId' => $payloadLeaseId]);
+        }
+        $leaseToken = trim((string) ($payload['leaseToken'] ?? ''));
+        if ($leaseToken === '' || !hash_equals($lease->tokenHash, hash('sha256', $leaseToken))) {
+            throw HttpException::forbidden('The provider callback lease token is invalid.', 'lease_token_invalid', ['leaseId' => $lease->id]);
+        }
+        $payloadEpoch = array_key_exists('epoch', $payload) ? (int) $payload['epoch'] : 0;
+        if ($payloadEpoch !== $lease->epoch || $lease->epoch !== $operation->epoch) {
+            throw HttpException::conflict('The provider callback epoch is stale or does not match the active lease.', 'stale_epoch', [
+                'leaseEpoch' => $lease->epoch, 'operationEpoch' => $operation->epoch, 'payloadEpoch' => $payloadEpoch,
+            ]);
+        }
+        $this->assertLeaseUsable($ctx, $lease);
+    }
+
     private function findSiteOrFail(string $id): SkywriterSiteDTO
     {
         $site = $this->repo->findSite(trim($id));
@@ -7001,6 +7404,9 @@ final class SkywriterService
             'resourceId' => $operation->resourceId,
             'desiredGeneration' => $operation->desiredGeneration,
             'observedGeneration' => $operation->observedGeneration,
+            'approvalId' => $operation->approvalId,
+            'leaseId' => $operation->leaseId,
+            'epoch' => $operation->epoch,
         ];
     }
 

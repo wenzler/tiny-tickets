@@ -1919,6 +1919,66 @@ async function renderVirtualMachines(shell) {
   try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed')); }
 }
 
+
+async function renderApprovals(shell) {
+  const load = async () => {
+    const [opResult, leaseResult] = await Promise.allSettled([
+      dataSource.listSkywriterOperations({}),
+      dataSource.listSkywriterLeases({}),
+    ]);
+    if (opResult.status === 'rejected') throw opResult.reason;
+    const operations = Array.isArray(opResult.value?.items) ? opResult.value.items : [];
+    const leases = leaseResult.status === 'fulfilled' && Array.isArray(leaseResult.value?.items) ? leaseResult.value.items : [];
+    const gated = operations.filter((op) => String(op.approvalId || '') !== '');
+    shell.setHeader({
+      title: t('pages.skywriter.approvals.title'),
+      subtitle: t('pages.skywriter.approvals.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-approvals-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-approval-operations>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-check2-square me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.approvals.title'))} (${gated.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.approvals.subtitle')) })}
+        <div class="tt-card-body">${gated.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colType'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.approvals.colApproval'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${gated.map((op) => `<tr data-skywriter-approval-row="${skywriterEscape(op.id)}"><td><span class="fw-semibold">${skywriterEscape(skywriterOperationTypeLabel(op))}</span><div class="small text-body-secondary tt-mono">${skywriterEscape(op.id)}</div></td><td>${skywriterStatusBadge(op.status, op.statusLabel || skywriterStateLabel(op.status))}</td><td class="tt-mono small">${skywriterEscape(op.approvalId || '-')}</td><td>${skywriterEscape(`${op.resourceType || '-'} / ${op.resourceId || '-'}`)}</td><td class="text-end text-nowrap">${op.status === 'requested' ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="approve">${escapeHtml(t('pages.skywriter.approvals.approve'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-approval-decide="${skywriterEscape(op.id)}" data-skywriter-approval-action="reject">${escapeHtml(t('pages.skywriter.approvals.reject'))}</button>` : `<a class="btn btn-outline-secondary btn-sm" href="#/skywriter/operations/${encodeURIComponent(op.id)}">${escapeHtml(t('pages.skywriter.viewDetails'))}</a>`}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-check2-square', contentHtml: escapeHtml(t('pages.skywriter.approvals.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-leases>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-check me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.leases.title'))} (${leases.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.leases.subtitle')) })}
+        <div class="tt-card-body">${leases.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.leases.colLease'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.leases.colEpoch'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.leases.colHolder'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.console.expires'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${leases.map((lease) => `<tr data-skywriter-lease-row="${skywriterEscape(lease.id)}"><td class="tt-mono small">${skywriterEscape(lease.id)}</td><td>${skywriterEscape(`${lease.operationId || '-'} / ${lease.siteId || '-'}`)}</td><td class="text-end">${skywriterEscape(String(lease.epoch ?? 0))}</td><td>${skywriterEscape(lease.holder || '-')}</td><td>${skywriterStatusBadge(lease.status, skywriterStateLabel(lease.status))}</td><td class="small">${skywriterEscape(skywriterDate(lease.expiresAt))}</td><td class="text-end">${lease.status === 'active' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-lease="${skywriterEscape(lease.id)}">${escapeHtml(t('pages.skywriter.leases.release'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-check', contentHtml: escapeHtml(t('pages.skywriter.leases.empty')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelectorAll('[data-skywriter-approval-decide]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const id = button.dataset.skywriterApprovalDecide;
+        const preset = button.dataset.skywriterApprovalAction || 'approve';
+        try {
+          const result = await openFormModal({
+            title: t('pages.skywriter.approvals.decideTitle'),
+            formName: 'skywriter_approval_decision',
+            values: { action: preset, note: '' },
+            submitLabel: t('pages.skywriter.approvals.submitDecision'),
+            onSubmit: async (payload) => dataSource.decideSkywriterOperationApproval(id, payload),
+          });
+          if (!result) return;
+          toast(t('pages.skywriter.approvals.decided'), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) { toast(error?.message || t('pages.skywriter.approvals.failed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+      });
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-release-lease]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        await dataSource.releaseSkywriterLease(button.dataset.skywriterReleaseLease, {});
+        toast(t('pages.skywriter.leases.released'), { type: 'success', title: t('pages.skywriter.title') });
+        await reload();
+      } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.approvals.failed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+    }));
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.approvals.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -1973,6 +2033,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/storage') await renderStorage(shell);
     else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
+    else if (path === '/skywriter/approvals') await renderApprovals(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);
     else if (path === '/skywriter/audit-log') await renderAuditLog(shell);
     else if (path === '/skywriter' || path === '/skywriter/') await renderOverview(shell, ctx);

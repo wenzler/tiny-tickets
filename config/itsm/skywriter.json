@@ -356,6 +356,21 @@
         "id": "cancelled",
         "label": "Cancelled",
         "color": "dark"
+      },
+      {
+        "id": "requested",
+        "label": "Requested",
+        "color": "secondary"
+      },
+      {
+        "id": "approved",
+        "label": "Approved",
+        "color": "info"
+      },
+      {
+        "id": "leased",
+        "label": "Leased",
+        "color": "primary"
       }
     ],
     "resourceTypes": [
@@ -1108,6 +1123,60 @@
         "http://localhost:8080",
         "http://127.0.0.1:8080"
       ]
+    },
+    "storageGates": {
+      "poolDelete": {
+        "requireApproval": false
+      },
+      "volumeDelete": {
+        "requireApproval": false
+      },
+      "snapshotDelete": {
+        "requireApproval": false
+      }
+    },
+    "networkGates": {
+      "networkDelete": {
+        "requireApproval": false
+      },
+      "subnetDelete": {
+        "requireApproval": false
+      },
+      "fabricProfileDelete": {
+        "requireApproval": false
+      }
+    },
+    "quotaGates": {
+      "create": {
+        "requireApproval": false
+      },
+      "update": {
+        "requireApproval": false
+      },
+      "delete": {
+        "requireApproval": false
+      },
+      "evaluate": {
+        "requireApproval": false
+      }
+    },
+    "approvalChains": {
+      "default": {
+        "chainName": "Skywriter high-risk action approval",
+        "mode": "single",
+        "steps": [
+          {
+            "name": "Skywriter approver",
+            "approverType": "role",
+            "approverId": "app:skywriter:approver"
+          }
+        ]
+      }
+    },
+    "leases": {
+      "ttlSeconds": 300,
+      "minTtlSeconds": 30,
+      "maxTtlSeconds": 3600
     }
   }
 }

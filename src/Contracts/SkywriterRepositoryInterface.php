@@ -12,6 +12,7 @@ use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterLeaseDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
@@ -223,6 +224,15 @@ interface SkywriterRepositoryInterface
     public function saveConsoleSession(SkywriterConsoleSessionDTO $session): void;
 
     public function deleteConsoleSession(string $tenantId, string $id): void;
+
+    /** @return SkywriterLeaseDTO[] */
+    public function leasesForTenant(string $tenantId): array;
+
+    public function findLease(string $tenantId, string $id): ?SkywriterLeaseDTO;
+
+    public function saveLease(SkywriterLeaseDTO $lease): void;
+
+    public function deleteLease(string $tenantId, string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

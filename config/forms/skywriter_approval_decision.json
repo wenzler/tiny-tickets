@@ -1,0 +1,55 @@
+{
+  "id": "skywriter_approval_decision",
+  "title": {
+    "en": "Skywriter operation approval",
+    "de": "Genehmigung des Skywriter-Vorgangs",
+    "ru": "Одобрение операции Skywriter"
+  },
+  "description": {
+    "en": "Decide the shared approval request attached to this Skywriter operation. Four-eyes policies are enforced by the shared approval service.",
+    "de": "Entscheiden Sie über die gemeinsame Genehmigungsanfrage für diesen Skywriter-Vorgang. Vier-Augen-Richtlinien werden vom gemeinsamen Genehmigungsdienst durchgesetzt.",
+    "ru": "Примите решение по общему запросу одобрения, привязанному к этой операции Skywriter. Политику четырёх глаз применяет общий сервис одобрения."
+  },
+  "submitLabel": {
+    "en": "Submit decision",
+    "de": "Entscheidung senden",
+    "ru": "Отправить решение"
+  },
+  "fields": [
+    {
+      "name": "action",
+      "label": {
+        "en": "Decision",
+        "de": "Entscheidung",
+        "ru": "Решение"
+      },
+      "type": "select",
+      "col": 4,
+      "required": true,
+      "default": "approve",
+      "options": [
+        {
+          "value": "approve",
+          "label": "Approve"
+        },
+        {
+          "value": "reject",
+          "label": "Reject"
+        }
+      ]
+    },
+    {
+      "name": "note",
+      "label": {
+        "en": "Decision note",
+        "de": "Entscheidungsnotiz",
+        "ru": "Примечание к решению"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}
