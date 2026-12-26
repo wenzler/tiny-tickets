@@ -494,13 +494,15 @@
       "app:skywriter:approve",
       "app:skywriter:settings.read",
       "app:skywriter:settings.manage",
-      "app:skywriter:secret.manage"
+      "app:skywriter:secret.manage",
+      "app:skywriter:host.manage"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
       "app:skywriter:site.manage",
       "app:skywriter:operation.manage",
-      "app:skywriter:settings.read"
+      "app:skywriter:settings.read",
+      "app:skywriter:host.manage"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",

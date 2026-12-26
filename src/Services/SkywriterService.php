@@ -9,6 +9,10 @@ use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Core\HttpException;
 use TinyTickets\Domain\DomainEventSanitizer;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterHostConfigDTO;
+use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
@@ -127,6 +131,20 @@ final class SkywriterService
         }
     }
 
+    private function assertCanReadFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_kvm_host'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
+            throw HttpException::forbidden('You do not have permission to view the Skywriter fleet.');
+        }
+    }
+
+    private function assertCanManageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_kvm_host'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'fleet']))) {
+            throw HttpException::forbidden('Platform authority is required to manage the Skywriter fleet.');
+        }
+    }
+
     public function metadataOptions(AuthContextDTO $ctx): array
     {
         $options = [
@@ -137,13 +155,23 @@ final class SkywriterService
             'resourceTypes' => $this->config()['resourceTypes'] ?? [],
             'observationStates' => $this->config()['observationStates'] ?? [],
             'hostStates' => $this->config()['hostStates'] ?? [],
+            'hostTransitions' => $this->config()['hostTransitions'] ?? [],
+            'clusterStatuses' => $this->config()['clusterStatuses'] ?? [],
+            'hostImageFormats' => $this->config()['hostImageFormats'] ?? [],
+            'hostBootModes' => $this->config()['hostBootModes'] ?? [],
+            'ilaRefLimits' => $this->config()['ilaRef'] ?? [],
             'vmStates' => $this->config()['vmStates'] ?? [],
             'metrics' => $this->config()['metrics'] ?? [],
             'billingModes' => $this->config()['billingModes'] ?? [],
             'sites' => [],
+            'clusters' => [],
+            'hosts' => [],
+            'hostImages' => [],
+            'hostConfigs' => [],
             'permissions' => [
                 'accessMap' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
+                'canManageHosts' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'manage', SkywriterPolicies::fleetObject(['id' => 'host', 'siteId' => ''])),
             ],
         ];
         if ($this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
@@ -154,6 +182,30 @@ final class SkywriterService
                     'label' => $site->name . ($site->location !== '' ? ' - ' . $site->location : ''),
                     'status' => $site->status,
                 ];
+            }
+            foreach ($this->repo->clusters() as $cluster) {
+                $options['clusters'][] = [
+                    'id' => $cluster->id,
+                    'name' => $cluster->name,
+                    'siteId' => $cluster->siteId,
+                    'status' => $cluster->status,
+                    'label' => $cluster->name,
+                ];
+            }
+            foreach ($this->repo->hosts() as $host) {
+                $row = ['id' => $host->id, 'name' => $host->name, 'siteId' => $host->siteId, 'state' => $host->state, 'label' => $host->name . ($host->hostname !== '' ? ' - ' . $host->hostname : '')];
+                if (SkywriterPolicies::fleetMutable($ctx)) {
+                    $row['clusterId'] = $host->clusterId;
+                    $row['observedState'] = $host->observedState;
+                    $row['ilaRef'] = $host->ilaRef;
+                }
+                $options['hosts'][] = $row;
+            }
+            foreach ($this->repo->hostImages() as $image) {
+                $options['hostImages'][] = ['id' => $image->id, 'name' => $image->name, 'version' => $image->version, 'format' => $image->format, 'label' => $image->name . ($image->version !== '' ? ' ' . $image->version : '')];
+            }
+            foreach ($this->repo->hostConfigs() as $config) {
+                $options['hostConfigs'][] = ['id' => $config->id, 'name' => $config->name, 'siteId' => $config->siteId, 'clusterId' => $config->clusterId, 'hostId' => $config->hostId, 'label' => $config->name];
             }
         }
         return $options;
@@ -184,6 +236,11 @@ final class SkywriterService
             'counts' => [
                 'sites' => count($sites),
                 'readySites' => count(array_filter($sites, static fn (SkywriterSiteDTO $site): bool => $site->status === 'ready')),
+                'clusters' => count($this->repo->clusters()),
+                'hosts' => count($this->repo->hosts()),
+                'quarantinedHosts' => count(array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->state === 'quarantined')),
+                'hostImages' => count($this->repo->hostImages()),
+                'hostConfigs' => count($this->repo->hostConfigs()),
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
@@ -254,6 +311,14 @@ final class SkywriterService
         );
         $view['latestObservation'] = $this->repo->findLatestObservationForResource($tenantId, 'site', $site->id);
         $view['latestObservation'] = $view['latestObservation'] !== null ? $this->observationView($ctx, $view['latestObservation']) : null;
+        $view['clusters'] = array_values(array_map(
+            fn (SkywriterClusterDTO $cluster): array => $this->clusterView($ctx, $cluster),
+            array_filter($this->repo->clusters(), static fn (SkywriterClusterDTO $cluster): bool => $cluster->siteId === $site->id)
+        ));
+        $view['hosts'] = array_values(array_map(
+            fn (SkywriterKvmHostDTO $host): array => $this->hostView($ctx, $host),
+            array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->siteId === $site->id)
+        ));
         return $view;
     }
 
@@ -397,6 +462,21 @@ final class SkywriterService
         $this->assertWritable();
         $this->assertCanManageSites($ctx);
         $site = $this->findSiteOrFail($id);
+        foreach ($this->repo->clusters() as $cluster) {
+            if ($cluster->siteId === $site->id) {
+                throw HttpException::conflict('Delete or move clusters before deleting this Skywriter site.', 'skywriter_site_in_use');
+            }
+        }
+        foreach ($this->repo->hosts() as $host) {
+            if ($host->siteId === $site->id) {
+                throw HttpException::conflict('Delete or move hosts before deleting this Skywriter site.', 'skywriter_site_in_use');
+            }
+        }
+        foreach ($this->repo->hostConfigs() as $config) {
+            if ($config->siteId === $site->id) {
+                throw HttpException::conflict('Update host configurations before deleting this Skywriter site.', 'skywriter_site_in_use');
+            }
+        }
         $operation = $this->recordOperation($ctx, [
             'type' => 'site.delete',
             'siteId' => $site->id,
@@ -418,6 +498,1014 @@ final class SkywriterService
             ], 'site-deleted-' . $site->id);
         }
         return ['id' => $site->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listClusters(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_cluster');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $siteNames = [];
+        foreach ($this->repo->sites() as $site) {
+            $siteNames[$site->id] = $site->name;
+        }
+        $items = [];
+        foreach ($this->repo->clusters() as $cluster) {
+            if ($siteId !== '' && $cluster->siteId !== $siteId) {
+                continue;
+            }
+            if ($status !== '' && $cluster->status !== $status) {
+                continue;
+            }
+            $haystack = strtolower($cluster->name . ' ' . $cluster->description . ' ' . ($siteNames[$cluster->siteId] ?? ''));
+            if ($search !== '' && !str_contains($haystack, $search)) {
+                continue;
+            }
+            $items[] = $this->clusterView($ctx, $cluster);
+        }
+        return [
+            'items' => $items,
+            'total' => count($items),
+            'filters' => ['search' => $search, 'status' => $status, 'siteId' => $siteId],
+            'permissions' => ['canManageHosts' => SkywriterPolicies::fleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showCluster(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_cluster');
+        $cluster = $this->findClusterOrFail($id);
+        $view = $this->clusterView($ctx, $cluster);
+        $hosts = array_values(array_map(
+            fn (SkywriterKvmHostDTO $host): array => $this->hostView($ctx, $host),
+            array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->clusterId === $cluster->id)
+        ));
+        $view['hosts'] = $hosts;
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createCluster(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_cluster');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $description = trim((string) ($input['description'] ?? ''));
+        $this->validateFleetName($name, $errors, 'name');
+        if ($siteId === '' || $this->repo->findSite($siteId) === null) {
+            $errors['siteId'] = 'Choose an existing Skywriter site.';
+        }
+        if (!in_array($status, SkywriterClusterDTO::STATUSES, true)) {
+            $errors['status'] = 'Select a valid cluster status.';
+        }
+        if (mb_strlen($description) > 1000) {
+            $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($name !== '' && $siteId !== '') {
+            foreach ($this->repo->clusters() as $existing) {
+                if ($existing->siteId === $siteId && strcasecmp($existing->name, $name) === 0) {
+                    $errors['name'] = 'A cluster with this display name already exists at this site.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $actorId = $ctx->actorId();
+        $cluster = new SkywriterClusterDTO(
+            id: Ids::new('swc'),
+            siteId: $siteId,
+            name: $name,
+            description: $description,
+            status: $status,
+            providerStatus: 'pending',
+            desiredGeneration: 1,
+            observedGeneration: 0,
+            createdBy: $actorId,
+            updatedBy: $actorId,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->saveCluster($cluster);
+        $this->publish($ctx, 'cluster.created', [
+            'clusterId' => $cluster->id,
+            'clusterName' => $cluster->name,
+            'siteId' => $cluster->siteId,
+            'status' => $cluster->status,
+            'desiredGeneration' => $cluster->desiredGeneration,
+        ], 'cluster-created-' . $cluster->id);
+        return $this->clusterView($ctx, $cluster);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateCluster(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_cluster');
+        $cluster = $this->findClusterOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $cluster->name = trim((string) $input['name']);
+            $this->validateFleetName($cluster->name, $errors, 'name');
+            if ($cluster->name !== '') {
+                foreach ($this->repo->clusters() as $existing) {
+                    if ($existing->id !== $cluster->id && $existing->siteId === $cluster->siteId && strcasecmp($existing->name, $cluster->name) === 0) {
+                        $errors['name'] = 'A cluster with this display name already exists at this site.';
+                        break;
+                    }
+                }
+            }
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) $input['siteId']);
+            if ($siteId === '' || $this->repo->findSite($siteId) === null) {
+                $errors['siteId'] = 'Choose an existing Skywriter site.';
+            } elseif ($siteId !== $cluster->siteId) {
+                foreach ($this->repo->hosts() as $host) {
+                    if ($host->clusterId === $cluster->id && $host->siteId !== $siteId) {
+                        $errors['siteId'] = 'Move the cluster hosts before moving the cluster to another site.';
+                        break;
+                    }
+                }
+                if (!isset($errors['siteId'])) {
+                    foreach ($this->repo->hostConfigs() as $hostConfig) {
+                        if ($hostConfig->clusterId === $cluster->id && $hostConfig->siteId !== null && $hostConfig->siteId !== $siteId) {
+                            $errors['siteId'] = 'Update host configurations before moving the cluster to another site.';
+                            break;
+                        }
+                    }
+                }
+            }
+            if (!isset($errors['siteId'])) {
+                $cluster->siteId = $siteId;
+            }
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterClusterDTO::STATUSES, true)) {
+                $errors['status'] = 'Select a valid cluster status.';
+            } else {
+                $cluster->status = $status;
+            }
+        }
+        if (array_key_exists('description', $input)) {
+            $cluster->description = trim((string) $input['description']);
+            if (mb_strlen($cluster->description) > 1000) {
+                $errors['description'] = 'Description must be 1000 characters or fewer.';
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $cluster->desiredGeneration++;
+        $cluster->updatedBy = $ctx->actorId();
+        $cluster->updatedAt = Dates::now();
+        $this->repo->saveCluster($cluster);
+        $this->publish($ctx, 'cluster.updated', [
+            'clusterId' => $cluster->id,
+            'clusterName' => $cluster->name,
+            'siteId' => $cluster->siteId,
+            'status' => $cluster->status,
+            'desiredGeneration' => $cluster->desiredGeneration,
+        ], 'cluster-updated-' . $cluster->id . '-g' . $cluster->desiredGeneration);
+        return $this->clusterView($ctx, $cluster);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteCluster(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_cluster');
+        $cluster = $this->findClusterOrFail($id);
+        foreach ($this->repo->hosts() as $host) {
+            if ($host->clusterId === $cluster->id) {
+                throw HttpException::conflict('Move or remove hosts before deleting this Skywriter cluster.', 'skywriter_cluster_in_use');
+            }
+        }
+        foreach ($this->repo->hostConfigs() as $config) {
+            if ($config->clusterId === $cluster->id) {
+                throw HttpException::conflict('Update host configurations before deleting this Skywriter cluster.', 'skywriter_cluster_in_use');
+            }
+        }
+        $this->repo->deleteCluster($cluster->id);
+        $this->publish($ctx, 'cluster.deleted', [
+            'clusterId' => $cluster->id,
+            'clusterName' => $cluster->name,
+            'siteId' => $cluster->siteId,
+            'status' => 'deleted',
+        ], 'cluster-deleted-' . $cluster->id);
+        return ['id' => $cluster->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listHosts(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_kvm_host');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $clusterId = trim((string) ($filters['clusterId'] ?? ''));
+        $state = trim((string) ($filters['state'] ?? ''));
+        $observedState = trim((string) ($filters['observedState'] ?? ''));
+        $ila = strtolower(trim((string) ($filters['ila'] ?? '')));
+        if (!in_array($ila, ['', 'linked', 'unlinked'], true)) {
+            $ila = '';
+        }
+        $siteNames = [];
+        foreach ($this->repo->sites() as $site) {
+            $siteNames[$site->id] = $site->name;
+        }
+        $clusterNames = [];
+        foreach ($this->repo->clusters() as $cluster) {
+            $clusterNames[$cluster->id] = $cluster->name;
+        }
+        $items = [];
+        foreach ($this->repo->hosts() as $host) {
+            if ($siteId !== '' && $host->siteId !== $siteId) {
+                continue;
+            }
+            if ($clusterId !== '' && (string) $host->clusterId !== $clusterId) {
+                continue;
+            }
+            if ($state !== '' && $host->state !== $state) {
+                continue;
+            }
+            if ($observedState !== '' && $host->observedState !== $observedState) {
+                continue;
+            }
+            $hasIla = is_array($host->ilaRef) && trim((string) ($host->ilaRef['id'] ?? '')) !== '';
+            if ($ila === 'linked' && !$hasIla) {
+                continue;
+            }
+            if ($ila === 'unlinked' && $hasIla) {
+                continue;
+            }
+            $ilaHaystack = '';
+            if (is_array($host->ilaRef)) {
+                $ilaHaystack = implode(' ', array_map(static fn (mixed $v): string => is_scalar($v) ? (string) $v : '', $host->ilaRef));
+            }
+            $haystack = strtolower($host->name . ' ' . $host->hostname . ' ' . $host->description . ' ' . ($siteNames[$host->siteId] ?? '') . ' ' . ($clusterNames[(string) $host->clusterId] ?? '') . ' ' . $ilaHaystack);
+            if ($search !== '' && !str_contains($haystack, $search)) {
+                continue;
+            }
+            $items[] = $this->hostView($ctx, $host);
+        }
+        return [
+            'items' => $items,
+            'total' => count($items),
+            'filters' => [
+                'search' => $search, 'siteId' => $siteId, 'clusterId' => $clusterId,
+                'state' => $state, 'observedState' => $observedState, 'ila' => $ila,
+            ],
+            'permissions' => ['canManageHosts' => SkywriterPolicies::fleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showHost(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        $tenantId = $ctx->tenant->id;
+        $view = $this->hostView($ctx, $host);
+        $view['operations'] = array_map(
+            fn (SkywriterOperationDTO $op): array => $this->operationView($ctx, $op),
+            array_values(array_filter(
+                $this->repo->operationsForTenant($tenantId),
+                static fn (SkywriterOperationDTO $op): bool => $op->resourceType === 'host' && $op->resourceId === $host->id
+            ))
+        );
+        $view['observations'] = array_map(
+            fn (SkywriterObservationDTO $row): array => $this->observationView($ctx, $row),
+            $this->repo->observationsForTenant($tenantId, ['resourceType' => 'host', 'resourceId' => $host->id])
+        );
+        $latest = $this->repo->findLatestObservationForResource($tenantId, 'host', $host->id);
+        $view['latestObservation'] = $latest !== null ? $this->observationView($ctx, $latest) : null;
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createHost(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $clusterId = trim((string) ($input['clusterId'] ?? ''));
+        $hostname = trim((string) ($input['hostname'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $cpuCores = max(0, (int) ($input['cpuCores'] ?? 0));
+        $memoryGiB = max(0, (int) ($input['memoryGiB'] ?? 0));
+        $initialState = strtolower(trim((string) ($input['state'] ?? 'quarantined')));
+        $this->validateFleetName($name, $errors, 'name');
+        if ($siteId === '' || $this->repo->findSite($siteId) === null) {
+            $errors['siteId'] = 'Choose an existing Skywriter site.';
+        }
+        if ($clusterId !== '') {
+            $cluster = $this->repo->findCluster($clusterId);
+            if ($cluster === null) {
+                $errors['clusterId'] = 'Choose an existing Skywriter cluster.';
+            } elseif ($siteId !== '' && $cluster->siteId !== $siteId) {
+                $errors['clusterId'] = 'The cluster belongs to a different Skywriter site.';
+            }
+        }
+        if ($hostname !== '' && (strlen($hostname) > 253 || preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/', $hostname) !== 1)) {
+            $errors['hostname'] = 'Enter a valid host name of 253 characters or fewer without spaces.';
+        }
+        if (mb_strlen($description) > 1000) {
+            $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($cpuCores < 0 || $cpuCores > 4096) {
+            $errors['cpuCores'] = 'CPU cores must be between 0 and 4096.';
+        }
+        if ($memoryGiB < 0 || $memoryGiB > 1048576) {
+            $errors['memoryGiB'] = 'Memory must be between 0 and 1048576 GiB.';
+        }
+        if (!in_array($initialState, ['discovered', 'quarantined'], true)) {
+            $errors['state'] = 'New hosts start as discovered or quarantined until enrollment.';
+        }
+        $ilaRef = null;
+        if (array_key_exists('ilaRef', $input)) {
+            $ilaRef = $this->normalizeIlaRef($input['ilaRef'], $errors);
+        }
+        if ($name !== '' && $siteId !== '') {
+            foreach ($this->repo->hosts() as $existing) {
+                if ($existing->siteId === $siteId && strcasecmp($existing->name, $name) === 0) {
+                    $errors['name'] = 'A host with this display name already exists at this site.';
+                    break;
+                }
+            }
+        }
+        if ($hostname !== '') {
+            foreach ($this->repo->hosts() as $existing) {
+                if ($existing->hostname !== '' && strcasecmp($existing->hostname, $hostname) === 0) {
+                    $errors['hostname'] = 'A host with this host name already exists.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $actorId = $ctx->actorId();
+        $host = new SkywriterKvmHostDTO(
+            id: Ids::new('swh'),
+            name: $name,
+            siteId: $siteId,
+            clusterId: $clusterId !== '' ? $clusterId : null,
+            hostname: $hostname,
+            description: $description,
+            cpuCores: $cpuCores,
+            memoryGiB: $memoryGiB,
+            state: $initialState,
+            observedState: 'discovered',
+            providerStatus: 'discovered',
+            desiredGeneration: 1,
+            observedGeneration: 0,
+            lastObservedAt: null,
+            lastError: null,
+            observed: [],
+            ilaRef: $ilaRef,
+            createdBy: $actorId,
+            updatedBy: $actorId,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.created', $this->hostEventPayload($host), 'host-created-' . $host->id);
+        $this->syncHostDesired($ctx, $host);
+        return $this->hostView($ctx, $host);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateHost(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $host->name = trim((string) $input['name']);
+            $this->validateFleetName($host->name, $errors, 'name');
+            if ($host->name !== '') {
+                foreach ($this->repo->hosts() as $existing) {
+                    if ($existing->id !== $host->id && $existing->siteId === $host->siteId && strcasecmp($existing->name, $host->name) === 0) {
+                        $errors['name'] = 'A host with this display name already exists at this site.';
+                        break;
+                    }
+                }
+            }
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) $input['siteId']);
+            if ($siteId === '' || $this->repo->findSite($siteId) === null) {
+                $errors['siteId'] = 'Choose an existing Skywriter site.';
+            } else {
+                $host->siteId = $siteId;
+            }
+            if ($host->clusterId !== null) {
+                $cluster = $this->repo->findCluster((string) $host->clusterId);
+                if ($cluster === null || $cluster->siteId !== $host->siteId) {
+                    $errors['clusterId'] = 'The host cluster must belong to the selected Skywriter site.';
+                }
+            }
+        }
+        if (array_key_exists('clusterId', $input)) {
+            $clusterId = trim((string) ($input['clusterId'] ?? ''));
+            if ($clusterId === '') {
+                $host->clusterId = null;
+            } else {
+                $cluster = $this->repo->findCluster($clusterId);
+                if ($cluster === null) {
+                    $errors['clusterId'] = 'Choose an existing Skywriter cluster.';
+                } elseif ($cluster->siteId !== $host->siteId) {
+                    $errors['clusterId'] = 'The cluster belongs to a different Skywriter site.';
+                } else {
+                    $host->clusterId = $cluster->id;
+                }
+            }
+        }
+        if (array_key_exists('hostname', $input)) {
+            $host->hostname = trim((string) ($input['hostname'] ?? ''));
+            if ($host->hostname !== '' && (strlen($host->hostname) > 253 || preg_match('/^[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/', $host->hostname) !== 1)) {
+                $errors['hostname'] = 'Enter a valid host name of 253 characters or fewer without spaces.';
+            } elseif ($host->hostname !== '') {
+                foreach ($this->repo->hosts() as $existing) {
+                    if ($existing->id !== $host->id && $existing->hostname !== '' && strcasecmp($existing->hostname, $host->hostname) === 0) {
+                        $errors['hostname'] = 'A host with this host name already exists.';
+                        break;
+                    }
+                }
+            }
+        }
+        if (array_key_exists('description', $input)) {
+            $host->description = trim((string) ($input['description'] ?? ''));
+            if (mb_strlen($host->description) > 1000) {
+                $errors['description'] = 'Description must be 1000 characters or fewer.';
+            }
+        }
+        if (array_key_exists('cpuCores', $input)) {
+            $cpu = (int) $input['cpuCores'];
+            if ($cpu < 0 || $cpu > 4096) {
+                $errors['cpuCores'] = 'CPU cores must be between 0 and 4096.';
+            } else {
+                $host->cpuCores = $cpu;
+            }
+        }
+        if (array_key_exists('memoryGiB', $input)) {
+            $memory = (int) $input['memoryGiB'];
+            if ($memory < 0 || $memory > 1048576) {
+                $errors['memoryGiB'] = 'Memory must be between 0 and 1048576 GiB.';
+            } else {
+                $host->memoryGiB = $memory;
+            }
+        }
+        if (array_key_exists('ilaRef', $input)) {
+            $host->ilaRef = $this->normalizeIlaRef($input['ilaRef'], $errors);
+        }
+        if (array_key_exists('state', $input)) {
+            $errors['state'] = 'Use a host lifecycle transition to change the desired state.';
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $host->desiredGeneration++;
+        $host->providerStatus = 'pending';
+        $host->lastError = null;
+        $host->updatedBy = $ctx->actorId();
+        $host->updatedAt = Dates::now();
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.updated', $this->hostEventPayload($host), 'host-updated-' . $host->id . '-g' . $host->desiredGeneration);
+        $this->syncHostDesired($ctx, $host);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'host.sync',
+            'siteId' => $host->siteId,
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration,
+            'idempotencyKey' => 'host-update-' . $host->id . '-g' . $host->desiredGeneration,
+            'input' => $this->hostOperationInput($host),
+        ], false);
+        $fresh = $this->repo->findHost($host->id) ?? $host;
+        return $this->hostView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteHost(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        foreach ($this->repo->hostConfigs() as $config) {
+            if ($config->hostId === $host->id) {
+                $config->hostId = null;
+                $config->updatedBy = $ctx->actorId();
+                $config->updatedAt = Dates::now();
+                $this->repo->saveHostConfig($config);
+            }
+        }
+        $this->repo->deleteHost($host->id);
+        $this->publish($ctx, 'host.deleted', [
+            'hostId' => $host->id,
+            'hostName' => $host->name,
+            'siteId' => $host->siteId,
+            'state' => 'deleted',
+            'observedState' => $host->observedState,
+            'desiredGeneration' => $host->desiredGeneration,
+            'observedGeneration' => $host->observedGeneration,
+        ], 'host-deleted-' . $host->id);
+        return ['id' => $host->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function transitionHost(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        $target = strtolower(trim((string) ($input['state'] ?? '')));
+        $transitions = $this->config()['hostTransitions'] ?? [];
+        $allowed = is_array($transitions[$host->state] ?? null) ? $transitions[$host->state] : [];
+        if ($target === '' || !in_array($target, $allowed, true)) {
+            throw HttpException::conflict('This Skywriter host lifecycle transition is not allowed.', 'invalid_host_transition', [
+                'hostId' => $host->id,
+                'from' => $host->state,
+                'to' => $target,
+                'allowed' => array_values($allowed),
+            ]);
+        }
+        $type = match ($target) {
+            'quarantined' => 'host.discover',
+            'enrolled' => 'host.enroll',
+            'ready' => 'host.provision',
+            'retired' => 'host.retire',
+            default => 'host.sync',
+        };
+        $gateKey = match ($target) {
+            'enrolled' => 'enrollment',
+            'retired' => 'retire',
+            default => null,
+        };
+        return $this->performHostAction($ctx, $host, $type, $target, $input, $gateKey);
+    }
+
+    /** @return array<string, mixed> */
+    public function enrollHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        $transitions = $this->config()['hostTransitions'] ?? [];
+        $allowed = is_array($transitions[$host->state] ?? null) ? $transitions[$host->state] : [];
+        if (!in_array('enrolled', $allowed, true)) {
+            throw HttpException::conflict('Only a quarantined Skywriter host can be enrolled.', 'invalid_host_transition', [
+                'hostId' => $host->id, 'from' => $host->state, 'to' => 'enrolled', 'allowed' => array_values($allowed),
+            ]);
+        }
+        return $this->performHostAction($ctx, $host, 'host.enroll', 'enrolled', $input, 'enrollment');
+    }
+
+    /** @return array<string, mixed> */
+    public function reimageHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        if (!in_array($host->state, ['available', 'ready', 'maintenance'], true)) {
+            throw HttpException::conflict('Only an available, ready or maintenance Skywriter host can be reimaged.', 'invalid_host_transition', [
+                'hostId' => $host->id, 'from' => $host->state, 'to' => 'ready',
+            ]);
+        }
+        if (array_key_exists('imageId', $input) && trim((string) $input['imageId']) !== '' && $this->repo->findHostImage(trim((string) $input['imageId'])) === null) {
+            throw HttpException::validation(['imageId' => 'Choose an existing Skywriter host image.']);
+        }
+        return $this->performHostAction($ctx, $host, 'host.reimage', 'ready', $input, 'reimage');
+    }
+
+    /** @return array<string, mixed> */
+    public function retireHost(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_kvm_host');
+        $host = $this->findHostOrFail($id);
+        $transitions = $this->config()['hostTransitions'] ?? [];
+        $allowed = is_array($transitions[$host->state] ?? null) ? $transitions[$host->state] : [];
+        if (!in_array('retired', $allowed, true)) {
+            throw HttpException::conflict('This Skywriter host cannot be retired from its current state.', 'invalid_host_transition', [
+                'hostId' => $host->id, 'from' => $host->state, 'to' => 'retired', 'allowed' => array_values($allowed),
+            ]);
+        }
+        return $this->performHostAction($ctx, $host, 'host.retire', 'retired', $input, 'retire');
+    }
+
+    /** @return array<string, mixed> */
+    public function listHostImages(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_host_image');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $format = strtolower(trim((string) ($filters['format'] ?? '')));
+        $active = (string) ($filters['active'] ?? '');
+        $items = [];
+        foreach ($this->repo->hostImages() as $image) {
+            if ($format !== '' && $image->format !== $format) {
+                continue;
+            }
+            if ($active === '1' || strtolower($active) === 'true') {
+                if (!$image->active) continue;
+            } elseif ($active === '0' || strtolower($active) === 'false') {
+                if ($image->active) continue;
+            }
+            if ($search !== '' && !str_contains(strtolower($image->name . ' ' . $image->version . ' ' . $image->description . ' ' . $image->checksum), $search)) {
+                continue;
+            }
+            $items[] = $this->hostImageView($ctx, $image);
+        }
+        return [
+            'items' => $items,
+            'total' => count($items),
+            'filters' => ['search' => $search, 'format' => $format, 'active' => $active],
+            'permissions' => ['canManageHosts' => SkywriterPolicies::fleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showHostImage(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_host_image');
+        return $this->hostImageView($ctx, $this->findHostImageOrFail($id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createHostImage(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_image');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $version = trim((string) ($input['version'] ?? ''));
+        $format = strtolower(trim((string) ($input['format'] ?? 'iso')));
+        $sourceUrl = trim((string) ($input['sourceUrl'] ?? ''));
+        $checksum = trim((string) ($input['checksum'] ?? ''));
+        $sizeGiB = max(0, (int) ($input['sizeGiB'] ?? 0));
+        $description = trim((string) ($input['description'] ?? ''));
+        $active = ($input['active'] ?? true) !== false;
+        $this->validateFleetName($name, $errors, 'name');
+        if (mb_strlen($version) > 60) {
+            $errors['version'] = 'Version must be 60 characters or fewer.';
+        }
+        if (!in_array($format, SkywriterHostImageDTO::FORMATS, true)) {
+            $errors['format'] = 'Select a valid host image format.';
+        }
+        if ($sourceUrl !== '') {
+            $this->validateHttpUrl($sourceUrl, $errors, 'sourceUrl', 'Enter a valid HTTP or HTTPS image source URL without credentials, query strings or fragments.');
+        }
+        if ($checksum !== '' && (strlen($checksum) > 160 || preg_match('/^[A-Za-z0-9._:+-]+$/', $checksum) !== 1)) {
+            $errors['checksum'] = 'Checksum must be 160 safe characters or fewer.';
+        }
+        if ($sizeGiB < 0 || $sizeGiB > 1048576) {
+            $errors['sizeGiB'] = 'Image size must be between 0 and 1048576 GiB.';
+        }
+        if (mb_strlen($description) > 1000) {
+            $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($name !== '') {
+            foreach ($this->repo->hostImages() as $existing) {
+                if (strcasecmp($existing->name, $name) === 0 && strcasecmp($existing->version, $version) === 0) {
+                    $errors['name'] = 'A host image with this name and version already exists.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $actorId = $ctx->actorId();
+        $image = new SkywriterHostImageDTO(
+            id: Ids::new('swi'),
+            name: $name,
+            version: $version,
+            format: $format,
+            sourceUrl: $sourceUrl,
+            checksum: $checksum,
+            sizeGiB: $sizeGiB,
+            description: $description,
+            active: $active,
+            createdBy: $actorId,
+            updatedBy: $actorId,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->saveHostImage($image);
+        $this->publish($ctx, 'host_image.created', [
+            'imageId' => $image->id,
+            'imageName' => $image->name,
+            'version' => $image->version,
+            'format' => $image->format,
+            'active' => $image->active,
+        ], 'host-image-created-' . $image->id);
+        return $this->hostImageView($ctx, $image);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateHostImage(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_image');
+        $image = $this->findHostImageOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $image->name = trim((string) $input['name']);
+            $this->validateFleetName($image->name, $errors, 'name');
+        }
+        if (array_key_exists('version', $input)) {
+            $image->version = trim((string) $input['version']);
+            if (mb_strlen($image->version) > 60) {
+                $errors['version'] = 'Version must be 60 characters or fewer.';
+            }
+        }
+        if (array_key_exists('format', $input)) {
+            $format = strtolower(trim((string) $input['format']));
+            if (!in_array($format, SkywriterHostImageDTO::FORMATS, true)) {
+                $errors['format'] = 'Select a valid host image format.';
+            } else {
+                $image->format = $format;
+            }
+        }
+        if (array_key_exists('sourceUrl', $input)) {
+            $image->sourceUrl = trim((string) $input['sourceUrl']);
+            if ($image->sourceUrl !== '') {
+                $this->validateHttpUrl($image->sourceUrl, $errors, 'sourceUrl', 'Enter a valid HTTP or HTTPS image source URL without credentials, query strings or fragments.');
+            }
+        }
+        if (array_key_exists('checksum', $input)) {
+            $image->checksum = trim((string) $input['checksum']);
+            if ($image->checksum !== '' && (strlen($image->checksum) > 160 || preg_match('/^[A-Za-z0-9._:+-]+$/', $image->checksum) !== 1)) {
+                $errors['checksum'] = 'Checksum must be 160 safe characters or fewer.';
+            }
+        }
+        if (array_key_exists('sizeGiB', $input)) {
+            $size = (int) $input['sizeGiB'];
+            if ($size < 0 || $size > 1048576) {
+                $errors['sizeGiB'] = 'Image size must be between 0 and 1048576 GiB.';
+            } else {
+                $image->sizeGiB = $size;
+            }
+        }
+        if (array_key_exists('description', $input)) {
+            $image->description = trim((string) $input['description']);
+            if (mb_strlen($image->description) > 1000) {
+                $errors['description'] = 'Description must be 1000 characters or fewer.';
+            }
+        }
+        if (array_key_exists('active', $input)) {
+            $image->active = (bool) $input['active'];
+        }
+        if ($image->name !== '') {
+            foreach ($this->repo->hostImages() as $existing) {
+                if ($existing->id !== $image->id && strcasecmp($existing->name, $image->name) === 0 && strcasecmp($existing->version, $image->version) === 0) {
+                    $errors['name'] = 'A host image with this name and version already exists.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $image->updatedBy = $ctx->actorId();
+        $image->updatedAt = Dates::now();
+        $this->repo->saveHostImage($image);
+        $this->publish($ctx, 'host_image.updated', [
+            'imageId' => $image->id,
+            'imageName' => $image->name,
+            'version' => $image->version,
+            'format' => $image->format,
+            'active' => $image->active,
+        ], 'host-image-updated-' . $image->id);
+        return $this->hostImageView($ctx, $image);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteHostImage(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_image');
+        $image = $this->findHostImageOrFail($id);
+        foreach ($this->repo->hostConfigs() as $config) {
+            if ($config->imageId === $image->id) {
+                throw HttpException::conflict('Update host configurations before deleting this Skywriter host image.', 'skywriter_host_image_in_use');
+            }
+        }
+        $this->repo->deleteHostImage($image->id);
+        $this->publish($ctx, 'host_image.deleted', [
+            'imageId' => $image->id,
+            'imageName' => $image->name,
+            'version' => $image->version,
+            'format' => $image->format,
+            'active' => false,
+        ], 'host-image-deleted-' . $image->id);
+        return ['id' => $image->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listHostConfigs(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_host_config');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $clusterId = trim((string) ($filters['clusterId'] ?? ''));
+        $hostId = trim((string) ($filters['hostId'] ?? ''));
+        $items = [];
+        foreach ($this->repo->hostConfigs() as $config) {
+            if ($siteId !== '' && (string) $config->siteId !== $siteId) continue;
+            if ($clusterId !== '' && (string) $config->clusterId !== $clusterId) continue;
+            if ($hostId !== '' && (string) $config->hostId !== $hostId) continue;
+            $haystack = strtolower($config->name . ' ' . $config->description . ' ' . $config->networkProfile . ' ' . $config->storageProfile);
+            if ($search !== '' && !str_contains($haystack, $search)) continue;
+            $items[] = $this->hostConfigView($ctx, $config);
+        }
+        return [
+            'items' => $items,
+            'total' => count($items),
+            'filters' => ['search' => $search, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId],
+            'permissions' => ['canManageHosts' => SkywriterPolicies::fleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showHostConfig(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadFleet($ctx, 'skywriter_host_config');
+        return $this->hostConfigView($ctx, $this->findHostConfigOrFail($id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createHostConfig(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_config');
+        $errors = [];
+        $data = [
+            'name' => trim((string) ($input['name'] ?? '')),
+            'siteId' => trim((string) ($input['siteId'] ?? '')),
+            'clusterId' => trim((string) ($input['clusterId'] ?? '')),
+            'hostId' => trim((string) ($input['hostId'] ?? '')),
+            'imageId' => trim((string) ($input['imageId'] ?? '')),
+            'bootMode' => strtolower(trim((string) ($input['bootMode'] ?? 'pxe'))),
+            'cpuCores' => max(0, (int) ($input['cpuCores'] ?? 0)),
+            'memoryGiB' => max(0, (int) ($input['memoryGiB'] ?? 0)),
+            'numaEnabled' => ($input['numaEnabled'] ?? false) === true,
+            'networkProfile' => trim((string) ($input['networkProfile'] ?? '')),
+            'storageProfile' => trim((string) ($input['storageProfile'] ?? '')),
+            'description' => trim((string) ($input['description'] ?? '')),
+        ];
+        $resolved = $this->validateHostConfigReferences($data, $errors);
+        if ($data['name'] !== '') {
+            foreach ($this->repo->hostConfigs() as $existing) {
+                if (strcasecmp($existing->name, $data['name']) === 0) {
+                    $errors['name'] = 'A host configuration with this name already exists.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $now = Dates::now();
+        $actorId = $ctx->actorId();
+        $config = new SkywriterHostConfigDTO(
+            id: Ids::new('swhc'),
+            name: $data['name'],
+            siteId: $resolved['siteId'],
+            clusterId: $resolved['clusterId'],
+            hostId: $resolved['hostId'],
+            imageId: $resolved['imageId'],
+            bootMode: $data['bootMode'],
+            cpuCores: $data['cpuCores'],
+            memoryGiB: $data['memoryGiB'],
+            numaEnabled: $data['numaEnabled'],
+            networkProfile: $data['networkProfile'],
+            storageProfile: $data['storageProfile'],
+            description: $data['description'],
+            createdBy: $actorId,
+            updatedBy: $actorId,
+            createdAt: $now,
+            updatedAt: $now,
+        );
+        $this->repo->saveHostConfig($config);
+        $this->publish($ctx, 'host_config.created', [
+            'configId' => $config->id,
+            'configName' => $config->name,
+            'siteId' => (string) $config->siteId,
+            'bootMode' => $config->bootMode,
+        ], 'host-config-created-' . $config->id);
+        return $this->hostConfigView($ctx, $config);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateHostConfig(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_config');
+        $config = $this->findHostConfigOrFail($id);
+        $errors = [];
+        $data = [
+            'name' => array_key_exists('name', $input) ? trim((string) ($input['name'] ?? '')) : $config->name,
+            'siteId' => array_key_exists('siteId', $input) ? trim((string) ($input['siteId'] ?? '')) : (string) ($config->siteId ?? ''),
+            'clusterId' => array_key_exists('clusterId', $input) ? trim((string) ($input['clusterId'] ?? '')) : (string) ($config->clusterId ?? ''),
+            'hostId' => array_key_exists('hostId', $input) ? trim((string) ($input['hostId'] ?? '')) : (string) ($config->hostId ?? ''),
+            'imageId' => array_key_exists('imageId', $input) ? trim((string) ($input['imageId'] ?? '')) : (string) ($config->imageId ?? ''),
+            'bootMode' => array_key_exists('bootMode', $input) ? strtolower(trim((string) $input['bootMode'])) : $config->bootMode,
+            'cpuCores' => array_key_exists('cpuCores', $input) ? max(0, (int) $input['cpuCores']) : $config->cpuCores,
+            'memoryGiB' => array_key_exists('memoryGiB', $input) ? max(0, (int) $input['memoryGiB']) : $config->memoryGiB,
+            'numaEnabled' => array_key_exists('numaEnabled', $input) ? $input['numaEnabled'] === true : $config->numaEnabled,
+            'networkProfile' => array_key_exists('networkProfile', $input) ? trim((string) $input['networkProfile']) : $config->networkProfile,
+            'storageProfile' => array_key_exists('storageProfile', $input) ? trim((string) $input['storageProfile']) : $config->storageProfile,
+            'description' => array_key_exists('description', $input) ? trim((string) $input['description']) : $config->description,
+        ];
+        $resolved = $this->validateHostConfigReferences($data, $errors);
+        if ($data['name'] !== '') {
+            foreach ($this->repo->hostConfigs() as $existing) {
+                if ($existing->id !== $config->id && strcasecmp($existing->name, $data['name']) === 0) {
+                    $errors['name'] = 'A host configuration with this name already exists.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) {
+            throw HttpException::validation($errors);
+        }
+        $config->name = $data['name'];
+        $config->siteId = $resolved['siteId'];
+        $config->clusterId = $resolved['clusterId'];
+        $config->hostId = $resolved['hostId'];
+        $config->imageId = $resolved['imageId'];
+        $config->bootMode = $data['bootMode'];
+        $config->cpuCores = $data['cpuCores'];
+        $config->memoryGiB = $data['memoryGiB'];
+        $config->numaEnabled = $data['numaEnabled'];
+        $config->networkProfile = $data['networkProfile'];
+        $config->storageProfile = $data['storageProfile'];
+        $config->description = $data['description'];
+        $config->updatedBy = $ctx->actorId();
+        $config->updatedAt = Dates::now();
+        $this->repo->saveHostConfig($config);
+        $this->publish($ctx, 'host_config.updated', [
+            'configId' => $config->id,
+            'configName' => $config->name,
+            'siteId' => (string) $config->siteId,
+            'bootMode' => $config->bootMode,
+        ], 'host-config-updated-' . $config->id);
+        return $this->hostConfigView($ctx, $config);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteHostConfig(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageFleet($ctx, 'skywriter_host_config');
+        $config = $this->findHostConfigOrFail($id);
+        $this->repo->deleteHostConfig($config->id);
+        $this->publish($ctx, 'host_config.deleted', [
+            'configId' => $config->id,
+            'configName' => $config->name,
+            'siteId' => (string) $config->siteId,
+            'bootMode' => $config->bootMode,
+        ], 'host-config-deleted-' . $config->id);
+        return ['id' => $config->id, 'deleted' => true];
     }
 
     /** @return array<string, mixed> */
@@ -703,9 +1791,19 @@ final class SkywriterService
         if ($resourceId === '' && $siteId !== '') {
             $resourceId = $siteId;
         }
+        $host = null;
         if ($resourceType === 'site') {
             if ($siteId === '' || $this->repo->findSite($siteId) === null) {
                 $errors['siteId'] = 'Choose an existing Skywriter site.';
+            }
+        } elseif ($resourceType === 'host') {
+            $host = $resourceId !== '' ? $this->repo->findHost($resourceId) : null;
+            if ($host === null) {
+                $errors['resourceId'] = 'Choose an existing Skywriter host.';
+            } elseif ($siteId === '') {
+                $siteId = $host->siteId;
+            } elseif ($siteId !== $host->siteId) {
+                $errors['siteId'] = 'The host belongs to a different Skywriter site.';
             }
         } elseif ($resourceId === '') {
             $errors['resourceId'] = 'Enter the target resource identifier.';
@@ -734,7 +1832,7 @@ final class SkywriterService
             }
         }
         $site = $siteId !== '' ? $this->repo->findSite($siteId) : null;
-        $desiredGeneration = max(1, (int) ($input['desiredGeneration'] ?? ($site?->desiredGeneration ?? 1)));
+        $desiredGeneration = max(1, (int) ($input['desiredGeneration'] ?? ($host?->desiredGeneration ?? ($site?->desiredGeneration ?? 1))));
         $now = Dates::now();
         $operationId = Ids::new('swop');
         if ($idempotencyKey === '') {
@@ -1022,6 +2120,17 @@ final class SkywriterService
         if ($resourceType === 'site' && $this->repo->findSite($resourceId) === null) {
             throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
         }
+        if ($resourceType === 'host') {
+            $host = $this->repo->findHost($resourceId);
+            if ($host === null) {
+                throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter host.']);
+            }
+            if ($siteId === '') {
+                $siteId = $host->siteId;
+            } elseif ($siteId !== $host->siteId) {
+                throw HttpException::validation(['siteId' => 'The host belongs to a different Skywriter site.']);
+            }
+        }
         if ($siteId !== '' && $this->repo->findSite($siteId) === null) {
             throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
         }
@@ -1304,6 +2413,20 @@ final class SkywriterService
                 $site->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveSite($site);
             }
+        } elseif ($observation->resourceType === 'host') {
+            $host = $this->repo->findHost($observation->resourceId);
+            if ($host !== null) {
+                if (in_array($observation->state, SkywriterKvmHostDTO::OBSERVED_STATES, true)) {
+                    $host->observedState = $observation->state;
+                }
+                $host->providerStatus = $observation->providerStatus;
+                $host->observedGeneration = $observation->observedGeneration;
+                $host->lastObservedAt = $observation->observedAt;
+                $host->lastError = $observation->lastError;
+                $host->observed = $observation->observed;
+                $host->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveHost($host);
+            }
         }
     }
 
@@ -1333,6 +2456,378 @@ final class SkywriterService
         } catch (\Throwable $e) {
             return $fallback + ['error' => $e instanceof HttpException ? $e->getMessage() : 'The Skywriter provider request failed.'];
         }
+    }
+
+    /** @return array<string, mixed> */
+    private function performHostAction(AuthContextDTO $ctx, SkywriterKvmHostDTO $host, string $operationType, string $targetState, array $input, ?string $gateKey): array
+    {
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($gateKey !== null) {
+            $gates = $this->config()['hostGates'] ?? [];
+            $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
+            if (($gate['requireApproval'] ?? false) === true && $approvalRef === '') {
+                throw HttpException::conflict('Approval is required before this Skywriter host action.', 'approval_required', [
+                    'gate' => $gateKey,
+                    'hostId' => $host->id,
+                    'operationType' => $operationType,
+                ]);
+            }
+        }
+        $previousState = $host->state;
+        $host->state = $targetState;
+        $host->desiredGeneration++;
+        $host->providerStatus = 'pending';
+        $host->lastError = null;
+        $host->updatedBy = $ctx->actorId();
+        $host->updatedAt = Dates::now();
+        $this->repo->saveHost($host);
+        $this->publish($ctx, 'host.transitioned', [
+            'hostId' => $host->id,
+            'hostName' => $host->name,
+            'siteId' => $host->siteId,
+            'previousState' => $previousState,
+            'state' => $host->state,
+            'operationType' => $operationType,
+            'approvalRef' => $approvalRef,
+            'desiredGeneration' => $host->desiredGeneration,
+            'observedGeneration' => $host->observedGeneration,
+        ], 'host-transitioned-' . $host->id . '-g' . $host->desiredGeneration);
+        $this->syncHostDesired($ctx, $host);
+        $operationInput = $this->hostOperationInput($host);
+        if ($operationType === 'host.reimage') {
+            $imageId = trim((string) ($input['imageId'] ?? ''));
+            if ($imageId !== '') {
+                $operationInput['imageId'] = $imageId;
+            }
+            $operationInput['desiredState'] = $targetState;
+        }
+        if ($approvalRef !== '') {
+            $operationInput['approvalRef'] = $approvalRef;
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => $operationType,
+            'siteId' => $host->siteId,
+            'resourceType' => 'host',
+            'resourceId' => $host->id,
+            'desiredGeneration' => $host->desiredGeneration,
+            'idempotencyKey' => $operationType . '-' . $host->id . '-g' . $host->desiredGeneration,
+            'input' => $operationInput,
+            'approvalRef' => $approvalRef,
+        ], false);
+        $fresh = $this->repo->findHost($host->id) ?? $host;
+        return $this->hostView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    private function hostOperationInput(SkywriterKvmHostDTO $host): array
+    {
+        $input = [
+            'hostName' => $host->name,
+            'hostname' => $host->hostname,
+            'siteId' => $host->siteId,
+            'desiredState' => $host->state,
+            'cpuCores' => $host->cpuCores,
+            'memoryGiB' => $host->memoryGiB,
+        ];
+        if ($host->ilaRef !== null) {
+            $input['ilaRefId'] = (string) ($host->ilaRef['id'] ?? '');
+        }
+        return $input;
+    }
+
+    private function syncHostDesired(AuthContextDTO $ctx, SkywriterKvmHostDTO $host): void
+    {
+        try {
+            $this->providerFor($ctx)->syncDesired([
+                'tenantId' => $ctx->tenant->id,
+                'siteId' => $host->siteId,
+                'hostId' => $host->id,
+                'desiredGeneration' => $host->desiredGeneration,
+                'host' => $host->toArray(),
+            ]);
+        } catch (\Throwable) {
+            // Desired intent is already persisted; provider callbacks surface reconciliation errors.
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function hostEventPayload(SkywriterKvmHostDTO $host): array
+    {
+        return [
+            'hostId' => $host->id,
+            'hostName' => $host->name,
+            'siteId' => $host->siteId,
+            'clusterId' => $host->clusterId ?? '',
+            'state' => $host->state,
+            'observedState' => $host->observedState,
+            'desiredGeneration' => $host->desiredGeneration,
+            'observedGeneration' => $host->observedGeneration,
+        ];
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function validateFleetName(string $name, array &$errors, string $field): void
+    {
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            $errors[$field] = 'Display name must be between 2 and 120 characters.';
+        }
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function validateHttpUrl(string $url, array &$errors, string $field, string $message): void
+    {
+        if (strlen($url) > 500) {
+            $errors[$field] = $message;
+            return;
+        }
+        $parts = @parse_url($url);
+        if (!is_array($parts) || empty($parts['scheme']) || empty($parts['host'])) {
+            $errors[$field] = $message;
+            return;
+        }
+        if (!in_array(strtolower((string) $parts['scheme']), ['http', 'https'], true) || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])) {
+            $errors[$field] = $message;
+            return;
+        }
+        if (preg_match('/[\x00-\x1F\x7F\s]/', $url) === 1) {
+            $errors[$field] = $message;
+        }
+    }
+
+    /**
+     * Validate and normalize the nullable KVM host ILA pointer. The pointer
+     * only stores the external record id and optional display/deep-link cache;
+     * credentials, extra fields and secret-bearing URLs are rejected.
+     *
+     * @param array<string, mixed> $errors
+     * @return array<string, string>|null
+     */
+    private function normalizeIlaRef(mixed $raw, array &$errors): ?array
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (!is_array($raw)) {
+            $errors['ilaRef'] = 'ILA pointer must be an object with an id and optional url and label.';
+            return null;
+        }
+        $allowed = ['id', 'url', 'label', 'lastResolvedAt'];
+        foreach (array_keys($raw) as $key) {
+            if (!in_array((string) $key, $allowed, true)) {
+                $errors['ilaRef'] = 'ILA pointer supports only id, url, label and lastResolvedAt.';
+                return null;
+            }
+        }
+        $id = isset($raw['id']) && is_scalar($raw['id']) ? trim((string) $raw['id']) : '';
+        $url = isset($raw['url']) && is_scalar($raw['url']) ? trim((string) $raw['url']) : '';
+        $label = isset($raw['label']) && is_scalar($raw['label']) ? trim((string) $raw['label']) : '';
+        $lastResolvedAt = isset($raw['lastResolvedAt']) && is_scalar($raw['lastResolvedAt']) ? trim((string) $raw['lastResolvedAt']) : '';
+        if ($id === '' && $url === '' && $label === '' && $lastResolvedAt === '') {
+            return null;
+        }
+        if ($id === '') {
+            $errors['ilaRef'] = 'Enter the external ILA record ID or clear the ILA pointer.';
+            return null;
+        }
+        if (strlen($id) > 160 || preg_match('/^[A-Za-z0-9._:\/-]+$/', $id) !== 1) {
+            $errors['ilaRef'] = 'ILA pointer ID must be 1 to 160 safe characters (letters, numbers, ., _, :, / or -).';
+        }
+        if ($url !== '') {
+            $this->validateHttpUrl($url, $errors, 'ilaRefUrl', 'ILA pointer URL must be an HTTP or HTTPS link of 500 characters or fewer without credentials, query strings or fragments.');
+        }
+        if (mb_strlen($label) > 160) {
+            $errors['ilaRefLabel'] = 'ILA pointer label must be 160 characters or fewer.';
+        }
+        if ($lastResolvedAt !== '') {
+            $iso = '/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?)?$/';
+            if (strlen($lastResolvedAt) > 60 || preg_match($iso, $lastResolvedAt) !== 1 || strtotime($lastResolvedAt) === false) {
+                $errors['ilaRefLastResolvedAt'] = 'ILA pointer resolution time must be a valid ISO timestamp.';
+            }
+        }
+        if ($errors !== []) {
+            return null;
+        }
+        $out = ['id' => $id];
+        if ($url !== '') $out['url'] = $url;
+        if ($label !== '') $out['label'] = $label;
+        if ($lastResolvedAt !== '') $out['lastResolvedAt'] = $lastResolvedAt;
+        return $out;
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     * @param array<string, mixed> $errors
+     * @return array{siteId:?string,clusterId:?string,hostId:?string,imageId:?string}
+     */
+    private function validateHostConfigReferences(array $data, array &$errors): array
+    {
+        $name = (string) $data['name'];
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            $errors['name'] = 'Display name must be between 2 and 120 characters.';
+        }
+        if (!in_array((string) $data['bootMode'], SkywriterHostConfigDTO::BOOT_MODES, true)) {
+            $errors['bootMode'] = 'Select a valid host boot mode.';
+        }
+        if ((int) $data['cpuCores'] < 0 || (int) $data['cpuCores'] > 4096) {
+            $errors['cpuCores'] = 'CPU cores must be between 0 and 4096.';
+        }
+        if ((int) $data['memoryGiB'] < 0 || (int) $data['memoryGiB'] > 1048576) {
+            $errors['memoryGiB'] = 'Memory must be between 0 and 1048576 GiB.';
+        }
+        if (mb_strlen((string) $data['networkProfile']) > 120) {
+            $errors['networkProfile'] = 'Network profile must be 120 characters or fewer.';
+        }
+        if (mb_strlen((string) $data['storageProfile']) > 120) {
+            $errors['storageProfile'] = 'Storage profile must be 120 characters or fewer.';
+        }
+        if (mb_strlen((string) $data['description']) > 1000) {
+            $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        $siteId = (string) $data['siteId'] !== '' ? (string) $data['siteId'] : null;
+        $clusterId = (string) $data['clusterId'] !== '' ? (string) $data['clusterId'] : null;
+        $hostId = (string) $data['hostId'] !== '' ? (string) $data['hostId'] : null;
+        $imageId = (string) $data['imageId'] !== '' ? (string) $data['imageId'] : null;
+        if ($imageId !== null && $this->repo->findHostImage($imageId) === null) {
+            $errors['imageId'] = 'Choose an existing Skywriter host image.';
+            $imageId = null;
+        }
+        $host = null;
+        if ($hostId !== null) {
+            $host = $this->repo->findHost($hostId);
+            if ($host === null) {
+                $errors['hostId'] = 'Choose an existing Skywriter host.';
+                $hostId = null;
+            } else {
+                if ($siteId === null) $siteId = $host->siteId;
+                elseif ($siteId !== $host->siteId) $errors['siteId'] = 'The host belongs to a different Skywriter site.';
+                if ($clusterId === null && $host->clusterId !== null) $clusterId = $host->clusterId;
+            }
+        }
+        $cluster = null;
+        if ($clusterId !== null) {
+            $cluster = $this->repo->findCluster($clusterId);
+            if ($cluster === null) {
+                $errors['clusterId'] = 'Choose an existing Skywriter cluster.';
+                $clusterId = null;
+            } else {
+                if ($siteId === null) $siteId = $cluster->siteId;
+                elseif ($siteId !== $cluster->siteId) $errors['clusterId'] = 'The cluster belongs to a different Skywriter site.';
+            }
+        }
+        if ($host !== null && $cluster !== null && $host->clusterId !== null && $host->clusterId !== $cluster->id) {
+            $errors['clusterId'] = 'The selected host belongs to a different Skywriter cluster.';
+        }
+        if ($siteId !== null && $this->repo->findSite($siteId) === null) {
+            $errors['siteId'] = 'Choose an existing Skywriter site.';
+            $siteId = null;
+        }
+        return ['siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId, 'imageId' => $imageId];
+    }
+
+    private function findClusterOrFail(string $id): SkywriterClusterDTO
+    {
+        $cluster = $this->repo->findCluster(trim($id));
+        if ($cluster === null) {
+            throw HttpException::notFound('Skywriter cluster not found.');
+        }
+        return $cluster;
+    }
+
+    private function findHostOrFail(string $id): SkywriterKvmHostDTO
+    {
+        $host = $this->repo->findHost(trim($id));
+        if ($host === null) {
+            throw HttpException::notFound('Skywriter host not found.');
+        }
+        return $host;
+    }
+
+    private function findHostImageOrFail(string $id): SkywriterHostImageDTO
+    {
+        $image = $this->repo->findHostImage(trim($id));
+        if ($image === null) {
+            throw HttpException::notFound('Skywriter host image not found.');
+        }
+        return $image;
+    }
+
+    private function findHostConfigOrFail(string $id): SkywriterHostConfigDTO
+    {
+        $config = $this->repo->findHostConfig(trim($id));
+        if ($config === null) {
+            throw HttpException::notFound('Skywriter host configuration not found.');
+        }
+        return $config;
+    }
+
+    /** @return array<string, mixed> */
+    private function clusterView(AuthContextDTO $ctx, SkywriterClusterDTO $cluster): array
+    {
+        $raw = $cluster->toArray();
+        $raw['siteName'] = $this->repo->findSite($cluster->siteId)?->name ?? '';
+        $raw['statusLabel'] = $this->labelFor('clusterStatuses', $cluster->status);
+        $raw['hostCount'] = count(array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->clusterId === $cluster->id));
+        $access = $this->authorization->accessMap($ctx, 'skywriter_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
+        $raw['access'] = $access;
+        if (!SkywriterPolicies::fleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function hostView(AuthContextDTO $ctx, SkywriterKvmHostDTO $host): array
+    {
+        $raw = $host->toArray();
+        $raw['siteName'] = $this->repo->findSite($host->siteId)?->name ?? '';
+        $raw['clusterName'] = $host->clusterId !== null ? ($this->repo->findCluster($host->clusterId)?->name ?? '') : '';
+        $raw['stateLabel'] = $this->labelFor('hostStates', $host->state);
+        $raw['observedStateLabel'] = $this->labelFor('hostStates', $host->observedState);
+        $raw['hasDrift'] = $host->state !== $host->observedState || $host->observedGeneration < $host->desiredGeneration;
+        $mutable = SkywriterPolicies::fleetMutable($ctx);
+        $transitions = $this->config()['hostTransitions'] ?? [];
+        $raw['availableTransitions'] = $mutable && is_array($transitions[$host->state] ?? null) ? array_values($transitions[$host->state]) : [];
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_kvm_host', SkywriterPolicies::fleetObject($host->toArray()));
+        if (!$mutable) {
+            unset($raw['ilaRef'], $raw['observed'], $raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['ilaRef', 'observed', 'createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function hostImageView(AuthContextDTO $ctx, SkywriterHostImageDTO $image): array
+    {
+        $raw = $image->toArray();
+        $raw['formatLabel'] = $this->labelFor('hostImageFormats', $image->format);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_host_image', [
+            'id' => $image->id, 'scope' => 'platform', 'state' => $image->active ? 'active' : 'inactive',
+        ]);
+        if (!SkywriterPolicies::fleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function hostConfigView(AuthContextDTO $ctx, SkywriterHostConfigDTO $config): array
+    {
+        $raw = $config->toArray();
+        $raw['siteName'] = $config->siteId !== null ? ($this->repo->findSite($config->siteId)?->name ?? '') : '';
+        $raw['clusterName'] = $config->clusterId !== null ? ($this->repo->findCluster($config->clusterId)?->name ?? '') : '';
+        $raw['hostName'] = $config->hostId !== null ? ($this->repo->findHost($config->hostId)?->name ?? '') : '';
+        $raw['imageName'] = $config->imageId !== null ? ($this->repo->findHostImage($config->imageId)?->name ?? '') : '';
+        $raw['bootModeLabel'] = $this->labelFor('hostBootModes', $config->bootMode);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_host_config', SkywriterPolicies::fleetObject([
+            'id' => $config->id, 'siteId' => (string) ($config->siteId ?? ''), 'state' => $config->bootMode,
+        ]));
+        if (!SkywriterPolicies::fleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
     }
 
     private function findSiteOrFail(string $id): SkywriterSiteDTO

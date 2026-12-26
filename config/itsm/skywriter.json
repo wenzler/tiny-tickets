@@ -94,6 +94,31 @@
         "id": "operation.sync",
         "label": "Sync operation",
         "resourceType": "site"
+      },
+      {
+        "id": "host.discover",
+        "label": "Discover host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.enroll",
+        "label": "Enroll host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.sync",
+        "label": "Sync host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.reimage",
+        "label": "Reimage host",
+        "resourceType": "host"
+      },
+      {
+        "id": "host.retire",
+        "label": "Retire host",
+        "resourceType": "host"
       }
     ],
     "operationStatuses": [
@@ -154,7 +179,12 @@
       "stopped",
       "maintenance",
       "failed",
-      "retired"
+      "retired",
+      "discovered",
+      "quarantined",
+      "enrolled",
+      "available",
+      "assigned"
     ],
     "hostStates": [
       {
@@ -314,6 +344,127 @@
       "maxPayloadBytes": 65536,
       "maxReceipts": 500,
       "usageMaxRecords": 200
+    },
+    "clusterStatuses": [
+      {
+        "id": "planned",
+        "label": "Planned",
+        "color": "secondary"
+      },
+      {
+        "id": "active",
+        "label": "Active",
+        "color": "success"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance",
+        "color": "warning"
+      },
+      {
+        "id": "retired",
+        "label": "Retired",
+        "color": "dark"
+      }
+    ],
+    "hostLifecycleStates": [
+      "discovered",
+      "quarantined",
+      "enrolled",
+      "available",
+      "assigned",
+      "ready",
+      "maintenance",
+      "retired"
+    ],
+    "hostTransitions": {
+      "discovered": [
+        "quarantined",
+        "retired"
+      ],
+      "quarantined": [
+        "enrolled",
+        "retired"
+      ],
+      "enrolled": [
+        "available",
+        "retired"
+      ],
+      "available": [
+        "assigned",
+        "ready",
+        "maintenance",
+        "retired"
+      ],
+      "assigned": [
+        "ready",
+        "maintenance",
+        "retired"
+      ],
+      "ready": [
+        "maintenance",
+        "retired"
+      ],
+      "maintenance": [
+        "available",
+        "ready",
+        "retired"
+      ],
+      "retired": []
+    },
+    "hostGates": {
+      "enrollment": {
+        "requireApproval": false
+      },
+      "reimage": {
+        "requireApproval": false
+      },
+      "retire": {
+        "requireApproval": false
+      }
+    },
+    "hostImageFormats": [
+      {
+        "id": "iso",
+        "label": "ISO"
+      },
+      {
+        "id": "qcow2",
+        "label": "qcow2"
+      },
+      {
+        "id": "raw",
+        "label": "Raw"
+      },
+      {
+        "id": "pxe",
+        "label": "PXE"
+      }
+    ],
+    "hostBootModes": [
+      {
+        "id": "pxe",
+        "label": "PXE"
+      },
+      {
+        "id": "uefi",
+        "label": "UEFI"
+      },
+      {
+        "id": "disk",
+        "label": "Disk"
+      }
+    ],
+    "ilaRef": {
+      "maxIdLength": 160,
+      "maxUrlLength": 500,
+      "maxLabelLength": 160,
+      "allowedKeys": [
+        "id",
+        "url",
+        "label",
+        "lastResolvedAt"
+      ]
     }
   }
 }

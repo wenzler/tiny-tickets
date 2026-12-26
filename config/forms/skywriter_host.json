@@ -1,0 +1,187 @@
+{
+  "id": "skywriter_host",
+  "title": {
+    "en": "Skywriter KVM host",
+    "de": "Skywriter-KVM-Host",
+    "ru": "Хост KVM Skywriter"
+  },
+  "description": {
+    "en": "A platform-scoped KVM host record. Desired lifecycle state is managed with policy-gated transitions; unknown hardware starts quarantined. The ILA pointer is an optional external reference only and never stores credentials.",
+    "de": "Ein KVM-Host auf Plattformebene. Der gewünschte Lebenszyklusstatus wird über richtlinienbasierte Übergänge verwaltet; unbekannte Hardware startet unter Quarantäne. Der ILA-Zeiger ist nur eine optionale externe Referenz und enthält niemals Anmeldedaten.",
+    "ru": "Хост KVM уровня платформы. Желаемое состояние жизненного цикла управляется переходами по политике; неизвестное оборудование начинается в карантине. Указатель ILA — только необязательная внешняя ссылка и никогда не хранит учётные данные."
+  },
+  "submitLabel": {
+    "en": "Save host",
+    "de": "Host speichern",
+    "ru": "Сохранить хост"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "placeholder": {
+        "en": "e.g. Frankfurt KVM 01",
+        "de": "z.B. Frankfurt KVM 01",
+        "ru": "напр. Frankfurt KVM 01"
+      }
+    },
+    {
+      "name": "hostname",
+      "label": {
+        "en": "Host name",
+        "de": "Hostname",
+        "ru": "Имя хоста"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 253,
+      "placeholder": {
+        "en": "e.g. kvm-01.frankfurt.example",
+        "de": "z.B. kvm-01.frankfurt.example",
+        "ru": "напр. kvm-01.frankfurt.example"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Select a site",
+        "de": "Standort auswählen",
+        "ru": "Выберите площадку"
+      }
+    },
+    {
+      "name": "clusterId",
+      "label": {
+        "en": "Cluster",
+        "de": "Cluster",
+        "ru": "Кластер"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterClusters",
+      "filterByField": "siteId",
+      "emptyOption": {
+        "en": "No cluster",
+        "de": "Kein Cluster",
+        "ru": "Без кластера"
+      }
+    },
+    {
+      "name": "cpuCores",
+      "label": {
+        "en": "CPU cores",
+        "de": "CPU-Kerne",
+        "ru": "Ядра CPU"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 0,
+      "max": 4096,
+      "default": 16
+    },
+    {
+      "name": "memoryGiB",
+      "label": {
+        "en": "Memory (GiB)",
+        "de": "Arbeitsspeicher (GiB)",
+        "ru": "Память (ГиБ)"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 0,
+      "max": 1048576,
+      "default": 64
+    },
+    {
+      "name": "ilaRef",
+      "label": {
+        "en": "ILA pointer",
+        "de": "ILA-Zeiger",
+        "ru": "Указатель ILA"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 160,
+      "placeholder": {
+        "en": "e.g. ila-host-123",
+        "de": "z.B. ila-host-123",
+        "ru": "напр. ila-host-123"
+      },
+      "help": {
+        "en": "Optional external ILA record ID. Saving never depends on ILA availability.",
+        "de": "Optionale externe ILA-Datensatz-ID. Speichern hängt nie von der Verfügbarkeit von ILA ab.",
+        "ru": "Необязательный идентификатор внешней записи ILA. Сохранение не зависит от доступности ILA."
+      }
+    },
+    {
+      "name": "ilaRefUrl",
+      "label": {
+        "en": "ILA pointer URL",
+        "de": "ILA-Zeiger-URL",
+        "ru": "URL указателя ILA"
+      },
+      "type": "url",
+      "col": 4,
+      "required": false,
+      "maxLength": 500,
+      "placeholder": {
+        "en": "https://ila.example/hosts/ila-host-123",
+        "de": "https://ila.example/hosts/ila-host-123",
+        "ru": "https://ila.example/hosts/ila-host-123"
+      }
+    },
+    {
+      "name": "ilaRefLabel",
+      "label": {
+        "en": "ILA pointer label",
+        "de": "ILA-Zeiger-Bezeichnung",
+        "ru": "Метка указателя ILA"
+      },
+      "type": "text",
+      "col": 4,
+      "required": false,
+      "maxLength": 160,
+      "placeholder": {
+        "en": "e.g. Frankfurt KVM 01",
+        "de": "z.B. Frankfurt KVM 01",
+        "ru": "напр. Frankfurt KVM 01"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 3
+    }
+  ]
+}

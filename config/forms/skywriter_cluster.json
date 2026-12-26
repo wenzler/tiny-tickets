@@ -1,0 +1,81 @@
+{
+  "id": "skywriter_cluster",
+  "title": {
+    "en": "Skywriter cluster",
+    "de": "Skywriter-Cluster",
+    "ru": "Кластер Skywriter"
+  },
+  "description": {
+    "en": "A platform-scoped Skywriter cluster belonging to one site. Platform fleet records are never copied into tenant exports.",
+    "de": "Ein Skywriter-Cluster auf Plattformebene, das zu einem Standort gehört. Flotteneinträge der Plattform werden nie in Mandantenexporte kopiert.",
+    "ru": "Кластер Skywriter уровня платформы, принадлежащий одной площадке. Записи парка платформы никогда не копируются в экспорт арендаторов."
+  },
+  "submitLabel": {
+    "en": "Save cluster",
+    "de": "Cluster speichern",
+    "ru": "Сохранить кластер"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "placeholder": {
+        "en": "e.g. Frankfurt cluster 1",
+        "de": "z.B. Cluster Frankfurt 1",
+        "ru": "напр. Кластер Франкфурт 1"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Select a site",
+        "de": "Standort auswählen",
+        "ru": "Выберите площадку"
+      }
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterClusterStatuses",
+      "default": "active"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 3
+    }
+  ]
+}

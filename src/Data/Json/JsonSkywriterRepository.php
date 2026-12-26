@@ -7,6 +7,10 @@ namespace TinyTickets\Data\Json;
 use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
+use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterHostConfigDTO;
+use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
@@ -84,6 +88,190 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
             $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
             $doc['items'] = array_values(array_filter(
                 $items,
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
+        }, self::DEFAULT_DOC);
+    }
+
+    public function clusters(): array
+    {
+        $clusters = [];
+        foreach ($this->fleetRows('clusters') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $clusters[] = SkywriterClusterDTO::fromArray($row);
+            }
+        }
+        usort($clusters, static fn (SkywriterClusterDTO $a, SkywriterClusterDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $clusters;
+    }
+
+    public function findCluster(string $id): ?SkywriterClusterDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->clusters() as $cluster) {
+            if ($cluster->id === $id) {
+                return $cluster;
+            }
+        }
+        return null;
+    }
+
+    public function saveCluster(SkywriterClusterDTO $cluster): void
+    {
+        $this->saveFleetRow('clusters', $cluster->id, $cluster->toArray());
+    }
+
+    public function deleteCluster(string $id): void
+    {
+        $this->deleteFleetRow('clusters', $id);
+    }
+
+    public function hosts(): array
+    {
+        $hosts = [];
+        foreach ($this->fleetRows('hosts') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $hosts[] = SkywriterKvmHostDTO::fromArray($row);
+            }
+        }
+        usort($hosts, static fn (SkywriterKvmHostDTO $a, SkywriterKvmHostDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $hosts;
+    }
+
+    public function findHost(string $id): ?SkywriterKvmHostDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->hosts() as $host) {
+            if ($host->id === $id) {
+                return $host;
+            }
+        }
+        return null;
+    }
+
+    public function saveHost(SkywriterKvmHostDTO $host): void
+    {
+        $this->saveFleetRow('hosts', $host->id, $host->toArray());
+    }
+
+    public function deleteHost(string $id): void
+    {
+        $this->deleteFleetRow('hosts', $id);
+    }
+
+    public function hostImages(): array
+    {
+        $images = [];
+        foreach ($this->fleetRows('host_images') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $images[] = SkywriterHostImageDTO::fromArray($row);
+            }
+        }
+        usort($images, static fn (SkywriterHostImageDTO $a, SkywriterHostImageDTO $b): int => strnatcasecmp($a->name . ' ' . $a->version, $b->name . ' ' . $b->version));
+        return $images;
+    }
+
+    public function findHostImage(string $id): ?SkywriterHostImageDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->hostImages() as $image) {
+            if ($image->id === $id) {
+                return $image;
+            }
+        }
+        return null;
+    }
+
+    public function saveHostImage(SkywriterHostImageDTO $image): void
+    {
+        $this->saveFleetRow('host_images', $image->id, $image->toArray());
+    }
+
+    public function deleteHostImage(string $id): void
+    {
+        $this->deleteFleetRow('host_images', $id);
+    }
+
+    public function hostConfigs(): array
+    {
+        $configs = [];
+        foreach ($this->fleetRows('host_configs') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $configs[] = SkywriterHostConfigDTO::fromArray($row);
+            }
+        }
+        usort($configs, static fn (SkywriterHostConfigDTO $a, SkywriterHostConfigDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $configs;
+    }
+
+    public function findHostConfig(string $id): ?SkywriterHostConfigDTO
+    {
+        $id = trim($id);
+        if ($id === '') {
+            return null;
+        }
+        foreach ($this->hostConfigs() as $config) {
+            if ($config->id === $id) {
+                return $config;
+            }
+        }
+        return null;
+    }
+
+    public function saveHostConfig(SkywriterHostConfigDTO $config): void
+    {
+        $this->saveFleetRow('host_configs', $config->id, $config->toArray());
+    }
+
+    public function deleteHostConfig(string $id): void
+    {
+        $this->deleteFleetRow('host_configs', $id);
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function fleetRows(string $key): array
+    {
+        $doc = $this->platformControl->readControl(self::FLEET_FILE, self::DEFAULT_DOC);
+        $rows = is_array($doc[$key] ?? null) ? $doc[$key] : [];
+        return array_values(array_filter($rows, 'is_array'));
+    }
+
+    /** @param array<string, mixed> $row */
+    private function saveFleetRow(string $key, string $id, array $row): void
+    {
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($key, $id, $row): void {
+            $doc['version'] = max(1, (int) ($doc['version'] ?? 1));
+            $rows = is_array($doc[$key] ?? null) ? $doc[$key] : [];
+            $replaced = false;
+            foreach ($rows as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $id) {
+                    $rows[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) {
+                $rows[] = $row;
+            }
+            $doc[$key] = array_values($rows);
+        }, self::DEFAULT_DOC);
+    }
+
+    private function deleteFleetRow(string $key, string $id): void
+    {
+        $this->platformControl->mutateControl(self::FLEET_FILE, static function (array &$doc) use ($key, $id): void {
+            $rows = is_array($doc[$key] ?? null) ? $doc[$key] : [];
+            $doc[$key] = array_values(array_filter(
+                $rows,
                 static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
             ));
         }, self::DEFAULT_DOC);

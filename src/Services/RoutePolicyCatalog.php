@@ -337,6 +337,14 @@ final class RoutePolicyCatalog
         } elseif (str_starts_with($path, '/api/skywriter')) {
             if (str_starts_with($path, '/api/skywriter/sites')) {
                 $candidates = ['skywriter_site'];
+            } elseif (str_starts_with($path, '/api/skywriter/clusters')) {
+                $candidates = ['skywriter_cluster'];
+            } elseif (str_starts_with($path, '/api/skywriter/hosts')) {
+                $candidates = ['skywriter_kvm_host'];
+            } elseif (str_starts_with($path, '/api/skywriter/host-images')) {
+                $candidates = ['skywriter_host_image'];
+            } elseif (str_starts_with($path, '/api/skywriter/host-configs')) {
+                $candidates = ['skywriter_host_config'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
                 $candidates = ['skywriter_operation'];
             } elseif (str_starts_with($path, '/api/skywriter/observations')) {
@@ -619,6 +627,30 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/sites/{id}' => ['read'],
             'PATCH /api/skywriter/sites/{id}' => ['update'],
             'DELETE /api/skywriter/sites/{id}' => ['delete'],
+            'GET /api/skywriter/clusters' => ['read'],
+            'POST /api/skywriter/clusters' => ['create'],
+            'GET /api/skywriter/clusters/{id}' => ['read'],
+            'PATCH /api/skywriter/clusters/{id}' => ['update'],
+            'DELETE /api/skywriter/clusters/{id}' => ['delete'],
+            'GET /api/skywriter/hosts' => ['read'],
+            'POST /api/skywriter/hosts' => ['create'],
+            'GET /api/skywriter/hosts/{id}' => ['read'],
+            'PATCH /api/skywriter/hosts/{id}' => ['update'],
+            'DELETE /api/skywriter/hosts/{id}' => ['delete'],
+            'POST /api/skywriter/hosts/{id}/transition' => ['transition'],
+            'POST /api/skywriter/hosts/{id}/enroll' => ['enroll'],
+            'POST /api/skywriter/hosts/{id}/reimage' => ['reimage'],
+            'POST /api/skywriter/hosts/{id}/retire' => ['retire'],
+            'GET /api/skywriter/host-images' => ['read'],
+            'POST /api/skywriter/host-images' => ['create'],
+            'GET /api/skywriter/host-images/{id}' => ['read'],
+            'PATCH /api/skywriter/host-images/{id}' => ['update'],
+            'DELETE /api/skywriter/host-images/{id}' => ['delete'],
+            'GET /api/skywriter/host-configs' => ['read'],
+            'POST /api/skywriter/host-configs' => ['create'],
+            'GET /api/skywriter/host-configs/{id}' => ['read'],
+            'PATCH /api/skywriter/host-configs/{id}' => ['update'],
+            'DELETE /api/skywriter/host-configs/{id}' => ['delete'],
             'GET /api/skywriter/operations' => ['read'],
             'POST /api/skywriter/operations' => ['create'],
             'GET /api/skywriter/operations/{id}' => ['read'],

@@ -54,6 +54,150 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deleteSite($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function clusters(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listClusters($ctx, $this->query($request, ['search', 'q', 'status', 'siteId']))]);
+    }
+
+    public function createCluster(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createCluster($ctx, $request->json())], 201);
+    }
+
+    public function showCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showCluster($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateCluster($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteCluster($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function hosts(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listHosts($ctx, $this->query($request, ['search', 'q', 'siteId', 'clusterId', 'state', 'observedState', 'ila']))]);
+    }
+
+    public function createHost(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createHost($ctx, $request->json())], 201);
+    }
+
+    public function showHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showHost($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteHost($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function transitionHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->transitionHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function enrollHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->enrollHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function reimageHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->reimageHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function retireHost(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->retireHost($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function hostImages(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listHostImages($ctx, $this->query($request, ['search', 'q', 'format', 'active']))]);
+    }
+
+    public function createHostImage(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createHostImage($ctx, $request->json())], 201);
+    }
+
+    public function showHostImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showHostImage($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateHostImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateHostImage($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteHostImage(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteHostImage($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function hostConfigs(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listHostConfigs($ctx, $this->query($request, ['search', 'q', 'siteId', 'clusterId', 'hostId']))]);
+    }
+
+    public function createHostConfig(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createHostConfig($ctx, $request->json())], 201);
+    }
+
+    public function showHostConfig(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showHostConfig($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateHostConfig(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateHostConfig($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteHostConfig(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteHostConfig($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function operations(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

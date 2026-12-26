@@ -16,6 +16,14 @@ const STATUS_TONES = {
   retired: 'dark',
   cancelled: 'dark',
   stopped: 'dark',
+  discovered: 'info',
+  quarantined: 'warning',
+  enrolled: 'info',
+  available: 'success',
+  assigned: 'primary',
+  active: 'success',
+  planned: 'secondary',
+  linked: 'info',
 };
 
 export function skywriterStatusTone(status) {
@@ -28,6 +36,8 @@ export function skywriterStatusBadge(status, label = '') {
     ready: 'bi-check-circle', succeeded: 'bi-check-circle', failed: 'bi-exclamation-triangle',
     error: 'bi-exclamation-triangle', provisioning: 'bi-arrow-repeat', running: 'bi-arrow-repeat',
     queued: 'bi-hourglass', pending: 'bi-hourglass', retired: 'bi-archive', cancelled: 'bi-slash-circle',
+    discovered: 'bi-search', quarantined: 'bi-shield-exclamation', enrolled: 'bi-person-check',
+    available: 'bi-check2', assigned: 'bi-diagram-2', maintenance: 'bi-tools',
   };
   return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
 }
@@ -92,4 +102,9 @@ export function skywriterText(key, fallback = '') {
 
 export function skywriterEscape(value) {
   return escapeHtml(value);
+}
+
+export function skywriterStateLabel(state, label = '') {
+  if (label) return String(label);
+  return String(state || '-').replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 }

@@ -1,0 +1,192 @@
+{
+  "id": "skywriter_host_config",
+  "title": {
+    "en": "Skywriter host configuration",
+    "de": "Skywriter-Host-Konfiguration",
+    "ru": "Конфигурация хоста Skywriter"
+  },
+  "description": {
+    "en": "A reusable platform-scoped KVM host build profile referencing a site, optional cluster or host, boot image and network/storage profiles.",
+    "de": "Ein wiederverwendbares KVM-Host-Build-Profil auf Plattformebene mit Verweis auf Standort, optional Cluster oder Host, Boot-Image sowie Netzwerk- und Speicherprofile.",
+    "ru": "Многоразовый профиль сборки хоста KVM уровня платформы со ссылками на площадку, необязательный кластер или хост, загрузочный образ и профили сети и хранилища."
+  },
+  "submitLabel": {
+    "en": "Save host configuration",
+    "de": "Host-Konfiguration speichern",
+    "ru": "Сохранить конфигурацию хоста"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Inherit or no site",
+        "de": "Übernehmen oder kein Standort",
+        "ru": "Наследовать или без площадки"
+      }
+    },
+    {
+      "name": "clusterId",
+      "label": {
+        "en": "Cluster",
+        "de": "Cluster",
+        "ru": "Кластер"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterClusters",
+      "filterByField": "siteId",
+      "emptyOption": {
+        "en": "No cluster",
+        "de": "Kein Cluster",
+        "ru": "Без кластера"
+      }
+    },
+    {
+      "name": "hostId",
+      "label": {
+        "en": "Host",
+        "de": "Host",
+        "ru": "Хост"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterHosts",
+      "filterByField": "siteId",
+      "emptyOption": {
+        "en": "No specific host",
+        "de": "Kein bestimmter Host",
+        "ru": "Без конкретного хоста"
+      }
+    },
+    {
+      "name": "imageId",
+      "label": {
+        "en": "Host image",
+        "de": "Host-Image",
+        "ru": "Образ хоста"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterHostImages",
+      "emptyOption": {
+        "en": "No image",
+        "de": "Kein Image",
+        "ru": "Без образа"
+      }
+    },
+    {
+      "name": "bootMode",
+      "label": {
+        "en": "Boot mode",
+        "de": "Startmodus",
+        "ru": "Режим загрузки"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterHostBootModes",
+      "default": "pxe"
+    },
+    {
+      "name": "cpuCores",
+      "label": {
+        "en": "CPU cores",
+        "de": "CPU-Kerne",
+        "ru": "Ядра CPU"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 0,
+      "max": 4096,
+      "default": 0
+    },
+    {
+      "name": "memoryGiB",
+      "label": {
+        "en": "Memory (GiB)",
+        "de": "Arbeitsspeicher (GiB)",
+        "ru": "Память (ГиБ)"
+      },
+      "type": "number",
+      "col": 3,
+      "required": false,
+      "min": 0,
+      "max": 1048576,
+      "default": 0
+    },
+    {
+      "name": "numaEnabled",
+      "label": {
+        "en": "Enable NUMA",
+        "de": "NUMA aktivieren",
+        "ru": "Включить NUMA"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "default": false
+    },
+    {
+      "name": "networkProfile",
+      "label": {
+        "en": "Network profile",
+        "de": "Netzwerkprofil",
+        "ru": "Профиль сети"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "storageProfile",
+      "label": {
+        "en": "Storage profile",
+        "de": "Speicherprofil",
+        "ru": "Профиль хранилища"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

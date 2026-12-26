@@ -26879,6 +26879,40 @@ test('Skywriter provider callbacks authenticate actorless scoped tokens, enforce
         ok(in_array($action, $callbackAudit, true), 'callback audit projection present: ' . $action);
     }
 
+    // Host observed callback updates only observed fields; desired lifecycle state is preserved.
+    $cbHost = $app->skywriterService->createHost($ctx, [
+        'name' => 'Callback KVM ' . $tag, 'siteId' => $siteId,
+        'ilaRef' => ['id' => 'ila-cb-' . $tag],
+    ]);
+    $cbHostId = (string) $cbHost['id'];
+    same('quarantined', $cbHost['state'], 'new callback host starts quarantined');
+    [$status, $hostObserved] = $call('/api/skywriter/provider/observed', $token, [
+        'resourceType' => 'host', 'resourceId' => $cbHostId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 2, 'state' => 'available', 'providerStatus' => 'libvirt-ready',
+        'observed' => ['libvirtVersion' => '9.1', 'apiToken' => 'host-secret-' . $tag, 'interfaces' => [['name' => 'eth0', 'password' => 'nested-host-secret-' . $tag]]],
+    ], ['x-idempotency-key' => 'host-obs-' . $tag]);
+    same(200, $status, 'host observed callback accepted: ' . json_encode($hostObserved));
+    $storedHost = $app->skywriterRepo->findHost($cbHostId);
+    same('quarantined', $storedHost?->state, 'observed callback never overwrites desired host state');
+    same('available', $storedHost?->observedState);
+    same(2, $storedHost?->observedGeneration);
+    ok(!str_contains((string) json_encode($storedHost?->observed ?? []), 'host-secret-' . $tag) && !str_contains((string) json_encode($storedHost?->observed ?? []), 'nested-host-secret-' . $tag), 'host observed facts sanitize nested secrets');
+    $fleetRawAfterCallback = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(!str_contains($fleetRawAfterCallback, 'host-secret-' . $tag), 'platform fleet never stores callback secret values');
+    [$status, $hostReplay] = $call('/api/skywriter/provider/observed', $token, [
+        'resourceType' => 'host', 'resourceId' => $cbHostId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 2, 'state' => 'available', 'providerStatus' => 'libvirt-ready',
+        'observed' => ['libvirtVersion' => '9.1', 'apiToken' => 'host-secret-' . $tag, 'interfaces' => [['name' => 'eth0', 'password' => 'nested-host-secret-' . $tag]]],
+    ], ['x-idempotency-key' => 'host-obs-' . $tag]);
+    same(200, $status);
+    same(true, $hostReplay['data']['idempotentReplay'] ?? null, 'host observed callback replay is idempotent');
+    [$status, $hostStale] = $call('/api/skywriter/provider/observed', $token, [
+        'resourceType' => 'host', 'resourceId' => $cbHostId, 'siteId' => $siteId,
+        'desiredGeneration' => 2, 'observedGeneration' => 1, 'state' => 'enrolled',
+    ], ['x-idempotency-key' => 'host-obs-stale-' . $tag]);
+    same(409, $status);
+    same('stale_generation', $hostStale['error']['code'] ?? null, 'stale host observed generation rejected');
+
     // Revoking the credential invalidates outstanding callback tokens immediately.
     $app->platformService->revokeAppCredential($ctx, 'skywriter', $credentialId);
     [$status] = $call('/api/skywriter/provider/heartbeat', $token, ['status' => 'ok'], ['x-idempotency-key' => 'revoked-' . $tag]);
@@ -27002,6 +27036,341 @@ test('Skywriter core image, compose profiles and mTLS override contract validate
     }
     $mtls = (string) file_get_contents($root . '/deploy/compose/skywriter/compose.mtls.example.yaml');
     ok(str_contains($mtls, '.secrets/skywriter-client.crt') && str_contains($mtls, 'skywriter_core_client_key'));
+});
+
+
+echo "\nSkywriter fleet sites, KVM hosts, ILA pointer and lifecycle\n";
+
+test('Skywriter clusters, KVM hosts, ILA pointer validation, redaction and lifecycle transitions work end to end', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Fleet ' . $tag, 'slug' => 'skywriter-fleet-' . $tag,
+        'supportEmail' => 'sky.fleet.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Sky Fleet Viewer ' . $tag, 'email' => 'sky.fleet.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    $forms = $app->forms;
+    foreach (['skywriter_cluster', 'skywriter_host', 'skywriter_host_image', 'skywriter_host_config'] as $formName) {
+        ok($forms->has($formName), 'skywriter form auto-discovered: ' . $formName);
+    }
+    $hostForm = $forms->get('skywriter_host');
+    ok(in_array('ilaRef', array_column($hostForm['fields'] ?? [], 'name'), true) && in_array('ilaRefUrl', array_column($hostForm['fields'] ?? [], 'name'), true), 'host form exposes ILA pointer fields');
+    foreach (['skywriter_cluster', 'skywriter_kvm_host', 'skywriter_host_image', 'skywriter_host_config'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'fleet policy object type registered: ' . $objectType);
+    }
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Fleet Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, [
+        'name' => 'Fleet Cluster ' . $tag, 'siteId' => $siteId, 'status' => 'active', 'description' => 'Primary KVM cluster.',
+    ]);
+    $clusterId = (string) $cluster['id'];
+    ok(str_starts_with($clusterId, 'swc_'));
+    same('Fleet Site ' . $tag, $cluster['siteName'] ?? null);
+    same(0, $cluster['hostCount'] ?? null);
+    $dupCluster = expectHttp(fn () => $app->skywriterService->createCluster($ctx, ['name' => 'Fleet Cluster ' . $tag, 'siteId' => $siteId]), 422, 'validation_failed');
+    ok(isset($dupCluster->details['fields']['name']));
+    $badClusterSite = expectHttp(fn () => $app->skywriterService->createCluster($ctx, ['name' => 'Missing Site Cluster ' . $tag, 'siteId' => 'sws_missing']), 422, 'validation_failed');
+    ok(isset($badClusterSite->details['fields']['siteId']));
+    $updatedCluster = $app->skywriterService->updateCluster($ctx, $clusterId, ['status' => 'maintenance', 'description' => 'Patched.']);
+    same('maintenance', $updatedCluster['status']);
+    same(2, $updatedCluster['desiredGeneration']);
+    $clusters = $app->skywriterService->listClusters($viewerCtx, ['search' => 'Fleet Cluster ' . $tag]);
+    same(1, $clusters['total']);
+    ok(!array_key_exists('createdBy', $clusters['items'][0]) && in_array('createdBy', $clusters['items'][0]['redactedFields'] ?? [], true), 'viewer cluster projection redacts audit fields');
+
+    // ILA pointer validation rejects unsafe IDs, URLs, labels, unknown keys and credentials.
+    $baseHost = ['name' => 'Invalid Host ' . $tag, 'siteId' => $siteId];
+    foreach ([
+        [['ilaRef' => 'https://ila.example/hosts/1'], 'ilaRef'],
+        [['ilaRef' => ['url' => 'https://ila.example/hosts/1']], 'ilaRef'],
+        [['ilaRef' => ['id' => 'bad id!']], 'ilaRef'],
+        [['ilaRef' => ['id' => str_repeat('a', 161)]], 'ilaRef'],
+        [['ilaRef' => ['id' => 'ila-1', 'url' => 'https://user:pass@ila.example/hosts/1']], 'ilaRefUrl'],
+        [['ilaRef' => ['id' => 'ila-1', 'url' => 'https://ila.example/hosts/1?token=secret']], 'ilaRefUrl'],
+        [['ilaRef' => ['id' => 'ila-1', 'url' => 'ftp://ila.example/hosts/1']], 'ilaRefUrl'],
+        [['ilaRef' => ['id' => 'ila-1', 'label' => str_repeat('l', 161)]], 'ilaRefLabel'],
+        [['ilaRef' => ['id' => 'ila-1', 'credentials' => 'secret']], 'ilaRef'],
+        [['ilaRef' => ['id' => 'ila-1', 'lastResolvedAt' => 'not-a-date']], 'ilaRefLastResolvedAt'],
+        [['state' => 'ready'], 'state'],
+        [['hostname' => 'bad host name'], 'hostname'],
+    ] as [$override, $field]) {
+        $error = expectHttp(fn () => $app->skywriterService->createHost($ctx, $baseHost + $override), 422, 'validation_failed');
+        ok(isset($error->details['fields'][$field]), 'ILA/host validation reports field ' . $field);
+    }
+    $badClusterHost = expectHttp(fn () => $app->skywriterService->createHost($ctx, $baseHost + ['clusterId' => 'swc_missing']), 422, 'validation_failed');
+    ok(isset($badClusterHost->details['fields']['clusterId']));
+
+    $ila = [
+        'id' => 'ila-host-' . $tag,
+        'url' => 'https://ila.example/hosts/ila-host-' . $tag,
+        'label' => 'Frankfurt KVM 01',
+    ];
+    $host = $app->skywriterService->createHost($ctx, [
+        'name' => 'Fleet Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
+        'hostname' => 'kvm-01.' . $tag . '.example', 'description' => 'Primary KVM host.',
+        'cpuCores' => 32, 'memoryGiB' => 256, 'ilaRef' => $ila,
+    ]);
+    $hostId = (string) $host['id'];
+    ok(str_starts_with($hostId, 'swh_'));
+    same('quarantined', $host['state'], 'unknown KVM hardware starts quarantined');
+    same('discovered', $host['observedState']);
+    same($ila, $host['ilaRef'], 'validated ILA pointer persisted');
+    $fleetDoc = $app->store->readTenant($tenant->id, 'skywriter_fleet.json', []);
+    same([], $fleetDoc, 'fleet records not stored in tenant volume');
+    $fleetRaw = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(str_contains($fleetRaw, 'ila-host-' . $tag) && str_contains($fleetRaw, 'Frankfurt KVM 01'));
+    ok(!str_contains($fleetRaw, 'password') && !str_contains($fleetRaw, 'secret'), 'platform fleet stores no credentials');
+    $dupHost = expectHttp(fn () => $app->skywriterService->createHost($ctx, ['name' => 'Fleet Host ' . $tag, 'siteId' => $siteId]), 422, 'validation_failed');
+    ok(isset($dupHost->details['fields']['name']));
+    $dupHostname = expectHttp(fn () => $app->skywriterService->createHost($ctx, ['name' => 'Other Host ' . $tag, 'siteId' => $siteId, 'hostname' => 'kvm-01.' . $tag . '.example']), 422, 'validation_failed');
+    ok(isset($dupHostname->details['fields']['hostname']));
+
+    // Host list supports ILA search/filter and tenant redaction.
+    $byIla = $app->skywriterService->listHosts($ctx, ['search' => 'ila-host-' . $tag]);
+    same(1, $byIla['total']);
+    same($hostId, $byIla['items'][0]['id'] ?? null);
+    $byIlaLabel = $app->skywriterService->listHosts($ctx, ['search' => 'Frankfurt KVM 01']);
+    same(1, $byIlaLabel['total']);
+    $linked = $app->skywriterService->listHosts($ctx, ['ila' => 'linked']);
+    ok(in_array($hostId, array_column($linked['items'], 'id'), true));
+    $unlinked = $app->skywriterService->listHosts($ctx, ['ila' => 'unlinked']);
+    ok(!in_array($hostId, array_column($unlinked['items'], 'id'), true));
+    $siteFiltered = $app->skywriterService->listHosts($ctx, ['siteId' => $siteId, 'clusterId' => $clusterId, 'state' => 'quarantined']);
+    same(1, $siteFiltered['total']);
+    $viewerHosts = $app->skywriterService->listHosts($viewerCtx);
+    $viewerHost = $viewerHosts['items'][0];
+    ok(!array_key_exists('ilaRef', $viewerHost) && !array_key_exists('observed', $viewerHost) && !array_key_exists('createdBy', $viewerHost), 'tenant host projection redacts ILA pointer, observed facts and audit fields');
+    ok(in_array('ilaRef', $viewerHost['redactedFields'] ?? [], true));
+    expectHttp(fn () => $app->skywriterService->createHost($viewerCtx, ['name' => 'Viewer Host ' . $tag, 'siteId' => $siteId]), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->enrollHost($viewerCtx, $hostId), 403, 'forbidden');
+
+    // Clearing and updating the ILA pointer works without provider availability.
+    $cleared = $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => null]);
+    ok(($cleared['ilaRef'] ?? null) === null, 'ILA pointer can be cleared');
+    same('succeeded', $cleared['operation']['status'] ?? null);
+    $updatedHost = $app->skywriterService->updateHost($ctx, $hostId, ['ilaRef' => $ila + ['lastResolvedAt' => '2026-12-25T10:00:00Z']]);
+    same($ila['id'], $updatedHost['ilaRef']['id'] ?? null);
+    same('2026-12-25T10:00:00Z', $updatedHost['ilaRef']['lastResolvedAt'] ?? null);
+    $stateEdit = expectHttp(fn () => $app->skywriterService->updateHost($ctx, $hostId, ['state' => 'ready']), 422, 'validation_failed');
+    ok(isset($stateEdit->details['fields']['state']));
+
+    // Discovered -> quarantined -> enrolled -> available -> ready -> reimage -> retired.
+    $lifecycle = $app->skywriterService->createHost($ctx, [
+        'name' => 'Lifecycle Host ' . $tag, 'siteId' => $siteId, 'state' => 'discovered',
+        'cpuCores' => 16, 'memoryGiB' => 128,
+    ]);
+    $lifecycleId = (string) $lifecycle['id'];
+    $badTransition = expectHttp(fn () => $app->skywriterService->transitionHost($ctx, $lifecycleId, ['state' => 'enrolled']), 409, 'invalid_host_transition');
+    ok(isset($badTransition->details['allowed']));
+    $quarantined = $app->skywriterService->transitionHost($ctx, $lifecycleId, ['state' => 'quarantined']);
+    same('quarantined', $quarantined['state']);
+    same('quarantined', $quarantined['observedState']);
+    same('host.discover', $quarantined['operation']['type'] ?? null);
+    same('succeeded', $quarantined['operation']['status'] ?? null);
+    $enrolled = $app->skywriterService->enrollHost($ctx, $lifecycleId);
+    same('enrolled', $enrolled['state']);
+    same('enrolled', $enrolled['observedState']);
+    same('host.enroll', $enrolled['operation']['type'] ?? null);
+    $available = $app->skywriterService->transitionHost($ctx, $lifecycleId, ['state' => 'available']);
+    same('available', $available['state']);
+    same('available', $available['observedState']);
+    same('host.sync', $available['operation']['type'] ?? null);
+    $ready = $app->skywriterService->transitionHost($ctx, $lifecycleId, ['state' => 'ready']);
+    same('ready', $ready['state']);
+    same('ready', $ready['observedState']);
+    same('host.provision', $ready['operation']['type'] ?? null);
+    same('succeeded', $ready['operation']['status'] ?? null);
+    $reimaged = $app->skywriterService->reimageHost($ctx, $lifecycleId, ['approvalRef' => 'appr-reimage-' . $tag]);
+    same('ready', $reimaged['state']);
+    same('ready', $reimaged['observedState']);
+    same('host.reimage', $reimaged['operation']['type'] ?? null);
+    same('succeeded', $reimaged['operation']['status'] ?? null);
+    $retired = $app->skywriterService->retireHost($ctx, $lifecycleId);
+    same('retired', $retired['state']);
+    same('retired', $retired['observedState']);
+    same('host.retire', $retired['operation']['type'] ?? null);
+    expectHttp(fn () => $app->skywriterService->transitionHost($ctx, $lifecycleId, ['state' => 'available']), 409, 'invalid_host_transition');
+    expectHttp(fn () => $app->skywriterService->reimageHost($ctx, $lifecycleId), 409, 'invalid_host_transition');
+
+    $shownHost = $app->skywriterService->showHost($ctx, $lifecycleId);
+    ok(count($shownHost['operations']) >= 6 && $shownHost['latestObservation'] !== null, 'host detail returns operations and latest observation');
+    ok($shownHost['latestObservation']['resourceType'] === 'host' && $shownHost['latestObservation']['resourceId'] === $lifecycleId);
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['cluster.created', 'cluster.updated', 'host.created', 'host.updated', 'host.transitioned', 'operation.succeeded', 'observation.recorded'] as $action) {
+        ok(in_array($action, $auditActions, true), 'fleet audit event projected: ' . $action);
+    }
+
+    // Approval gate hook blocks gated host actions until an approval reference is supplied.
+    $gatedData = $app->itsm->all();
+    $gatedData['skywriter']['hostGates']['enrollment']['requireApproval'] = true;
+    $gatedData['skywriter']['hostGates']['reimage']['requireApproval'] = true;
+    $gatedData['skywriter']['hostGates']['retire']['requireApproval'] = true;
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), new \TinyTickets\Support\ItsmConfig($gatedData),
+        $app->workspacePlugins, $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService,
+        false, null, $app->appGrants
+    );
+    $gatedHost = $app->skywriterService->createHost($ctx, ['name' => 'Gated Host ' . $tag, 'siteId' => $siteId]);
+    $gateError = expectHttp(fn () => $gatedService->enrollHost($ctx, (string) $gatedHost['id'], []), 409, 'approval_required');
+    same('enrollment', $gateError->details['gate'] ?? null);
+    $gatedEnrolled = $gatedService->enrollHost($ctx, (string) $gatedHost['id'], ['approvalRef' => 'appr-enroll-' . $tag]);
+    same('enrolled', $gatedEnrolled['state']);
+    same('succeeded', $gatedEnrolled['operation']['status'] ?? null);
+    $gatedAvailable = $gatedService->transitionHost($ctx, (string) $gatedHost['id'], ['state' => 'available']);
+    same('available', $gatedAvailable['state']);
+    $gatedReimage = expectHttp(fn () => $gatedService->reimageHost($ctx, (string) $gatedHost['id'], []), 409, 'approval_required');
+    same('reimage', $gatedReimage->details['gate'] ?? null);
+    $gatedReimaged = $gatedService->reimageHost($ctx, (string) $gatedHost['id'], ['approvalRef' => 'appr-reimage-' . $tag]);
+    same('succeeded', $gatedReimaged['operation']['status'] ?? null);
+    $gatedRetire = expectHttp(fn () => $gatedService->retireHost($ctx, (string) $gatedHost['id'], []), 409, 'approval_required');
+    same('retire', $gatedRetire->details['gate'] ?? null);
+    $gatedRetired = $gatedService->retireHost($ctx, (string) $gatedHost['id'], ['approvalRef' => 'appr-retire-' . $tag]);
+    same('retired', $gatedRetired['state']);
+    same('succeeded', $gatedRetired['operation']['status'] ?? null);
+
+    // Site/cluster delete conflict guards and cleanup.
+    $siteInUse = expectHttp(fn () => $app->skywriterService->deleteSite($ctx, $siteId), 409, 'skywriter_site_in_use');
+    ok(isset($siteInUse->details));
+    $clusterInUse = expectHttp(fn () => $app->skywriterService->deleteCluster($ctx, $clusterId), 409, 'skywriter_cluster_in_use');
+    ok(isset($clusterInUse->details));
+    $app->skywriterService->deleteHost($ctx, $hostId);
+    $app->skywriterService->deleteHost($ctx, $lifecycleId);
+    $app->skywriterService->deleteHost($ctx, (string) $gatedHost['id']);
+    $app->skywriterService->deleteCluster($ctx, $clusterId);
+    $deletedSite = $app->skywriterService->deleteSite($ctx, $siteId);
+    same(true, $deletedSite['deleted'] ?? null);
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+});
+
+test('Skywriter host images, host configurations, read-only and platform transfer boundaries enforce references', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Host Config ' . $tag, 'slug' => 'skywriter-hc-' . $tag,
+        'supportEmail' => 'sky.hc.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Host Config Viewer ' . $tag, 'email' => 'sky.hc.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Config Site ' . $tag, 'location' => 'Leeds']);
+    $siteId = (string) $site['id'];
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Config Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $host = $app->skywriterService->createHost($ctx, [
+        'name' => 'Config Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
+        'hostname' => 'kvm-config.' . $tag . '.example',
+    ]);
+    $hostId = (string) $host['id'];
+
+    $image = $app->skywriterService->createHostImage($ctx, [
+        'name' => 'Debian KVM ' . $tag, 'version' => '12.5', 'format' => 'iso',
+        'sourceUrl' => 'https://images.example/debian-' . $tag . '.iso', 'checksum' => 'sha256:' . $tag,
+        'sizeGiB' => 1, 'description' => 'Debian host image.',
+    ]);
+    $imageId = (string) $image['id'];
+    ok(str_starts_with($imageId, 'swi_'));
+    same('iso', $image['format']);
+    foreach ([
+        [['name' => 'Bad Image ' . $tag, 'sourceUrl' => 'https://user:pass@images.example/a.iso'], 'sourceUrl'],
+        [['name' => 'Bad Image ' . $tag, 'sourceUrl' => 'https://images.example/a.iso?token=secret'], 'sourceUrl'],
+        [['name' => 'Bad Image ' . $tag, 'format' => 'docker'], 'format'],
+        [['name' => 'Debian KVM ' . $tag, 'version' => '12.5'], 'name'],
+        [['name' => 'Bad Image ' . $tag, 'checksum' => 'bad checksum!'], 'checksum'],
+    ] as [$input, $field]) {
+        $error = expectHttp(fn () => $app->skywriterService->createHostImage($ctx, $input), 422, 'validation_failed');
+        ok(isset($error->details['fields'][$field]), 'host image validation reports ' . $field);
+    }
+    $images = $app->skywriterService->listHostImages($ctx, ['format' => 'iso', 'search' => $tag]);
+    same(1, $images['total']);
+    $viewerImages = $app->skywriterService->listHostImages($viewerCtx);
+    ok(!array_key_exists('createdBy', $viewerImages['items'][0]) && in_array('createdBy', $viewerImages['items'][0]['redactedFields'] ?? [], true));
+    expectHttp(fn () => $app->skywriterService->createHostImage($viewerCtx, ['name' => 'Viewer Image ' . $tag]), 403, 'forbidden');
+
+    $hostConfig = $app->skywriterService->createHostConfig($ctx, [
+        'name' => 'Host Profile ' . $tag, 'hostId' => $hostId, 'imageId' => $imageId,
+        'bootMode' => 'uefi', 'cpuCores' => 24, 'memoryGiB' => 192, 'numaEnabled' => true,
+        'networkProfile' => 'trunk-a', 'storageProfile' => 'ceph-fast', 'description' => 'Standard profile.',
+    ]);
+    $configId = (string) $hostConfig['id'];
+    ok(str_starts_with($configId, 'swhc_'));
+    same($siteId, $hostConfig['siteId'] ?? null, 'host config inherits site from host');
+    same($clusterId, $hostConfig['clusterId'] ?? null, 'host config inherits cluster from host');
+    same('uefi', $hostConfig['bootMode']);
+    $badConfigImage = expectHttp(fn () => $app->skywriterService->createHostConfig($ctx, ['name' => 'Bad Profile ' . $tag, 'imageId' => 'swi_missing']), 422, 'validation_failed');
+    ok(isset($badConfigImage->details['fields']['imageId']));
+    $badConfigBoot = expectHttp(fn () => $app->skywriterService->createHostConfig($ctx, ['name' => 'Bad Profile ' . $tag, 'bootMode' => 'floppy']), 422, 'validation_failed');
+    ok(isset($badConfigBoot->details['fields']['bootMode']));
+    $dupConfig = expectHttp(fn () => $app->skywriterService->createHostConfig($ctx, ['name' => 'Host Profile ' . $tag]), 422, 'validation_failed');
+    ok(isset($dupConfig->details['fields']['name']));
+    $otherCluster = $app->skywriterService->createCluster($ctx, ['name' => 'Other Cluster ' . $tag, 'siteId' => $siteId]);
+    $mismatch = expectHttp(fn () => $app->skywriterService->updateHostConfig($ctx, $configId, ['clusterId' => $otherCluster['id']]), 422, 'validation_failed');
+    ok(isset($mismatch->details['fields']['clusterId']));
+    $updatedConfig = $app->skywriterService->updateHostConfig($ctx, $configId, ['memoryGiB' => 256, 'description' => 'Updated profile.']);
+    same(256, $updatedConfig['memoryGiB']);
+    $configs = $app->skywriterService->listHostConfigs($viewerCtx, ['hostId' => $hostId]);
+    same(1, $configs['total']);
+    ok(!array_key_exists('createdBy', $configs['items'][0]) && in_array('createdBy', $configs['items'][0]['redactedFields'] ?? [], true), 'viewer host config projection redacts audit fields');
+    expectHttp(fn () => $app->skywriterService->createHostConfig($viewerCtx, ['name' => 'Viewer Profile ' . $tag]), 403, 'forbidden');
+
+    // Referenced image deletion conflict; host deletion clears host reference in configs.
+    $imageInUse = expectHttp(fn () => $app->skywriterService->deleteHostImage($ctx, $imageId), 409, 'skywriter_host_image_in_use');
+    ok(isset($imageInUse->details));
+    $clusterInUse = expectHttp(fn () => $app->skywriterService->deleteCluster($ctx, $clusterId), 409, 'skywriter_cluster_in_use');
+    ok(isset($clusterInUse->details));
+    $app->skywriterService->deleteHost($ctx, $hostId);
+    $afterHostDelete = $app->skywriterRepo->findHostConfig($configId);
+    ok($afterHostDelete !== null && $afterHostDelete->hostId === null, 'deleting a host clears host configuration reference');
+    $app->skywriterService->deleteHostConfig($ctx, $configId);
+    $app->skywriterService->deleteHostImage($ctx, $imageId);
+    $app->skywriterService->deleteCluster($ctx, $clusterId);
+    $app->skywriterService->deleteCluster($ctx, (string) $otherCluster['id']);
+    $app->skywriterService->deleteSite($ctx, $siteId);
+
+    // Platform fleet records stay out of tenant export/clone and survive tenant deletion.
+    $fleetHost = $app->skywriterService->createHost($ctx, [
+        'name' => 'Transfer Host ' . $tag, 'siteId' => $app->skywriterService->createSite($ctx, ['name' => 'Transfer Site ' . $tag])['id'],
+    ]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    foreach (['skywriterFleet', 'skywriterClusters', 'skywriterHosts', 'skywriterHostImages', 'skywriterHostConfigs'] as $section) {
+        ok(!array_key_exists($section, $bundle['sections']), 'platform fleet section excluded from export: ' . $section);
+    }
+    ok(!str_contains((string) json_encode($bundle['sections']), 'Transfer Host ' . $tag), 'export does not include platform host records');
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    ok($app->skywriterRepo->findHost((string) $fleetHost['id']) !== null, 'platform host survives tenant deletion');
+
+    // Read-only deployment blocks all fleet writes while reads work.
+    $roTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Fleet RO ' . $tag, 'slug' => 'skywriter-fleet-ro-' . $tag,
+        'supportEmail' => 'sky.fro.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $roCtxEnabled = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roCtxEnabled, 'skywriter', true);
+    $roConfig = $config;
+    $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    ok(isset($roApp->skywriterService->listHosts($roCtx)['items']), 'read-only deployment can list fleet hosts');
+    expectHttp(fn () => $roApp->skywriterService->createHost($roCtx, ['name' => 'Blocked Host', 'siteId' => (string) $fleetHost['siteId']]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->transitionHost($roCtx, (string) $fleetHost['id'], ['state' => 'quarantined']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->enrollHost($roCtx, (string) $fleetHost['id']), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->deleteHost($roCtx, (string) $fleetHost['id']), 403, 'read_only');
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => $roTenant->slug]);
+    $app->skywriterRepo->deleteHost((string) $fleetHost['id']);
+    $app->skywriterRepo->deleteSite((string) $fleetHost['siteId']);
 });
 
 echo "\n----------------------------------------\n";

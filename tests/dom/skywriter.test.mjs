@@ -18,6 +18,7 @@ const { activePluginForPath, moduleEnabled } = await import('../../public/assets
 const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.json', import.meta.url), 'utf8'));
 const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site.json', import.meta.url), 'utf8'));
 const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_settings.json', import.meta.url), 'utf8'));
+const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
 
 const originalMethods = {};
@@ -139,7 +140,7 @@ test('Skywriter manifest, module routes and Microsoft-style sentence-case naviga
   assert.equal(skywriterModule.plugin, 'skywriter');
   assert.equal(skywriterModule.app, 'skywriter');
   const paths = skywriterModule.routes.map((route) => route.path);
-  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
+  for (const expected of ['/skywriter', '/skywriter/sites', '/skywriter/sites/:id', '/skywriter/hosts', '/skywriter/hosts/:id', '/skywriter/virtual-machines', '/skywriter/storage', '/skywriter/networks', '/skywriter/templates', '/skywriter/images', '/skywriter/operations', '/skywriter/operations/:id', '/skywriter/approvals', '/skywriter/audit-log', '/admin/skywriter/settings']) {
     assert.ok(paths.includes(expected), `module registers route ${expected}`);
   }
   assert.equal(activePluginForPath('/skywriter', baseMeta()), 'skywriter');
@@ -248,22 +249,169 @@ test('Skywriter overview, sites CRUD modal, operation retry and audit log render
   assert.match(audit.textContent, /site\.created/);
 });
 
+test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions use the fleet API', async () => {
+  const listCalls = [];
+  const created = [];
+  const updated = [];
+  const deleted = [];
+  const enrolled = [];
+  const reimaged = [];
+  const retired = [];
+  const transitioned = [];
+  const ila = { id: 'ila-host-1', url: 'https://ila.example/hosts/ila-host-1', label: 'Frankfurt KVM 01' };
+  let host = {
+    id: 'swh_1', name: 'Frankfurt KVM 01', hostname: 'kvm-01.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    clusterId: 'swc_1', clusterName: 'Cluster 1', cpuCores: 16, memoryGiB: 64, description: 'Primary KVM host.',
+    state: 'quarantined', stateLabel: 'Quarantined', observedState: 'discovered', observedStateLabel: 'Discovered',
+    providerStatus: 'discovered', desiredGeneration: 1, observedGeneration: 0, lastObservedAt: null, lastError: null,
+    ilaRef: ila, availableTransitions: ['enrolled', 'retired'], hasDrift: true,
+    access: { read: true, update: true, delete: true, manage: true, enroll: true, retire: true },
+    operations: [{
+      id: 'swop_h1', type: 'host.discover', typeLabel: 'Discover host', status: 'succeeded', statusLabel: 'Succeeded',
+      siteId: 'sws_1', resourceType: 'host', resourceId: 'swh_1', desiredGeneration: 1, observedGeneration: 1,
+      createdAt: '2026-12-25T10:00:00Z', access: { read: true, retry: false, cancel: false },
+    }],
+    observations: [],
+    latestObservation: { id: 'swobs_h1', state: 'quarantined', observedGeneration: 1, providerStatus: 'discovered', observedAt: '2026-12-25T10:00:00Z', observed: { libvirtVersion: '9.0' }, lastError: null, access: { read: true } },
+  };
+  const redactedHost = {
+    id: 'swh_2', name: 'Redacted KVM 02', hostname: 'kvm-02.example', siteId: 'sws_1', siteName: 'Frankfurt DC 1',
+    state: 'available', stateLabel: 'Available', observedState: 'available', observedStateLabel: 'Available',
+    desiredGeneration: 2, observedGeneration: 2, hasDrift: false, redactedFields: ['ilaRef', 'observed', 'createdBy', 'updatedBy'],
+    access: { read: true, update: false, delete: false, manage: false },
+  };
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1', label: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterClusters = [{ id: 'swc_1', name: 'Cluster 1', siteId: 'sws_1', status: 'active' }];
+  store.state.meta.skywriterHosts = [{ id: 'swh_1', name: 'Frankfurt KVM 01', siteId: 'sws_1' }];
+  store.state.meta.skywriterHostImages = [];
+  store.state.meta.skywriterHostStates = [{ id: 'quarantined', label: 'Quarantined' }, { id: 'enrolled', label: 'Enrolled' }];
+
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_host' ? hostForm : siteForm),
+    listSkywriterHosts: async (params) => { listCalls.push(params); return { items: [host, redactedHost], total: 2, permissions: { canManageHosts: true } }; },
+    getSkywriterHost: async () => host,
+    createSkywriterHost: async (payload) => { created.push(payload); return { id: 'swh_new', ...payload, state: 'quarantined', observedState: 'discovered' }; },
+    updateSkywriterHost: async (id, payload) => { updated.push({ id, payload }); host = { ...host, ...payload }; return host; },
+    deleteSkywriterHost: async (id) => { deleted.push(id); return { id, deleted: true }; },
+    enrollSkywriterHost: async (id) => { enrolled.push(id); return { ...host, state: 'enrolled' }; },
+    reimageSkywriterHost: async (id) => { reimaged.push(id); return { ...host, state: 'ready' }; },
+    retireSkywriterHost: async (id) => { retired.push(id); return { ...host, state: 'retired' }; },
+    transitionSkywriterHost: async (id, payload) => { transitioned.push({ id, payload }); return { ...host, state: payload.state }; },
+    listSkywriterClusters: async () => ({ items: [{ id: 'swc_1', name: 'Cluster 1', siteName: 'Frankfurt DC 1', siteId: 'sws_1', status: 'active', statusLabel: 'Active', hostCount: 1 }], total: 1, permissions: { canManageHosts: true } }),
+    listSkywriterHostImages: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
+    listSkywriterHostConfigs: async () => ({ items: [], total: 0, permissions: { canManageHosts: true } }),
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/hosts', query: {}, isCurrent: () => true });
+  const hostPage = await waitFor(() => document.querySelector('[data-skywriter-hosts-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="hosts"].active') !== null, true);
+  assert.ok(hostPage.querySelector('[data-skywriter-host-row="swh_1"]'));
+  assert.ok(hostPage.querySelector('[data-skywriter-cluster-row="swc_1"]'));
+  const ilaLink = hostPage.querySelector('[data-skywriter-host-row="swh_1"] [data-skywriter-ila-link="ila-host-1"]');
+  assert.ok(ilaLink, 'host list renders ILA pointer link');
+  assert.equal(ilaLink.getAttribute('href'), ila.url);
+  assert.equal(ilaLink.getAttribute('target'), '_blank');
+  assert.equal(ilaLink.getAttribute('rel'), 'noopener noreferrer');
+  assert.match(ilaLink.textContent, /Frankfurt KVM 01/);
+  assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_2"] [data-skywriter-host-ila-cell]').textContent, /Hidden for your role/);
+  assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Quarantined/);
+  assert.match(hostPage.querySelector('[data-skywriter-host-row="swh_1"]').textContent, /Drift/);
+
+  // Host list filter submits search and ILA filter to the API.
+  hostPage.querySelector('#skywriter-host-search').value = 'KVM';
+  hostPage.querySelector('#skywriter-host-ila-filter').value = 'linked';
+  hostPage.querySelector('[data-skywriter-host-filter-form]').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => listCalls.length === 2);
+  assert.equal(listCalls[1].search, 'KVM');
+  assert.equal(listCalls[1].ila, 'linked');
+
+  // Add host modal maps flattened ILA pointer fields to the ilaRef API object.
+  document.querySelector('[data-skywriter-add-host]').click();
+  const addModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => addModal.querySelector('input[name="name"]'));
+  addModal.querySelector('input[name="name"]').value = 'Leeds KVM 01';
+  addModal.querySelector('input[name="hostname"]').value = 'kvm-01.leeds.example';
+  addModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  addModal.querySelector('input[name="ilaRef"]').value = 'ila-host-leeds';
+  addModal.querySelector('input[name="ilaRefUrl"]').value = 'https://ila.example/hosts/ila-host-leeds';
+  addModal.querySelector('input[name="ilaRefLabel"]').value = 'Leeds KVM 01';
+  addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Leeds KVM 01');
+  assert.equal(created[0].siteId, 'sws_1');
+  assert.deepEqual(created[0].ilaRef, { id: 'ila-host-leeds', url: 'https://ila.example/hosts/ila-host-leeds', label: 'Leeds KVM 01' });
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Edit host modal preserves ILA pointer fields and updates the host.
+  const hostPage2 = await waitFor(() => document.querySelector('[data-skywriter-host-row="swh_1"]'));
+  hostPage2.querySelector('[data-skywriter-edit-host="swh_1"]').click();
+  const editModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => editModal.querySelector('input[name="name"]'));
+  assert.equal(editModal.querySelector('input[name="ilaRef"]').value, 'ila-host-1');
+  assert.equal(editModal.querySelector('input[name="ilaRefUrl"]').value, ila.url);
+  editModal.querySelector('input[name="name"]').value = 'Frankfurt KVM 01b';
+  editModal.querySelector('input[name="ilaRefLabel"]').value = 'Frankfurt KVM 01b';
+  editModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updated.length === 1);
+  assert.equal(updated[0].id, 'swh_1');
+  assert.equal(updated[0].payload.name, 'Frankfurt KVM 01b');
+  assert.equal(updated[0].payload.ilaRef.id, 'ila-host-1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Delete host from list.
+  document.querySelector('[data-skywriter-delete-host="swh_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => deleted.length === 1);
+  assert.equal(deleted[0], 'swh_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Host detail shows desired vs observed, ILA pointer and lifecycle actions.
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
+  const detail = await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+  assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Desired state/);
+  assert.match(detail.querySelector('[data-skywriter-host-desired]').textContent, /Frankfurt KVM 01/);
+  assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Observed state/);
+  assert.match(detail.querySelector('[data-skywriter-host-observed]').textContent, /Discovered|Quarantined/);
+  assert.ok(detail.querySelector('[data-skywriter-host-ila] [data-skywriter-ila-link="ila-host-1"]'));
+  assert.ok(detail.querySelector('[data-skywriter-host-operations] [data-skywriter-operation-row="swop_h1"]'));
+  assert.ok(detail.querySelector('[data-skywriter-transition-host][data-skywriter-transition-state="retired"]'));
+
+  document.querySelector('[data-skywriter-enroll-host="swh_1"]').click();
+  await waitFor(() => enrolled.length === 1);
+  assert.equal(enrolled[0], 'swh_1');
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+
+  document.querySelector('[data-skywriter-retire-host="swh_1"]').click();
+  await waitFor(() => retired.length === 1);
+  assert.equal(retired[0], 'swh_1');
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+
+  document.querySelector('[data-skywriter-transition-host][data-skywriter-transition-state="retired"]').click();
+  await waitFor(() => transitioned.length === 1);
+  assert.deepEqual(transitioned[0], { id: 'swh_1', payload: { state: 'retired' } });
+  await waitFor(() => document.querySelector('[data-skywriter-host-detail="swh_1"]'));
+
+  // Reimage action appears when the host is available.
+  host = { ...host, state: 'available', stateLabel: 'Available', availableTransitions: ['ready', 'maintenance', 'retired'] };
+  await renderSkywriterPage({ path: '/skywriter/hosts/swh_1', query: {}, isCurrent: () => true });
+  await waitFor(() => document.querySelector('[data-skywriter-reimage-host="swh_1"]'));
+  document.querySelector('[data-skywriter-reimage-host="swh_1"]').click();
+  await waitFor(() => reimaged.length === 1);
+  assert.equal(reimaged[0], 'swh_1');
+});
+
 test('Skywriter placeholder sections, operation detail and error/plugin-disabled states are clear', async () => {
   stubDataSource({
     getSkywriterOperation: async () => ({ ...failedOperation(), observation: { id: 'swobs_1', state: 'failed', observedGeneration: 1, observedAt: '2026-12-25T10:05:00Z', observed: { provider: 'local' }, access: { read: true } } }),
     getSkywriterOverview: async () => { const error = new Error('Skywriter is disabled for this tenant.'); error.status = 403; error.code = 'plugin_disabled'; throw error; },
   });
-  await renderSkywriterPage({ path: '/skywriter/hosts', query: {}, isCurrent: () => true });
-  const placeholder = await waitFor(() => document.querySelector('[data-skywriter-placeholder="hosts"]'));
-  assert.match(placeholder.textContent, /Hosts/);
-  assert.match(placeholder.textContent, /KVM hosts/);
-  assert.match(placeholder.textContent, /Available in a later stage|later Milestone 10 slice/);
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="hosts"].active') !== null, true);
-
   await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
   const vmPlaceholder = await waitFor(() => document.querySelector('[data-skywriter-placeholder="virtual-machines"]'));
   assert.match(vmPlaceholder.textContent, /Virtual machines/);
   assert.match(vmPlaceholder.textContent, /Virtual machine shells/);
+  assert.match(vmPlaceholder.textContent, /Available in a later stage|later Milestone 10 slice/);
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="virtual-machines"].active') !== null, true);
 
   await renderSkywriterPage({ path: '/skywriter/operations/swop_failed', query: {}, isCurrent: () => true });
   const opDetail = await waitFor(() => document.querySelector('[data-skywriter-operation-detail="swop_failed"]'));

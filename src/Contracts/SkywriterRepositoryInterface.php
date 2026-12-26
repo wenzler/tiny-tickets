@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace TinyTickets\Contracts;
 
+use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterHostConfigDTO;
+use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
@@ -23,6 +27,42 @@ interface SkywriterRepositoryInterface
     public function saveSite(SkywriterSiteDTO $site): void;
 
     public function deleteSite(string $id): void;
+
+    /** @return SkywriterClusterDTO[] */
+    public function clusters(): array;
+
+    public function findCluster(string $id): ?SkywriterClusterDTO;
+
+    public function saveCluster(SkywriterClusterDTO $cluster): void;
+
+    public function deleteCluster(string $id): void;
+
+    /** @return SkywriterKvmHostDTO[] */
+    public function hosts(): array;
+
+    public function findHost(string $id): ?SkywriterKvmHostDTO;
+
+    public function saveHost(SkywriterKvmHostDTO $host): void;
+
+    public function deleteHost(string $id): void;
+
+    /** @return SkywriterHostImageDTO[] */
+    public function hostImages(): array;
+
+    public function findHostImage(string $id): ?SkywriterHostImageDTO;
+
+    public function saveHostImage(SkywriterHostImageDTO $image): void;
+
+    public function deleteHostImage(string $id): void;
+
+    /** @return SkywriterHostConfigDTO[] */
+    public function hostConfigs(): array;
+
+    public function findHostConfig(string $id): ?SkywriterHostConfigDTO;
+
+    public function saveHostConfig(SkywriterHostConfigDTO $config): void;
+
+    public function deleteHostConfig(string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

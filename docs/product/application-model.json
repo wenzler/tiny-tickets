@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.26.1",
+  "modelVersion": "2026.12.26.2",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -2051,7 +2051,10 @@
         "typed skywriter_settings (provider mode/base URL/allowlist/TLS/timeout/retry bounds; no secrets)",
         "Microsoft-style sentence-case Skywriter navigation shell and settings administration",
         "provider callback ingestion (observed/operations/usage/heartbeat) with actorless scoped tokens, idempotency receipts and secret sanitization (#92)",
-        "optional multi-target core Docker image and reference Compose profiles with external OCI service image contracts (#92)"
+        "optional multi-target core Docker image and reference Compose profiles with external OCI service image contracts (#92)",
+        "platform fleet clusters, KVM hosts (nullable ilaRef ILA pointer), host images and host configurations in skywriter_fleet.json (#93)",
+        "policy-gated host lifecycle transitions (discovered/quarantined/enrolled/available/assigned/ready/maintenance/retired), desired vs observed separation and configurable approval-reference gates (#93)",
+        "host fleet API/forms/UI (host list filters, ILA external link/redaction, host detail lifecycle actions, fleet cards) and local mock host discover/enroll/provision/sync/reimage/retire operations (#93)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
@@ -2079,6 +2082,30 @@
           "contractVersion": "1",
           "source": "src/Dto/SkywriterObservationDTO.php",
           "storage": "tenant app document skywriter_observations.json"
+        },
+        {
+          "name": "SkywriterClusterDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterClusterDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterKvmHostDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterKvmHostDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterHostImageDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterHostImageDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterHostConfigDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterHostConfigDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
         }
       ],
       "interfaces": [
@@ -2104,7 +2131,11 @@
           "names": [
             "config/itsm/skywriter.json",
             "config/forms/skywriter_site.json",
-            "config/forms/skywriter_settings.json"
+            "config/forms/skywriter_settings.json",
+            "config/forms/skywriter_cluster.json",
+            "config/forms/skywriter_host.json",
+            "config/forms/skywriter_host_image.json",
+            "config/forms/skywriter_host_config.json"
           ]
         },
         {
@@ -2159,7 +2190,15 @@
         "deploy/compose/skywriter/observability/prometheus.yml",
         "deploy/compose/skywriter/observability/loki.yml",
         "deploy/compose/skywriter/observability/otel-collector.yaml",
-        "bin/skywriter-compose-check"
+        "bin/skywriter-compose-check",
+        "src/Dto/SkywriterClusterDTO.php",
+        "src/Dto/SkywriterKvmHostDTO.php",
+        "src/Dto/SkywriterHostImageDTO.php",
+        "src/Dto/SkywriterHostConfigDTO.php",
+        "config/forms/skywriter_cluster.json",
+        "config/forms/skywriter_host.json",
+        "config/forms/skywriter_host_image.json",
+        "config/forms/skywriter_host_config.json"
       ]
     },
     {
@@ -4165,7 +4204,7 @@
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. Remaining slices #93-#99 cover hosts/ilaRef, storage/network/IPAM, VM/console, deeper approvals/leases/epochs, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. Remaining slices #94-#99 cover storage/network/IPAM, VM/console, deeper approvals/leases/epochs, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4192,7 +4231,12 @@
         "docker/core/Dockerfile",
         "deploy/compose/skywriter/compose.yaml",
         "bin/skywriter-compose-check",
-        "docs/skywriter.md"
+        "docs/skywriter.md",
+        "src/Dto/SkywriterClusterDTO.php",
+        "src/Dto/SkywriterKvmHostDTO.php",
+        "src/Dto/SkywriterHostImageDTO.php",
+        "src/Dto/SkywriterHostConfigDTO.php",
+        "config/forms/skywriter_host.json"
       ],
       "docs": [
         "docs/skywriter.md",
@@ -6192,7 +6236,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice and #92 deployment/communication contract landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests); #93-#99 remain open.",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice, #92 deployment/communication contract and #93 fleet sites/KVM hosts/ILA pointer landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests, platform fleet clusters/KVM hosts/images/configs, validated ilaRef pointer with redaction/search/UI, host lifecycle transitions and approval-reference gates, local mock host operations, host observed callback coverage); #94-#99 remain open.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -8709,6 +8753,41 @@
         "Provider callbacks require actorless scoped tokens and X-Idempotency-Key; replays return stored receipts, conflicts return 409, payloads are bounded/sanitized and receipts are operational-only",
         "skywriter_settings adds mounted mTLS cert/key/CA path locators and never stores secret values; HttpSkywriterProvider supports client cert/CA transport options",
         "bin/skywriter-compose-check runs statically in PHP tests and runs docker compose config for all profiles/core-only in a CI container job when Docker is available"
+      ]
+    },
+    {
+      "id": "DEC-068",
+      "title": "Implement Skywriter fleet sites, KVM hosts, ILA pointer and observed inventory (#93)",
+      "status": "accepted",
+      "date": "2026-12-26",
+      "context": "Stage 1 Skywriter needs declarative fleet inventory and a provider-backed desired/observed split before VM/storage/network lifecycle can build on it. The stage 1 plan defines platform fleet records and an explicit nullable ilaRef pointer on KVM hosts to the external ILA record while keeping core dependency-free and tenant volumes isolated from platform infrastructure.",
+      "decision": "Add platform-controlled SkywriterClusterDTO, SkywriterKvmHostDTO, SkywriterHostImageDTO and SkywriterHostConfigDTO in skywriter_fleet.json with CRUD APIs/services/policies/forms/UI. Enforce host lifecycle transitions (discovered -> quarantined -> enrolled -> available -> assigned -> ready -> maintenance -> retired) with unknown hardware defaulting to quarantined, desired vs observed field separation, and configurable approval-reference gates for enroll/reimage/retire. Validate nullable ilaRef {id,url?,label?,lastResolvedAt?} as a pointer only (safe ID, HTTP(S) URL without userinfo/query/fragment, label cache, no credentials/additional keys), support clear/search/filter/redaction and external-link UI. Add local mock host discover/enroll/provision/sync/reimage/retire operations, host observed callback sanitization/idempotency/stale-generation handling without overwriting desired state, audit/events, tenant redacted projections, conflict guards for referenced fleet records and OpenAPI/i18n/product-model/tests coverage.",
+      "rationale": "Establishes declarative fleet inventory and a clean desired/observed seam so later storage/network/VM slices can reference stable platform hosts. The ILA pointer validates external references without coupling core to ILA availability or duplicating inventory/credentials, while redacted tenant projections and platform fleet storage preserve tenant isolation and read-only/role boundaries.",
+      "alternatives": [
+        "Perform direct libvirt/Redfish/ILA lookups or store ILA inventory copies/credentials in core",
+        "Store fleet hosts in tenant documents or export them with tenants",
+        "Let provider callbacks overwrite desired host state/generation",
+        "Allow arbitrary/free-text ILA URLs or inline ILA pointers without validation",
+        "Expose mutable fleet operations to tenant-scoped roles"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "assets_dcim",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Platform fleet sites/clusters/hosts/images/configs remain in control-store skywriter_fleet.json outside tenant export/deletion; tenant host viewers receive redacted read-only projections",
+        "Host lifecycle transitions and enroll/reimage/retire actions are policy-gated and audited, with approval-reference hook ready for #96 approval integration",
+        "Nullable ilaRef pointer is validated, searchable/filterable, rendered as an external ILA pointer link, redacted for tenant projections and never blocks saving on ILA availability",
+        "Local mock provider and callback contract exercise host discover/enroll/provision/sync/reimage/retire and structured sanitized observed facts without overwriting desired state"
       ]
     }
   ]

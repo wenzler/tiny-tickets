@@ -728,7 +728,20 @@
         "operation.retried",
         "observation.recorded",
         "provider.usage_received",
-        "provider.heartbeat"
+        "provider.heartbeat",
+        "cluster.created",
+        "cluster.updated",
+        "cluster.deleted",
+        "host.created",
+        "host.updated",
+        "host.deleted",
+        "host.transitioned",
+        "host_image.created",
+        "host_image.updated",
+        "host_image.deleted",
+        "host_config.created",
+        "host_config.updated",
+        "host_config.deleted"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

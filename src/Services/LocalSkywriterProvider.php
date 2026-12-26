@@ -29,7 +29,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'deterministic' => true,
             'externalDependency' => false,
             'features' => ['sites', 'hosts', 'storage', 'networks', 'virtual_machines', 'operations', 'observed', 'usage'],
-            'operationTypes' => ['site.provision', 'site.update', 'site.delete', 'site.sync', 'host.provision', 'storage.pool.create', 'network.create', 'virtual_machine.create', 'operation.sync'],
+            'operationTypes' => ['site.provision', 'site.update', 'site.delete', 'site.sync', 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire', 'storage.pool.create', 'network.create', 'virtual_machine.create', 'operation.sync'],
             'resourceTypes' => ['site', 'host', 'storage_pool', 'network', 'virtual_machine'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
@@ -100,13 +100,54 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $desiredGeneration = max(1, (int) ($request['desiredGeneration'] ?? 1));
         $input = is_array($request['input'] ?? null) ? $request['input'] : [];
         $simulateFailure = strtolower(trim((string) ($input['simulate'] ?? ''))) === 'fail';
+        $hostStates = ['discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'maintenance', 'retired'];
+        $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
         $state = match (true) {
             $simulateFailure => 'failed',
-            $type === 'site.delete' => 'retired',
+            $type === 'site.delete', $type === 'host.retire' => 'retired',
+            $type === 'host.discover' => 'quarantined',
+            $type === 'host.enroll' => 'enrolled',
+            $type === 'host.sync' && in_array($requestedHostState, $hostStates, true) => $requestedHostState,
+            $type === 'host.sync' => 'available',
+            $type === 'host.provision', $type === 'host.reimage' => 'ready',
             default => 'ready',
         };
         $status = $simulateFailure ? 'failed' : 'succeeded';
+        $observedProviderStatus = match (true) {
+            $simulateFailure => 'failed',
+            $resourceType === 'host' && in_array($state, $hostStates, true) => match ($state) {
+                'quarantined', 'discovered' => 'discovered',
+                default => $state,
+            },
+            default => $status,
+        };
         $now = Dates::now();
+        $observedFacts = [
+            'provider' => 'local',
+            'operationType' => $type,
+            'deterministic' => true,
+        ];
+        if ($resourceType === 'host') {
+            $cpu = max(1, min(1024, (int) ($input['cpuCores'] ?? 16)));
+            $memory = max(1, min(1_048_576, (int) ($input['memoryGiB'] ?? 64)));
+            $seed = substr(hash('sha256', $resourceId), 0, 6);
+            $observedFacts = [
+                'provider' => 'local',
+                'operationType' => $type,
+                'deterministic' => true,
+                'libvirtVersion' => '9.0.0-local',
+                'hostname' => trim((string) ($input['hostname'] ?? '')),
+                'cpuCores' => $cpu,
+                'memoryGiB' => $memory,
+                'numaNodes' => max(1, (int) ceil($cpu / 8)),
+                'interfaces' => [[
+                    'name' => 'eth0',
+                    'model' => 'virtio',
+                    'mac' => sprintf('52:54:00:%s:%s:%s', substr($seed, 0, 2), substr($seed, 2, 2), substr($seed, 4, 2)),
+                ]],
+                'storagePools' => ['default'],
+            ];
+        }
         $observed = [
             'resourceType' => $resourceType,
             'resourceId' => $resourceId,
@@ -114,12 +155,8 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'desiredGeneration' => $desiredGeneration,
             'observedGeneration' => $simulateFailure ? max(0, $desiredGeneration - 1) : $desiredGeneration,
             'state' => $state,
-            'providerStatus' => $status,
-            'observed' => [
-                'provider' => 'local',
-                'operationType' => $type,
-                'deterministic' => true,
-            ],
+            'providerStatus' => $observedProviderStatus,
+            'observed' => $observedFacts,
             'lastError' => $simulateFailure ? 'Simulated provider failure.' : null,
             'observedAt' => $now,
         ];
