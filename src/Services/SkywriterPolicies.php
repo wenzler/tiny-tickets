@@ -54,6 +54,7 @@ final class SkywriterPolicies
     public const TEMPLATE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'];
     public const CONSOLE_SESSION_OPERATIONS = ['read', 'create', 'start', 'end', 'manage'];
     public const LEASE_OPERATIONS = ['read', 'manage', 'acquire', 'renew', 'release'];
+    public const SECRET_REF_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'deactivate'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
@@ -337,6 +338,14 @@ final class SkywriterPolicies
             self::ROLE_PLATFORM_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
             self::ROLE_SITE_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
             self::ROLE_TENANT_OPERATOR => ['read', 'manage', 'acquire', 'renew', 'release'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $secretRefGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'deactivate'],
+            self::ROLE_PLATFORM_OPERATOR => ['read'],
+            self::ROLE_SITE_OPERATOR => ['read'],
+            self::ROLE_TENANT_OPERATOR => ['read'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
@@ -699,6 +708,20 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $leaseGrants,
             ],
+            'skywriter_secret_ref' => [
+                'label' => 'Skywriter secret reference',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'platform'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:secret.manage'],
+                    'update' => ['permission' => 'app:skywriter:secret.manage'],
+                    'delete' => ['permission' => 'app:skywriter:secret.manage'],
+                    'manage' => ['permission' => 'app:skywriter:secret.manage'],
+                    'deactivate' => ['permission' => 'app:skywriter:secret.manage'],
+                ],
+                'roleGrants' => $secretRefGrants,
+            ],
             'skywriter_operation' => [
                 'label' => 'Skywriter operation',
                 'allowMasterOverride' => true,
@@ -796,6 +819,7 @@ final class SkywriterPolicies
                     'manage_hosts' => ['permission' => 'app:skywriter:host.manage'],
                     'manage_storage' => ['permission' => 'app:skywriter:storage.manage'],
                     'manage_networks' => ['permission' => 'app:skywriter:network.manage'],
+                    'manage_secrets' => ['permission' => 'app:skywriter:secret.manage'],
                     'manage_vms' => ['permission' => 'app:skywriter:vm.manage'],
                     'console_use' => ['permission' => 'app:skywriter:console.use'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],

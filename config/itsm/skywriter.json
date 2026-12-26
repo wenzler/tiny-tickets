@@ -1177,6 +1177,86 @@
       "ttlSeconds": 300,
       "minTtlSeconds": 30,
       "maxTtlSeconds": 3600
+    },
+    "secretProviders": [
+      {
+        "id": "openbao",
+        "label": "OpenBao"
+      },
+      {
+        "id": "vault",
+        "label": "Vault"
+      },
+      {
+        "id": "docker_secret",
+        "label": "Docker secret"
+      },
+      {
+        "id": "kubernetes_secret",
+        "label": "Kubernetes secret"
+      },
+      {
+        "id": "dev_file",
+        "label": "Dev file"
+      }
+    ],
+    "secretPurposes": [
+      {
+        "id": "bmc",
+        "label": "BMC credential"
+      },
+      {
+        "id": "site_join",
+        "label": "Site join token"
+      },
+      {
+        "id": "mtls_client",
+        "label": "mTLS client"
+      },
+      {
+        "id": "object_store",
+        "label": "Object store"
+      },
+      {
+        "id": "console_signing",
+        "label": "Console signing"
+      },
+      {
+        "id": "provider_api",
+        "label": "Provider API"
+      },
+      {
+        "id": "registry",
+        "label": "Registry"
+      },
+      {
+        "id": "backup",
+        "label": "Backup"
+      }
+    ],
+    "secretScopes": [
+      {
+        "id": "platform",
+        "label": "Platform"
+      },
+      {
+        "id": "site",
+        "label": "Site"
+      },
+      {
+        "id": "host",
+        "label": "Host"
+      },
+      {
+        "id": "tenant",
+        "label": "Tenant"
+      }
+    ],
+    "secretRefLimits": {
+      "maxPathLength": 255,
+      "maxKeyLength": 120,
+      "maxMetadataKeys": 20,
+      "maxMetadataBytes": 2048
     }
   }
 }

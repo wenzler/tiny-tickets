@@ -786,6 +786,36 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->releaseLease($ctx, (string) ($params['id'] ?? ''), $request->json())]);
     }
 
+    public function secretRefs(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listSecretRefs($ctx, $this->query($request, ['search', 'q', 'provider', 'purpose', 'scope', 'active']))]);
+    }
+
+    public function createSecretRef(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createSecretRef($ctx, $request->json())], 201);
+    }
+
+    public function showSecretRef(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showSecretRef($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateSecretRef(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateSecretRef($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deactivateSecretRef(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deactivateSecretRef($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function operations(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

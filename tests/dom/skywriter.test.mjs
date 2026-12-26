@@ -19,6 +19,7 @@ const pluginsJson = JSON.parse(fs.readFileSync(new URL('../../config/plugins.jso
 const siteForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_site.json', import.meta.url), 'utf8'));
 const settingsForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_settings.json', import.meta.url), 'utf8'));
 const hostForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_host.json', import.meta.url), 'utf8'));
+const secretRefForm = JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_secret_ref.json', import.meta.url), 'utf8'));
 const skywriterManifest = pluginsJson.apps.find((app) => app.id === 'skywriter');
 
 const originalMethods = {};
@@ -50,6 +51,11 @@ function baseMeta() {
       mainApp: { current: 'tiny_tickets', entryRoute: '/dashboard', label: 'Tiny Tickets', options: [] },
     },
     skywriter: { permissions: { accessMap: { read: true, operate: true, manage_sites: true, manage_settings: true } } },
+    skywriterSites: [{ id: 'sws_1', name: 'Frankfurt DC 1' }],
+    skywriterHosts: [{ id: 'swh_1', name: 'KVM host 1' }],
+    skywriterSecretProviders: [{ id: 'openbao', label: 'OpenBao' }, { id: 'vault', label: 'Vault' }, { id: 'docker_secret', label: 'Docker secret' }, { id: 'kubernetes_secret', label: 'Kubernetes secret' }, { id: 'dev_file', label: 'Dev file' }],
+    skywriterSecretPurposes: [{ id: 'bmc', label: 'BMC' }, { id: 'site_join', label: 'Site join' }, { id: 'mtls_client', label: 'mTLS client' }, { id: 'object_store', label: 'Object store' }, { id: 'console_signing', label: 'Console signing' }, { id: 'provider_api', label: 'Provider API' }, { id: 'registry', label: 'Registry' }, { id: 'backup', label: 'Backup' }],
+    skywriterSecretScopes: [{ id: 'platform', label: 'Platform' }, { id: 'site', label: 'Site' }, { id: 'host', label: 'Host' }, { id: 'tenant', label: 'Tenant' }],
     roles: [], groups: [], assignableUsers: [], assets: [], ownedAssets: [], timezones: ['UTC'], assetTypes: [], categories: [], complianceStatuses: [],
   };
 }
@@ -917,4 +923,113 @@ test('Skywriter settings page renders provider/billing status, validates permiss
   assert.equal(readOnlyHost.querySelector('[data-skywriter-settings-mode]').disabled, true);
   assert.equal(readOnlyHost.querySelector('[data-skywriter-settings-base-url]').disabled, true);
   assert.match(readOnlyHost.textContent, /Read only|Can manage|Provider connection/);
+});
+
+test('Skywriter settings secret references list metadata, redact locators and manage locator-only references', async () => {
+  const created = [];
+  const updated = [];
+  const deactivated = [];
+  let canManageSecrets = true;
+  let refs = [{
+    id: 'swsec_1', tenantId: 'ten_1', name: 'Tenant object store', description: 'External locator',
+    provider: 'openbao', purpose: 'object_store', scope: 'tenant',
+    path: 'skywriter/tenants/obj', key: 'access_locator', version: '2',
+    rotationPolicyDays: 90, expiresAt: null, lastResolvedAt: '2026-12-25T10:00:00Z', lastRotatedAt: null,
+    active: true, metadata: {}, hasValue: false, valueStored: false, resolutionStatus: 'resolved', redactedFields: [],
+  }];
+  const settingsData = () => ({
+    settings: {
+      providerMode: 'local', baseUrl: '', allowedHosts: [], verifyTls: true,
+      timeoutSeconds: 10, maxResponseBytes: 1048576, retryCount: 2, billingMode: 'disabled', updatedAt: null,
+    },
+    access: { read: true, manage: true },
+    permissions: { canManage: true },
+    providerModes: [{ id: 'local', label: 'Local mock' }, { id: 'http', label: 'Remote HTTP' }],
+    billing: { mode: 'disabled', enabled: false, metrics: [] },
+    provider: { mode: 'local', health: { status: 'ok', provider: 'local', version: 'stage1-local-mock', message: 'Local mock provider is ready.' } },
+  });
+  stubDataSource({
+    getForm: async (name) => (name === 'skywriter_secret_ref' ? secretRefForm : settingsForm),
+    getSkywriterSettings: async () => settingsData(),
+    listSkywriterSecretRefs: async () => ({ items: refs, total: refs.length, permissions: { canManageSecrets } }),
+    createSkywriterSecretRef: async (payload) => {
+      created.push(payload);
+      const row = {
+        id: 'swsec_2', ...payload,
+        hasValue: false, valueStored: false, redactedFields: [],
+        resolutionStatus: payload.active === false ? 'disabled' : 'unresolved',
+      };
+      refs = [...refs, row];
+      return row;
+    },
+    updateSkywriterSecretRef: async (id, payload) => {
+      updated.push({ id, payload });
+      refs = refs.map((row) => (row.id === id ? { ...row, ...payload } : row));
+      return refs.find((row) => row.id === id);
+    },
+    deactivateSkywriterSecretRef: async (id) => {
+      deactivated.push(id);
+      refs = refs.map((row) => (row.id === id ? { ...row, active: false, resolutionStatus: 'disabled' } : row));
+      return refs.find((row) => row.id === id);
+    },
+  });
+
+  await renderSkywriterSettingsPage();
+  const host = await waitFor(() => document.querySelector('[data-skywriter-secret-refs]'));
+  assert.match(host.textContent, /Secret references/);
+  assert.match(host.textContent, /Never paste secret values/);
+  const row = host.querySelector('[data-skywriter-secret-ref-row="swsec_1"]');
+  assert.ok(row, 'secret reference row renders');
+  assert.match(row.textContent, /openbao:\/\/skywriter\/tenants\/obj#access_locator/);
+  assert.match(row.textContent, /no value stored/);
+  assert.ok(row.querySelector('[data-skywriter-edit-secret-ref="swsec_1"]'));
+
+  host.querySelector('[data-skywriter-add-secret-ref]').click();
+  const addModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => addModal.querySelector('input[name="name"]'));
+  addModal.querySelector('input[name="name"]').value = 'Platform BMC';
+  addModal.querySelector('input[name="path"]').value = 'skywriter/platform/bmc';
+  addModal.querySelector('input[name="key"]').value = 'admin_password';
+  addModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'Platform BMC');
+  assert.equal(created[0].path, 'skywriter/platform/bmc');
+  assert.equal(created[0].key, 'admin_password');
+  assert.equal(created[0].active, true);
+  assert.equal('secretValue' in created[0], false);
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-secret-ref-row="swsec_2"]'));
+
+  document.querySelector('[data-skywriter-edit-secret-ref="swsec_1"]').click();
+  const editModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => editModal.querySelector('input[name="path"]'));
+  assert.equal(editModal.querySelector('input[name="path"]').value, 'skywriter/tenants/obj');
+  editModal.querySelector('input[name="path"]').value = 'skywriter/tenants/obj-v2';
+  editModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => updated.length === 1);
+  assert.equal(updated[0].id, 'swsec_1');
+  assert.equal(updated[0].payload.path, 'skywriter/tenants/obj-v2');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-secret-ref-row="swsec_1"]')?.textContent.includes('obj-v2'));
+
+  document.querySelector('[data-skywriter-deactivate-secret-ref="swsec_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show [data-confirm]'));
+  confirm.click();
+  await waitFor(() => deactivated.length === 1);
+  assert.equal(deactivated[0], 'swsec_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+  await waitFor(() => document.querySelector('[data-skywriter-secret-ref-row="swsec_1"]')?.textContent.includes('disabled'));
+
+  canManageSecrets = false;
+  refs = refs.map((entry) => (entry.id === 'swsec_1'
+    ? { ...entry, path: undefined, key: undefined, version: undefined, metadata: undefined, redactedFields: ['path', 'key', 'version', 'metadata', 'createdBy', 'updatedBy'] }
+    : entry));
+  await renderSkywriterSettingsPage();
+  const viewerHost = await waitFor(() => document.querySelector('[data-skywriter-secret-refs]'));
+  assert.equal(viewerHost.querySelector('[data-skywriter-add-secret-ref]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-edit-secret-ref]'), null);
+  assert.equal(viewerHost.querySelector('[data-skywriter-deactivate-secret-ref]'), null);
+  assert.match(viewerHost.textContent, /Hidden for your role/);
+  assert.ok(!viewerHost.textContent.includes('skywriter/tenants/obj-v2'), 'redacted locator path is not rendered');
+  assert.ok(!viewerHost.textContent.includes('access_locator'), 'redacted locator key is not rendered');
 });

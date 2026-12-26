@@ -800,7 +800,10 @@
         "lease.acquired",
         "lease.renewed",
         "lease.released",
-        "lease.expired"
+        "lease.expired",
+        "secret_ref.created",
+        "secret_ref.updated",
+        "secret_ref.deactivated"
       ],
       "runtimeProvider": "TinyTickets\\Apps\\SkywriterAppProvider",
       "requestedGrants": [

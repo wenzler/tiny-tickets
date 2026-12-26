@@ -22,6 +22,7 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
@@ -55,6 +56,7 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const ISOS_FILE = 'skywriter_isos.json';
     public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
     public const LEASES_FILE = 'skywriter_leases.json';
+    public const SECRET_REFS_FILE = 'skywriter_secret_refs.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -746,6 +748,32 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteLease(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::LEASES_FILE, trim($id));
+    }
+
+    public function secretRefsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::SECRET_REFS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterSecretRefDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterSecretRefDTO $a, SkywriterSecretRefDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findSecretRef(string $tenantId, string $id): ?SkywriterSecretRefDTO
+    {
+        foreach ($this->secretRefsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveSecretRef(SkywriterSecretRefDTO $ref): void
+    {
+        $this->saveTenantRow($ref->tenantId, self::SECRET_REFS_FILE, $ref->id, $ref->toArray());
+    }
+
+    public function deleteSecretRef(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::SECRET_REFS_FILE, trim($id));
     }
 
     /** @return array<int, array<string, mixed>> */

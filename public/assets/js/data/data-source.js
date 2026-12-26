@@ -1068,6 +1068,11 @@ export class HttpDataSource {
   async decideSkywriterOperationApproval(id, payload) { return (await this.http.post(`/skywriter/operations/${encodeURIComponent(id)}/approval`, payload)).data; }
   async listSkywriterLeases(params = {}) { return (await this.http.get('/skywriter/leases', params)).data; }
   async releaseSkywriterLease(id, payload = {}) { return (await this.http.post(`/skywriter/leases/${encodeURIComponent(id)}/release`, payload)).data; }
+  async listSkywriterSecretRefs(params = {}) { return (await this.http.get('/skywriter/secret-refs', params)).data; }
+  async getSkywriterSecretRef(id) { return (await this.http.get(`/skywriter/secret-refs/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterSecretRef(payload) { return (await this.http.post('/skywriter/secret-refs', payload)).data; }
+  async updateSkywriterSecretRef(id, payload) { return (await this.http.patch(`/skywriter/secret-refs/${encodeURIComponent(id)}`, payload)).data; }
+  async deactivateSkywriterSecretRef(id) { return (await this.http.delete(`/skywriter/secret-refs/${encodeURIComponent(id)}`)).data; }
   async listSkywriterOperations(params = {}) { return (await this.http.get('/skywriter/operations', params)).data; }
   async getSkywriterOperation(id) { return (await this.http.get(`/skywriter/operations/${encodeURIComponent(id)}`)).data; }
   async createSkywriterOperation(payload) { return (await this.http.post('/skywriter/operations', payload)).data; }

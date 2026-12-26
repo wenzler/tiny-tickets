@@ -5,7 +5,8 @@
  */
 import { dataSource } from '../data/index.js';
 import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
+import { openFormModal } from '../ui/modal.js';
 import { renderAlert, renderCardHead, renderLoadingCard, renderStatCard } from '../ui/components.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { t, tOptional } from '../i18n/messages.js';
@@ -21,6 +22,35 @@ function renderModeOptions(modes, selected) {
   return list.map((row) => `<option value="${escapeHtml(row.id)}"${String(row.id) === String(selected) ? ' selected' : ''}>${escapeHtml(providerModeLabel(row.id, row.label))}</option>`).join('');
 }
 
+function secretRefStatusTone(status) {
+  return status === 'resolved' ? 'success' : (status === 'expired' ? 'warning' : (status === 'disabled' ? 'dark' : 'secondary'));
+}
+
+async function openSecretRefModal(ref = null, done = null) {
+  try {
+    const values = ref ? {
+      name: ref.name || '', description: ref.description || '', provider: ref.provider || 'openbao',
+      purpose: ref.purpose || 'bmc', scope: ref.scope || 'tenant', siteId: ref.siteId || '', hostId: ref.hostId || '',
+      path: ref.path || '', key: ref.key || '', version: ref.version || '',
+      rotationPolicyDays: ref.rotationPolicyDays ?? 0, expiresAt: ref.expiresAt || '', active: ref.active !== false,
+    } : {};
+    const result = await openFormModal({
+      title: t(ref ? 'pages.skywriterSettings.secretRefEdit' : 'pages.skywriterSettings.secretRefAdd'),
+      formName: 'skywriter_secret_ref', values,
+      submitLabel: t('pages.skywriterSettings.secretRefSave'),
+      onSubmit: async (payload) => {
+        const body = { ...payload, active: Boolean(payload.active) };
+        return ref ? dataSource.updateSkywriterSecretRef(ref.id, body) : dataSource.createSkywriterSecretRef(body);
+      },
+    });
+    if (!result) return;
+    toast(t(ref ? 'pages.skywriterSettings.secretRefUpdated' : 'pages.skywriterSettings.secretRefCreated'), { type: 'success', title: t('pages.skywriterSettings.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) {
+    toast(error?.message || t('pages.skywriterSettings.secretRefFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
+  }
+}
+
 export async function renderSkywriterSettingsPage() {
   const shell = renderShell({
     path: '/admin/skywriter/settings',
@@ -29,12 +59,18 @@ export async function renderSkywriterSettingsPage() {
     contentHtml: renderLoadingCard({ title: t('pages.skywriterSettings.loading'), lines: [100, 65] }),
   });
   let data;
-  try {
-    data = await dataSource.getSkywriterSettings();
-  } catch (error) {
-    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriterSettings.unavailable'));
+  const [settingsResult, refsResult] = await Promise.allSettled([
+    dataSource.getSkywriterSettings(),
+    dataSource.listSkywriterSecretRefs({}),
+  ]);
+  if (settingsResult.status === 'rejected') {
+    shell.contentEl.innerHTML = pageErrorHtml(settingsResult.reason, t('pages.skywriterSettings.unavailable'));
     return;
   }
+  data = settingsResult.value;
+  const secretRefsData = refsResult.status === 'fulfilled' ? (refsResult.value || {}) : {};
+  const secretRefs = Array.isArray(secretRefsData.items) ? secretRefsData.items : [];
+  const canManageSecrets = Boolean(secretRefsData.permissions?.canManageSecrets ?? data.permissions?.canManageSecrets);
   const settings = data.settings || {};
   const canManage = Boolean(data.access?.manage);
   const healthSummary = skywriterProviderHealthSummary(data.provider || {});
@@ -121,6 +157,36 @@ export async function renderSkywriterSettingsPage() {
         </form>
       </div>
     </section>
+    <section class="tt-card tt-card-table mb-3" data-skywriter-secret-refs>
+      ${renderCardHead({ titleHtml: `<i class="bi bi-key me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.secretRefsTitle'))} (${secretRefs.length})`, subtitleHtml: escapeHtml(t('pages.skywriterSettings.secretRefsSubtitle')), actionsHtml: canManageSecrets ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-secret-ref><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriterSettings.secretRefAdd'))}</button>` : '' })}
+      <div class="tt-card-body">
+        ${renderAlert({ tone: 'secondary', icon: 'bi-shield-lock', contentHtml: escapeHtml(t('pages.skywriterSettings.secretRefNoValues')) })}
+        ${secretRefs.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0" data-skywriter-secret-refs-table>
+          <thead><tr>
+            <th scope="col">${escapeHtml(t('pages.skywriterSettings.secretRefColName'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriterSettings.secretRefColProvider'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriterSettings.secretRefColPurpose'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriterSettings.secretRefColScope'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriterSettings.secretRefColLocator'))}</th>
+            <th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th>
+            <th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th>
+          </tr></thead>
+          <tbody>${secretRefs.map((ref) => {
+            const redacted = Array.isArray(ref.redactedFields) && ref.redactedFields.includes('path');
+            const locator = redacted ? t('pages.skywriterSettings.secretRefLocatorHidden') : `${ref.provider || ''}://${ref.path || ''}${ref.key ? '#' + ref.key : ''}`;
+            return `<tr data-skywriter-secret-ref-row="${escapeHtml(ref.id || '')}">
+              <td><span class="fw-semibold">${escapeHtml(ref.name || '')}</span>${ref.description ? `<div class="small text-body-secondary">${escapeHtml(ref.description)}</div>` : ''}</td>
+              <td>${escapeHtml(ref.provider || '-')}</td>
+              <td>${escapeHtml(ref.purpose || '-')}</td>
+              <td>${escapeHtml(ref.scope || '-')}${ref.siteName ? ` / ${escapeHtml(ref.siteName)}` : ''}${ref.hostName ? ` / ${escapeHtml(ref.hostName)}` : ''}</td>
+              <td class="small ${redacted ? 'text-body-secondary' : 'tt-mono'}">${escapeHtml(locator)}</td>
+              <td>${badge(String(ref.resolutionStatus || (ref.active ? 'unresolved' : 'disabled')), secretRefStatusTone(ref.resolutionStatus))}${ref.hasValue ? '' : ` <span class="small text-body-secondary">${escapeHtml(t('pages.skywriterSettings.secretRefNoValueBadge'))}</span>`}</td>
+              <td class="text-end text-nowrap">${canManageSecrets ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-secret-ref="${escapeHtml(ref.id || '')}">${escapeHtml(t('pages.skywriter.edit'))}</button>${ref.active !== false ? ` <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-deactivate-secret-ref="${escapeHtml(ref.id || '')}" data-skywriter-secret-name="${escapeHtml(ref.name || '')}">${escapeHtml(t('pages.skywriterSettings.secretRefDeactivate'))}</button>` : ''}` : ''}</td>
+            </tr>`;
+          }).join('')}</tbody>
+        </table></div>` : `<div class="text-body-secondary small" data-skywriter-secret-refs-empty>${escapeHtml(t('pages.skywriterSettings.secretRefsEmpty'))}</div>`}
+      </div>
+    </section>
     <div class="row g-3">
       <div class="col-lg-5">
         <section class="tt-card h-100" data-skywriter-settings-health>
@@ -158,6 +224,33 @@ export async function renderSkywriterSettingsPage() {
   </div>`;
 
   const form = shell.contentEl.querySelector('[data-skywriter-settings-form]');
+  shell.contentEl.querySelector('[data-skywriter-add-secret-ref]')?.addEventListener('click', () => openSecretRefModal(null, () => renderSkywriterSettingsPage()));
+  shell.contentEl.querySelectorAll('[data-skywriter-edit-secret-ref]').forEach((button) => {
+    const ref = secretRefs.find((row) => row.id === button.dataset.skywriterEditSecretRef);
+    if (ref) button.addEventListener('click', () => openSecretRefModal(ref, () => renderSkywriterSettingsPage()));
+  });
+  shell.contentEl.querySelectorAll('[data-skywriter-deactivate-secret-ref]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.skywriterDeactivateSecretRef;
+      const name = button.dataset.skywriterSecretName || id;
+      const ok = await confirmDialog({
+        title: t('pages.skywriterSettings.secretRefDeactivateTitle'),
+        message: t('pages.skywriterSettings.secretRefDeactivateMessage', { name }),
+        confirmLabel: t('pages.skywriterSettings.secretRefDeactivate'),
+        variant: 'danger',
+      });
+      if (!ok) return;
+      button.disabled = true;
+      try {
+        await dataSource.deactivateSkywriterSecretRef(id);
+        toast(t('pages.skywriterSettings.secretRefDeactivated'), { type: 'success', title: t('pages.skywriterSettings.title') });
+        await renderSkywriterSettingsPage();
+      } catch (error) {
+        button.disabled = false;
+        toast(error?.message || t('pages.skywriterSettings.secretRefFailed'), { type: 'danger', title: t('pages.skywriterSettings.title') });
+      }
+    });
+  });
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (!canManage) return;

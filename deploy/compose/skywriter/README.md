@@ -110,6 +110,14 @@ the same payload return the stored receipt, conflicting payloads return `409`,
 and payloads are size-limited and secret-sanitized. External containers never
 read or mount the Tiny Tickets data directory/database.
 
+## Secret references, injection, rotation and break-glass
+
+- Tiny Tickets stores only metadata-only `SecretRef` locators (`skywriter_secret_refs.json`, `/api/skywriter/secret-refs`, **Skywriter settings** Secret references card). The core API rejects secret-like fields/PEM private keys (`secretValue`), never stores or returns values (`hasValue=false`), redacts locators for non-managers and keeps locators/values out of audit/exports. See [`docs/skywriter.md`](../../../docs/skywriter.md#7-secrets-storage-contract-and-credential-hardening).
+- Keep real values outside Compose: use Docker/Kubernetes secrets or gitignored `.secrets/` files (directory mode `700`, files readable only by the container/orchestrator user) mounted read-only; `.env.example` and `compose.yaml` contain non-secret placeholders/external secret names only. `dev_file` refs are local-dev only; production prefers OpenBao/Vault with workload identity/short-lived credentials and CSI/agent-mounted files or dynamic PKI.
+- External Skywriter services implement the provider-side `SkywriterSecretStoreInterface` contract and resolve secrets with their own AppRole/Kubernetes auth/mTLS identity; values never cross into core APIs, logs, events or provider payloads.
+- **Rotation:** create the new version in the external provider, update ref metadata (`version`/`lastRotatedAt`/`expiresAt`/rotation days), reload/restart the external consumer or run its rotation job, verify health, then revoke the old version. **Revocation/compromise:** deactivate the ref metadata via API/UI, revoke the external version/leases, rotate dependent tokens/certs and review audit. **Break-glass:** use the vault's break-glass account/MFA and operator CLI, never Tiny Tickets secret entry/display. Keep `.secrets/` out of images, backups and logs.
+- **Production gates:** production enrollment, BMC, console/host control and secret resolution require **#13** (OIDC/MFA/session/auth audit) and **#69** (actorless provider credentials, remote mTLS/SSRF/allowlist/timeouts/audit hardening); local mock/`core` profile works without either.
+
 ## Validation and CI
 
 ```sh

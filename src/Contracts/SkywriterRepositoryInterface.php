@@ -19,6 +19,7 @@ use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
@@ -233,6 +234,15 @@ interface SkywriterRepositoryInterface
     public function saveLease(SkywriterLeaseDTO $lease): void;
 
     public function deleteLease(string $tenantId, string $id): void;
+
+    /** @return SkywriterSecretRefDTO[] */
+    public function secretRefsForTenant(string $tenantId): array;
+
+    public function findSecretRef(string $tenantId, string $id): ?SkywriterSecretRefDTO;
+
+    public function saveSecretRef(SkywriterSecretRefDTO $ref): void;
+
+    public function deleteSecretRef(string $tenantId, string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

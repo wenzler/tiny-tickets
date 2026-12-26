@@ -16,6 +16,7 @@ use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterTemplateDTO;
 use TinyTickets\Dto\SkywriterVirtualMachineDTO;
@@ -62,6 +63,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_isos.json',
             'skywriter_console_sessions.json',
             'skywriter_leases.json',
+            'skywriter_secret_refs.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -154,6 +156,9 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'lease.renewed' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'expiresAt']],
             'lease.released' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'reason']],
             'lease.expired' => ['skywriter_lease', 'leaseId', 'operationId', ['siteId', 'epoch', 'expiresAt']],
+            'secret_ref.created' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active', 'rotationPolicyDays', 'expiresAt']],
+            'secret_ref.updated' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active', 'rotationPolicyDays', 'expiresAt']],
+            'secret_ref.deactivated' => ['skywriter_secret_ref', 'secretRefId', 'secretRefName', ['provider', 'purpose', 'scope', 'active']],
             'observation.recorded' => ['skywriter_observation', 'observationId', 'resourceId', ['state', 'resourceType', 'siteId', 'operationId', 'desiredGeneration', 'observedGeneration']],
             'provider.usage_received' => ['skywriter_usage', 'receiptId', 'scope', ['recordCount', 'periodStart', 'periodEnd']],
             'provider.heartbeat' => ['skywriter_site', 'siteId', 'siteId', ['status', 'observedAt']],
@@ -576,6 +581,24 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                     return $raw;
                 },
                 save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVm(SkywriterVirtualMachineDTO::fromArray($row)); },
+            ),
+            'skywriterSecretRefs' => new AppTransferSection(
+                name: 'skywriterSecretRefs', phase: 'transactions', fullOnly: true, idPrefix: 'swsec', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_values(array_map(
+                    static fn (SkywriterSecretRefDTO $row): array => $row->toArray(),
+                    array_filter($app->skywriterRepo->secretRefsForTenant($tenantId), static fn (SkywriterSecretRefDTO $row): bool => $row->scope === 'tenant')
+                )),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['lastResolvedAt'] = null;
+                    $raw['lastRotatedAt'] = null;
+                    $raw['metadata'] = is_array($raw['metadata'] ?? null) ? $raw['metadata'] : [];
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveSecretRef(SkywriterSecretRefDTO::fromArray($row));
+                },
             ),
         ];
     }

@@ -23,6 +23,7 @@ use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterSecretRefDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
@@ -198,6 +199,10 @@ final class SkywriterService
             'vmPoolStatuses' => $this->config()['vmPoolStatuses'] ?? [],
             'templateStatuses' => $this->config()['templateStatuses'] ?? [],
             'consoleProtocols' => $this->config()['consoleProtocols'] ?? [],
+            'secretProviders' => $this->config()['secretProviders'] ?? [],
+            'secretPurposes' => $this->config()['secretPurposes'] ?? [],
+            'secretScopes' => $this->config()['secretScopes'] ?? [],
+            'secretRefLimits' => $this->config()['secretRefLimits'] ?? [],
             'vmStates' => $this->config()['vmStates'] ?? [],
             'metrics' => $this->config()['metrics'] ?? [],
             'billingModes' => $this->config()['billingModes'] ?? [],
@@ -222,6 +227,7 @@ final class SkywriterService
             'templates' => [],
             'isos' => [],
             'consoleSessions' => [],
+            'secretRefs' => [],
             'permissions' => [
                 'accessMap' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
@@ -230,6 +236,7 @@ final class SkywriterService
                 'canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx),
                 'canManageVms' => SkywriterPolicies::vmTenantMutable($ctx),
                 'canUseConsole' => SkywriterPolicies::consoleUsable($ctx),
+                'canManageSecrets' => $this->isPlatformSecretAdmin($ctx),
             ],
         ];
         if ($this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
@@ -316,6 +323,13 @@ final class SkywriterService
             foreach ($this->repo->consoleSessionsForTenant($tenantId) as $session) {
                 $options['consoleSessions'][] = ['id' => $session->id, 'vmId' => $session->vmId, 'protocol' => $session->protocol, 'status' => $session->status, 'label' => $session->id];
             }
+            $secretReadable = $this->authorization->can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $tenantId]);
+            if ($secretReadable) {
+                foreach ($this->repo->secretRefsForTenant($tenantId) as $ref) {
+                    if ($ref->scope !== 'tenant' && !$this->isPlatformSecretAdmin($ctx)) continue;
+                    $options['secretRefs'][] = ['id' => $ref->id, 'name' => $ref->name, 'provider' => $ref->provider, 'purpose' => $ref->purpose, 'scope' => $ref->scope, 'active' => $ref->active, 'label' => $ref->name];
+                }
+            }
         }
         return $options;
     }
@@ -366,6 +380,7 @@ final class SkywriterService
                 'templates' => count($this->repo->templatesForTenant($tenantId)),
                 'isos' => count($this->repo->isosForTenant($tenantId)),
                 'consoleSessions' => count($this->repo->consoleSessionsForTenant($tenantId)),
+                'secretRefs' => count(array_filter($this->repo->secretRefsForTenant($tenantId), fn (SkywriterSecretRefDTO $row): bool => $this->isPlatformSecretAdmin($ctx) || $row->scope === 'tenant')),
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
@@ -4543,6 +4558,125 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    public function listSecretRefs(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadSecretRefs($ctx);
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $provider = trim((string) ($filters['provider'] ?? ''));
+        $purpose = trim((string) ($filters['purpose'] ?? ''));
+        $scopeFilter = trim((string) ($filters['scope'] ?? ''));
+        $activeFilter = (string) ($filters['active'] ?? '');
+        $platformAdmin = $this->isPlatformSecretAdmin($ctx);
+        $items = [];
+        foreach ($this->repo->secretRefsForTenant($ctx->tenant->id) as $ref) {
+            if (!$platformAdmin && $ref->scope !== 'tenant') continue;
+            if ($provider !== '' && $ref->provider !== $provider) continue;
+            if ($purpose !== '' && $ref->purpose !== $purpose) continue;
+            if ($scopeFilter !== '' && $ref->scope !== $scopeFilter) continue;
+            if ($activeFilter === '1' || strtolower($activeFilter) === 'true') { if (!$ref->active) continue; }
+            elseif ($activeFilter === '0' || strtolower($activeFilter) === 'false') { if ($ref->active) continue; }
+            $haystack = $ref->name . ' ' . $ref->description . ' ' . $ref->provider . ' ' . $ref->purpose . ($platformAdmin ? ' ' . $ref->path . ' ' . $ref->key : '');
+            if ($search !== '' && !str_contains(strtolower($haystack), $search)) continue;
+            $items[] = $this->secretRefView($ctx, $ref);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'provider' => $provider, 'purpose' => $purpose, 'scope' => $scopeFilter, 'active' => $activeFilter],
+            'permissions' => ['canManageSecrets' => $this->isPlatformSecretAdmin($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showSecretRef(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadSecretRefs($ctx);
+        $ref = $this->findSecretRefOrFail($ctx, $id);
+        if ($ref->scope !== 'tenant' && !$this->isPlatformSecretAdmin($ctx)) throw HttpException::notFound('Skywriter secret reference not found.');
+        return $this->secretRefView($ctx, $ref);
+    }
+
+    /** @return array<string, mixed> */
+    public function createSecretRef(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageSecretRefs($ctx, 'create');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $this->assertNoSecretInput($input, $errors);
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        foreach ($this->repo->secretRefsForTenant($tenantId) as $existing) {
+            if ($name !== '' && strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A secret reference with this display name already exists.'; break; }
+        }
+        $data = $this->validateSecretRefData($input, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $ref = new SkywriterSecretRefDTO(
+            id: Ids::new('swsec'), tenantId: $tenantId, name: $name, provider: $data['provider'], purpose: $data['purpose'],
+            scope: $data['scope'], path: $data['path'], key: $data['key'], version: $data['version'],
+            description: $data['description'], siteId: $data['siteId'], hostId: $data['hostId'],
+            rotationPolicyDays: $data['rotationPolicyDays'], expiresAt: $data['expiresAt'],
+            lastResolvedAt: $data['lastResolvedAt'], lastRotatedAt: $data['lastRotatedAt'], active: $data['active'],
+            metadata: $data['metadata'], createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveSecretRef($ref);
+        $this->publish($ctx, 'secret_ref.created', $this->secretRefEventPayload($ref), 'secret-ref-created-' . $ref->id);
+        return $this->secretRefView($ctx, $ref);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateSecretRef(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageSecretRefs($ctx, 'update');
+        $tenantId = $ctx->tenant->id;
+        $ref = $this->findSecretRefOrFail($ctx, $id);
+        $errors = [];
+        $this->assertNoSecretInput($input, $errors);
+        $merged = $ref->toArray();
+        foreach (['name', 'provider', 'purpose', 'scope', 'path', 'key', 'version', 'description', 'siteId', 'hostId', 'rotationPolicyDays', 'expiresAt', 'lastResolvedAt', 'lastRotatedAt', 'active', 'metadata'] as $key) {
+            if (array_key_exists($key, $input)) $merged[$key] = $input[$key];
+        }
+        $name = trim((string) ($merged['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        foreach ($this->repo->secretRefsForTenant($tenantId) as $existing) {
+            if ($existing->id !== $ref->id && $name !== '' && strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A secret reference with this display name already exists.'; break; }
+        }
+        $data = $this->validateSecretRefData($merged, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $wasActive = $ref->active;
+        $ref->name = $name; $ref->provider = $data['provider']; $ref->purpose = $data['purpose']; $ref->scope = $data['scope'];
+        $ref->path = $data['path']; $ref->key = $data['key']; $ref->version = $data['version']; $ref->description = $data['description'];
+        $ref->siteId = $data['siteId']; $ref->hostId = $data['hostId']; $ref->rotationPolicyDays = $data['rotationPolicyDays'];
+        $ref->expiresAt = $data['expiresAt']; $ref->lastResolvedAt = $data['lastResolvedAt']; $ref->lastRotatedAt = $data['lastRotatedAt'];
+        $ref->active = $data['active']; $ref->metadata = $data['metadata'];
+        $ref->updatedBy = $ctx->actorId(); $ref->updatedAt = Dates::now();
+        $this->repo->saveSecretRef($ref);
+        $event = $wasActive && !$ref->active ? 'secret_ref.deactivated' : 'secret_ref.updated';
+        $this->publish($ctx, $event, $this->secretRefEventPayload($ref), str_replace('secret_ref.', 'secret-ref-', $event) . '-' . $ref->id . '-' . $ref->updatedAt);
+        return $this->secretRefView($ctx, $ref);
+    }
+
+    /** @return array<string, mixed> */
+    public function deactivateSecretRef(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageSecretRefs($ctx, 'deactivate');
+        $ref = $this->findSecretRefOrFail($ctx, $id);
+        if ($ref->active) {
+            $ref->active = false; $ref->updatedBy = $ctx->actorId(); $ref->updatedAt = Dates::now();
+            $this->repo->saveSecretRef($ref);
+            $this->publish($ctx, 'secret_ref.deactivated', $this->secretRefEventPayload($ref), 'secret-ref-deactivated-' . $ref->id . '-' . $ref->updatedAt);
+        }
+        return $this->secretRefView($ctx, $ref);
+    }
+
+    /** @return array<string, mixed> */
     public function listOperations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
@@ -7334,6 +7468,149 @@ final class SkywriterService
             ]);
         }
         $this->assertLeaseUsable($ctx, $lease);
+    }
+
+    private function isPlatformSecretAdmin(AuthContextDTO $ctx): bool
+    {
+        return SkywriterPolicies::platformPermission($ctx, 'app:skywriter:secret.manage')
+            || ($ctx->isPlatformAdmin() && $ctx->tokenAllows('app:skywriter:secret.manage'));
+    }
+
+    private function assertCanReadSecretRefs(AuthContextDTO $ctx): void
+    {
+        if (!$this->authorization->can($ctx, 'skywriter_secret_ref', 'read', ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to view Skywriter secret reference metadata.');
+        }
+    }
+
+    private function assertCanManageSecretRefs(AuthContextDTO $ctx, string $operation): void
+    {
+        if (!$this->isPlatformSecretAdmin($ctx) || !$this->authorization->can($ctx, 'skywriter_secret_ref', $operation, ['id' => 'secret_refs', 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('Platform secret-reference authority is required to manage Skywriter secret metadata.');
+        }
+    }
+
+    private function findSecretRefOrFail(AuthContextDTO $ctx, string $id): SkywriterSecretRefDTO
+    {
+        $ref = $this->repo->findSecretRef($ctx->tenant->id, trim($id));
+        if ($ref === null) throw HttpException::notFound('Skywriter secret reference not found.');
+        return $ref;
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function assertNoSecretInput(array $value, array &$errors, int $depth = 0): void
+    {
+        if ($depth > 6) return;
+        foreach ($value as $key => $entry) {
+            if (is_string($key) && preg_match('/(secret|token|password|passwd|credential|api[_-]?key|private[_-]?key|plaintext|value|contents?$)/i', $key) === 1) {
+                $errors['secretValue'] = 'Secret values are not accepted by Tiny Tickets. Store only non-secret locator metadata in an external secret provider.';
+                return;
+            }
+            if (is_array($entry)) {
+                $this->assertNoSecretInput($entry, $errors, $depth + 1);
+                if (isset($errors['secretValue'])) return;
+            } elseif (is_string($entry) && preg_match('/-----BEGIN [A-Z ]*PRIVATE KEY-----/', $entry) === 1) {
+                $errors['secretValue'] = 'Secret values are not accepted by Tiny Tickets. Store only non-secret locator metadata in an external secret provider.';
+                return;
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $errors @return array<string, mixed> */
+    private function validateSecretRefData(array $input, array &$errors): array
+    {
+        $provider = strtolower(trim((string) ($input['provider'] ?? 'openbao')));
+        $purpose = strtolower(trim((string) ($input['purpose'] ?? 'bmc')));
+        $scope = strtolower(trim((string) ($input['scope'] ?? 'tenant')));
+        $path = trim((string) ($input['path'] ?? ''));
+        $key = trim((string) ($input['key'] ?? ''));
+        $version = trim((string) ($input['version'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $hostId = trim((string) ($input['hostId'] ?? ''));
+        $rotationRaw = $input['rotationPolicyDays'] ?? 0;
+        $rotation = is_numeric($rotationRaw) ? (int) $rotationRaw : -1;
+        $expiresAt = trim((string) ($input['expiresAt'] ?? ''));
+        $lastResolvedAt = trim((string) ($input['lastResolvedAt'] ?? ''));
+        $lastRotatedAt = trim((string) ($input['lastRotatedAt'] ?? ''));
+        $active = ($input['active'] ?? true) !== false;
+        if (!in_array($provider, $this->configIds('secretProviders', ['openbao', 'vault', 'docker_secret', 'kubernetes_secret', 'dev_file']), true)) $errors['provider'] = 'Select a valid external secret provider.';
+        if (!in_array($purpose, $this->configIds('secretPurposes', ['bmc', 'site_join', 'mtls_client', 'object_store', 'console_signing', 'provider_api', 'registry', 'backup']), true)) $errors['purpose'] = 'Select a valid secret purpose.';
+        if (!in_array($scope, $this->configIds('secretScopes', ['platform', 'site', 'host', 'tenant']), true)) $errors['scope'] = 'Select a valid secret scope.';
+        $limits = is_array($this->config()['secretRefLimits'] ?? null) ? $this->config()['secretRefLimits'] : [];
+        $maxPath = max(64, min(500, (int) ($limits['maxPathLength'] ?? 255)));
+        $maxKey = max(32, min(240, (int) ($limits['maxKeyLength'] ?? 120)));
+        if ($path === '' || strlen($path) > $maxPath || preg_match('~^[A-Za-z0-9._:/-]+$~', $path) !== 1 || str_contains($path, '..')) $errors['path'] = 'Enter a non-secret locator path using letters, numbers, ., _, :, / or - (no ".."), up to ' . $maxPath . ' characters.';
+        if ($key !== '' && (strlen($key) > $maxKey || preg_match('~^[A-Za-z0-9._:/-]+$~', $key) !== 1 || str_contains($key, '..'))) $errors['key'] = 'Enter a non-secret locator key using safe characters, up to ' . $maxKey . ' characters.';
+        if ($version !== '' && (strlen($version) > 60 || preg_match('/^[A-Za-z0-9._-]+$/', $version) !== 1)) $errors['version'] = 'Version must be 60 safe characters or fewer.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($rotation < 0 || $rotation > 3650) $errors['rotationPolicyDays'] = 'Rotation policy must be between 0 and 3650 days.';
+        $validTimestamp = static function (string $value): bool {
+            if ($value === '') return true;
+            $iso = '/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:?\d{2})?)?$/';
+            return strlen($value) <= 60 && preg_match($iso, $value) === 1 && strtotime($value) !== false;
+        };
+        if (!$validTimestamp($expiresAt)) $errors['expiresAt'] = 'Enter a valid ISO expiry timestamp or leave empty.';
+        if (!$validTimestamp($lastResolvedAt)) $errors['lastResolvedAt'] = 'Enter a valid ISO resolution timestamp or leave empty.';
+        if (!$validTimestamp($lastRotatedAt)) $errors['lastRotatedAt'] = 'Enter a valid ISO rotation timestamp or leave empty.';
+        if ($scope === 'platform') {
+            if ($siteId !== '' || $hostId !== '') $errors['scope'] = 'Platform-scoped secret references must not target a site or host.';
+        } elseif ($scope === 'site') {
+            if ($siteId === '' || $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+            if ($hostId !== '') $errors['hostId'] = 'Site-scoped secret references must not target a host.';
+        } elseif ($scope === 'host') {
+            $host = $hostId !== '' ? $this->repo->findHost($hostId) : null;
+            if ($host === null) $errors['hostId'] = 'Choose an existing Skywriter host.';
+            else if ($siteId !== '' && $siteId !== $host->siteId) $errors['siteId'] = 'The site does not match the host site.';
+            else $siteId = $host->siteId;
+        } else {
+            if ($siteId !== '' || $hostId !== '') $errors['scope'] = 'Tenant-scoped secret references must not target a site or host.';
+        }
+        $metadataInput = is_array($input['metadata'] ?? null) ? $input['metadata'] : [];
+        if (array_is_list($metadataInput) && $metadataInput !== []) $errors['metadata'] = 'Metadata must be a key-value object.';
+        if (count($metadataInput) > max(1, (int) ($limits['maxMetadataKeys'] ?? 20))) $errors['metadata'] = 'At most ' . max(1, (int) ($limits['maxMetadataKeys'] ?? 20)) . ' metadata entries are allowed.';
+        $metadata = $this->sanitizeCallbackData($metadataInput);
+        if (strlen((string) json_encode($metadata, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)) > max(256, (int) ($limits['maxMetadataBytes'] ?? 2048))) $errors['metadata'] = 'Metadata is too large.';
+        return [
+            'provider' => $provider, 'purpose' => $purpose, 'scope' => $scope, 'path' => $path, 'key' => $key,
+            'version' => $version, 'description' => $description, 'siteId' => $siteId !== '' ? $siteId : null,
+            'hostId' => $hostId !== '' ? $hostId : null, 'rotationPolicyDays' => max(0, $rotation),
+            'expiresAt' => $expiresAt !== '' ? $expiresAt : null,
+            'lastResolvedAt' => $lastResolvedAt !== '' ? $lastResolvedAt : null,
+            'lastRotatedAt' => $lastRotatedAt !== '' ? $lastRotatedAt : null,
+            'active' => $active, 'metadata' => $metadata,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function secretRefView(AuthContextDTO $ctx, SkywriterSecretRefDTO $ref): array
+    {
+        $raw = $ref->toArray();
+        $status = 'unresolved';
+        if (!$ref->active) $status = 'disabled';
+        elseif ($ref->expiresAt !== null && $ref->expiresAt !== '' && strtotime($ref->expiresAt) !== false && strtotime($ref->expiresAt) <= time()) $status = 'expired';
+        elseif ($ref->lastResolvedAt !== null && $ref->lastResolvedAt !== '') $status = 'resolved';
+        $raw['hasValue'] = false;
+        $raw['valueStored'] = false;
+        $raw['resolutionStatus'] = $status;
+        $raw['siteName'] = $ref->siteId !== null ? ($this->repo->findSite($ref->siteId)?->name ?? '') : '';
+        $raw['hostName'] = $ref->hostId !== null ? ($this->repo->findHost($ref->hostId)?->name ?? '') : '';
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_secret_ref', ['id' => $ref->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->isPlatformSecretAdmin($ctx)) {
+            unset($raw['path'], $raw['key'], $raw['version'], $raw['metadata'], $raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['path', 'key', 'version', 'metadata', 'createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function secretRefEventPayload(SkywriterSecretRefDTO $ref): array
+    {
+        return [
+            'secretRefId' => $ref->id, 'secretRefName' => $ref->name, 'provider' => $ref->provider,
+            'purpose' => $ref->purpose, 'scope' => $ref->scope, 'active' => $ref->active,
+            'rotationPolicyDays' => $ref->rotationPolicyDays, 'expiresAt' => $ref->expiresAt ?? '',
+        ];
     }
 
     private function findSiteOrFail(string $id): SkywriterSiteDTO

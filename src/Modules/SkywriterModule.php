@@ -154,6 +154,11 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $router->get('/api/skywriter/leases/{id}', fn (Request $r, array $p) => $controller->showLease($r, $p));
         $router->post('/api/skywriter/leases/{id}/renew', fn (Request $r, array $p) => $controller->renewLease($r, $p));
         $router->post('/api/skywriter/leases/{id}/release', fn (Request $r, array $p) => $controller->releaseLease($r, $p));
+        $router->get('/api/skywriter/secret-refs', fn (Request $r, array $p = []) => $controller->secretRefs($r));
+        $router->post('/api/skywriter/secret-refs', fn (Request $r, array $p = []) => $controller->createSecretRef($r));
+        $router->get('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->showSecretRef($r, $p));
+        $router->patch('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->updateSecretRef($r, $p));
+        $router->delete('/api/skywriter/secret-refs/{id}', fn (Request $r, array $p) => $controller->deactivateSecretRef($r, $p));
         $router->get('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->operations($r));
         $router->post('/api/skywriter/operations', fn (Request $r, array $p = []) => $controller->createOperation($r));
         $router->get('/api/skywriter/operations/{id}', fn (Request $r, array $p) => $controller->showOperation($r, $p));
@@ -221,6 +226,9 @@ final class SkywriterModule implements ModuleInterface, AuthorizationPolicyContr
         $meta['skywriterVmPoolStatuses'] = $meta['skywriter']['vmPoolStatuses'] ?? [];
         $meta['skywriterTemplateStatuses'] = $meta['skywriter']['templateStatuses'] ?? [];
         $meta['skywriterConsoleProtocols'] = $meta['skywriter']['consoleProtocols'] ?? [];
+        $meta['skywriterSecretProviders'] = $meta['skywriter']['secretProviders'] ?? [];
+        $meta['skywriterSecretPurposes'] = $meta['skywriter']['secretPurposes'] ?? [];
+        $meta['skywriterSecretScopes'] = $meta['skywriter']['secretScopes'] ?? [];
         return $meta;
     }
 

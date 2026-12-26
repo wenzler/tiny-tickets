@@ -28454,6 +28454,182 @@ test('Skywriter approval gates, four-eyes decisions, leases, epochs and provider
     $app->skywriterRepo->deleteSite($siteId);
 });
 
+
+echo "\nSkywriter secret references and credential hardening\n";
+
+test('Skywriter secret references hold metadata only with scope isolation, redaction, audit, transfer and read-only checks', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Secrets ' . $tag, 'slug' => 'skywriter-secrets-' . $tag,
+        'supportEmail' => 'sky.sec.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Secrets Viewer ' . $tag, 'email' => 'sky.sec.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+    ok($app->forms->has('skywriter_secret_ref'), 'secret reference form auto-discovered');
+    ok($app->authorizationPolicies->hasObjectType('skywriter_secret_ref'), 'secret reference policy object type registered');
+    $manifest = $app->pluginCatalog->find('skywriter');
+    foreach (['secret_ref.created', 'secret_ref.updated', 'secret_ref.deactivated'] as $eventType) {
+        ok(in_array($eventType, $manifest['events'] ?? [], true), 'secret reference event declared: ' . $eventType);
+    }
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Secrets Site ' . $tag]);
+    $siteId = (string) $site['id'];
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'Secrets Host ' . $tag, 'siteId' => $siteId]);
+    $hostId = (string) $host['id'];
+
+    $base = [
+        'name' => 'Platform BMC ' . $tag, 'description' => 'External BMC credential locator.',
+        'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'platform',
+        'path' => 'skywriter/platform/bmc-' . $tag, 'key' => 'admin_password', 'version' => '3',
+        'rotationPolicyDays' => 30, 'expiresAt' => '2030-01-01T00:00:00Z',
+        'metadata' => ['owner' => 'platform-ops', 'region' => 'eu-central'],
+    ];
+    $platformRef = $app->skywriterService->createSecretRef($ctx, $base);
+    $platformRefId = (string) $platformRef['id'];
+    ok(str_starts_with($platformRefId, 'swsec_'));
+    same(false, $platformRef['hasValue'] ?? null, 'secret reference explicitly reports no value stored');
+    same(false, $platformRef['valueStored'] ?? null);
+    same('unresolved', $platformRef['resolutionStatus'] ?? null);
+    same('skywriter/platform/bmc-' . $tag, $platformRef['path'] ?? null);
+    same('admin_password', $platformRef['key'] ?? null);
+    ok(!array_key_exists('value', $platformRef) && !array_key_exists('secretValue', $platformRef), 'secret reference response contains no value fields');
+
+    $siteRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Site Join ' . $tag, 'provider' => 'vault', 'purpose' => 'site_join', 'scope' => 'site',
+        'siteId' => $siteId, 'path' => 'skywriter/sites/site-' . $tag . '/join', 'key' => 'token_locator',
+        'rotationPolicyDays' => 7, 'active' => true,
+    ]);
+    $siteRefId = (string) $siteRef['id'];
+    $hostRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Host mTLS ' . $tag, 'provider' => 'kubernetes_secret', 'purpose' => 'mtls_client', 'scope' => 'host',
+        'hostId' => $hostId, 'path' => 'skywriter/hosts/host-' . $tag . '/mtls', 'key' => 'client_key',
+    ]);
+    same($siteId, $hostRef['siteId'] ?? null, 'host-scoped secret reference derives site from host');
+    $tenantRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Tenant Object Store ' . $tag, 'provider' => 'docker_secret', 'purpose' => 'object_store', 'scope' => 'tenant',
+        'path' => 'skywriter/tenants/obj-' . $tag, 'key' => 'access_locator', 'rotationPolicyDays' => 90, 'active' => true,
+    ]);
+    $tenantRefId = (string) $tenantRef['id'];
+
+    // Validation: locator/provider/scope/purpose/timestamps/metadata and secret-value rejection.
+    foreach ([
+        [$base, 'name'],
+        [array_merge($base, ['name' => 'Bad Provider ' . $tag, 'provider' => 'plaintext']), 'provider'],
+        [array_merge($base, ['name' => 'Bad Purpose ' . $tag, 'purpose' => 'generic']), 'purpose'],
+        [array_merge($base, ['name' => 'Bad Scope ' . $tag, 'scope' => 'cluster']), 'scope'],
+        [array_merge($base, ['name' => 'No Path ' . $tag, 'path' => '']), 'path'],
+        [array_merge($base, ['name' => 'Traversal ' . $tag, 'path' => '../secret']), 'path'],
+        [array_merge($base, ['name' => 'Space Path ' . $tag, 'path' => 'bad path']), 'path'],
+        [array_merge($base, ['name' => 'Bad Key ' . $tag, 'key' => 'bad key!']), 'key'],
+        [array_merge($base, ['name' => 'Bad Version ' . $tag, 'version' => 'v 1']), 'version'],
+        [array_merge($base, ['name' => 'Bad Rotation ' . $tag, 'rotationPolicyDays' => -1]), 'rotationPolicyDays'],
+        [array_merge($base, ['name' => 'Bad Expiry ' . $tag, 'expiresAt' => 'tomorrow-ish']), 'expiresAt'],
+        [array_merge($base, ['name' => 'Platform Site ' . $tag, 'siteId' => $siteId]), 'scope'],
+        [['name' => 'Site No Site ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'site', 'path' => 'p/1'], 'siteId'],
+        [['name' => 'Host No Host ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'host', 'path' => 'p/1'], 'hostId'],
+        [['name' => 'Metadata List ' . $tag, 'provider' => 'openbao', 'purpose' => 'bmc', 'scope' => 'tenant', 'path' => 'p/1', 'metadata' => ['not-an-object']], 'metadata'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createSecretRef($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'secret reference validation reports ' . $field);
+    }
+    foreach ([
+        ['value' => 'super-secret-value'],
+        ['secretValue' => 'super-secret-value'],
+        ['password' => 'super-secret-value'],
+        ['token' => 'super-secret-value'],
+        ['apiKey' => 'super-secret-value'],
+        ['metadata' => ['apiToken' => 'super-secret-value']],
+        ['description' => "-----BEGIN PRIVATE KEY-----\nMIIE..."],
+    ] as $secretPayload) {
+        $err = expectHttp(fn () => $app->skywriterService->createSecretRef($ctx, array_merge($base, ['name' => 'Secret Value ' . $tag], $secretPayload)), 422, 'validation_failed');
+        ok(isset($err->details['fields']['secretValue']), 'secret value input is rejected: ' . implode(',', array_keys($secretPayload)));
+    }
+    expectHttp(fn () => $app->skywriterService->createSecretRef($viewerCtx, array_merge($base, ['name' => 'Viewer Secret ' . $tag])), 403, 'forbidden');
+
+    // Viewer sees only tenant-scoped metadata and locators are redacted.
+    $viewerRefs = $app->skywriterService->listSecretRefs($viewerCtx);
+    same(1, $viewerRefs['total'], 'tenant viewer only sees tenant-scoped secret references');
+    same($tenantRefId, $viewerRefs['items'][0]['id'] ?? null);
+    $redacted = $viewerRefs['items'][0];
+    ok(!array_key_exists('path', $redacted) && !array_key_exists('key', $redacted) && !array_key_exists('version', $redacted) && !array_key_exists('metadata', $redacted), 'non-manager secret reference projection redacts locators');
+    ok(in_array('path', $redacted['redactedFields'] ?? [], true));
+    same(false, $redacted['hasValue'] ?? null);
+    expectHttp(fn () => $app->skywriterService->showSecretRef($viewerCtx, $platformRefId), 404, 'not_found');
+    expectHttp(fn () => $app->skywriterService->showSecretRef($viewerCtx, $siteRefId), 404, 'not_found');
+    expectHttp(fn () => $app->skywriterService->updateSecretRef($viewerCtx, $tenantRefId, ['description' => 'Nope']), 403, 'forbidden');
+    expectHttp(fn () => $app->skywriterService->deactivateSecretRef($viewerCtx, $tenantRefId), 403, 'forbidden');
+
+    same(1, $app->skywriterService->overview($viewerCtx)['counts']['secretRefs'] ?? null, 'non-manager overview secret count excludes hidden scope refs');
+    same(4, $app->skywriterService->overview($ctx)['counts']['secretRefs'] ?? null, 'platform secret admin overview counts all refs');
+    same(0, $app->skywriterService->listSecretRefs($viewerCtx, ['search' => 'skywriter/tenants/obj-' . $tag])['total'], 'non-manager search cannot probe redacted locator paths');
+    same(1, $app->skywriterService->listSecretRefs($viewerCtx, ['search' => 'Tenant Object Store'])['total'], 'non-manager search still matches visible metadata');
+    $managerList = $app->skywriterService->listSecretRefs($ctx, ['scope' => 'tenant']);
+    same(1, $managerList['total']);
+    same('skywriter/tenants/obj-' . $tag, $managerList['items'][0]['path'] ?? null);
+
+    // Resolution state, update/expiry and deactivation audit without locator leakage.
+    $resolved = $app->skywriterService->updateSecretRef($ctx, $tenantRefId, [
+        'lastResolvedAt' => '2026-12-25T10:00:00Z', 'lastRotatedAt' => '2026-12-20T10:00:00Z',
+    ]);
+    same('resolved', $resolved['resolutionStatus'] ?? null);
+    same('2026-12-25T10:00:00Z', $resolved['lastResolvedAt'] ?? null);
+    $expired = $app->skywriterService->updateSecretRef($ctx, $platformRefId, ['expiresAt' => '2020-01-01T00:00:00Z']);
+    same('expired', $expired['resolutionStatus'] ?? null);
+    $deactivated = $app->skywriterService->deactivateSecretRef($ctx, $tenantRefId);
+    same(false, $deactivated['active'] ?? null);
+    same('disabled', $deactivated['resolutionStatus'] ?? null);
+    $audit = $app->skywriterService->auditLog($ctx, []);
+    $auditActions = array_column($audit['items'], 'action');
+    foreach (['secret_ref.created', 'secret_ref.updated', 'secret_ref.deactivated'] as $action) {
+        ok(in_array($action, $auditActions, true), 'secret reference audit projection present: ' . $action);
+    }
+    $auditJson = (string) json_encode($audit['items']);
+    ok(!str_contains($auditJson, 'skywriter/platform/bmc-' . $tag) && !str_contains($auditJson, 'admin_password') && !str_contains($auditJson, 'super-secret-value'), 'secret reference audit excludes locators and secret values');
+    $refsRaw = (string) file_get_contents($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_secret_refs.json');
+    ok(str_contains($refsRaw, 'skywriter/platform/bmc-' . $tag) && !str_contains($refsRaw, 'super-secret-value') && !str_contains($refsRaw, 'BEGIN PRIVATE KEY'), 'secret reference document stores locators only and never secret values');
+
+    // Tenant export/clone keeps only tenant-scoped locator metadata; platform/site/host refs are excluded; clone clears resolution timestamps.
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(array_key_exists('skywriterSecretRefs', $bundle['sections']), 'tenant secret references section exported');
+    same(1, count($bundle['sections']['skywriterSecretRefs']), 'only tenant-scoped secret references exported');
+    $exportedRef = $bundle['sections']['skywriterSecretRefs'][0];
+    same($tenantRefId, $exportedRef['id'] ?? null);
+    ok(!str_contains((string) json_encode($bundle['sections']), 'skywriter/platform/bmc-' . $tag) && !str_contains((string) json_encode($bundle['sections']), 'skywriter/hosts/host-' . $tag), 'platform/site/host secret references excluded from tenant export');
+    ok(!str_contains((string) json_encode($bundle['sections']), 'super-secret-value'), 'export contains no secret values');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Secrets Clone ' . $tag, 'slug' => 'skywriter-secrets-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    $clonedRefs = $app->skywriterRepo->secretRefsForTenant($cloneId);
+    same(1, count($clonedRefs));
+    ok($clonedRefs[0]->id !== $tenantRefId, 'cloned secret reference id remapped');
+    ok($clonedRefs[0]->lastResolvedAt === null && $clonedRefs[0]->lastRotatedAt === null, 'cloned secret reference resolution timestamps cleared');
+    same('skywriter/tenants/obj-' . $tag, $clonedRefs[0]->path);
+
+    // Read-only deployment blocks mutations while keeping metadata reads and no-value responses.
+    $roTenant = $app->tenantService->create($adminCtx, ['name' => 'Skywriter Secrets RO ' . $tag, 'slug' => 'skywriter-secrets-ro-' . $tag, 'supportEmail' => 'sky.secro.' . $tag . '@example.test', 'timezone' => 'UTC']);
+    $roCtxEnabled = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roCtxEnabled, 'skywriter', true);
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    ok(isset($roApp->skywriterService->listSecretRefs($roCtx)['items']));
+    expectHttp(fn () => $roApp->skywriterService->createSecretRef($roCtx, array_merge($base, ['name' => 'Blocked Secret ' . $tag])), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->deactivateSecretRef($roCtx, $tenantRefId), 403, 'read_only');
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => 'skywriter-secrets-ro-' . $tag]);
+
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-secrets-clone-' . $tag]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->secretRefsForTenant($tenant->id));
+    ok($app->skywriterRepo->findHost($hostId) !== null, 'platform host survives secret-ref tenant deletion');
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 
