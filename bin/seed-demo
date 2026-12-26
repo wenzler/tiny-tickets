@@ -131,6 +131,9 @@ echo '  Routing:   ' . ($summary['routingRules'] ?? 0) . " ordered demo routing 
 echo '  Vulnerabilities: ' . ($summary['vulnerabilities'] ?? 0) . " NIST/NVD CVEs imported and matched to CIs\n";
 echo '  Attachments: ' . ($summary['attachments'] ?? 0) . "\n";
 echo '  Continual improvement: ' . ($summary['feedback'] ?? 0) . ' feedback records, ' . ($summary['pirs'] ?? 0) . ' PIRs, ' . ($summary['improvementActions'] ?? 0) . " improvement actions\n";
+if (isset($summary['skywriter'])) {
+    echo '  Skywriter: ' . ($summary['skywriter']['sites'] ?? 0) . ' site(s), ' . ($summary['skywriter']['hosts'] ?? 0) . ' KVM host(s), ' . ($summary['skywriter']['virtualMachines'] ?? 0) . ' virtual machine(s), ' . ($summary['skywriter']['usageRollups'] ?? 0) . ' usage rollup(s)\n';
+}
 foreach (($summary['accounts'] ?? []) as $login => $desc) {
     echo '  Account:   ' . $login . ' / demo - ' . $desc . "\n";
 }

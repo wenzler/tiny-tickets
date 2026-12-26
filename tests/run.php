@@ -3804,6 +3804,57 @@ test('demo tenant can be added to an existing installation, switched to and perm
     ok(($demoReport['vulnerabilities']['summary']['bySeverity']['critical'] ?? 0) >= 1);
     ok(isset($demoReport['services'][0]['vulnerabilities']['summary']));
     $masterDemoCtx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+
+    // Skywriter stage 1 demo fixtures: local mock fleet/hosts/ILA, storage/network/VM shells,
+    // pending approval, metadata-only secret refs and bounded usage summaries.
+    ok(in_array('skywriter', $app->workspacePlugins->enabledIds($tenant->id), true), 'demo tenant has Skywriter plugin enabled');
+    $demoSkywriterOverview = $app->skywriterService->overview($demoCtx);
+    ok(($demoSkywriterOverview['counts']['sites'] ?? 0) >= 1 && ($demoSkywriterOverview['counts']['hosts'] ?? 0) >= 2, 'demo seeds Skywriter site and KVM hosts');
+    ok(($demoSkywriterOverview['counts']['volumes'] ?? 0) >= 1 && ($demoSkywriterOverview['counts']['snapshots'] ?? 0) >= 1, 'demo seeds Skywriter volume and snapshot');
+    ok(($demoSkywriterOverview['counts']['usageRollups'] ?? 0) >= 4, 'demo seeds Skywriter usage rollups');
+    $masterSkywriterOverview = $app->skywriterService->overview($masterDemoCtx);
+    ok(($masterSkywriterOverview['counts']['secretRefs'] ?? 0) >= 3, 'demo seeds Skywriter secret reference metadata across scopes');
+    $demoSkywriterHosts = $app->skywriterService->listHosts($masterDemoCtx, ['search' => 'Northwind Demo']);
+    same(2, $demoSkywriterHosts['total'] ?? null);
+    $demoIlaHosts = array_values(array_filter($demoSkywriterHosts['items'], static fn (array $h): bool => is_array($h['ilaRef'] ?? null) && str_contains((string) ($h['ilaRef']['url'] ?? ''), '.example')));
+    same(2, count($demoIlaHosts), 'demo Skywriter hosts carry safe .example ILA pointers');
+    $demoHostStates = array_values(array_unique(array_column($demoSkywriterHosts['items'], 'state')));
+    sort($demoHostStates);
+    ok(in_array('ready', $demoHostStates, true) && in_array('quarantined', $demoHostStates, true), 'demo Skywriter hosts showcase lifecycle states');
+    $demoVms = $app->skywriterService->listVms($demoCtx)['items'] ?? [];
+    ok(count($demoVms) >= 2, 'demo seeds running and stopped virtual machines');
+    $demoVmStates = array_values(array_unique(array_column($demoVms, 'state')));
+    sort($demoVmStates);
+    ok(in_array('running', $demoVmStates, true) && in_array('stopped', $demoVmStates, true), 'demo virtual machines cover running and stopped states');
+    ok(($app->skywriterService->listConsoleSessions($demoCtx)['total'] ?? 0) >= 1, 'demo seeds a console session history fixture');
+    $demoUsage = $app->skywriterService->listUsage($demoCtx);
+    ok(($demoUsage['total'] ?? 0) >= 4, 'demo usage summaries seeded');
+    same('disabled', $demoUsage['billing']['mode'] ?? null, 'demo billing remains disabled');
+    $demoQuotas = $app->skywriterService->listQuotas($demoCtx);
+    ok(($demoQuotas['total'] ?? 0) >= 4, 'demo quota projections seeded');
+    $demoSecretRefs = $app->skywriterService->listSecretRefs($masterDemoCtx);
+    same(3, $demoSecretRefs['total'] ?? null, 'demo seeds tenant/site/host metadata-only secret references');
+    foreach ($demoSecretRefs['items'] as $secretRow) {
+        same(false, $secretRow['hasValue'] ?? null);
+        same(false, $secretRow['valueStored'] ?? null);
+    }
+    $demoRequestedOps = $app->skywriterService->listOperations($masterDemoCtx, ['status' => 'requested'])['items'] ?? [];
+    ok(count($demoRequestedOps) >= 1 && ($demoRequestedOps[0]['approvalId'] ?? '') !== '', 'demo seeds requested high-risk operation with pending approval');
+    $demoApprovalDetail = $app->approvalService->show($masterDemoCtx, (string) $demoRequestedOps[0]['approvalId']);
+    same('pending', $demoApprovalDetail['approval']['status'] ?? null, 'demo high-risk operation approval is pending');
+    $demoApprover = $app->usersRepo->findByEmail('demo-skywriter-approver@northwind.example');
+    ok($demoApprover !== null && $demoApprover->hasRole('app:skywriter:approver'), 'demo Skywriter approver account exists');
+    $demoApproverInbox = $app->approvalService->inbox($app->auth->contextForUser($demoApprover), ['skywriter_operation']);
+    ok(($demoApproverInbox['total'] ?? 0) >= 1, 'demo Skywriter approver inbox contains pending approval');
+    $demoSkywriterOperator = $app->usersRepo->findByEmail('demo-skywriter-operator@northwind.example');
+    ok($demoSkywriterOperator !== null && $demoSkywriterOperator->hasRole('app:skywriter:tenant_operator'), 'demo Skywriter operator account exists');
+    $demoSkywriterBundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    foreach (['skywriterVirtualMachines', 'skywriterVolumes', 'skywriterSnapshots', 'skywriterVmSpecs', 'skywriterVmPools', 'skywriterTemplates', 'skywriterIsos', 'skywriterQuotas', 'skywriterUsageRollups', 'skywriterSecretRefs'] as $sectionName) {
+        ok(array_key_exists($sectionName, $demoSkywriterBundle['sections']), 'demo Skywriter tenant section exported: ' . $sectionName);
+    }
+    same(1, count($demoSkywriterBundle['sections']['skywriterSecretRefs'] ?? []), 'demo export keeps only tenant-scoped secret reference metadata');
+    ok(!array_key_exists('skywriterFleet', $demoSkywriterBundle['sections']) && !str_contains((string) json_encode($demoSkywriterBundle['sections']), 'BEGIN PRIVATE KEY'), 'demo Skywriter export excludes platform fleet and secret material');
+
     expectHttp(fn () => $app->demoSeeder->seedAdditionalTenant($adminCtx->user), 409, 'demo_tenant_exists');
     expectHttp(fn () => $app->tenantService->delete($demoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 403, 'forbidden');
     expectHttp(fn () => $app->tenantService->delete($masterDemoCtx, $tenant->id, ['confirmSlug' => $tenant->slug]), 409, 'tenant_active');
@@ -3844,8 +3895,29 @@ test('demo tenant can be added to an existing installation, switched to and perm
     same([], $app->saleSailRepo->companiesForTenant($tenant->id));
     same([], $app->saleSailRepo->contactsForTenant($tenant->id));
     same([], $app->saleSailRepo->activitiesForTenant($tenant->id));
+    same([], $app->skywriterRepo->vmsForTenant($tenant->id));
+    same([], $app->skywriterRepo->volumesForTenant($tenant->id));
+    same([], $app->skywriterRepo->snapshotsForTenant($tenant->id));
+    same([], $app->skywriterRepo->quotasForTenant($tenant->id));
+    same([], $app->skywriterRepo->secretRefsForTenant($tenant->id));
+    same([], $app->skywriterRepo->usageRecordsForTenant($tenant->id));
+    same([], $app->skywriterRepo->usageRollupsForTenant($tenant->id));
+    same([], $app->skywriterRepo->operationsForTenant($tenant->id));
+    ok($app->skywriterRepo->findSite((string) ($demoSkywriterHosts['items'][0]['siteId'] ?? '')) !== null, 'demo Skywriter platform fleet survives tenant deletion');
     ok($app->tenantsRepo->find($adminCtx->tenant->id) !== null, 'other tenant untouched');
     ok($app->usersRepo->findById($adminCtx->user->id) !== null, 'master admin untouched');
+
+    // Clean up demo platform fleet fixtures so later tests start from an empty fleet.
+    foreach ($app->skywriterRepo->hostConfigs() as $row) if ($row->name === 'Northwind Demo KVM Profile') $app->skywriterRepo->deleteHostConfig($row->id);
+    foreach ($app->skywriterRepo->hostImages() as $row) if ($row->name === 'Rocky Linux 9 KVM' && $row->version === '9.4') $app->skywriterRepo->deleteHostImage($row->id);
+    foreach ($app->skywriterRepo->hosts() as $row) if (in_array($row->name, ['Northwind Demo KVM 01', 'Northwind Demo KVM 02'], true)) $app->skywriterRepo->deleteHost($row->id);
+    foreach ($app->skywriterRepo->storagePools() as $row) if ($row->name === 'Northwind Demo NVMe') $app->skywriterRepo->deleteStoragePool($row->id);
+    foreach ($app->skywriterRepo->storageClusters() as $row) if ($row->name === 'Northwind Demo Ceph') $app->skywriterRepo->deleteStorageCluster($row->id);
+    foreach ($app->skywriterRepo->subnets() as $row) if ($row->name === 'Northwind Demo VM Subnet') $app->skywriterRepo->deleteSubnet($row->id);
+    foreach ($app->skywriterRepo->networks() as $row) if ($row->name === 'Northwind Demo VM Network') $app->skywriterRepo->deleteNetwork($row->id);
+    foreach ($app->skywriterRepo->fabricProfiles() as $row) if ($row->name === 'Northwind Demo OVN Fabric') $app->skywriterRepo->deleteFabricProfile($row->id);
+    foreach ($app->skywriterRepo->clusters() as $row) if ($row->name === 'Northwind Demo Cluster') $app->skywriterRepo->deleteCluster($row->id);
+    foreach ($app->skywriterRepo->sites() as $row) if ($row->name === 'Northwind Demo London') $app->skywriterRepo->deleteSite($row->id);
 });
 
 test('durable job service redacts payloads, enforces idempotency, retries/dead-letters with backoff, runs core handlers and purges with tenants', function () use ($app, &$adminCtx, &$tenantAdmin, &$tenantB): void {
@@ -28944,6 +29016,189 @@ test('Skywriter usage ingestion validates records, dedupes, rolls up, summarizes
     $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
     same([], $app->skywriterRepo->usageRollupsForTenant($tenant->id));
     same([], $app->skywriterRepo->usageRecordsForTenant($tenant->id));
+});
+
+
+echo "\nSkywriter stage 1 integrated local mock-provider flow\n";
+
+test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, approval/lease callbacks, usage, secrets and lifecycle', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Stage1 ' . $tag, 'slug' => 'skywriter-stage1-' . $tag,
+        'supportEmail' => 'sky.stage1.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $operator = $app->userService->create($ctx, [
+        'name' => 'Stage1 Operator ' . $tag, 'email' => 'stage1.operator.' . $tag . '@example.test',
+        'role' => 'app:skywriter:tenant_operator', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $operatorCtx = $app->auth->contextForUser($operator, $tenant->id);
+    $approver = $app->userService->create($ctx, [
+        'name' => 'Stage1 Approver ' . $tag, 'email' => 'stage1.approver.' . $tag . '@example.test',
+        'role' => 'app:skywriter:approver', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $approverCtx = $app->auth->contextForUser($approver, $tenant->id);
+
+    // Fleet + ILA pointer + storage/network + VM shell/console via local mock provider.
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Stage1 Site ' . $tag, 'location' => 'London']);
+    $siteId = (string) $site['id'];
+    same('ready', $site['status']);
+    same('succeeded', $site['operation']['status'] ?? null);
+    $cluster = $app->skywriterService->createCluster($ctx, ['name' => 'Stage1 Cluster ' . $tag, 'siteId' => $siteId]);
+    $clusterId = (string) $cluster['id'];
+    $host = $app->skywriterService->createHost($ctx, [
+        'name' => 'Stage1 Host ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId,
+        'hostname' => 'stage1-host.' . $tag . '.example', 'cpuCores' => 16, 'memoryGiB' => 64,
+        'ilaRef' => ['id' => 'ila-stage1-' . $tag, 'url' => 'https://ila.example/hosts/ila-stage1-' . $tag, 'label' => 'Stage1 Host'],
+    ]);
+    $hostId = (string) $host['id'];
+    $enrolledHost = $app->skywriterService->enrollHost($ctx, $hostId);
+    same('enrolled', $enrolledHost['state'] ?? null);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Stage1 Ceph ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Stage1 Pool ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 256]);
+    $poolId = (string) $pool['id'];
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'Stage1 Net ' . $tag, 'siteId' => $siteId, 'vlan' => 240]);
+    $networkId = (string) $network['id'];
+    $subnet = $app->skywriterService->createSubnet($ctx, ['name' => 'Stage1 Subnet ' . $tag, 'networkId' => $networkId, 'cidr' => '10.240.0.0/24', 'gateway' => '10.240.0.1']);
+    $subnetId = (string) $subnet['id'];
+    $volume = $app->skywriterService->createVolume($ctx, ['name' => 'Stage1 Vol ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 20]);
+    $volumeId = (string) $volume['id'];
+    $quota = $app->skywriterService->createQuota($ctx, ['name' => 'Stage1 Quota ' . $tag, 'resourceType' => 'vcpu', 'limitValue' => 8, 'siteId' => $siteId]);
+    $vm = $app->skywriterService->createVm($ctx, [
+        'name' => 'Stage1 VM ' . $tag, 'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $hostId,
+        'cpuCores' => 2, 'memoryGiB' => 4, 'firmware' => 'uefi', 'tpmEnabled' => true,
+        'disks' => [['sizeGiB' => 10, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+        'nics' => [['networkId' => $networkId, 'subnetId' => $subnetId, 'model' => 'virtio']],
+    ]);
+    $vmId = (string) $vm['id'];
+    same('defined', $vm['state']);
+    $attached = $app->skywriterService->attachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]);
+    same([$volumeId], $attached['attachedVolumeIds'] ?? []);
+    $started = $app->skywriterService->startVm($operatorCtx, $vmId);
+    same('running', $started['state']);
+    same('running', $started['observedState']);
+    $console = $app->skywriterService->requestConsole($operatorCtx, $vmId, ['protocol' => 'vnc']);
+    $consoleToken = (string) ($console['token'] ?? '');
+    ok($consoleToken !== '');
+    $consoleStarted = $app->skywriterService->startConsoleSession($operatorCtx, (string) ($console['session']['id'] ?? ''), ['token' => $consoleToken, 'origin' => 'https://tickets.example']);
+    same('active', $consoleStarted['status'] ?? null);
+    $consoleEnded = $app->skywriterService->endConsoleSession($operatorCtx, (string) ($console['session']['id'] ?? ''));
+    same('ended', $consoleEnded['status'] ?? null);
+
+    // Governance flow: gated delete -> shared approval -> lease -> provider callback/observation.
+    $gatedData = $app->itsm->all();
+    $gatedData['skywriter']['vmGates']['delete']['requireApproval'] = true;
+    $gatedService = new \TinyTickets\Services\SkywriterService(
+        $app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), new \TinyTickets\Support\ItsmConfig($gatedData),
+        $app->workspacePlugins, $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService,
+        false, null, $app->appGrants, $app->approvalService,
+        static fn (string $tid, string $pid): bool => false
+    );
+    $gateError = expectHttp(fn () => $gatedService->deleteVm($operatorCtx, $vmId), 409, 'approval_required');
+    $opId = (string) ($gateError->details['operationId'] ?? '');
+    $approvalId = (string) ($gateError->details['approvalId'] ?? '');
+    ok($opId !== '' && $approvalId !== '');
+    $inbox = $app->approvalService->inbox($approverCtx, ['skywriter_operation']);
+    ok(($inbox['total'] ?? 0) >= 1, 'pending Skywriter approval appears in approver inbox');
+    $decided = $app->skywriterService->decideOperationApproval($approverCtx, $opId, ['action' => 'approve', 'note' => 'Stage 1 integrated approval']);
+    same('approved', $decided['approval']['status'] ?? null);
+    same('approved', $decided['operation']['status'] ?? null);
+    $leaseResult = $app->skywriterService->acquireLease($operatorCtx, $opId, ['holder' => 'stage1-worker', 'ttlSeconds' => 120]);
+    $leaseId = (string) ($leaseResult['lease']['id'] ?? '');
+    $leaseToken = (string) ($leaseResult['token'] ?? '');
+    $epoch = (int) ($leaseResult['lease']['epoch'] ?? 0);
+    ok($leaseId !== '' && $leaseToken !== '' && $epoch >= 1);
+    same('leased', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+
+    $credential = $app->platformService->createAppCredential($ctx, 'skywriter', [
+        'providerApp' => 'skywriter', 'name' => 'Stage1 provider worker ' . $tag,
+        'actorless' => true, 'scopes' => ['provider.observed', 'provider.operations', 'provider.usage'],
+    ]);
+    $issued = $app->appTokens->issueClientCredentials(['clientId' => (string) $credential['clientId'], 'clientSecret' => (string) $credential['clientSecret']]);
+    $bearer = (string) $issued['token'];
+    $callback = function (string $kind, array $body, string $idem) use ($app, $bearer): array {
+        $_SESSION = [];
+        $headers = ['authorization' => 'Bearer ' . $bearer, 'accept' => 'application/json', 'content-type' => 'application/json', 'x-idempotency-key' => $idem];
+        $request = new \TinyTickets\Core\Request('POST', '/api/skywriter/provider/' . $kind, [], $headers, json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), [], '127.0.0.1');
+        $response = @$app->handle($request);
+        $app->auth->setRequest(null);
+        $_SESSION = [];
+        return [$response->status, $response->data];
+    };
+    [$status, $runResult] = $callback('operations', [
+        'operationId' => $opId, 'status' => 'running', 'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => $epoch,
+    ], 'stage1-op-run-' . $tag);
+    same(200, $status, 'leased provider running callback accepted: ' . json_encode($runResult));
+    same('running', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    [$status, $doneResult] = $callback('operations', [
+        'operationId' => $opId, 'status' => 'succeeded', 'observedGeneration' => (int) (($gateError->details['desiredGeneration'] ?? 1)),
+        'leaseId' => $leaseId, 'leaseToken' => $leaseToken, 'epoch' => $epoch, 'result' => ['note' => 'stage1 completion'],
+    ], 'stage1-op-done-' . $tag);
+    same(200, $status, 'leased provider completion callback accepted: ' . json_encode($doneResult));
+    same('succeeded', $app->skywriterRepo->findOperation($tenant->id, $opId)?->status);
+    same('released', $app->skywriterRepo->findLease($tenant->id, $leaseId)?->status);
+
+    $vmRecord = $app->skywriterRepo->findVm($tenant->id, $vmId);
+    [$status, $observed] = $callback('observed', [
+        'resourceType' => 'virtual_machine', 'resourceId' => $vmId, 'siteId' => $siteId,
+        'desiredGeneration' => (int) ($vmRecord?->desiredGeneration ?? 2), 'observedGeneration' => (int) ($vmRecord?->desiredGeneration ?? 2),
+        'state' => 'running', 'providerStatus' => 'running', 'observed' => ['provider' => 'local-mock', 'apiToken' => 'stage1-secret-' . $tag],
+    ], 'stage1-vm-obs-' . $tag);
+    same(200, $status, 'observed callback accepted: ' . json_encode($observed));
+    $storedVm = $app->skywriterRepo->findVm($tenant->id, $vmId);
+    same('running', $storedVm?->observedState);
+    ok(!str_contains((string) json_encode($storedVm?->observed ?? []), 'stage1-secret-' . $tag), 'observed callback strips secret content');
+
+    $usageBody = ['records' => [[
+        'siteId' => $siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vmId,
+        'metric' => 'compute.vcpu', 'quantity' => 6.0, 'unit' => 'vcpu_hour',
+        'periodStart' => '2026-12-25T00:00:00Z', 'periodEnd' => '2026-12-26T00:00:00Z',
+        'source' => 'provider', 'idempotencyKey' => 'stage1-usage-' . $tag,
+        'metadata' => ['region' => 'eu'], 'secretToken' => 'stage1-usage-secret-' . $tag,
+    ]]];
+    [$status, $usageResult] = $callback('usage', $usageBody, 'stage1-usage-cb-' . $tag);
+    same(200, $status, 'usage callback accepted: ' . json_encode($usageResult));
+    same(1, $usageResult['data']['ingestedCount'] ?? null);
+    $demoUsage = $app->skywriterService->listUsage($ctx, ['resourceId' => $vmId]);
+    same(1, $demoUsage['total'] ?? null);
+    same(6.0, $demoUsage['items'][0]['quantity'] ?? null);
+    same('disabled', $demoUsage['billing']['mode'] ?? null);
+
+    // Metadata-only secret reference + audit/events safety + tenant lifecycle.
+    $secretRef = $app->skywriterService->createSecretRef($ctx, [
+        'name' => 'Stage1 Object Store ' . $tag, 'provider' => 'openbao', 'purpose' => 'object_store', 'scope' => 'tenant',
+        'path' => 'skywriter/tenants/stage1-' . $tag . '/object-store', 'key' => 'access_locator',
+    ]);
+    same(false, $secretRef['hasValue'] ?? null);
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['site.created', 'virtual_machine.transitioned', 'console_session.requested', 'approval.requested', 'approval.decided', 'operation.approved', 'lease.acquired', 'operation.succeeded', 'lease.released', 'observation.recorded', 'provider.usage_received', 'usage.recorded', 'secret_ref.created'] as $action) {
+        ok(in_array($action, $auditActions, true), 'stage 1 integrated audit projection present: ' . $action);
+    }
+    $auditRaw = (string) json_encode($app->skywriterService->auditLog($ctx)['items']);
+    ok(!str_contains($auditRaw, 'stage1-secret-' . $tag) && !str_contains($auditRaw, 'stage1-usage-secret-' . $tag) && !str_contains($auditRaw, $leaseToken) && !str_contains($auditRaw, $consoleToken), 'stage 1 audit excludes secrets, tokens and raw logs');
+
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    foreach (['skywriterVirtualMachines', 'skywriterVolumes', 'skywriterQuotas', 'skywriterUsageRollups', 'skywriterSecretRefs'] as $sectionName) {
+        ok(array_key_exists($sectionName, $bundle['sections']), 'stage 1 tenant bundle section present: ' . $sectionName);
+    }
+    ok(!array_key_exists('skywriterFleet', $bundle['sections']) && !str_contains((string) json_encode($bundle['sections']), $consoleToken) && !str_contains((string) json_encode($bundle['sections']), $leaseToken), 'stage 1 bundle excludes platform fleet and operational tokens');
+
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->vmsForTenant($tenant->id));
+    same([], $app->skywriterRepo->volumesForTenant($tenant->id));
+    same([], $app->skywriterRepo->usageRollupsForTenant($tenant->id));
+    same([], $app->skywriterRepo->secretRefsForTenant($tenant->id));
+    ok($app->skywriterRepo->findSite($siteId) !== null, 'stage 1 platform fleet survives tenant deletion');
+
+    $app->skywriterRepo->deleteSubnet($subnetId);
+    $app->skywriterRepo->deleteNetwork($networkId);
+    $app->skywriterRepo->deleteStoragePool($poolId);
+    $app->skywriterRepo->deleteStorageCluster((string) $storageCluster['id']);
+    $app->skywriterRepo->deleteHost($hostId);
+    $app->skywriterRepo->deleteCluster($clusterId);
+    $app->skywriterRepo->deleteSite($siteId);
 });
 
 echo "\n----------------------------------------\n";

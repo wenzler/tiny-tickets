@@ -74,6 +74,7 @@ final class DemoSeeder
     private array $incidentsByService = [];
     /** @var array<string, array<string, string>> */
     private array $demoListValueIds = [];
+    private ?UserDTO $masterUser = null;
 
     public function __construct(private readonly App $app)
     {
@@ -106,6 +107,7 @@ final class DemoSeeder
             'authBackend' => 'local',
         ]);
         $tenant = $setup['tenant'];
+        $this->masterUser = $setup['user'];
         $this->tenantId = $tenant->id;
         $this->tenantSlug = $tenant->slug;
         $this->tenantName = $tenant->name;
@@ -146,6 +148,7 @@ final class DemoSeeder
         }
         $this->resetState();
         $this->nowTs = time();
+        $this->masterUser = $masterUser;
 
         $masterCtx = $this->app->auth->contextForUser($masterUser);
         $slug = 'northwind-demo';
@@ -205,6 +208,7 @@ final class DemoSeeder
         $this->networks = [];
         $this->switches = [];
         $this->incidentsByService = [];
+        $this->masterUser = null;
     }
 
     private function createDemoUser(string $serviceDeskGroupId): void
@@ -285,6 +289,8 @@ final class DemoSeeder
             ['demo-governance-auditor', 'demo-governance-auditor@northwind.example', 'Demo Governance Auditor', 'Governance Auditor', ['core:governance_auditor'], []],
             ['demo-sales-rep', 'demo-sales-rep@northwind.example', 'Demo Sales Rep', 'Sales Representative', ['app:sale_sail:sales_rep'], [$this->groups['sales']['id'] ?? '']],
             ['demo-sales-manager', 'demo-sales-manager@northwind.example', 'Demo Sales Manager', 'Sales Manager', ['app:sale_sail:sales_manager'], [$this->groups['sales']['id'] ?? '']],
+            ['demo-skywriter-operator', 'demo-skywriter-operator@northwind.example', 'Demo Skywriter Operator', 'Skywriter Tenant Operator', ['app:skywriter:tenant_operator'], [$servicedesk]],
+            ['demo-skywriter-approver', 'demo-skywriter-approver@northwind.example', 'Demo Skywriter Approver', 'Skywriter Approver', ['app:skywriter:approver'], [$servicedesk]],
         ];
         foreach ($defs as [$login, $email, $name, $title, $roles, $groupIds]) {
             if ($this->demoAccountExists($email)) {
@@ -328,6 +334,7 @@ final class DemoSeeder
         $this->seedVerificationWorkPlaza();
         $this->seedSaleSail();
         $this->seedVerificationPrivacy();
+        $this->seedSkywriter();
         $this->seedAppCredentials();
         $this->seedGovernanceLifecycle();
         $this->seedGovernanceCompliance();
@@ -2321,6 +2328,468 @@ final class DemoSeeder
         }
     }
 
+    /**
+     * Stage 1 Skywriter demo fixtures using the deterministic local provider:
+     * platform fleet site/cluster/KVM hosts with ILA pointers, host image/config,
+     * storage/network/volume/snapshot, VM spec/pool/template/ISO, running and
+     * stopped VM shells, a pending high-risk approval/requested operation,
+     * metadata-only secret references, usage rollups and quotas. No external
+     * infrastructure or secret values are involved.
+     */
+    private function seedSkywriter(): void
+    {
+        try {
+            if ($this->masterUser === null) {
+                return;
+            }
+            $tenantId = $this->tenantId;
+            $this->app->store->mutateTenant($tenantId, 'workspace_plugins.json', static function (array &$doc): void {
+                $enabled = is_array($doc['enabled'] ?? null) ? array_values(array_map('strval', $doc['enabled'])) : [];
+                foreach (['tiny_tickets', 'work_plaza', 'scope_crepe', 'doc_drawer', 'sale_sail', 'skywriter'] as $id) {
+                    if (!in_array($id, $enabled, true)) $enabled[] = $id;
+                }
+                $doc['version'] = 1;
+                $doc['appsVersion'] = 2;
+                $doc['enabled'] = array_values(array_unique($enabled));
+                $doc['updatedAt'] = Dates::now();
+            }, ['version' => 1, 'enabled' => []]);
+
+            $ctx = $this->app->auth->contextForUser($this->masterUser, $tenantId);
+            $repo = $this->app->skywriterRepo;
+            $svc = $this->app->skywriterService;
+
+            $site = null;
+            foreach ($repo->sites() as $row) {
+                if ($row->name === 'Northwind Demo London') { $site = $row; break; }
+            }
+            if ($site === null) {
+                $created = $svc->createSite($ctx, [
+                    'name' => 'Northwind Demo London', 'location' => 'London, UK',
+                    'description' => 'Northwind demo stage 1 Skywriter site (local mock provider).',
+                ]);
+                $site = $repo->findSite((string) ($created['id'] ?? ''));
+            }
+            $siteId = $site?->id ?? '';
+            if ($siteId === '') return;
+
+            $cluster = null;
+            foreach ($repo->clusters() as $row) {
+                if ($row->siteId === $siteId && $row->name === 'Northwind Demo Cluster') { $cluster = $row; break; }
+            }
+            if ($cluster === null) {
+                $created = $svc->createCluster($ctx, ['name' => 'Northwind Demo Cluster', 'siteId' => $siteId, 'description' => 'Demo KVM cluster.']);
+                $cluster = $repo->findCluster((string) ($created['id'] ?? ''));
+            }
+            $clusterId = $cluster?->id ?? '';
+
+            $image = null;
+            foreach ($repo->hostImages() as $row) {
+                if ($row->name === 'Rocky Linux 9 KVM' && $row->version === '9.4') { $image = $row; break; }
+            }
+            if ($image === null) {
+                $created = $svc->createHostImage($ctx, [
+                    'name' => 'Rocky Linux 9 KVM', 'version' => '9.4', 'format' => 'qcow2',
+                    'sourceUrl' => 'https://images.northwind.example/rocky-9.4.qcow2',
+                    'checksum' => 'sha256:demo9kvmimage', 'sizeGiB' => 10,
+                    'description' => 'Demo KVM host image metadata (no credentials).',
+                ]);
+                $image = $repo->findHostImage((string) ($created['id'] ?? ''));
+            }
+            $imageId = $image?->id ?? '';
+
+            $host1 = null;
+            foreach ($repo->hosts() as $row) {
+                if ($row->siteId === $siteId && $row->name === 'Northwind Demo KVM 01') { $host1 = $row; break; }
+            }
+            if ($host1 === null) {
+                $created = $svc->createHost($ctx, [
+                    'name' => 'Northwind Demo KVM 01', 'siteId' => $siteId, 'clusterId' => $clusterId,
+                    'hostname' => 'kvm-01.northwind.example', 'description' => 'Primary demo KVM host.',
+                    'cpuCores' => 32, 'memoryGiB' => 256,
+                    'ilaRef' => [
+                        'id' => 'ila-demo-kvm-01', 'url' => 'https://ila.northwind.example/hosts/ila-demo-kvm-01',
+                        'label' => 'Northwind Demo KVM 01',
+                    ],
+                ]);
+                $host1 = $repo->findHost((string) ($created['id'] ?? ''));
+            }
+            if ($host1 !== null && $host1->state === 'quarantined') {
+                $enrolled = $svc->enrollHost($ctx, $host1->id);
+                $available = $svc->transitionHost($ctx, $host1->id, ['state' => 'available']);
+                $svc->transitionHost($ctx, $host1->id, ['state' => 'ready']);
+                $host1 = $repo->findHost($host1->id) ?? $host1;
+            }
+            $host1Id = $host1?->id ?? '';
+
+            $host2 = null;
+            foreach ($repo->hosts() as $row) {
+                if ($row->siteId === $siteId && $row->name === 'Northwind Demo KVM 02') { $host2 = $row; break; }
+            }
+            if ($host2 === null) {
+                $created = $svc->createHost($ctx, [
+                    'name' => 'Northwind Demo KVM 02', 'siteId' => $siteId, 'clusterId' => $clusterId,
+                    'hostname' => 'kvm-02.northwind.example', 'description' => 'Quarantined demo KVM host awaiting enrollment.',
+                    'state' => 'quarantined', 'cpuCores' => 16, 'memoryGiB' => 128,
+                    'ilaRef' => [
+                        'id' => 'ila-demo-kvm-02', 'url' => 'https://ila.northwind.example/hosts/ila-demo-kvm-02',
+                        'label' => 'Northwind Demo KVM 02',
+                    ],
+                ]);
+                $host2 = $repo->findHost((string) ($created['id'] ?? ''));
+            }
+            $host2Id = $host2?->id ?? '';
+
+            $fabric = null;
+            foreach ($repo->fabricProfiles() as $row) {
+                if ($row->name === 'Northwind Demo OVN Fabric') { $fabric = $row; break; }
+            }
+            if ($fabric === null) {
+                $created = $svc->createFabricProfile($ctx, [
+                    'name' => 'Northwind Demo OVN Fabric', 'provider' => 'ovn', 'status' => 'active',
+                    'description' => 'Demo overlay fabric profile.',
+                ]);
+                $fabric = $repo->findFabricProfile((string) ($created['id'] ?? ''));
+            }
+            $fabricId = $fabric?->id ?? '';
+
+            $config = null;
+            foreach ($repo->hostConfigs() as $row) {
+                if ($row->name === 'Northwind Demo KVM Profile') { $config = $row; break; }
+            }
+            if ($config === null) {
+                $svc->createHostConfig($ctx, [
+                    'name' => 'Northwind Demo KVM Profile', 'siteId' => $siteId, 'clusterId' => $clusterId,
+                    'imageId' => $imageId, 'bootMode' => 'pxe', 'cpuCores' => 32, 'memoryGiB' => 256,
+                    'numaEnabled' => true, 'networkProfile' => 'Northwind Demo VM Network',
+                    'storageProfile' => 'Northwind Demo NVMe', 'description' => 'Demo host configuration profile.',
+                ]);
+            }
+
+            $storageCluster = null;
+            foreach ($repo->storageClusters() as $row) {
+                if ($row->siteId === $siteId && $row->name === 'Northwind Demo Ceph') { $storageCluster = $row; break; }
+            }
+            if ($storageCluster === null) {
+                $created = $svc->createStorageCluster($ctx, [
+                    'name' => 'Northwind Demo Ceph', 'siteId' => $siteId, 'backend' => 'ceph',
+                    'description' => 'Demo Ceph storage cluster.',
+                ]);
+                $storageCluster = $repo->findStorageCluster((string) ($created['id'] ?? ''));
+            }
+            $storageClusterId = $storageCluster?->id ?? '';
+
+            $storagePool = null;
+            foreach ($repo->storagePools() as $row) {
+                if ($row->storageClusterId === $storageClusterId && $row->name === 'Northwind Demo NVMe') { $storagePool = $row; break; }
+            }
+            if ($storagePool === null) {
+                $created = $svc->createStoragePool($ctx, [
+                    'name' => 'Northwind Demo NVMe', 'storageClusterId' => $storageClusterId, 'deviceClass' => 'nvme',
+                    'replication' => 3, 'capacityGiB' => 4096, 'placementPolicy' => 'NVMe hosts with rack failure domain',
+                    'description' => 'Demo NVMe storage pool.',
+                ]);
+                $storagePool = $repo->findStoragePool((string) ($created['id'] ?? ''));
+            }
+            $storagePoolId = $storagePool?->id ?? '';
+
+            $network = null;
+            foreach ($repo->networks() as $row) {
+                if ($row->siteId === $siteId && $row->name === 'Northwind Demo VM Network') { $network = $row; break; }
+            }
+            if ($network === null) {
+                $created = $svc->createNetwork($ctx, [
+                    'name' => 'Northwind Demo VM Network', 'siteId' => $siteId, 'fabricProfileId' => $fabricId,
+                    'vlan' => 120, 'mtu' => 1500, 'status' => 'active', 'description' => 'Demo VM tenant network.',
+                ]);
+                $network = $repo->findNetwork((string) ($created['id'] ?? ''));
+            }
+            $networkId = $network?->id ?? '';
+
+            $subnet = null;
+            foreach ($repo->subnets() as $row) {
+                if ($row->networkId === $networkId && $row->name === 'Northwind Demo VM Subnet') { $subnet = $row; break; }
+            }
+            if ($subnet === null) {
+                $created = $svc->createSubnet($ctx, [
+                    'name' => 'Northwind Demo VM Subnet', 'networkId' => $networkId, 'cidr' => '10.120.0.0/24',
+                    'gateway' => '10.120.0.1', 'dnsServers' => ['10.120.0.2'],
+                    'allocationStart' => '10.120.0.10', 'allocationEnd' => '10.120.0.200',
+                    'dhcpEnabled' => true, 'status' => 'active', 'description' => 'Demo VM subnet.',
+                ]);
+                $subnet = $repo->findSubnet((string) ($created['id'] ?? ''));
+            }
+            $subnetId = $subnet?->id ?? '';
+
+            $volume = null;
+            foreach ($repo->volumesForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-root-01') { $volume = $row; break; }
+            }
+            if ($volume === null) {
+                $created = $svc->createVolume($ctx, [
+                    'name' => 'northwind-demo-root-01', 'storagePoolId' => $storagePoolId, 'sizeGiB' => 40, 'iops' => 5000,
+                    'encrypted' => true, 'description' => 'Demo root volume.',
+                ]);
+                $volume = $repo->findVolume($tenantId, (string) ($created['id'] ?? ''));
+            }
+            $volumeId = $volume?->id ?? '';
+
+            $snapshot = null;
+            foreach ($repo->snapshotsForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-root-01-snap') { $snapshot = $row; break; }
+            }
+            if ($snapshot === null && $volumeId !== '') {
+                $created = $svc->createSnapshot($ctx, [
+                    'name' => 'northwind-demo-root-01-snap', 'volumeId' => $volumeId,
+                    'description' => 'Demo volume snapshot.',
+                ]);
+                $snapshot = $repo->findSnapshot($tenantId, (string) ($created['id'] ?? ''));
+            }
+
+            $vmConfig = [
+                'siteId' => $siteId, 'clusterId' => $clusterId, 'hostId' => $host1Id !== '' ? $host1Id : null,
+                'cpuCores' => 2, 'memoryGiB' => 4, 'numaEnabled' => false, 'firmware' => 'uefi', 'tpmEnabled' => true,
+                'bootOrder' => ['disk', 'network'],
+                'disks' => [['sizeGiB' => 20, 'storagePoolId' => $storagePoolId, 'bus' => 'virtio']],
+                'nics' => [['networkId' => $networkId, 'model' => 'virtio'] + ($subnetId !== '' ? ['subnetId' => $subnetId] : [])],
+            ];
+            $spec = null;
+            foreach ($repo->vmSpecsForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Demo Small') { $spec = $row; break; }
+            }
+            if ($spec === null) {
+                $created = $svc->createVmSpec($ctx, array_merge($vmConfig, [
+                    'name' => 'Northwind Demo Small',
+                    'description' => 'Demo 2 vCPU / 4 GiB VM specification.',
+                    'hostId' => $host1Id !== '' ? $host1Id : null,
+                ]));
+                $spec = $repo->findVmSpec($tenantId, (string) ($created['id'] ?? ''));
+            }
+            $specId = $spec?->id ?? '';
+
+            $pool = null;
+            foreach ($repo->vmPoolsForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Demo Compute Pool') { $pool = $row; break; }
+            }
+            if ($pool === null) {
+                $created = $svc->createVmPool($ctx, [
+                    'name' => 'Northwind Demo Compute Pool', 'siteId' => $siteId, 'status' => 'active',
+                    'maxVms' => 10, 'vcpuLimit' => 40, 'memoryGiBLimit' => 80,
+                    'description' => 'Demo VM capacity pool.',
+                ]);
+                $pool = $repo->findVmPool($tenantId, (string) ($created['id'] ?? ''));
+            }
+            $poolId = $pool?->id ?? '';
+
+            $iso = null;
+            foreach ($repo->isosForTenant($tenantId) as $row) {
+                if ($row->name === 'Rocky Linux 9.4 DVD') { $iso = $row; break; }
+            }
+            if ($iso === null) {
+                $created = $svc->createIso($ctx, [
+                    'name' => 'Rocky Linux 9.4 DVD', 'version' => '9.4',
+                    'sourceUrl' => 'https://images.northwind.example/rocky-9.4-dvd.iso',
+                    'checksum' => 'sha256:demo9isodvd', 'sizeGiB' => 2, 'active' => true,
+                    'description' => 'Demo installation ISO metadata.',
+                ]);
+                $iso = $repo->findIso($tenantId, (string) ($created['id'] ?? ''));
+            }
+
+            $template = null;
+            foreach ($repo->templatesForTenant($tenantId) as $row) {
+                if ($row->name === 'Northwind Demo Web Template') { $template = $row; break; }
+            }
+            if ($template === null) {
+                $created = $svc->createTemplate($ctx, array_merge($vmConfig, [
+                    'name' => 'Northwind Demo Web Template', 'description' => 'Demo web server template.', 'status' => 'active',
+                ]));
+                $template = $repo->findTemplate($tenantId, (string) ($created['id'] ?? ''));
+            }
+
+            $vm1 = null;
+            foreach ($repo->vmsForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-web-01') { $vm1 = $row; break; }
+            }
+            if ($vm1 === null && $specId !== '') {
+                $created = $svc->createVm($ctx, array_merge($vmConfig, [
+                    'name' => 'northwind-demo-web-01', 'description' => 'Running demo web server VM.',
+                    'vmSpecId' => $specId, 'vmPoolId' => $poolId,
+                ]));
+                $vm1 = $repo->findVm($tenantId, (string) ($created['id'] ?? ''));
+                if ($vm1 !== null && $volumeId !== '') {
+                    $svc->attachVmVolume($ctx, $vm1->id, ['volumeId' => $volumeId]);
+                    $vm1 = $repo->findVm($tenantId, $vm1->id) ?? $vm1;
+                }
+                if ($vm1 !== null) {
+                    $svc->startVm($ctx, $vm1->id);
+                    $vm1 = $repo->findVm($tenantId, $vm1->id) ?? $vm1;
+                }
+            }
+            if ($vm1 !== null && $vm1->observedState === 'running') {
+                $hasConsoleSession = false;
+                foreach ($repo->consoleSessionsForTenant($tenantId) as $sessionRow) {
+                    if ($sessionRow->vmId === $vm1->id) { $hasConsoleSession = true; break; }
+                }
+                if (!$hasConsoleSession) {
+                    try {
+                        $console = $svc->requestConsole($ctx, $vm1->id, ['protocol' => 'vnc']);
+                        $consoleToken = (string) ($console['token'] ?? '');
+                        $consoleSessionId = (string) ($console['session']['id'] ?? '');
+                        if ($consoleToken !== '' && $consoleSessionId !== '') {
+                            $svc->startConsoleSession($ctx, $consoleSessionId, ['token' => $consoleToken, 'origin' => 'https://tickets.example']);
+                            $svc->endConsoleSession($ctx, $consoleSessionId);
+                        }
+                    } catch (\Throwable $e) {
+                        error_log('[tiny-tickets] Skywriter console demo fixture skipped: ' . $e->getMessage());
+                    }
+                }
+            }
+
+            $vm2 = null;
+            foreach ($repo->vmsForTenant($tenantId) as $row) {
+                if ($row->name === 'northwind-demo-web-02') { $vm2 = $row; break; }
+            }
+            if ($vm2 === null && $template !== null) {
+                $created = $svc->createVm($ctx, [
+                    'name' => 'northwind-demo-web-02', 'description' => 'Stopped demo web server VM.',
+                    'templateId' => $template->id, 'vmPoolId' => $poolId,
+                ]);
+                $vm2 = $repo->findVm($tenantId, (string) ($created['id'] ?? ''));
+                if ($vm2 !== null) {
+                    $svc->startVm($ctx, $vm2->id);
+                    $svc->stopVm($ctx, $vm2->id);
+                    $vm2 = $repo->findVm($tenantId, $vm2->id) ?? $vm2;
+                }
+            }
+
+            // Quotas show current-vs-limit projections; storage is deliberately near its limit.
+            $quotaDefs = [
+                ['name' => 'Northwind Demo Storage Quota', 'resourceType' => 'storage_gib', 'limitValue' => 100],
+                ['name' => 'Northwind Demo vCPU Quota', 'resourceType' => 'vcpu', 'limitValue' => 16],
+                ['name' => 'Northwind Demo Memory Quota', 'resourceType' => 'memory_gib', 'limitValue' => 32],
+                ['name' => 'Northwind Demo VM Count Quota', 'resourceType' => 'vm_count', 'limitValue' => 10],
+            ];
+            foreach ($quotaDefs as $quotaDef) {
+                $exists = false;
+                foreach ($repo->quotasForTenant($tenantId) as $row) {
+                    if ($row->name === $quotaDef['name']) { $exists = true; break; }
+                }
+                if (!$exists) {
+                    $svc->createQuota($ctx, $quotaDef + ['siteId' => $siteId, 'status' => 'active']);
+                }
+            }
+
+            // Metadata-only secret references (no values; tenant/host/site scopes).
+            $secretDefs = [
+                [
+                    'name' => 'Northwind Demo Object Store', 'description' => 'Metadata locator for demo object storage credentials.',
+                    'provider' => 'openbao', 'purpose' => 'object_store', 'scope' => 'tenant',
+                    'path' => 'skywriter/tenants/northwind-demo/object-store', 'key' => 'access_key_locator',
+                    'version' => '1', 'rotationPolicyDays' => 90, 'lastRotatedAt' => $this->iso(-20),
+                    'lastResolvedAt' => $this->iso(-1), 'metadata' => ['region' => 'eu-west', 'owner' => 'platform-ops'],
+                ],
+                [
+                    'name' => 'Northwind Demo Site Join', 'description' => 'Metadata locator for demo site join token.',
+                    'provider' => 'openbao', 'purpose' => 'site_join', 'scope' => 'site', 'siteId' => $siteId,
+                    'path' => 'skywriter/sites/northwind-demo/join', 'key' => 'token_locator',
+                    'rotationPolicyDays' => 7, 'metadata' => ['owner' => 'platform-ops'],
+                ],
+                [
+                    'name' => 'Northwind Demo BMC KVM 01', 'description' => 'Metadata locator for demo primary KVM BMC credential.',
+                    'provider' => 'vault', 'purpose' => 'bmc', 'scope' => 'host', 'hostId' => $host1Id,
+                    'path' => 'skywriter/hosts/northwind-kvm-01/bmc', 'key' => 'admin_password_locator',
+                    'rotationPolicyDays' => 30, 'metadata' => ['vendor' => 'example'],
+                ],
+            ];
+            foreach ($secretDefs as $secretDef) {
+                if (($secretDef['scope'] ?? '') === 'host' && ($secretDef['hostId'] ?? '') === '') continue;
+                $exists = false;
+                foreach ($repo->secretRefsForTenant($tenantId) as $row) {
+                    if ($row->name === $secretDef['name']) { $exists = true; break; }
+                }
+                if (!$exists) {
+                    $svc->createSecretRef($ctx, $secretDef);
+                }
+            }
+
+            // Stage 1 usage summary fixtures linked to demo resources (idempotent record keys).
+            $periodStart = $this->iso(-2);
+            $periodEnd = $this->iso(-1);
+            $projectId = '';
+            foreach ($this->app->projectsRepo->forTenant($tenantId) as $project) { $projectId = $project->id; break; }
+            $usageRecords = [];
+            $base = [
+                'siteId' => $siteId, 'periodStart' => $periodStart, 'periodEnd' => $periodEnd,
+                'metadata' => ['fixture' => 'northwind-demo'],
+            ];
+            if ($projectId !== '') $base['projectId'] = $projectId;
+            if ($vm1 !== null) {
+                $usageRecords[] = $base + [
+                    'resourceType' => 'virtual_machine', 'resourceId' => $vm1->id,
+                    'metric' => 'compute.vcpu', 'quantity' => 48.0, 'unit' => 'vcpu_hour', 'source' => 'provider',
+                    'idempotencyKey' => 'northwind-demo-vcpu-web-01',
+                ];
+                $usageRecords[] = $base + [
+                    'resourceType' => 'virtual_machine', 'resourceId' => $vm1->id,
+                    'metric' => 'console.session', 'quantity' => 25.0, 'unit' => 'minute', 'source' => 'site',
+                    'idempotencyKey' => 'northwind-demo-console-web-01',
+                ];
+            }
+            if ($volumeId !== '') {
+                $usageRecords[] = $base + [
+                    'resourceType' => 'volume', 'resourceId' => $volumeId,
+                    'metric' => 'storage.block', 'quantity' => 120.0, 'unit' => 'gib_month', 'source' => 'site',
+                    'idempotencyKey' => 'northwind-demo-storage-root-01',
+                ];
+            }
+            if ($networkId !== '') {
+                $usageRecords[] = $base + [
+                    'resourceType' => 'network', 'resourceId' => $networkId,
+                    'metric' => 'network.egress', 'quantity' => 8.5, 'unit' => 'gib', 'source' => 'provider',
+                    'idempotencyKey' => 'northwind-demo-egress-vm-network',
+                ];
+            }
+            if ($usageRecords !== [] && $repo->usageRollupsForTenant($tenantId) === []) {
+                $svc->ingestUsageRecords($ctx, $usageRecords);
+            }
+
+            // Pending shared-approval example for a high-risk VM delete (no deletion occurs).
+            if ($vm2 !== null) {
+                $gatedData = $this->app->itsm->all();
+                $gatedData['skywriter']['vmGates']['delete']['requireApproval'] = true;
+                $gatedService = new SkywriterService(
+                    $repo,
+                    new LocalSkywriterProvider(),
+                    new \TinyTickets\Support\ItsmConfig($gatedData),
+                    $this->app->workspacePlugins,
+                    $this->app->appSettings,
+                    $this->app->authorization,
+                    $this->app->domainEvents,
+                    $this->app->domainAuditService,
+                    false,
+                    null,
+                    $this->app->appGrants,
+                    $this->app->approvalService,
+                    fn (string $tid, string $pid): bool => $this->app->projectsRepo->find($tid, $pid) !== null
+                );
+                $hasPending = false;
+                foreach ($repo->operationsForTenant($tenantId) as $operation) {
+                    if ($operation->status === 'requested' && $operation->approvalId !== '') { $hasPending = true; break; }
+                }
+                if (!$hasPending) {
+                    try {
+                        $gatedService->deleteVm($ctx, $vm2->id);
+                    } catch (HttpException $e) {
+                        if (($e->errorCode ?? '') !== 'approval_required') {
+                            throw $e;
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('[tiny-tickets] Skywriter demo fixtures skipped: ' . $e->getMessage());
+        }
+    }
+
     /** Standing fixture: a Work Plaza service-principal credential bound to an API-only demo service account. */
     private function seedAppCredentials(): void
     {
@@ -2376,6 +2845,8 @@ final class DemoSeeder
                 'demo-governance-auditor@northwind.example' => 'Governance Auditor (read-only approved evidence)',
                 'demo-sales-rep@northwind.example' => 'Sales Representative (Sale Sail)',
                 'demo-sales-manager@northwind.example' => 'Sales Manager (Sale Sail transfers and reports)',
+                'demo-skywriter-operator@northwind.example' => 'Skywriter Tenant Operator (operations and usage summaries)',
+                'demo-skywriter-approver@northwind.example' => 'Skywriter Approver (pending high-risk operation approvals)',
             ],
             'servers' => count($this->servers),
             'services' => count($this->services),
@@ -2401,6 +2872,27 @@ final class DemoSeeder
             'workItems' => count($this->app->workItemsRepo->forTenant($this->tenantId)),
             'drawers' => count($this->app->drawersRepo->drawersForTenant($this->tenantId)),
             'appCredentials' => count($this->app->appCredentials->credentialsForTenant($this->tenantId, 'work_plaza')),
+            'skywriter' => [
+                'sites' => count($this->app->skywriterRepo->sites()),
+                'clusters' => count($this->app->skywriterRepo->clusters()),
+                'hosts' => count($this->app->skywriterRepo->hosts()),
+                'hostImages' => count($this->app->skywriterRepo->hostImages()),
+                'hostConfigs' => count($this->app->skywriterRepo->hostConfigs()),
+                'storagePools' => count($this->app->skywriterRepo->storagePools()),
+                'networks' => count($this->app->skywriterRepo->networks()),
+                'subnets' => count($this->app->skywriterRepo->subnets()),
+                'volumes' => count($this->app->skywriterRepo->volumesForTenant($this->tenantId)),
+                'snapshots' => count($this->app->skywriterRepo->snapshotsForTenant($this->tenantId)),
+                'virtualMachines' => count($this->app->skywriterRepo->vmsForTenant($this->tenantId)),
+                'templates' => count($this->app->skywriterRepo->templatesForTenant($this->tenantId)),
+                'specs' => count($this->app->skywriterRepo->vmSpecsForTenant($this->tenantId)),
+                'isos' => count($this->app->skywriterRepo->isosForTenant($this->tenantId)),
+                'quotas' => count($this->app->skywriterRepo->quotasForTenant($this->tenantId)),
+                'secretRefs' => count($this->app->skywriterRepo->secretRefsForTenant($this->tenantId)),
+                'usageRollups' => count($this->app->skywriterRepo->usageRollupsForTenant($this->tenantId)),
+                'operations' => count($this->app->skywriterRepo->operationsForTenant($this->tenantId)),
+                'pendingApprovals' => count(array_filter($this->app->skywriterRepo->operationsForTenant($this->tenantId), static fn ($op): bool => $op->status === 'requested' && $op->approvalId !== '')),
+            ],
         ];
     }
 

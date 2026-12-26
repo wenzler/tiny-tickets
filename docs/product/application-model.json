@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.26.7",
+  "modelVersion": "2026.12.26.8",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -2040,7 +2040,7 @@
       "id": "skywriter",
       "name": "Skywriter declarative infrastructure control-plane app",
       "specVersion": "1.0.0",
-      "status": "partial",
+      "status": "implemented",
       "responsibility": "Built-in Skywriter app in Tiny Tickets: declarative desired infrastructure intent (sites, KVM hosts, storage, networks, virtual-machine shells), tenant-scoped operations/observations, provider seam, roles/policies, audit/events and sentence-case UI shell. External OCI Skywriter services reconcile and own runtime/lease/plan state.",
       "owns": [
         "skywriter manifest app contract and runtime provider",
@@ -2067,7 +2067,8 @@
         "metadata-only Skywriter SecretRef contract, validation/secret-input rejection and computed resolution status/redaction (#97)",
         "external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapter contract, rotation/revocation/break-glass runbook and #13/#69 production-gate documentation (#97)",
         "validated bounded tenant usage metering (SkywriterUsageRecordDTO/SkywriterUsageRollupDTO), idempotent dedupe/rollups and local mock usage fixtures (#98)",
-        "read-only usage summary API/Usage page with filters, totals, quota projections, CSV export and planned RateCard/BillingAccount/InvoiceDraft contracts (billing disabled) (#98)"
+        "read-only usage summary API/Usage page with filters, totals, quota projections, CSV export and planned RateCard/BillingAccount/InvoiceDraft contracts (billing disabled) (#98)",
+        "Skywriter stage 1 local/mock demo fixtures (fleet/ILA hosts/storage/network/VM shells/approval/secret refs/usage/quotas), demo operator/approver accounts and integrated mock-provider verification/docs closure (#99)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
@@ -2309,14 +2310,13 @@
       "capabilities": [
         "skywriter_control_plane"
       ],
-      "gapIds": [
-        "gap_skywriter_control_plane"
-      ],
+      "gapIds": [],
       "docs": [
         "docs/skywriter.md",
         "docs/itsm-modules.md",
         "docs/security.md",
-        "docs/install.md"
+        "docs/install.md",
+        "docs/demo.md"
       ],
       "sourcePaths": [
         "src/Apps/SkywriterAppProvider.php",
@@ -2382,7 +2382,8 @@
         "src/Dto/SkywriterSecretRefDTO.php",
         "config/forms/skywriter_secret_ref.json",
         "src/Dto/SkywriterUsageRecordDTO.php",
-        "src/Dto/SkywriterUsageRollupDTO.php"
+        "src/Dto/SkywriterUsageRollupDTO.php",
+        "src/Services/DemoSeeder.php"
       ]
     },
     {
@@ -4386,9 +4387,9 @@
     {
       "id": "skywriter_control_plane",
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
-      "status": "partial",
+      "status": "implemented",
       "componentId": "skywriter",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. #94 storage/network/IPAM/quota intent is also implemented: platform storage clusters/pools, fabric profiles, networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, CIDR/DNS/overlap/VLAN/MTU/quota/delete-guard validation, local mock provider vertical slices and functional Storage/Networks UI/pages/tests. #95 virtual-machine shell lifecycle and console gateway contract is also implemented: tenant VM specs/pools/templates/ISOs/VM shells, validated placement/config/quota/approval gates, local mock lifecycle/snapshot/clone/template/attach-detach operations, hashed one-time console token broker/gateway validation/audit and Virtual machines UI/tests. #96 approvals/operation leases/epochs/events/audit/tenant lifecycle is also implemented: shared ApprovalService high-risk gates with four-eyes decisions, requested/approved/leased/running/terminal operation lifecycle, epoch-fenced hashed leases with renew/release/expiry, provider callback stale-generation/epoch/lease/transition validation, governance event/audit projections, Approvals/leases UI and export/delete/read-only tests. #97 secrets provider contract/credential hardening is also implemented: metadata-only SkywriterSecretRefDTO/skywriter_secret_refs.json with provider/purpose/scope/locator validation and recursive secret-like/PEM input rejection (secretValue), platform secret-admin policy/redaction/redacted-field search safety, hasValue=false/valueStored=false/resolutionStatus views, no-locator/value audit events, tenant-only export/clone with cleared resolution timestamps, Skywriter settings Secret references UI card and documented external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapters, rotation/revocation/break-glass runbook and #13/#69 production gates. #98 usage metering and later billing contracts is also implemented: SkywriterUsageRecordDTO/SkywriterUsageRollupDTO bounded tenant usage documents with data-driven metric/unit/period/source/resource-type validation and idempotent dedupe, secret/raw-log stripping, actorless provider usage callback rollups, read-only /api/skywriter/usage summary filters/totals/pagination, Usage page with quota projections and CSV export, local mock usage fixtures, usage.recorded/usage.rolled_up/quota.threshold_reached events, tenant export/clone/delete/read-only coverage and documented planned RateCard/BillingAccount/InvoiceDraft contracts while billing stays disabled. Remaining slice #99 covers integrated demo/verification/docs closure. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. #94 storage/network/IPAM/quota intent is also implemented: platform storage clusters/pools, fabric profiles, networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, CIDR/DNS/overlap/VLAN/MTU/quota/delete-guard validation, local mock provider vertical slices and functional Storage/Networks UI/pages/tests. #95 virtual-machine shell lifecycle and console gateway contract is also implemented: tenant VM specs/pools/templates/ISOs/VM shells, validated placement/config/quota/approval gates, local mock lifecycle/snapshot/clone/template/attach-detach operations, hashed one-time console token broker/gateway validation/audit and Virtual machines UI/tests. #96 approvals/operation leases/epochs/events/audit/tenant lifecycle is also implemented: shared ApprovalService high-risk gates with four-eyes decisions, requested/approved/leased/running/terminal operation lifecycle, epoch-fenced hashed leases with renew/release/expiry, provider callback stale-generation/epoch/lease/transition validation, governance event/audit projections, Approvals/leases UI and export/delete/read-only tests. #97 secrets provider contract/credential hardening is also implemented: metadata-only SkywriterSecretRefDTO/skywriter_secret_refs.json with provider/purpose/scope/locator validation and recursive secret-like/PEM input rejection (secretValue), platform secret-admin policy/redaction/redacted-field search safety, hasValue=false/valueStored=false/resolutionStatus views, no-locator/value audit events, tenant-only export/clone with cleared resolution timestamps, Skywriter settings Secret references UI card and documented external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapters, rotation/revocation/break-glass runbook and #13/#69 production gates. #98 usage metering and later billing contracts is also implemented: SkywriterUsageRecordDTO/SkywriterUsageRollupDTO bounded tenant usage documents with data-driven metric/unit/period/source/resource-type validation and idempotent dedupe, secret/raw-log stripping, actorless provider usage callback rollups, read-only /api/skywriter/usage summary filters/totals/pagination, Usage page with quota projections and CSV export, local mock usage fixtures, usage.recorded/usage.rolled_up/quota.threshold_reached events, tenant export/clone/delete/read-only coverage and documented planned RateCard/BillingAccount/InvoiceDraft contracts while billing stays disabled. #99 integrated mock-provider verification, demo fixtures, docs/OpenAPI/i18n closure and M2 hand-off checklist is also implemented: DemoSeeder seeds a coherent local/mock Skywriter fleet/ILA hosts/storage/network/running+stopped VM shells/pending approval/metadata-only secret refs/usage rollups/quotas showcase with demo operator/approver accounts; an integrated PHP local-mock-provider flow test and per-slice PHP/DOM/OpenAPI/i18n suites verify stage 1; docs/demo/README/product-model/design guides are finalized with an explicit M2 out-of-scope checklist (HA/live migration/fencing/auto-restart/rolling upgrades/multi-site/DR, real external infrastructure services, production #13/#69 gates and billing remain deferred). Stage 1 is complete; M2 remains future work. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -6431,7 +6432,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice, #92 deployment/communication contract and #93 fleet sites/KVM hosts/ILA pointer and #94 storage/network/IPAM/quota intent and #95 VM shells/console gateway contract and #96 approvals/leases/epochs/lifecycle governance , #97 secrets provider contract/credential hardening and #98 usage metering/billing contracts landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests, platform fleet clusters/KVM hosts/images/configs, validated ilaRef pointer with redaction/search/UI, host lifecycle transitions and approval-reference gates, local mock host operations, host observed callback coverage, platform storage clusters/pools/fabric profiles/networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, quota admission and delete guards, storage/networks UI/tests, tenant VM specs/pools/templates/ISOs/VM shells, lifecycle/approval/quota gates, local mock VM operations, hashed one-time console token broker/gateway validation/audit, Virtual machines UI/tests, shared approval gates/four-eyes decisions, operation lease/epoch fencing, callback stale/expiry/out-of-order validation, governance events/audit, Approvals/leases UI/tests, metadata-only SecretRef metadata/validation/PEM rejection/platform secret-admin policy with locator redaction and search safety/audit no-leak/tenant-only export-clear timestamps/Settings Secret references UI/external secret-store contract and rotation-revocation-break-glass/#13-#69 production-gate docs, bounded usage records/rollups with validation/dedupe/secret stripping/provider callback rollups/summary API and Usage page/filters/totals/quota projections/CSV export/local mock fixtures/events/tenant transfer-read-only coverage and planned RateCard/BillingAccount/InvoiceDraft docs with billing disabled); #99 remains open.",
+      "description": "Implemented (stage 1 #91-#99): built-in Skywriter provides declarative desired-state infrastructure authoring, policy/approval/audit/observed projections, fleet/host/ILA/storage/network/VM/console/secret-ref/usage features and provider contracts for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage and OVN/OVS network fabric; external OCI Skywriter services remain responsible for runtime reconciliation, HA/self-healing and multi-site/DR evolution. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice, #92 deployment/communication contract and #93 fleet sites/KVM hosts/ILA pointer and #94 storage/network/IPAM/quota intent and #95 VM shells/console gateway contract and #96 approvals/leases/epochs/lifecycle governance, #97 secrets provider contract/credential hardening, #98 usage metering/billing contracts and #99 demo fixtures/integrated mock-provider verification/docs closure landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests, platform fleet clusters/KVM hosts/images/configs, validated ilaRef pointer with redaction/search/UI, host lifecycle transitions and approval-reference gates, local mock host operations, host observed callback coverage, platform storage clusters/pools/fabric profiles/networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, quota admission and delete guards, storage/networks UI/tests, tenant VM specs/pools/templates/ISOs/VM shells, lifecycle/approval/quota gates, local mock VM operations, hashed one-time console token broker/gateway validation/audit, Virtual machines UI/tests, shared approval gates/four-eyes decisions, operation lease/epoch fencing, callback stale/expiry/out-of-order validation, governance events/audit, Approvals/leases UI/tests, metadata-only SecretRef metadata/validation/PEM rejection/platform secret-admin policy with locator redaction and search safety/audit no-leak/tenant-only export-clear timestamps/Settings Secret references UI/external secret-store contract and rotation-revocation-break-glass/#13-#69 production-gate docs, bounded usage records/rollups with validation/dedupe/secret stripping/provider callback rollups/summary API and Usage page/filters/totals/quota projections/CSV export/local mock fixtures/events/tenant transfer-read-only coverage and planned RateCard/BillingAccount/InvoiceDraft docs with billing disabled, demo Skywriter local-mock fleet/ILA/storage/network/VM/approval/secret-ref/usage/quotas fixtures with demo operator/approver accounts, integrated mock-provider flow test, docs/OpenAPI/i18n closure and explicit M2 hand-off checklist); stage 1 (#91-#99) is complete, while M2 HA/live migration/multi-site/DR, real external infrastructure implementation, production #13/#69 gates and billing remain future work.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6446,7 +6447,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "in_progress",
+      "status": "resolved",
       "issues": [
         "#77",
         "#91",
@@ -9159,6 +9160,40 @@
         "Read-only usage summaries/Usage UI expose safe rollups/totals/quotas/filters/CSV export; billing mode stays disabled and no charging/payment code exists",
         "Usage/quota events/audit carry safe counters/limits; tenant export/clone includes bounded rollups with remapped references and deletion purges usage documents",
         "Planned RateCard/BillingAccount/InvoiceDraft contracts and service-catalogue/Work Plaza provenance mapping are documented for later stages but not active in startup/stage 1"
+      ]
+    },
+    {
+      "id": "DEC-074",
+      "title": "Complete Skywriter stage 1 with local mock-provider verification, coherent demo fixtures and docs/M2 hand-off closure (#99)",
+      "status": "accepted",
+      "date": "2026-12-26",
+      "context": "Slices #91-#98 delivered Skywriter stage 1 features and per-slice tests, but the demo tenant had no coherent Skywriter showcase, the integrated desired->operation/approval/lease->callback->observed->usage->audit flow was not proven in one test, and stage 1 vs M2 boundaries needed a final documentation/product-model closure.",
+      "decision": "Add DemoSeeder::seedSkywriter() local/mock-provider fixtures for the demo tenant (platform fleet site/cluster/KVM hosts with safe .example ILA pointers/host image+config/storage cluster+pool/fabric/network/subnet; tenant volume+snapshot/VM spec+pool+template+ISO/running and stopped VM shells/pending high-risk VM-delete approval+requested operation/metadata-only tenant/site/host SecretRefs/usage rollups/quotas), demo operator/approver role accounts, bin/seed-demo summary counts and docs/demo.md coverage/deletion notes; fixtures are idempotent for platform fleet reuse and tenant deletions purge tenant-owned Skywriter documents while platform fleet records remain platform-scoped. Add an integrated PHP local-mock-provider flow test covering fleet/ILA, VM console, gated approval, epoch-fenced lease, provider running/succeeded/observed/usage callbacks with secret stripping, no-leak audit assertions, metadata-only secret ref and tenant export/delete. Finalize docs/skywriter.md navigation/M2 hand-off/exit checklist and update README, demo, security, install, feature-overview, ITSM, design-vision/design-system, authorization/events/storage/testing/i18n/endpoint docs and product model; mark Skywriter component/capability implemented and gap resolved for stage 1.",
+      "rationale": "Proves the complete stage 1 lifecycle using only the deterministic local mock provider and dependency-free PHP/JS stack, gives the demo/sandbox a compelling secret-free Skywriter tour and verification sandbox, and prevents overclaiming stage 1 as autonomous/ha/M2 operation by documenting explicit deferred items and production gates.",
+      "alternatives": [
+        "Ship stage 1 without a demo showcase or integrated cross-slice test",
+        "Seed demo fixtures that depend on Docker/external Skywriter services or store secret values",
+        "Claim M2 HA/DR/live migration/self-healing or production readiness in stage 1",
+        "Leave Skywriter capability/component marked partial after all stage 1 slices complete"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "admin_governance",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Demo tenant enables Skywriter with local/mock fleet/ILA/storage/network/VM/console/approval/secret-ref/usage/quotas fixtures and operator/approver accounts; no secrets or external binaries required",
+        "Integrated PHP flow test plus per-slice PHP/DOM/OpenAPI/i18n suites verify stage 1 end to end and tenant lifecycle/export/delete boundaries",
+        "Skywriter stage 1 component/capability/gap are documented as implemented/resolved while M2 (HA/live migration/fencing/auto-restart/rolling upgrades/multi-site/DR), real external infrastructure services, production #13/#69 gates and billing remain explicitly deferred",
+        "Platform fleet demo fixtures are shared platform records that survive tenant deletion and are reused idempotently; tenant-owned Skywriter documents purge/export cleanly"
       ]
     }
   ]
