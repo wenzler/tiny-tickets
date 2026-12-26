@@ -1,0 +1,33 @@
+{
+  "id": "skywriter_vm_snapshot",
+  "title": {
+    "en": "Create virtual machine snapshot",
+    "de": "Snapshot der virtuellen Maschine erstellen",
+    "ru": "Создать снимок виртуальной машины"
+  },
+  "description": {
+    "en": "Request provider coordination of a point-in-time snapshot for this virtual machine and its attached volumes.",
+    "de": "Fordert die Anbieterkoordination eines Zeitpunkt-Snapshots für diese virtuelle Maschine und ihre angehängten Volumes an.",
+    "ru": "Запросить у провайдера координацию снимка состояния этой виртуальной машины и её подключённых томов."
+  },
+  "submitLabel": {
+    "en": "Create snapshot",
+    "de": "Snapshot erstellen",
+    "ru": "Создать снимок"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Snapshot name",
+        "de": "Snapshot-Name",
+        "ru": "Имя снимка"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "minLength": 2,
+      "maxLength": 120
+    }
+  ]
+}

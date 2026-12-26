@@ -632,17 +632,164 @@ test('Skywriter networks page renders fabric profiles, networks, subnets, IP all
   await waitFor(() => !document.querySelector('.modal.show'));
 });
 
+test('Skywriter virtual machines page renders VM actions, templates, pools, ISO media and audited console hand-off', async () => {
+  const formNames = ['skywriter_vm', 'skywriter_vm_snapshot', 'skywriter_vm_clone', 'skywriter_template_from_vm', 'skywriter_template_clone', 'skywriter_template', 'skywriter_iso', 'skywriter_vm_pool', 'skywriter_vm_spec'];
+  const forms = Object.fromEntries(formNames.map((name) => [name, JSON.parse(fs.readFileSync(new URL(`../../config/forms/${name}.json`, import.meta.url), 'utf8'))]));
+  const started = [];
+  const stopped = [];
+  const restarted = [];
+  const deleted = [];
+  const created = [];
+  const snapshotCalls = [];
+  const consoleCalls = [];
+  const ended = [];
+  const cloneTemplateCalls = [];
+  let vms = [
+    {
+      id: 'swvm_1', name: 'Web 01', siteId: 'sws_1', siteName: 'Frankfurt DC 1', vmPoolId: 'swvmpool_1', vmPoolName: 'General', cpuCores: 2, memoryGiB: 4,
+      firmware: 'uefi', numaEnabled: true, tpmEnabled: true, bootOrder: ['disk', 'network'], disks: [{ sizeGiB: 20, storagePoolId: 'swsp_1', bus: 'virtio' }], nics: [],
+      state: 'defined', stateLabel: 'Defined', observedState: 'defined', observedStateLabel: 'Defined', desiredGeneration: 1, observedGeneration: 1,
+      hasDrift: false, access: { update: true, delete: true, start: true, snapshot: true, clone: true, console: true },
+    },
+    {
+      id: 'swvm_2', name: 'App 02', siteId: 'sws_1', siteName: 'Frankfurt DC 1', cpuCores: 4, memoryGiB: 8,
+      disks: [{ sizeGiB: 30, storagePoolId: 'swsp_1', bus: 'virtio' }], nics: [],
+      state: 'running', stateLabel: 'Running', observedState: 'running', observedStateLabel: 'Running', desiredGeneration: 2, observedGeneration: 2,
+      hasDrift: false, canOpenConsole: true, access: { update: true, delete: true, stop: true, restart: true, snapshot: true, clone: true, console: true },
+    },
+  ];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterClusters = [{ id: 'swc_1', name: 'Cluster 1', siteId: 'sws_1' }];
+  store.state.meta.skywriterHosts = [{ id: 'swh_1', name: 'Host 1', siteId: 'sws_1', clusterId: 'swc_1' }];
+  store.state.meta.skywriterVmPools = [{ id: 'swvmpool_1', name: 'General', siteId: 'sws_1' }];
+  store.state.meta.skywriterStoragePools = [{ id: 'swsp_1', name: 'ceph-fast', siteId: 'sws_1' }];
+  store.state.meta.skywriterNetworks = [{ id: 'swnet_1', name: 'Tenant Transport', siteId: 'sws_1' }];
+  store.state.meta.skywriterSubnets = [{ id: 'swsub_1', name: 'Transport Subnet', networkId: 'swnet_1' }];
+  store.state.meta.skywriterVmFirmware = [{ id: 'uefi', label: 'UEFI' }, { id: 'bios', label: 'BIOS' }];
+  store.state.meta.skywriterVmDiskBuses = [{ id: 'virtio', label: 'VirtIO' }];
+  store.state.meta.skywriterVmNicModels = [{ id: 'virtio', label: 'VirtIO' }];
+  store.state.meta.skywriterVmBootDevices = [{ id: 'disk', label: 'Disk' }, { id: 'network', label: 'Network' }];
+  store.state.meta.skywriterVmPoolStatuses = [{ id: 'active', label: 'Active' }];
+  store.state.meta.skywriterTemplateStatuses = [{ id: 'active', label: 'Active' }];
+
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    listSkywriterVms: async () => ({ items: vms, total: vms.length, permissions: { canManageVms: true, canUseConsole: true } }),
+    listSkywriterVmPools: async () => ({ items: [{ id: 'swvmpool_1', name: 'General', siteId: 'sws_1', siteName: 'Frankfurt DC 1', status: 'active', statusLabel: 'Active', vmCount: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageVms: true } }),
+    listSkywriterVmSpecs: async () => ({ items: [{ id: 'swspec_1', name: 'Base Spec', siteId: 'sws_1', cpuCores: 2, memoryGiB: 4, access: { update: true, delete: true } }], total: 1, permissions: { canManageVms: true } }),
+    listSkywriterTemplates: async () => ({ items: [{ id: 'swtmpl_1', name: 'Base Template', siteId: 'sws_1', status: 'active', statusLabel: 'Active', config: { siteId: 'sws_1', cpuCores: 2, memoryGiB: 4, firmware: 'uefi', disks: [{ sizeGiB: 10, storagePoolId: 'swsp_1', bus: 'virtio' }], nics: [] }, access: { update: true, delete: true, clone: true } }], total: 1, permissions: { canManageVms: true } }),
+    listSkywriterIsos: async () => ({ items: [{ id: 'swiso_1', name: 'Ubuntu ISO', version: '24.04', active: true, access: { update: true, delete: true } }], total: 1, permissions: { canManageVms: true } }),
+    listSkywriterConsoleSessions: async () => ({ items: [{ id: 'swcon_1', vmId: 'swvm_2', vmName: 'App 02', protocol: 'vnc', status: 'active', statusLabel: 'Active', expiresAt: '2026-12-26T10:05:00Z', access: { end: true } }], total: 1, permissions: { canUseConsole: true } }),
+    createSkywriterVm: async (payload) => { created.push(payload); return { id: 'swvm_new', ...payload, state: 'defined', observedState: 'defined' }; },
+    startSkywriterVm: async (id) => { started.push(id); return { ...vms[0], state: 'running', observedState: 'running' }; },
+    stopSkywriterVm: async (id) => { stopped.push(id); return { ...vms[1], state: 'stopped', observedState: 'stopped' }; },
+    restartSkywriterVm: async (id) => { restarted.push(id); return { ...vms[1], state: 'running', observedState: 'running' }; },
+    deleteSkywriterVm: async (id) => { deleted.push(id); return { id, deleted: true }; },
+    snapshotSkywriterVm: async (id, payload) => { snapshotCalls.push({ id, payload }); return { id, operation: { status: 'succeeded' } }; },
+    requestSkywriterConsole: async (id, payload) => { consoleCalls.push({ id, payload }); return { session: { id: 'swcon_new', vmId: id, protocol: 'vnc', gatewayUrl: 'wss://skywriter-console-gateway.internal/session', status: 'requested', expiresAt: '2026-12-26T10:05:00Z' }, token: 'console-token-once', gateway: { url: 'wss://skywriter-console-gateway.internal/session', protocol: 'vnc', expiresAt: '2026-12-26T10:05:00Z' }, operation: { status: 'succeeded' } }; },
+    endSkywriterConsoleSession: async (id) => { ended.push(id); return { id, status: 'ended' }; },
+    cloneSkywriterVmFromTemplate: async (id, payload) => { cloneTemplateCalls.push({ id, payload }); return { id: 'swvm_clone', ...payload, state: 'defined' }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="virtual-machines"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-vm-row="swvm_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-vm-row="swvm_2"]'));
+  assert.ok(page.querySelector('[data-skywriter-vm-pool-row="swvmpool_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-vm-spec-row="swspec_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-template-row="swtmpl_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-iso-row="swiso_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-console-session-row="swcon_1"]'));
+
+  // Create virtual machine modal submits normalized lists.
+  document.querySelector('[data-skywriter-create-vm]').click();
+  const vmModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => vmModal.querySelector('input[name="name"]'));
+  vmModal.querySelector('input[name="name"]').value = 'New VM';
+  vmModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  vmModal.querySelector('input[name="cpuCores"]').value = '2';
+  vmModal.querySelector('input[name="memoryGiB"]').value = '4';
+  const disksWrapper = vmModal.querySelector('[data-field="disks"]');
+  disksWrapper.querySelector('[data-list-add]').click();
+  await waitFor(() => disksWrapper.querySelector('[data-list-field="sizeGiB"]'));
+  disksWrapper.querySelector('[data-list-field="sizeGiB"]').value = '20';
+  disksWrapper.querySelector('[data-list-field="storagePoolId"]').value = 'swsp_1';
+  disksWrapper.querySelector('[data-list-field="bus"]').value = 'virtio';
+  vmModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => created.length === 1);
+  assert.equal(created[0].name, 'New VM');
+  assert.equal(created[0].siteId, 'sws_1');
+  assert.equal(created[0].disks.length, 1);
+  assert.equal(created[0].disks[0].storagePoolId, 'swsp_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Lifecycle actions.
+  document.querySelector('[data-skywriter-vm-start="swvm_1"]').click();
+  await waitFor(() => started.length === 1);
+  assert.equal(started[0], 'swvm_1');
+  await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  document.querySelector('[data-skywriter-vm-stop="swvm_2"]').click();
+  await waitFor(() => stopped.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+  document.querySelector('[data-skywriter-vm-restart="swvm_2"]').click();
+  await waitFor(() => restarted.length === 1);
+  await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+
+  // Open console shows one-time token and gateway, and ends session.
+  document.querySelector('[data-skywriter-vm-console="swvm_2"]').click();
+  const consoleModal = await waitFor(() => document.querySelector('[data-skywriter-console-modal="swcon_new"]'));
+  assert.equal(consoleCalls.length, 1);
+  assert.equal(consoleCalls[0].id, 'swvm_2');
+  assert.equal(consoleModal.querySelector('[data-skywriter-console-token]').textContent, 'console-token-once');
+  assert.match(consoleModal.textContent, /skywriter-console-gateway\.internal/);
+  consoleModal.closest('.modal').querySelector('[data-bs-dismiss="modal"]').click();
+  await waitFor(() => !document.querySelector('[data-skywriter-console-modal]'));
+  document.querySelector('[data-skywriter-end-console="swcon_1"]').click();
+  await waitFor(() => ended.length === 1);
+  assert.equal(ended[0], 'swcon_1');
+  await waitFor(() => document.querySelector('[data-skywriter-vms-page]'));
+
+  // Snapshot modal.
+  document.querySelector('[data-skywriter-vm-snapshot="swvm_2"]').click();
+  const snapModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => snapModal.querySelector('input[name="name"]'));
+  snapModal.querySelector('input[name="name"]').value = 'Before upgrade';
+  snapModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => snapshotCalls.length === 1);
+  assert.equal(snapshotCalls[0].id, 'swvm_2');
+  assert.equal(snapshotCalls[0].payload.name, 'Before upgrade');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Clone template modal.
+  document.querySelector('[data-skywriter-clone-template="swtmpl_1"]').click();
+  const cloneModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => cloneModal.querySelector('input[name="name"]'));
+  cloneModal.querySelector('input[name="name"]').value = 'Cloned VM';
+  cloneModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => cloneTemplateCalls.length === 1);
+  assert.equal(cloneTemplateCalls[0].id, 'swtmpl_1');
+  assert.equal(cloneTemplateCalls[0].payload.name, 'Cloned VM');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Delete VM confirmation.
+  document.querySelector('[data-skywriter-delete-vm="swvm_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => deleted.length === 1);
+  assert.equal(deleted[0], 'swvm_1');
+});
+
 test('Skywriter placeholder sections, operation detail and error/plugin-disabled states are clear', async () => {
   stubDataSource({
     getSkywriterOperation: async () => ({ ...failedOperation(), observation: { id: 'swobs_1', state: 'failed', observedGeneration: 1, observedAt: '2026-12-25T10:05:00Z', observed: { provider: 'local' }, access: { read: true } } }),
     getSkywriterOverview: async () => { const error = new Error('Skywriter is disabled for this tenant.'); error.status = 403; error.code = 'plugin_disabled'; throw error; },
   });
-  await renderSkywriterPage({ path: '/skywriter/virtual-machines', query: {}, isCurrent: () => true });
-  const vmPlaceholder = await waitFor(() => document.querySelector('[data-skywriter-placeholder="virtual-machines"]'));
-  assert.match(vmPlaceholder.textContent, /Virtual machines/);
-  assert.match(vmPlaceholder.textContent, /Virtual machine shells/);
-  assert.match(vmPlaceholder.textContent, /Available in a later stage|later Milestone 10 slice/);
-  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="virtual-machines"].active') !== null, true);
+  await renderSkywriterPage({ path: '/skywriter/templates', query: {}, isCurrent: () => true });
+  const templatePlaceholder = await waitFor(() => document.querySelector('[data-skywriter-placeholder="templates"]'));
+  assert.match(templatePlaceholder.textContent, /Templates/);
+  assert.match(templatePlaceholder.textContent, /Available in a later stage|later Milestone 10 slice/);
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="templates"].active') !== null, true);
 
   await renderSkywriterPage({ path: '/skywriter/operations/swop_failed', query: {}, isCurrent: () => true });
   const opDetail = await waitFor(() => document.querySelector('[data-skywriter-operation-detail="swop_failed"]'));

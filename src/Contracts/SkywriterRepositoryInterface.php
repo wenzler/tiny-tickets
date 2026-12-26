@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace TinyTickets\Contracts;
 
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
@@ -20,6 +22,10 @@ use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterVirtualMachineDTO;
+use TinyTickets\Dto\SkywriterVmPoolDTO;
+use TinyTickets\Dto\SkywriterVmSpecDTO;
 use TinyTickets\Dto\SkywriterVolumeDTO;
 
 /**
@@ -163,6 +169,60 @@ interface SkywriterRepositoryInterface
     public function saveNetworkAcl(SkywriterNetworkAclDTO $acl): void;
 
     public function deleteNetworkAcl(string $tenantId, string $id): void;
+
+    /** @return SkywriterVmSpecDTO[] */
+    public function vmSpecsForTenant(string $tenantId): array;
+
+    public function findVmSpec(string $tenantId, string $id): ?SkywriterVmSpecDTO;
+
+    public function saveVmSpec(SkywriterVmSpecDTO $spec): void;
+
+    public function deleteVmSpec(string $tenantId, string $id): void;
+
+    /** @return SkywriterVmPoolDTO[] */
+    public function vmPoolsForTenant(string $tenantId): array;
+
+    public function findVmPool(string $tenantId, string $id): ?SkywriterVmPoolDTO;
+
+    public function saveVmPool(SkywriterVmPoolDTO $pool): void;
+
+    public function deleteVmPool(string $tenantId, string $id): void;
+
+    /** @return SkywriterVirtualMachineDTO[] */
+    public function vmsForTenant(string $tenantId): array;
+
+    public function findVm(string $tenantId, string $id): ?SkywriterVirtualMachineDTO;
+
+    public function saveVm(SkywriterVirtualMachineDTO $vm): void;
+
+    public function deleteVm(string $tenantId, string $id): void;
+
+    /** @return SkywriterTemplateDTO[] */
+    public function templatesForTenant(string $tenantId): array;
+
+    public function findTemplate(string $tenantId, string $id): ?SkywriterTemplateDTO;
+
+    public function saveTemplate(SkywriterTemplateDTO $template): void;
+
+    public function deleteTemplate(string $tenantId, string $id): void;
+
+    /** @return SkywriterIsoDTO[] */
+    public function isosForTenant(string $tenantId): array;
+
+    public function findIso(string $tenantId, string $id): ?SkywriterIsoDTO;
+
+    public function saveIso(SkywriterIsoDTO $iso): void;
+
+    public function deleteIso(string $tenantId, string $id): void;
+
+    /** @return SkywriterConsoleSessionDTO[] */
+    public function consoleSessionsForTenant(string $tenantId): array;
+
+    public function findConsoleSession(string $tenantId, string $id): ?SkywriterConsoleSessionDTO;
+
+    public function saveConsoleSession(SkywriterConsoleSessionDTO $session): void;
+
+    public function deleteConsoleSession(string $tenantId, string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

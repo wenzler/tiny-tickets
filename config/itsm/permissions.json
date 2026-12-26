@@ -497,7 +497,9 @@
       "app:skywriter:secret.manage",
       "app:skywriter:host.manage",
       "app:skywriter:storage.manage",
-      "app:skywriter:network.manage"
+      "app:skywriter:network.manage",
+      "app:skywriter:vm.manage",
+      "app:skywriter:console.use"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
@@ -506,21 +508,27 @@
       "app:skywriter:settings.read",
       "app:skywriter:host.manage",
       "app:skywriter:storage.manage",
-      "app:skywriter:network.manage"
+      "app:skywriter:network.manage",
+      "app:skywriter:vm.manage",
+      "app:skywriter:console.use"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
       "app:skywriter:settings.read",
       "app:skywriter:storage.manage",
-      "app:skywriter:network.manage"
+      "app:skywriter:network.manage",
+      "app:skywriter:vm.manage",
+      "app:skywriter:console.use"
     ],
     "app:skywriter:tenant_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
       "app:skywriter:settings.read",
       "app:skywriter:storage.manage",
-      "app:skywriter:network.manage"
+      "app:skywriter:network.manage",
+      "app:skywriter:vm.manage",
+      "app:skywriter:console.use"
     ],
     "app:skywriter:viewer": [
       "app:skywriter:view",

@@ -1,0 +1,346 @@
+{
+  "id": "skywriter_vm",
+  "title": {
+    "en": "Virtual machine",
+    "de": "Virtuelle Maschine",
+    "ru": "Виртуальная машина"
+  },
+  "description": {
+    "en": "Declarative virtual-machine shell with validated placement, CPU/RAM/NUMA/firmware/TPM, disks, network interfaces and boot order. Use the provider to define, start, stop or delete it.",
+    "de": "Deklarative Hülle einer virtuellen Maschine mit validierter Platzierung, CPU/RAM/NUMA/Firmware/TPM, Datenträgern, Netzwerkschnittstellen und Startreihenfolge. Definieren, starten, stoppen oder löschen Sie sie über den Anbieter.",
+    "ru": "Декларативная оболочка виртуальной машины с проверенным размещением, CPU/RAM/NUMA/прошивкой/TPM, дисками, сетевыми интерфейсами и порядком загрузки. Определяйте, запускайте, останавливайте или удаляйте её через провайдера."
+  },
+  "submitLabel": {
+    "en": "Save virtual machine",
+    "de": "Virtuelle Maschine speichern",
+    "ru": "Сохранить виртуальную машину"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "placeholder": {
+        "en": "e.g. web-01",
+        "de": "z.B. web-01",
+        "ru": "напр. web-01"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Select a site",
+        "de": "Standort auswählen",
+        "ru": "Выберите площадку"
+      }
+    },
+    {
+      "name": "clusterId",
+      "label": {
+        "en": "Cluster",
+        "de": "Cluster",
+        "ru": "Кластер"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterClusters",
+      "emptyOption": {
+        "en": "No cluster",
+        "de": "Kein Cluster",
+        "ru": "Без кластера"
+      }
+    },
+    {
+      "name": "hostId",
+      "label": {
+        "en": "Host",
+        "de": "Host",
+        "ru": "Хост"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterHosts",
+      "emptyOption": {
+        "en": "No host placement",
+        "de": "Keine Host-Platzierung",
+        "ru": "Без размещения на хосте"
+      }
+    },
+    {
+      "name": "vmPoolId",
+      "label": {
+        "en": "VM pool",
+        "de": "VM-Pool",
+        "ru": "Пул ВМ"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterVmPools",
+      "emptyOption": {
+        "en": "No VM pool",
+        "de": "Kein VM-Pool",
+        "ru": "Без пула ВМ"
+      }
+    },
+    {
+      "name": "cpuCores",
+      "label": {
+        "en": "CPU cores",
+        "de": "CPU-Kerne",
+        "ru": "Ядра CPU"
+      },
+      "type": "number",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 512,
+      "default": 2
+    },
+    {
+      "name": "memoryGiB",
+      "label": {
+        "en": "Memory (GiB)",
+        "de": "Arbeitsspeicher (GiB)",
+        "ru": "Память (ГиБ)"
+      },
+      "type": "number",
+      "col": 3,
+      "required": true,
+      "min": 1,
+      "max": 1048576,
+      "default": 4
+    },
+    {
+      "name": "firmware",
+      "label": {
+        "en": "Firmware",
+        "de": "Firmware",
+        "ru": "Прошивка"
+      },
+      "type": "select",
+      "col": 3,
+      "required": true,
+      "optionsSource": "skywriterVmFirmware",
+      "default": "uefi"
+    },
+    {
+      "name": "numaEnabled",
+      "label": {
+        "en": "Enable NUMA",
+        "de": "NUMA aktivieren",
+        "ru": "Включить NUMA"
+      },
+      "type": "checkbox",
+      "col": 3,
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "tpmEnabled",
+      "label": {
+        "en": "Enable TPM",
+        "de": "TPM aktivieren",
+        "ru": "Включить TPM"
+      },
+      "type": "checkbox",
+      "col": 3,
+      "required": false,
+      "default": false
+    },
+    {
+      "name": "bootOrder",
+      "label": {
+        "en": "Boot order",
+        "de": "Startreihenfolge",
+        "ru": "Порядок загрузки"
+      },
+      "type": "list",
+      "col": 12,
+      "required": false,
+      "addLabel": {
+        "en": "Add boot device",
+        "de": "Startgerät hinzufügen",
+        "ru": "Добавить загрузочное устройство"
+      },
+      "itemFields": [
+        {
+          "name": "device",
+          "label": {
+            "en": "Boot device",
+            "de": "Startgerät",
+            "ru": "Загрузочное устройство"
+          },
+          "type": "select",
+          "col": 12,
+          "optionsSource": "skywriterVmBootDevices",
+          "emptyOption": {
+            "en": "Select a boot device",
+            "de": "Startgerät auswählen",
+            "ru": "Выберите загрузочное устройство"
+          }
+        }
+      ]
+    },
+    {
+      "name": "disks",
+      "label": {
+        "en": "Disks",
+        "de": "Datenträger",
+        "ru": "Диски"
+      },
+      "type": "list",
+      "col": 12,
+      "required": true,
+      "addLabel": {
+        "en": "Add disk",
+        "de": "Datenträger hinzufügen",
+        "ru": "Добавить диск"
+      },
+      "itemFields": [
+        {
+          "name": "sizeGiB",
+          "label": {
+            "en": "Size (GiB)",
+            "de": "Größe (GiB)",
+            "ru": "Размер (ГиБ)"
+          },
+          "type": "number",
+          "col": 4,
+          "min": 1,
+          "max": 1048576
+        },
+        {
+          "name": "storagePoolId",
+          "label": {
+            "en": "Storage pool",
+            "de": "Speicherpool",
+            "ru": "Пул хранилища"
+          },
+          "type": "select",
+          "col": 4,
+          "optionsSource": "skywriterStoragePools",
+          "emptyOption": {
+            "en": "Select a storage pool",
+            "de": "Speicherpool auswählen",
+            "ru": "Выберите пул хранилища"
+          }
+        },
+        {
+          "name": "bus",
+          "label": {
+            "en": "Bus",
+            "de": "Bus",
+            "ru": "Шина"
+          },
+          "type": "select",
+          "col": 4,
+          "optionsSource": "skywriterVmDiskBuses",
+          "emptyOption": {
+            "en": "Select a bus",
+            "de": "Bus auswählen",
+            "ru": "Выберите шину"
+          }
+        }
+      ]
+    },
+    {
+      "name": "nics",
+      "label": {
+        "en": "Network interfaces",
+        "de": "Netzwerkschnittstellen",
+        "ru": "Сетевые интерфейсы"
+      },
+      "type": "list",
+      "col": 12,
+      "required": false,
+      "addLabel": {
+        "en": "Add network interface",
+        "de": "Netzwerkschnittstelle hinzufügen",
+        "ru": "Добавить сетевой интерфейс"
+      },
+      "itemFields": [
+        {
+          "name": "networkId",
+          "label": {
+            "en": "Network",
+            "de": "Netzwerk",
+            "ru": "Сеть"
+          },
+          "type": "select",
+          "col": 4,
+          "optionsSource": "skywriterNetworks",
+          "emptyOption": {
+            "en": "Select a network",
+            "de": "Netzwerk auswählen",
+            "ru": "Выберите сеть"
+          }
+        },
+        {
+          "name": "subnetId",
+          "label": {
+            "en": "Subnet",
+            "de": "Subnetz",
+            "ru": "Подсеть"
+          },
+          "type": "select",
+          "col": 4,
+          "optionsSource": "skywriterSubnets",
+          "emptyOption": {
+            "en": "No specific subnet",
+            "de": "Kein bestimmtes Subnetz",
+            "ru": "Без конкретной подсети"
+          }
+        },
+        {
+          "name": "model",
+          "label": {
+            "en": "NIC model",
+            "de": "NIC-Modell",
+            "ru": "Модель сетевой карты"
+          },
+          "type": "select",
+          "col": 4,
+          "optionsSource": "skywriterVmNicModels",
+          "emptyOption": {
+            "en": "Select a model",
+            "de": "Modell auswählen",
+            "ru": "Выберите модель"
+          }
+        }
+      ]
+    }
+  ]
+}

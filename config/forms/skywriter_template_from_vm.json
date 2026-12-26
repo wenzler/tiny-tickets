@@ -1,0 +1,46 @@
+{
+  "id": "skywriter_template_from_vm",
+  "title": {
+    "en": "Create template from virtual machine",
+    "de": "Vorlage aus virtueller Maschine erstellen",
+    "ru": "Создать шаблон из виртуальной машины"
+  },
+  "description": {
+    "en": "Convert the current virtual-machine configuration into a reusable tenant template.",
+    "de": "Konvertiert die aktuelle Konfiguration der virtuellen Maschine in eine wiederverwendbare Mandantenvorlage.",
+    "ru": "Преобразовать текущую конфигурацию виртуальной машины в многоразовый шаблон арендатора."
+  },
+  "submitLabel": {
+    "en": "Create template",
+    "de": "Vorlage erstellen",
+    "ru": "Создать шаблон"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Template name",
+        "de": "Vorlagenname",
+        "ru": "Имя шаблона"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

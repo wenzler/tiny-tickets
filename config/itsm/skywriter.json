@@ -239,6 +239,96 @@
         "id": "quota.evaluate",
         "label": "Evaluate quota",
         "resourceType": "quota"
+      },
+      {
+        "id": "virtual_machine.update",
+        "label": "Update virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.define",
+        "label": "Define virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.start",
+        "label": "Start virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.stop",
+        "label": "Stop virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.restart",
+        "label": "Restart virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.delete",
+        "label": "Delete virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.snapshot",
+        "label": "Create virtual machine snapshot",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.clone",
+        "label": "Clone virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.attach_volume",
+        "label": "Attach volume to virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.detach_volume",
+        "label": "Detach volume from virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.attach_network",
+        "label": "Attach network to virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.detach_network",
+        "label": "Detach network from virtual machine",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "virtual_machine.console",
+        "label": "Open virtual machine console",
+        "resourceType": "virtual_machine"
+      },
+      {
+        "id": "template.create",
+        "label": "Create template",
+        "resourceType": "template"
+      },
+      {
+        "id": "template.update",
+        "label": "Update template",
+        "resourceType": "template"
+      },
+      {
+        "id": "template.convert",
+        "label": "Convert virtual machine to template",
+        "resourceType": "template"
+      },
+      {
+        "id": "template.delete",
+        "label": "Delete template",
+        "resourceType": "template"
+      },
+      {
+        "id": "template.clone",
+        "label": "Clone template",
+        "resourceType": "virtual_machine"
       }
     ],
     "operationStatuses": [
@@ -320,6 +410,26 @@
       {
         "id": "network_acl",
         "label": "Network ACL"
+      },
+      {
+        "id": "template",
+        "label": "Template"
+      },
+      {
+        "id": "iso",
+        "label": "ISO"
+      },
+      {
+        "id": "vm_spec",
+        "label": "VM spec"
+      },
+      {
+        "id": "vm_pool",
+        "label": "VM pool"
+      },
+      {
+        "id": "console_session",
+        "label": "Console session"
       }
     ],
     "observationStates": [
@@ -343,7 +453,9 @@
       "released",
       "deleted",
       "cloning",
-      "active"
+      "active",
+      "defined",
+      "deleting"
     ],
     "hostStates": [
       {
@@ -768,6 +880,11 @@
         "id": "snapshot_count",
         "label": "Snapshots",
         "unit": "operation"
+      },
+      {
+        "id": "vm_count",
+        "label": "Virtual machines",
+        "unit": "operation"
       }
     ],
     "networkStatuses": [
@@ -870,6 +987,127 @@
       "poolDelete": {
         "requireApproval": false
       }
+    },
+    "vmFirmware": [
+      {
+        "id": "uefi",
+        "label": "UEFI"
+      },
+      {
+        "id": "bios",
+        "label": "BIOS"
+      }
+    ],
+    "vmDiskBuses": [
+      {
+        "id": "virtio",
+        "label": "VirtIO"
+      },
+      {
+        "id": "scsi",
+        "label": "SCSI"
+      },
+      {
+        "id": "sata",
+        "label": "SATA"
+      }
+    ],
+    "vmNicModels": [
+      {
+        "id": "virtio",
+        "label": "VirtIO"
+      },
+      {
+        "id": "e1000",
+        "label": "Intel e1000"
+      }
+    ],
+    "vmBootDevices": [
+      {
+        "id": "disk",
+        "label": "Disk"
+      },
+      {
+        "id": "network",
+        "label": "Network"
+      },
+      {
+        "id": "cdrom",
+        "label": "CD-ROM"
+      }
+    ],
+    "vmPoolStatuses": [
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      }
+    ],
+    "templateStatuses": [
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      }
+    ],
+    "consoleProtocols": [
+      {
+        "id": "vnc",
+        "label": "VNC"
+      },
+      {
+        "id": "spice",
+        "label": "SPICE"
+      }
+    ],
+    "vmGates": {
+      "create": {
+        "requireApproval": false
+      },
+      "start": {
+        "requireApproval": false
+      },
+      "stop": {
+        "requireApproval": false
+      },
+      "restart": {
+        "requireApproval": false
+      },
+      "delete": {
+        "requireApproval": false
+      },
+      "snapshot": {
+        "requireApproval": false
+      },
+      "clone": {
+        "requireApproval": false
+      },
+      "template": {
+        "requireApproval": false
+      },
+      "console": {
+        "requireApproval": false
+      }
+    },
+    "console": {
+      "gatewayUrl": "wss://skywriter-console-gateway.internal/session",
+      "protocols": [
+        "vnc",
+        "spice"
+      ],
+      "sessionTtlSeconds": 300,
+      "maxTtlSeconds": 900,
+      "allowedOrigins": [
+        "https://tickets.example",
+        "http://localhost:8080",
+        "http://127.0.0.1:8080"
+      ]
     }
   }
 }

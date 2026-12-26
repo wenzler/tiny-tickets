@@ -1,0 +1,63 @@
+{
+  "id": "skywriter_vm_clone",
+  "title": {
+    "en": "Clone virtual machine",
+    "de": "Virtuelle Maschine klonen",
+    "ru": "Клонировать виртуальную машину"
+  },
+  "description": {
+    "en": "Create a new virtual-machine shell from this virtual machine configuration; attached volumes are not copied automatically.",
+    "de": "Erstellt eine neue VM-Hülle aus dieser Konfiguration; angehängte Volumes werden nicht automatisch kopiert.",
+    "ru": "Создать новую оболочку виртуальной машины из этой конфигурации; подключённые тома не копируются автоматически."
+  },
+  "submitLabel": {
+    "en": "Clone virtual machine",
+    "de": "Virtuelle Maschine klonen",
+    "ru": "Клонировать виртуальную машину"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "New display name",
+        "de": "Neuer Anzeigename",
+        "ru": "Новое отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "vmPoolId",
+      "label": {
+        "en": "VM pool",
+        "de": "VM-Pool",
+        "ru": "Пул ВМ"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterVmPools",
+      "emptyOption": {
+        "en": "Same VM pool",
+        "de": "Gleicher VM-Pool",
+        "ru": "Тот же пул ВМ"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

@@ -27883,6 +27883,346 @@ test('Skywriter networks, subnets, IPAM, ACLs, quota admission, transfer and rea
     ok(isset($tAcl) && isset($tAlloc), 'temp network ACL and IP allocation variables retained');
 });
 
+
+echo "\nSkywriter virtual machines, templates and console gateway contract\n";
+
+test('Skywriter virtual machines, specs, pools, templates, ISO media and console sessions enforce validation and lifecycle', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter VM ' . $tag, 'slug' => 'skywriter-vm-' . $tag,
+        'supportEmail' => 'sky.vm.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'VM Viewer ' . $tag, 'email' => 'sky.vm.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    foreach (['skywriter_vm', 'skywriter_vm_spec', 'skywriter_vm_pool', 'skywriter_template', 'skywriter_iso', 'skywriter_vm_snapshot', 'skywriter_template_from_vm', 'skywriter_template_clone', 'skywriter_vm_clone'] as $formName) {
+        ok($app->forms->has($formName), 'VM form auto-discovered: ' . $formName);
+    }
+    foreach (['skywriter_vm_spec', 'skywriter_vm_pool', 'skywriter_virtual_machine', 'skywriter_template', 'skywriter_iso', 'skywriter_console_session'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'VM policy object type registered: ' . $objectType);
+    }
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'VM Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $otherSite = $app->skywriterService->createSite($ctx, ['name' => 'Other VM Site ' . $tag]);
+    $hostCluster = $app->skywriterService->createCluster($ctx, ['name' => 'VM Cluster ' . $tag, 'siteId' => $siteId]);
+    $host = $app->skywriterService->createHost($ctx, ['name' => 'VM Host ' . $tag, 'siteId' => $siteId, 'clusterId' => (string) $hostCluster['id']]);
+    $storageCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'VM Storage ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph']);
+    $pool = $app->skywriterService->createStoragePool($ctx, ['name' => 'VM Pool Storage ' . $tag, 'storageClusterId' => (string) $storageCluster['id'], 'capacityGiB' => 500]);
+    $poolId = (string) $pool['id'];
+    $fabric = $app->skywriterService->createFabricProfile($ctx, ['name' => 'VM Fabric ' . $tag, 'provider' => 'ovn']);
+    $network = $app->skywriterService->createNetwork($ctx, ['name' => 'VM Network ' . $tag, 'siteId' => $siteId, 'fabricProfileId' => (string) $fabric['id'], 'vlan' => 210]);
+    $networkId = (string) $network['id'];
+    $subnet = $app->skywriterService->createSubnet($ctx, ['name' => 'VM Subnet ' . $tag, 'networkId' => $networkId, 'cidr' => '10.60.0.0/24', 'gateway' => '10.60.0.1']);
+    $subnetId = (string) $subnet['id'];
+    $network2 = $app->skywriterService->createNetwork($ctx, ['name' => 'VM Network 2 ' . $tag, 'siteId' => $siteId, 'vlan' => 211]);
+    $network2Id = (string) $network2['id'];
+
+    $validConfig = [
+        'name' => 'Base VM ' . $tag, 'description' => 'Valid VM.', 'siteId' => $siteId,
+        'clusterId' => (string) $hostCluster['id'], 'hostId' => (string) $host['id'],
+        'cpuCores' => 2, 'memoryGiB' => 4, 'firmware' => 'uefi', 'numaEnabled' => true, 'tpmEnabled' => true,
+        'bootOrder' => ['disk', 'network'],
+        'disks' => [['sizeGiB' => 20, 'storagePoolId' => $poolId, 'bus' => 'virtio']],
+        'nics' => [['networkId' => $networkId, 'subnetId' => $subnetId, 'model' => 'virtio']],
+    ];
+
+    // VM specs validation and CRUD.
+    $spec = $app->skywriterService->createVmSpec($ctx, $validConfig);
+    $specId = (string) $spec['id'];
+    ok(str_starts_with($specId, 'swspec_'));
+    same(2, $spec['cpuCores']);
+    $dupSpec = expectHttp(fn () => $app->skywriterService->createVmSpec($ctx, $validConfig), 422, 'validation_failed');
+    ok(isset($dupSpec->details['fields']['name']));
+    foreach ([
+        [['name' => 'Bad CPU ' . $tag, 'cpuCores' => 0], 'cpuCores'],
+        [['name' => 'Bad Mem ' . $tag, 'memoryGiB' => 0], 'memoryGiB'],
+        [['name' => 'Bad TPM ' . $tag, 'firmware' => 'bios', 'tpmEnabled' => true], 'firmware'],
+        [['name' => 'No Disks ' . $tag, 'disks' => []], 'disks'],
+        [['name' => 'Bad Disk ' . $tag, 'disks' => [['sizeGiB' => 0, 'storagePoolId' => $poolId]]], 'disks'],
+        [['name' => 'Missing Pool ' . $tag, 'disks' => [['sizeGiB' => 10, 'storagePoolId' => 'swsp_missing']]], 'disks'],
+        [['name' => 'Missing Network ' . $tag, 'nics' => [['networkId' => 'swnet_missing']]], 'nics'],
+        [['name' => 'Bad Boot ' . $tag, 'bootOrder' => ['usb']], 'bootOrder'],
+        [['name' => 'Bad Firmware ' . $tag, 'firmware' => 'coreboot'], 'firmware'],
+        [['name' => 'Bad Host ' . $tag, 'hostId' => 'swh_missing'], 'hostId'],
+    ] as [$override, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createVmSpec($ctx, array_merge($validConfig, $override)), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'VM spec validation reports ' . $field);
+    }
+    $specUpdated = $app->skywriterService->updateVmSpec($ctx, $specId, ['cpuCores' => 4]);
+    same(4, $specUpdated['cpuCores']);
+    $viewerSpecs = $app->skywriterService->listVmSpecs($viewerCtx);
+    ok(isset($viewerSpecs['items'][0]) && !array_key_exists('clusterId', $viewerSpecs['items'][0]) && in_array('clusterId', $viewerSpecs['items'][0]['redactedFields'] ?? [], true), 'viewer VM spec projection redacts placement');
+    expectHttp(fn () => $app->skywriterService->createVmSpec($viewerCtx, $validConfig), 403, 'forbidden');
+
+    // VM pools and capacity/quota limits.
+    $vmPool = $app->skywriterService->createVmPool($ctx, ['name' => 'VM Pool ' . $tag, 'siteId' => $siteId, 'maxVms' => 5, 'vcpuLimit' => 16, 'memoryGiBLimit' => 64]);
+    $vmPoolId = (string) $vmPool['id'];
+    ok(str_starts_with($vmPoolId, 'swvmpool_'));
+    $dupPool = expectHttp(fn () => $app->skywriterService->createVmPool($ctx, ['name' => 'VM Pool ' . $tag, 'siteId' => $siteId]), 422, 'validation_failed');
+    ok(isset($dupPool->details['fields']['name']));
+    $badPool = expectHttp(fn () => $app->skywriterService->createVmPool($ctx, ['name' => 'Bad Pool ' . $tag, 'maxVms' => -1]), 422, 'validation_failed');
+    ok(isset($badPool->details['fields']['maxVms']));
+    expectHttp(fn () => $app->skywriterService->createVmPool($viewerCtx, ['name' => 'Viewer Pool ' . $tag]), 403, 'forbidden');
+
+    // ISO CRUD and validation.
+    $iso = $app->skywriterService->createIso($ctx, ['name' => 'Ubuntu ISO ' . $tag, 'version' => '24.04', 'sourceUrl' => 'https://images.example/ubuntu-' . $tag . '.iso', 'checksum' => 'sha256:' . $tag, 'sizeGiB' => 2, 'active' => true]);
+    $isoId = (string) $iso['id'];
+    ok(str_starts_with($isoId, 'swiso_'));
+    foreach ([
+        [['name' => 'Ubuntu ISO ' . $tag], 'name'],
+        [['name' => 'Bad ISO ' . $tag, 'sourceUrl' => 'https://user:pass@images.example/a.iso'], 'sourceUrl'],
+        [['name' => 'Bad ISO ' . $tag, 'sourceUrl' => 'https://images.example/a.iso?token=secret'], 'sourceUrl'],
+        [['name' => 'Bad ISO ' . $tag, 'sizeGiB' => -1], 'sizeGiB'],
+        [['name' => 'Bad ISO ' . $tag, 'checksum' => 'bad checksum!'], 'checksum'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createIso($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'ISO validation reports ' . $field);
+    }
+    $isoUpdated = $app->skywriterService->updateIso($ctx, $isoId, ['active' => false]);
+    same(false, $isoUpdated['active']);
+    same(true, $app->skywriterService->deleteIso($ctx, (string) $app->skywriterService->createIso($ctx, ['name' => 'Temp ISO ' . $tag])['id'])['deleted'] ?? null);
+
+    // Quota admission and VM creation.
+    $quota = $app->skywriterService->createQuota($ctx, ['name' => 'VM vCPU Quota ' . $tag, 'resourceType' => 'vcpu', 'limitValue' => 5]);
+    $quotaId = (string) $quota['id'];
+    $vm = $app->skywriterService->createVm($ctx, $validConfig + ['vmPoolId' => $vmPoolId, 'vmSpecId' => $specId]);
+    $vmId = (string) $vm['id'];
+    ok(str_starts_with($vmId, 'swvm_'));
+    same('defined', $vm['state']);
+    same('defined', $vm['observedState']);
+    same('virtual_machine.create', $vm['operation']['type'] ?? null);
+    same('succeeded', $vm['operation']['status'] ?? null);
+    $dupVm = expectHttp(fn () => $app->skywriterService->createVm($ctx, $validConfig + ['vmPoolId' => $vmPoolId]), 422, 'validation_failed');
+    ok(isset($dupVm->details['fields']['name']));
+    $quotaDenied = expectHttp(fn () => $app->skywriterService->createVm($ctx, array_merge($validConfig, ['name' => 'Over VM ' . $tag, 'cpuCores' => 4])), 409, 'skywriter_quota_exceeded');
+    same('vcpu', $quotaDenied->details['resourceType'] ?? null);
+    $vmQuotaEval = $app->skywriterService->evaluateQuota($ctx, $quotaId, ['amount' => 4]);
+    same(false, $vmQuotaEval['admitted']);
+    $app->skywriterService->updateQuota($ctx, $quotaId, ['limitValue' => 32]);
+    $viewerVms = $app->skywriterService->listVms($viewerCtx);
+    same(1, $viewerVms['total']);
+    ok(!array_key_exists('hostId', $viewerVms['items'][0]) && in_array('hostId', $viewerVms['items'][0]['redactedFields'] ?? [], true), 'viewer VM projection redacts placement and observed facts');
+    expectHttp(fn () => $app->skywriterService->startVm($viewerCtx, $vmId), 403, 'forbidden');
+
+    // Attach/detach volume and network.
+    $volume = $app->skywriterService->createVolume($ctx, ['name' => 'VM Data Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 15]);
+    $volumeId = (string) $volume['id'];
+    $attached = $app->skywriterService->attachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]);
+    ok(in_array($volumeId, $attached['attachedVolumeIds'] ?? [], true));
+    same('virtual_machine.attach_volume', $attached['operation']['type'] ?? null);
+    $dupAttach = expectHttp(fn () => $app->skywriterService->attachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]), 422, 'validation_failed');
+    ok(isset($dupAttach->details['fields']['volumeId']));
+    $detached = $app->skywriterService->detachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]);
+    ok(!in_array($volumeId, $detached['attachedVolumeIds'] ?? [], true));
+    $missingDetach = expectHttp(fn () => $app->skywriterService->detachVmVolume($ctx, $vmId, ['volumeId' => $volumeId]), 422, 'validation_failed');
+    ok(isset($missingDetach->details['fields']['volumeId']));
+    $netAttached = $app->skywriterService->attachVmNetwork($ctx, $vmId, ['networkId' => $network2Id, 'model' => 'e1000']);
+    same(2, count($netAttached['nics'] ?? []));
+    same('virtual_machine.attach_network', $netAttached['operation']['type'] ?? null);
+    $dupNet = expectHttp(fn () => $app->skywriterService->attachVmNetwork($ctx, $vmId, ['networkId' => $network2Id]), 422, 'validation_failed');
+    ok(isset($dupNet->details['fields']['networkId']));
+    $netDetached = $app->skywriterService->detachVmNetwork($ctx, $vmId, ['networkId' => $network2Id]);
+    same(1, count($netDetached['nics'] ?? []));
+
+    // Lifecycle: start, console hand-off, stop, restart, snapshot, update, template/clone, delete.
+    $started = $app->skywriterService->startVm($ctx, $vmId);
+    same('running', $started['state']);
+    same('running', $started['observedState']);
+    same('virtual_machine.start', $started['operation']['type'] ?? null);
+    $console = $app->skywriterService->requestConsole($ctx, $vmId, ['protocol' => 'vnc']);
+    $session = $console['session'];
+    $sessionId = (string) $session['id'];
+    $consoleToken = (string) $console['token'];
+    ok(str_starts_with($sessionId, 'swcon_'));
+    same('requested', $session['status']);
+    ok(!array_key_exists('tokenHash', $session) && !array_key_exists('token', $session), 'console response session never exposes token hash');
+    ok($consoleToken !== '' && $session['gatewayUrl'] !== '', 'console token and gateway URL returned once');
+    $sessionDoc = $app->store->readTenant($tenant->id, 'skywriter_console_sessions.json', []);
+    $storedSessionRaw = (string) file_get_contents($app->store->tenantDirectory($tenant->id) . '/apps/skywriter/skywriter_console_sessions.json');
+    ok(str_contains($storedSessionRaw, hash('sha256', $consoleToken)) && !str_contains($storedSessionRaw, $consoleToken), 'console session stores only token hash, never raw token');
+    $listedSessions = $app->skywriterService->listConsoleSessions($ctx, ['vmId' => $vmId]);
+    same(1, $listedSessions['total']);
+    ok(!str_contains((string) json_encode($listedSessions), $consoleToken) && !str_contains((string) json_encode($listedSessions), hash('sha256', $consoleToken)), 'console session list exposes no token material');
+    $wrongToken = expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $sessionId, ['token' => 'wrong-token', 'origin' => 'https://tickets.example']), 403, 'console_token_invalid');
+    ok(isset($wrongToken->details) || $wrongToken->errorCode === 'console_token_invalid');
+    $badOrigin = expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $sessionId, ['token' => $consoleToken, 'origin' => 'https://evil.example']), 403, 'console_origin_forbidden');
+    ok($badOrigin instanceof \TinyTickets\Core\HttpException);
+    $active = $app->skywriterService->startConsoleSession($ctx, $sessionId, ['token' => $consoleToken, 'origin' => 'https://tickets.example']);
+    same('active', $active['status']);
+    ok(($active['startedAt'] ?? null) !== null);
+    ok(!array_key_exists('tokenHash', $active));
+    $replayed = expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $sessionId, ['token' => $consoleToken, 'origin' => 'https://tickets.example']), 409, 'console_token_replayed');
+    ok($replayed instanceof \TinyTickets\Core\HttpException);
+    $ended = $app->skywriterService->endConsoleSession($ctx, $sessionId);
+    same('ended', $ended['status']);
+    ok(($ended['endedAt'] ?? null) !== null);
+    $audit = $app->skywriterService->auditLog($ctx, []);
+    $auditActions = array_column($audit['items'], 'action');
+    foreach (['console_session.requested', 'console_session.started', 'console_session.ended'] as $action) {
+        ok(in_array($action, $auditActions, true), 'console session audit event projected: ' . $action);
+    }
+    ok(!str_contains((string) json_encode($audit['items']), $consoleToken), 'console audit log never contains raw token');
+
+    // Expired token rejected and marked expired.
+    $console2 = $app->skywriterService->requestConsole($ctx, $vmId, ['protocol' => 'spice']);
+    $expiredSession = $app->skywriterRepo->findConsoleSession($tenant->id, (string) $console2['session']['id']);
+    ok($expiredSession !== null);
+    $expiredSession->expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() - 60);
+    $app->skywriterRepo->saveConsoleSession($expiredSession);
+    $expired = expectHttp(fn () => $app->skywriterService->startConsoleSession($ctx, $expiredSession->id, ['token' => (string) $console2['token'], 'origin' => 'https://tickets.example']), 409, 'console_token_expired');
+    ok($expired instanceof \TinyTickets\Core\HttpException);
+    same('expired', $app->skywriterRepo->findConsoleSession($tenant->id, $expiredSession->id)?->status);
+
+    $stopped = $app->skywriterService->stopVm($ctx, $vmId);
+    same('stopped', $stopped['state']);
+    same('stopped', $stopped['observedState']);
+    $notRunning = expectHttp(fn () => $app->skywriterService->requestConsole($ctx, $vmId, ['protocol' => 'vnc']), 409, 'skywriter_vm_not_running');
+    ok($notRunning instanceof \TinyTickets\Core\HttpException);
+    $restarted = $app->skywriterService->restartVm($ctx, $vmId);
+    same('running', $restarted['state']);
+    same('restart', $restarted['operation']['type'] === 'virtual_machine.restart' ? 'restart' : 'bad');
+    $runningUpdate = expectHttp(fn () => $app->skywriterService->updateVm($ctx, $vmId, ['cpuCores' => 6]), 409, 'skywriter_vm_running');
+    ok($runningUpdate instanceof \TinyTickets\Core\HttpException);
+    $snapshot = $app->skywriterService->snapshotVm($ctx, $vmId, ['name' => 'VM Snap ' . $tag]);
+    same('virtual_machine.snapshot', $snapshot['operation']['type'] ?? null);
+    same('succeeded', $snapshot['operation']['status'] ?? null);
+    ok(str_starts_with((string) ($snapshot['operation']['result']['snapshotRef'] ?? ''), 'vmss_'), 'local mock snapshot returns bounded snapshot reference');
+    $snapshotAudit = array_column($app->skywriterService->auditLog($ctx, ['action' => 'virtual_machine.snapshot_requested'])['items'], 'action');
+    ok(in_array('virtual_machine.snapshot_requested', $snapshotAudit, true));
+
+    // Convert to template and clone from template / VM.
+    $template = $app->skywriterService->convertVmToTemplate($ctx, $vmId, ['name' => 'VM Template ' . $tag, 'description' => 'Converted from VM.']);
+    $templateId = (string) $template['id'];
+    ok(str_starts_with($templateId, 'swtmpl_'));
+    same($vmId, $template['sourceVmId'] ?? null);
+    same('template.convert', $template['operation']['type'] ?? null);
+    same(2, $template['config']['cpuCores'] ?? null, 'template captures the current VM configuration snapshot');
+    $dupTemplate = expectHttp(fn () => $app->skywriterService->convertVmToTemplate($ctx, $vmId, ['name' => 'VM Template ' . $tag]), 422, 'validation_failed');
+    ok(isset($dupTemplate->details['fields']['name']));
+    $templateClone = $app->skywriterService->cloneVmFromTemplate($ctx, $templateId, ['name' => 'Template Clone VM ' . $tag]);
+    $templateCloneId = (string) $templateClone['id'];
+    same('defined', $templateClone['state']);
+    same($templateId, $templateClone['templateId'] ?? null);
+    same('template.clone', $templateClone['operation']['type'] ?? null);
+    $templateInUse = expectHttp(fn () => $app->skywriterService->deleteTemplate($ctx, $templateId, []), 409, 'skywriter_template_in_use');
+    ok($templateInUse instanceof \TinyTickets\Core\HttpException);
+    $templateForceNoApproval = expectHttp(fn () => $app->skywriterService->deleteTemplate($ctx, $templateId, ['force' => true]), 409, 'approval_required');
+    ok($templateForceNoApproval instanceof \TinyTickets\Core\HttpException);
+    $templateDeleted = $app->skywriterService->deleteTemplate($ctx, $templateId, ['force' => true, 'approvalRef' => 'appr-tmpl-' . $tag]);
+    same(true, $templateDeleted['deleted'] ?? null);
+    ok($app->skywriterRepo->findVm($tenant->id, $templateCloneId)?->templateId === null, 'forcing template deletion clears clone references');
+    $vmClone = $app->skywriterService->cloneVm($ctx, $vmId, ['name' => 'VM Clone ' . $tag]);
+    $vmCloneId = (string) $vmClone['id'];
+    same('defined', $vmClone['state']);
+    same($vmId, $vmClone['sourceVmId'] ?? null);
+    same('virtual_machine.clone', $vmClone['operation']['type'] ?? null);
+    ok($app->skywriterRepo->findVm($tenant->id, $vmId) !== null);
+    same('running', $app->skywriterRepo->findVm($tenant->id, $vmId)?->state, 'cloning does not change source VM state');
+
+    // Stop/update and delete lifecycle.
+    $app->skywriterService->stopVm($ctx, $vmId);
+    $updatedVm = $app->skywriterService->updateVm($ctx, $vmId, ['cpuCores' => 6, 'memoryGiB' => 8]);
+    same(6, $updatedVm['cpuCores']);
+    same(8, $updatedVm['memoryGiB']);
+    same('stopped', $updatedVm['state']);
+    same('virtual_machine.update', $updatedVm['operation']['type'] ?? null);
+    $poolInUse = expectHttp(fn () => $app->skywriterService->deleteVmPool($ctx, $vmPoolId), 409, 'skywriter_vm_pool_in_use');
+    ok($poolInUse instanceof \TinyTickets\Core\HttpException);
+    $specInUse = expectHttp(fn () => $app->skywriterService->deleteVmSpec($ctx, $specId), 409, 'skywriter_vm_spec_in_use');
+    ok($specInUse instanceof \TinyTickets\Core\HttpException);
+    $deletedVm = $app->skywriterService->deleteVm($ctx, $vmId);
+    same(true, $deletedVm['deleted'] ?? null);
+    same('deleted', $deletedVm['state']);
+    same('deleted', $deletedVm['observedState']);
+    same('virtual_machine.delete', $deletedVm['operation']['type'] ?? null);
+    $deleteAgain = expectHttp(fn () => $app->skywriterService->deleteVm($ctx, $vmId, []), 409, 'skywriter_vm_deleted');
+    ok($deleteAgain instanceof \TinyTickets\Core\HttpException);
+    $startDeleted = expectHttp(fn () => $app->skywriterService->startVm($ctx, $vmId), 409, 'invalid_vm_transition');
+    ok($startDeleted instanceof \TinyTickets\Core\HttpException);
+    $shownVm = $app->skywriterService->showVm($ctx, $vmId);
+    ok(count($shownVm['operations']) >= 5 && $shownVm['latestObservation'] !== null, 'VM detail returns operations and latest observation');
+
+    // Approval gate hook for VM actions.
+    $gatedData = $app->itsm->all();
+    $gatedData['skywriter']['vmGates']['start']['requireApproval'] = true;
+    $gatedService = new \TinyTickets\Services\SkywriterService($app->skywriterRepo, new \TinyTickets\Services\LocalSkywriterProvider(), new \TinyTickets\Support\ItsmConfig($gatedData), $app->workspacePlugins, $app->appSettings, $app->authorization, $app->domainEvents, $app->domainAuditService, false, null, $app->appGrants);
+    $gatedVm = $app->skywriterService->createVm($ctx, array_merge($validConfig, ['name' => 'Gated VM ' . $tag]));
+    $gateError = expectHttp(fn () => $gatedService->startVm($ctx, (string) $gatedVm['id']), 409, 'approval_required');
+    same('start', $gateError->details['gate'] ?? null);
+    $gatedStart = $gatedService->startVm($ctx, (string) $gatedVm['id'], ['approvalRef' => 'appr-start-' . $tag]);
+    same('running', $gatedStart['state']);
+    same('succeeded', $gatedStart['operation']['status'] ?? null);
+
+    // Delete remaining non-deleted VMs then pool/spec cleanly.
+    foreach ($app->skywriterRepo->vmsForTenant($tenant->id) as $row) {
+        if ($row->state !== 'deleted') $app->skywriterService->deleteVm($ctx, $row->id);
+    }
+    same(true, $app->skywriterService->deleteVmPool($ctx, $vmPoolId)['deleted'] ?? null);
+    $app->skywriterService->updateVmSpec($ctx, $specId, ['cpuCores' => 2]); // still referenced by template? template deleted; no live refs maybe clone source? specId not on VM if inline create; test spec may not referenced by vms; delete should work
+    same(true, $app->skywriterService->deleteVmSpec($ctx, $specId)['deleted'] ?? null);
+    same(true, $app->skywriterService->deleteIso($ctx, $isoId)['deleted'] ?? null);
+    $app->skywriterService->deleteQuota($ctx, $quotaId);
+
+    // Tenant transfer/clone/delete: VM documents exported; console sessions operational-only; platform fleet shared.
+    $transferVm = $app->skywriterService->createVm($ctx, array_merge($validConfig, ['name' => 'Transfer VM ' . $tag, 'vmPoolId' => null]));
+    $transferVmId = (string) $transferVm['id'];
+    $transferTemplate = $app->skywriterService->convertVmToTemplate($ctx, $transferVmId, ['name' => 'Transfer Template ' . $tag]);
+    $transferTemplateId = (string) $transferTemplate['id'];
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    foreach (['skywriterVmSpecs', 'skywriterVmPools', 'skywriterTemplates', 'skywriterIsos', 'skywriterVirtualMachines'] as $section) {
+        ok(array_key_exists($section, $bundle['sections']), 'VM tenant section exported: ' . $section);
+    }
+    foreach (['skywriterConsoleSessions', 'skywriterFleet', 'skywriterVirtualMachinesConsole'] as $section) {
+        ok(!array_key_exists($section, $bundle['sections']), 'operational/platform section excluded from export: ' . $section);
+    }
+    ok(!str_contains((string) json_encode($bundle['sections']), $consoleToken), 'console token never exported');
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter VM Clone ' . $tag, 'slug' => 'skywriter-vm-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && $cloneId !== $tenant->id);
+    $clonedVms = $app->skywriterRepo->vmsForTenant($cloneId);
+    $clonedTemplates = $app->skywriterRepo->templatesForTenant($cloneId);
+    ok($clonedVms !== [] && $clonedTemplates !== []);
+    foreach ($clonedVms as $row) {
+        same($cloneId, $row->tenantId);
+        if ($row->templateId !== null) ok(in_array($row->templateId, array_map(static fn (\TinyTickets\Dto\SkywriterTemplateDTO $t): string => $t->id, $clonedTemplates), true), 'cloned VM templateId remapped');
+    }
+
+    // Read-only deployment refusal.
+    $roTenant = $app->tenantService->create($adminCtx, ['name' => 'Skywriter VM RO ' . $tag, 'slug' => 'skywriter-vm-ro-' . $tag, 'supportEmail' => 'sky.vmro.' . $tag . '@example.test', 'timezone' => 'UTC']);
+    $roCtxEnabled = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roCtxEnabled, 'skywriter', true);
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    ok(isset($roApp->skywriterService->listVms($roCtx)['items']));
+    expectHttp(fn () => $roApp->skywriterService->createVm($roCtx, array_merge($validConfig, ['name' => 'Blocked VM'])), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->startVm($roCtx, $transferVmId), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->requestConsole($roCtx, $transferVmId), 403, 'read_only');
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => $roTenant->slug]);
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-vm-clone-' . $tag]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->vmsForTenant($tenant->id));
+    same([], $app->skywriterRepo->consoleSessionsForTenant($tenant->id));
+    ok($app->skywriterRepo->findNetwork($networkId) !== null, 'platform network survives VM tenant deletion');
+    $app->skywriterRepo->deleteSubnet($subnetId);
+    $app->skywriterRepo->deleteNetwork($networkId);
+    $app->skywriterRepo->deleteNetwork($network2Id);
+    $app->skywriterRepo->deleteFabricProfile((string) $fabric['id']);
+    $app->skywriterRepo->deleteHost((string) $host['id']);
+    $app->skywriterRepo->deleteCluster((string) $hostCluster['id']);
+    $app->skywriterRepo->deleteStoragePool($poolId);
+    $app->skywriterRepo->deleteStorageCluster((string) $storageCluster['id']);
+    $app->skywriterRepo->deleteSite($siteId);
+    $app->skywriterRepo->deleteSite((string) $otherSite['id']);
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

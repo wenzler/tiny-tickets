@@ -10,7 +10,7 @@ namespace TinyTickets\Dto;
  */
 final class SkywriterObservationDTO
 {
-    public const STATES = ['unknown', 'pending', 'provisioning', 'discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'running', 'stopped', 'maintenance', 'failed', 'retired', 'attached', 'reserved', 'allocated', 'released', 'deleted', 'cloning', 'active'];
+    public const STATES = ['unknown', 'pending', 'provisioning', 'discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'running', 'stopped', 'maintenance', 'failed', 'retired', 'attached', 'reserved', 'allocated', 'released', 'deleted', 'cloning', 'active', 'defined', 'deleting'];
 
     /** @param array<string, mixed> $observed */
     public function __construct(

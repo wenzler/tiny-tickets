@@ -1,0 +1,108 @@
+{
+  "id": "skywriter_iso",
+  "title": {
+    "en": "ISO media",
+    "de": "ISO-Medium",
+    "ru": "ISO-образ"
+  },
+  "description": {
+    "en": "Tenant ISO reference metadata; store checksum and non-secret source URL only.",
+    "de": "Mandanten-ISO-Referenzmetadaten; nur Prüfsumme und nicht geheime Quell-URL speichern.",
+    "ru": "Метаданные ссылки на ISO арендатора; храните только контрольную сумму и несекретный URL источника."
+  },
+  "submitLabel": {
+    "en": "Save ISO",
+    "de": "ISO speichern",
+    "ru": "Сохранить ISO"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "version",
+      "label": {
+        "en": "Version",
+        "de": "Version",
+        "ru": "Версия"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 60
+    },
+    {
+      "name": "sourceUrl",
+      "label": {
+        "en": "Source URL",
+        "de": "Quell-URL",
+        "ru": "URL источника"
+      },
+      "type": "url",
+      "col": 6,
+      "required": false,
+      "maxLength": 500
+    },
+    {
+      "name": "checksum",
+      "label": {
+        "en": "Checksum",
+        "de": "Prüfsumme",
+        "ru": "Контрольная сумма"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160
+    },
+    {
+      "name": "sizeGiB",
+      "label": {
+        "en": "Size (GiB)",
+        "de": "Größe (GiB)",
+        "ru": "Размер (ГиБ)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 1048576,
+      "default": 0
+    },
+    {
+      "name": "active",
+      "label": {
+        "en": "Active",
+        "de": "Aktiv",
+        "ru": "Активен"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

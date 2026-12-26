@@ -7,7 +7,7 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { canOperation, hasAnyCapability } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
-import { openFormModal } from '../ui/modal.js';
+import { openFormModal, openModal } from '../ui/modal.js';
 import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { renderAlert, renderCardHead, renderEmptyState, renderLinkStatCard, renderLoadingCard } from '../ui/components.js';
 import { renderErrorPage, pageErrorHtml, renderPluginLoadError, errorStatus } from '../ui/page-error.js';
@@ -1669,6 +1669,256 @@ async function renderNetworks(shell) {
   }
 }
 
+
+function vmRowHtml(vm, canManage, canUseConsole) {
+  const state = String(vm.state || '');
+  const canStart = canManage && ['defined', 'stopped'].includes(state);
+  const canStop = canManage && state === 'running';
+  const canRestart = canManage && ['running', 'stopped'].includes(state);
+  const canDelete = canManage && !['deleting', 'deleted'].includes(state);
+  const canSnapshot = canManage && ['defined', 'running', 'stopped'].includes(state);
+  const canClone = canManage && !['deleting', 'deleted'].includes(state);
+  const canEdit = canManage && !['running', 'deleting', 'deleted'].includes(state);
+  const canConsole = (canUseConsole || vm.canOpenConsole) && vm.observedState === 'running';
+  return `<tr data-skywriter-vm-row="${skywriterEscape(vm.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(vm.name)}</span><div class="small text-body-secondary">${skywriterEscape(vm.vmPoolName || vm.templateName || vm.description || '-')}</div></td>
+    <td>${skywriterEscape(vm.siteName || vm.siteId || '-')}</td>
+    <td class="small">${skywriterEscape(String(vm.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(vm.memoryGiB ?? 0))} GiB<div class="text-body-secondary">${escapeHtml(t('pages.skywriter.vms.diskSummary', { count: String((vm.disks || []).length), gib: String((vm.disks || []).reduce((sum, d) => sum + Number(d.sizeGiB || 0), 0)) }))}</div></td>
+    <td>${skywriterStatusBadge(vm.state, vm.stateLabel || skywriterStateLabel(vm.state))}${Number(vm.desiredGeneration || 0) ? `<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.host.desiredGenerationShort', { value: String(vm.desiredGeneration) }))}</div>` : ''}</td>
+    <td>${skywriterStatusBadge(vm.observedState, vm.observedStateLabel || skywriterStateLabel(vm.observedState))}${vm.hasDrift ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}</td>
+    <td class="text-end text-nowrap">
+      ${canStart ? `<button type="button" class="btn btn-outline-success btn-sm" data-skywriter-vm-start="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.start'))}</button>` : ''}
+      ${canStop ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-vm-stop="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.stop'))}</button>` : ''}
+      ${canRestart ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-restart="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.restart'))}</button>` : ''}
+      ${canConsole ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-vm-console="${skywriterEscape(vm.id)}"><i class="bi bi-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.openConsole'))}</button>` : ''}
+      ${canSnapshot ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-snapshot="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.createSnapshot'))}</button>` : ''}
+      ${canClone ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-clone="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.clone'))}</button>` : ''}
+      ${canClone ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-vm-template="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.createTemplate'))}</button>` : ''}
+      ${canEdit ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm="${skywriterEscape(vm.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button>` : ''}
+      ${canDelete ? `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm="${skywriterEscape(vm.id)}" data-skywriter-vm-name="${skywriterEscape(vm.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}
+    </td>
+  </tr>`;
+}
+
+function normalizeVmPayload(payload) {
+  const body = { ...payload };
+  if (Array.isArray(body.bootOrder)) body.bootOrder = body.bootOrder.map((row) => (row && typeof row === 'object' ? row.device : row)).filter(Boolean);
+  if (Array.isArray(body.disks)) body.disks = body.disks.filter((row) => row && typeof row === 'object');
+  if (Array.isArray(body.nics)) body.nics = body.nics.filter((row) => row && typeof row === 'object');
+  body.numaEnabled = Boolean(body.numaEnabled);
+  body.tpmEnabled = Boolean(body.tpmEnabled);
+  return body;
+}
+
+function vmFormValues(vm) {
+  return {
+    name: vm.name || '', description: vm.description || '', siteId: vm.siteId || '', clusterId: vm.clusterId || '',
+    hostId: vm.hostId || '', vmPoolId: vm.vmPoolId || '', cpuCores: vm.cpuCores ?? 2, memoryGiB: vm.memoryGiB ?? 4,
+    firmware: vm.firmware || 'uefi', numaEnabled: Boolean(vm.numaEnabled), tpmEnabled: Boolean(vm.tpmEnabled),
+    bootOrder: (Array.isArray(vm.bootOrder) ? vm.bootOrder : []).map((device) => ({ device })),
+    disks: Array.isArray(vm.disks) ? vm.disks.map((disk) => ({ sizeGiB: disk.sizeGiB ?? '', storagePoolId: disk.storagePoolId || '', bus: disk.bus || 'virtio' })) : [],
+    nics: Array.isArray(vm.nics) ? vm.nics.map((nic) => ({ networkId: nic.networkId || '', subnetId: nic.subnetId || '', model: nic.model || 'virtio' })) : [],
+  };
+}
+
+async function openVmModal(vm = null, done = null) {
+  try {
+    const result = await openFormModal({
+      title: vm ? t('pages.skywriter.editVm') : t('pages.skywriter.createVm'),
+      formName: 'skywriter_vm', values: vm ? vmFormValues(vm) : {},
+      submitLabel: vm ? t('pages.skywriter.saveVm') : t('pages.skywriter.createVm'),
+      onSubmit: async (payload) => {
+        const body = normalizeVmPayload(payload);
+        return vm ? dataSource.updateSkywriterVm(vm.id, body) : dataSource.createSkywriterVm(body);
+      },
+    });
+    if (!result) return;
+    toast(t(vm ? 'pages.skywriter.vmUpdated' : 'pages.skywriter.vmCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVmSnapshotModal(vm, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.createSnapshot'), formName: 'skywriter_vm_snapshot', values: { name: `${vm.name} snapshot` },
+      submitLabel: t('pages.skywriter.createSnapshot'), onSubmit: async (payload) => dataSource.snapshotSkywriterVm(vm.id, payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.vmSnapshotRequested'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVmCloneModal(vm, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.cloneVm'), formName: 'skywriter_vm_clone', values: { name: `${vm.name} clone`, vmPoolId: vm.vmPoolId || '', description: vm.description || '' },
+      submitLabel: t('pages.skywriter.cloneVm'), onSubmit: async (payload) => dataSource.cloneSkywriterVm(vm.id, payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.vmCloned'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVmTemplateModal(vm, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.createTemplate'), formName: 'skywriter_template_from_vm', values: { name: `${vm.name} template`, description: vm.description || '' },
+      submitLabel: t('pages.skywriter.createTemplate'), onSubmit: async (payload) => dataSource.convertSkywriterVmToTemplate(vm.id, payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.templateCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openConsoleModal(vm) {
+  try {
+    const result = await dataSource.requestSkywriterConsole(vm.id, { protocol: 'vnc' });
+    const session = result?.session || {};
+    const gateway = result?.gateway || {};
+    const token = String(result?.token || '');
+    openModal({
+      title: t('pages.skywriter.console.title', { name: vm.name || vm.id }),
+      size: 'modal-lg',
+      bodyHtml: `<div data-skywriter-console-modal="${skywriterEscape(session.id || '')}">
+        <p class="small text-body-secondary">${escapeHtml(t('pages.skywriter.console.tokenNotice'))}</p>
+        <dl class="row small mb-0">
+          <dt class="col-4">${escapeHtml(t('pages.skywriter.console.session'))}</dt><dd class="col-8 tt-mono">${skywriterEscape(session.id || '-')}</dd>
+          <dt class="col-4">${escapeHtml(t('pages.skywriter.console.protocol'))}</dt><dd class="col-8">${skywriterEscape(session.protocol || 'vnc')}</dd>
+          <dt class="col-4">${escapeHtml(t('pages.skywriter.console.gateway'))}</dt><dd class="col-8 text-break">${skywriterEscape(gateway.url || session.gatewayUrl || '-')}</dd>
+          <dt class="col-4">${escapeHtml(t('pages.skywriter.console.expires'))}</dt><dd class="col-8">${skywriterEscape(skywriterDate(session.expiresAt || gateway.expiresAt))}</dd>
+          <dt class="col-4">${escapeHtml(t('pages.skywriter.console.token'))}</dt><dd class="col-8"><code class="text-break" data-skywriter-console-token>${skywriterEscape(token)}</code></dd>
+        </dl>
+      </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('pages.skywriter.console.close'))}</button>`,
+    }).show();
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVmPoolModal(pool = null, done = null) {
+  try {
+    const values = pool ? { name: pool.name || '', siteId: pool.siteId || '', maxVms: pool.maxVms ?? 0, vcpuLimit: pool.vcpuLimit ?? 0, memoryGiBLimit: pool.memoryGiBLimit ?? 0, status: pool.status || 'active', description: pool.description || '' } : {};
+    const result = await openFormModal({ title: pool ? t('pages.skywriter.editVmPool') : t('pages.skywriter.addVmPool'), formName: 'skywriter_vm_pool', values, submitLabel: pool ? t('pages.skywriter.saveVmPool') : t('pages.skywriter.addVmPool'), onSubmit: async (payload) => (pool ? dataSource.updateSkywriterVmPool(pool.id, payload) : dataSource.createSkywriterVmPool(payload)) });
+    if (!result) return;
+    toast(t(pool ? 'pages.skywriter.vmPoolUpdated' : 'pages.skywriter.vmPoolCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openTemplateModal(template = null, done = null) {
+  try {
+    const values = template ? { ...vmFormValues({ ...(template.config || {}), name: template.name, description: template.description, siteId: template.siteId }) } : {};
+    const result = await openFormModal({ title: template ? t('pages.skywriter.editTemplate') : t('pages.skywriter.addTemplate'), formName: 'skywriter_template', values, submitLabel: template ? t('pages.skywriter.saveTemplate') : t('pages.skywriter.addTemplate'), onSubmit: async (payload) => { const body = normalizeVmPayload(payload); return template ? dataSource.updateSkywriterTemplate(template.id, body) : dataSource.createSkywriterTemplate(body); } });
+    if (!result) return;
+    toast(t(template ? 'pages.skywriter.templateUpdated' : 'pages.skywriter.templateCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openTemplateCloneModal(template, done = null) {
+  try {
+    const result = await openFormModal({ title: t('pages.skywriter.cloneTemplate'), formName: 'skywriter_template_clone', values: { name: `${template.name} vm` }, submitLabel: t('pages.skywriter.cloneTemplate'), onSubmit: async (payload) => dataSource.cloneSkywriterVmFromTemplate(template.id, payload) });
+    if (!result) return;
+    toast(t('pages.skywriter.vmCloned'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openIsoModal(iso = null, done = null) {
+  try {
+    const values = iso ? { name: iso.name || '', version: iso.version || '', sourceUrl: iso.sourceUrl || '', checksum: iso.checksum || '', sizeGiB: iso.sizeGiB ?? 0, active: iso.active !== false, description: iso.description || '' } : {};
+    const result = await openFormModal({ title: iso ? t('pages.skywriter.editIso') : t('pages.skywriter.addIso'), formName: 'skywriter_iso', values, submitLabel: iso ? t('pages.skywriter.saveIso') : t('pages.skywriter.addIso'), onSubmit: async (payload) => (iso ? dataSource.updateSkywriterIso(iso.id, payload) : dataSource.createSkywriterIso(payload)) });
+    if (!result) return;
+    toast(t(iso ? 'pages.skywriter.isoUpdated' : 'pages.skywriter.isoCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVmSpecModal(spec = null, done = null) {
+  try {
+    const values = spec ? vmFormValues({ ...(spec.config || {}), name: spec.name, description: spec.description, siteId: spec.siteId, clusterId: spec.clusterId, hostId: spec.hostId, cpuCores: spec.cpuCores, memoryGiB: spec.memoryGiB, numaEnabled: spec.numaEnabled, firmware: spec.firmware, tpmEnabled: spec.tpmEnabled, bootOrder: spec.bootOrder, disks: spec.disks, nics: spec.nics }) : {};
+    const result = await openFormModal({ title: spec ? t('pages.skywriter.editVmSpec') : t('pages.skywriter.addVmSpec'), formName: 'skywriter_vm_spec', values, submitLabel: spec ? t('pages.skywriter.saveVmSpec') : t('pages.skywriter.addVmSpec'), onSubmit: async (payload) => { const body = normalizeVmPayload(payload); return spec ? dataSource.updateSkywriterVmSpec(spec.id, body) : dataSource.createSkywriterVmSpec(body); } });
+    if (!result) return;
+    toast(t(spec ? 'pages.skywriter.vmSpecUpdated' : 'pages.skywriter.vmSpecCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function renderVirtualMachines(shell) {
+  const load = async () => {
+    const [vmRes, poolRes, templateRes, isoRes, specRes, consoleRes] = await Promise.allSettled([
+      dataSource.listSkywriterVms({}), dataSource.listSkywriterVmPools({}), dataSource.listSkywriterTemplates({}),
+      dataSource.listSkywriterIsos({}), dataSource.listSkywriterVmSpecs({}), dataSource.listSkywriterConsoleSessions({}),
+    ]);
+    if (vmRes.status === 'rejected') throw vmRes.reason;
+    const vmData = vmRes.value || {};
+    const vms = Array.isArray(vmData.items) ? vmData.items : [];
+    const pools = poolRes.status === 'fulfilled' ? (poolRes.value?.items || []) : [];
+    const templates = templateRes.status === 'fulfilled' ? (templateRes.value?.items || []) : [];
+    const isos = isoRes.status === 'fulfilled' ? (isoRes.value?.items || []) : [];
+    const specs = specRes.status === 'fulfilled' ? (specRes.value?.items || []) : [];
+    const sessions = consoleRes.status === 'fulfilled' ? (consoleRes.value?.items || []) : [];
+    const canManage = Boolean(vmData.permissions?.canManageVms);
+    const canUseConsole = Boolean(vmData.permissions?.canUseConsole);
+    shell.setHeader({
+      title: t('pages.skywriter.virtualMachines.title'), subtitle: t('pages.skywriter.virtualMachines.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-primary btn-sm" data-skywriter-create-vm><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createVm'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-vms-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-vms>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-pc-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.virtualMachines.title'))} (${vms.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.virtualMachines.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-vm-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createVm'))}</button>` : '' })}
+        <div class="tt-card-body">${vms.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.vms.colSpec'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.desiredState'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.hosts.observedState'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${vms.map((vm) => vmRowHtml(vm, canManage, canUseConsole)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-pc-display', contentHtml: escapeHtml(t('pages.skywriter.virtualMachines.empty')) })}</div>
+      </section>
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-pools>${renderCardHead({ titleHtml: `<i class="bi bi-boxes me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmPools.title'))} (${pools.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-pool>${escapeHtml(t('pages.skywriter.addVmPool'))}</button>` : '' })}<div class="tt-card-body">${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${pools.map((pool) => `<tr data-skywriter-vm-pool-row="${skywriterEscape(pool.id)}"><td><span class="fw-semibold">${skywriterEscape(pool.name)}</span><div class="small text-body-secondary">${skywriterEscape(pool.siteName || 'All sites')} · ${escapeHtml(t('pages.skywriter.vmPools.vmCount', { count: String(pool.vmCount ?? 0) }))}</div></td><td>${skywriterStatusBadge(pool.status, pool.statusLabel || skywriterStateLabel(pool.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-pool="${skywriterEscape(pool.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-pool="${skywriterEscape(pool.id)}" data-skywriter-pool-name="${skywriterEscape(pool.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-boxes', contentHtml: escapeHtml(t('pages.skywriter.vmPools.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-vm-specs>${renderCardHead({ titleHtml: `<i class="bi bi-file-earmark-slides me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.vmSpecs.title'))} (${specs.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-vm-spec>${escapeHtml(t('pages.skywriter.addVmSpec'))}</button>` : '' })}<div class="tt-card-body">${specs.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${specs.map((spec) => `<tr data-skywriter-vm-spec-row="${skywriterEscape(spec.id)}"><td><span class="fw-semibold">${skywriterEscape(spec.name)}</span><div class="small text-body-secondary">${skywriterEscape(String(spec.cpuCores ?? 0))} vCPU / ${skywriterEscape(String(spec.memoryGiB ?? 0))} GiB</div></td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-vm-spec="${skywriterEscape(spec.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-vm-spec="${skywriterEscape(spec.id)}" data-skywriter-spec-name="${skywriterEscape(spec.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-file-earmark-slides', contentHtml: escapeHtml(t('pages.skywriter.vmSpecs.empty')) })}</div></section></div>
+      </div>
+      <div class="row g-3 mb-3">
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-templates>${renderCardHead({ titleHtml: `<i class="bi bi-collection me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.templates.title'))} (${templates.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-template>${escapeHtml(t('pages.skywriter.addTemplate'))}</button>` : '' })}<div class="tt-card-body">${templates.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${templates.map((template) => `<tr data-skywriter-template-row="${skywriterEscape(template.id)}"><td><span class="fw-semibold">${skywriterEscape(template.name)}</span></td><td>${skywriterStatusBadge(template.status, template.statusLabel || skywriterStateLabel(template.status))}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clone-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.cloneTemplate'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-template="${skywriterEscape(template.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-template="${skywriterEscape(template.id)}" data-skywriter-template-name="${skywriterEscape(template.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-collection', contentHtml: escapeHtml(t('pages.skywriter.templates.empty')) })}</div></section></div>
+        <div class="col-lg-6"><section class="tt-card tt-table-card h-100" data-skywriter-isos>${renderCardHead({ titleHtml: `<i class="bi bi-disc me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.isos.title'))} (${isos.length})`, actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-iso>${escapeHtml(t('pages.skywriter.addIso'))}</button>` : '' })}<div class="tt-card-body">${isos.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${isos.map((iso) => `<tr data-skywriter-iso-row="${skywriterEscape(iso.id)}"><td><span class="fw-semibold">${skywriterEscape(iso.name)}</span><div class="small text-body-secondary">${skywriterEscape(iso.version || '-')}</div></td><td>${iso.active ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td><td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-iso="${skywriterEscape(iso.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-iso="${skywriterEscape(iso.id)}" data-skywriter-iso-name="${skywriterEscape(iso.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-disc', contentHtml: escapeHtml(t('pages.skywriter.isos.empty')) })}</div></section></div>
+      </div>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-console-sessions>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-display me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.console.title'))} (${sessions.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.console.subtitle')) })}
+        <div class="tt-card-body">${sessions.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><tbody>${sessions.map((session) => `<tr data-skywriter-console-session-row="${skywriterEscape(session.id)}"><td class="tt-mono">${skywriterEscape(session.id)}</td><td>${skywriterEscape(session.vmName || session.vmId || '-')}</td><td>${skywriterEscape(session.protocol)}</td><td>${skywriterStatusBadge(session.status, session.statusLabel || skywriterStateLabel(session.status))}</td><td class="small">${skywriterEscape(skywriterDate(session.expiresAt))}</td><td class="text-end">${canUseConsole && session.status !== 'ended' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-end-console="${skywriterEscape(session.id)}">${escapeHtml(t('pages.skywriter.console.end'))}</button>` : ''}</td></tr>`).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-display', contentHtml: escapeHtml(t('pages.skywriter.console.empty')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.actionsEl.querySelector('[data-skywriter-create-vm]')?.addEventListener('click', () => openVmModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-vm-card]')?.addEventListener('click', () => openVmModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-vm]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterEditVm); if (vm) button.addEventListener('click', () => openVmModal(vm, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-start]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.startSkywriterVm(button.dataset.skywriterVmStart, {}); toast(t('pages.skywriter.vmStarted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-stop]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.stopSkywriterVm(button.dataset.skywriterVmStop, {}); toast(t('pages.skywriter.vmStopped'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-restart]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.restartSkywriterVm(button.dataset.skywriterVmRestart, {}); toast(t('pages.skywriter.vmRestarted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-console]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmConsole); if (vm) button.addEventListener('click', () => openConsoleModal(vm)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-snapshot]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmSnapshot); if (vm) button.addEventListener('click', () => openVmSnapshotModal(vm, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-clone]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmClone); if (vm) button.addEventListener('click', () => openVmCloneModal(vm, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-vm-template]').forEach((button) => { const vm = vms.find((row) => row.id === button.dataset.skywriterVmTemplate); if (vm) button.addEventListener('click', () => openVmTemplateModal(vm, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-delete-vm]').forEach((button) => button.addEventListener('click', async () => { const id = button.dataset.skywriterDeleteVm; const name = button.dataset.skywriterVmName || id; const ok = await confirmDialog({ title: t('pages.skywriter.deleteVmTitle'), message: t('pages.skywriter.deleteVmMessage', { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' }); if (!ok) return; button.disabled = true; try { await dataSource.deleteSkywriterVm(id, {}); toast(t('pages.skywriter.vmDeleted'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    shell.contentEl.querySelector('[data-skywriter-add-vm-pool]')?.addEventListener('click', () => openVmPoolModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-vm-pool]').forEach((button) => { const pool = pools.find((row) => row.id === button.dataset.skywriterEditVmPool); if (pool) button.addEventListener('click', () => openVmPoolModal(pool, reload)); });
+    shell.contentEl.querySelector('[data-skywriter-add-vm-spec]')?.addEventListener('click', () => openVmSpecModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-vm-spec]').forEach((button) => { const spec = specs.find((row) => row.id === button.dataset.skywriterEditVmSpec); if (spec) button.addEventListener('click', () => openVmSpecModal(spec, reload)); });
+    shell.contentEl.querySelector('[data-skywriter-add-template]')?.addEventListener('click', () => openTemplateModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-template]').forEach((button) => { const template = templates.find((row) => row.id === button.dataset.skywriterEditTemplate); if (template) button.addEventListener('click', () => openTemplateModal(template, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-clone-template]').forEach((button) => { const template = templates.find((row) => row.id === button.dataset.skywriterCloneTemplate); if (template) button.addEventListener('click', () => openTemplateCloneModal(template, reload)); });
+    shell.contentEl.querySelector('[data-skywriter-add-iso]')?.addEventListener('click', () => openIsoModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-iso]').forEach((button) => { const iso = isos.find((row) => row.id === button.dataset.skywriterEditIso); if (iso) button.addEventListener('click', () => openIsoModal(iso, reload)); });
+    shell.contentEl.querySelectorAll('[data-skywriter-end-console]').forEach((button) => button.addEventListener('click', async () => { button.disabled = true; try { await dataSource.endSkywriterConsoleSession(button.dataset.skywriterEndConsole); toast(t('pages.skywriter.console.ended'), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.vmActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    const bindDelete = (selector, attr, nameAttr, messageKey, titleKey, action, toastKey, failKey) => shell.contentEl.querySelectorAll(selector).forEach((button) => button.addEventListener('click', async () => { const id = button.dataset[attr]; const name = button.dataset[nameAttr] || id; const ok = await confirmDialog({ title: t(titleKey), message: t(messageKey, { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' }); if (!ok) return; button.disabled = true; try { await action(id); toast(t(toastKey), { type: 'success', title: t('pages.skywriter.title') }); await reload(); } catch (error) { button.disabled = false; toast(error?.message || t(failKey), { type: 'danger', title: t('pages.skywriter.title') }); } }));
+    bindDelete('[data-skywriter-delete-vm-pool]', 'skywriterDeleteVmPool', 'skywriterPoolName', 'pages.skywriter.deleteVmPoolMessage', 'pages.skywriter.deleteVmPoolTitle', (id) => dataSource.deleteSkywriterVmPool(id), 'pages.skywriter.vmPoolDeleted', 'pages.skywriter.vmActionFailed');
+    bindDelete('[data-skywriter-delete-vm-spec]', 'skywriterDeleteVmSpec', 'skywriterSpecName', 'pages.skywriter.deleteVmSpecMessage', 'pages.skywriter.deleteVmSpecTitle', (id) => dataSource.deleteSkywriterVmSpec(id), 'pages.skywriter.vmSpecDeleted', 'pages.skywriter.vmActionFailed');
+    bindDelete('[data-skywriter-delete-template]', 'skywriterDeleteTemplate', 'skywriterTemplateName', 'pages.skywriter.deleteTemplateMessage', 'pages.skywriter.deleteTemplateTitle', (id) => dataSource.deleteSkywriterTemplate(id, {}), 'pages.skywriter.templateDeleted', 'pages.skywriter.vmActionFailed');
+    bindDelete('[data-skywriter-delete-iso]', 'skywriterDeleteIso', 'skywriterIsoName', 'pages.skywriter.deleteIsoMessage', 'pages.skywriter.deleteIsoTitle', (id) => dataSource.deleteSkywriterIso(id), 'pages.skywriter.isoDeleted', 'pages.skywriter.vmActionFailed');
+  };
+  const showLoadFailed = (error) => { shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed')); };
+  try { await load(); } catch (error) { if (errorStatus(error) === 403) throw error; shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.virtualMachines.loadFailed')); }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -1722,6 +1972,7 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (path === '/skywriter/hosts') await renderHosts(shell, ctx);
     else if (path === '/skywriter/storage') await renderStorage(shell);
     else if (path === '/skywriter/networks') await renderNetworks(shell);
+    else if (path === '/skywriter/virtual-machines') await renderVirtualMachines(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);
     else if (path === '/skywriter/audit-log') await renderAuditLog(shell);
     else if (path === '/skywriter' || path === '/skywriter/') await renderOverview(shell, ctx);

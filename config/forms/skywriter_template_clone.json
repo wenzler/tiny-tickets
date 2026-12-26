@@ -1,0 +1,63 @@
+{
+  "id": "skywriter_template_clone",
+  "title": {
+    "en": "Clone template",
+    "de": "Vorlage klonen",
+    "ru": "Клонировать шаблон"
+  },
+  "description": {
+    "en": "Create a new virtual machine from this template configuration with optional VM pool placement.",
+    "de": "Erstellt eine neue virtuelle Maschine aus dieser Vorlagenkonfiguration mit optionaler VM-Pool-Platzierung.",
+    "ru": "Создать новую виртуальную машину из конфигурации этого шаблона с необязательным размещением в пуле ВМ."
+  },
+  "submitLabel": {
+    "en": "Clone template",
+    "de": "Vorlage klonen",
+    "ru": "Клонировать шаблон"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Virtual machine name",
+        "de": "Name der virtuellen Maschine",
+        "ru": "Имя виртуальной машины"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "vmPoolId",
+      "label": {
+        "en": "VM pool",
+        "de": "VM-Pool",
+        "ru": "Пул ВМ"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterVmPools",
+      "emptyOption": {
+        "en": "No VM pool",
+        "de": "Kein VM-Pool",
+        "ru": "Без пула ВМ"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

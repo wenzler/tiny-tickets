@@ -49,12 +49,16 @@ final class SkywriterPolicies
     public const QUOTA_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'evaluate'];
     public const IP_ALLOCATION_OPERATIONS = ['read', 'create', 'delete', 'manage', 'release'];
     public const NETWORK_ACL_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
+    public const VM_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'];
+    public const VM_SIMPLE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage'];
+    public const TEMPLATE_OPERATIONS = ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'];
+    public const CONSOLE_SESSION_OPERATIONS = ['read', 'create', 'start', 'end', 'manage'];
     public const OPERATION_OPERATIONS = ['read', 'create', 'manage', 'update', 'delete', 'cancel', 'retry'];
     public const OBSERVATION_OPERATIONS = ['read'];
     public const AUDIT_OPERATIONS = ['read'];
     public const SETTINGS_OPERATIONS = ['read', 'manage'];
     public const PROVIDER_OPERATIONS = ['health', 'capabilities', 'ingest', 'observed', 'operations', 'usage', 'heartbeat'];
-    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
+    public const WORKSPACE_OPERATIONS = ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'manage_settings', 'approve', 'view_audit', 'provider_health'];
 
     public static function roleLabel(string $role): string
     {
@@ -126,6 +130,16 @@ final class SkywriterPolicies
     {
         return self::platformPermission($ctx, 'app:skywriter:network.manage')
             || ($ctx->isPlatformAdmin() && $ctx->tokenAllows('app:skywriter:network.manage'));
+    }
+
+    public static function vmTenantMutable(AuthContextDTO $ctx): bool
+    {
+        return $ctx->tokenAllows('app:skywriter:vm.manage') && $ctx->can('app:skywriter:vm.manage');
+    }
+
+    public static function consoleUsable(AuthContextDTO $ctx): bool
+    {
+        return $ctx->tokenAllows('app:skywriter:console.use') && $ctx->can('app:skywriter:console.use');
     }
 
     /** @return array<string, mixed> */
@@ -282,6 +296,38 @@ final class SkywriterPolicies
             self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'delete', 'manage', 'release'],
             self::ROLE_SITE_OPERATOR => ['read', 'create', 'delete', 'manage', 'release'],
             self::ROLE_TENANT_OPERATOR => ['read', 'create', 'delete', 'manage', 'release'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $vmGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'start', 'stop', 'restart', 'clone', 'snapshot', 'console', 'attach_volume', 'detach_volume', 'attach_network', 'detach_network'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $vmSimpleGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $templateGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'update', 'delete', 'manage', 'clone', 'convert'],
+            self::ROLE_APPROVER => ['read'],
+            self::ROLE_VIEWER => ['read'],
+        ];
+        $consoleSessionGrants = [
+            self::ROLE_PLATFORM_ADMIN => ['read', 'create', 'start', 'end', 'manage'],
+            self::ROLE_PLATFORM_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
+            self::ROLE_SITE_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
+            self::ROLE_TENANT_OPERATOR => ['read', 'create', 'start', 'end', 'manage'],
             self::ROLE_APPROVER => ['read'],
             self::ROLE_VIEWER => ['read'],
         ];
@@ -541,6 +587,96 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => $networkAclGrants,
             ],
+            'skywriter_vm_spec' => [
+                'label' => 'Skywriter VM spec',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'roleGrants' => $vmSimpleGrants,
+            ],
+            'skywriter_vm_pool' => [
+                'label' => 'Skywriter VM pool',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'roleGrants' => $vmSimpleGrants,
+            ],
+            'skywriter_virtual_machine' => [
+                'label' => 'Skywriter virtual machine',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                    'start' => ['permission' => 'app:skywriter:vm.manage'],
+                    'stop' => ['permission' => 'app:skywriter:vm.manage'],
+                    'restart' => ['permission' => 'app:skywriter:vm.manage'],
+                    'clone' => ['permission' => 'app:skywriter:vm.manage'],
+                    'snapshot' => ['permission' => 'app:skywriter:vm.manage'],
+                    'console' => ['permission' => 'app:skywriter:console.use'],
+                    'attach_volume' => ['permission' => 'app:skywriter:vm.manage'],
+                    'detach_volume' => ['permission' => 'app:skywriter:vm.manage'],
+                    'attach_network' => ['permission' => 'app:skywriter:vm.manage'],
+                    'detach_network' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'roleGrants' => $vmGrants,
+            ],
+            'skywriter_template' => [
+                'label' => 'Skywriter VM template',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                    'clone' => ['permission' => 'app:skywriter:vm.manage'],
+                    'convert' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'roleGrants' => $templateGrants,
+            ],
+            'skywriter_iso' => [
+                'label' => 'Skywriter ISO media',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant', 'team'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:vm.manage'],
+                    'update' => ['permission' => 'app:skywriter:vm.manage'],
+                    'delete' => ['permission' => 'app:skywriter:vm.manage'],
+                    'manage' => ['permission' => 'app:skywriter:vm.manage'],
+                ],
+                'roleGrants' => $vmSimpleGrants,
+            ],
+            'skywriter_console_session' => [
+                'label' => 'Skywriter console session',
+                'allowMasterOverride' => true,
+                'scopeTypes' => ['tenant'],
+                'operations' => [
+                    'read' => ['permission' => 'app:skywriter:view'],
+                    'create' => ['permission' => 'app:skywriter:console.use'],
+                    'start' => ['permission' => 'app:skywriter:console.use'],
+                    'end' => ['permission' => 'app:skywriter:console.use'],
+                    'manage' => ['permission' => 'app:skywriter:console.use'],
+                ],
+                'roleGrants' => $consoleSessionGrants,
+            ],
             'skywriter_operation' => [
                 'label' => 'Skywriter operation',
                 'allowMasterOverride' => true,
@@ -638,6 +774,8 @@ final class SkywriterPolicies
                     'manage_hosts' => ['permission' => 'app:skywriter:host.manage'],
                     'manage_storage' => ['permission' => 'app:skywriter:storage.manage'],
                     'manage_networks' => ['permission' => 'app:skywriter:network.manage'],
+                    'manage_vms' => ['permission' => 'app:skywriter:vm.manage'],
+                    'console_use' => ['permission' => 'app:skywriter:console.use'],
                     'manage_settings' => ['permission' => 'app:skywriter:settings.manage'],
                     'approve' => ['permission' => 'app:skywriter:approve'],
                     'view_audit' => ['permission' => 'app:skywriter:view'],
@@ -645,9 +783,9 @@ final class SkywriterPolicies
                 ],
                 'roleGrants' => [
                     self::ROLE_PLATFORM_ADMIN => self::WORKSPACE_OPERATIONS,
-                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'provider_health'],
-                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'provider_health'],
-                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'provider_health'],
+                    self::ROLE_PLATFORM_OPERATOR => ['read', 'operate', 'manage_sites', 'manage_hosts', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
+                    self::ROLE_SITE_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
+                    self::ROLE_TENANT_OPERATOR => ['read', 'operate', 'manage_storage', 'manage_networks', 'manage_vms', 'console_use', 'provider_health'],
                     self::ROLE_APPROVER => ['read', 'approve', 'provider_health'],
                     self::ROLE_VIEWER => ['read', 'view_audit', 'provider_health'],
                 ],

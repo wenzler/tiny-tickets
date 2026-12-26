@@ -9,12 +9,18 @@ use TinyTickets\Contracts\SkywriterProviderInterface;
 use TinyTickets\Data\Json\JsonSkywriterRepository;
 use TinyTickets\Domain\DomainDefinitionFactory;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
+use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
 use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSnapshotDTO;
+use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterVirtualMachineDTO;
+use TinyTickets\Dto\SkywriterVmPoolDTO;
+use TinyTickets\Dto\SkywriterVmSpecDTO;
 use TinyTickets\Dto\SkywriterVolumeDTO;
 use TinyTickets\Services\AppTransferContext;
 use TinyTickets\Services\AppTransferSection;
@@ -49,6 +55,12 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_quotas.json',
             'skywriter_ip_allocations.json',
             'skywriter_network_acls.json',
+            'skywriter_vm_specs.json',
+            'skywriter_vm_pools.json',
+            'skywriter_vms.json',
+            'skywriter_templates.json',
+            'skywriter_isos.json',
+            'skywriter_console_sessions.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -106,6 +118,26 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'network_acl.created' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol', 'enabled', 'desiredGeneration']],
             'network_acl.updated' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol', 'enabled', 'desiredGeneration']],
             'network_acl.deleted' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol']],
+            'vm_spec.created' => ['skywriter_vm_spec', 'vmSpecId', 'vmSpecName', ['siteId', 'cpuCores', 'memoryGiB']],
+            'vm_spec.updated' => ['skywriter_vm_spec', 'vmSpecId', 'vmSpecName', ['siteId', 'cpuCores', 'memoryGiB']],
+            'vm_spec.deleted' => ['skywriter_vm_spec', 'vmSpecId', 'vmSpecName', ['siteId']],
+            'vm_pool.created' => ['skywriter_vm_pool', 'vmPoolId', 'vmPoolName', ['siteId', 'status', 'maxVms']],
+            'vm_pool.updated' => ['skywriter_vm_pool', 'vmPoolId', 'vmPoolName', ['siteId', 'status', 'maxVms']],
+            'vm_pool.deleted' => ['skywriter_vm_pool', 'vmPoolId', 'vmPoolName', ['siteId', 'status']],
+            'iso.created' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
+            'iso.updated' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
+            'iso.deleted' => ['skywriter_iso', 'isoId', 'isoName', ['version', 'active']],
+            'template.created' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status', 'desiredGeneration']],
+            'template.updated' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status', 'desiredGeneration']],
+            'template.deleted' => ['skywriter_template', 'templateId', 'templateName', ['siteId', 'status']],
+            'virtual_machine.created' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'vmPoolId', 'templateId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.updated' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.deleted' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'state', 'observedState', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.transitioned' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'previousState', 'state', 'operationType', 'desiredGeneration', 'observedGeneration']],
+            'virtual_machine.snapshot_requested' => ['skywriter_virtual_machine', 'virtualMachineId', 'virtualMachineName', ['siteId', 'snapshotName', 'operationId']],
+            'console_session.requested' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'expiresAt']],
+            'console_session.started' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'origin', 'startedAt']],
+            'console_session.ended' => ['skywriter_console_session', 'sessionId', 'sessionId', ['vmId', 'siteId', 'protocol', 'endedAt']],
             'operation.created' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration']],
             'operation.succeeded' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.failed' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
@@ -477,6 +509,55 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveNetworkAcl(SkywriterNetworkAclDTO::fromArray($row));
                 },
+            ),
+            'skywriterVmSpecs' => new AppTransferSection(
+                name: 'skywriterVmSpecs', phase: 'transactions', fullOnly: true, idPrefix: 'swspec', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterVmSpecDTO $row): array => $row->toArray(), $app->skywriterRepo->vmSpecsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVmSpec(SkywriterVmSpecDTO::fromArray($row)); },
+            ),
+            'skywriterVmPools' => new AppTransferSection(
+                name: 'skywriterVmPools', phase: 'transactions', fullOnly: true, idPrefix: 'swvmpool', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterVmPoolDTO $row): array => $row->toArray(), $app->skywriterRepo->vmPoolsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVmPool(SkywriterVmPoolDTO::fromArray($row)); },
+            ),
+            'skywriterTemplates' => new AppTransferSection(
+                name: 'skywriterTemplates', phase: 'transactions', fullOnly: true, idPrefix: 'swtmpl', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterTemplateDTO $row): array => $row->toArray(), $app->skywriterRepo->templatesForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['sourceVmId'] = isset($raw['sourceVmId']) && is_string($raw['sourceVmId']) && $raw['sourceVmId'] !== '' ? ($ctx->plannedIds['skywriterVms'][$raw['sourceVmId']] ?? null) : null;
+                    $raw['vmSpecId'] = isset($raw['vmSpecId']) && is_string($raw['vmSpecId']) && $raw['vmSpecId'] !== '' ? ($ctx->plannedIds['skywriterVmSpecs'][$raw['vmSpecId']] ?? null) : null;
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveTemplate(SkywriterTemplateDTO::fromArray($row)); },
+            ),
+            'skywriterIsos' => new AppTransferSection(
+                name: 'skywriterIsos', phase: 'transactions', fullOnly: true, idPrefix: 'swiso', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterIsoDTO $row): array => $row->toArray(), $app->skywriterRepo->isosForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array { $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? ''; $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? ''; return $raw; },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveIso(SkywriterIsoDTO::fromArray($row)); },
+            ),
+            'skywriterVirtualMachines' => new AppTransferSection(
+                name: 'skywriterVirtualMachines', phase: 'transactions', fullOnly: true, dependsOn: ['skywriterVolumes', 'skywriterVmPools', 'skywriterVmSpecs', 'skywriterTemplates'], idPrefix: 'swvm', setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(static fn (SkywriterVirtualMachineDTO $row): array => $row->toArray(), $app->skywriterRepo->vmsForTenant($tenantId)),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    foreach (['templateId' => 'skywriterTemplates', 'vmSpecId' => 'skywriterVmSpecs', 'vmPoolId' => 'skywriterVmPools', 'sourceVmId' => 'skywriterVirtualMachines'] as $field => $section) {
+                        $old = is_string($raw[$field] ?? null) ? $raw[$field] : '';
+                        $raw[$field] = $old !== '' ? ($ctx->plannedIds[$section][$old] ?? null) : null;
+                    }
+                    $volumes = [];
+                    foreach ((is_array($raw['attachedVolumeIds'] ?? null) ? $raw['attachedVolumeIds'] : []) as $oldVolume) {
+                        if (is_string($oldVolume) && isset($ctx->plannedIds['skywriterVolumes'][$oldVolume])) $volumes[] = $ctx->plannedIds['skywriterVolumes'][$oldVolume];
+                    }
+                    $raw['attachedVolumeIds'] = $volumes;
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void { $ctx->app->skywriterRepo->saveVm(SkywriterVirtualMachineDTO::fromArray($row)); },
             ),
         ];
     }

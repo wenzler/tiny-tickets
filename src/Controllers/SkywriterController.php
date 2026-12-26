@@ -504,6 +504,252 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deleteNetworkAcl($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function vmSpecs(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listVmSpecs($ctx, $this->query($request, ['search', 'q', 'siteId']))]);
+    }
+
+    public function createVmSpec(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createVmSpec($ctx, $request->json())], 201);
+    }
+
+    public function showVmSpec(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showVmSpec($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateVmSpec(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateVmSpec($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteVmSpec(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteVmSpec($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function vmPools(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listVmPools($ctx, $this->query($request, ['search', 'q', 'siteId', 'status']))]);
+    }
+
+    public function createVmPool(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createVmPool($ctx, $request->json())], 201);
+    }
+
+    public function showVmPool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showVmPool($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateVmPool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateVmPool($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteVmPool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteVmPool($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function isos(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listIsos($ctx, $this->query($request, ['search', 'q']))]);
+    }
+
+    public function createIso(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createIso($ctx, $request->json())], 201);
+    }
+
+    public function showIso(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showIso($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateIso(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateIso($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteIso(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteIso($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function templates(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listTemplates($ctx, $this->query($request, ['search', 'q', 'status']))]);
+    }
+
+    public function createTemplate(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createTemplate($ctx, $request->json())], 201);
+    }
+
+    public function showTemplate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showTemplate($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateTemplate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateTemplate($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteTemplate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteTemplate($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function cloneVmFromTemplate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->cloneVmFromTemplate($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function convertVmToTemplate(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->convertVmToTemplate($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function vms(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listVms($ctx, $this->query($request, ['search', 'q', 'siteId', 'vmPoolId', 'state', 'observedState']))]);
+    }
+
+    public function createVm(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createVm($ctx, $request->json())], 201);
+    }
+
+    public function showVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showVm($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function startVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->startVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function stopVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->stopVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function restartVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->restartVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function cloneVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->cloneVm($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function snapshotVm(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->snapshotVm($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function requestConsole(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->requestConsole($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function attachVmVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->attachVmVolume($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function detachVmVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->detachVmVolume($ctx, (string) ($params['id'] ?? ''), ['volumeId' => (string) ($params['volumeId'] ?? '')])]);
+    }
+
+    public function attachVmNetwork(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->attachVmNetwork($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function detachVmNetwork(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->detachVmNetwork($ctx, (string) ($params['id'] ?? ''), ['networkId' => (string) ($params['networkId'] ?? '')])]);
+    }
+
+    public function consoleSessions(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listConsoleSessions($ctx, $this->query($request, ['vmId', 'status']))]);
+    }
+
+    public function showConsoleSession(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showConsoleSession($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function startConsoleSession(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->startConsoleSession($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function endConsoleSession(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->endConsoleSession($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function operations(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

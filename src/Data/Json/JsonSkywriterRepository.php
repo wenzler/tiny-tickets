@@ -8,9 +8,11 @@ use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
@@ -23,6 +25,10 @@ use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterVirtualMachineDTO;
+use TinyTickets\Dto\SkywriterVmPoolDTO;
+use TinyTickets\Dto\SkywriterVmSpecDTO;
 use TinyTickets\Dto\SkywriterVolumeDTO;
 
 /**
@@ -41,6 +47,12 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const QUOTAS_FILE = 'skywriter_quotas.json';
     public const IP_ALLOCATIONS_FILE = 'skywriter_ip_allocations.json';
     public const NETWORK_ACLS_FILE = 'skywriter_network_acls.json';
+    public const VM_SPECS_FILE = 'skywriter_vm_specs.json';
+    public const VM_POOLS_FILE = 'skywriter_vm_pools.json';
+    public const VMS_FILE = 'skywriter_vms.json';
+    public const TEMPLATES_FILE = 'skywriter_templates.json';
+    public const ISOS_FILE = 'skywriter_isos.json';
+    public const CONSOLE_SESSIONS_FILE = 'skywriter_console_sessions.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -550,6 +562,162 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteNetworkAcl(string $tenantId, string $id): void
     {
         $this->deleteTenantRow($tenantId, self::NETWORK_ACLS_FILE, trim($id));
+    }
+
+    public function vmSpecsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::VM_SPECS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterVmSpecDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterVmSpecDTO $a, SkywriterVmSpecDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findVmSpec(string $tenantId, string $id): ?SkywriterVmSpecDTO
+    {
+        foreach ($this->vmSpecsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveVmSpec(SkywriterVmSpecDTO $spec): void
+    {
+        $this->saveTenantRow($spec->tenantId, self::VM_SPECS_FILE, $spec->id, $spec->toArray());
+    }
+
+    public function deleteVmSpec(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::VM_SPECS_FILE, trim($id));
+    }
+
+    public function vmPoolsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::VM_POOLS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterVmPoolDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterVmPoolDTO $a, SkywriterVmPoolDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findVmPool(string $tenantId, string $id): ?SkywriterVmPoolDTO
+    {
+        foreach ($this->vmPoolsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveVmPool(SkywriterVmPoolDTO $pool): void
+    {
+        $this->saveTenantRow($pool->tenantId, self::VM_POOLS_FILE, $pool->id, $pool->toArray());
+    }
+
+    public function deleteVmPool(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::VM_POOLS_FILE, trim($id));
+    }
+
+    public function vmsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::VMS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterVirtualMachineDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterVirtualMachineDTO $a, SkywriterVirtualMachineDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findVm(string $tenantId, string $id): ?SkywriterVirtualMachineDTO
+    {
+        foreach ($this->vmsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveVm(SkywriterVirtualMachineDTO $vm): void
+    {
+        $this->saveTenantRow($vm->tenantId, self::VMS_FILE, $vm->id, $vm->toArray());
+    }
+
+    public function deleteVm(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::VMS_FILE, trim($id));
+    }
+
+    public function templatesForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::TEMPLATES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterTemplateDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterTemplateDTO $a, SkywriterTemplateDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findTemplate(string $tenantId, string $id): ?SkywriterTemplateDTO
+    {
+        foreach ($this->templatesForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveTemplate(SkywriterTemplateDTO $template): void
+    {
+        $this->saveTenantRow($template->tenantId, self::TEMPLATES_FILE, $template->id, $template->toArray());
+    }
+
+    public function deleteTemplate(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::TEMPLATES_FILE, trim($id));
+    }
+
+    public function isosForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::ISOS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterIsoDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterIsoDTO $a, SkywriterIsoDTO $b): int => strnatcasecmp($a->name . ' ' . $a->version, $b->name . ' ' . $b->version));
+        return $items;
+    }
+
+    public function findIso(string $tenantId, string $id): ?SkywriterIsoDTO
+    {
+        foreach ($this->isosForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveIso(SkywriterIsoDTO $iso): void
+    {
+        $this->saveTenantRow($iso->tenantId, self::ISOS_FILE, $iso->id, $iso->toArray());
+    }
+
+    public function deleteIso(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::ISOS_FILE, trim($id));
+    }
+
+    public function consoleSessionsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::CONSOLE_SESSIONS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) $items[] = SkywriterConsoleSessionDTO::fromArray($row);
+        }
+        usort($items, static fn (SkywriterConsoleSessionDTO $a, SkywriterConsoleSessionDTO $b): int => strcmp($b->createdAt . '|' . $b->id, $a->createdAt . '|' . $a->id));
+        return $items;
+    }
+
+    public function findConsoleSession(string $tenantId, string $id): ?SkywriterConsoleSessionDTO
+    {
+        foreach ($this->consoleSessionsForTenant($tenantId) as $row) { if ($row->id === trim($id)) return $row; }
+        return null;
+    }
+
+    public function saveConsoleSession(SkywriterConsoleSessionDTO $session): void
+    {
+        $this->saveTenantRow($session->tenantId, self::CONSOLE_SESSIONS_FILE, $session->id, $session->toArray());
+    }
+
+    public function deleteConsoleSession(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::CONSOLE_SESSIONS_FILE, trim($id));
     }
 
     /** @return array<int, array<string, mixed>> */

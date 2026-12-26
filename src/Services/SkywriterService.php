@@ -10,10 +10,12 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Domain\DomainEventSanitizer;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterConsoleSessionDTO;
 use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
 use TinyTickets\Dto\SkywriterIpAllocationDTO;
+use TinyTickets\Dto\SkywriterIsoDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
 use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterNetworkDTO;
@@ -25,6 +27,10 @@ use TinyTickets\Dto\SkywriterSnapshotDTO;
 use TinyTickets\Dto\SkywriterStorageClusterDTO;
 use TinyTickets\Dto\SkywriterStoragePoolDTO;
 use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterTemplateDTO;
+use TinyTickets\Dto\SkywriterVirtualMachineDTO;
+use TinyTickets\Dto\SkywriterVmPoolDTO;
+use TinyTickets\Dto\SkywriterVmSpecDTO;
 use TinyTickets\Dto\SkywriterVolumeDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
@@ -183,6 +189,13 @@ final class SkywriterService
             'aclActions' => $this->config()['aclActions'] ?? [],
             'aclProtocols' => $this->config()['aclProtocols'] ?? [],
             'ipAllocationStatuses' => $this->config()['ipAllocationStatuses'] ?? [],
+            'vmFirmware' => $this->config()['vmFirmware'] ?? [],
+            'vmDiskBuses' => $this->config()['vmDiskBuses'] ?? [],
+            'vmNicModels' => $this->config()['vmNicModels'] ?? [],
+            'vmBootDevices' => $this->config()['vmBootDevices'] ?? [],
+            'vmPoolStatuses' => $this->config()['vmPoolStatuses'] ?? [],
+            'templateStatuses' => $this->config()['templateStatuses'] ?? [],
+            'consoleProtocols' => $this->config()['consoleProtocols'] ?? [],
             'vmStates' => $this->config()['vmStates'] ?? [],
             'metrics' => $this->config()['metrics'] ?? [],
             'billingModes' => $this->config()['billingModes'] ?? [],
@@ -201,12 +214,20 @@ final class SkywriterService
             'quotas' => [],
             'ipAllocations' => [],
             'networkAcls' => [],
+            'vmSpecs' => [],
+            'vmPools' => [],
+            'vms' => [],
+            'templates' => [],
+            'isos' => [],
+            'consoleSessions' => [],
             'permissions' => [
                 'accessMap' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
                 'canManageHosts' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'manage', SkywriterPolicies::fleetObject(['id' => 'host', 'siteId' => ''])),
                 'canManageStorage' => SkywriterPolicies::storageFleetMutable($ctx),
                 'canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx),
+                'canManageVms' => SkywriterPolicies::vmTenantMutable($ctx),
+                'canUseConsole' => SkywriterPolicies::consoleUsable($ctx),
             ],
         ];
         if ($this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
@@ -275,6 +296,24 @@ final class SkywriterService
             foreach ($this->repo->networkAclsForTenant($tenantId) as $acl) {
                 $options['networkAcls'][] = ['id' => $acl->id, 'name' => $acl->name, 'networkId' => $acl->networkId, 'direction' => $acl->direction, 'action' => $acl->action, 'status' => $acl->enabled ? 'enabled' : 'disabled', 'label' => $acl->name];
             }
+            foreach ($this->repo->vmSpecsForTenant($tenantId) as $spec) {
+                $options['vmSpecs'][] = ['id' => $spec->id, 'name' => $spec->name, 'siteId' => $spec->siteId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB, 'label' => $spec->name];
+            }
+            foreach ($this->repo->vmPoolsForTenant($tenantId) as $pool) {
+                $options['vmPools'][] = ['id' => $pool->id, 'name' => $pool->name, 'siteId' => $pool->siteId, 'status' => $pool->status, 'label' => $pool->name];
+            }
+            foreach ($this->repo->vmsForTenant($tenantId) as $vm) {
+                $options['vms'][] = ['id' => $vm->id, 'name' => $vm->name, 'siteId' => $vm->siteId, 'state' => $vm->state, 'observedState' => $vm->observedState, 'templateId' => $vm->templateId, 'vmPoolId' => $vm->vmPoolId, 'vmSpecId' => $vm->vmSpecId, 'label' => $vm->name];
+            }
+            foreach ($this->repo->templatesForTenant($tenantId) as $template) {
+                $options['templates'][] = ['id' => $template->id, 'name' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'label' => $template->name];
+            }
+            foreach ($this->repo->isosForTenant($tenantId) as $iso) {
+                $options['isos'][] = ['id' => $iso->id, 'name' => $iso->name, 'version' => $iso->version, 'active' => $iso->active, 'label' => $iso->name . ($iso->version !== '' ? ' ' . $iso->version : '')];
+            }
+            foreach ($this->repo->consoleSessionsForTenant($tenantId) as $session) {
+                $options['consoleSessions'][] = ['id' => $session->id, 'vmId' => $session->vmId, 'protocol' => $session->protocol, 'status' => $session->status, 'label' => $session->id];
+            }
         }
         return $options;
     }
@@ -318,6 +357,13 @@ final class SkywriterService
                 'quotas' => count($this->repo->quotasForTenant($tenantId)),
                 'ipAllocations' => count($this->repo->ipAllocationsForTenant($tenantId)),
                 'networkAcls' => count($this->repo->networkAclsForTenant($tenantId)),
+                'vmSpecs' => count($this->repo->vmSpecsForTenant($tenantId)),
+                'vmPools' => count($this->repo->vmPoolsForTenant($tenantId)),
+                'virtualMachines' => count($this->repo->vmsForTenant($tenantId)),
+                'runningVirtualMachines' => count(array_filter($this->repo->vmsForTenant($tenantId), static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->observedState === 'running')),
+                'templates' => count($this->repo->templatesForTenant($tenantId)),
+                'isos' => count($this->repo->isosForTenant($tenantId)),
+                'consoleSessions' => count($this->repo->consoleSessionsForTenant($tenantId)),
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
@@ -3437,6 +3483,880 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    public function listVmSpecs(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_spec', 'read', 'specs');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $items = [];
+        foreach ($this->repo->vmSpecsForTenant($ctx->tenant->id) as $spec) {
+            if ($siteId !== '' && $spec->siteId !== $siteId) continue;
+            if ($search !== '' && !str_contains(strtolower($spec->name . ' ' . $spec->description), $search)) continue;
+            $items[] = $this->vmSpecView($ctx, $spec);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['search' => $search, 'siteId' => $siteId], 'permissions' => ['canManageVms' => SkywriterPolicies::vmTenantMutable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showVmSpec(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_spec', 'read', trim($id));
+        return $this->vmSpecView($ctx, $this->findVmSpecOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createVmSpec(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_spec', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'spec', $name, null, $errors);
+        $config = $this->validateVmConfig($input, $ctx, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $spec = new SkywriterVmSpecDTO(
+            id: Ids::new('swspec'), tenantId: $tenantId, name: $name,
+            description: trim((string) ($input['description'] ?? '')), siteId: $config['siteId'],
+            clusterId: $config['clusterId'], hostId: $config['hostId'],
+            cpuCores: $config['cpuCores'], memoryGiB: $config['memoryGiB'], numaEnabled: $config['numaEnabled'],
+            firmware: $config['firmware'], tpmEnabled: $config['tpmEnabled'], bootOrder: $config['bootOrder'],
+            disks: $config['disks'], nics: $config['nics'],
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveVmSpec($spec);
+        $this->publish($ctx, 'vm_spec.created', ['vmSpecId' => $spec->id, 'vmSpecName' => $spec->name, 'siteId' => $spec->siteId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB], 'vm-spec-created-' . $spec->id);
+        return $this->vmSpecView($ctx, $spec);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateVmSpec(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_spec', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $spec = $this->findVmSpecOrFail($ctx, $id);
+        $errors = [];
+        $merged = $spec->toArray();
+        foreach (['name', 'description', 'siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics'] as $key) {
+            if (array_key_exists($key, $input)) $merged[$key] = $input[$key];
+        }
+        $name = trim((string) ($merged['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'spec', $name, $spec->id, $errors);
+        $config = $this->validateVmConfig($merged, $ctx, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $spec->name = $name;
+        $spec->description = trim((string) ($merged['description'] ?? ''));
+        $spec->siteId = $config['siteId'];
+        $spec->clusterId = $config['clusterId'];
+        $spec->hostId = $config['hostId'];
+        $spec->cpuCores = $config['cpuCores'];
+        $spec->memoryGiB = $config['memoryGiB'];
+        $spec->numaEnabled = $config['numaEnabled'];
+        $spec->firmware = $config['firmware'];
+        $spec->tpmEnabled = $config['tpmEnabled'];
+        $spec->bootOrder = $config['bootOrder'];
+        $spec->disks = $config['disks'];
+        $spec->nics = $config['nics'];
+        $spec->updatedBy = $ctx->actorId(); $spec->updatedAt = Dates::now();
+        $this->repo->saveVmSpec($spec);
+        $this->publish($ctx, 'vm_spec.updated', ['vmSpecId' => $spec->id, 'vmSpecName' => $spec->name, 'siteId' => $spec->siteId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB], 'vm-spec-updated-' . $spec->id . '-' . $spec->updatedAt);
+        return $this->vmSpecView($ctx, $spec);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteVmSpec(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_spec', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $spec = $this->findVmSpecOrFail($ctx, $id);
+        foreach ($this->repo->vmsForTenant($tenantId) as $vm) {
+            if ($vm->vmSpecId === $spec->id && $vm->state !== 'deleted') throw HttpException::conflict('Virtual machines still reference this Skywriter VM spec.', 'skywriter_vm_spec_in_use');
+        }
+        foreach ($this->repo->templatesForTenant($tenantId) as $template) {
+            if ($template->vmSpecId === $spec->id) throw HttpException::conflict('Templates still reference this Skywriter VM spec.', 'skywriter_vm_spec_in_use');
+        }
+        $this->repo->deleteVmSpec($tenantId, $spec->id);
+        $this->publish($ctx, 'vm_spec.deleted', ['vmSpecId' => $spec->id, 'vmSpecName' => $spec->name, 'siteId' => $spec->siteId], 'vm-spec-deleted-' . $spec->id);
+        return ['id' => $spec->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listVmPools(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_pool', 'read', 'pools');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->vmPoolsForTenant($ctx->tenant->id) as $pool) {
+            if ($siteId !== '' && (string) $pool->siteId !== $siteId) continue;
+            if ($status !== '' && $pool->status !== $status) continue;
+            if ($search !== '' && !str_contains(strtolower($pool->name . ' ' . $pool->description), $search)) continue;
+            $items[] = $this->vmPoolView($ctx, $pool);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['search' => $search, 'siteId' => $siteId, 'status' => $status], 'permissions' => ['canManageVms' => SkywriterPolicies::vmTenantMutable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showVmPool(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_pool', 'read', trim($id));
+        return $this->vmPoolView($ctx, $this->findVmPoolOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createVmPool(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_pool', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors, 'name');
+        $this->assertUniqueVmName($tenantId, 'pool', $name, null, $errors);
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        if ($siteId !== '' && $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        if (!in_array($status, SkywriterVmPoolDTO::STATUSES, true)) $errors['status'] = 'Select a valid VM pool status.';
+        foreach (['maxVms', 'vcpuLimit', 'memoryGiBLimit'] as $field) {
+            $value = (int) ($input[$field] ?? 0);
+            if ($value < 0 || $value > 10000000) $errors[$field] = 'Value must be between 0 and 10000000.';
+        }
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $pool = new SkywriterVmPoolDTO(Ids::new('swvmpool'), $tenantId, $name, $description, $siteId !== '' ? $siteId : null, (int) ($input['maxVms'] ?? 0), (int) ($input['vcpuLimit'] ?? 0), (int) ($input['memoryGiBLimit'] ?? 0), $status, $actorId, $actorId, $now, $now);
+        $this->repo->saveVmPool($pool);
+        $this->publish($ctx, 'vm_pool.created', ['vmPoolId' => $pool->id, 'vmPoolName' => $pool->name, 'siteId' => $pool->siteId ?? '', 'status' => $pool->status, 'maxVms' => $pool->maxVms], 'vm-pool-created-' . $pool->id);
+        return $this->vmPoolView($ctx, $pool);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateVmPool(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_pool', 'update', trim($id));
+        $pool = $this->findVmPoolOrFail($ctx, $id);
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $pool->name = trim((string) $input['name']);
+            $this->validateVmName($pool->name, $errors, 'name');
+            $this->assertUniqueVmName($tenantId, 'pool', $pool->name, $pool->id, $errors);
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) ($input['siteId'] ?? ''));
+            if ($siteId !== '' && $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+            else $pool->siteId = $siteId !== '' ? $siteId : null;
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterVmPoolDTO::STATUSES, true)) $errors['status'] = 'Select a valid VM pool status.';
+            else $pool->status = $status;
+        }
+        foreach (['maxVms' => 'maxVms', 'vcpuLimit' => 'vcpuLimit', 'memoryGiBLimit' => 'memoryGiBLimit'] as $field => $errorKey) {
+            if (!array_key_exists($field, $input)) continue;
+            $value = (int) $input[$field];
+            if ($value < 0 || $value > 10000000) $errors[$errorKey] = 'Value must be between 0 and 10000000.';
+            else $pool->{$field} = $value;
+        }
+        if (array_key_exists('description', $input)) {
+            $pool->description = trim((string) $input['description']);
+            if (mb_strlen($pool->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $pool->updatedBy = $ctx->actorId(); $pool->updatedAt = Dates::now();
+        $this->repo->saveVmPool($pool);
+        $this->publish($ctx, 'vm_pool.updated', ['vmPoolId' => $pool->id, 'vmPoolName' => $pool->name, 'siteId' => $pool->siteId ?? '', 'status' => $pool->status, 'maxVms' => $pool->maxVms], 'vm-pool-updated-' . $pool->id . '-' . $pool->updatedAt);
+        return $this->vmPoolView($ctx, $pool);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteVmPool(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_vm_pool', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $pool = $this->findVmPoolOrFail($ctx, $id);
+        foreach ($this->repo->vmsForTenant($tenantId) as $vm) {
+            if ($vm->vmPoolId === $pool->id && $vm->state !== 'deleted') throw HttpException::conflict('Virtual machines still reference this Skywriter VM pool.', 'skywriter_vm_pool_in_use');
+        }
+        $this->repo->deleteVmPool($tenantId, $pool->id);
+        $this->publish($ctx, 'vm_pool.deleted', ['vmPoolId' => $pool->id, 'vmPoolName' => $pool->name, 'siteId' => $pool->siteId ?? '', 'status' => 'deleted'], 'vm-pool-deleted-' . $pool->id);
+        return ['id' => $pool->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listIsos(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_iso', 'read', 'isos');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $items = [];
+        foreach ($this->repo->isosForTenant($ctx->tenant->id) as $iso) {
+            if ($search !== '' && !str_contains(strtolower($iso->name . ' ' . $iso->version . ' ' . $iso->description . ' ' . $iso->checksum), $search)) continue;
+            $items[] = $this->isoView($ctx, $iso);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['search' => $search], 'permissions' => ['canManageVms' => SkywriterPolicies::vmTenantMutable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showIso(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_iso', 'read', trim($id));
+        return $this->isoView($ctx, $this->findIsoOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createIso(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_iso', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors, 'name');
+        $this->assertUniqueVmName($tenantId, 'iso', $name, null, $errors);
+        $data = $this->validateIsoData($input, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $iso = new SkywriterIsoDTO(Ids::new('swiso'), $tenantId, $name, $data['version'], $data['sourceUrl'], $data['checksum'], $data['sizeGiB'], $data['description'], $data['active'], $actorId, $actorId, $now, $now);
+        $this->repo->saveIso($iso);
+        $this->publish($ctx, 'iso.created', ['isoId' => $iso->id, 'isoName' => $iso->name, 'version' => $iso->version, 'active' => $iso->active], 'iso-created-' . $iso->id);
+        return $this->isoView($ctx, $iso);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateIso(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_iso', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $iso = $this->findIsoOrFail($ctx, $id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $iso->name = trim((string) $input['name']);
+            $this->validateVmName($iso->name, $errors, 'name');
+            $this->assertUniqueVmName($tenantId, 'iso', $iso->name, $iso->id, $errors);
+        }
+        $data = $this->validateIsoData(array_merge($iso->toArray(), $input), $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $iso->version = $data['version']; $iso->sourceUrl = $data['sourceUrl']; $iso->checksum = $data['checksum'];
+        $iso->sizeGiB = $data['sizeGiB']; $iso->description = $data['description']; $iso->active = $data['active'];
+        $iso->updatedBy = $ctx->actorId(); $iso->updatedAt = Dates::now();
+        $this->repo->saveIso($iso);
+        $this->publish($ctx, 'iso.updated', ['isoId' => $iso->id, 'isoName' => $iso->name, 'version' => $iso->version, 'active' => $iso->active], 'iso-updated-' . $iso->id . '-' . $iso->updatedAt);
+        return $this->isoView($ctx, $iso);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteIso(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_iso', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $iso = $this->findIsoOrFail($ctx, $id);
+        $this->repo->deleteIso($tenantId, $iso->id);
+        $this->publish($ctx, 'iso.deleted', ['isoId' => $iso->id, 'isoName' => $iso->name, 'version' => $iso->version, 'active' => false], 'iso-deleted-' . $iso->id);
+        return ['id' => $iso->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listTemplates(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'read', 'templates');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->templatesForTenant($ctx->tenant->id) as $template) {
+            if ($status !== '' && $template->status !== $status) continue;
+            if ($search !== '' && !str_contains(strtolower($template->name . ' ' . $template->description), $search)) continue;
+            $items[] = $this->templateView($ctx, $template);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['search' => $search, 'status' => $status], 'permissions' => ['canManageVms' => SkywriterPolicies::vmTenantMutable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showTemplate(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'read', trim($id));
+        return $this->templateView($ctx, $this->findTemplateOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createTemplate(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'template', $name, null, $errors);
+        $config = $this->validateVmConfig($input, $ctx, $errors);
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        if (!in_array($status, SkywriterTemplateDTO::STATUSES, true)) $errors['status'] = 'Select a valid template status.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? '')), $config['siteId'], null, null, $config, $status, 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now);
+        $this->repo->saveTemplate($template);
+        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-created-' . $template->id);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.create', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-create-' . $template->id, 'input' => ['name' => $template->name, 'siteId' => $template->siteId]], false);
+        $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
+        return $this->templateView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateTemplate(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $template = $this->findTemplateOrFail($ctx, $id);
+        $errors = [];
+        $merged = array_merge($template->config, $input);
+        if (array_key_exists('name', $input)) {
+            $template->name = trim((string) $input['name']);
+            $this->validateVmName($template->name, $errors, 'name');
+            $this->assertUniqueVmName($tenantId, 'template', $template->name, $template->id, $errors);
+        }
+        $config = $this->validateVmConfig($merged, $ctx, $errors);
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterTemplateDTO::STATUSES, true)) $errors['status'] = 'Select a valid template status.';
+            else $template->status = $status;
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $template->description = array_key_exists('description', $input) ? trim((string) $input['description']) : $template->description;
+        $template->siteId = $config['siteId']; $template->config = $config;
+        $template->desiredGeneration++; $template->providerStatus = 'pending'; $template->lastError = null;
+        $template->updatedBy = $ctx->actorId(); $template->updatedAt = Dates::now();
+        $this->repo->saveTemplate($template);
+        $this->publish($ctx, 'template.updated', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => $template->desiredGeneration], 'template-updated-' . $template->id . '-g' . $template->desiredGeneration);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.update', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => 'template-update-' . $template->id . '-g' . $template->desiredGeneration, 'input' => ['name' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status]], false);
+        $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
+        return $this->templateView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteTemplate(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $template = $this->findTemplateOrFail($ctx, $id);
+        $clones = array_values(array_filter($this->repo->vmsForTenant($tenantId), static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->templateId === $template->id && $vm->state !== 'deleted'));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($clones !== []) $this->assertInUseDestructive($input, 'templateDelete', 'skywriter_template_in_use', 'Virtual machines still reference this Skywriter template.', ['templateId' => $template->id]);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.delete', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => $template->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-delete-' . $template->id, 'input' => ['name' => $template->name, 'force' => $force, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force) foreach ($clones as $clone) { $clone->templateId = null; $clone->updatedAt = Dates::now(); $this->repo->saveVm($clone); }
+            $this->repo->deleteTemplate($tenantId, $template->id);
+            $this->publish($ctx, 'template.deleted', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => 'deleted'], 'template-deleted-' . $template->id);
+        }
+        return ['id' => $template->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function convertVmToTemplate(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'convert', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be converted to templates.', 'skywriter_vm_deleted');
+        $approvalRef = $this->assertVmGate($input, 'template');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ($vm->name . ' template')));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'template', $name, null, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $config = $this->vmConfigFromVm($vm);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $template = new SkywriterTemplateDTO(Ids::new('swtmpl'), $tenantId, $name, trim((string) ($input['description'] ?? $vm->description)), $vm->siteId, $vm->id, $vm->vmSpecId, $config, 'active', 'pending', 1, 0, null, null, $actorId, $actorId, $now, $now);
+        $this->repo->saveTemplate($template);
+        $this->publish($ctx, 'template.created', ['templateId' => $template->id, 'templateName' => $template->name, 'siteId' => $template->siteId, 'status' => $template->status, 'desiredGeneration' => 1], 'template-created-' . $template->id);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.convert', 'siteId' => $template->siteId, 'resourceType' => 'template', 'resourceId' => $template->id, 'desiredGeneration' => 1, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-convert-' . $vm->id . '-' . $template->id, 'input' => ['sourceVmId' => $vm->id, 'name' => $template->name], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findTemplate($tenantId, $template->id) ?? $template;
+        return $this->templateView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function cloneVmFromTemplate(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_template', 'clone', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $template = $this->findTemplateOrFail($ctx, $id);
+        if ($template->status !== 'active') throw HttpException::conflict('Only active Skywriter templates can be cloned.', 'skywriter_template_inactive');
+        $approvalRef = $this->assertVmGate($input, 'clone');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'vm', $name, null, $errors);
+        $poolId = trim((string) ($input['vmPoolId'] ?? ''));
+        $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
+        if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
+        $config = $template->config;
+        $config['siteId'] = $config['siteId'] ?? $template->siteId;
+        $this->validateVmConfig($config, $ctx, $errors);
+        $this->assertVmQuotaAllows($ctx, $config, null);
+        if ($pool !== null) $this->assertVmPoolLimit($ctx, $pool, $config, null);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $vm = $this->makeVmShell($tenantId, $name, trim((string) ($input['description'] ?? '')), $config, $actorId, $now, $pool?->id, $template->id, null, null);
+        $vm->templateId = $template->id;
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
+        $operation = $this->recordOperation($ctx, ['type' => 'template.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'template-clone-' . $template->id . '-' . $vm->id, 'input' => ['templateId' => $template->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listVms(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'read', 'vms');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $vmPoolId = trim((string) ($filters['vmPoolId'] ?? ''));
+        $state = trim((string) ($filters['state'] ?? ''));
+        $observedState = trim((string) ($filters['observedState'] ?? ''));
+        $items = [];
+        foreach ($this->repo->vmsForTenant($ctx->tenant->id) as $vm) {
+            if ($siteId !== '' && $vm->siteId !== $siteId) continue;
+            if ($vmPoolId !== '' && (string) $vm->vmPoolId !== $vmPoolId) continue;
+            if ($state !== '' && $vm->state !== $state) continue;
+            if ($observedState !== '' && $vm->observedState !== $observedState) continue;
+            if ($search !== '' && !str_contains(strtolower($vm->name . ' ' . $vm->description), $search)) continue;
+            $items[] = $this->vmView($ctx, $vm);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['search' => $search, 'siteId' => $siteId, 'vmPoolId' => $vmPoolId, 'state' => $state, 'observedState' => $observedState], 'permissions' => ['canManageVms' => SkywriterPolicies::vmTenantMutable($ctx), 'canUseConsole' => SkywriterPolicies::consoleUsable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showVm(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'read', trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        $tenantId = $ctx->tenant->id;
+        $view = $this->vmView($ctx, $vm);
+        $view['operations'] = array_map(fn (SkywriterOperationDTO $op): array => $this->operationView($ctx, $op), array_values(array_filter($this->repo->operationsForTenant($tenantId), static fn (SkywriterOperationDTO $op): bool => $op->resourceType === 'virtual_machine' && $op->resourceId === $vm->id)));
+        $view['observations'] = array_map(fn (SkywriterObservationDTO $row): array => $this->observationView($ctx, $row), $this->repo->observationsForTenant($tenantId, ['resourceType' => 'virtual_machine', 'resourceId' => $vm->id]));
+        $latest = $this->repo->findLatestObservationForResource($tenantId, 'virtual_machine', $vm->id);
+        $view['latestObservation'] = $latest !== null ? $this->observationView($ctx, $latest) : null;
+        $view['consoleSessions'] = array_values(array_map(fn (SkywriterConsoleSessionDTO $session): array => $this->consoleSessionView($ctx, $session), array_filter($this->repo->consoleSessionsForTenant($tenantId), static fn (SkywriterConsoleSessionDTO $session): bool => $session->vmId === $vm->id)));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createVm(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $approvalRef = $this->assertVmGate($input, 'create');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'vm', $name, null, $errors);
+        $vmSpecId = trim((string) ($input['vmSpecId'] ?? ''));
+        $spec = $vmSpecId !== '' ? $this->repo->findVmSpec($tenantId, $vmSpecId) : null;
+        if ($vmSpecId !== '' && $spec === null) $errors['vmSpecId'] = 'Choose an existing Skywriter VM spec.';
+        $templateId = trim((string) ($input['templateId'] ?? ''));
+        $template = $templateId !== '' ? $this->repo->findTemplate($tenantId, $templateId) : null;
+        if ($templateId !== '' && $template === null) $errors['templateId'] = 'Choose an existing Skywriter template.';
+        $base = $spec !== null ? array_merge(['siteId' => $spec->siteId, 'clusterId' => $spec->clusterId, 'hostId' => $spec->hostId, 'cpuCores' => $spec->cpuCores, 'memoryGiB' => $spec->memoryGiB, 'numaEnabled' => $spec->numaEnabled, 'firmware' => $spec->firmware, 'tpmEnabled' => $spec->tpmEnabled, 'bootOrder' => $spec->bootOrder, 'disks' => $spec->disks, 'nics' => $spec->nics]) : ($template !== null ? $template->config : []);
+        $configInput = array_merge($base, $input);
+        $config = $this->validateVmConfig($configInput, $ctx, $errors);
+        $poolId = trim((string) ($input['vmPoolId'] ?? ''));
+        $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
+        if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
+        if ($pool !== null && $pool->status !== 'active') $errors['vmPoolId'] = 'Choose an active Skywriter VM pool.';
+        if ($pool !== null && $pool->siteId !== null && $pool->siteId !== '' && $config['siteId'] !== $pool->siteId) $errors['vmPoolId'] = 'The VM pool belongs to a different Skywriter site.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertVmQuotaAllows($ctx, $config, null);
+        if ($pool !== null) $this->assertVmPoolLimit($ctx, $pool, $config, null);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $vm = $this->makeVmShell($tenantId, $name, trim((string) ($input['description'] ?? '')), $config, $actorId, $now, $pool?->id, $template?->id, $spec?->id, null);
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
+        $this->syncVmDesired($ctx, $vm);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.create', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-create-' . $vm->id, 'input' => $this->vmOperationInput($vm, 'defined') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') {
+            $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh);
+            $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $fresh->id, 'virtualMachineName' => $fresh->name, 'siteId' => $fresh->siteId, 'previousState' => 'pending', 'state' => 'defined', 'operationType' => 'virtual_machine.create', 'desiredGeneration' => $fresh->desiredGeneration, 'observedGeneration' => $fresh->observedGeneration], 'vm-transitioned-' . $fresh->id . '-g' . $fresh->desiredGeneration);
+        }
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateVm(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be updated.', 'skywriter_vm_deleted');
+        $configKeys = ['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics', 'vmPoolId'];
+        if ($vm->state === 'running') {
+            foreach ($configKeys as $key) if (array_key_exists($key, $input)) throw HttpException::conflict('Stop the virtual machine before changing its configuration.', 'skywriter_vm_running');
+        }
+        $errors = [];
+        $name = array_key_exists('name', $input) ? trim((string) $input['name']) : $vm->name;
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'vm', $name, $vm->id, $errors);
+        $merged = $this->vmConfigFromVm($vm);
+        foreach (['siteId', 'clusterId', 'hostId', 'cpuCores', 'memoryGiB', 'numaEnabled', 'firmware', 'tpmEnabled', 'bootOrder', 'disks', 'nics'] as $key) {
+            if (array_key_exists($key, $input)) $merged[$key] = $input[$key];
+        }
+        $oldConfig = $this->vmConfigFromVm($vm);
+        $config = $this->validateVmConfig($merged, $ctx, $errors);
+        $poolId = array_key_exists('vmPoolId', $input) ? trim((string) ($input['vmPoolId'] ?? '')) : (string) ($vm->vmPoolId ?? '');
+        $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
+        if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
+        if ($pool !== null && $pool->siteId !== null && $pool->siteId !== '' && $config['siteId'] !== $pool->siteId) $errors['vmPoolId'] = 'The VM pool belongs to a different Skywriter site.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertVmQuotaDelta($ctx, $oldConfig, $config, $vm);
+        $vm->name = $name;
+        if (array_key_exists('description', $input)) $vm->description = trim((string) $input['description']);
+        $this->applyVmConfig($vm, $config);
+        $vm->vmPoolId = $pool?->id;
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
+        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'virtual-machine-updated-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $this->syncVmDesired($ctx, $vm);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.update', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-update-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state)], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Virtual machine is already deleting or deleted.', 'skywriter_vm_deleted');
+        $approvalRef = $this->assertVmGate($input, 'delete');
+        $previous = $vm->state;
+        $vm->state = 'deleting'; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
+        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => 'deleting', 'operationType' => 'virtual_machine.delete', 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $this->syncVmDesired($ctx, $vm);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.delete', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-delete-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, 'deleted') + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        if (($operation['status'] ?? '') === 'succeeded') {
+            $fresh->state = 'deleted'; $fresh->observedState = 'deleted'; $fresh->providerStatus = 'succeeded'; $fresh->updatedAt = Dates::now();
+            $this->repo->saveVm($fresh);
+            $this->publish($ctx, 'virtual_machine.deleted', $this->vmEventPayload($fresh), 'virtual-machine-deleted-' . $fresh->id);
+        }
+        return $this->vmView($ctx, $fresh) + ['deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function startVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->vmAction($ctx, $id, 'start', $input);
+    }
+
+    /** @return array<string, mixed> */
+    public function stopVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->vmAction($ctx, $id, 'stop', $input);
+    }
+
+    /** @return array<string, mixed> */
+    public function restartVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        return $this->vmAction($ctx, $id, 'restart', $input);
+    }
+
+    /** @return array<string, mixed> */
+    public function cloneVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'clone', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $source = $this->findVmOrFail($ctx, $id);
+        if (in_array($source->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot be cloned.', 'skywriter_vm_deleted');
+        $approvalRef = $this->assertVmGate($input, 'clone');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateVmName($name, $errors);
+        $this->assertUniqueVmName($tenantId, 'vm', $name, null, $errors);
+        $config = $this->vmConfigFromVm($source);
+        $poolId = array_key_exists('vmPoolId', $input) ? trim((string) ($input['vmPoolId'] ?? '')) : (string) ($source->vmPoolId ?? '');
+        $pool = $poolId !== '' ? $this->repo->findVmPool($tenantId, $poolId) : null;
+        if ($poolId !== '' && $pool === null) $errors['vmPoolId'] = 'Choose an existing Skywriter VM pool.';
+        $this->validateVmConfig($config, $ctx, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $this->assertVmQuotaAllows($ctx, $config, null);
+        if ($pool !== null) $this->assertVmPoolLimit($ctx, $pool, $config, null);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $vm = $this->makeVmShell($tenantId, $name, trim((string) ($input['description'] ?? $source->description)), $config, $actorId, $now, $pool?->id, $source->templateId, $source->vmSpecId, $source->id);
+        $vm->attachedVolumeIds = [];
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.created', $this->vmEventPayload($vm), 'virtual-machine-created-' . $vm->id);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.clone', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-clone-' . $source->id . '-' . $vm->id, 'input' => ['sourceVmId' => $source->id, 'name' => $vm->name, 'currentState' => 'defined'], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        if (($operation['status'] ?? '') === 'succeeded' && $fresh->state === 'pending') { $fresh->state = 'defined'; $fresh->updatedAt = Dates::now(); $this->repo->saveVm($fresh); }
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function snapshotVm(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'snapshot', trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (!in_array($vm->state, ['defined', 'running', 'stopped'], true)) throw HttpException::conflict('Only defined, running or stopped virtual machines can be snapshotted.', 'invalid_vm_transition', ['from' => $vm->state, 'to' => 'snapshot']);
+        $approvalRef = $this->assertVmGate($input, 'snapshot');
+        $snapshotName = trim((string) ($input['name'] ?? ($vm->name . ' snapshot')));
+        if (mb_strlen($snapshotName) < 2 || mb_strlen($snapshotName) > 120) throw HttpException::validation(['name' => 'Snapshot name must be between 2 and 120 characters.']);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.snapshot', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'vm-snapshot-' . $vm->id . '-' . bin2hex(random_bytes(4)), 'input' => ['vmName' => $vm->name, 'snapshotName' => $snapshotName, 'volumeIds' => $vm->attachedVolumeIds, 'currentState' => $vm->state, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $this->publish($ctx, 'virtual_machine.snapshot_requested', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'snapshotName' => $snapshotName, 'operationId' => (string) ($operation['id'] ?? '')], 'vm-snapshot-requested-' . $vm->id . '-' . (string) ($operation['id'] ?? ''));
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function attachVmVolume(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'attach_volume', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot attach volumes.', 'skywriter_vm_deleted');
+        $errors = [];
+        $volumeId = trim((string) ($input['volumeId'] ?? ''));
+        $volume = $volumeId !== '' ? $this->repo->findVolume($tenantId, $volumeId) : null;
+        if ($volume === null) $errors['volumeId'] = 'Choose an existing Skywriter volume.';
+        if ($volume !== null && in_array($volume->status, ['deleting', 'deleted'], true)) $errors['volumeId'] = 'The volume is deleted or deleting.';
+        if (in_array($volumeId, $vm->attachedVolumeIds, true)) $errors['volumeId'] = 'The volume is already attached to this virtual machine.';
+        foreach ($this->repo->vmsForTenant($tenantId) as $other) {
+            if ($other->id !== $vm->id && in_array($volumeId, $other->attachedVolumeIds, true)) { $errors['volumeId'] = 'The volume is attached to another virtual machine.'; break; }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $vm->attachedVolumeIds[] = $volumeId;
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-volume-attach-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.attach_volume', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-attach-volume-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['volumeId' => $volumeId]], false);
+        $fresh = $this->repo->findVm($tenantId, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function detachVmVolume(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'detach_volume', trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        $volumeId = trim((string) ($input['volumeId'] ?? ''));
+        if ($volumeId === '' || !in_array($volumeId, $vm->attachedVolumeIds, true)) throw HttpException::validation(['volumeId' => 'Choose a volume attached to this virtual machine.']);
+        $vm->attachedVolumeIds = array_values(array_filter($vm->attachedVolumeIds, static fn (string $v): bool => $v !== $volumeId));
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-volume-detach-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.detach_volume', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-detach-volume-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['volumeId' => $volumeId]], false);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function attachVmNetwork(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'attach_network', trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        if (in_array($vm->state, ['deleting', 'deleted'], true)) throw HttpException::conflict('Deleted or deleting virtual machines cannot attach networks.', 'skywriter_vm_deleted');
+        $errors = [];
+        $networkId = trim((string) ($input['networkId'] ?? ''));
+        $network = $networkId !== '' ? $this->repo->findNetwork($networkId) : null;
+        if ($network === null) $errors['networkId'] = 'Choose an existing Skywriter network.';
+        elseif ($network->siteId !== $vm->siteId) $errors['networkId'] = 'The network belongs to a different Skywriter site.';
+        $subnetId = trim((string) ($input['subnetId'] ?? ''));
+        if ($subnetId !== '') {
+            $subnet = $this->repo->findSubnet($subnetId);
+            if ($subnet === null) $errors['subnetId'] = 'Choose an existing Skywriter subnet.';
+            elseif ($network !== null && $subnet->networkId !== $network->id) $errors['subnetId'] = 'The subnet belongs to a different Skywriter network.';
+        }
+        $model = strtolower(trim((string) ($input['model'] ?? 'virtio')));
+        if (!in_array($model, $this->configIds('vmNicModels', ['virtio', 'e1000']), true)) $errors['model'] = 'Select a valid NIC model.';
+        if (count($vm->nics) >= 8) $errors['networkId'] = 'A virtual machine can have at most 8 network interfaces.';
+        foreach ($vm->nics as $nic) if (($nic['networkId'] ?? '') === $networkId) { $errors['networkId'] = 'The network is already attached to this virtual machine.'; break; }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $nic = ['networkId' => $networkId, 'model' => $model];
+        if ($subnetId !== '') $nic['subnetId'] = $subnetId;
+        $vm->nics[] = $nic;
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-network-attach-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.attach_network', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-attach-network-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + $nic], false);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function detachVmNetwork(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', 'detach_network', trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        $networkId = trim((string) ($input['networkId'] ?? ''));
+        $index = null;
+        foreach ($vm->nics as $i => $nic) if (($nic['networkId'] ?? '') === $networkId) { $index = $i; break; }
+        if ($networkId === '' || $index === null) throw HttpException::validation(['networkId' => 'Choose a network attached to this virtual machine.']);
+        array_splice($vm->nics, $index, 1);
+        $vm->nics = array_values($vm->nics);
+        $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null; $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.updated', $this->vmEventPayload($vm), 'vm-network-detach-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.detach_network', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-detach-network-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $vm->state) + ['networkId' => $networkId]], false);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function requestConsole(AuthContextDTO $ctx, string $vmId, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'create', 'new');
+        $vm = $this->findVmOrFail($ctx, $vmId);
+        if ($vm->observedState !== 'running') throw HttpException::conflict('The virtual machine must be observed running before opening a console.', 'skywriter_vm_not_running', ['vmId' => $vm->id, 'observedState' => $vm->observedState, 'state' => $vm->state]);
+        $approvalRef = $this->assertVmGate($input, 'console');
+        $protocol = strtolower(trim((string) ($input['protocol'] ?? 'vnc')));
+        if (!in_array($protocol, $this->configIds('consoleProtocols', SkywriterConsoleSessionDTO::PROTOCOLS), true)) throw HttpException::validation(['protocol' => 'Select a supported console protocol.']);
+        $console = is_array($this->config()['console'] ?? null) ? $this->config()['console'] : [];
+        $gatewayUrl = trim((string) ($console['gatewayUrl'] ?? ''));
+        if ($gatewayUrl === '') throw new HttpException(503, 'console_not_configured', 'The Skywriter console gateway URL is not configured.');
+        $ttl = max(30, min((int) ($console['maxTtlSeconds'] ?? 900), (int) ($console['sessionTtlSeconds'] ?? 300)));
+        $token = bin2hex(random_bytes(24));
+        $now = Dates::now();
+        $expiresAt = gmdate('Y-m-d\TH:i:s\Z', time() + $ttl);
+        $session = new SkywriterConsoleSessionDTO(Ids::new('swcon'), $ctx->tenant->id, $vm->id, $vm->siteId, $protocol, $gatewayUrl, hash('sha256', $token), 'requested', $expiresAt, null, null, null, null, $ctx->actorId(), $ctx->actorName(), $now, $now);
+        $this->repo->saveConsoleSession($session);
+        $this->publish($ctx, 'console_session.requested', ['sessionId' => $session->id, 'vmId' => $vm->id, 'siteId' => $vm->siteId, 'protocol' => $protocol, 'expiresAt' => $expiresAt], 'console-session-requested-' . $session->id);
+        $operation = $this->recordOperation($ctx, ['type' => 'virtual_machine.console', 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => 'vm-console-' . $session->id, 'input' => ['vmId' => $vm->id, 'sessionId' => $session->id, 'protocol' => $protocol, 'gatewayUrl' => $gatewayUrl, 'currentState' => $vm->observedState, 'approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findConsoleSession($ctx->tenant->id, $session->id) ?? $session;
+        return [
+            'session' => $this->consoleSessionView($ctx, $fresh),
+            'token' => $token,
+            'gateway' => ['url' => $fresh->gatewayUrl, 'protocol' => $fresh->protocol, 'originRequired' => true, 'expiresAt' => $fresh->expiresAt],
+            'operation' => $operation,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function listConsoleSessions(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'read', 'sessions');
+        $vmId = trim((string) ($filters['vmId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->consoleSessionsForTenant($ctx->tenant->id) as $session) {
+            if ($vmId !== '' && $session->vmId !== $vmId) continue;
+            if ($status !== '' && $session->status !== $status) continue;
+            $items[] = $this->consoleSessionView($ctx, $session);
+        }
+        return ['items' => $items, 'total' => count($items), 'filters' => ['vmId' => $vmId, 'status' => $status], 'permissions' => ['canUseConsole' => SkywriterPolicies::consoleUsable($ctx)]];
+    }
+
+    /** @return array<string, mixed> */
+    public function showConsoleSession(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'read', trim($id));
+        return $this->consoleSessionView($ctx, $this->findConsoleSessionOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function startConsoleSession(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'start', trim($id));
+        $session = $this->findConsoleSessionOrFail($ctx, $id);
+        if (in_array($session->status, ['active', 'ended'], true)) throw HttpException::conflict('This console session token has already been redeemed.', 'console_token_replayed', ['sessionId' => $session->id, 'status' => $session->status]);
+        if ($session->status === 'expired' || ($session->expiresAt !== '' && strtotime($session->expiresAt) <= time())) {
+            $session->status = 'expired'; $session->updatedAt = Dates::now(); $this->repo->saveConsoleSession($session);
+            throw HttpException::conflict('This console session token has expired.', 'console_token_expired', ['sessionId' => $session->id, 'expiresAt' => $session->expiresAt]);
+        }
+        $token = trim((string) ($input['token'] ?? ''));
+        if ($token === '' || !hash_equals($session->tokenHash, hash('sha256', $token))) throw HttpException::forbidden('The console session token is invalid.', 'console_token_invalid');
+        $origin = trim((string) ($input['origin'] ?? ''));
+        $allowed = is_array($this->config()['console']['allowedOrigins'] ?? null) ? $this->config()['console']['allowedOrigins'] : [];
+        if ($origin === '' || !in_array($origin, $allowed, true)) throw HttpException::forbidden('The console WebSocket origin is not allowed.', 'console_origin_forbidden', ['origin' => $origin]);
+        $now = Dates::now();
+        $session->status = 'active'; $session->startedAt = $now; $session->origin = $origin; $session->updatedAt = $now;
+        $this->repo->saveConsoleSession($session);
+        $this->publish($ctx, 'console_session.started', ['sessionId' => $session->id, 'vmId' => $session->vmId, 'siteId' => $session->siteId, 'protocol' => $session->protocol, 'origin' => $origin, 'startedAt' => $now], 'console-session-started-' . $session->id);
+        return $this->consoleSessionView($ctx, $session);
+    }
+
+    /** @return array<string, mixed> */
+    public function endConsoleSession(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_console_session', 'end', trim($id));
+        $session = $this->findConsoleSessionOrFail($ctx, $id);
+        if ($session->status === 'ended') return $this->consoleSessionView($ctx, $session);
+        $now = Dates::now();
+        $session->status = 'ended'; $session->endedAt = $now; $session->endedBy = $ctx->actorId(); $session->updatedAt = $now;
+        $this->repo->saveConsoleSession($session);
+        $this->publish($ctx, 'console_session.ended', ['sessionId' => $session->id, 'vmId' => $session->vmId, 'siteId' => $session->siteId, 'protocol' => $session->protocol, 'endedAt' => $now], 'console-session-ended-' . $session->id);
+        return $this->consoleSessionView($ctx, $session);
+    }
+
+    /** @return array<string, mixed> */
     public function listOperations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
@@ -4086,6 +5006,12 @@ final class SkywriterService
         if ($resourceType === 'network_acl' && $this->repo->findNetworkAcl($ctx->tenant->id, $resourceId) === null) {
             throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter network ACL.']);
         }
+        if ($resourceType === 'virtual_machine' && $this->repo->findVm($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter virtual machine.']);
+        }
+        if ($resourceType === 'template' && $this->repo->findTemplate($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter template.']);
+        }
         if ($siteId !== '' && $this->repo->findSite($siteId) === null) {
             throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
         }
@@ -4482,6 +5408,29 @@ final class SkywriterService
                 $row->lastError = $observation->lastError;
                 $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveNetworkAcl($row);
+            }
+        } elseif ($observation->resourceType === 'virtual_machine') {
+            $row = $this->repo->findVm($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $observedState = $observation->state === 'failed' ? 'error' : $observation->state;
+                if (in_array($observedState, SkywriterVirtualMachineDTO::OBSERVED_STATES, true)) $row->observedState = $observedState;
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->observed = $observation->observed;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveVm($row);
+            }
+        } elseif ($observation->resourceType === 'template') {
+            $row = $this->repo->findTemplate($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveTemplate($row);
             }
         }
     }
@@ -5254,12 +6203,24 @@ final class SkywriterService
     private function quotaCurrentUsage(AuthContextDTO $ctx, string $resourceType, ?string $siteId = null): int
     {
         $tenantId = $ctx->tenant->id;
-        if (in_array($resourceType, ['storage_gib', 'volume_count'], true)) {
+        if (in_array($resourceType, ['storage_gib', 'volume_count', 'vcpu', 'memory_gib', 'vm_count'], true)) {
             $total = 0;
-            foreach ($this->repo->volumesForTenant($tenantId) as $volume) {
-                if (in_array($volume->status, ['deleted', 'deleting'], true)) continue;
-                if ($siteId !== null && $siteId !== '' && $volume->siteId !== $siteId) continue;
-                $total += $resourceType === 'storage_gib' ? $volume->sizeGiB : 1;
+            if (in_array($resourceType, ['storage_gib', 'volume_count'], true)) {
+                foreach ($this->repo->volumesForTenant($tenantId) as $volume) {
+                    if (in_array($volume->status, ['deleted', 'deleting'], true)) continue;
+                    if ($siteId !== null && $siteId !== '' && $volume->siteId !== $siteId) continue;
+                    $total += $resourceType === 'storage_gib' ? $volume->sizeGiB : 1;
+                }
+            }
+            if (in_array($resourceType, ['storage_gib', 'vcpu', 'memory_gib', 'vm_count'], true)) {
+                foreach ($this->repo->vmsForTenant($tenantId) as $vm) {
+                    if (in_array($vm->state, ['deleted', 'deleting'], true)) continue;
+                    if ($siteId !== null && $siteId !== '' && $vm->siteId !== $siteId) continue;
+                    if ($resourceType === 'vcpu') $total += $vm->cpuCores;
+                    elseif ($resourceType === 'memory_gib') $total += $vm->memoryGiB;
+                    elseif ($resourceType === 'vm_count') $total += 1;
+                    else { foreach ($vm->disks as $disk) $total += max(0, (int) ($disk['sizeGiB'] ?? 0)); }
+                }
             }
             return $total;
         }
@@ -5565,6 +6526,411 @@ final class SkywriterService
         if ($data['priority'] < 0 || $data['priority'] > 10000) $errors['priority'] = 'Priority must be between 0 and 10000.';
         if (mb_strlen($data['securityGroup']) > 120) $errors['securityGroup'] = 'Security group context must be 120 characters or fewer.';
         if (mb_strlen($data['description']) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+    }
+
+    private function assertCanTenantVm(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter virtual-machine records.');
+        }
+    }
+
+    private function findVmSpecOrFail(AuthContextDTO $ctx, string $id): SkywriterVmSpecDTO
+    {
+        $row = $this->repo->findVmSpec($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter VM spec not found.');
+        return $row;
+    }
+
+    private function findVmPoolOrFail(AuthContextDTO $ctx, string $id): SkywriterVmPoolDTO
+    {
+        $row = $this->repo->findVmPool($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter VM pool not found.');
+        return $row;
+    }
+
+    private function findIsoOrFail(AuthContextDTO $ctx, string $id): SkywriterIsoDTO
+    {
+        $row = $this->repo->findIso($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter ISO media not found.');
+        return $row;
+    }
+
+    private function findTemplateOrFail(AuthContextDTO $ctx, string $id): SkywriterTemplateDTO
+    {
+        $row = $this->repo->findTemplate($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter template not found.');
+        return $row;
+    }
+
+    private function findVmOrFail(AuthContextDTO $ctx, string $id): SkywriterVirtualMachineDTO
+    {
+        $row = $this->repo->findVm($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter virtual machine not found.');
+        return $row;
+    }
+
+    private function findConsoleSessionOrFail(AuthContextDTO $ctx, string $id): SkywriterConsoleSessionDTO
+    {
+        $row = $this->repo->findConsoleSession($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter console session not found.');
+        return $row;
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function validateVmName(string $name, array &$errors, string $field = 'name'): void
+    {
+        if (mb_strlen($name) < 2 || mb_strlen($name) > 120) $errors[$field] = 'Display name must be between 2 and 120 characters.';
+    }
+
+    /** @param array<string, mixed> $errors */
+    private function assertUniqueVmName(string $tenantId, string $kind, string $name, ?string $ignoreId, array &$errors): void
+    {
+        if ($name === '') return;
+        $rows = match ($kind) {
+            'spec' => $this->repo->vmSpecsForTenant($tenantId),
+            'pool' => $this->repo->vmPoolsForTenant($tenantId),
+            'template' => $this->repo->templatesForTenant($tenantId),
+            'iso' => $this->repo->isosForTenant($tenantId),
+            'vm' => $this->repo->vmsForTenant($tenantId),
+            default => [],
+        };
+        foreach ($rows as $row) {
+            if (isset($row->id) && $ignoreId !== null && $row->id === $ignoreId) continue;
+            if (strcasecmp((string) ($row->name ?? ''), $name) === 0) {
+                $errors['name'] = match ($kind) {
+                    'spec' => 'A VM spec with this display name already exists.',
+                    'pool' => 'A VM pool with this display name already exists.',
+                    'template' => 'A template with this display name already exists.',
+                    'iso' => 'An ISO with this display name already exists.',
+                    default => 'A virtual machine with this display name already exists.',
+                };
+                break;
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $errors @return array<string, mixed> */
+    private function validateVmConfig(array $input, AuthContextDTO $ctx, array &$errors): array
+    {
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $site = $siteId !== '' ? $this->repo->findSite($siteId) : null;
+        if ($site === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        $clusterId = trim((string) ($input['clusterId'] ?? ''));
+        $cluster = null;
+        if ($clusterId !== '') {
+            $cluster = $this->repo->findCluster($clusterId);
+            if ($cluster === null) $errors['clusterId'] = 'Choose an existing Skywriter cluster.';
+            elseif ($site !== null && $cluster->siteId !== $site->id) $errors['clusterId'] = 'The cluster belongs to a different Skywriter site.';
+        }
+        $hostId = trim((string) ($input['hostId'] ?? ''));
+        if ($hostId !== '') {
+            $host = $this->repo->findHost($hostId);
+            if ($host === null) $errors['hostId'] = 'Choose an existing Skywriter host.';
+            elseif ($site !== null && $host->siteId !== $site->id) $errors['hostId'] = 'The host belongs to a different Skywriter site.';
+            elseif ($cluster !== null && $host->clusterId !== null && $host->clusterId !== $cluster->id) $errors['hostId'] = 'The host belongs to a different Skywriter cluster.';
+            elseif ($cluster === null && $host->clusterId !== null) $clusterId = $host->clusterId;
+        }
+        $cpuCores = (int) ($input['cpuCores'] ?? 2);
+        $memoryGiB = (int) ($input['memoryGiB'] ?? 4);
+        if ($cpuCores < 1 || $cpuCores > 512) $errors['cpuCores'] = 'CPU cores must be between 1 and 512.';
+        if ($memoryGiB < 1 || $memoryGiB > 1048576) $errors['memoryGiB'] = 'Memory must be between 1 and 1048576 GiB.';
+        $firmware = strtolower(trim((string) ($input['firmware'] ?? 'uefi')));
+        if (!in_array($firmware, $this->configIds('vmFirmware', ['uefi', 'bios']), true)) $errors['firmware'] = 'Select a valid firmware mode.';
+        $tpmEnabled = ($input['tpmEnabled'] ?? false) === true;
+        if ($tpmEnabled && $firmware !== 'uefi') $errors['firmware'] = 'TPM requires UEFI firmware.';
+        $rawBoot = is_array($input['bootOrder'] ?? null) ? $input['bootOrder'] : [];
+        $bootOrder = [];
+        foreach ($rawBoot as $device) {
+            if (is_array($device)) $device = $device['device'] ?? '';
+            $device = strtolower(trim((string) $device));
+            if ($device === '') continue;
+            if (!in_array($device, $this->configIds('vmBootDevices', ['disk', 'network', 'cdrom']), true)) { $errors['bootOrder'] = 'Boot order contains an unsupported device.'; break; }
+            if (!in_array($device, $bootOrder, true)) $bootOrder[] = $device;
+        }
+        if ($bootOrder === [] && !isset($errors['bootOrder'])) $bootOrder = ['disk', 'network'];
+        if (count($bootOrder) > 3) $errors['bootOrder'] = 'Boot order can list at most 3 devices.';
+        $rawDisks = is_array($input['disks'] ?? null) ? $input['disks'] : [];
+        $disks = [];
+        if ($rawDisks === []) $errors['disks'] = 'Add at least one disk to the virtual machine configuration.';
+        if (count($rawDisks) > 8) $errors['disks'] = 'At most 8 disks can be configured.';
+        foreach ($rawDisks as $index => $rawDisk) {
+            if (!is_array($rawDisk)) { $errors['disks'] = 'Each disk must be an object.'; break; }
+            $size = (int) ($rawDisk['sizeGiB'] ?? 0);
+            $poolId = trim((string) ($rawDisk['storagePoolId'] ?? ''));
+            $bus = strtolower(trim((string) ($rawDisk['bus'] ?? 'virtio')));
+            if ($size < 1 || $size > 1048576) { $errors['disks'] = 'Each disk size must be between 1 and 1048576 GiB.'; break; }
+            $pool = $poolId !== '' ? $this->repo->findStoragePool($poolId) : null;
+            if ($pool === null) { $errors['disks'] = 'Each disk must reference an existing Skywriter storage pool.'; break; }
+            if ($site !== null && $this->storagePoolSiteId($pool) !== $site->id) { $errors['disks'] = 'Each disk storage pool must belong to the virtual machine site.'; break; }
+            if (!in_array($bus, $this->configIds('vmDiskBuses', ['virtio', 'scsi', 'sata']), true)) { $errors['disks'] = 'Each disk bus must be a supported disk bus.'; break; }
+            $disks[] = ['sizeGiB' => $size, 'storagePoolId' => $poolId, 'bus' => $bus];
+        }
+        $rawNics = is_array($input['nics'] ?? null) ? $input['nics'] : [];
+        $nics = [];
+        if (count($rawNics) > 8) $errors['nics'] = 'At most 8 network interfaces can be configured.';
+        $seenNetworks = [];
+        foreach ($rawNics as $rawNic) {
+            if (!is_array($rawNic)) { $errors['nics'] = 'Each network interface must be an object.'; break; }
+            $networkId = trim((string) ($rawNic['networkId'] ?? ''));
+            $network = $networkId !== '' ? $this->repo->findNetwork($networkId) : null;
+            if ($network === null) { $errors['nics'] = 'Each network interface must reference an existing Skywriter network.'; break; }
+            if ($site !== null && $network->siteId !== $site->id) { $errors['nics'] = 'Each network interface network must belong to the virtual machine site.'; break; }
+            if (isset($seenNetworks[$networkId])) { $errors['nics'] = 'A network can only be attached once to the virtual machine.'; break; }
+            $seenNetworks[$networkId] = true;
+            $subnetId = trim((string) ($rawNic['subnetId'] ?? ''));
+            if ($subnetId !== '') {
+                $subnet = $this->repo->findSubnet($subnetId);
+                if ($subnet === null || $subnet->networkId !== $network->id) { $errors['nics'] = 'Each network interface subnet must belong to its network.'; break; }
+            }
+            $model = strtolower(trim((string) ($rawNic['model'] ?? 'virtio')));
+            if (!in_array($model, $this->configIds('vmNicModels', ['virtio', 'e1000']), true)) { $errors['nics'] = 'Each network interface model must be supported.'; break; }
+            $nic = ['networkId' => $networkId, 'model' => $model];
+            if ($subnetId !== '') $nic['subnetId'] = $subnetId;
+            $nics[] = $nic;
+        }
+        return [
+            'siteId' => $siteId, 'clusterId' => $clusterId !== '' ? $clusterId : null, 'hostId' => $hostId !== '' ? $hostId : null,
+            'cpuCores' => $cpuCores, 'memoryGiB' => $memoryGiB,
+            'numaEnabled' => ($input['numaEnabled'] ?? false) === true,
+            'firmware' => $firmware, 'tpmEnabled' => $tpmEnabled,
+            'bootOrder' => $bootOrder, 'disks' => $disks, 'nics' => $nics,
+        ];
+    }
+
+    /** @param array<string, mixed> $errors @return array<string, mixed> */
+    private function validateIsoData(array $input, array &$errors): array
+    {
+        $version = trim((string) ($input['version'] ?? ''));
+        $sourceUrl = trim((string) ($input['sourceUrl'] ?? ''));
+        $checksum = trim((string) ($input['checksum'] ?? ''));
+        $sizeGiB = (int) ($input['sizeGiB'] ?? 0);
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($version) > 60) $errors['version'] = 'Version must be 60 characters or fewer.';
+        if ($sourceUrl !== '') $this->validateHttpUrl($sourceUrl, $errors, 'sourceUrl', 'Enter a valid HTTP or HTTPS ISO source URL without credentials, query strings or fragments.');
+        if ($checksum !== '' && (strlen($checksum) > 160 || preg_match('/^[A-Za-z0-9._:+-]+$/', $checksum) !== 1)) $errors['checksum'] = 'Checksum must be 160 safe characters or fewer.';
+        if ($sizeGiB < 0 || $sizeGiB > 1048576) $errors['sizeGiB'] = 'ISO size must be between 0 and 1048576 GiB.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        return ['version' => $version, 'sourceUrl' => $sourceUrl, 'checksum' => $checksum, 'sizeGiB' => $sizeGiB, 'description' => $description, 'active' => ($input['active'] ?? true) !== false];
+    }
+
+    private function assertVmGate(array $input, string $gateKey): string
+    {
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        $gates = $this->config()['vmGates'] ?? [];
+        $gate = is_array($gates[$gateKey] ?? null) ? $gates[$gateKey] : [];
+        if (($gate['requireApproval'] ?? false) === true && $approvalRef === '') {
+            throw HttpException::conflict('Approval is required before this Skywriter virtual-machine action.', 'approval_required', ['gate' => $gateKey]);
+        }
+        return $approvalRef;
+    }
+
+    private function assertVmQuotaAllows(AuthContextDTO $ctx, array $config, ?string $ignoreVmId): void
+    {
+        $siteId = (string) ($config['siteId'] ?? '');
+        $this->assertQuotaAllows($ctx, 'vcpu', (int) $config['cpuCores'], $siteId);
+        $this->assertQuotaAllows($ctx, 'memory_gib', (int) $config['memoryGiB'], $siteId);
+        $diskGiB = 0;
+        foreach (($config['disks'] ?? []) as $disk) $diskGiB += (int) ($disk['sizeGiB'] ?? 0);
+        $this->assertQuotaAllows($ctx, 'storage_gib', $diskGiB, $siteId);
+        $this->assertQuotaAllows($ctx, 'vm_count', 1, $siteId);
+    }
+
+    private function assertVmQuotaDelta(AuthContextDTO $ctx, array $oldConfig, array $newConfig, ?SkywriterVirtualMachineDTO $ignored = null): void
+    {
+        $siteId = (string) ($newConfig['siteId'] ?? '');
+        foreach (['vcpu' => ['cpuCores', 1], 'memory_gib' => ['memoryGiB', 1]] as $resource => [$key, $factor]) {
+            $delta = ((int) ($newConfig[$key] ?? 0) - (int) ($oldConfig[$key] ?? 0)) * $factor;
+            if ($delta > 0) $this->assertQuotaAllows($ctx, $resource, $delta, $siteId);
+        }
+        $oldDisk = 0; $newDisk = 0;
+        foreach (($oldConfig['disks'] ?? []) as $disk) $oldDisk += (int) ($disk['sizeGiB'] ?? 0);
+        foreach (($newConfig['disks'] ?? []) as $disk) $newDisk += (int) ($disk['sizeGiB'] ?? 0);
+        if ($newDisk > $oldDisk) $this->assertQuotaAllows($ctx, 'storage_gib', $newDisk - $oldDisk, $siteId);
+    }
+
+    private function assertVmPoolLimit(AuthContextDTO $ctx, SkywriterVmPoolDTO $pool, array $config, ?string $ignoreVmId): void
+    {
+        $count = 0; $vcpu = 0; $memory = 0;
+        foreach ($this->repo->vmsForTenant($ctx->tenant->id) as $vm) {
+            if ($vm->id === $ignoreVmId || in_array($vm->state, ['deleted', 'deleting'], true)) continue;
+            if ($vm->vmPoolId !== $pool->id) continue;
+            $count++; $vcpu += $vm->cpuCores; $memory += $vm->memoryGiB;
+        }
+        if ($pool->maxVms > 0 && $count + 1 > $pool->maxVms) throw HttpException::conflict('The Skywriter VM pool has reached its virtual machine limit.', 'skywriter_vm_pool_limit', ['vmPoolId' => $pool->id, 'maxVms' => $pool->maxVms]);
+        if ($pool->vcpuLimit > 0 && $vcpu + (int) $config['cpuCores'] > $pool->vcpuLimit) throw HttpException::conflict('The Skywriter VM pool has reached its vCPU limit.', 'skywriter_vm_pool_limit', ['vmPoolId' => $pool->id, 'vcpuLimit' => $pool->vcpuLimit]);
+        if ($pool->memoryGiBLimit > 0 && $memory + (int) $config['memoryGiB'] > $pool->memoryGiBLimit) throw HttpException::conflict('The Skywriter VM pool has reached its memory limit.', 'skywriter_vm_pool_limit', ['vmPoolId' => $pool->id, 'memoryGiBLimit' => $pool->memoryGiBLimit]);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function makeVmShell(string $tenantId, string $name, string $description, array $config, string $actorId, string $now, ?string $vmPoolId, ?string $templateId, ?string $vmSpecId, ?string $sourceVmId): SkywriterVirtualMachineDTO
+    {
+        return new SkywriterVirtualMachineDTO(
+            id: Ids::new('swvm'), tenantId: $tenantId, name: $name, description: $description,
+            vmSpecId: $vmSpecId, vmPoolId: $vmPoolId, templateId: $templateId, sourceVmId: $sourceVmId,
+            siteId: $config['siteId'], clusterId: $config['clusterId'], hostId: $config['hostId'],
+            cpuCores: $config['cpuCores'], memoryGiB: $config['memoryGiB'], numaEnabled: $config['numaEnabled'],
+            firmware: $config['firmware'], tpmEnabled: $config['tpmEnabled'], bootOrder: $config['bootOrder'],
+            disks: $config['disks'], nics: $config['nics'], attachedVolumeIds: [],
+            state: 'pending', observedState: 'pending', providerStatus: 'pending',
+            desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
+            createdAt: $now, updatedAt: $now,
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function vmConfigFromVm(SkywriterVirtualMachineDTO $vm): array
+    {
+        return [
+            'siteId' => $vm->siteId, 'clusterId' => $vm->clusterId, 'hostId' => $vm->hostId,
+            'cpuCores' => $vm->cpuCores, 'memoryGiB' => $vm->memoryGiB,
+            'numaEnabled' => $vm->numaEnabled, 'firmware' => $vm->firmware, 'tpmEnabled' => $vm->tpmEnabled,
+            'bootOrder' => $vm->bootOrder, 'disks' => $vm->disks, 'nics' => $vm->nics,
+        ];
+    }
+
+    /** @param array<string, mixed> $config */
+    private function applyVmConfig(SkywriterVirtualMachineDTO $vm, array $config): void
+    {
+        $vm->siteId = $config['siteId']; $vm->clusterId = $config['clusterId']; $vm->hostId = $config['hostId'];
+        $vm->cpuCores = $config['cpuCores']; $vm->memoryGiB = $config['memoryGiB'];
+        $vm->numaEnabled = $config['numaEnabled']; $vm->firmware = $config['firmware'];
+        $vm->tpmEnabled = $config['tpmEnabled']; $vm->bootOrder = $config['bootOrder'];
+        $vm->disks = $config['disks']; $vm->nics = $config['nics'];
+    }
+
+    /** @return array<string, mixed> */
+    private function vmOperationInput(SkywriterVirtualMachineDTO $vm, string $currentState): array
+    {
+        $diskGiB = 0;
+        foreach ($vm->disks as $disk) $diskGiB += (int) ($disk['sizeGiB'] ?? 0);
+        return [
+            'vmName' => $vm->name, 'siteId' => $vm->siteId, 'currentState' => $currentState,
+            'cpuCores' => $vm->cpuCores, 'memoryGiB' => $vm->memoryGiB,
+            'diskGiB' => $diskGiB, 'nicCount' => count($vm->nics),
+            'volumeIds' => $vm->attachedVolumeIds,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function vmEventPayload(SkywriterVirtualMachineDTO $vm): array
+    {
+        return [
+            'virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId,
+            'vmPoolId' => $vm->vmPoolId ?? '', 'templateId' => $vm->templateId ?? '',
+            'state' => $vm->state, 'observedState' => $vm->observedState,
+            'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration,
+        ];
+    }
+
+    private function syncVmDesired(AuthContextDTO $ctx, SkywriterVirtualMachineDTO $vm): void
+    {
+        try {
+            $this->providerFor($ctx)->syncDesired(['tenantId' => $ctx->tenant->id, 'siteId' => $vm->siteId, 'vmId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'virtualMachine' => $vm->toArray()]);
+        } catch (\Throwable) {
+            // Desired intent is already persisted; provider callbacks surface reconciliation errors.
+        }
+    }
+
+    /** @return array<string, mixed> */
+    private function vmAction(AuthContextDTO $ctx, string $id, string $action, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantVm($ctx, 'skywriter_virtual_machine', $action, trim($id));
+        $vm = $this->findVmOrFail($ctx, $id);
+        $spec = match ($action) {
+            'start' => [['defined', 'stopped'], 'running', 'virtual_machine.start', 'start'],
+            'stop' => [['running'], 'stopped', 'virtual_machine.stop', 'stop'],
+            'restart' => [['running', 'stopped'], 'running', 'virtual_machine.restart', 'restart'],
+            default => [[], '', '', ''],
+        };
+        [$allowed, $target, $opType, $gateKey] = $spec;
+        if ($allowed === [] || !in_array($vm->state, $allowed, true)) {
+            throw HttpException::conflict('This Skywriter virtual-machine transition is not allowed.', 'invalid_vm_transition', ['from' => $vm->state, 'to' => $target, 'allowed' => $allowed]);
+        }
+        $approvalRef = $this->assertVmGate($input, $gateKey);
+        $previous = $vm->state;
+        $vm->state = $target; $vm->desiredGeneration++; $vm->providerStatus = 'pending'; $vm->lastError = null;
+        $vm->updatedBy = $ctx->actorId(); $vm->updatedAt = Dates::now();
+        $this->repo->saveVm($vm);
+        $this->publish($ctx, 'virtual_machine.transitioned', ['virtualMachineId' => $vm->id, 'virtualMachineName' => $vm->name, 'siteId' => $vm->siteId, 'previousState' => $previous, 'state' => $target, 'operationType' => $opType, 'desiredGeneration' => $vm->desiredGeneration, 'observedGeneration' => $vm->observedGeneration], 'vm-transitioned-' . $vm->id . '-g' . $vm->desiredGeneration);
+        $this->syncVmDesired($ctx, $vm);
+        $operation = $this->recordOperation($ctx, ['type' => $opType, 'siteId' => $vm->siteId, 'resourceType' => 'virtual_machine', 'resourceId' => $vm->id, 'desiredGeneration' => $vm->desiredGeneration, 'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: $opType . '-' . $vm->id . '-g' . $vm->desiredGeneration, 'input' => $this->vmOperationInput($vm, $target) + ['approvalRef' => $approvalRef], 'approvalRef' => $approvalRef], false);
+        $fresh = $this->repo->findVm($ctx->tenant->id, $vm->id) ?? $vm;
+        return $this->vmView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    private function vmSpecView(AuthContextDTO $ctx, SkywriterVmSpecDTO $spec): array
+    {
+        $raw = $spec->toArray();
+        $raw['siteName'] = $this->repo->findSite($spec->siteId)?->name ?? '';
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_vm_spec', ['id' => $spec->id, 'tenantId' => $ctx->tenant->id]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['clusterId'], $raw['hostId'], $raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['clusterId', 'hostId', 'createdBy', 'updatedBy']; }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function vmPoolView(AuthContextDTO $ctx, SkywriterVmPoolDTO $pool): array
+    {
+        $raw = $pool->toArray();
+        $raw['siteName'] = $pool->siteId !== null ? ($this->repo->findSite($pool->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('vmPoolStatuses', $pool->status);
+        $raw['vmCount'] = count(array_filter($this->repo->vmsForTenant($ctx->tenant->id), static fn (SkywriterVirtualMachineDTO $vm): bool => $vm->vmPoolId === $pool->id && $vm->state !== 'deleted'));
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_vm_pool', ['id' => $pool->id, 'tenantId' => $ctx->tenant->id]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['createdBy', 'updatedBy']; }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function isoView(AuthContextDTO $ctx, SkywriterIsoDTO $iso): array
+    {
+        $raw = $iso->toArray();
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_iso', ['id' => $iso->id, 'tenantId' => $ctx->tenant->id]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['createdBy', 'updatedBy']; }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function templateView(AuthContextDTO $ctx, SkywriterTemplateDTO $template): array
+    {
+        $raw = $template->toArray();
+        $raw['siteName'] = $this->repo->findSite($template->siteId)?->name ?? '';
+        $raw['statusLabel'] = $this->optionLabel('templateStatuses', $template->status);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_template', ['id' => $template->id, 'tenantId' => $ctx->tenant->id]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) { unset($raw['config'], $raw['sourceVmId'], $raw['createdBy'], $raw['updatedBy']); $raw['redactedFields'] = ['config', 'sourceVmId', 'createdBy', 'updatedBy']; }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function vmView(AuthContextDTO $ctx, SkywriterVirtualMachineDTO $vm): array
+    {
+        $raw = $vm->toArray();
+        $raw['siteName'] = $this->repo->findSite($vm->siteId)?->name ?? '';
+        $raw['vmPoolName'] = $vm->vmPoolId !== null ? ($this->repo->findVmPool($ctx->tenant->id, $vm->vmPoolId)?->name ?? '') : '';
+        $raw['templateName'] = $vm->templateId !== null ? ($this->repo->findTemplate($ctx->tenant->id, $vm->templateId)?->name ?? '') : '';
+        $raw['stateLabel'] = $this->optionLabel('vmStates', $vm->state);
+        $raw['observedStateLabel'] = $this->optionLabel('vmStates', $vm->observedState);
+        $raw['hasDrift'] = $vm->state !== $vm->observedState || $vm->observedGeneration < $vm->desiredGeneration;
+        $raw['canOpenConsole'] = $vm->observedState === 'running' && SkywriterPolicies::consoleUsable($ctx);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_virtual_machine', ['id' => $vm->id, 'tenantId' => $ctx->tenant->id]);
+        if (!SkywriterPolicies::vmTenantMutable($ctx)) {
+            unset($raw['clusterId'], $raw['hostId'], $raw['observed'], $raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['clusterId', 'hostId', 'observed', 'createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function consoleSessionView(AuthContextDTO $ctx, SkywriterConsoleSessionDTO $session): array
+    {
+        $raw = $session->toArray();
+        unset($raw['tokenHash']);
+        $raw['vmName'] = $this->repo->findVm($ctx->tenant->id, $session->vmId)?->name ?? '';
+        $raw['statusLabel'] = ucfirst($session->status);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_console_session', ['id' => $session->id, 'tenantId' => $ctx->tenant->id]);
+        return $raw;
     }
 
     private function findSiteOrFail(string $id): SkywriterSiteDTO

@@ -365,6 +365,18 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_ip_allocation'];
             } elseif (str_starts_with($path, '/api/skywriter/network-acls')) {
                 $candidates = ['skywriter_network_acl'];
+            } elseif (str_starts_with($path, '/api/skywriter/vm-specs')) {
+                $candidates = ['skywriter_vm_spec'];
+            } elseif (str_starts_with($path, '/api/skywriter/vm-pools')) {
+                $candidates = ['skywriter_vm_pool'];
+            } elseif (str_starts_with($path, '/api/skywriter/virtual-machines')) {
+                $candidates = ['skywriter_virtual_machine'];
+            } elseif (str_starts_with($path, '/api/skywriter/templates')) {
+                $candidates = ['skywriter_template'];
+            } elseif (str_starts_with($path, '/api/skywriter/isos')) {
+                $candidates = ['skywriter_iso'];
+            } elseif (str_starts_with($path, '/api/skywriter/console-sessions')) {
+                $candidates = ['skywriter_console_session'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
                 $candidates = ['skywriter_operation'];
             } elseif (str_starts_with($path, '/api/skywriter/observations')) {
@@ -722,6 +734,47 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/network-acls/{id}' => ['read'],
             'PATCH /api/skywriter/network-acls/{id}' => ['update'],
             'DELETE /api/skywriter/network-acls/{id}' => ['delete'],
+            'GET /api/skywriter/vm-specs' => ['read'],
+            'POST /api/skywriter/vm-specs' => ['create'],
+            'GET /api/skywriter/vm-specs/{id}' => ['read'],
+            'PATCH /api/skywriter/vm-specs/{id}' => ['update'],
+            'DELETE /api/skywriter/vm-specs/{id}' => ['delete'],
+            'GET /api/skywriter/vm-pools' => ['read'],
+            'POST /api/skywriter/vm-pools' => ['create'],
+            'GET /api/skywriter/vm-pools/{id}' => ['read'],
+            'PATCH /api/skywriter/vm-pools/{id}' => ['update'],
+            'DELETE /api/skywriter/vm-pools/{id}' => ['delete'],
+            'GET /api/skywriter/isos' => ['read'],
+            'POST /api/skywriter/isos' => ['create'],
+            'GET /api/skywriter/isos/{id}' => ['read'],
+            'PATCH /api/skywriter/isos/{id}' => ['update'],
+            'DELETE /api/skywriter/isos/{id}' => ['delete'],
+            'GET /api/skywriter/templates' => ['read'],
+            'POST /api/skywriter/templates' => ['create'],
+            'GET /api/skywriter/templates/{id}' => ['read'],
+            'PATCH /api/skywriter/templates/{id}' => ['update'],
+            'DELETE /api/skywriter/templates/{id}' => ['delete'],
+            'POST /api/skywriter/templates/{id}/clone' => ['clone'],
+            'GET /api/skywriter/virtual-machines' => ['read'],
+            'POST /api/skywriter/virtual-machines' => ['create'],
+            'GET /api/skywriter/virtual-machines/{id}' => ['read'],
+            'PATCH /api/skywriter/virtual-machines/{id}' => ['update'],
+            'DELETE /api/skywriter/virtual-machines/{id}' => ['delete'],
+            'POST /api/skywriter/virtual-machines/{id}/start' => ['start'],
+            'POST /api/skywriter/virtual-machines/{id}/stop' => ['stop'],
+            'POST /api/skywriter/virtual-machines/{id}/restart' => ['restart'],
+            'POST /api/skywriter/virtual-machines/{id}/clone' => ['clone'],
+            'POST /api/skywriter/virtual-machines/{id}/snapshot' => ['snapshot'],
+            'POST /api/skywriter/virtual-machines/{id}/console' => ['console'],
+            'POST /api/skywriter/virtual-machines/{id}/template' => ['convert'],
+            'POST /api/skywriter/virtual-machines/{id}/volumes' => ['attach_volume'],
+            'DELETE /api/skywriter/virtual-machines/{id}/volumes/{volumeId}' => ['detach_volume'],
+            'POST /api/skywriter/virtual-machines/{id}/networks' => ['attach_network'],
+            'DELETE /api/skywriter/virtual-machines/{id}/networks/{networkId}' => ['detach_network'],
+            'GET /api/skywriter/console-sessions' => ['read'],
+            'GET /api/skywriter/console-sessions/{id}' => ['read'],
+            'POST /api/skywriter/console-sessions/{id}/start' => ['start'],
+            'POST /api/skywriter/console-sessions/{id}/end' => ['end'],
             'GET /api/skywriter/operations' => ['read'],
             'POST /api/skywriter/operations' => ['create'],
             'GET /api/skywriter/operations/{id}' => ['read'],

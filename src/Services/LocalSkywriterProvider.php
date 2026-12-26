@@ -41,9 +41,15 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'network.acl.create', 'network.acl.update', 'network.acl.delete',
                 'network.ip.allocate', 'network.ip.release',
                 'quota.update', 'quota.delete', 'quota.evaluate',
-                'virtual_machine.create', 'operation.sync',
+                'virtual_machine.create', 'virtual_machine.update', 'virtual_machine.define',
+                'virtual_machine.start', 'virtual_machine.stop', 'virtual_machine.restart',
+                'virtual_machine.delete', 'virtual_machine.snapshot', 'virtual_machine.clone',
+                'virtual_machine.attach_volume', 'virtual_machine.detach_volume',
+                'virtual_machine.attach_network', 'virtual_machine.detach_network', 'virtual_machine.console',
+                'template.create', 'template.update', 'template.convert', 'template.delete', 'template.clone',
+                'operation.sync',
             ],
-            'resourceTypes' => ['site', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine'],
+            'resourceTypes' => ['site', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine', 'template', 'iso', 'vm_spec', 'vm_pool', 'console_session'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
         ];
@@ -115,11 +121,16 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $simulateFailure = strtolower(trim((string) ($input['simulate'] ?? ''))) === 'fail';
         $hostStates = ['discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'maintenance', 'retired'];
         $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
-        $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete'];
+        $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete', 'virtual_machine.delete', 'template.delete'];
+        $requestedVmState = strtolower(trim((string) ($input['currentState'] ?? 'defined')));
         $state = match (true) {
             $simulateFailure => 'failed',
             $type === 'site.delete', $type === 'host.retire' => 'retired',
             in_array($type, $deleteTypes, true) => 'deleted',
+            in_array($type, ['virtual_machine.create', 'virtual_machine.clone', 'virtual_machine.define', 'template.clone'], true) => 'defined',
+            in_array($type, ['virtual_machine.start', 'virtual_machine.restart'], true) => 'running',
+            $type === 'virtual_machine.stop' => 'stopped',
+            in_array($type, ['virtual_machine.update', 'virtual_machine.snapshot', 'virtual_machine.attach_volume', 'virtual_machine.detach_volume', 'virtual_machine.attach_network', 'virtual_machine.detach_network', 'virtual_machine.console'], true) => in_array($requestedVmState, ['pending', 'defined', 'running', 'stopped', 'error', 'deleting', 'deleted'], true) ? $requestedVmState : 'defined',
             $type === 'network.ip.release' => 'released',
             $type === 'network.ip.allocate' => 'allocated',
             $type === 'host.discover' => 'quarantined',
@@ -198,6 +209,13 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             $result['currentUsage'] = max(0, (int) ($input['currentUsage'] ?? 0));
             $result['requested'] = max(0, (int) ($input['requested'] ?? 0));
             $result['projected'] = max(0, (int) ($input['projected'] ?? 0));
+        }
+        if ($type === 'virtual_machine.snapshot') {
+            $result['snapshotRef'] = 'vmss_' . $providerOperationId;
+        }
+        if ($type === 'virtual_machine.console') {
+            $result['gatewayUrl'] = trim((string) ($input['gatewayUrl'] ?? ''));
+            $result['protocol'] = trim((string) ($input['protocol'] ?? 'vnc'));
         }
         if (in_array($type, ['storage.volume.create', 'storage.volume.clone', 'storage.volume.update', 'storage.snapshot.create'], true)) {
             $state = 'available';
