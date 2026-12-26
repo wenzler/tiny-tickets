@@ -189,6 +189,97 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $op('customers.contacts', $portal('customers_contacts'), ['customers:read'], false, false, [], 200, 'Customer contact projection for Sale Sail.'),
             $op('customers.contracts', $portal('customers_contracts'), ['contracts:read'], false, false, [], 200, 'Customer contract projection for Sale Sail.'),
             $op('customers.transfer', $portal('customers_transfer'), ['customers:write'], false, true, [], 200, 'Create Tiny Tickets customer records from a converted Sale Sail lead.'),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.search',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->search($ctx, $calling, self::operationParams($params)),
+                scopes: ['incidents:read'],
+                actorless: true,
+                description: 'Search incidents through a trusted install peer boundary and return minimal non-PII projections.',
+                response: ['shape' => 'incident_search_page'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.read',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->read($ctx, $calling, (string) ($params['incidentId'] ?? $params['ticketId'] ?? $params['id'] ?? $params['reference'] ?? $params['number'] ?? '')),
+                scopes: ['incidents:read'],
+                actorless: true,
+                description: 'Read one incident through a trusted install peer boundary with minimal non-PII fields.',
+                response: ['shape' => 'incident_projection'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.lookup',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->read($ctx, $calling, (string) ($params['incidentId'] ?? $params['ticketId'] ?? $params['id'] ?? $params['reference'] ?? $params['number'] ?? '')),
+                scopes: ['incidents:read'],
+                actorless: true,
+                description: 'Look up one incident by id, number or reference through the trusted peer boundary.',
+                response: ['shape' => 'incident_projection'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.references',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->references($ctx, $calling, (string) ($params['incidentId'] ?? $params['ticketId'] ?? $params['id'] ?? ''), $ctx->peerId),
+                scopes: ['incidents:read'],
+                actorless: true,
+                description: 'List external references linked to an incident (scoped to the calling peer for actorless callers).',
+                response: ['shape' => 'incident_references'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.link',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->link($ctx, $calling, $params),
+                scopes: ['incidents:link'],
+                actorless: true,
+                mutating: true,
+                idempotent: true,
+                httpMethod: 'POST',
+                description: 'Idempotently link a remote installation object to an incident with a safe cached projection.',
+                response: ['shape' => 'incident_link'],
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incidents.unlink',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->unlink($ctx, $calling, $params),
+                scopes: ['incidents:link'],
+                actorless: true,
+                mutating: true,
+                idempotent: true,
+                httpMethod: 'POST',
+                description: 'Idempotently unlink a remote installation object from an incident.',
+                response: ['shape' => 'incident_unlink'],
+            ),
+            // Singular compatibility aliases with explicit deprecation metadata.
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incident.search',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->search($ctx, $calling, self::operationParams($params)),
+                scopes: ['incidents:read'], actorless: true, deprecated: true, deprecatedSince: '1.9.0', replacement: 'incidents.search',
+                description: 'Deprecated alias of incidents.search.',
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incident.read',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->read($ctx, $calling, (string) ($params['incidentId'] ?? $params['ticketId'] ?? $params['id'] ?? $params['reference'] ?? $params['number'] ?? '')),
+                scopes: ['incidents:read'], actorless: true, deprecated: true, deprecatedSince: '1.9.0', replacement: 'incidents.read',
+                description: 'Deprecated alias of incidents.read.',
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incident.link',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->link($ctx, $calling, $params),
+                scopes: ['incidents:link'], actorless: true, mutating: true, idempotent: true, httpMethod: 'POST',
+                deprecated: true, deprecatedSince: '1.9.0', replacement: 'incidents.link',
+                description: 'Deprecated alias of incidents.link.',
+            ),
+            new \TinyTickets\Apps\AppProviderOperation(
+                provider: 'tiny_tickets',
+                name: 'incident.unlink',
+                handler: static fn (\TinyTickets\App $app, AuthContextDTO $ctx, string $calling, array $params): array => $app->tinyTicketsIncidentFederationApi->unlink($ctx, $calling, $params),
+                scopes: ['incidents:link'], actorless: true, mutating: true, idempotent: true, httpMethod: 'POST',
+                deprecated: true, deprecatedSince: '1.9.0', replacement: 'incidents.unlink',
+                description: 'Deprecated alias of incidents.unlink.',
+            ),
         ];
     }
 
@@ -558,6 +649,14 @@ final class TinyTicketsAppProvider extends AbstractAppRuntimeProvider
             $app->domainEvents
         );
         $app->tinyTicketsCustomerApi = new TinyTicketsCustomerApi($app->customerService, $app->appGrants);
+        $app->tinyTicketsIncidentFederationApi = new \TinyTickets\Services\TinyTicketsIncidentFederationApi(
+            $app->ticketsRepo,
+            $app->ticketService,
+            $app->appGrants,
+            $app->externalReferences,
+            $app->authorization,
+            $app->itsm
+        );
         $app->viewService = new ViewService(
             $app->viewsRepo,
             $app->ticketService,

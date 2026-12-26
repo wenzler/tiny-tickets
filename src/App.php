@@ -363,6 +363,11 @@ final class App
         $configDir = (string) $config['config_dir'];
         $dataDir = (string) $config['data_dir'];
         $this->basePath = self::normalizeBasePath((string) ($config['base_path'] ?? ''));
+        $baseUrl = (string) ($config['app_url'] ?? '');
+        if ($baseUrl === '') {
+            $baseUrl = self::detectBaseUrl($this->basePath);
+        }
+        $this->baseUrl = $baseUrl;
         $this->readOnly = (bool) ($config['read_only'] ?? false);
         $this->itsm = ItsmConfig::fromDirectory($configDir . '/itsm');
         $this->authorizationPolicies = new AuthorizationPolicyRegistry($this->itsm);
@@ -473,15 +478,41 @@ final class App
         }
         $this->notificationSettingsService = new NotificationSettingsService($this->store, $this->mailQueuesRepo, $this->groupsRepo, $this->authorization);
         $this->appGrants = new AppGrantService($this->store, $this->pluginCatalog, $this->usersRepo, $this->readOnly, $this->authorization, $this->workspacePlugins, $this->providerOperations);
-        $this->providerOperationDispatcher = new ProviderOperationDispatcher($this->providerOperations, $this->appGrants);
         $this->appCredentials = new AppCredentialService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->readOnly, $this->authorization);
+        $this->providerEndpoints = new RemoteProviderEndpointService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->authorization);
+        $federationTransport = isset($config['federation_transport']) && $config['federation_transport'] instanceof HttpTransportInterface
+            ? $config['federation_transport']
+            : null;
+        $this->federationPeers = new \TinyTickets\Services\FederationPeerService(
+            $this->store,
+            $this->pluginCatalog,
+            $this->usersRepo,
+            $this->appGrants,
+            $this->appCredentials,
+            $this->workspacePlugins,
+            $this->authorization,
+            $this->itsm,
+            $this->providerOperations,
+            $this->baseUrl,
+            $federationTransport
+        );
+        $this->providerIdempotency = new \TinyTickets\Services\ProviderIdempotencyService($this->store, $this->itsm);
+        $this->providerOperationDispatcher = new ProviderOperationDispatcher($this->providerOperations, $this->appGrants, $this->federationPeers);
+        $this->externalReferences = new \TinyTickets\Services\ExternalReferenceService(
+            $this->store,
+            $this->authorization,
+            $this->appGrants,
+            $this->appContracts->optional('tiny_tickets.references'),
+            $this->appContracts->optional('scope_crepe.references'),
+            $this->itsm,
+            $this->federationPeers
+        );
         $appTokenTtl = (int) ($config['app_token_ttl'] ?? 300);
         if ($appTokenTtl < 1 || $appTokenTtl > 3600) {
             $appTokenTtl = 300;
         }
-        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization, $this->providerOperations);
-        $this->providerEndpoints = new RemoteProviderEndpointService($this->store, $this->pluginCatalog, $this->usersRepo, $this->appGrants, $this->authorization);
-        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization, $this->providerEndpoints);
+        $this->appTokens = new AppTokenService($this->usersRepo, $this->pluginCatalog, $this->appGrants, $this->workspacePlugins, $appTokenTtl, $this->appCredentials, $this->authorization, $this->providerOperations, $this->federationPeers);
+        $this->platformService = new PlatformService($this->pluginCatalog, $this->workspacePlugins, $this->store, $this->directoriesRepo, $this->appGrants, $this->appCredentials, $this->usersRepo, $this->authorization, $this->providerEndpoints, $this->federationPeers);
         $this->appContexts = new AppContextService($this->store, $this->pluginCatalog, $this->workspacePlugins, $this->appGrants);
         $this->appProviders = new AppProviderRegistry();
         foreach ($this->providerOperations->providerIds() as $providerId) {
@@ -496,11 +527,6 @@ final class App
 
         // --- Domain infrastructure ------------------------------------------
         $this->privacy = new PrivacyService($this->usersRepo, $this->appContracts->optional('tiny_tickets.references'), $this->store);
-        $baseUrl = (string) ($config['app_url'] ?? '');
-        if ($baseUrl === '') {
-            $baseUrl = self::detectBaseUrl($this->basePath);
-        }
-        $this->baseUrl = $baseUrl;
         $this->notifications = new NotificationService(
             $this->outboxRepo,
             $this->privacy,
@@ -643,7 +669,7 @@ final class App
         }
 
         // --- Modules and routes --------------------------------------------
-        $this->providerOperationController = new ProviderOperationController($this, $this->providerOperationDispatcher, $this->auth, $this->workspacePlugins, $this->pluginCatalog);
+        $this->providerOperationController = new ProviderOperationController($this, $this->providerOperationDispatcher, $this->auth, $this->workspacePlugins, $this->pluginCatalog, $this->providerIdempotency);
         $this->modules = new ModuleRegistry();
         foreach ($this->appRuntime->all() as $provider) {
             foreach ($provider->modules() as $module) {
@@ -774,6 +800,7 @@ final class App
                 if ($bearerContext !== null && $bearerContext->isActorless()) {
                     $actorlessPathAllowed = str_starts_with($request->path, '/api/tiny-tickets/v1/portal/')
                         || str_starts_with($request->path, '/api/apps/')
+                        || str_starts_with($request->path, '/api/provider/')
                         || $this->providerOperations->allowsActorlessPath($request->path);
                     if (!$actorlessPathAllowed) {
                         throw HttpException::forbidden('Actorless provider credentials may only call declared provider endpoints.', 'actorless_forbidden');

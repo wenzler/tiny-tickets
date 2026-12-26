@@ -333,6 +333,8 @@ final class AuthService
             credentialVersion: isset($claims['credVersion']) && is_int($claims['credVersion']) ? $claims['credVersion'] : null,
             actorLabel: isset($claims['actorName']) && is_string($claims['actorName']) && $claims['actorName'] !== '' ? $claims['actorName'] : ($callingApp !== '' ? $callingApp : 'app'),
             actorless: true,
+            peerId: isset($claims['peerId']) && is_string($claims['peerId']) ? $claims['peerId'] : null,
+            peerInstallId: isset($claims['peerInstallId']) && is_string($claims['peerInstallId']) ? $claims['peerInstallId'] : null,
         );
     }
 
@@ -351,6 +353,8 @@ final class AuthService
         ?int $credentialVersion = null,
         ?string $actorLabel = null,
         bool $actorless = false,
+        ?string $peerId = null,
+        ?string $peerInstallId = null,
     ): AuthContextDTO {
         if ($user->hasRole(Roles::MASTER) || $user->hasRole(Roles::PLATFORM_ADMIN)) {
             $tenantId = $activeTenantId !== null && $this->tenants->find($activeTenantId) !== null
@@ -399,6 +403,8 @@ final class AuthService
             credentialVersion: $credentialVersion,
             actorLabel: $actorLabel,
             actorless: $actorless,
+            peerId: $peerId,
+            peerInstallId: $peerInstallId,
         );
     }
 
@@ -510,7 +516,9 @@ final class AuthService
                 isset($claims['credId']) && is_string($claims['credId']) ? $claims['credId'] : null,
                 isset($claims['credVersion']) && is_int($claims['credVersion']) ? $claims['credVersion'] : null,
                 null,
-                false
+                false,
+                isset($claims['peerId']) && is_string($claims['peerId']) ? $claims['peerId'] : null,
+                isset($claims['peerInstallId']) && is_string($claims['peerInstallId']) ? $claims['peerInstallId'] : null
             );
         }
         $hash = hash('sha256', $plain);

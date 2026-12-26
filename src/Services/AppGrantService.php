@@ -43,8 +43,9 @@ final class AppGrantService
         'approvals:write' => 'Approve, reject or delegate assigned approval steps through the shared approval primitive.',
         'feedback:read' => 'Read the acting user\'s own closure feedback invitations and responses.',
         'knowledge:read' => 'Read published end-user knowledge articles (internal/agent-only articles stay hidden).',
-        'incidents:read' => 'Read the acting user\'s own incidents with public-only timelines.',
+        'incidents:read' => 'Read the acting user\'s own incidents with public-only timelines, or minimal incident projections through a trusted install peer.',
         'incidents:write' => 'Reply to the acting user\'s own incidents, including public reply reopen.',
+        'incidents:link' => 'Link and unlink remote installation objects to incidents through trusted install-to-install provider operations (idempotent, audited, minimal projections).',
         'problems:read' => 'Read permitted problem records linked to project delivery context.',
         'projects:read' => 'Read project delivery records through the owning app API.',
         'assets:read' => 'Read CMDB assets/configuration items through the owning app API.',
@@ -595,19 +596,23 @@ final class AppGrantService
     /** @return array<string,mixed> actor fields for grant/app-call audit */
     private function auditActorFields(AuthContextDTO $ctx): array
     {
+        $peer = [];
+        if ($ctx->peerId !== null && $ctx->peerId !== '') {
+            $peer = ['peerId' => $ctx->peerId, 'peerInstallId' => $ctx->peerInstallId];
+        }
         if ($ctx->isActorless()) {
-            return [
+            return array_merge([
                 'actorType' => 'app',
                 'actorless' => true,
                 'actorName' => $ctx->actorName(),
                 'credentialId' => $ctx->credentialId,
-            ];
+            ], $peer);
         }
-        return [
+        return array_merge([
             'actorId' => $ctx->actorId(),
             'actorName' => $ctx->actorName(),
             'actorType' => $ctx->actorKind(),
             'credentialId' => $ctx->credentialId,
-        ];
+        ], $peer);
     }
 }

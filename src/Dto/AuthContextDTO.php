@@ -41,6 +41,9 @@ final class AuthContextDTO
         /** Display label for actorless/app principals without a user row. */
         public ?string $actorLabel = null,
         public bool $actorless = false,
+        /** Connected-installation peer trust binding carried by federated app tokens. */
+        public ?string $peerId = null,
+        public ?string $peerInstallId = null,
     ) {
     }
 

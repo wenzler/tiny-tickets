@@ -59,6 +59,10 @@
             "description": "Routes registered by module drawer (app doc_drawer)."
         },
         {
+            "name": "federation",
+            "description": "Routes registered by module federation (app core)."
+        },
+        {
             "name": "governance",
             "description": "Routes registered by module governance (app governance)."
         },
@@ -20065,6 +20069,1980 @@
                     "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
                     "coverage": "policy",
                     "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/federation/external-references": {
+            "get": {
+                "operationId": "getApiFederationExternalReferences",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "GET /api/federation/external-references",
+                "description": "GET endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_federation_reference",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "post": {
+                "operationId": "postApiFederationExternalReferences",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/external-references",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_reference",
+                        "operations": [
+                            "link",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "link": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/external-references/{id}": {
+            "get": {
+                "operationId": "getApiFederationExternalReferencesById",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "GET /api/federation/external-references/{id}",
+                "description": "GET endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_federation_reference",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiFederationExternalReferencesById",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "DELETE /api/federation/external-references/{id}",
+                "description": "DELETE endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_reference",
+                        "operations": [
+                            "unlink",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "unlink": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/federation/external-references/{id}/refresh": {
+            "post": {
+                "operationId": "postApiFederationExternalReferencesByIdRefresh",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/external-references/{id}/refresh",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_reference",
+                        "operations": [
+                            "refresh",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "refresh": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/identity": {
+            "get": {
+                "operationId": "getApiFederationIdentity",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "GET /api/federation/identity",
+                "description": "GET endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/federation/peers": {
+            "get": {
+                "operationId": "getApiFederationPeers",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "GET /api/federation/peers",
+                "description": "GET endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "post": {
+                "operationId": "postApiFederationPeers",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/peers",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "create"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "create": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/peers/{id}": {
+            "get": {
+                "operationId": "getApiFederationPeersById",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "GET /api/federation/peers/{id}",
+                "description": "GET endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "read"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "read": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            },
+            "patch": {
+                "operationId": "patchApiFederationPeersById",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "PATCH /api/federation/peers/{id}",
+                "description": "PATCH endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "update",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "update": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiFederationPeersById",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "DELETE /api/federation/peers/{id}",
+                "description": "DELETE endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "delete",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "delete": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                }
+            }
+        },
+        "/api/federation/peers/{id}/call": {
+            "post": {
+                "operationId": "postApiFederationPeersByIdCall",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/peers/{id}/call",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "call",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "call": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/peers/{id}/handshake": {
+            "post": {
+                "operationId": "postApiFederationPeersByIdHandshake",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/peers/{id}/handshake",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "handshake",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "handshake": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/peers/{id}/revoke-credential": {
+            "post": {
+                "operationId": "postApiFederationPeersByIdRevokeCredential",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/peers/{id}/revoke-credential",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "revoke",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "revoke": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            }
+        },
+        "/api/federation/peers/{id}/rotate-credential": {
+            "post": {
+                "operationId": "postApiFederationPeersByIdRotateCredential",
+                "tags": [
+                    "federation"
+                ],
+                "summary": "POST /api/federation/peers/{id}/rotate-credential",
+                "description": "POST endpoint owned by module federation (app core). Authentication: bearer-or-session.",
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for id."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    },
+                    {
+                        "cookieAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "federation",
+                    "appId": "core",
+                    "source": "FederationModule.php",
+                    "authMode": "bearer-or-session",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_federation_peer",
+                        "operations": [
+                            "rotate",
+                            "manage"
+                        ],
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "operationPolicies": {
+                            "rotate": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            },
+                            "manage": {
+                                "permissions": [
+                                    "core:federation.manage"
+                                ],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Session cookie plus X-CSRF-Token for browser mutations, or Authorization: Bearer tt_... API token (API-only service/bot accounts use bearer tokens only).",
+                    "coverage": "policy",
+                    "coverageNote": "Actor capability/scope/object policy decision in the service layer."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
                 }
             }
         },
@@ -45780,6 +47758,794 @@
                             "example": []
                         }
                     }
+                }
+            }
+        },
+        "/api/provider/{version}/{provider}/handshake": {
+            "get": {
+                "operationId": "getApiProviderByVersionByProviderHandshake",
+                "tags": [
+                    "core"
+                ],
+                "summary": "GET /api/provider/{version}/{provider}/handshake",
+                "description": "GET endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "$ref": "#/components/parameters/Limit"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Offset"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Search"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Sort"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Order"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Status"
+                    },
+                    {
+                        "$ref": "#/components/parameters/Archived"
+                    },
+                    {
+                        "$ref": "#/components/parameters/From"
+                    },
+                    {
+                        "$ref": "#/components/parameters/To"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
+                }
+            }
+        },
+        "/api/provider/{version}/{provider}/{operation}": {
+            "get": {
+                "operationId": "getApiProviderByVersionByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "GET /api/provider/{version}/{provider}/{operation}",
+                "description": "GET endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": false,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
+                }
+            },
+            "post": {
+                "operationId": "postApiProviderByVersionByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "POST /api/provider/{version}/{provider}/{operation}",
+                "description": "POST endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    },
+                    "201": {
+                        "description": "Created resource response envelope.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                }
+                            }
+                        }
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "put": {
+                "operationId": "putApiProviderByVersionByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "PUT /api/provider/{version}/{provider}/{operation}",
+                "description": "PUT endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "patchApiProviderByVersionByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "PATCH /api/provider/{version}/{provider}/{operation}",
+                "description": "PATCH endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
+                },
+                "requestBody": {
+                    "required": false,
+                    "description": "JSON request body; field validation errors return 422 with error.details.fields/fieldErrors.",
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/JsonObject"
+                            },
+                            "example": []
+                        }
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "deleteApiProviderByVersionByProviderByOperation",
+                "tags": [
+                    "core"
+                ],
+                "summary": "DELETE /api/provider/{version}/{provider}/{operation}",
+                "description": "DELETE endpoint owned by module core (app core). Authentication: delegated-app-bearer.",
+                "parameters": [
+                    {
+                        "name": "version",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for version."
+                    },
+                    {
+                        "name": "provider",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for provider."
+                    },
+                    {
+                        "name": "operation",
+                        "in": "path",
+                        "required": true,
+                        "schema": {
+                            "type": "string"
+                        },
+                        "description": "Path identifier for operation."
+                    },
+                    {
+                        "$ref": "#/components/parameters/CsrfToken"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Successful JSON response envelope (or exported artifact for download endpoints).",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/JsonEnvelope"
+                                },
+                                "example": {
+                                    "data": {}
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/BadRequest"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Unauthorized"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Forbidden"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/NotFound"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Conflict"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/ValidationError"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/TooManyRequests"
+                    },
+                    "500": {
+                        "$ref": "#/components/responses/ServerError"
+                    }
+                },
+                "security": [
+                    {
+                        "bearerAuth": []
+                    }
+                ],
+                "x-tiny-tickets": {
+                    "module": "core",
+                    "appId": "core",
+                    "source": "CoreModule.php",
+                    "authMode": "delegated-app-bearer",
+                    "auditEvent": true,
+                    "policy": {
+                        "objectType": "core_app_call",
+                        "operations": [
+                            "invoke"
+                        ],
+                        "permissions": [],
+                        "operationPolicies": {
+                            "invoke": {
+                                "permissions": [],
+                                "scopeTypes": [
+                                    "tenant"
+                                ],
+                                "capabilityOnly": true,
+                                "overrideRoles": [
+                                    "core:master_administrator"
+                                ]
+                            }
+                        },
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "capabilityOnly": true,
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "appScopes": [],
+                    "authNote": "Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.",
+                    "coverage": "policy",
+                    "coverageNote": "ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency."
                 }
             }
         },
@@ -94284,8 +97050,8 @@
             "bearerAuth": {
                 "type": "http",
                 "scheme": "bearer",
-                "bearerFormat": "tt_ API token (or ttapp_ delegated app token on /api/tiny-tickets/v1/portal)",
-                "description": "Authorization: Bearer tt_... API token. API-only service/bot accounts cannot use interactive form login or HTTP Basic; issue a full token bound to the bot account roles/scopes. Delegated app tokens use ttapp_... with caller/provider audience and scope subset."
+                "bearerFormat": "tt_ API token (or ttapp_ delegated app token on /api/apps, /api/provider and /api/tiny-tickets/v1/portal)",
+                "description": "Authorization: Bearer tt_... API token. API-only service/bot accounts cannot use interactive form login or HTTP Basic; issue a full token bound to the bot account roles/scopes. Delegated app tokens use ttapp_... with caller/provider audience and scope subset; peer-bound tokens also carry install-peer trust claims."
             },
             "cookieAuth": {
                 "type": "apiKey",
@@ -94874,7 +97640,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Portal overview and capability flags."
+            "description": "Portal overview and capability flags.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -94895,7 +97668,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Eligible catalogue categories."
+            "description": "Eligible catalogue categories.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -94916,7 +97696,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Minimal configuration item reference labels."
+            "description": "Minimal configuration item reference labels.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -94937,7 +97724,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Eligible catalogue offerings."
+            "description": "Eligible catalogue offerings.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -94958,7 +97752,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Eligible catalogue offering detail."
+            "description": "Eligible catalogue offering detail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -94979,7 +97780,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Own service requests."
+            "description": "Own service requests.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95001,7 +97809,14 @@
             ],
             "successStatus": 201,
             "response": [],
-            "description": "Submit a catalogue request."
+            "description": "Submit a catalogue request.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95022,7 +97837,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Own service request detail."
+            "description": "Own service request detail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95043,7 +97865,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Cancel or reopen an own service request."
+            "description": "Cancel or reopen an own service request.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95064,7 +97893,14 @@
             ],
             "successStatus": 201,
             "response": [],
-            "description": "Add a requester follow-up message."
+            "description": "Add a requester follow-up message.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95085,7 +97921,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Own incidents."
+            "description": "Own incidents.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95106,7 +97949,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Own incident detail."
+            "description": "Own incident detail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95127,7 +97977,14 @@
             ],
             "successStatus": 201,
             "response": [],
-            "description": "Public reply to an own incident."
+            "description": "Public reply to an own incident.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95148,7 +98005,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Own closure feedback."
+            "description": "Own closure feedback.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95169,7 +98033,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Pending approvals assigned to the acting user."
+            "description": "Pending approvals assigned to the acting user.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95190,7 +98061,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Decide or delegate an assigned approval step."
+            "description": "Decide or delegate an assigned approval step.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95211,7 +98089,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Published end-user help articles."
+            "description": "Published end-user help articles.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95232,7 +98117,14 @@
             ],
             "successStatus": 200,
             "response": [],
-            "description": "Published end-user help article detail."
+            "description": "Published end-user help article detail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95248,7 +98140,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Customer organisation projection for Sale Sail."
+            "description": "Customer organisation projection for Sale Sail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95264,7 +98163,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Customer contact projection for Sale Sail."
+            "description": "Customer contact projection for Sale Sail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95280,7 +98186,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Customer contract projection for Sale Sail."
+            "description": "Customer contract projection for Sale Sail.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "tiny_tickets",
@@ -95296,7 +98209,256 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Create Tiny Tickets customer records from a converted Sale Sail lead."
+            "description": "Create Tiny Tickets customer records from a converted Sale Sail lead.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.search",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incidents.search",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_search_page"
+            },
+            "description": "Search incidents through a trusted install peer boundary and return minimal non-PII projections.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.read",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incidents.read",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_projection"
+            },
+            "description": "Read one incident through a trusted install peer boundary with minimal non-PII fields.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.lookup",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incidents.lookup",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_projection"
+            },
+            "description": "Look up one incident by id, number or reference through the trusted peer boundary.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.references",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incidents.references",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_references"
+            },
+            "description": "List external references linked to an incident (scoped to the calling peer for actorless callers).",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.link",
+            "scopes": [
+                "incidents:link"
+            ],
+            "actorless": true,
+            "mutating": true,
+            "idempotent": true,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/incidents.link",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_link"
+            },
+            "description": "Idempotently link a remote installation object to an incident with a safe cached projection.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incidents.unlink",
+            "scopes": [
+                "incidents:link"
+            ],
+            "actorless": true,
+            "mutating": true,
+            "idempotent": true,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/incidents.unlink",
+            "aliases": [],
+            "successStatus": 200,
+            "response": {
+                "shape": "incident_unlink"
+            },
+            "description": "Idempotently unlink a remote installation object from an incident.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.search",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incident.search",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Deprecated alias of incidents.search.",
+            "apiVersion": "v1",
+            "deprecated": true,
+            "deprecatedSince": "1.9.0",
+            "replacement": "incidents.search",
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.read",
+            "scopes": [
+                "incidents:read"
+            ],
+            "actorless": true,
+            "mutating": false,
+            "idempotent": true,
+            "httpMethod": "GET",
+            "path": "/api/apps/tiny_tickets/incident.read",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Deprecated alias of incidents.read.",
+            "apiVersion": "v1",
+            "deprecated": true,
+            "deprecatedSince": "1.9.0",
+            "replacement": "incidents.read",
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.link",
+            "scopes": [
+                "incidents:link"
+            ],
+            "actorless": true,
+            "mutating": true,
+            "idempotent": true,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/incident.link",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Deprecated alias of incidents.link.",
+            "apiVersion": "v1",
+            "deprecated": true,
+            "deprecatedSince": "1.9.0",
+            "replacement": "incidents.link",
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
+        },
+        {
+            "provider": "tiny_tickets",
+            "name": "incident.unlink",
+            "scopes": [
+                "incidents:link"
+            ],
+            "actorless": true,
+            "mutating": true,
+            "idempotent": true,
+            "httpMethod": "POST",
+            "path": "/api/apps/tiny_tickets/incident.unlink",
+            "aliases": [],
+            "successStatus": 200,
+            "response": [],
+            "description": "Deprecated alias of incidents.unlink.",
+            "apiVersion": "v1",
+            "deprecated": true,
+            "deprecatedSince": "1.9.0",
+            "replacement": "incidents.unlink",
+            "idempotency": "gateway_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "scope_crepe",
@@ -95314,7 +98476,14 @@
             "response": {
                 "shape": "project"
             },
-            "description": "Read one Scope Crepe project through the provider boundary."
+            "description": "Read one Scope Crepe project through the provider boundary.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "scope_crepe",
@@ -95332,7 +98501,14 @@
             "response": {
                 "shape": "work_items_page"
             },
-            "description": "List accessible Scope Crepe work items through the provider boundary."
+            "description": "List accessible Scope Crepe work items through the provider boundary.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "read_only",
+            "idempotencyKey": "not_applicable",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "skywriter",
@@ -95348,7 +98524,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Ingest a bounded observed-state projection from the Skywriter control plane."
+            "description": "Ingest a bounded observed-state projection from the Skywriter control plane.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "provider_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "skywriter",
@@ -95364,7 +98547,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Ingest an operation status transition/result from the Skywriter control plane."
+            "description": "Ingest an operation status transition/result from the Skywriter control plane.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "provider_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "skywriter",
@@ -95380,7 +98570,14 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Ingest bounded usage records/summaries from the Skywriter usage worker (stage 1 receipt only)."
+            "description": "Ingest bounded usage records/summaries from the Skywriter usage worker (stage 1 receipt only).",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "provider_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         },
         {
             "provider": "skywriter",
@@ -95396,9 +98593,58 @@
             "aliases": [],
             "successStatus": 200,
             "response": [],
-            "description": "Ingest a Skywriter control/site heartbeat summary."
+            "description": "Ingest a Skywriter control/site heartbeat summary.",
+            "apiVersion": "v1",
+            "deprecated": false,
+            "deprecatedSince": null,
+            "replacement": null,
+            "idempotency": "provider_managed",
+            "idempotencyKey": "supported",
+            "versionPrecondition": "optional:If-Match"
         }
     ],
+    "x-tiny-tickets-provider-api": {
+        "version": "v1",
+        "supportedVersions": [
+            "v1"
+        ],
+        "mediaType": "application/vnd.tiny-tickets.provider.v1+json",
+        "versionHeader": "X-Tiny-Tickets-Provider-API",
+        "canonicalPathTemplate": "/api/provider/{version}/{provider}/{operation}",
+        "handshakePathTemplate": "/api/provider/{version}/{provider}/handshake",
+        "federationAdminApi": "/api/federation",
+        "legacyRoutesSupported": [
+            "/api/apps/{provider}/{operation}",
+            "/api/tiny-tickets/v1/portal/{operation}"
+        ],
+        "errorEnvelope": {
+            "error": {
+                "code": "string",
+                "message": "string",
+                "details": "object"
+            }
+        },
+        "pagination": "Provider list/search operations return items, total, limit, offset and apiVersion.",
+        "idempotency": "Mutating operations accept X-Idempotency-Key. Non-provider-managed operations persist bounded per-tenant receipts; the same key with a different payload returns 409 idempotency_conflict.",
+        "versionPrecondition": "Operations may consume If-Match / expectedVersion; incident linking returns 412 provider_version_conflict when the incident version changed.",
+        "correlation": "X-Correlation-Id is propagated to handlers and returned; outbound federation calls record correlation ids in peer lastCall metadata and audit entries.",
+        "compatibilityPolicy": "Versioned /api/provider/v1 paths are canonical for install-to-install calls. Existing /api/apps/{provider}/{operation} and legacy portal aliases remain supported for v1 and can only be removed in a future major provider API version.",
+        "errorCodes": {
+            "provider_api_version_unsupported": 406,
+            "peer_disabled": 403,
+            "peer_credentials_missing": 403,
+            "peer_credentials_revoked": 403,
+            "peer_credentials_invalid": 401,
+            "peer_unreachable": 502,
+            "peer_scope_missing": 403,
+            "peer_identity_mismatch": 403,
+            "peer_clock_skew": 409,
+            "peer_trust_required": 403,
+            "idempotency_conflict": 409,
+            "provider_version_conflict": 412,
+            "external_reference_remote_not_found": 404
+        }
+    },
     "x-tiny-tickets-authorization": {
         "schema": "tiny-tickets-security-catalog-v1",
         "schemaVersion": 1,
@@ -95524,6 +98770,7 @@
             "core:delegated.mail",
             "core:delegated.users",
             "core:events.read",
+            "core:federation.manage",
             "core:governance.approve",
             "core:governance.audit",
             "core:governance.manage",
@@ -95622,6 +98869,7 @@
                     "app:sale_sail:viewAll",
                     "app:sale_sail:assign",
                     "app:sale_sail:offers.approve",
+                    "core:federation.manage",
                     "core:governance.view",
                     "core:governance.manage",
                     "core:governance.privacy.manage",
@@ -98983,6 +102231,272 @@
                         "permissions": [],
                         "tenantPermissions": null,
                         "skipTokenCheck": true,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "tenant"
+                ],
+                "roleGrants": [],
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": true,
+                    "visibility": false
+                }
+            },
+            "core_federation_peer": {
+                "appId": "core",
+                "label": "Connected installation peer",
+                "operations": [
+                    "read",
+                    "create",
+                    "update",
+                    "delete",
+                    "rotate",
+                    "revoke",
+                    "handshake",
+                    "call",
+                    "manage"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "create": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "update": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "delete": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "rotate": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "revoke": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "handshake": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "call": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "manage": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    }
+                },
+                "scopeTypes": [
+                    "tenant"
+                ],
+                "roleGrants": [],
+                "overrideRoles": [
+                    "core:master_administrator"
+                ],
+                "hooks": {
+                    "ownership": false,
+                    "acl": false,
+                    "constraints": true,
+                    "visibility": false
+                }
+            },
+            "core_federation_reference": {
+                "appId": "core",
+                "label": "Cross-install external reference",
+                "operations": [
+                    "read",
+                    "link",
+                    "unlink",
+                    "refresh",
+                    "manage"
+                ],
+                "operationPolicies": {
+                    "read": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "link": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "unlink": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "refresh": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
+                        "capabilityOnly": true,
+                        "appScopes": [],
+                        "scopeTypes": [
+                            "tenant"
+                        ],
+                        "overrideRoles": [
+                            "core:master_administrator"
+                        ]
+                    },
+                    "manage": {
+                        "permissions": [
+                            "core:federation.manage"
+                        ],
+                        "tenantPermissions": null,
+                        "skipTokenCheck": false,
                         "capabilityOnly": true,
                         "appScopes": [],
                         "scopeTypes": [
@@ -119930,14 +123444,14 @@
             }
         },
         "routeCoverage": {
-            "totalRoutes": 739,
+            "totalRoutes": 760,
             "byCoverage": {
                 "auth": 10,
                 "dynamic": 5,
-                "policy": 701,
+                "policy": 722,
                 "public": 23
             },
-            "policyMappedRoutes": 720,
+            "policyMappedRoutes": 741,
             "mappedObjectTypes": [
                 "approval",
                 "asset",
@@ -119953,6 +123467,8 @@
                 "core_app_grant",
                 "core_app_token",
                 "core_directory",
+                "core_federation_peer",
+                "core_federation_reference",
                 "core_group",
                 "core_i18n",
                 "core_mail_account",
@@ -120098,6 +123614,7 @@
                 "customers",
                 "data_admin",
                 "drawer",
+                "federation",
                 "governance",
                 "i18n",
                 "improvement",
@@ -120131,10 +123648,11 @@
                 "categories": 4,
                 "changes": 19,
                 "control": 13,
-                "core": 37,
+                "core": 43,
                 "customers": 12,
                 "data_admin": 9,
                 "drawer": 53,
+                "federation": 15,
                 "governance": 70,
                 "i18n": 3,
                 "improvement": 11,

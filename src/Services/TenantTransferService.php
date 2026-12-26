@@ -165,6 +165,7 @@ final class TenantTransferService
         $sections['reportSubscriptions'] = $this->app->reportSubscriptions->exportForTransfer($tenantId);
         $sections['authConfig'] = $this->app->authSecurity->exportForTransfer($tenantId);
         $sections['tenantQuotas'] = $this->app->tenantQuotas->exportForTransfer($tenantId);
+        $warnings[] = 'Federation peer configuration and credentials are not included in exports; recreate peers, trust bindings and credentials after import/clone.';
 
         if ($mode === 'full') {
             foreach ($this->app->appRuntime->manifestProviders() as $provider) {
@@ -196,6 +197,7 @@ final class TenantTransferService
                 }
             }
             $sections['attachments'] = $attachments;
+            $sections['federationReferences'] = $this->app->externalReferences->exportForTransfer($tenantId);
 
             $countersDoc = $this->app->store->readTenant($tenantId, 'counters.json', ['version' => 1]);
             $counters = [];
@@ -784,6 +786,37 @@ final class TenantTransferService
         $serviceRequestMap = &$maps['serviceRequest'];
         $knowledgeMap = &$maps['knowledge'];
         $assetMap = &$maps['asset'];
+        $counts['federationReferences'] = 0;
+        if (is_array($sections['federationReferences'] ?? null) && $sections['federationReferences'] !== []) {
+            $ownerMapKeys = [
+                'incident' => 'ticket',
+                'ticket' => 'ticket',
+                'project' => 'project',
+                'work_item' => 'workItem',
+                'change' => 'change',
+                'problem' => 'problem',
+                'service_request' => 'serviceRequest',
+            ];
+            $mapOwner = static function (string $ownerType, string $ownerId) use (&$maps, $ownerMapKeys): ?string {
+                $key = $ownerMapKeys[$ownerType] ?? null;
+                if ($key === null) {
+                    return null;
+                }
+                $map = is_array($maps[$key] ?? null) ? $maps[$key] : [];
+                return isset($map[$ownerId]) ? (string) $map[$ownerId] : null;
+            };
+            $import = $this->app->externalReferences->importForTransfer(
+                $realTarget !== '' ? $realTarget : 'dry-run',
+                array_values(array_filter($sections['federationReferences'], 'is_array')),
+                $mapOwner,
+                $ctx->user->id,
+                $dry
+            );
+            $counts['federationReferences'] = $import['count'];
+            foreach ($import['warnings'] as $warning) {
+                $warnings[] = $warning;
+            }
+        }
         // --- Attachments --------------------------------------------------
         $counts['attachments'] = 0;
         $entityMaps = array_merge([

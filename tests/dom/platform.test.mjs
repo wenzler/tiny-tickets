@@ -781,3 +781,115 @@ test('Authentication page edits AD group to role mappings for the current tenant
     { group: 'CN=TinyTickets-ChangeManagers,OU=Groups', role: 'app:tiny_tickets:change_manager' },
   ]);
 });
+
+test('Setup apps page manages connected installations, bootstrap secrets, handshakes, rotation and deletion', async () => {
+  let peers = [];
+  const calls = [];
+  const currentOverview = () => {
+    const base = overviewPayload();
+    base.permissions = { ...base.permissions, canManageFederation: true };
+    base.federationIdentity = { id: 'inst_local_test', name: 'Tiny Tickets', version: '1.9.0' };
+    base.federationPeers = peers.map((peer) => ({ ...peer }));
+    base.grantAudit = [];
+    return base;
+  };
+  stubDataSource({
+    getPlatformOverview: async () => currentOverview(),
+    getContext: async () => contextPayload(null),
+    createFederationPeer: async (payload) => {
+      calls.push({ action: 'create', payload });
+      peers = [{
+        id: 'peer_1', name: payload.name, installId: payload.installId, baseUrl: payload.baseUrl,
+        direction: payload.direction, callingApp: payload.callingApp, providerApp: payload.providerApp,
+        allowedScopes: payload.allowedScopes, apiVersion: 'v1', authMode: 'client_credentials',
+        remoteTenantId: payload.remoteTenantId || null, remoteTenantSlug: payload.remoteTenantSlug || null,
+        active: true, hasCredentials: false, trustBound: true, credentialRef: 'appcred_new',
+        lastHealth: {}, lastCall: [],
+      }];
+      return { peer: peers[0], peers: peers.map((p) => ({ ...p })), bootstrapCredential: { clientId: 'appcred_new', clientSecret: 'ttcred_bootstrap_once' } };
+    },
+    handshakeFederationPeer: async (peerId) => {
+      calls.push({ action: 'handshake', peerId });
+      peers = peers.map((peer) => peer.id === peerId ? { ...peer, lastHealth: { status: 'ok', at: '2026-12-26T10:00:00Z' }, lastCall: { operation: 'handshake', outcome: 'ok', at: '2026-12-26T10:00:00Z' } } : peer);
+      return { peer: peers[0], compatible: true };
+    },
+    updateFederationPeer: async (peerId, payload) => {
+      calls.push({ action: 'update', peerId, payload });
+      peers = peers.map((peer) => peer.id === peerId ? { ...peer, active: payload.active } : peer);
+      return { peer: peers[0], peers: peers.map((p) => ({ ...p })) };
+    },
+    rotateFederationPeerCredential: async (peerId, payload) => {
+      calls.push({ action: 'rotate', peerId, payload });
+      peers = peers.map((peer) => peer.id === peerId ? { ...peer, rotatedAt: '2026-12-26T10:05:00Z' } : peer);
+      return { peer: peers[0], peers: peers.map((p) => ({ ...p })), bootstrapCredential: { clientId: 'appcred_new', clientSecret: 'ttcred_rotated_once' } };
+    },
+    deleteFederationPeer: async (peerId) => {
+      calls.push({ action: 'delete', peerId });
+      peers = peers.filter((peer) => peer.id !== peerId);
+      return { deleted: true, id: peerId, peers: [] };
+    },
+  });
+  await renderPlatformPage({ path: '/admin/apps', params: {}, query: {}, isCurrent: () => true });
+  const section = await waitFor(() => document.querySelector('[data-federation-peers]'));
+  assert.match(section.textContent, /Connected installations/);
+  assert.match(section.querySelector('[data-federation-identity]').textContent, /inst_local_test/);
+  assert.match(section.textContent, /No connected installations yet/);
+
+  section.querySelector('[data-platform-action="new-federation-peer"]').click();
+  const modal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('[data-save-federation-peer]')));
+  modal.querySelector('#federation-peer-name').value = 'Scope Remote';
+  modal.querySelector('#federation-peer-install').value = 'inst_remote_test';
+  modal.querySelector('#federation-peer-base-url').value = 'https://scope.test';
+  const direction = modal.querySelector('#federation-peer-direction');
+  direction.value = 'inbound';
+  direction.dispatchEvent(new dom.window.Event('change', { bubbles: true }));
+  assert.equal(modal.querySelector('[data-federation-outbound-fields]').classList.contains('d-none'), true);
+  assert.equal(modal.querySelector('[data-federation-inbound-fields]').classList.contains('d-none'), false);
+  assert.equal(modal.querySelector('#federation-peer-bootstrap').checked, true);
+  const scopeBoxes = Array.from(modal.querySelectorAll('[data-peer-scope]'));
+  assert.ok(scopeBoxes.length >= 1, 'scope checkboxes come from provider manifest metadata');
+  modal.querySelector('[data-save-federation-peer]').click();
+  await waitFor(() => calls.length === 1);
+  assert.equal(calls[0].payload.name, 'Scope Remote');
+  assert.equal(calls[0].payload.direction, 'inbound');
+  assert.equal(calls[0].payload.bootstrap, true);
+  assert.equal(calls[0].payload.callingApp, 'scope_crepe');
+  assert.equal(calls[0].payload.providerApp, 'tiny_tickets');
+  assert.deepEqual(calls[0].payload.allowedScopes, scopeBoxes.map((input) => input.value));
+  const secretModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('#peer-bootstrap-client-secret')));
+  assert.equal(secretModal.querySelector('#peer-bootstrap-client-id').value, 'appcred_new');
+  assert.equal(secretModal.querySelector('#peer-bootstrap-client-secret').value, 'ttcred_bootstrap_once');
+  assert.match(secretModal.textContent, /shown only once/);
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  window.bootstrap.Modal.getInstance(secretModal)?.hide();
+  await waitFor(() => !Array.from(document.querySelectorAll('.modal.show')).some((el) => el.querySelector('#peer-bootstrap-client-secret')));
+  const row = await waitFor(() => document.querySelector('[data-federation-peer="peer_1"]'));
+  assert.match(row.textContent, /Scope Remote/);
+  assert.match(row.textContent, /Inbound trust/);
+  assert.match(row.textContent, /trust credential bound/);
+
+  row.querySelector('[data-platform-action="handshake-federation-peer"]').click();
+  await waitFor(() => calls.some((call) => call.action === 'handshake'));
+  await waitFor(() => document.querySelector('[data-federation-peer="peer_1"]')?.textContent.includes('ok'));
+
+  document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="toggle-federation-peer"]').click();
+  await waitFor(() => calls.some((call) => call.action === 'update'));
+  await waitFor(() => document.querySelector('[data-federation-peer="peer_1"]')?.getAttribute('data-peer-active') === '0');
+  assert.match(document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="toggle-federation-peer"]').textContent, /Enable/);
+  assert.equal(document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="rotate-federation-peer"]'), null, 'disabled peer hides rotate until enabled');
+  document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="toggle-federation-peer"]').click();
+  await waitFor(() => document.querySelector('[data-federation-peer="peer_1"]')?.getAttribute('data-peer-active') === '1');
+
+  document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="rotate-federation-peer"]').click();
+  await waitFor(() => calls.some((call) => call.action === 'rotate'));
+  const rotatedModal = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('#peer-bootstrap-client-secret')?.value === 'ttcred_rotated_once'));
+  await new Promise((resolve) => setTimeout(resolve, 100));
+  window.bootstrap.Modal.getInstance(rotatedModal)?.hide();
+  await waitFor(() => !Array.from(document.querySelectorAll('.modal.show')).some((el) => el.querySelector('#peer-bootstrap-client-secret')));
+
+  document.querySelector('[data-federation-peer="peer_1"] [data-platform-action="delete-federation-peer"]').click();
+  const confirm = await waitFor(() => Array.from(document.querySelectorAll('.modal.show')).find((el) => el.querySelector('[data-confirm]')));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => calls.some((call) => call.action === 'delete'));
+  await waitFor(() => document.querySelector('[data-federation-peers]')?.textContent.includes('No connected installations yet'));
+});

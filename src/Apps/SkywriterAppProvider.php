@@ -211,6 +211,7 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             path: '/api/skywriter/provider/' . $kind,
             successStatus: 200,
             description: $description,
+            providerManagedIdempotency: true,
         );
         return [
             $op('observed', 'provider.observed', 'Ingest a bounded observed-state projection from the Skywriter control plane.'),

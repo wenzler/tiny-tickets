@@ -197,6 +197,17 @@ final class AppSecretRotationService
                     }
                     unset($endpoint);
                 });
+                $transformAndSave('tenant', $tenantId, 'federation_peers.json', [], function (array &$doc, callable $re): void {
+                    if (!is_array($doc['peers'] ?? null)) {
+                        return;
+                    }
+                    foreach ($doc['peers'] as &$peer) {
+                        if (is_array($peer) && array_key_exists('credentialsEncrypted', $peer)) {
+                            $re($peer['credentialsEncrypted']);
+                        }
+                    }
+                    unset($peer);
+                });
             }
 
             if ($dryRun) {

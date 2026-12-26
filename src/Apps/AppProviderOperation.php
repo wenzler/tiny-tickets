@@ -34,8 +34,17 @@ final class AppProviderOperation
         public readonly int $successStatus = 200,
         public readonly array $response = [],
         public readonly ?string $description = null,
+        public readonly string $apiVersion = 'v1',
+        public readonly bool $deprecated = false,
+        public readonly ?string $deprecatedSince = null,
+        public readonly ?string $replacement = null,
+        /** True when the operation handler owns idempotency receipts (e.g. provider callbacks). */
+        public readonly bool $providerManagedIdempotency = false,
     ) {
         $this->handler = \Closure::fromCallable($handler);
+        if (trim($apiVersion) === '' || preg_match('/^v[0-9]+$/', $apiVersion) !== 1) {
+            throw new \InvalidArgumentException('Provider operation API version must use the vN format.');
+        }
         if (trim($provider) === '' || preg_match('/^[a-z0-9_-]+$/', $provider) !== 1) {
             throw new \InvalidArgumentException('Provider operation requires a valid provider id.');
         }
@@ -85,6 +94,13 @@ final class AppProviderOperation
             'successStatus' => $this->successStatus,
             'response' => $this->response,
             'description' => $this->description,
+            'apiVersion' => $this->apiVersion,
+            'deprecated' => $this->deprecated,
+            'deprecatedSince' => $this->deprecatedSince,
+            'replacement' => $this->replacement,
+            'idempotency' => $this->mutating ? ($this->providerManagedIdempotency ? 'provider_managed' : 'gateway_managed') : 'read_only',
+            'idempotencyKey' => $this->mutating ? 'supported' : 'not_applicable',
+            'versionPrecondition' => 'optional:If-Match',
         ];
     }
 }

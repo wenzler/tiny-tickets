@@ -1,0 +1,50 @@
+{
+  "federation": {
+    "apiVersion": "v1",
+    "supportedApiVersions": [
+      "v1"
+    ],
+    "mediaType": "application/vnd.tiny-tickets.provider.v1+json",
+    "apiVersionHeader": "X-Tiny-Tickets-Provider-API",
+    "authModes": [
+      "client_credentials"
+    ],
+    "directions": [
+      "outbound",
+      "inbound"
+    ],
+    "localOwnerTypes": [
+      "incident",
+      "project",
+      "work_item",
+      "ticket"
+    ],
+    "remoteObjectTypes": [
+      "incident",
+      "ticket",
+      "project",
+      "work_item",
+      "problem",
+      "change",
+      "service_request",
+      "document",
+      "task"
+    ],
+    "legacyPaths": [
+      "/api/apps/{provider}/{operation}",
+      "/api/tiny-tickets/v1/portal/{operation}"
+    ],
+    "deprecationPolicy": "Versioned /api/provider/v1 paths are canonical for install-to-install calls. Existing /api/apps/{provider}/{operation} and legacy portal aliases remain supported for v1 and can only be removed in a future major provider API version.",
+    "limits": {
+      "maxPeersPerTenant": 100,
+      "maxReferencesPerTenant": 2000,
+      "maxAllowedScopes": 50,
+      "maxProjectionBytes": 8192,
+      "maxProjectionDepth": 3,
+      "maxProjectionKeys": 40,
+      "maxStringLength": 1000,
+      "maxIdempotencyReceiptsPerTenant": 500,
+      "clockSkewSeconds": 300
+    }
+  }
+}

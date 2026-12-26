@@ -29201,6 +29201,580 @@ test('Skywriter stage 1 end-to-end local mock flow covers fleet, VM console, app
     $app->skywriterRepo->deleteSite($siteId);
 });
 
+
+echo "\nInstall-to-install app federation and versioned provider API v1\n";
+
+test('install-to-install app federation registers trusted peers, negotiates provider API v1, links incidents idempotently and keeps safe projections', function () use ($config, $tmp): void {
+    $tag = bin2hex(random_bytes(3));
+    $makeInstall = static function (string $name) use ($config, $tmp, $tag): array {
+        $dir = $tmp . '/federation-' . $tag . '-' . $name;
+        mkdir($dir, 0770, true);
+        $cfg = $config;
+        $cfg['data_dir'] = $dir . '/data';
+        $cfg['cold_archive_dir'] = $dir . '/cold';
+        $cfg['app_url'] = 'https://' . $name . '.test';
+        $cfg['debug'] = true;
+        $cfg['session'] = ['name' => 'tt_fed_' . $name . '_' . $tag, 'lifetime' => 3600];
+        $install = new App($cfg);
+        $setup = $install->setup->complete([
+            'tenantName' => ucfirst($name) . ' Federation ' . $tag,
+            'tenantSlug' => $name . '-fed-' . $tag,
+            'supportEmail' => 'desk@' . $name . '.test',
+            'mailQueueEmail' => 'no-reply@' . $name . '.test',
+            'adminName' => ucfirst($name) . ' Admin',
+            'adminEmail' => 'admin@' . $name . '.test',
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $ctx = $install->auth->contextForUser($setup['user'], $setup['tenant']->id);
+        foreach (['tiny_tickets', 'scope_crepe'] as $appId) {
+            $install->workspacePlugins->setEnabled($ctx, $appId, true);
+        }
+        return [$install, $ctx, $setup['tenant']];
+    };
+    [$central, $centralCtx, $centralTenant] = $makeInstall('central');
+    [$scope, $scopeCtx, $scopeTenant] = $makeInstall('scope');
+
+    $transport = new class($central, $scope) implements \TinyTickets\Contracts\HttpTransportInterface {
+        /** @var array<int,array<string,mixed>> */
+        public array $requests = [];
+        public ?string $failHost = null;
+        public bool $mismatchHandshake = false;
+        public bool $skewHandshake = false;
+        public function __construct(private App $central, private App $scope) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $this->requests[] = ['method' => $method, 'url' => $url, 'headers' => $headers, 'body' => $body];
+            $parts = parse_url($url);
+            $host = (string) ($parts['host'] ?? '');
+            if ($this->failHost !== null && $host === $this->failHost) {
+                throw new RuntimeException('simulated unreachable host');
+            }
+            $app = $host === 'central.test' ? $this->central : $this->scope;
+            $path = (string) ($parts['path'] ?? '/');
+            $query = [];
+            parse_str((string) ($parts['query'] ?? ''), $query);
+            $parsedHeaders = [];
+            foreach ($headers as $line) {
+                $pos = strpos($line, ':');
+                if ($pos !== false) {
+                    $parsedHeaders[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+                }
+            }
+            $_SESSION = [];
+            $request = new \TinyTickets\Core\Request($method, $path, $query, $parsedHeaders, $body ?? '', [], '127.0.0.1');
+            $response = @$app->handle($request);
+            $app->auth->setRequest(null);
+            $_SESSION = [];
+            $data = $response->data;
+            if ($host === 'central.test' && str_ends_with($path, '/handshake') && $response->status === 200 && is_array($data['data'] ?? null)) {
+                if ($this->mismatchHandshake) {
+                    $data['data']['apiVersion'] = 'v2';
+                    $data['data']['supportedVersions'] = ['v2'];
+                }
+                if ($this->skewHandshake) {
+                    $data['data']['serverTime'] = gmdate('Y-m-d\TH:i:s\Z', time() - 3600);
+                }
+            }
+            return ['status' => $response->status, 'body' => json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+        }
+    };
+
+    $scopeIdentity = $scope->federationPeers->localIdentity();
+    $centralIdentity = $central->federationPeers->localIdentity();
+    ok($centralIdentity['id'] !== $scopeIdentity['id'], 'separate installations derive distinct install ids');
+
+    $inbound = $central->federationPeers->createPeer($centralCtx, [
+        'name' => 'Scope Crepe Regional ' . $tag,
+        'installId' => $scopeIdentity['id'],
+        'baseUrl' => 'https://scope.test',
+        'direction' => 'inbound',
+        'callingApp' => 'scope_crepe',
+        'providerApp' => 'tiny_tickets',
+        'remoteTenantId' => $scopeTenant->id,
+        'remoteTenantSlug' => $scopeTenant->slug,
+        'allowedScopes' => ['incidents:read', 'incidents:link'],
+        'apiVersion' => 'v1',
+        'authMode' => 'client_credentials',
+        'bootstrap' => true,
+    ]);
+    $centralPeerId = (string) ($inbound['peer']['id'] ?? '');
+    $clientId = (string) ($inbound['bootstrapCredential']['clientId'] ?? '');
+    $clientSecret = (string) ($inbound['bootstrapCredential']['clientSecret'] ?? '');
+    ok($centralPeerId !== '' && $clientId !== '' && str_starts_with($clientSecret, 'ttcred_'), 'inbound peer bootstrap returns one-time credential');
+    ok(($inbound['peer']['trustBound'] ?? false) === true && !array_key_exists('credentialsEncrypted', $inbound['peer'] ?? []), 'inbound peer exposes trust metadata only');
+    ok(!str_contains((string) json_encode($inbound['peer']), $clientSecret), 'peer summary never exposes the bootstrap secret');
+
+    $outbound = $scope->federationPeers->createPeer($scopeCtx, [
+        'name' => 'Central Tiny Tickets ' . $tag,
+        'installId' => $centralIdentity['id'],
+        'baseUrl' => 'https://central.test',
+        'direction' => 'outbound',
+        'callingApp' => 'scope_crepe',
+        'providerApp' => 'tiny_tickets',
+        'remoteTenantId' => $centralTenant->id,
+        'remoteTenantSlug' => $centralTenant->slug,
+        'allowedScopes' => ['incidents:read', 'incidents:link'],
+        'apiVersion' => 'v1',
+        'authMode' => 'client_credentials',
+        'credentials' => ['clientId' => $clientId, 'clientSecret' => $clientSecret],
+    ]);
+    $peerId = (string) ($outbound['peer']['id'] ?? '');
+    ok($peerId !== '' && ($outbound['peer']['hasCredentials'] ?? false) === true, 'outbound peer stores encrypted credentials metadata');
+    ok(!array_key_exists('credentialsEncrypted', $outbound['peer'] ?? []) && !str_contains((string) json_encode($outbound['peer']), $clientSecret), 'outbound peer listing excludes encrypted secret');
+    $rawScopePeer = (string) file_get_contents($tmp . '/federation-' . $tag . '-scope/data/tenants/' . $scopeTenant->id . '/federation_peers.json');
+    ok(!str_contains($rawScopePeer, $clientSecret) && str_contains($rawScopePeer, 'credentialsEncrypted'), 'outbound peer credentials are encrypted at rest');
+
+    $handshake = $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport);
+    same(true, $handshake['compatible'] ?? null);
+    same('v1', $handshake['handshake']['apiVersion'] ?? null);
+    same($centralIdentity['id'], $handshake['handshake']['install']['id'] ?? null);
+    same('ok', $handshake['peer']['lastHealth']['status'] ?? null);
+    same('handshake', $handshake['peer']['lastCall']['operation'] ?? null);
+    ok(($handshake['peer']['lastHealth']['clockSkewSeconds'] ?? 99) <= 5, 'handshake records clock skew within tolerance');
+
+    $ticket = $central->ticketService->create($centralCtx, [
+        'title' => 'Federation smoke incident ' . $tag,
+        'description' => 'Central incident linked by a separate Scope Crepe installation. Requester details must stay private.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+        'requesterName' => 'Central Requester',
+        'requesterEmail' => 'central.requester.' . $tag . '@example.test',
+        'notifyRequester' => false,
+    ]);
+    $ticketId = (string) $ticket['id'];
+    $central->ticketService->addComment($centralCtx, $ticketId, ['body' => 'INTERNAL NOTE ' . $tag, 'visibility' => 'internal']);
+
+    $project = $scope->projectService->create($scopeCtx, [
+        'key' => 'F' . strtoupper($tag),
+        'name' => 'Federation Project ' . $tag,
+        'type' => 'kanban',
+        'status' => 'active',
+    ]);
+    $projectId = (string) $project->id;
+
+    $search = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'Federation smoke incident ' . $tag], $transport);
+    same(1, $search['total'] ?? null);
+    same($ticketId, $search['items'][0]['id'] ?? null);
+    same('INC-000001', $search['items'][0]['number'] ?? null);
+    same('v1', $search['apiVersion'] ?? null);
+    $searchJson = (string) json_encode($search);
+    ok(!str_contains($searchJson, 'central.requester.' . $tag) && !str_contains($searchJson, 'INTERNAL NOTE'), 'remote search returns minimal non-PII projection');
+
+    $read = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.read', ['incidentId' => $ticketId], $transport);
+    same($ticketId, $read['id'] ?? null);
+    ok(isset($read['description'], $read['version']) && !isset($read['requesterEmail']) && !str_contains((string) json_encode($read), 'INTERNAL NOTE'), 'remote incident read returns safe detail only');
+
+    $linkInput = [
+        'incidentId' => $ticketId,
+        'remoteTenant' => $scopeTenant->slug,
+        'remoteTenantId' => $scopeTenant->id,
+        'objectType' => 'project',
+        'objectId' => $projectId,
+        'url' => 'https://scope.test/#/projects/' . $projectId,
+        'label' => 'Federation Project ' . $tag,
+        'projection' => ['name' => 'Federation Project ' . $tag, 'status' => 'active', 'key' => 'F' . strtoupper($tag)],
+        '_idempotencyKey' => 'fed-link-' . $tag,
+    ];
+    $linked = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', $linkInput, $transport);
+    $referenceId = (string) ($linked['reference']['id'] ?? '');
+    ok($referenceId !== '' && ($linked['created'] ?? false) === true, 'remote peer links a central incident');
+    same($scopeIdentity['id'], $linked['reference']['installId'] ?? null);
+    same('project', $linked['reference']['objectType'] ?? null);
+    same($projectId, $linked['reference']['objectId'] ?? null);
+    same('ok', $scope->federationPeers->showPeer($scopeCtx, $peerId)['lastCall']['outcome'] ?? null);
+
+    $linkedNatural = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', array_merge($linkInput, ['_idempotencyKey' => 'fed-link-other-' . $tag]), $transport);
+    same($referenceId, $linkedNatural['reference']['id'] ?? null);
+    same(false, $linkedNatural['created'] ?? null);
+    same(true, $linkedNatural['idempotent'] ?? null, 'natural key makes repeated link idempotent');
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', array_merge($linkInput, ['objectId' => 'prj_other_' . $tag]), $transport), 409, 'idempotency_conflict');
+    $references = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.references', ['incidentId' => $ticketId], $transport);
+    same(1, $references['total'] ?? null);
+    same($referenceId, $references['items'][0]['id'] ?? null);
+
+    // Local remote-object reference + refresh + safe cached projection on disappearance.
+    $localRef = $scope->externalReferences->link($scopeCtx, 'project', $projectId, [
+        'installId' => $centralIdentity['id'],
+        'remoteTenant' => $centralTenant->slug,
+        'objectType' => 'incident',
+        'objectId' => $ticketId,
+        'url' => 'https://central.test/#/tickets/' . $ticketId,
+        'label' => 'Central incident ' . $ticketId,
+        'projection' => ['number' => 'INC-000001', 'priority' => 'medium'],
+    ]);
+    $localRefId = (string) ($localRef['reference']['id'] ?? '');
+    $updatedTitle = 'Updated federation incident ' . $tag;
+    $central->ticketService->update($centralCtx, $ticketId, ['title' => $updatedTitle]);
+    $refreshed = $scope->externalReferences->refreshReference($scopeCtx, $localRefId, $transport);
+    same($ticketId, $refreshed['reference']['projection']['id'] ?? null);
+    same($updatedTitle, $refreshed['reference']['projection']['title'] ?? null);
+    same(false, $refreshed['reference']['stale'] ?? null);
+    $missingRef = $scope->externalReferences->link($scopeCtx, 'project', $projectId, [
+        'installId' => $centralIdentity['id'],
+        'remoteTenant' => $centralTenant->slug,
+        'objectType' => 'incident',
+        'objectId' => 'tkt_missing_' . $tag,
+        'label' => 'Cached missing incident',
+        'projection' => ['number' => 'INC-999999'],
+    ]);
+    $missingRefId = (string) ($missingRef['reference']['id'] ?? '');
+    $refreshMissing = expectHttp(fn () => $scope->externalReferences->refreshReference($scopeCtx, $missingRefId, $transport), 404, 'external_reference_remote_not_found');
+    same('ticket_not_found', $refreshMissing->details['remoteCode'] ?? null);
+    $cached = $scope->externalReferences->showReference($scopeCtx, $missingRefId);
+    same('Cached missing incident', $cached['label'] ?? null);
+    same('INC-999999', $cached['projection']['number'] ?? null);
+    same('ticket_not_found', $cached['lastRefreshError'] ?? null);
+    same(true, $cached['stale'] ?? null, 'failed refresh keeps cached projection and marks it stale');
+
+    // Versioned HTTP contract, negotiation, envelopes, correlation and gateway idempotency.
+    $issued = $central->appTokens->issueClientCredentials(['clientId' => $clientId, 'clientSecret' => $clientSecret]);
+    $peerToken = (string) ($issued['token'] ?? '');
+    ok(str_starts_with($peerToken, 'ttapp_'));
+    same($centralPeerId, $issued['peerId'] ?? null);
+    same($scopeIdentity['id'], $issued['peerInstallId'] ?? null);
+    $claims = $central->appTokens->verify($peerToken);
+    ok(is_array($claims) && ($claims['peerId'] ?? null) === $centralPeerId && ($claims['peerInstallId'] ?? null) === $scopeIdentity['id'], 'peer-bound token carries peer claims');
+
+    $callCentral = static function (string $method, string $path, ?string $token, array $query = [], ?array $body = null, array $headers = []) use ($central): \TinyTickets\Core\Response {
+        $_SESSION = [];
+        $requestHeaders = ['accept' => 'application/json'];
+        if ($token !== null) {
+            $requestHeaders['authorization'] = 'Bearer ' . $token;
+        }
+        if ($body !== null) {
+            $requestHeaders['content-type'] = 'application/json';
+        }
+        foreach ($headers as $key => $value) {
+            $requestHeaders[strtolower((string) $key)] = (string) $value;
+        }
+        $request = new \TinyTickets\Core\Request($method, $path, $query, $requestHeaders, $body === null ? '' : json_encode($body, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), [], '127.0.0.1');
+        $response = @$central->handle($request);
+        $central->auth->setRequest(null);
+        $_SESSION = [];
+        return $response;
+    };
+    $v1Search = $callCentral('GET', '/api/provider/v1/tiny_tickets/incidents.search', $peerToken, ['search' => $updatedTitle], null, [
+        'accept' => 'application/vnd.tiny-tickets.provider.v1+json, application/json',
+        'x-tiny-tickets-provider-api' => 'v1',
+        'x-correlation-id' => 'corr-fed-search-' . $tag,
+    ]);
+    same(200, $v1Search->status, 'versioned provider API v1 search works: ' . json_encode($v1Search->data));
+    same(1, $v1Search->data['data']['total'] ?? null);
+    ok(str_contains((string) ($v1Search->headers['Content-Type'] ?? ''), 'application/vnd.tiny-tickets.provider.v1+json'), 'versioned response uses vendor media type');
+    same('v1', $v1Search->headers['X-Tiny-Tickets-Provider-API'] ?? null);
+    same('corr-fed-search-' . $tag, $v1Search->headers['X-Correlation-Id'] ?? null);
+    $v2Path = $callCentral('GET', '/api/provider/v2/tiny_tickets/incidents.search', $peerToken, ['search' => 'x']);
+    same(406, $v2Path->status);
+    same('provider_api_version_unsupported', $v2Path->data['error']['code'] ?? null);
+    $v2Header = $callCentral('GET', '/api/provider/v1/tiny_tickets/incidents.search', $peerToken, [], null, ['x-tiny-tickets-provider-api' => 'v2']);
+    same(406, $v2Header->status);
+    same('provider_api_version_unsupported', $v2Header->data['error']['code'] ?? null);
+    $v2Accept = $callCentral('GET', '/api/provider/v1/tiny_tickets/incidents.search', $peerToken, [], null, ['accept' => 'application/vnd.tiny-tickets.provider.v2+json']);
+    same(406, $v2Accept->status);
+    same('provider_api_version_unsupported', $v2Accept->data['error']['code'] ?? null);
+    same(200, $callCentral('GET', '/api/apps/tiny_tickets/incidents.search', $peerToken, ['search' => $updatedTitle])->status, 'legacy /api/apps provider path remains compatible');
+
+    $httpLinkBody = [
+        'incidentId' => $ticketId,
+        'remoteTenant' => $scopeTenant->slug,
+        'objectType' => 'project',
+        'objectId' => 'prj_http_' . $tag,
+        'label' => 'HTTP link ' . $tag,
+        'projection' => ['status' => 'active'],
+    ];
+    $httpLinkHeaders = ['x-idempotency-key' => 'http-link-' . $tag, 'x-correlation-id' => 'corr-link-' . $tag];
+    $httpLink = $callCentral('POST', '/api/provider/v1/tiny_tickets/incidents.link', $peerToken, [], $httpLinkBody, $httpLinkHeaders);
+    same(200, $httpLink->status, 'versioned incident link works: ' . json_encode($httpLink->data));
+    $httpRefId = (string) ($httpLink->data['data']['reference']['id'] ?? '');
+    $httpReplay = $callCentral('POST', '/api/provider/v1/tiny_tickets/incidents.link', $peerToken, [], $httpLinkBody, $httpLinkHeaders);
+    same(200, $httpReplay->status);
+    same($httpRefId, $httpReplay->data['data']['reference']['id'] ?? null);
+    same('true', $httpReplay->headers['Idempotent-Replayed'] ?? null, 'same idempotency key replays stored provider result');
+    $httpConflict = $callCentral('POST', '/api/provider/v1/tiny_tickets/incidents.link', $peerToken, [], array_merge($httpLinkBody, ['objectId' => 'prj_other_' . $tag]), $httpLinkHeaders);
+    same(409, $httpConflict->status);
+    same('idempotency_conflict', $httpConflict->data['error']['code'] ?? null);
+    $httpUnlink = $callCentral('POST', '/api/provider/v1/tiny_tickets/incidents.unlink', $peerToken, [], [
+        'incidentId' => $ticketId, 'referenceId' => $referenceId,
+    ]);
+    same(200, $httpUnlink->status);
+    same(true, $httpUnlink->data['data']['unlinked'] ?? null);
+    $httpUnlinkAgain = $callCentral('POST', '/api/provider/v1/tiny_tickets/incidents.unlink', $peerToken, [], [
+        'incidentId' => $ticketId, 'objectType' => 'project', 'objectId' => $projectId,
+    ]);
+    same(200, $httpUnlinkAgain->status);
+    same(true, $httpUnlinkAgain->data['data']['alreadyUnlinked'] ?? null, 'unlink is idempotent');
+
+    // Provider metadata and audit metadata only.
+    $searchOp = $central->providerOperations->get('tiny_tickets', 'incidents.search');
+    ok($searchOp !== null && $searchOp->apiVersion === 'v1' && $searchOp->actorless === true);
+    $linkOp = $central->providerOperations->get('tiny_tickets', 'incidents.link');
+    ok($linkOp !== null && $linkOp->mutating === true && $linkOp->isIdempotent() === true);
+    $meta = $searchOp?->metadata() ?? [];
+    ok(($meta['apiVersion'] ?? null) === 'v1' && array_key_exists('deprecated', $meta) && array_key_exists('idempotency', $meta) && array_key_exists('versionPrecondition', $meta));
+    $centralAudit = $central->appGrants->auditEntries($centralTenant->id, 200);
+    $peerCreatedAudit = array_values(array_filter($centralAudit, static fn (array $e): bool => ($e['type'] ?? '') === 'federation_peer' && ($e['outcome'] ?? '') === 'created'));
+    ok($peerCreatedAudit !== [] && ($peerCreatedAudit[0]['peerId'] ?? '') === $centralPeerId);
+    $refAudit = array_values(array_filter($centralAudit, static fn (array $e): bool => ($e['type'] ?? '') === 'external_reference' && ($e['outcome'] ?? '') === 'linked'));
+    ok($refAudit !== [] && ($refAudit[0]['peerId'] ?? '') === $centralPeerId && ($refAudit[0]['actorType'] ?? '') === 'app');
+    $scopeAudit = $scope->appGrants->auditEntries($scopeTenant->id, 200);
+    $callAudit = array_values(array_filter($scopeAudit, static fn (array $e): bool => ($e['type'] ?? '') === 'federation_peer_call' && ($e['outcome'] ?? '') === 'allowed'));
+    ok($callAudit !== [] && in_array('incidents.search', array_column($callAudit, 'operation'), true));
+    $auditRaw = (string) json_encode([$centralAudit, $scopeAudit, $central->platformService->overview($centralCtx), $scope->platformService->overview($scopeCtx)]);
+    ok(!str_contains($auditRaw, $clientSecret) && !str_contains($auditRaw, 'credentialsEncrypted'), 'audit, overview and peer metadata never expose credentials');
+
+    $readOnly = $callCentral('GET', '/api/federation/identity', null);
+    same(401, $readOnly->status, 'federation administration requires authentication');
+});
+
+
+test('federation failure modes, trust lifecycle, read-only behavior and tenant transfer/deletion boundaries stay predictable', function () use ($config, $tmp): void {
+    $tag = bin2hex(random_bytes(3));
+    $makeInstall = static function (string $name) use ($config, $tmp, $tag): array {
+        $dir = $tmp . '/federation-b-' . $tag . '-' . $name;
+        mkdir($dir, 0770, true);
+        $cfg = $config;
+        $cfg['data_dir'] = $dir . '/data';
+        $cfg['cold_archive_dir'] = $dir . '/cold';
+        $cfg['app_url'] = 'https://' . $name . '.test';
+        $cfg['debug'] = true;
+        $cfg['session'] = ['name' => 'tt_fed_b_' . $name . '_' . $tag, 'lifetime' => 3600];
+        $install = new App($cfg);
+        $setup = $install->setup->complete([
+            'tenantName' => ucfirst($name) . ' Federation B ' . $tag,
+            'tenantSlug' => $name . '-fedb-' . $tag,
+            'supportEmail' => 'desk@' . $name . '.test',
+            'mailQueueEmail' => 'no-reply@' . $name . '.test',
+            'adminName' => ucfirst($name) . ' Admin',
+            'adminEmail' => 'admin@' . $name . '.test',
+            'adminPassword' => 'Str0ngPassword!123',
+            'groupName' => 'Service Desk',
+        ]);
+        $ctx = $install->auth->contextForUser($setup['user'], $setup['tenant']->id);
+        foreach (['tiny_tickets', 'scope_crepe'] as $appId) {
+            $install->workspacePlugins->setEnabled($ctx, $appId, true);
+        }
+        return [$install, $ctx, $setup['tenant'], $cfg];
+    };
+    [$central, $centralCtx, $centralTenant, $centralCfg] = $makeInstall('central');
+    [$scope, $scopeCtx, $scopeTenant, $scopeCfg] = $makeInstall('scope');
+
+    $transport = new class($central, $scope) implements \TinyTickets\Contracts\HttpTransportInterface {
+        public ?string $failHost = null;
+        public bool $mismatchHandshake = false;
+        public bool $skewHandshake = false;
+        public function __construct(private App $central, private App $scope) {}
+        public function request(string $method, string $url, array $headers = [], ?string $body = null): array
+        {
+            $parts = parse_url($url);
+            $host = (string) ($parts['host'] ?? '');
+            if ($this->failHost !== null && $host === $this->failHost) {
+                throw new RuntimeException('simulated unreachable host');
+            }
+            $app = $host === 'central.test' ? $this->central : $this->scope;
+            $path = (string) ($parts['path'] ?? '/');
+            $query = [];
+            parse_str((string) ($parts['query'] ?? ''), $query);
+            $parsedHeaders = [];
+            foreach ($headers as $line) {
+                $pos = strpos($line, ':');
+                if ($pos !== false) {
+                    $parsedHeaders[strtolower(trim(substr($line, 0, $pos)))] = trim(substr($line, $pos + 1));
+                }
+            }
+            $_SESSION = [];
+            $request = new \TinyTickets\Core\Request($method, $path, $query, $parsedHeaders, $body ?? '', [], '127.0.0.1');
+            $response = @$app->handle($request);
+            $app->auth->setRequest(null);
+            $_SESSION = [];
+            $data = $response->data;
+            if ($host === 'central.test' && str_ends_with($path, '/handshake') && $response->status === 200 && is_array($data['data'] ?? null)) {
+                if ($this->mismatchHandshake) {
+                    $data['data']['apiVersion'] = 'v2';
+                    $data['data']['supportedVersions'] = ['v2'];
+                }
+                if ($this->skewHandshake) {
+                    $data['data']['serverTime'] = gmdate('Y-m-d\TH:i:s\Z', time() - 3600);
+                }
+            }
+            return ['status' => $response->status, 'body' => json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)];
+        }
+    };
+
+    $scopeIdentity = $scope->federationPeers->localIdentity();
+    $centralIdentity = $central->federationPeers->localIdentity();
+    $inbound = $central->federationPeers->createPeer($centralCtx, [
+        'name' => 'Scope B ' . $tag,
+        'installId' => $scopeIdentity['id'],
+        'baseUrl' => 'https://scope.test',
+        'direction' => 'inbound',
+        'callingApp' => 'scope_crepe',
+        'providerApp' => 'tiny_tickets',
+        'remoteTenantId' => $scopeTenant->id,
+        'remoteTenantSlug' => $scopeTenant->slug,
+        'allowedScopes' => ['incidents:read', 'incidents:link'],
+        'apiVersion' => 'v1',
+        'bootstrap' => true,
+    ]);
+    $centralPeerId = (string) $inbound['peer']['id'];
+    $clientId = (string) $inbound['bootstrapCredential']['clientId'];
+    $clientSecret = (string) $inbound['bootstrapCredential']['clientSecret'];
+    $outbound = $scope->federationPeers->createPeer($scopeCtx, [
+        'name' => 'Central B ' . $tag,
+        'installId' => $centralIdentity['id'],
+        'baseUrl' => 'https://central.test',
+        'direction' => 'outbound',
+        'callingApp' => 'scope_crepe',
+        'providerApp' => 'tiny_tickets',
+        'remoteTenantId' => $centralTenant->id,
+        'remoteTenantSlug' => $centralTenant->slug,
+        'allowedScopes' => ['incidents:read', 'incidents:link'],
+        'apiVersion' => 'v1',
+        'credentials' => ['clientId' => $clientId, 'clientSecret' => $clientSecret],
+    ]);
+    $peerId = (string) $outbound['peer']['id'];
+    same(true, $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport)['compatible'] ?? null);
+
+    $ticket = $central->ticketService->create($centralCtx, [
+        'title' => 'Federation lifecycle incident ' . $tag,
+        'description' => 'Incident for federation lifecycle, transfer and failure-mode coverage.',
+        'category' => 'software', 'impact' => 'medium', 'urgency' => 'medium', 'channel' => 'portal',
+        'requesterName' => 'Lifecycle Requester', 'requesterEmail' => 'lifecycle.' . $tag . '@example.test', 'notifyRequester' => false,
+    ]);
+    $ticketId = (string) $ticket['id'];
+    $linked = $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', [
+        'incidentId' => $ticketId,
+        'remoteTenant' => $scopeTenant->slug,
+        'objectType' => 'project',
+        'objectId' => 'prj_lifecycle_' . $tag,
+        'label' => 'Lifecycle project',
+        'projection' => ['status' => 'active'],
+    ], $transport);
+    $referenceId = (string) $linked['reference']['id'];
+
+    // Export excludes peer configuration/credentials; clone remaps the local owner.
+    $bundle = $central->tenantTransferService->export($centralCtx, $centralTenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(array_key_exists('federationReferences', $bundle['sections']) && count($bundle['sections']['federationReferences']) === 1, 'full export includes external references');
+    ok(!array_key_exists('federationPeers', $bundle['sections']) && !array_key_exists('federation_peers', $bundle['sections']), 'peer configuration is excluded from exports');
+    $bundleJson = (string) json_encode($bundle['sections']);
+    ok(!str_contains($bundleJson, $clientSecret) && !str_contains($bundleJson, 'credentialsEncrypted'), 'export excludes peer secrets and ciphertext');
+    $cloneSlug = 'fed-clone-' . strtolower($tag);
+    $clone = $central->tenantTransferService->cloneTenant($centralCtx, $bundle, ['name' => 'Federation Clone ' . $tag, 'slug' => $cloneSlug]);
+    $cloneId = (string) $clone['tenant']['id'];
+    $clonedRefs = $central->store->readTenant($cloneId, \TinyTickets\Services\ExternalReferenceService::FILE, \TinyTickets\Services\ExternalReferenceService::DEFAULT_DOC);
+    $clonedRef = $clonedRefs['references'][0] ?? [];
+    ok(isset($clonedRef['ownerId']) && $clonedRef['ownerId'] !== $ticketId, 'cloned external reference remaps the local owner id');
+    ok($central->ticketsRepo->find($cloneId, (string) $clonedRef['ownerId']) !== null, 'cloned reference points at the cloned incident');
+    same('prj_lifecycle_' . $tag, $clonedRef['objectId'] ?? null, 'remote opaque object id is preserved on clone');
+    same([], $central->federationPeers->peersForTenant($cloneId), 'cloned tenant has no copied peer configuration/credentials');
+    $central->tenantService->delete($centralCtx, $cloneId, ['confirmSlug' => $cloneSlug]);
+
+    // Version handshake mismatch and clock skew.
+    $transport->mismatchHandshake = true;
+    $mismatch = expectHttp(fn () => $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport), 406, 'provider_api_version_unsupported');
+    same('v2', $mismatch->details['remoteVersion'] ?? null);
+    $transport->mismatchHandshake = false;
+    same('error', $scope->federationPeers->showPeer($scopeCtx, $peerId)['lastHealth']['status'] ?? null);
+    $transport->skewHandshake = true;
+    $skew = expectHttp(fn () => $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport), 409, 'peer_clock_skew');
+    ok(abs((int) ($skew->details['skewSeconds'] ?? 0)) > 300, 'clock skew detail exceeds limit: ' . json_encode($skew->details));
+    $transport->skewHandshake = false;
+    same(true, $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport)['compatible'] ?? null);
+
+    // Unreachable remote, missing/deleted remote record, stale version precondition.
+    $transport->failHost = 'central.test';
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'x'], $transport), 502, 'peer_unreachable');
+    same('peer_unreachable', $scope->federationPeers->showPeer($scopeCtx, $peerId)['lastCall']['errorCode'] ?? null);
+    $transport->failHost = null;
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.read', ['incidentId' => 'tkt_missing_' . $tag], $transport), 404, 'ticket_not_found');
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', [
+        'incidentId' => 'tkt_missing_' . $tag, 'remoteTenant' => $scopeTenant->slug, 'objectType' => 'project', 'objectId' => 'prj_missing_' . $tag,
+    ], $transport), 404, 'ticket_not_found');
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.link', [
+        'incidentId' => $ticketId, 'expectedVersion' => 999, 'remoteTenant' => $scopeTenant->slug, 'objectType' => 'project', 'objectId' => 'prj_ver_' . $tag,
+    ], $transport), 412, 'provider_version_conflict');
+
+    // Missing grant and peer scope ceiling.
+    $central->platformService->setAppGrants($centralCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => ['incidents:read']]]]);
+    expectHttp(fn () => $central->appTokens->issueClientCredentials(['clientId' => $clientId, 'clientSecret' => $clientSecret, 'scopes' => ['incidents:read', 'incidents:link']]), 403, 'app_grant_missing');
+    $central->platformService->setAppGrants($centralCtx, 'scope_crepe', ['grants' => [['app' => 'tiny_tickets', 'scopes' => ['incidents:read', 'incidents:link']]]]);
+    $scopedToken = (string) $central->appTokens->issueClientCredentials(['clientId' => $clientId, 'clientSecret' => $clientSecret])['token'];
+    $central->federationPeers->updatePeer($centralCtx, $centralPeerId, ['allowedScopes' => ['incidents:read']]);
+    $_SESSION = [];
+    $scopeLimited = @$central->handle(new \TinyTickets\Core\Request('POST', '/api/provider/v1/tiny_tickets/incidents.link', [], [
+        'authorization' => 'Bearer ' . $scopedToken, 'content-type' => 'application/json',
+    ], json_encode(['incidentId' => $ticketId, 'remoteTenant' => $scopeTenant->slug, 'objectType' => 'project', 'objectId' => 'prj_scope_' . $tag]), [], '127.0.0.1'));
+    $central->auth->setRequest(null);
+    same(403, $scopeLimited->status);
+    same('peer_scope_missing', $scopeLimited->data['error']['code'] ?? null);
+    $central->federationPeers->updatePeer($centralCtx, $centralPeerId, ['allowedScopes' => ['incidents:read', 'incidents:link']]);
+
+    // Disabled outbound and inbound peers.
+    $scope->federationPeers->updatePeer($scopeCtx, $peerId, ['active' => false]);
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'x'], $transport), 403, 'peer_disabled');
+    $scope->federationPeers->updatePeer($scopeCtx, $peerId, ['active' => true]);
+    $central->federationPeers->updatePeer($centralCtx, $centralPeerId, ['active' => false]);
+    expectHttp(fn () => $central->appTokens->issueClientCredentials(['clientId' => $clientId, 'clientSecret' => $clientSecret]), 403, 'peer_disabled');
+    $_SESSION = [];
+    $disabledTokenCall = @$central->handle(new \TinyTickets\Core\Request('GET', '/api/provider/v1/tiny_tickets/incidents.search', ['search' => 'x'], [
+        'authorization' => 'Bearer ' . $scopedToken,
+    ], '', [], '127.0.0.1'));
+    $central->auth->setRequest(null);
+    same(403, $disabledTokenCall->status);
+    same('peer_disabled', $disabledTokenCall->data['error']['code'] ?? null, 'disabling peer immediately blocks outstanding peer-bound tokens');
+    $central->federationPeers->updatePeer($centralCtx, $centralPeerId, ['active' => true]);
+
+    // Rotate/revoke credentials and re-encrypt peer credentials on app-secret rotation.
+    $rotated = $central->federationPeers->rotateCredential($centralCtx, $centralPeerId);
+    $newSecret = (string) ($rotated['bootstrapCredential']['clientSecret'] ?? '');
+    ok($newSecret !== '' && $newSecret !== $clientSecret, 'inbound peer credential rotation returns new secret once');
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'x'], $transport), 401, 'peer_credentials_invalid');
+    $scope->federationPeers->updatePeer($scopeCtx, $peerId, ['credentials' => ['clientId' => $clientId, 'clientSecret' => $newSecret]]);
+    same(true, $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport)['compatible'] ?? null);
+
+    $rawPeerBefore = $scope->store->readTenant($scopeTenant->id, \TinyTickets\Services\FederationPeerService::FILE, \TinyTickets\Services\FederationPeerService::DEFAULT_DOC);
+    $encryptedBefore = (string) ($rawPeerBefore['peers'][0]['credentialsEncrypted'] ?? '');
+    $oldAppSecret = $scope->usersRepo->appSecret();
+    $newAppSecret = bin2hex(random_bytes(32));
+    (new \TinyTickets\Services\AppSecretRotationService($scope))->rotate($newAppSecret, false);
+    $rawPeerAfter = $scope->store->readTenant($scopeTenant->id, \TinyTickets\Services\FederationPeerService::FILE, \TinyTickets\Services\FederationPeerService::DEFAULT_DOC);
+    $encryptedAfter = (string) ($rawPeerAfter['peers'][0]['credentialsEncrypted'] ?? '');
+    ok($encryptedAfter !== '' && $encryptedAfter !== $encryptedBefore, 'app-secret rotation re-encrypts peer credentials');
+    $decrypted = json_decode(\TinyTickets\Support\Crypto::decrypt($encryptedAfter, $newAppSecret), true);
+    same($newSecret, $decrypted['clientSecret'] ?? null, 'peer credentials decrypt with rotated app secret');
+    same(true, $scope->federationPeers->handshakePeer($scopeCtx, $peerId, $transport)['compatible'] ?? null, 'peer calls work after app-secret rotation');
+
+    $central->federationPeers->revokeCredential($centralCtx, $centralPeerId);
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'x'], $transport), 401, 'peer_credentials_invalid');
+    $scope->federationPeers->revokeCredential($scopeCtx, $peerId);
+    expectHttp(fn () => $scope->federationPeers->callPeer($scopeCtx, $peerId, 'incidents.search', ['search' => 'x'], $transport), 403, 'peer_credentials_revoked');
+
+    // Read-only installation: peer/ref listings work, mutations are rejected.
+    $roCfg = $centralCfg;
+    $roCfg['read_only'] = true;
+    $roCfg['session'] = ['name' => 'tt_fed_ro_' . $tag, 'lifetime' => 3600];
+    $ro = new App($roCfg);
+    $roAdmin = $ro->usersRepo->findByEmail('admin@central.test');
+    ok($roAdmin !== null, 'read-only app finds central admin user');
+    $roCtx = $ro->auth->contextForUser($roAdmin, $centralTenant->id);
+    same(1, $ro->federationPeers->listPeers($roCtx)['total'] ?? null, 'read-only installation lists peers');
+    expectHttp(fn () => $ro->federationPeers->createPeer($roCtx, ['name' => 'RO Peer', 'installId' => 'inst_ro_' . $tag, 'baseUrl' => 'https://ro.test', 'callingApp' => 'scope_crepe', 'providerApp' => 'tiny_tickets', 'allowedScopes' => ['incidents:read']]), 403, 'read_only');
+    same(1, count($ro->externalReferences->listReferences($roCtx)['items'] ?? []), 'read-only installation lists external references');
+    expectHttp(fn () => $ro->externalReferences->link($roCtx, 'incident', $ticketId, [
+        'installId' => $scopeIdentity['id'], 'remoteTenant' => $scopeTenant->slug, 'objectType' => 'project', 'objectId' => 'prj_ro_' . $tag,
+    ]), 403, 'read_only');
+
+    // Cascade deletion purges peer configuration, credentials and references.
+    $otherTenant = $central->tenantService->create($centralCtx, [
+        'name' => 'Federation Other ' . $tag, 'slug' => 'fed-other-' . strtolower($tag), 'timezone' => 'UTC',
+    ]);
+    $centralOtherCtx = $central->auth->contextForUser($centralCtx->user, $otherTenant->id);
+    $central->tenantService->delete($centralOtherCtx, $centralTenant->id, ['confirmSlug' => $centralTenant->slug]);
+    ok(!$central->store->tenantFileExists($centralTenant->id, \TinyTickets\Services\FederationPeerService::FILE), 'tenant deletion purges federation peers');
+    ok(!$central->store->tenantFileExists($centralTenant->id, \TinyTickets\Services\ExternalReferenceService::FILE), 'tenant deletion purges external references');
+    ok(!$central->store->tenantFileExists($centralTenant->id, \TinyTickets\Services\ProviderIdempotencyService::FILE), 'tenant deletion purges provider idempotency receipts');
+    $scope->tenantDeletionService->purgeTenantData($scopeTenant->id);
+    ok(!$scope->store->tenantFileExists($scopeTenant->id, \TinyTickets\Services\FederationPeerService::FILE), 'scope tenant deletion purges peers');
+});
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

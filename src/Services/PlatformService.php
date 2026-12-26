@@ -30,6 +30,7 @@ final class PlatformService
         private readonly ?UserRepositoryInterface $users = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?RemoteProviderEndpointService $endpoints = null,
+        private readonly ?FederationPeerService $peers = null,
     ) {
     }
 
@@ -60,6 +61,9 @@ final class PlatformService
         $directory = $this->directories?->find($tenantId);
         $isDirectoryEnabled = $directory !== null && $directory->enabled;
         $canManageTenantAdmin = $ctx->isMasterAdmin() || $ctx->canAny(['core:admin.tenant', 'core:admin.users', 'core:admin.auth']);
+        $canManageFederation = $this->authorization !== null
+            ? ($ctx->isMasterAdmin() || $this->authorization->can($ctx, 'core_federation_peer', 'manage', CorePolicies::tenantObject($tenantId)))
+            : ($ctx->isMasterAdmin() || $ctx->can('core:federation.manage'));
         $canManageDirectory = $this->canAccessSetup($ctx) && $canManageTenantAdmin;
         $canViewDirectoryDetails = $canManageDirectory;
         $auth = [
@@ -95,6 +99,8 @@ final class PlatformService
             'grantAudit' => $canManageTenantAdmin ? ($this->grants?->auditEntries($tenantId, 30) ?? []) : [],
             'serviceAccounts' => $canManageTenantAdmin ? ($this->credentials?->serviceAccountsForTenant($tenantId) ?? []) : [],
             'providerEndpoints' => $canManageTenantAdmin ? ($this->endpoints?->endpointsForTenant($tenantId) ?? []) : [],
+            'federationIdentity' => $canManageFederation && $this->peers !== null ? $this->peers->localIdentity() : null,
+            'federationPeers' => $canManageFederation ? ($this->peers?->peersForTenant($tenantId) ?? []) : [],
             'storage' => $this->store->capabilities()->toArray(),
             'adminSections' => $this->adminSectionsFor($ctx),
             'sharedAdmin' => $this->sharedAdminFor($ctx),
@@ -102,6 +108,7 @@ final class PlatformService
                 'canAccessSetup' => $this->canAccessSetup($ctx),
                 'canManagePlugins' => (bool) $pluginList['canManage'],
                 'canManageDirectory' => $canManageDirectory,
+                'canManageFederation' => $canManageFederation,
                 'canChooseMainApp' => true,
             ],
             'access' => $this->authorization !== null
@@ -113,6 +120,7 @@ final class PlatformService
                     'manage_grants' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
                     'manage_credentials' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
                     'manage_endpoints' => $canManageTenantAdmin && ($ctx->isMasterAdmin() || $ctx->can('core:admin.tenant')),
+                    'manage_federation' => $canManageFederation,
                 ],
         ];
     }

@@ -148,6 +148,13 @@ export class HttpDataSource {
   async createPlatformProviderEndpoint(appId, payload) { return (await this.http.post(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints`, payload)).data; }
   async updatePlatformProviderEndpoint(appId, endpointId, payload) { return (await this.http.patch(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints/${encodeURIComponent(endpointId)}`, payload)).data; }
   async deletePlatformProviderEndpoint(appId, endpointId) { return (await this.http.delete(`/platform/apps/${encodeURIComponent(appId)}/provider-endpoints/${encodeURIComponent(endpointId)}`)).data; }
+  async createFederationPeer(payload) { return (await this.http.post('/federation/peers', payload)).data; }
+  async updateFederationPeer(peerId, payload) { return (await this.http.patch(`/federation/peers/${encodeURIComponent(peerId)}`, payload)).data; }
+  async deleteFederationPeer(peerId) { return (await this.http.delete(`/federation/peers/${encodeURIComponent(peerId)}`)).data; }
+  async handshakeFederationPeer(peerId) { return (await this.http.post(`/federation/peers/${encodeURIComponent(peerId)}/handshake`, {})).data; }
+  async rotateFederationPeerCredential(peerId, payload = {}) { return (await this.http.post(`/federation/peers/${encodeURIComponent(peerId)}/rotate-credential`, payload)).data; }
+  async revokeFederationPeerCredential(peerId) { return (await this.http.post(`/federation/peers/${encodeURIComponent(peerId)}/revoke-credential`, {})).data; }
+  async callFederationPeer(peerId, payload) { return (await this.http.post(`/federation/peers/${encodeURIComponent(peerId)}/call`, payload)).data; }
   async setPlatformMainApp(appId) { return (await this.http.patch('/platform/main-app', { appId })).data; }
   async getI18nCatalog() { return (await this.http.get('/admin/i18n')).data; }
   async updateI18nLocale(locale, translations) { return (await this.http.patch(`/admin/i18n/${encodeURIComponent(locale)}`, { translations })).data; }

@@ -32,6 +32,7 @@ final class AppTokenService
         private readonly ?AppCredentialService $credentials = null,
         private readonly ?AuthorizationService $authorization = null,
         private readonly ?ProviderOperationRegistry $operations = null,
+        private readonly ?FederationPeerService $peers = null,
     ) {
     }
 
@@ -185,9 +186,29 @@ final class AppTokenService
         $requestedScopes = $input['scopes'] ?? null;
         $credentialId = (string) ($credential['id'] ?? '');
         $credentialVersion = (int) ($credential['tokenVersion'] ?? 1);
+        $peer = $this->peers?->inboundPeerForCredential($tenantId, $credentialId);
+        if ($peer !== null) {
+            if (!$peer->active) {
+                throw HttpException::forbidden('This connected installation peer is disabled.', 'peer_disabled');
+            }
+            if ($peer->callingApp !== $appId || $peer->providerApp !== $providerAppId) {
+                throw HttpException::forbidden('The connected installation peer identity does not match this app credential.', 'peer_identity_mismatch');
+            }
+        }
+        $allowedBeforePeer = $allowed;
+        if ($peer !== null) {
+            $allowed = array_values(array_intersect($allowed, $peer->allowedScopes));
+            if ($allowed === []) {
+                throw HttpException::forbidden('This connected installation peer has no allowed scopes for the app credential.', 'peer_scope_missing');
+            }
+        }
         $actorFields = $actorless
             ? ['actorType' => 'app', 'actorless' => true, 'actorName' => (string) ($credential['name'] ?? $appId)]
             : ['actorType' => 'service_principal', 'actorId' => $user->id, 'actorName' => $user->name];
+        if ($peer !== null) {
+            $actorFields['peerId'] = $peer->id;
+            $actorFields['peerInstallId'] = $peer->installId;
+        }
         if ($requestedScopes !== null) {
             if (!is_array($requestedScopes)) {
                 throw HttpException::validation(['scopes' => 'Scopes must be a list of credential scope identifiers.']);
@@ -204,6 +225,8 @@ final class AppTokenService
             }
             $missing = array_values(array_diff($clean, $allowed));
             if ($missing !== []) {
+                $missingPeer = $peer !== null ? array_values(array_intersect($missing, array_diff($allowedBeforePeer, $allowed))) : [];
+                $code = $missingPeer !== [] ? 'peer_scope_missing' : 'app_grant_missing';
                 $this->grants->recordAudit($tenantId, array_merge([
                     'type' => 'app_call',
                     'outcome' => 'denied',
@@ -211,17 +234,26 @@ final class AppTokenService
                     'provider' => $providerAppId,
                     'action' => 'app_token.client_credentials',
                     'scopes' => $clean,
-                    'missingScopes' => $missing,
+                    'missingScopes' => $missingPeer !== [] ? $missingPeer : $missing,
+                    'reason' => $code,
                     'credentialId' => $credentialId,
                     'at' => Dates::now(),
                 ], $actorFields));
+                if ($code === 'peer_scope_missing') {
+                    throw new HttpException(403, 'peer_scope_missing', 'The requested scope(s) are not allowed by the connected installation peer relationship.', [
+                        'app' => $appId,
+                        'provider' => $providerAppId,
+                        'peerId' => $peer?->id,
+                        'missingScopes' => $missingPeer,
+                    ]);
+                }
                 throw new HttpException(403, 'app_grant_missing', 'The requested scope(s) are not granted to this app credential.', [
                     'app' => $appId,
                     'provider' => $providerAppId,
                     'missingScopes' => $missing,
                 ]);
             }
-            $scopes = array_values(array_intersect($effective, $clean));
+            $scopes = array_values(array_intersect($allowed, $clean));
         } else {
             $scopes = $allowed;
         }
@@ -248,6 +280,13 @@ final class AppTokenService
             $claims['actorless'] = true;
         } else {
             $claims['sub'] = $user->id;
+        }
+        if ($peer !== null) {
+            $claims['peerId'] = $peer->id;
+            $claims['peerInstallId'] = $peer->installId;
+            if ($actorless) {
+                $claims['actorName'] = (string) ($credential['name'] ?? $appId);
+            }
         }
         $payloadB64 = self::base64UrlEncode(json_encode($claims, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         $signature = self::base64UrlEncode(hash_hmac('sha256', $payloadB64, $this->signingKey(), true));
@@ -279,6 +318,10 @@ final class AppTokenService
             'expiresIn' => $this->ttlSeconds,
             'jti' => $jti,
         ];
+        if ($peer !== null) {
+            $response['peerId'] = $peer->id;
+            $response['peerInstallId'] = $peer->installId;
+        }
         if ($actorless) {
             $response['actorless'] = true;
             $response['actor'] = ['type' => 'app', 'app' => $appId, 'name' => (string) ($credential['name'] ?? $appId)];
@@ -354,6 +397,11 @@ final class AppTokenService
             }
         } elseif ($actorless) {
             return null;
+        }
+        if (array_key_exists('peerId', $claims) || array_key_exists('peerInstallId', $claims)) {
+            if (!is_string($claims['peerId'] ?? null) || trim($claims['peerId']) === '' || !is_string($claims['peerInstallId'] ?? null) || trim($claims['peerInstallId']) === '') {
+                return null;
+            }
         }
         $scopes = [];
         foreach ($claims['scopes'] as $scope) {

@@ -596,6 +596,38 @@ final class CorePolicies
                         ['operations' => ['invoke'], 'check' => $appCall],
                     ],
                 ],
+                'core_federation_peer' => [
+                    'label' => 'Connected installation peer',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap(['core:federation.manage']),
+                        'create' => $cap(['core:federation.manage']),
+                        'update' => $cap(['core:federation.manage']),
+                        'delete' => $cap(['core:federation.manage']),
+                        'rotate' => $cap(['core:federation.manage']),
+                        'revoke' => $cap(['core:federation.manage']),
+                        'handshake' => $cap(['core:federation.manage']),
+                        'call' => $cap(['core:federation.manage']),
+                        'manage' => $cap(['core:federation.manage']),
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'create', 'update', 'delete', 'rotate', 'revoke', 'handshake', 'call', 'manage'], 'check' => $tenantScoped],
+                    ],
+                ],
+                'core_federation_reference' => [
+                    'label' => 'Cross-install external reference',
+                    'allowMasterOverride' => true,
+                    'operations' => [
+                        'read' => $cap(['core:federation.manage']),
+                        'link' => $cap(['core:federation.manage']),
+                        'unlink' => $cap(['core:federation.manage']),
+                        'refresh' => $cap(['core:federation.manage']),
+                        'manage' => $cap(['core:federation.manage']),
+                    ],
+                    'constraints' => [
+                        ['operations' => ['read', 'link', 'unlink', 'refresh', 'manage'], 'check' => $tenantScoped],
+                    ],
+                ],
                 'data_admin_catalog' => [
                     'label' => 'Data administration catalog',
                     'allowMasterOverride' => true,

@@ -204,6 +204,52 @@ function appProviderEndpointsHtml(app) {
     ${rows}
   </div>`;
 }
+
+export function federationPeersHtml(overview) {
+  if (!overview || (!overview.permissions?.canManageFederation && !Array.isArray(overview.federationPeers))) return '';
+  const peers = Array.isArray(overview.federationPeers) ? overview.federationPeers : [];
+  const identity = overview.federationIdentity;
+  const canManage = Boolean(overview.permissions?.canManageFederation);
+  const rows = peers.map((peer) => {
+    const status = peer.active === false
+      ? badge(t('ui.platformWidgets.federationPeerDisabled'), 'secondary', 'bi-slash-circle')
+      : badge(t('ui.platformWidgets.federationPeerActive'), 'success', 'bi-check2-circle');
+    const direction = badge(peer.direction === 'inbound' ? t('ui.platformWidgets.federationDirectionInbound') : t('ui.platformWidgets.federationDirectionOutbound'), peer.direction === 'inbound' ? 'info' : 'primary', peer.direction === 'inbound' ? 'bi-box-arrow-in-down' : 'bi-box-arrow-up-right');
+    const health = peer.lastHealth && typeof peer.lastHealth === 'object' && Object.keys(peer.lastHealth).length
+      ? `${escapeHtml(String(peer.lastHealth.status || ''))} - ${escapeHtml(String(peer.lastHealth.at || '').slice(0, 16).replace('T', ' '))} UTC${peer.lastHealth.errorCode ? ` (${escapeHtml(String(peer.lastHealth.errorCode))})` : ''}`
+      : t('ui.platformWidgets.federationHealthUnknown');
+    const lastCall = peer.lastCall && typeof peer.lastCall === 'object' && Object.keys(peer.lastCall).length
+      ? `<span class="tt-mono">${escapeHtml(String(peer.lastCall.operation || ''))}</span> - ${escapeHtml(String(peer.lastCall.outcome || ''))}${peer.lastCall.errorCode ? ` (${escapeHtml(String(peer.lastCall.errorCode))})` : ''}`
+      : '-';
+    return `<div class="border rounded p-2 mt-2 small" data-federation-peer="${escapeHtml(peer.id)}" data-peer-direction="${escapeHtml(peer.direction || 'outbound')}" data-peer-active="${peer.active === false ? '0' : '1'}">
+      <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+        <div class="min-w-0">
+          <div class="d-flex flex-wrap gap-2 align-items-center mb-1"><strong>${escapeHtml(peer.name || peer.installId || '')}</strong>${status}${direction}${renderChip({ contentHtml: `<span class="tt-mono">${escapeHtml(peer.installId || '')}</span>` })}${renderChip({ contentHtml: `API ${escapeHtml(peer.apiVersion || 'v1')}` })}</div>
+          <div class="text-body-secondary"><span class="tt-mono">${escapeHtml(peer.baseUrl || '')}</span>${peer.remoteTenantSlug || peer.remoteTenantId ? ` - ${escapeHtml(peer.remoteTenantSlug || peer.remoteTenantId)}` : ''}</div>
+          <div class="text-body-secondary">${escapeHtml(providerLabel(peer.callingApp || ''))} -> ${escapeHtml(providerLabel(peer.providerApp || ''))} - ${escapeHtml(t('ui.platformWidgets.federationAllowedScopes'))} <span class="tt-mono">${escapeHtml(Array.isArray(peer.allowedScopes) ? peer.allowedScopes.join(', ') : '')}</span></div>
+          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.federationAuthMode'))} <span class="tt-mono">${escapeHtml(peer.authMode || 'client_credentials')}</span> - ${escapeHtml(t('ui.platformWidgets.federationHealth'))}: ${health} - ${escapeHtml(t('ui.platformWidgets.federationLastCall'))}: ${lastCall}</div>
+          <div class="text-body-secondary">${escapeHtml(t('ui.platformWidgets.federationCredentialState'))}: ${peer.direction === 'inbound' ? (peer.trustBound ? escapeHtml(t('ui.platformWidgets.federationTrustBound')) : escapeHtml(t('ui.platformWidgets.federationTrustUnbound'))) : (peer.hasCredentials ? escapeHtml(t('ui.platformWidgets.federationHasCredentials')) : escapeHtml(t('ui.platformWidgets.federationNoCredentials')))}${peer.credentialRef ? ` - <span class="tt-mono">${escapeHtml(peer.credentialRef)}</span>` : ''}</div>
+        </div>
+        ${canManage ? `<div class="d-flex flex-wrap gap-1">
+          <button type="button" class="btn btn-sm btn-outline-secondary" data-platform-action="handshake-federation-peer" data-peer-id="${escapeHtml(peer.id)}">${escapeHtml(t('ui.platformWidgets.federationHandshake'))}</button>
+          ${peer.active !== false ? `<button type="button" class="btn btn-sm btn-outline-secondary" data-platform-action="rotate-federation-peer" data-peer-id="${escapeHtml(peer.id)}">${escapeHtml(t('ui.platformWidgets.rotate'))}</button>` : ''}
+          <button type="button" class="btn btn-sm btn-outline-${peer.active === false ? 'success' : 'danger'}" data-platform-action="toggle-federation-peer" data-peer-id="${escapeHtml(peer.id)}">${escapeHtml(peer.active === false ? t('ui.platformWidgets.enable') : t('ui.platformWidgets.disable'))}</button>
+          <button type="button" class="btn btn-sm btn-outline-danger" data-platform-action="delete-federation-peer" data-peer-id="${escapeHtml(peer.id)}">${escapeHtml(t('ui.platformWidgets.delete'))}</button>
+        </div>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+  return `<section class="tt-card tt-table-card mt-4" aria-labelledby="platform-federation-peers-title" data-federation-peers>${renderCardHead({
+    titleHtml: `<i class="bi bi-diagram-3" aria-hidden="true"></i>${escapeHtml(t('ui.platformWidgets.federationPeersTitle'))}`,
+    subtitleHtml: escapeHtml(t('ui.platformWidgets.federationPeersSubtitle')),
+    headingId: 'platform-federation-peers-title',
+    actionsHtml: canManage ? `<button type="button" class="btn btn-sm btn-primary" data-platform-action="new-federation-peer"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('ui.platformWidgets.federationNewPeer'))}</button>` : '',
+  })}<div class="tt-card-body pt-2">
+    ${identity ? `<div class="small text-body-secondary mb-2" data-federation-identity>${escapeHtml(t('ui.platformWidgets.federationIdentityLabel'))} <span class="tt-mono">${escapeHtml(identity.id || '')}</span> - ${escapeHtml(identity.name || '')} ${escapeHtml(identity.version || '')}</div>` : ''}
+    <p class="small text-body-secondary mb-0">${escapeHtml(t('ui.platformWidgets.federationPeersNote'))}</p>
+    ${rows || `<div class="small text-body-secondary mt-2">${escapeHtml(t('ui.platformWidgets.federationPeersEmpty'))}</div>`}
+  </div></section>`;
+}
 export function grantAuditHtml(overview) {
   const entries = Array.isArray(overview.grantAudit) ? overview.grantAudit : [];
   if (!entries.length) return '';

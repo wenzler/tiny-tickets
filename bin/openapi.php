@@ -275,6 +275,8 @@ function buildSpec(string $root): array
     }
     $appInfo = json_decode((string) @file_get_contents($root . '/config/itsm/app.json'), true);
     $version = is_array($appInfo) ? (string) ($appInfo['version'] ?? '1.0.0') : '1.0.0';
+    $federationInfo = json_decode((string) @file_get_contents($root . '/config/itsm/federation.json'), true);
+    $federationConfig = is_array($federationInfo['federation'] ?? null) ? $federationInfo['federation'] : [];
 
     $paths = [];
     $tags = [];
@@ -484,8 +486,8 @@ function buildSpec(string $root): array
                 'bearerAuth' => [
                     'type' => 'http',
                     'scheme' => 'bearer',
-                    'bearerFormat' => 'tt_ API token (or ttapp_ delegated app token on /api/tiny-tickets/v1/portal)',
-                    'description' => 'Authorization: Bearer tt_... API token. API-only service/bot accounts cannot use interactive form login or HTTP Basic; issue a full token bound to the bot account roles/scopes. Delegated app tokens use ttapp_... with caller/provider audience and scope subset.',
+                    'bearerFormat' => 'tt_ API token (or ttapp_ delegated app token on /api/apps, /api/provider and /api/tiny-tickets/v1/portal)',
+                    'description' => 'Authorization: Bearer tt_... API token. API-only service/bot accounts cannot use interactive form login or HTTP Basic; issue a full token bound to the bot account roles/scopes. Delegated app tokens use ttapp_... with caller/provider audience and scope subset; peer-bound tokens also carry install-peer trust claims.',
                 ],
                 'cookieAuth' => [
                     'type' => 'apiKey',
@@ -566,6 +568,37 @@ function buildSpec(string $root): array
             'issueLinks' => ['issue9' => 'https://github.com/wenzler/tiny-tickets/issues/9', 'milestone' => 'Core object authorization, JSON security model and frontend visibility'],
         ],
         'x-tiny-tickets-provider-operations' => $providerOperationMetadata,
+        'x-tiny-tickets-provider-api' => [
+            'version' => (string) ($federationConfig['apiVersion'] ?? 'v1'),
+            'supportedVersions' => array_values($federationConfig['supportedApiVersions'] ?? ['v1']),
+            'mediaType' => (string) ($federationConfig['mediaType'] ?? 'application/vnd.tiny-tickets.provider.v1+json'),
+            'versionHeader' => (string) ($federationConfig['apiVersionHeader'] ?? 'X-Tiny-Tickets-Provider-API'),
+            'canonicalPathTemplate' => '/api/provider/{version}/{provider}/{operation}',
+            'handshakePathTemplate' => '/api/provider/{version}/{provider}/handshake',
+            'federationAdminApi' => '/api/federation',
+            'legacyRoutesSupported' => array_values($federationConfig['legacyPaths'] ?? ['/api/apps/{provider}/{operation}', '/api/tiny-tickets/v1/portal/{operation}']),
+            'errorEnvelope' => ['error' => ['code' => 'string', 'message' => 'string', 'details' => 'object']],
+            'pagination' => 'Provider list/search operations return items, total, limit, offset and apiVersion.',
+            'idempotency' => 'Mutating operations accept X-Idempotency-Key. Non-provider-managed operations persist bounded per-tenant receipts; the same key with a different payload returns 409 idempotency_conflict.',
+            'versionPrecondition' => 'Operations may consume If-Match / expectedVersion; incident linking returns 412 provider_version_conflict when the incident version changed.',
+            'correlation' => 'X-Correlation-Id is propagated to handlers and returned; outbound federation calls record correlation ids in peer lastCall metadata and audit entries.',
+            'compatibilityPolicy' => (string) ($federationConfig['deprecationPolicy'] ?? ''),
+            'errorCodes' => [
+                'provider_api_version_unsupported' => 406,
+                'peer_disabled' => 403,
+                'peer_credentials_missing' => 403,
+                'peer_credentials_revoked' => 403,
+                'peer_credentials_invalid' => 401,
+                'peer_unreachable' => 502,
+                'peer_scope_missing' => 403,
+                'peer_identity_mismatch' => 403,
+                'peer_clock_skew' => 409,
+                'peer_trust_required' => 403,
+                'idempotency_conflict' => 409,
+                'provider_version_conflict' => 412,
+                'external_reference_remote_not_found' => 404,
+            ],
+        ],
         'x-tiny-tickets-authorization' => $catalogExtension,
     ];
     $spec['components']['schemas'] += [

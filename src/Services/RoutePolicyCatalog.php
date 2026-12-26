@@ -84,6 +84,16 @@ final class RoutePolicyCatalog
         if (in_array($key, self::AUTH_ROUTES, true)) {
             return $this->authEntry('bearer-or-session', [['bearerAuth' => []], ['cookieAuth' => []]], [], 'Authentication bootstrap/context endpoint for interactive or bearer actors.', 'auth', 'Authenticated actor context; no object-level operation.');
         }
+        if (str_starts_with($path, '/api/provider/')) {
+            return $this->authEntry(
+                'delegated-app-bearer',
+                [['bearerAuth' => []]],
+                [],
+                'Versioned provider API v1 delegated app token (ttapp_...) for a declared provider operation; peer-bound tokens also carry install-peer trust claims.',
+                'policy',
+                'ProviderOperationController enforces API version negotiation, delegated token audience, peer trust/scope ceiling, plugin enablement, tenant grants, actorless operation metadata and gateway idempotency.'
+            );
+        }
         if (str_starts_with($path, '/api/apps/')) {
             return $this->authEntry(
                 'delegated-app-bearer',
@@ -468,6 +478,10 @@ final class RoutePolicyCatalog
             $candidates = ['core_app_grant'];
         } elseif (str_starts_with($path, '/api/platform/apps/') && str_contains($path, '/credentials')) {
             $candidates = ['core_app_credential'];
+        } elseif (str_starts_with($path, '/api/federation/peers') || $path === '/api/federation/identity') {
+            $candidates = ['core_federation_peer'];
+        } elseif (str_starts_with($path, '/api/federation/external-references')) {
+            $candidates = ['core_federation_reference'];
         } elseif (str_starts_with($path, '/api/platform/app-tokens')) {
             $candidates = ['core_app_token'];
         } elseif (str_starts_with($path, '/api/platform')) {
@@ -504,7 +518,7 @@ final class RoutePolicyCatalog
             $candidates = ['governance_privacy_route'];
         } elseif (str_starts_with($path, '/api/auth')) {
             $candidates = ['core_platform'];
-        } elseif (str_starts_with($path, '/api/tiny-tickets/v1/portal') || str_starts_with($path, '/api/apps/')) {
+        } elseif (str_starts_with($path, '/api/tiny-tickets/v1/portal') || str_starts_with($path, '/api/apps/') || str_starts_with($path, '/api/provider/')) {
             $candidates = ['core_app_call'];
         } elseif (str_starts_with($path, '/api/sla-alerts')) {
             $candidates = ['data_admin_resource'];
@@ -530,6 +544,21 @@ final class RoutePolicyCatalog
             'POST /api/governance/lifecycle/approvals' => ['request'],
             'POST /api/auth/switch-tenant' => ['switch'],
             'POST /api/platform/app-tokens/client-credentials' => ['client_credentials'],
+            'GET /api/federation/identity' => ['read'],
+            'GET /api/federation/peers' => ['read'],
+            'POST /api/federation/peers' => ['create'],
+            'GET /api/federation/peers/{id}' => ['read'],
+            'PATCH /api/federation/peers/{id}' => ['update', 'manage'],
+            'DELETE /api/federation/peers/{id}' => ['delete', 'manage'],
+            'POST /api/federation/peers/{id}/handshake' => ['handshake', 'manage'],
+            'POST /api/federation/peers/{id}/rotate-credential' => ['rotate', 'manage'],
+            'POST /api/federation/peers/{id}/revoke-credential' => ['revoke', 'manage'],
+            'POST /api/federation/peers/{id}/call' => ['call', 'manage'],
+            'GET /api/federation/external-references' => ['read'],
+            'POST /api/federation/external-references' => ['link', 'manage'],
+            'GET /api/federation/external-references/{id}' => ['read'],
+            'DELETE /api/federation/external-references/{id}' => ['unlink', 'manage'],
+            'POST /api/federation/external-references/{id}/refresh' => ['refresh', 'manage'],
             'GET /api/platform/overview' => ['overview'],
             'GET /api/platform/main-app' => ['main_app'],
             'PATCH /api/platform/main-app' => ['main_app'],

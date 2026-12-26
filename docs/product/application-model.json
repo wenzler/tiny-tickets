@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.26.8",
+  "modelVersion": "2026.12.26.9",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -1036,7 +1036,7 @@
       "interfaces": [
         {
           "kind": "http",
-          "base": "/api/auth, /api/health, /api/meta/forms, /api/privacy, /api/data-admin"
+          "base": "/api/auth, /api/health, /api/meta/forms, /api/privacy, /api/data-admin, /api/provider, /api/federation"
         },
         {
           "kind": "contract",
@@ -1108,7 +1108,10 @@
         "src/Data/Sql/SqlTicketSearch.php",
         "config/sql/postgres_schema.sql",
         "config/sql/postgres_jobs.sql",
-        "bin/storage-benchmark"
+        "bin/storage-benchmark",
+        "src/Services/FederationPeerService.php",
+        "src/Services/ExternalReferenceService.php",
+        "src/Support/ProviderApiContract.php"
       ]
     },
     {
@@ -4240,9 +4243,9 @@
     {
       "id": "install_to_install_app_federation",
       "label": "Install-to-install app federation and versioned provider API v1",
-      "status": "planned",
+      "status": "implemented",
       "componentId": "platform_core",
-      "summary": "3.x federation foundation: explicit connected-installation/peer registry (remote install/tenant identity, base URL, API/provider version, scopes, trust/credential references, health/audit), versioned provider API v1 contract with compatibility/idempotency/concurrency rules, cross-install external references and scoped incident-linking operations. Separate installs keep separate databases and interact only through provider APIs/events.",
+      "summary": "Implemented install-to-install app federation foundation (#87): explicit tenant-scoped connected-installation peer registry (federation_peers.json, /api/federation/peers) with install identity/name/base URL/remote tenant/version/allowed provider app+scopes/auth mode/credential reference/active state, last health/last call metadata, audited create/update/disable/delete and secret-free public metadata; encrypted outbound credentials at rest and one-time inbound actorless app-credential bootstrap with rotation/revocation and app-secret re-encryption; versioned provider API v1 canonical routes /api/provider/v1/{provider}/{operation} and handshake /api/provider/v1/{provider}/handshake with vendor media type, version-header/Accept/path negotiation (406 provider_api_version_unsupported), stable error envelope, pagination, correlation ids, gateway idempotency receipts with conflict detection and optional If-Match/expectedVersion preconditions; legacy /api/apps and portal aliases preserved; cross-install ExternalReferenceDTO/federation_external_references.json with opaque remote IDs, bounded safe projections, natural-key idempotent link/unlink, cached stale projections, refresh through outbound peers and owner remapping on full export/clone; scoped Tiny Tickets incidents.search/read/lookup/references/link/unlink provider operations returning minimal non-PII projections and requiring trusted peer claims for actorless callers; peer trust/disabled/identity/clock-skew/unreachable/revoked-credential/scope/grant failure codes, read-only behavior, ProviderHttpPolicy/ProviderHttpExecutor hardening, audit metadata without secrets, tenant deletion/export rules, Admin Apps & plugins connected-installation UI/i18n and simulated two-installation PHP/DOM tests. Separate installations still keep separate databases and interact only through provider APIs/events.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4256,15 +4259,35 @@
       "sourcePaths": [
         "src/Apps/AppProviderOperation.php",
         "src/Services/ProviderOperationDispatcher.php",
+        "src/Controllers/ProviderOperationController.php",
+        "src/Controllers/FederationController.php",
+        "src/Modules/FederationModule.php",
         "src/Services/RemoteProviderEndpointService.php",
+        "src/Services/FederationPeerService.php",
+        "src/Services/ExternalReferenceService.php",
+        "src/Services/TinyTicketsIncidentFederationApi.php",
+        "src/Services/ProviderIdempotencyService.php",
+        "src/Support/ProviderApiContract.php",
+        "src/Dto/FederationPeerDTO.php",
+        "src/Dto/ExternalReferenceDTO.php",
         "src/Services/AppGrantService.php",
-        "src/Services/AppTokenService.php"
+        "src/Services/AppTokenService.php",
+        "src/Apps/TinyTicketsAppProvider.php",
+        "config/itsm/federation.json",
+        "public/assets/js/ui/platform-widgets.js",
+        "public/assets/js/pages/platform.js",
+        "tests/run.php",
+        "tests/dom/platform.test.mjs"
       ],
       "docs": [
-        "docs/platform-shell.md",
         "docs/api-contract.md",
+        "docs/authorization-layering.md",
         "docs/design-vision.md",
-        "docs/authorization-layering.md"
+        "docs/platform-shell.md",
+        "docs/security.md",
+        "docs/storage.md",
+        "docs/tenant-transfer.md",
+        "docs/testing.md"
       ],
       "issues": [
         "#87"
@@ -6353,7 +6376,7 @@
     {
       "id": "gap_install_to_install_app_federation",
       "title": "No explicit install-to-install app federation/peer registry or versioned provider API v1",
-      "description": "Milestone 11 provider operations/grants/tokens/remote endpoints exist, but there is no explicit connected-installation/peer identity/trust registry, versioned provider API v1 compatibility contract, cross-install external-reference model or scoped remote incident-linking operations. Tracked as 3.x milestone 12 #87.",
+      "description": "Implemented explicit connected-installation peer registry, versioned provider API v1 contract/handshake/idempotency/preconditions, encrypted peer credentials with bootstrap/rotation/revocation, cross-install external references with cached projections and owner remapping, and scoped central Tiny Tickets incident read/search/link operations for remote installations. Remaining 3.x items are standalone remote frontends (#88), user identity federation/SSO (#89) and multi-node HA (#90); external plugin marketplace and shared DB/repository access remain out of scope.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -6366,7 +6389,7 @@
         "integrations_extensibility"
       ],
       "severity": "medium",
-      "status": "open",
+      "status": "resolved",
       "issues": [
         "#87"
       ]
@@ -9096,8 +9119,8 @@
       "title": "Implement Skywriter secrets provider contract and credential hardening (#97)",
       "status": "accepted",
       "date": "2026-12-26",
-      "context": "Skywriter controls hosts/BMCs/storage/network/console access and must never store or expose infrastructure secret values in Tiny Tickets core. Existing #69 actorless provider credentials, callback token scopes and #92 compose/mTLS contracts provide the transport/auth baseline, while stage 1 \u00a77 requires external OpenBao/Vault/Docker/Kubernetes secret providers with only references/metadata in core and explicit #13/#69 production gates.",
-      "decision": "Add metadata-only SkywriterSecretRefDTO in tenant app document skywriter_secret_refs.json with fixed provider/purpose/scope vocabularies from config/itsm/skywriter.json, safe non-secret path/key/version locator validation, optional fleet-checked site/host links, rotation/expiry/resolution timestamps and bounded metadata; compute resolutionStatus and always report hasValue=false/valueStored=false. Recursively reject secret-like input keys and PEM private keys (422 validation_failed field secretValue). Add skywriter_secret_ref object policies/workspace manage_secrets requiring app:skywriter:secret.manage plus platform secret authority; hide platform/site/host refs from non-platform actors, redact locator/audit fields for non-managers and prevent search probing redacted locators. Add /api/skywriter/secret-refs CRUD/deactivate routes, data-driven options, locator-only form and Skywriter settings Secret references card. Publish secret_ref.created|updated|deactivated events/audit without locators or values; export/clone only tenant-scoped locators with resolution timestamps cleared; cascade-delete with tenant and reject read-only writes. Document external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapter contract, rotation/revocation/break-glass runbook, dev/prod secret injection patterns and #13/#69 production gates in docs/skywriter.md \u00a77 and compose docs; update OpenAPI/policy catalog/i18n/product-model/README/security/storage/testing/install/feature-overview/itsm-modules/authorization/events docs and PHP/DOM tests.",
+      "context": "Skywriter controls hosts/BMCs/storage/network/console access and must never store or expose infrastructure secret values in Tiny Tickets core. Existing #69 actorless provider credentials, callback token scopes and #92 compose/mTLS contracts provide the transport/auth baseline, while stage 1 §7 requires external OpenBao/Vault/Docker/Kubernetes secret providers with only references/metadata in core and explicit #13/#69 production gates.",
+      "decision": "Add metadata-only SkywriterSecretRefDTO in tenant app document skywriter_secret_refs.json with fixed provider/purpose/scope vocabularies from config/itsm/skywriter.json, safe non-secret path/key/version locator validation, optional fleet-checked site/host links, rotation/expiry/resolution timestamps and bounded metadata; compute resolutionStatus and always report hasValue=false/valueStored=false. Recursively reject secret-like input keys and PEM private keys (422 validation_failed field secretValue). Add skywriter_secret_ref object policies/workspace manage_secrets requiring app:skywriter:secret.manage plus platform secret authority; hide platform/site/host refs from non-platform actors, redact locator/audit fields for non-managers and prevent search probing redacted locators. Add /api/skywriter/secret-refs CRUD/deactivate routes, data-driven options, locator-only form and Skywriter settings Secret references card. Publish secret_ref.created|updated|deactivated events/audit without locators or values; export/clone only tenant-scoped locators with resolution timestamps cleared; cascade-delete with tenant and reject read-only writes. Document external SkywriterSecretStoreInterface/OpenBao-Vault-Docker-Kubernetes-dev adapter contract, rotation/revocation/break-glass runbook, dev/prod secret injection patterns and #13/#69 production gates in docs/skywriter.md §7 and compose docs; update OpenAPI/policy catalog/i18n/product-model/README/security/storage/testing/install/feature-overview/itsm-modules/authorization/events docs and PHP/DOM tests.",
       "rationale": "Keeps Tiny Tickets dependency-free and value-free while making secret-reference metadata governable, auditable, tenant-safe and transfer-safe. Provider-side resolution and provider identity keep secret material in external vaults/Docker/Kubernetes secrets; recursive input rejection, redaction, export policy and no-locator audit prevent accidental secret or locator leakage; documenting #13/#69 hard gates prevents local metadata CRUD from being mistaken for production vault/credential hardening.",
       "alternatives": [
         "Store encrypted secret values in Tiny Tickets secrets.json or tenant documents",
@@ -9194,6 +9217,39 @@
         "Integrated PHP flow test plus per-slice PHP/DOM/OpenAPI/i18n suites verify stage 1 end to end and tenant lifecycle/export/delete boundaries",
         "Skywriter stage 1 component/capability/gap are documented as implemented/resolved while M2 (HA/live migration/fencing/auto-restart/rolling upgrades/multi-site/DR), real external infrastructure services, production #13/#69 gates and billing remain explicitly deferred",
         "Platform fleet demo fixtures are shared platform records that survive tenant deletion and are reused idempotently; tenant-owned Skywriter documents purge/export cleanly"
+      ]
+    },
+    {
+      "id": "DEC-075",
+      "title": "Implement install-to-install app federation and versioned provider API v1 (#87)",
+      "status": "accepted",
+      "date": "2026-12-26",
+      "context": "Milestone 11 delivered generic provider operations, shared remote clients, tenant app grants, delegated app tokens, service-principal/actorless credentials and per-tenant remote endpoint settings, but installations lacked explicit peer identity/trust records, a stable versioned provider API v1 contract with compatibility/idempotency/precondition rules, generic cross-install external references and scoped incident linking operations for a remote Scope Crepe install calling a central Tiny Tickets install.",
+      "decision": "Add tenant-scoped federation_peers.json/FederationPeerDTO and /api/federation/peers administration API/UI for outbound/inbound connected installations with install identity/name/base URL/remote tenant/provider app/scopes/auth mode/credential reference/active state and last health/last call metadata; outbound credentials are AES-256-GCM encrypted and never returned, inbound peer bootstrap creates a scoped actorless app credential once or binds an existing credential, with rotation/revocation and app-secret re-encryption. Add /api/provider/v1/{provider}/{operation} and /api/provider/v1/{provider}/handshake with ProviderApiContract negotiation (path/version header/Accept vendor media type), structured error envelope, pagination, correlation ids, gateway ProviderIdempotencyService receipts (conflict on key reuse with different payload), optional If-Match/expectedVersion preconditions and compatibility/deprecation metadata while preserving /api/apps and portal aliases. Add ExternalReferenceDTO/federation_external_references.json with opaque remote ids, bounded secret-free projections, natural-key idempotent link/unlink, safe cached stale projections and refresh via outbound peers, plus scoped Tiny Tickets incidents.search/read/lookup/references/link/unlink provider operations returning minimal non-PII incident projections and requiring trusted peer claims for actorless callers. Add read-only/tenant isolation/audit/export-clone-delete rules (peer configuration/credentials excluded; full export includes external references with local owner remapping) and PHP/DOM tests simulating two installations over fake transport.",
+      "rationale": "Explicit peer records and trust bindings make cross-install authority inspectable and revocable instead of overloading raw endpoints; reusing app credentials/actorless principals, grants/scopes and ProviderHttpPolicy/ProviderHttpExecutor keeps the dependency-free security model consistent. Versioned paths plus gateway idempotency/preconditions and preserved legacy aliases provide a predictable v1 contract without breaking existing in-shell and remote adapters. Opaque external references with minimal incident projections let Scope Crepe link central incidents without shared database/repository access or broad tenant permissions, and safe cached projections handle remote disappearance/unreachability.",
+      "alternatives": [
+        "Overload app_provider_endpoints.json with remote install/trust identity and provider version metadata",
+        "Allow direct shared database/repository access or cross-install local ID validation against local contracts",
+        "Store plaintext shared secrets or export peer credentials/tokens in tenant bundles",
+        "Expose broad /api/tickets/tenant incident permissions to remote apps instead of scoped minimal provider operations",
+        "Break or remove /api/apps and legacy portal aliases immediately instead of documenting a v1 deprecation window"
+      ],
+      "components": [
+        "platform_core",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Two installations can explicitly register trust, negotiate provider API v1, rotate/revoke credentials and call scoped operations with predictable stable errors and audit metadata",
+        "Remote Scope Crepe installations can search/read/link/unlink central Tiny Tickets incidents through minimal non-PII provider operations with peer-bound actorless scopes, idempotency and cached external references",
+        "Peer configuration, encrypted credentials and gateway idempotency receipts stay tenant-local, are excluded from exports and purged on deletion; external references transfer in full bundles with remapped local owner IDs",
+        "Provider API v1 version mismatch/disabled peer/unreachable/clock skew/missing grant or scope/revoked credentials are covered by simulated tests; #88 remote frontends, #89 identity federation/SSO and #90 HA remain separate future issues"
       ]
     }
   ]

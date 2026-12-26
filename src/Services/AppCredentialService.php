@@ -334,6 +334,17 @@ final class AppCredentialService
         throw new HttpException(401, 'invalid_client', 'Invalid app client credentials.');
     }
 
+    /** @return array<string,mixed>|null sanitized metadata for one tenant credential */
+    public function findForTenant(string $tenantId, string $credentialId): ?array
+    {
+        foreach ($this->rows($tenantId) as $row) {
+            if (($row['id'] ?? '') === $credentialId) {
+                return $this->publicRow($row);
+            }
+        }
+        return null;
+    }
+
     public function verifyToken(string $tenantId, string $credentialId, int $tokenVersion): bool
     {
         return $this->credentialForToken($tenantId, $credentialId, $tokenVersion) !== null;

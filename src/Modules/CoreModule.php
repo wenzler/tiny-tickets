@@ -43,6 +43,12 @@ final class CoreModule implements ModuleInterface, AuthorizationPolicyContributo
         $metaController = new MetaController($app->auth, $app->setup, $app->forms);
         $pluginController = new WorkspacePluginController($app->workspacePlugins, $app->auth);
         $providerOperations = $app->providerOperationController;
+        $router->get('/api/provider/{version}/{provider}/handshake', fn (Request $r, array $p = []) => $providerOperations->handshake($r, $p));
+        $router->get('/api/provider/{version}/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatchVersioned($r, $p));
+        $router->post('/api/provider/{version}/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatchVersioned($r, $p));
+        $router->put('/api/provider/{version}/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatchVersioned($r, $p));
+        $router->patch('/api/provider/{version}/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatchVersioned($r, $p));
+        $router->delete('/api/provider/{version}/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatchVersioned($r, $p));
         $router->get('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
         $router->post('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));
         $router->put('/api/apps/{provider}/{operation}', fn (Request $r, array $p = []) => $providerOperations->dispatch($r, $p));

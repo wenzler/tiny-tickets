@@ -7,12 +7,12 @@ import { dataSource } from '../data/index.js';
 import { store } from '../core/store.js';
 import { canOperation } from '../core/authorization.js';
 import { renderShell } from '../ui/shell.js';
-import { escapeHtml, badge, toast } from '../core/dom.js';
+import { escapeHtml, badge, toast, confirmDialog } from '../core/dom.js';
 import { openFormModal, openModal } from '../ui/modal.js';
 import { pageErrorHtml } from '../ui/page-error.js';
 import { authHandlerLabel, providerLabel } from '../ui/meta.js';
 import { renderAlert, renderChip, renderCardHead } from '../ui/components.js';
-import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, overviewHtml, quotaSummaryHtml, directoryFormValues } from '../ui/platform-widgets.js';
+import { SECTIONS, authSummaryHtml, grantAuditHtml, appsCardsHtml, federationPeersHtml, overviewHtml, quotaSummaryHtml, directoryFormValues } from '../ui/platform-widgets.js';
 import { t } from '../i18n/messages.js';
 
 export async function renderPlatformPage(navCtx) {
@@ -57,7 +57,7 @@ export async function renderPlatformPage(navCtx) {
       html = `<section class="tt-card tt-table-card" aria-labelledby="platform-auth-title">${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock" aria-hidden="true"></i>${escapeHtml(t('pages.platform.authCardTitle'))}`, subtitleHtml: escapeHtml(t('pages.platform.authCardSubtitle')), headingId: "platform-auth-title" })}<div class="tt-card-body pt-1">${authSummaryHtml(overview, authConfig, authEvents)}</div></section>`;
     } else if (section === '/apps') {
       const canManage = canOperation('core_platform', 'manage_plugins', overview, { capabilityFallback: ['core:admin.tenant'] });
-      html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${grantAuditHtml(overview)}`;
+      html = `${canManage ? '' : renderAlert({ tone: "info", icon: "bi-info-circle", contentHtml: escapeHtml(t('pages.platform.pluginsInfo')) })}${appsCardsHtml(overview)}${federationPeersHtml(overview)}${grantAuditHtml(overview)}`;
     } else {
       html = overviewHtml(overview) + quotaSummaryHtml(quotaConfig);
     }
@@ -274,6 +274,185 @@ export async function renderPlatformPage(navCtx) {
         <div class="mb-2"><label class="form-label small fw-semibold" for="credential-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="credential-client-secret" readonly value="${escapeHtml(result.clientSecret || '')}"></div>
         <p class="small text-body-secondary mb-0">${escapeHtml(t('pages.platform.exchangeAtBefore'))}<span class="tt-mono">POST /api/platform/app-tokens/client-credentials</span>${escapeHtml(t('pages.platform.exchangeAtWith'))}<span class="tt-mono">clientId</span>${escapeHtml(t('pages.platform.exchangeAtAnd'))}<span class="tt-mono">clientSecret</span>${escapeHtml(t('pages.platform.exchangeAtAfter'))}</p>`,
       footerHtml: `<button type="button" class="btn btn-primary" data-bs-dismiss="modal">${escapeHtml(t('domain.improvement.action.done'))}</button>`,
+    });
+    modal.show();
+  }
+
+  function showFederationBootstrapSecret(result) {
+    const peer = result.peer || {};
+    const credential = result.bootstrapCredential || {};
+    const modal = openModal({
+      title: t('pages.platform.federationBootstrapTitle'),
+      size: 'modal-lg',
+      bodyHtml: `${renderAlert({ tone: "warning", icon: "bi-exclamation-triangle", contentHtml: escapeHtml(t('pages.platform.federationBootstrapWarning')) })}
+        <dl class="tt-info-list">
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.fieldName'))}</dt><dd>${escapeHtml(peer.name || '')}</dd></div>
+          <div class="tt-info-row"><dt>${escapeHtml(t('pages.platform.federationInstallId'))}</dt><dd class="tt-mono">${escapeHtml(peer.installId || '')}</dd></div>
+        </dl>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="peer-bootstrap-client-id">${escapeHtml(t('pages.platform.clientId'))}</label><input class="form-control form-control-sm tt-mono" id="peer-bootstrap-client-id" readonly value="${escapeHtml(credential.clientId || '')}"></div>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="peer-bootstrap-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="peer-bootstrap-client-secret" readonly value="${escapeHtml(credential.clientSecret || '')}"></div>
+        <p class="small text-body-secondary mb-0">${escapeHtml(t('pages.platform.federationBootstrapHelp'))}</p>`,
+      footerHtml: `<button type="button" class="btn btn-primary" data-bs-dismiss="modal">${escapeHtml(t('domain.improvement.action.done'))}</button>`,
+    });
+    modal.show();
+  }
+
+  function openCreateFederationPeerModal() {
+    const apps = (overview.apps || []).filter((app) => app.id);
+    if (!apps.length) {
+      toast(t('pages.platform.federationNoApps'), { type: 'info', title: t('ui.platformWidgets.federationPeersTitle') });
+      return;
+    }
+    const appOptions = apps.map((app) => `<option value="${escapeHtml(app.id)}">${escapeHtml(app.brand || app.label || app.id)}</option>`).join('');
+    const defaultCalling = apps.some((app) => app.id === 'scope_crepe') ? 'scope_crepe' : apps[0].id;
+    const defaultProvider = apps.some((app) => app.id === 'tiny_tickets') ? 'tiny_tickets' : apps[0].id;
+    const modal = openModal({
+      title: t('pages.platform.federationNewPeerTitle'),
+      size: 'modal-xl',
+      scrollable: true,
+      bodyHtml: `<div class="alert alert-danger small d-none" data-federation-peer-error role="alert"></div>
+        <div class="row g-2">
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-name">${escapeHtml(t('pages.platform.fieldName'))}</label><input class="form-control form-control-sm" id="federation-peer-name" placeholder="${escapeHtml(t('pages.platform.federationPeerNamePlaceholder'))}"></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold" for="federation-peer-direction">${escapeHtml(t('pages.platform.federationDirection'))}</label><select class="form-select form-select-sm" id="federation-peer-direction"><option value="outbound">${escapeHtml(t('ui.platformWidgets.federationDirectionOutbound'))}</option><option value="inbound">${escapeHtml(t('ui.platformWidgets.federationDirectionInbound'))}</option></select></div>
+          <div class="col-md-3"><label class="form-label small fw-semibold" for="federation-peer-api-version">${escapeHtml(t('pages.platform.federationApiVersion'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-api-version" value="v1" readonly></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-install">${escapeHtml(t('pages.platform.federationInstallId'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-install" placeholder="inst_..."></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-base-url">${escapeHtml(t('pages.platform.federationBaseUrl'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-base-url" placeholder="https://remote.example"></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-calling">${escapeHtml(t('pages.platform.federationCallingApp'))}</label><select class="form-select form-select-sm" id="federation-peer-calling">${appOptions}</select></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-provider">${escapeHtml(t('pages.platform.federationProviderApp'))}</label><select class="form-select form-select-sm" id="federation-peer-provider">${appOptions}</select></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-remote-tenant-id">${escapeHtml(t('pages.platform.federationRemoteTenantId'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-remote-tenant-id" placeholder="ten_..."></div>
+          <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-remote-tenant-slug">${escapeHtml(t('pages.platform.federationRemoteTenantSlug'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-remote-tenant-slug" placeholder="remote-tenant"></div>
+          <div class="col-12"><label class="form-label small fw-semibold" for="federation-peer-allowed-hosts">${escapeHtml(t('pages.platform.federationAllowedHosts'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-allowed-hosts" placeholder="central.example, *.example"><div class="form-text">${escapeHtml(t('pages.platform.federationAllowedHostsHelp'))}</div></div>
+          <div class="col-12"><div class="small fw-semibold mb-1">${escapeHtml(t('pages.platform.allowedScopes'))}</div><div class="d-flex flex-wrap gap-3" id="federation-peer-scopes"></div></div>
+          <div class="col-12" data-federation-outbound-fields>
+            <div class="border-top pt-2 mt-2"><div class="small fw-semibold mb-1">${escapeHtml(t('pages.platform.federationOutboundCredentials'))}</div>
+              <div class="row g-2">
+                <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-client-id">${escapeHtml(t('pages.platform.clientId'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-client-id" autocomplete="off"></div>
+                <div class="col-md-6"><label class="form-label small fw-semibold" for="federation-peer-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-client-secret" type="password" autocomplete="new-password"></div>
+              </div>
+              <div class="form-text">${escapeHtml(t('pages.platform.federationOutboundCredentialsHelp'))}</div>
+            </div>
+          </div>
+          <div class="col-12 d-none" data-federation-inbound-fields>
+            <div class="border-top pt-2 mt-2">
+              <div class="form-check"><input class="form-check-input" type="checkbox" id="federation-peer-bootstrap" checked><label class="form-check-label small fw-semibold" for="federation-peer-bootstrap">${escapeHtml(t('pages.platform.federationBootstrap'))}</label><div class="form-text">${escapeHtml(t('pages.platform.federationBootstrapOptionHelp'))}</div></div>
+              <div class="mt-2"><label class="form-label small fw-semibold" for="federation-peer-credential-ref">${escapeHtml(t('pages.platform.federationCredentialRef'))}</label><input class="form-control form-control-sm tt-mono" id="federation-peer-credential-ref" placeholder="appcred_..."><div class="form-text">${escapeHtml(t('pages.platform.federationCredentialRefHelp'))}</div></div>
+            </div>
+          </div>
+          <div class="col-12"><div class="form-check"><input class="form-check-input" type="checkbox" id="federation-peer-active" checked><label class="form-check-label small fw-semibold" for="federation-peer-active">${escapeHtml(t('pages.platform.federationActive'))}</label></div></div>
+        </div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-federation-peer><i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.platform.federationCreateSubmit'))}</button>`,
+    });
+    const callingSelect = modal.el.querySelector('#federation-peer-calling');
+    const providerSelect = modal.el.querySelector('#federation-peer-provider');
+    const directionSelect = modal.el.querySelector('#federation-peer-direction');
+    const bootstrapCheck = modal.el.querySelector('#federation-peer-bootstrap');
+    const credentialRefInput = modal.el.querySelector('#federation-peer-credential-ref');
+    callingSelect.value = defaultCalling;
+    providerSelect.value = defaultProvider;
+    const renderScopes = () => {
+      const calling = apps.find((app) => app.id === callingSelect.value);
+      const provider = apps.find((app) => app.id === providerSelect.value);
+      const exposed = Array.isArray(provider?.manifest?.exposedScopes) ? provider.manifest.exposedScopes : [];
+      const grants = Array.isArray(calling?.manifest?.requestedGrants) ? calling.manifest.requestedGrants : [];
+      const requested = Array.isArray(grants.find((grant) => (grant.app || grant.provider) === provider?.id)?.scopes)
+        ? grants.find((grant) => (grant.app || grant.provider) === provider?.id).scopes
+        : [];
+      const available = requested.length ? exposed.filter((scope) => requested.includes(scope)) : exposed;
+      modal.el.querySelector('#federation-peer-scopes').innerHTML = available.length
+        ? available.map((scope, index) => `<div class="form-check small"><input class="form-check-input" type="checkbox" id="federation-peer-scope-${index}" data-peer-scope value="${escapeHtml(scope)}" checked><label class="form-check-label" for="federation-peer-scope-${index}">${escapeHtml(scope)}</label></div>`).join('')
+        : `<span class="small text-body-secondary">${escapeHtml(t('pages.platform.noScopesAvailable'))}</span>`;
+    };
+    const syncMode = () => {
+      const outbound = directionSelect.value === 'outbound';
+      modal.el.querySelector('[data-federation-outbound-fields]').classList.toggle('d-none', !outbound);
+      modal.el.querySelector('[data-federation-inbound-fields]').classList.toggle('d-none', outbound);
+      credentialRefInput.disabled = !outbound && bootstrapCheck.checked;
+      if (!outbound && bootstrapCheck.checked) credentialRefInput.value = '';
+    };
+    renderScopes();
+    syncMode();
+    callingSelect.addEventListener('change', renderScopes);
+    providerSelect.addEventListener('change', renderScopes);
+    directionSelect.addEventListener('change', syncMode);
+    bootstrapCheck.addEventListener('change', syncMode);
+    modal.el.querySelector('[data-save-federation-peer]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const errorEl = modal.el.querySelector('[data-federation-peer-error]');
+      errorEl.classList.add('d-none');
+      const direction = directionSelect.value;
+      const allowedHosts = String(modal.el.querySelector('#federation-peer-allowed-hosts').value || '')
+        .split(',').map((host) => host.trim()).filter(Boolean);
+      const scopes = Array.from(modal.el.querySelectorAll('[data-peer-scope]:checked')).map((input) => input.value);
+      const payload = {
+        name: modal.el.querySelector('#federation-peer-name').value.trim(),
+        installId: modal.el.querySelector('#federation-peer-install').value.trim(),
+        baseUrl: modal.el.querySelector('#federation-peer-base-url').value.trim(),
+        direction,
+        callingApp: callingSelect.value,
+        providerApp: providerSelect.value,
+        remoteTenantId: modal.el.querySelector('#federation-peer-remote-tenant-id').value.trim(),
+        remoteTenantSlug: modal.el.querySelector('#federation-peer-remote-tenant-slug').value.trim(),
+        allowedHosts,
+        allowedScopes: scopes,
+        active: Boolean(modal.el.querySelector('#federation-peer-active').checked),
+        apiVersion: 'v1',
+      };
+      if (direction === 'inbound') {
+        payload.bootstrap = Boolean(bootstrapCheck.checked);
+        if (!payload.bootstrap) payload.credentialRef = credentialRefInput.value.trim();
+      } else {
+        payload.credentials = {
+          clientId: modal.el.querySelector('#federation-peer-client-id').value.trim(),
+          clientSecret: modal.el.querySelector('#federation-peer-client-secret').value.trim(),
+        };
+      }
+      button.disabled = true;
+      try {
+        const result = await dataSource.createFederationPeer(payload);
+        modal.hide();
+        if (result.bootstrapCredential) {
+          showFederationBootstrapSecret(result);
+        }
+        await reloadOverview();
+        toast(t('pages.platform.federationCreatedToast', { name: result.peer?.name || payload.name }), { type: 'success', title: t('pages.platform.federationCreatedTitle') });
+      } catch (error) {
+        const fields = error?.fields || {};
+        errorEl.textContent = Object.values(fields)[0] || error.message || t('pages.platform.federationCreateFailed');
+        errorEl.classList.remove('d-none');
+        button.disabled = false;
+      }
+    });
+    modal.show();
+  }
+
+  function openRotateOutboundPeerModal(peer) {
+    const modal = openModal({
+      title: t('pages.platform.federationRotateTitle', { name: peer.name || peer.installId || '' }),
+      size: 'modal-lg',
+      bodyHtml: `<div class="alert alert-danger small d-none" data-federation-peer-error role="alert"></div>
+        <p class="small text-body-secondary">${escapeHtml(t('pages.platform.federationRotateHelp'))}</p>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="federation-rotate-client-id">${escapeHtml(t('pages.platform.clientId'))}</label><input class="form-control form-control-sm tt-mono" id="federation-rotate-client-id" value="${escapeHtml(peer.credentialRef || '')}" autocomplete="off"></div>
+        <div class="mb-2"><label class="form-label small fw-semibold" for="federation-rotate-client-secret">${escapeHtml(t('pages.platform.clientSecret'))}</label><input class="form-control form-control-sm tt-mono" id="federation-rotate-client-secret" type="password" autocomplete="new-password"></div>`,
+      footerHtml: `<button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">${escapeHtml(t('catalogue.fields.cancel'))}</button><button type="button" class="btn btn-primary" data-save-federation-rotate>${escapeHtml(t('pages.platform.federationRotateSubmit'))}</button>`,
+    });
+    modal.el.querySelector('[data-save-federation-rotate]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      const errorEl = modal.el.querySelector('[data-federation-peer-error]');
+      errorEl.classList.add('d-none');
+      const clientId = modal.el.querySelector('#federation-rotate-client-id').value.trim();
+      const clientSecret = modal.el.querySelector('#federation-rotate-client-secret').value.trim();
+      button.disabled = true;
+      try {
+        await dataSource.rotateFederationPeerCredential(peer.id, { credentials: { clientId, clientSecret } });
+        modal.hide();
+        await reloadOverview();
+        toast(t('pages.platform.federationRotatedToast'), { type: 'success', title: t('pages.platform.federationRotatedTitle') });
+      } catch (error) {
+        const fields = error?.fields || {};
+        errorEl.textContent = Object.values(fields)[0] || error.message || t('pages.platform.federationRotateFailed');
+        errorEl.classList.remove('d-none');
+        button.disabled = false;
+      }
     });
     modal.show();
   }
@@ -531,6 +710,77 @@ export async function renderPlatformPage(navCtx) {
     }
     if (action === 'role-mappings') {
       await openRoleMappingsModal();
+      return;
+    }
+    if (action === 'new-federation-peer') {
+      openCreateFederationPeerModal();
+      return;
+    }
+    if (action === 'handshake-federation-peer') {
+      button.disabled = true;
+      try {
+        await dataSource.handshakeFederationPeer(button.dataset.peerId || '');
+        await reloadOverview();
+        toast(t('pages.platform.federationHandshakeToast'), { type: 'success', title: t('pages.platform.federationHandshakeTitle') });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || t('pages.platform.federationHandshakeFailed'), { type: 'danger', title: t('pages.platform.federationHandshakeTitle') });
+      }
+      return;
+    }
+    if (action === 'rotate-federation-peer') {
+      const peer = (overview.federationPeers || []).find((row) => row.id === button.dataset.peerId);
+      if (!peer) return;
+      if (peer.direction === 'outbound') {
+        openRotateOutboundPeerModal(peer);
+        return;
+      }
+      button.disabled = true;
+      try {
+        const result = await dataSource.rotateFederationPeerCredential(peer.id, {});
+        if (result.bootstrapCredential) showFederationBootstrapSecret(result);
+        await reloadOverview();
+        toast(t('pages.platform.federationRotatedToast'), { type: 'success', title: t('pages.platform.federationRotatedTitle') });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || t('pages.platform.federationRotateFailed'), { type: 'danger', title: t('pages.platform.federationRotatedTitle') });
+      }
+      return;
+    }
+    if (action === 'toggle-federation-peer') {
+      const peer = (overview.federationPeers || []).find((row) => row.id === button.dataset.peerId);
+      if (!peer) return;
+      button.disabled = true;
+      try {
+        await dataSource.updateFederationPeer(peer.id, { active: !(peer.active !== false) });
+        await reloadOverview();
+        toast(t('pages.platform.federationUpdatedToast'), { type: 'success', title: t('pages.platform.federationUpdatedTitle') });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || t('pages.platform.federationUpdateFailed'), { type: 'danger' });
+      }
+      return;
+    }
+    if (action === 'delete-federation-peer') {
+      const peer = (overview.federationPeers || []).find((row) => row.id === button.dataset.peerId);
+      if (!peer) return;
+      const confirmed = await confirmDialog({
+        title: t('pages.platform.federationDeleteConfirmTitle'),
+        message: t('pages.platform.federationDeleteConfirmMessage', { name: peer.name || peer.installId || '' }),
+        confirmLabel: t('pages.platform.federationDeleteSubmit'),
+        variant: 'danger',
+        iconName: 'bi-trash',
+      });
+      if (!confirmed) return;
+      button.disabled = true;
+      try {
+        await dataSource.deleteFederationPeer(peer.id);
+        await reloadOverview();
+        toast(t('pages.platform.federationDeletedToast'), { type: 'success', title: t('pages.platform.federationDeletedTitle') });
+      } catch (error) {
+        button.disabled = false;
+        toast(error.message || t('pages.platform.federationDeleteFailed'), { type: 'danger' });
+      }
       return;
     }
     if (action === 'new-app-credential') {

@@ -75,6 +75,7 @@
       "app:sale_sail:viewAll",
       "app:sale_sail:assign",
       "app:sale_sail:offers.approve",
+      "core:federation.manage",
       "core:governance.view",
       "core:governance.manage",
       "core:governance.privacy.manage",
