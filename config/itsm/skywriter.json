@@ -119,6 +119,126 @@
         "id": "host.retire",
         "label": "Retire host",
         "resourceType": "host"
+      },
+      {
+        "id": "storage.cluster.create",
+        "label": "Create storage cluster",
+        "resourceType": "storage_cluster"
+      },
+      {
+        "id": "storage.cluster.update",
+        "label": "Update storage cluster",
+        "resourceType": "storage_cluster"
+      },
+      {
+        "id": "storage.cluster.delete",
+        "label": "Delete storage cluster",
+        "resourceType": "storage_cluster"
+      },
+      {
+        "id": "storage.pool.update",
+        "label": "Update storage pool",
+        "resourceType": "storage_pool"
+      },
+      {
+        "id": "storage.pool.delete",
+        "label": "Delete storage pool",
+        "resourceType": "storage_pool"
+      },
+      {
+        "id": "storage.volume.create",
+        "label": "Create volume",
+        "resourceType": "volume"
+      },
+      {
+        "id": "storage.volume.update",
+        "label": "Update volume",
+        "resourceType": "volume"
+      },
+      {
+        "id": "storage.volume.delete",
+        "label": "Delete volume",
+        "resourceType": "volume"
+      },
+      {
+        "id": "storage.volume.clone",
+        "label": "Clone volume",
+        "resourceType": "volume"
+      },
+      {
+        "id": "storage.snapshot.create",
+        "label": "Create snapshot",
+        "resourceType": "snapshot"
+      },
+      {
+        "id": "storage.snapshot.delete",
+        "label": "Delete snapshot",
+        "resourceType": "snapshot"
+      },
+      {
+        "id": "network.update",
+        "label": "Update network",
+        "resourceType": "network"
+      },
+      {
+        "id": "network.delete",
+        "label": "Delete network",
+        "resourceType": "network"
+      },
+      {
+        "id": "network.subnet.create",
+        "label": "Create subnet",
+        "resourceType": "subnet"
+      },
+      {
+        "id": "network.subnet.update",
+        "label": "Update subnet",
+        "resourceType": "subnet"
+      },
+      {
+        "id": "network.subnet.delete",
+        "label": "Delete subnet",
+        "resourceType": "subnet"
+      },
+      {
+        "id": "network.acl.create",
+        "label": "Create network ACL",
+        "resourceType": "network_acl"
+      },
+      {
+        "id": "network.acl.update",
+        "label": "Update network ACL",
+        "resourceType": "network_acl"
+      },
+      {
+        "id": "network.acl.delete",
+        "label": "Delete network ACL",
+        "resourceType": "network_acl"
+      },
+      {
+        "id": "network.ip.allocate",
+        "label": "Allocate IP address",
+        "resourceType": "ip_allocation"
+      },
+      {
+        "id": "network.ip.release",
+        "label": "Release IP address",
+        "resourceType": "ip_allocation"
+      },
+      {
+        "id": "quota.update",
+        "label": "Update quota",
+        "resourceType": "quota"
+      },
+      {
+        "id": "quota.delete",
+        "label": "Delete quota",
+        "resourceType": "quota"
+      },
+      {
+        "id": "quota.evaluate",
+        "label": "Evaluate quota",
+        "resourceType": "quota"
       }
     ],
     "operationStatuses": [
@@ -168,6 +288,38 @@
       {
         "id": "virtual_machine",
         "label": "Virtual machine"
+      },
+      {
+        "id": "storage_cluster",
+        "label": "Storage cluster"
+      },
+      {
+        "id": "volume",
+        "label": "Volume"
+      },
+      {
+        "id": "snapshot",
+        "label": "Snapshot"
+      },
+      {
+        "id": "subnet",
+        "label": "Subnet"
+      },
+      {
+        "id": "fabric_profile",
+        "label": "Fabric profile"
+      },
+      {
+        "id": "quota",
+        "label": "Quota"
+      },
+      {
+        "id": "ip_allocation",
+        "label": "IP allocation"
+      },
+      {
+        "id": "network_acl",
+        "label": "Network ACL"
       }
     ],
     "observationStates": [
@@ -184,7 +336,14 @@
       "quarantined",
       "enrolled",
       "available",
-      "assigned"
+      "assigned",
+      "attached",
+      "reserved",
+      "allocated",
+      "released",
+      "deleted",
+      "cloning",
+      "active"
     ],
     "hostStates": [
       {
@@ -465,6 +624,252 @@
         "label",
         "lastResolvedAt"
       ]
+    },
+    "storageBackends": [
+      {
+        "id": "ceph",
+        "label": "Ceph"
+      },
+      {
+        "id": "rbd",
+        "label": "RBD"
+      },
+      {
+        "id": "local",
+        "label": "Local"
+      }
+    ],
+    "storageDeviceClasses": [
+      {
+        "id": "ssd",
+        "label": "SSD"
+      },
+      {
+        "id": "hdd",
+        "label": "HDD"
+      },
+      {
+        "id": "nvme",
+        "label": "NVMe"
+      }
+    ],
+    "storageStatuses": [
+      {
+        "id": "planned",
+        "label": "Planned"
+      },
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "retired",
+        "label": "Retired"
+      }
+    ],
+    "volumeStatuses": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "available",
+        "label": "Available"
+      },
+      {
+        "id": "attached",
+        "label": "Attached"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "error",
+        "label": "Error"
+      },
+      {
+        "id": "deleting",
+        "label": "Deleting"
+      },
+      {
+        "id": "deleted",
+        "label": "Deleted"
+      }
+    ],
+    "snapshotStatuses": [
+      {
+        "id": "pending",
+        "label": "Pending"
+      },
+      {
+        "id": "available",
+        "label": "Available"
+      },
+      {
+        "id": "error",
+        "label": "Error"
+      },
+      {
+        "id": "deleting",
+        "label": "Deleting"
+      },
+      {
+        "id": "deleted",
+        "label": "Deleted"
+      }
+    ],
+    "quotaStatuses": [
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "disabled",
+        "label": "Disabled"
+      }
+    ],
+    "quotaResourceTypes": [
+      {
+        "id": "storage_gib",
+        "label": "Volume storage (GiB)",
+        "unit": "gib_month"
+      },
+      {
+        "id": "snapshot_gib",
+        "label": "Snapshot storage (GiB)",
+        "unit": "gib_month"
+      },
+      {
+        "id": "ip_address",
+        "label": "IP addresses",
+        "unit": "ip_hour"
+      },
+      {
+        "id": "vcpu",
+        "label": "vCPU allocation",
+        "unit": "vcpu_hour"
+      },
+      {
+        "id": "memory_gib",
+        "label": "Memory (GiB)",
+        "unit": "gib_hour"
+      },
+      {
+        "id": "volume_count",
+        "label": "Volumes",
+        "unit": "operation"
+      },
+      {
+        "id": "snapshot_count",
+        "label": "Snapshots",
+        "unit": "operation"
+      }
+    ],
+    "networkStatuses": [
+      {
+        "id": "planned",
+        "label": "Planned"
+      },
+      {
+        "id": "active",
+        "label": "Active"
+      },
+      {
+        "id": "maintenance",
+        "label": "Maintenance"
+      },
+      {
+        "id": "retired",
+        "label": "Retired"
+      }
+    ],
+    "fabricProviders": [
+      {
+        "id": "ovn",
+        "label": "OVN"
+      },
+      {
+        "id": "ovs",
+        "label": "OVS"
+      },
+      {
+        "id": "vlan",
+        "label": "VLAN"
+      }
+    ],
+    "aclDirections": [
+      {
+        "id": "ingress",
+        "label": "Ingress"
+      },
+      {
+        "id": "egress",
+        "label": "Egress"
+      }
+    ],
+    "aclActions": [
+      {
+        "id": "allow",
+        "label": "Allow"
+      },
+      {
+        "id": "deny",
+        "label": "Deny"
+      }
+    ],
+    "aclProtocols": [
+      {
+        "id": "any",
+        "label": "Any"
+      },
+      {
+        "id": "tcp",
+        "label": "TCP"
+      },
+      {
+        "id": "udp",
+        "label": "UDP"
+      },
+      {
+        "id": "icmp",
+        "label": "ICMP"
+      }
+    ],
+    "ipAllocationStatuses": [
+      {
+        "id": "reserved",
+        "label": "Reserved"
+      },
+      {
+        "id": "allocated",
+        "label": "Allocated"
+      },
+      {
+        "id": "released",
+        "label": "Released"
+      }
+    ],
+    "destructiveGates": {
+      "volumeDelete": {
+        "requireApproval": false
+      },
+      "snapshotDelete": {
+        "requireApproval": false
+      },
+      "networkDelete": {
+        "requireApproval": false
+      },
+      "subnetDelete": {
+        "requireApproval": false
+      },
+      "poolDelete": {
+        "requireApproval": false
+      }
     }
   }
 }

@@ -1,0 +1,139 @@
+{
+  "id": "skywriter_storage_pool",
+  "title": {
+    "en": "Skywriter storage pool",
+    "de": "Skywriter-Speicherpool",
+    "ru": "Пул хранилища Skywriter"
+  },
+  "description": {
+    "en": "A platform storage pool with capacity, placement and replication intent owned by a storage cluster.",
+    "de": "Ein Plattform-Speicherpool mit Kapazitäts-, Platzierungs- und Replikationsabsicht innerhalb eines Speicherclusters.",
+    "ru": "Пул хранилища платформы с намерением ёмкости, размещения и репликации в составе кластера хранилища."
+  },
+  "submitLabel": {
+    "en": "Save storage pool",
+    "de": "Speicherpool speichern",
+    "ru": "Сохранить пул хранилища"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "placeholder": {
+        "en": "e.g. ceph-fast-ssd",
+        "de": "z.B. ceph-fast-ssd",
+        "ru": "напр. ceph-fast-ssd"
+      }
+    },
+    {
+      "name": "storageClusterId",
+      "label": {
+        "en": "Storage cluster",
+        "de": "Speichercluster",
+        "ru": "Кластер хранилища"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterStorageClusters",
+      "emptyOption": {
+        "en": "Select a storage cluster",
+        "de": "Speichercluster auswählen",
+        "ru": "Выберите кластер хранилища"
+      }
+    },
+    {
+      "name": "deviceClass",
+      "label": {
+        "en": "Device class",
+        "de": "Geräteklasse",
+        "ru": "Класс устройств"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterStorageDeviceClasses",
+      "default": "ssd"
+    },
+    {
+      "name": "replication",
+      "label": {
+        "en": "Replication factor",
+        "de": "Replikationsfaktor",
+        "ru": "Коэффициент репликации"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 1,
+      "max": 6,
+      "default": 3
+    },
+    {
+      "name": "capacityGiB",
+      "label": {
+        "en": "Capacity (GiB)",
+        "de": "Kapazität (GiB)",
+        "ru": "Ёмкость (ГиБ)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 100000000,
+      "default": 0
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterStorageStatuses",
+      "default": "active"
+    },
+    {
+      "name": "placementPolicy",
+      "label": {
+        "en": "Placement policy",
+        "de": "Platzierungsrichtlinie",
+        "ru": "Политика размещения"
+      },
+      "type": "text",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "placeholder": {
+        "en": "e.g. ssd hosts with rack failure domain",
+        "de": "z.B. SSD-Hosts mit Rack-Fehlerdomäne",
+        "ru": "напр. хосты SSD с доменом отказа стойки"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

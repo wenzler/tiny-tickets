@@ -27373,6 +27373,516 @@ test('Skywriter host images, host configurations, read-only and platform transfe
     $app->skywriterRepo->deleteSite((string) $fleetHost['siteId']);
 });
 
+
+echo "\nSkywriter storage, network, IPAM and quota intent\n";
+
+test('Skywriter storage clusters, pools, volumes, snapshots and quotas enforce validation and local mock lifecycle', function () use ($app, &$adminCtx): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Storage ' . $tag, 'slug' => 'skywriter-storage-' . $tag,
+        'supportEmail' => 'sky.storage.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Storage Viewer ' . $tag, 'email' => 'sky.storage.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    foreach (['skywriter_storage_cluster', 'skywriter_storage_pool', 'skywriter_volume', 'skywriter_volume_clone', 'skywriter_snapshot', 'skywriter_quota', 'skywriter_quota_evaluate'] as $formName) {
+        ok($app->forms->has($formName), 'storage form auto-discovered: ' . $formName);
+    }
+    foreach (['skywriter_storage_cluster', 'skywriter_storage_pool', 'skywriter_volume', 'skywriter_snapshot', 'skywriter_quota'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'storage policy object type registered: ' . $objectType);
+    }
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Storage Site ' . $tag, 'location' => 'Frankfurt']);
+    $siteId = (string) $site['id'];
+    $otherSite = $app->skywriterService->createSite($ctx, ['name' => 'Other Storage Site ' . $tag]);
+    $cluster = $app->skywriterService->createStorageCluster($ctx, [
+        'name' => 'Ceph Cluster ' . $tag, 'siteId' => $siteId, 'backend' => 'ceph', 'description' => 'Primary Ceph cluster.',
+    ]);
+    $clusterId = (string) $cluster['id'];
+    ok(str_starts_with($clusterId, 'swstc_'));
+    $fleetRawEarly = (string) file_get_contents($app->store->directory() . '/skywriter_fleet.json');
+    ok(str_contains($fleetRawEarly, 'Ceph Cluster ' . $tag), 'storage cluster persisted in platform fleet document');
+    same('active', $cluster['status'], 'local mock storage cluster converges');
+    same(1, $cluster['observedGeneration']);
+    same('succeeded', $cluster['operation']['status'] ?? null);
+    $dupCluster = expectHttp(fn () => $app->skywriterService->createStorageCluster($ctx, ['name' => 'Ceph Cluster ' . $tag, 'siteId' => $siteId]), 422, 'validation_failed');
+    ok(isset($dupCluster->details['fields']['name']));
+    $badBackend = expectHttp(fn () => $app->skywriterService->createStorageCluster($ctx, ['name' => 'Bad Backend ' . $tag, 'siteId' => $siteId, 'backend' => 'floppy']), 422, 'validation_failed');
+    ok(isset($badBackend->details['fields']['backend']));
+    $badClusterSite = expectHttp(fn () => $app->skywriterService->createStorageCluster($ctx, ['name' => 'Bad Site ' . $tag, 'siteId' => 'sws_missing']), 422, 'validation_failed');
+    ok(isset($badClusterSite->details['fields']['siteId']));
+    $updatedCluster = $app->skywriterService->updateStorageCluster($ctx, $clusterId, ['status' => 'maintenance', 'description' => 'Patched.']);
+    same('maintenance', $updatedCluster['status']);
+    same(2, $updatedCluster['desiredGeneration']);
+    same(2, $updatedCluster['observedGeneration']);
+    $viewerClusters = $app->skywriterService->listStorageClusters($viewerCtx, ['search' => 'Ceph Cluster ' . $tag]);
+    same(1, $viewerClusters['total']);
+    ok(!array_key_exists('createdBy', $viewerClusters['items'][0]) && in_array('createdBy', $viewerClusters['items'][0]['redactedFields'] ?? [], true));
+    expectHttp(fn () => $app->skywriterService->updateStorageCluster($viewerCtx, $clusterId, ['description' => 'Nope']), 403, 'forbidden');
+
+    $pool = $app->skywriterService->createStoragePool($ctx, [
+        'name' => 'Ceph Fast ' . $tag, 'storageClusterId' => $clusterId, 'deviceClass' => 'nvme',
+        'replication' => 3, 'capacityGiB' => 2048, 'placementPolicy' => 'ssd hosts with rack failure domain',
+        'description' => 'Fast pool.',
+    ]);
+    $poolId = (string) $pool['id'];
+    ok(str_starts_with($poolId, 'swsp_'));
+    same('active', $pool['status']);
+    same($clusterId, $pool['storageClusterId']);
+    same($siteId, $pool['siteId']);
+    same('succeeded', $pool['operation']['status'] ?? null);
+    foreach ([
+        [['name' => 'Ceph Fast ' . $tag, 'storageClusterId' => $clusterId], 'name'],
+        [['name' => 'Bad Pool ' . $tag, 'storageClusterId' => $clusterId, 'replication' => 9], 'replication'],
+        [['name' => 'Bad Pool ' . $tag, 'storageClusterId' => $clusterId, 'deviceClass' => 'tape'], 'deviceClass'],
+        [['name' => 'Bad Pool ' . $tag, 'storageClusterId' => 'swstc_missing'], 'storageClusterId'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createStoragePool($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'storage pool validation reports ' . $field);
+    }
+    $poolList = $app->skywriterService->listStoragePools($ctx, ['storageClusterId' => $clusterId, 'deviceClass' => 'nvme', 'search' => $tag]);
+    same(1, $poolList['total']);
+    expectHttp(fn () => $app->skywriterService->deleteStoragePool($viewerCtx, $poolId), 403, 'forbidden');
+
+    $volume = $app->skywriterService->createVolume($ctx, [
+        'name' => 'Root Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 20, 'iops' => 3000,
+        'encrypted' => true, 'description' => 'Primary root disk.',
+    ]);
+    $volumeId = (string) $volume['id'];
+    ok(str_starts_with($volumeId, 'swvol_'));
+    same('available', $volume['status'], 'local mock volume converges to available');
+    same($siteId, $volume['siteId']);
+    same(1, $volume['observedGeneration']);
+    same('storage.volume.create', $volume['operation']['type'] ?? null);
+    foreach ([
+        [['name' => 'Root Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 10], 'name'],
+        [['name' => 'Bad Volume ' . $tag, 'storagePoolId' => 'swsp_missing', 'sizeGiB' => 10], 'storagePoolId'],
+        [['name' => 'Bad Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 0], 'sizeGiB'],
+        [['name' => 'Bad Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 10, 'iops' => -1], 'iops'],
+        [['name' => 'Bad Volume ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 10, 'siteId' => (string) $otherSite['id']], 'siteId'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createVolume($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'volume validation reports ' . $field);
+    }
+    $resized = $app->skywriterService->updateVolume($ctx, $volumeId, ['sizeGiB' => 30, 'iops' => 5000]);
+    same(30, $resized['sizeGiB']);
+    same(2, $resized['desiredGeneration']);
+    same(2, $resized['observedGeneration']);
+    same('storage.volume.update', $resized['operation']['type'] ?? null);
+    $shrink = expectHttp(fn () => $app->skywriterService->updateVolume($ctx, $volumeId, ['sizeGiB' => 10]), 422, 'validation_failed');
+    ok(isset($shrink->details['fields']['sizeGiB']));
+    expectHttp(fn () => $app->skywriterService->createVolume($viewerCtx, ['name' => 'Viewer Volume ' . $tag, 'storagePoolId' => $poolId]), 403, 'forbidden');
+
+    // Quota intent: current storage usage is 30 GiB, limit 50 GiB allows +20 but rejects +30.
+    $quota = $app->skywriterService->createQuota($ctx, [
+        'name' => 'Storage Quota ' . $tag, 'resourceType' => 'storage_gib', 'limitValue' => 50, 'siteId' => $siteId,
+    ]);
+    $quotaId = (string) $quota['id'];
+    ok(str_starts_with($quotaId, 'swquo_'));
+    same(30, $quota['currentUsage'] ?? null);
+    same(20, $quota['remaining'] ?? null);
+    same(false, $quota['exceeded'] ?? null);
+    $denied = expectHttp(fn () => $app->skywriterService->createVolume($ctx, [
+        'name' => 'Over Quota ' . $tag, 'storagePoolId' => $poolId, 'sizeGiB' => 30,
+    ]), 409, 'skywriter_quota_exceeded');
+    same($quotaId, $denied->details['quotaId'] ?? null);
+    same(30, $denied->details['currentUsage'] ?? null);
+    same(30, $denied->details['requested'] ?? null);
+    $evalDenied = $app->skywriterService->evaluateQuota($ctx, $quotaId, ['amount' => 30]);
+    same(false, $evalDenied['admitted']);
+    same(60, $evalDenied['projected']);
+    same('succeeded', $evalDenied['operation']['status'] ?? null);
+    same('quota.evaluate', $evalDenied['operation']['type'] ?? null);
+    $evalAdmitted = $app->skywriterService->evaluateQuota($ctx, $quotaId, ['amount' => 10]);
+    same(true, $evalAdmitted['admitted']);
+    same(40, $evalAdmitted['projected']);
+    foreach ([
+        [['name' => 'Storage Quota ' . $tag, 'resourceType' => 'storage_gib', 'limitValue' => 1], 'name'],
+        [['name' => 'Bad Quota ' . $tag, 'resourceType' => 'unknown_metric', 'limitValue' => 1], 'resourceType'],
+        [['name' => 'Bad Quota ' . $tag, 'resourceType' => 'storage_gib', 'limitValue' => -1], 'limitValue'],
+        [['name' => 'Bad Quota ' . $tag, 'resourceType' => 'storage_gib', 'limitValue' => 10, 'status' => 'paused'], 'status'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createQuota($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'quota validation reports ' . $field);
+    }
+    $quotaUpdated = $app->skywriterService->updateQuota($ctx, $quotaId, ['limitValue' => 10]);
+    same(true, $quotaUpdated['exceeded'] ?? null, 'quota view reports live exceeded state');
+    $quotaUpdated = $app->skywriterService->updateQuota($ctx, $quotaId, ['limitValue' => 200]);
+    same(false, $quotaUpdated['exceeded'] ?? null);
+    same('quota.update', $quotaUpdated['operation']['type'] ?? null);
+
+    $snapshot = $app->skywriterService->createSnapshot($ctx, ['name' => 'Root Snap ' . $tag, 'volumeId' => $volumeId, 'description' => 'Before upgrade.']);
+    $snapshotId = (string) $snapshot['id'];
+    ok(str_starts_with($snapshotId, 'swsnap_'));
+    same('available', $snapshot['status']);
+    same(30, $snapshot['sizeGiB']);
+    same('storage.snapshot.create', $snapshot['operation']['type'] ?? null);
+    $dupSnap = expectHttp(fn () => $app->skywriterService->createSnapshot($ctx, ['name' => 'Root Snap ' . $tag, 'volumeId' => $volumeId]), 422, 'validation_failed');
+    ok(isset($dupSnap->details['fields']['name']));
+    $missingVolumeSnap = expectHttp(fn () => $app->skywriterService->createSnapshot($ctx, ['name' => 'Missing Snap ' . $tag, 'volumeId' => 'swvol_missing']), 422, 'validation_failed');
+    ok(isset($missingVolumeSnap->details['fields']['volumeId']));
+
+    // Clone from snapshot and clone from volume endpoints.
+    $snapshotClone = $app->skywriterService->createVolume($ctx, [
+        'name' => 'Snap Clone ' . $tag, 'sourceSnapshotId' => $snapshotId, 'sizeGiB' => 30,
+    ]);
+    $snapshotCloneId = (string) $snapshotClone['id'];
+    same($poolId, $snapshotClone['storagePoolId'], 'snapshot clone inherits source pool');
+    same($snapshotId, $snapshotClone['sourceSnapshotId'] ?? null);
+    same('storage.volume.clone', $snapshotClone['operation']['type'] ?? null);
+    $volumeClone = $app->skywriterService->cloneVolume($ctx, $volumeId, ['name' => 'Volume Clone ' . $tag, 'sizeGiB' => 40]);
+    $volumeCloneId = (string) $volumeClone['id'];
+    same($volumeId, $volumeClone['sourceVolumeId'] ?? null);
+    same(40, $volumeClone['sizeGiB']);
+    same('storage.volume.clone', $volumeClone['operation']['type'] ?? null);
+    $viewerVolumes = $app->skywriterService->listVolumes($viewerCtx);
+    same(3, $viewerVolumes['total']);
+    ok(!array_key_exists('createdBy', $viewerVolumes['items'][0]) && in_array('createdBy', $viewerVolumes['items'][0]['redactedFields'] ?? [], true));
+    expectHttp(fn () => $app->skywriterService->createSnapshot($viewerCtx, ['name' => 'Viewer Snap ' . $tag, 'volumeId' => $volumeId]), 403, 'forbidden');
+
+    $poolInUse = expectHttp(fn () => $app->skywriterService->deleteStoragePool($ctx, $poolId), 409, 'skywriter_storage_pool_in_use');
+    ok(isset($poolInUse->details));
+    $clusterInUse = expectHttp(fn () => $app->skywriterService->deleteStorageCluster($ctx, $clusterId), 409, 'skywriter_storage_cluster_in_use');
+    ok(isset($clusterInUse->details));
+
+    // Snapshot storage quota admission hook.
+    $snapQuota = $app->skywriterService->createQuota($ctx, ['name' => 'Snapshot Quota ' . $tag, 'resourceType' => 'snapshot_gib', 'limitValue' => 10]);
+    same(30, $snapQuota['currentUsage'] ?? null);
+    $snapDenied = expectHttp(fn () => $app->skywriterService->createSnapshot($ctx, ['name' => 'Over Snap ' . $tag, 'volumeId' => $volumeId]), 409, 'skywriter_quota_exceeded');
+    same('snapshot_gib', $snapDenied->details['resourceType'] ?? null);
+    $app->skywriterService->updateQuota($ctx, (string) $snapQuota['id'], ['limitValue' => 100]);
+
+    // Delete guards: snapshot used by clone, volume with snapshots, force approval requirement.
+    $snapInUse = expectHttp(fn () => $app->skywriterService->deleteSnapshot($ctx, $snapshotId), 409, 'skywriter_snapshot_in_use');
+    ok(isset($snapInUse->details));
+    $forceNoApproval = expectHttp(fn () => $app->skywriterService->deleteSnapshot($ctx, $snapshotId, ['force' => true]), 409, 'approval_required');
+    same('snapshotDelete', $forceNoApproval->details['gate'] ?? null);
+    $forceSnapshot = $app->skywriterService->deleteSnapshot($ctx, $snapshotId, ['force' => true, 'approvalRef' => 'appr-snap-' . $tag]);
+    same(true, $forceSnapshot['deleted'] ?? null);
+    same('storage.snapshot.delete', $forceSnapshot['operation']['type'] ?? null);
+    $clearedClone = $app->skywriterRepo->findVolume($tenant->id, $snapshotCloneId);
+    ok($clearedClone !== null && $clearedClone->sourceSnapshotId === null, 'forcing snapshot deletion clears clone source reference');
+    // volumeClone has no snapshots and is not attached; delete succeeds normally.
+    $deletedClone = $app->skywriterService->deleteVolume($ctx, $volumeCloneId, []);
+    same(true, $deletedClone['deleted'] ?? null);
+    $snapshot2 = $app->skywriterService->createSnapshot($ctx, ['name' => 'Root Snap 2 ' . $tag, 'volumeId' => $volumeId]);
+    $volInUse = expectHttp(fn () => $app->skywriterService->deleteVolume($ctx, $volumeId, []), 409, 'skywriter_volume_in_use');
+    ok(isset($volInUse->details));
+    $volForceNoApproval = expectHttp(fn () => $app->skywriterService->deleteVolume($ctx, $volumeId, ['force' => true]), 409, 'approval_required');
+    same('volumeDelete', $volForceNoApproval->details['gate'] ?? null);
+    $deletedVolume = $app->skywriterService->deleteVolume($ctx, $volumeId, ['force' => true, 'approvalRef' => 'appr-vol-' . $tag]);
+    same(true, $deletedVolume['deleted'] ?? null);
+    ok($app->skywriterRepo->findVolume($tenant->id, $volumeId) === null, 'forced volume delete removes volume');
+    ok($app->skywriterRepo->findSnapshot($tenant->id, (string) $snapshot2['id']) === null, 'forced volume delete removes dependent snapshots');
+    $app->skywriterService->deleteVolume($ctx, $snapshotCloneId, []);
+
+    // Pool/cluster delete guards and cleanup.
+    $app->skywriterService->deleteQuota($ctx, $quotaId);
+    $app->skywriterService->deleteQuota($ctx, (string) $snapQuota['id']);
+    same(true, $app->skywriterService->deleteStoragePool($ctx, $poolId)['deleted'] ?? null);
+    same(true, $app->skywriterService->deleteStorageCluster($ctx, $clusterId)['deleted'] ?? null);
+
+    $auditActions = array_column($app->skywriterService->auditLog($ctx)['items'], 'action');
+    foreach (['storage_cluster.created', 'storage_cluster.updated', 'storage_cluster.deleted', 'storage_pool.created', 'volume.created', 'snapshot.created', 'quota.created', 'operation.succeeded', 'observation.recorded'] as $action) {
+        ok(in_array($action, $auditActions, true), 'storage audit event projected: ' . $action);
+    }
+    $tenantDir = $app->store->tenantDirectory($tenant->id);
+    ok(is_file($tenantDir . '/apps/skywriter/skywriter_volumes.json') && is_file($tenantDir . '/apps/skywriter/skywriter_snapshots.json') && is_file($tenantDir . '/apps/skywriter/skywriter_quotas.json'), 'tenant storage documents stored in tenant app namespace');
+
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    ok(isset($bundle['sections']['skywriterVolumes'], $bundle['sections']['skywriterSnapshots'], $bundle['sections']['skywriterQuotas']), 'tenant storage sections exported');
+    foreach (['skywriterFleet', 'skywriterStorageClusters', 'skywriterStoragePools', 'skywriterNetworks'] as $section) {
+        ok(!array_key_exists($section, $bundle['sections']), 'platform fleet section excluded from storage export: ' . $section);
+    }
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    same([], $app->skywriterRepo->volumesForTenant($tenant->id));
+    same([], $app->skywriterRepo->snapshotsForTenant($tenant->id));
+    same([], $app->skywriterRepo->quotasForTenant($tenant->id));
+    $app->skywriterRepo->deleteSite((string) $otherSite['id']);
+    // Create site remains for later platform cleanup after re-creating clean state? Delete it only if unused.
+    $app->skywriterRepo->deleteSite($siteId);
+});
+
+test('Skywriter networks, subnets, IPAM, ACLs, quota admission, transfer and read-only boundaries work end to end', function () use ($app, &$adminCtx, $config): void {
+    $tag = strtolower(bin2hex(random_bytes(3)));
+    $tenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Network ' . $tag, 'slug' => 'skywriter-network-' . $tag,
+        'supportEmail' => 'sky.net.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $ctx = $app->auth->contextForUser($adminCtx->user, $tenant->id);
+    $app->workspacePlugins->setEnabled($ctx, 'skywriter', true);
+    $password = 'Str0ngPassword!123';
+    $viewer = $app->userService->create($ctx, [
+        'name' => 'Network Viewer ' . $tag, 'email' => 'sky.net.viewer.' . $tag . '@example.test',
+        'role' => 'app:skywriter:viewer', 'password' => $password, 'active' => true, 'groupIds' => [],
+    ]);
+    $viewerCtx = $app->auth->contextForUser($viewer, $tenant->id);
+
+    foreach (['skywriter_fabric_profile', 'skywriter_network', 'skywriter_subnet', 'skywriter_ip_allocation', 'skywriter_network_acl'] as $formName) {
+        ok($app->forms->has($formName), 'network form auto-discovered: ' . $formName);
+    }
+    foreach (['skywriter_network', 'skywriter_subnet', 'skywriter_fabric_profile', 'skywriter_ip_allocation', 'skywriter_network_acl'] as $objectType) {
+        ok($app->authorizationPolicies->hasObjectType($objectType), 'network policy object type registered: ' . $objectType);
+    }
+
+    $site = $app->skywriterService->createSite($ctx, ['name' => 'Network Site ' . $tag, 'location' => 'Leeds']);
+    $siteId = (string) $site['id'];
+    $fabric = $app->skywriterService->createFabricProfile($ctx, [
+        'name' => 'OVN Fabric ' . $tag, 'provider' => 'ovn', 'description' => 'Primary OVN fabric.',
+    ]);
+    $fabricId = (string) $fabric['id'];
+    ok(str_starts_with($fabricId, 'swfp_'));
+    $dupFabric = expectHttp(fn () => $app->skywriterService->createFabricProfile($ctx, ['name' => 'OVN Fabric ' . $tag, 'provider' => 'ovn']), 422, 'validation_failed');
+    ok(isset($dupFabric->details['fields']['name']));
+    $badFabric = expectHttp(fn () => $app->skywriterService->createFabricProfile($ctx, ['name' => 'Bad Fabric ' . $tag, 'provider' => 'mpls']), 422, 'validation_failed');
+    ok(isset($badFabric->details['fields']['provider']));
+
+    $network = $app->skywriterService->createNetwork($ctx, [
+        'name' => 'Tenant Transport ' . $tag, 'siteId' => $siteId, 'fabricProfileId' => $fabricId,
+        'vlan' => 120, 'mtu' => 1500, 'description' => 'Service transport network.',
+    ]);
+    $networkId = (string) $network['id'];
+    ok(str_starts_with($networkId, 'swnet_'));
+    same('active', $network['status']);
+    same(1, $network['observedGeneration']);
+    same('network.create', $network['operation']['type'] ?? null);
+    foreach ([
+        [['name' => 'Tenant Transport ' . $tag, 'siteId' => $siteId], 'name'],
+        [['name' => 'Vlan Clash ' . $tag, 'siteId' => $siteId, 'vlan' => 120], 'vlan'],
+        [['name' => 'Bad Vlan ' . $tag, 'siteId' => $siteId, 'vlan' => 5000], 'vlan'],
+        [['name' => 'Bad Mtu ' . $tag, 'siteId' => $siteId, 'mtu' => 100], 'mtu'],
+        [['name' => 'Bad Fabric Net ' . $tag, 'siteId' => $siteId, 'fabricProfileId' => 'swfp_missing'], 'fabricProfileId'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createNetwork($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'network validation reports ' . $field);
+    }
+    $network2 = $app->skywriterService->createNetwork($ctx, ['name' => 'Isolated Network ' . $tag, 'siteId' => $siteId, 'vlan' => 130]);
+    $network2Id = (string) $network2['id'];
+    $viewerNetworks = $app->skywriterService->listNetworks($viewerCtx, ['search' => $tag]);
+    same(2, $viewerNetworks['total']);
+    ok(array_key_exists('redactedFields', $viewerNetworks['items'][0]));
+    expectHttp(fn () => $app->skywriterService->updateNetwork($viewerCtx, $networkId, ['description' => 'Nope']), 403, 'forbidden');
+
+    $subnet = $app->skywriterService->createSubnet($ctx, [
+        'name' => 'Transport Subnet ' . $tag, 'networkId' => $networkId, 'cidr' => '10.10.0.0/24',
+        'gateway' => '10.10.0.1', 'dnsServers' => ['1.1.1.1', '8.8.8.8'],
+        'allocationStart' => '10.10.0.10', 'allocationEnd' => '10.10.0.20',
+        'dhcpEnabled' => true, 'description' => 'Workload subnet.',
+    ]);
+    $subnetId = (string) $subnet['id'];
+    ok(str_starts_with($subnetId, 'swsub_'));
+    same('active', $subnet['status']);
+    same('network.subnet.create', $subnet['operation']['type'] ?? null);
+    foreach ([
+        [['name' => 'Bad Cidr 1 ' . $tag, 'networkId' => $networkId, 'cidr' => '10.10.0.1/24'], 'cidr'],
+        [['name' => 'Bad Cidr 2 ' . $tag, 'networkId' => $networkId, 'cidr' => 'not-cidr'], 'cidr'],
+        [['name' => 'Overlap Cidr ' . $tag, 'networkId' => $networkId, 'cidr' => '10.10.0.128/25'], 'cidr'],
+        [['name' => 'Bad Gateway ' . $tag, 'networkId' => $networkId, 'cidr' => '10.11.0.0/24', 'gateway' => '10.12.0.1'], 'gateway'],
+        [['name' => 'Network Gateway ' . $tag, 'networkId' => $networkId, 'cidr' => '10.12.0.0/24', 'gateway' => '10.12.0.0'], 'gateway'],
+        [['name' => 'Bad Dns ' . $tag, 'networkId' => $networkId, 'cidr' => '10.13.0.0/24', 'dnsServers' => ['999.1.1.1']], 'dnsServers'],
+        [['name' => 'Bad Range ' . $tag, 'networkId' => $networkId, 'cidr' => '10.14.0.0/24', 'allocationStart' => '10.14.0.30', 'allocationEnd' => '10.14.0.20'], 'allocationEnd'],
+        [['name' => 'Outside Range ' . $tag, 'networkId' => $networkId, 'cidr' => '10.15.0.0/24', 'allocationStart' => '10.16.0.1'], 'allocationStart'],
+        [['name' => 'Transport Subnet ' . $tag, 'networkId' => $networkId, 'cidr' => '10.17.0.0/24'], 'name'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createSubnet($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'subnet validation reports ' . $field);
+    }
+    $subnetUpdated = $app->skywriterService->updateSubnet($ctx, $subnetId, ['description' => 'Updated workload subnet.']);
+    same('Updated workload subnet.', $subnetUpdated['description']);
+    same(2, $subnetUpdated['desiredGeneration']);
+    same('network.subnet.update', $subnetUpdated['operation']['type'] ?? null);
+    $ipv6Subnet = $app->skywriterService->createSubnet($ctx, [
+        'name' => 'IPv6 Subnet ' . $tag, 'networkId' => $network2Id, 'cidr' => 'fd00:20::/64', 'gateway' => 'fd00:20::1',
+    ]);
+    $ipv6SubnetId = (string) $ipv6Subnet['id'];
+
+    // IP allocation: next free, explicit, duplicate/gateway/range validation, quota, release.
+    $alloc1 = $app->skywriterService->allocateIp($ctx, ['subnetId' => $subnetId, 'label' => 'First workload']);
+    $alloc1Id = (string) $alloc1['id'];
+    ok(str_starts_with($alloc1Id, 'swip_'));
+    same('10.10.0.10', $alloc1['address']);
+    same('allocated', $alloc1['status']);
+    same('network.ip.allocate', $alloc1['operation']['type'] ?? null);
+    $alloc2 = $app->skywriterService->allocateIp($ctx, ['subnetId' => $subnetId]);
+    same('10.10.0.11', $alloc2['address']);
+    $alloc3 = $app->skywriterService->allocateIp($ctx, [
+        'subnetId' => $subnetId, 'address' => '10.10.0.15', 'resourceType' => 'virtual_machine', 'resourceId' => 'vm-' . $tag, 'label' => 'Web VM',
+    ]);
+    $alloc3Id = (string) $alloc3['id'];
+    same('10.10.0.15', $alloc3['address']);
+    foreach ([
+        [['subnetId' => $subnetId, 'address' => '10.10.0.15'], 'address'],
+        [['subnetId' => $subnetId, 'address' => '10.10.0.1'], 'address'],
+        [['subnetId' => $subnetId, 'address' => '10.10.2.5'], 'address'],
+        [['subnetId' => $subnetId, 'address' => '10.10.0.0'], 'address'],
+        [['subnetId' => 'swsub_missing'], 'subnetId'],
+        [['subnetId' => $subnetId, 'networkId' => $network2Id], 'networkId'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->allocateIp($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'IP allocation validation reports ' . $field);
+    }
+    $ipv6Blank = expectHttp(fn () => $app->skywriterService->allocateIp($ctx, ['subnetId' => $ipv6SubnetId]), 422, 'validation_failed');
+    ok(isset($ipv6Blank->details['fields']['address']));
+    $allocations = $app->skywriterService->listIpAllocations($viewerCtx, ['subnetId' => $subnetId]);
+    same(3, $allocations['total']);
+    ok(array_key_exists('redactedFields', $allocations['items'][0]));
+    expectHttp(fn () => $app->skywriterService->allocateIp($viewerCtx, ['subnetId' => $subnetId]), 403, 'forbidden');
+
+    $ipQuota = $app->skywriterService->createQuota($ctx, ['name' => 'IP Quota ' . $tag, 'resourceType' => 'ip_address', 'limitValue' => 3, 'siteId' => $siteId]);
+    $ipQuotaId = (string) $ipQuota['id'];
+    same(3, $ipQuota['currentUsage'] ?? null);
+    $ipDenied = expectHttp(fn () => $app->skywriterService->allocateIp($ctx, ['subnetId' => $subnetId]), 409, 'skywriter_quota_exceeded');
+    same('ip_address', $ipDenied->details['resourceType'] ?? null);
+    $ipEval = $app->skywriterService->evaluateQuota($ctx, $ipQuotaId, ['amount' => 1]);
+    same(false, $ipEval['admitted']);
+    $app->skywriterService->updateQuota($ctx, $ipQuotaId, ['limitValue' => 5]);
+    $alloc4 = $app->skywriterService->allocateIp($ctx, ['subnetId' => $subnetId]);
+    $alloc4Id = (string) $alloc4['id'];
+    same('10.10.0.12', $alloc4['address']);
+
+    $subnetInUse = expectHttp(fn () => $app->skywriterService->deleteSubnet($ctx, $subnetId), 409, 'skywriter_subnet_in_use');
+    ok(isset($subnetInUse->details));
+    $networkInUse = expectHttp(fn () => $app->skywriterService->deleteNetwork($ctx, $networkId), 409, 'skywriter_network_in_use');
+    ok(isset($networkInUse->details));
+
+    $released = $app->skywriterService->releaseIp($ctx, $alloc1Id);
+    same('released', $released['status']);
+    ok(($released['releasedAt'] ?? null) !== null);
+    same('network.ip.release', $released['operation']['type'] ?? null);
+    $releasedAgain = expectHttp(fn () => $app->skywriterService->releaseIp($ctx, $alloc1Id), 409, 'skywriter_ip_allocation_released');
+    ok(isset($releasedAgain->details));
+    $reuse = $app->skywriterService->allocateIp($ctx, ['subnetId' => $subnetId, 'address' => '10.10.0.10']);
+    same('10.10.0.10', $reuse['address']);
+    $activeDelete = expectHttp(fn () => $app->skywriterService->deleteIpAllocation($ctx, (string) $reuse['id'], []), 409, 'skywriter_ip_allocation_in_use');
+    ok(isset($activeDelete->details));
+    $forceIpNoApproval = expectHttp(fn () => $app->skywriterService->deleteIpAllocation($ctx, (string) $reuse['id'], ['force' => true]), 409, 'approval_required');
+    ok(isset($forceIpNoApproval->details));
+    $app->skywriterService->releaseIp($ctx, (string) $reuse['id']);
+    same(true, $app->skywriterService->deleteIpAllocation($ctx, (string) $reuse['id'])['deleted'] ?? null);
+    $app->skywriterService->releaseIp($ctx, (string) $alloc2['id']);
+    $app->skywriterService->releaseIp($ctx, $alloc3Id);
+    $app->skywriterService->releaseIp($ctx, $alloc4Id);
+    $app->skywriterService->deleteIpAllocation($ctx, $alloc1Id);
+
+    // Subnet/network delete guards and cleanup.
+    same(true, $app->skywriterService->deleteSubnet($ctx, $subnetId)['deleted'] ?? null);
+    same(true, $app->skywriterService->deleteSubnet($ctx, $ipv6SubnetId)['deleted'] ?? null);
+
+    // Network ACL intent and validation.
+    $acl = $app->skywriterService->createNetworkAcl($ctx, [
+        'name' => 'Web Ingress ' . $tag, 'networkId' => $networkId, 'direction' => 'ingress', 'action' => 'allow',
+        'protocol' => 'tcp', 'cidr' => '10.10.0.0/24', 'portMin' => 80, 'portMax' => 443,
+        'priority' => 100, 'securityGroup' => 'web-tier', 'enabled' => true, 'description' => 'Allow web tier ingress.',
+    ]);
+    $aclId = (string) $acl['id'];
+    ok(str_starts_with($aclId, 'swacl_'));
+    same('succeeded', $acl['providerStatus'] ?? null);
+    same('network.acl.create', $acl['operation']['type'] ?? null);
+    foreach ([
+        [['name' => 'Web Ingress ' . $tag, 'networkId' => $networkId], 'name'],
+        [['name' => 'Bad Dir ' . $tag, 'networkId' => $networkId, 'direction' => 'sideways'], 'direction'],
+        [['name' => 'Bad Action ' . $tag, 'networkId' => $networkId, 'action' => 'drop'], 'action'],
+        [['name' => 'Bad Proto ' . $tag, 'networkId' => $networkId, 'protocol' => 'sctp'], 'protocol'],
+        [['name' => 'Bad Cidr ' . $tag, 'networkId' => $networkId, 'cidr' => 'not-cidr'], 'cidr'],
+        [['name' => 'Bad Ports ' . $tag, 'networkId' => $networkId, 'protocol' => 'tcp', 'portMin' => 443, 'portMax' => 80], 'portMax'],
+        [['name' => 'Bad Proto Ports ' . $tag, 'networkId' => $networkId, 'protocol' => 'icmp', 'portMin' => 80], 'protocol'],
+        [['name' => 'Bad Priority ' . $tag, 'networkId' => $networkId, 'priority' => 20000], 'priority'],
+        [['name' => 'Missing Net ' . $tag, 'networkId' => 'swnet_missing'], 'networkId'],
+    ] as [$input, $field]) {
+        $err = expectHttp(fn () => $app->skywriterService->createNetworkAcl($ctx, $input), 422, 'validation_failed');
+        ok(isset($err->details['fields'][$field]), 'ACL validation reports ' . $field);
+    }
+    $aclUpdated = $app->skywriterService->updateNetworkAcl($ctx, $aclId, ['action' => 'deny', 'priority' => 50]);
+    same('deny', $aclUpdated['action']);
+    same(2, $aclUpdated['desiredGeneration']);
+    same('network.acl.update', $aclUpdated['operation']['type'] ?? null);
+    $aclList = $app->skywriterService->listNetworkAcls($viewerCtx, ['networkId' => $networkId, 'action' => 'deny']);
+    same(1, $aclList['total']);
+    ok(array_key_exists('redactedFields', $aclList['items'][0]));
+    expectHttp(fn () => $app->skywriterService->createNetworkAcl($viewerCtx, ['name' => 'Viewer ACL ' . $tag, 'networkId' => $networkId]), 403, 'forbidden');
+    same(true, $app->skywriterService->deleteNetworkAcl($ctx, $aclId)['deleted'] ?? null);
+    same(true, $app->skywriterService->deleteNetwork($ctx, $networkId)['deleted'] ?? null);
+    same(true, $app->skywriterService->deleteNetwork($ctx, $network2Id)['deleted'] ?? null);
+    // Create a network attached to the fabric then remove it so fabric deletion works.
+    $network3 = $app->skywriterService->createNetwork($ctx, ['name' => 'Temp Fabric Net ' . $tag, 'siteId' => $siteId, 'fabricProfileId' => $fabricId, 'vlan' => 140]);
+    $fabricInUse = expectHttp(fn () => $app->skywriterService->deleteFabricProfile($ctx, $fabricId), 409, 'skywriter_fabric_profile_in_use');
+    ok(isset($fabricInUse->details));
+    $app->skywriterService->deleteNetwork($ctx, (string) $network3['id']);
+    same(true, $app->skywriterService->deleteFabricProfile($ctx, $fabricId)['deleted'] ?? null);
+    $app->skywriterService->deleteQuota($ctx, $ipQuotaId);
+    $app->skywriterService->deleteSite($ctx, $siteId);
+
+    // Tenant transfer/clone remaps volumes/snapshots and keeps platform network fleet shared.
+    $transferSite = $app->skywriterService->createSite($ctx, ['name' => 'Transfer Net Site ' . $tag]);
+    $transferSiteId = (string) $transferSite['id'];
+    $tCluster = $app->skywriterService->createStorageCluster($ctx, ['name' => 'Transfer Cluster ' . $tag, 'siteId' => $transferSiteId, 'backend' => 'rbd']);
+    $tPool = $app->skywriterService->createStoragePool($ctx, ['name' => 'Transfer Pool ' . $tag, 'storageClusterId' => (string) $tCluster['id'], 'capacityGiB' => 100]);
+    $tVolume = $app->skywriterService->createVolume($ctx, ['name' => 'Transfer Volume ' . $tag, 'storagePoolId' => (string) $tPool['id'], 'sizeGiB' => 12]);
+    $tVolumeId = (string) $tVolume['id'];
+    $tSnapshot = $app->skywriterService->createSnapshot($ctx, ['name' => 'Transfer Snap ' . $tag, 'volumeId' => $tVolumeId]);
+    $tSnapshotId = (string) $tSnapshot['id'];
+    $tNetwork = $app->skywriterService->createNetwork($ctx, ['name' => 'Transfer Net ' . $tag, 'siteId' => $transferSiteId, 'vlan' => 150]);
+    $tSubnet = $app->skywriterService->createSubnet($ctx, ['name' => 'Transfer Subnet ' . $tag, 'networkId' => (string) $tNetwork['id'], 'cidr' => '10.30.0.0/24']);
+    $tAcl = $app->skywriterService->createNetworkAcl($ctx, ['name' => 'Transfer ACL ' . $tag, 'networkId' => (string) $tNetwork['id'], 'protocol' => 'any']);
+    $tAlloc = $app->skywriterService->allocateIp($ctx, ['subnetId' => (string) $tSubnet['id']]);
+    $bundle = $app->tenantTransferService->export($adminCtx, $tenant->id, ['mode' => 'full', 'includeAttachments' => false]);
+    foreach (['skywriterVolumes', 'skywriterSnapshots', 'skywriterQuotas', 'skywriterIpAllocations', 'skywriterNetworkAcls'] as $section) {
+        ok(array_key_exists($section, $bundle['sections']), 'tenant network/storage section exported: ' . $section);
+    }
+    foreach (['skywriterFleet', 'skywriterStorageClusters', 'skywriterStoragePools', 'skywriterNetworks', 'skywriterSubnets', 'skywriterFabricProfiles'] as $section) {
+        ok(!array_key_exists($section, $bundle['sections']), 'platform network/storage fleet excluded from export: ' . $section);
+    }
+    $clone = $app->tenantTransferService->cloneTenant($adminCtx, $bundle, ['name' => 'Skywriter Network Clone ' . $tag, 'slug' => 'skywriter-network-clone-' . $tag]);
+    $cloneId = (string) ($clone['tenant']['id'] ?? '');
+    ok($cloneId !== '' && $cloneId !== $tenant->id);
+    $clonedVolumes = $app->skywriterRepo->volumesForTenant($cloneId);
+    $clonedSnapshots = $app->skywriterRepo->snapshotsForTenant($cloneId);
+    ok($clonedVolumes !== [] && $clonedSnapshots !== []);
+    $clonedVolumeIds = array_map(static fn (\TinyTickets\Dto\SkywriterVolumeDTO $v): string => $v->id, $clonedVolumes);
+    foreach ($clonedSnapshots as $row) {
+        same($cloneId, $row->tenantId);
+        ok(in_array($row->volumeId, $clonedVolumeIds, true), 'cloned snapshot volumeId remapped to cloned volume');
+    }
+    ok($app->skywriterRepo->findNetwork((string) $tNetwork['id']) !== null && $app->skywriterRepo->findNetwork((string) $tNetwork['id'])->name === 'Transfer Net ' . $tag, 'platform network remains shared after clone');
+
+    // Read-only deployment blocks all storage/network writes while reads work.
+    $roTenant = $app->tenantService->create($adminCtx, [
+        'name' => 'Skywriter Net RO ' . $tag, 'slug' => 'skywriter-net-ro-' . $tag,
+        'supportEmail' => 'sky.nro.' . $tag . '@example.test', 'timezone' => 'UTC',
+    ]);
+    $roCtxEnabled = $app->auth->contextForUser($adminCtx->user, $roTenant->id);
+    $app->workspacePlugins->setEnabled($roCtxEnabled, 'skywriter', true);
+    $roConfig = $config; $roConfig['read_only'] = true;
+    $roApp = new \TinyTickets\App($roConfig);
+    $roCtx = $roApp->auth->contextForUser($adminCtx->user, $roTenant->id);
+    ok(isset($roApp->skywriterService->listVolumes($roCtx)['items']));
+    ok(isset($roApp->skywriterService->listNetworks($roCtx)['items']));
+    expectHttp(fn () => $roApp->skywriterService->createStoragePool($roCtx, ['name' => 'Blocked Pool', 'storageClusterId' => (string) $tCluster['id']]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->createVolume($roCtx, ['name' => 'Blocked Vol', 'storagePoolId' => (string) $tPool['id'], 'sizeGiB' => 1]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->createNetwork($roCtx, ['name' => 'Blocked Net', 'siteId' => $transferSiteId]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->allocateIp($roCtx, ['subnetId' => (string) $tSubnet['id']]), 403, 'read_only');
+    expectHttp(fn () => $roApp->skywriterService->createNetworkAcl($roCtx, ['name' => 'Blocked ACL', 'networkId' => (string) $tNetwork['id']]), 403, 'read_only');
+
+    $app->tenantService->delete($adminCtx, $roTenant->id, ['confirmSlug' => $roTenant->slug]);
+    $app->tenantService->delete($adminCtx, $cloneId, ['confirmSlug' => 'skywriter-network-clone-' . $tag]);
+    $app->tenantService->delete($adminCtx, $tenant->id, ['confirmSlug' => $tenant->slug]);
+    // Platform network/storage records survive tenant deletion.
+    ok($app->skywriterRepo->findNetwork((string) $tNetwork['id']) !== null, 'platform network survives tenant deletion');
+    ok($app->skywriterRepo->findStoragePool((string) $tPool['id']) !== null, 'platform storage pool survives tenant deletion');
+    $app->skywriterRepo->deleteSubnet((string) $tSubnet['id']);
+    $app->skywriterRepo->deleteNetwork((string) $tNetwork['id']);
+    $app->skywriterRepo->deleteStoragePool((string) $tPool['id']);
+    $app->skywriterRepo->deleteStorageCluster((string) $tCluster['id']);
+    $app->skywriterRepo->deleteSite($transferSiteId);
+    ok(isset($tAcl) && isset($tAlloc), 'temp network ACL and IP allocation variables retained');
+});
+
 echo "\n----------------------------------------\n";
 echo "Passed: {$passed}  Failed: {$failed}\n";
 

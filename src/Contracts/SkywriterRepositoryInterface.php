@@ -5,12 +5,22 @@ declare(strict_types=1);
 namespace TinyTickets\Contracts;
 
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterNetworkAclDTO;
+use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSnapshotDTO;
+use TinyTickets\Dto\SkywriterStorageClusterDTO;
+use TinyTickets\Dto\SkywriterStoragePoolDTO;
+use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterVolumeDTO;
 
 /**
  * Skywriter persistence boundary. Platform fleet records use the platform
@@ -63,6 +73,96 @@ interface SkywriterRepositoryInterface
     public function saveHostConfig(SkywriterHostConfigDTO $config): void;
 
     public function deleteHostConfig(string $id): void;
+
+    /** @return SkywriterStorageClusterDTO[] */
+    public function storageClusters(): array;
+
+    public function findStorageCluster(string $id): ?SkywriterStorageClusterDTO;
+
+    public function saveStorageCluster(SkywriterStorageClusterDTO $cluster): void;
+
+    public function deleteStorageCluster(string $id): void;
+
+    /** @return SkywriterStoragePoolDTO[] */
+    public function storagePools(): array;
+
+    public function findStoragePool(string $id): ?SkywriterStoragePoolDTO;
+
+    public function saveStoragePool(SkywriterStoragePoolDTO $pool): void;
+
+    public function deleteStoragePool(string $id): void;
+
+    /** @return SkywriterNetworkDTO[] */
+    public function networks(): array;
+
+    public function findNetwork(string $id): ?SkywriterNetworkDTO;
+
+    public function saveNetwork(SkywriterNetworkDTO $network): void;
+
+    public function deleteNetwork(string $id): void;
+
+    /** @return SkywriterSubnetDTO[] */
+    public function subnets(): array;
+
+    public function findSubnet(string $id): ?SkywriterSubnetDTO;
+
+    public function saveSubnet(SkywriterSubnetDTO $subnet): void;
+
+    public function deleteSubnet(string $id): void;
+
+    /** @return SkywriterFabricProfileDTO[] */
+    public function fabricProfiles(): array;
+
+    public function findFabricProfile(string $id): ?SkywriterFabricProfileDTO;
+
+    public function saveFabricProfile(SkywriterFabricProfileDTO $profile): void;
+
+    public function deleteFabricProfile(string $id): void;
+
+    /** @return SkywriterVolumeDTO[] */
+    public function volumesForTenant(string $tenantId): array;
+
+    public function findVolume(string $tenantId, string $id): ?SkywriterVolumeDTO;
+
+    public function saveVolume(SkywriterVolumeDTO $volume): void;
+
+    public function deleteVolume(string $tenantId, string $id): void;
+
+    /** @return SkywriterSnapshotDTO[] */
+    public function snapshotsForTenant(string $tenantId): array;
+
+    public function findSnapshot(string $tenantId, string $id): ?SkywriterSnapshotDTO;
+
+    public function saveSnapshot(SkywriterSnapshotDTO $snapshot): void;
+
+    public function deleteSnapshot(string $tenantId, string $id): void;
+
+    /** @return SkywriterQuotaDTO[] */
+    public function quotasForTenant(string $tenantId): array;
+
+    public function findQuota(string $tenantId, string $id): ?SkywriterQuotaDTO;
+
+    public function saveQuota(SkywriterQuotaDTO $quota): void;
+
+    public function deleteQuota(string $tenantId, string $id): void;
+
+    /** @return SkywriterIpAllocationDTO[] */
+    public function ipAllocationsForTenant(string $tenantId): array;
+
+    public function findIpAllocation(string $tenantId, string $id): ?SkywriterIpAllocationDTO;
+
+    public function saveIpAllocation(SkywriterIpAllocationDTO $allocation): void;
+
+    public function deleteIpAllocation(string $tenantId, string $id): void;
+
+    /** @return SkywriterNetworkAclDTO[] */
+    public function networkAclsForTenant(string $tenantId): array;
+
+    public function findNetworkAcl(string $tenantId, string $id): ?SkywriterNetworkAclDTO;
+
+    public function saveNetworkAcl(SkywriterNetworkAclDTO $acl): void;
+
+    public function deleteNetworkAcl(string $tenantId, string $id): void;
 
     /** @return SkywriterOperationDTO[] newest first */
     public function operationsForTenant(string $tenantId): array;

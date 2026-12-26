@@ -1,0 +1,72 @@
+{
+  "id": "skywriter_fabric_profile",
+  "title": {
+    "en": "Skywriter fabric profile",
+    "de": "Skywriter-Fabric-Profil",
+    "ru": "Профиль фабрики Skywriter"
+  },
+  "description": {
+    "en": "A platform network fabric profile reference for OVN, OVS or VLAN-backed networks.",
+    "de": "Ein Plattform-Netzwerkfabric-Profil für OVN-, OVS- oder VLAN-basierte Netzwerke.",
+    "ru": "Профиль сетевой фабрики платформы для сетей на основе OVN, OVS или VLAN."
+  },
+  "submitLabel": {
+    "en": "Save fabric profile",
+    "de": "Fabric-Profil speichern",
+    "ru": "Сохранить профиль фабрики"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "provider",
+      "label": {
+        "en": "Provider",
+        "de": "Anbieter",
+        "ru": "Провайдер"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterFabricProviders",
+      "default": "ovn"
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterNetworkStatuses",
+      "default": "active"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

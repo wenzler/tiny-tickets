@@ -1,0 +1,76 @@
+{
+  "id": "skywriter_volume_clone",
+  "title": {
+    "en": "Clone Skywriter volume",
+    "de": "Skywriter-Volume klonen",
+    "ru": "Клонировать том Skywriter"
+  },
+  "description": {
+    "en": "Create a new volume from an existing tenant volume with optional target pool and size overrides.",
+    "de": "Erstellt ein neues Volume aus einem vorhandenen Mandanten-Volume mit optionalen Zielpool- und Größenüberschreibungen.",
+    "ru": "Создать новый том из существующего тома арендатора с необязательными переопределениями пула и размера."
+  },
+  "submitLabel": {
+    "en": "Clone volume",
+    "de": "Volume klonen",
+    "ru": "Клонировать том"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "New display name",
+        "de": "Neuer Anzeigename",
+        "ru": "Новое отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "storagePoolId",
+      "label": {
+        "en": "Target storage pool",
+        "de": "Ziel-Speicherpool",
+        "ru": "Целевой пул хранилища"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterStoragePools",
+      "emptyOption": {
+        "en": "Same storage pool",
+        "de": "Gleicher Speicherpool",
+        "ru": "Тот же пул хранилища"
+      }
+    },
+    {
+      "name": "sizeGiB",
+      "label": {
+        "en": "Size (GiB)",
+        "de": "Größe (GiB)",
+        "ru": "Размер (ГиБ)"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 1,
+      "max": 1048576
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

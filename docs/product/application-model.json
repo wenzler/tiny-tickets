@@ -1,7 +1,7 @@
 {
   "$schema": "./application-model.schema.json",
   "schemaVersion": "1.0.0",
-  "modelVersion": "2026.12.26.2",
+  "modelVersion": "2026.12.26.3",
   "name": "Tiny Tickets",
   "summary": "Self-hosted ITSM and service-product workspace. This machine-readable model describes the product as role-serving capabilities, component contracts, views and explicit gaps; it is the product-management/AI map, not a duplicate of API reference.",
   "ownerQuote": "after all all things should serve role responsibilities to give people the right tools and views at hand",
@@ -2054,7 +2054,10 @@
         "optional multi-target core Docker image and reference Compose profiles with external OCI service image contracts (#92)",
         "platform fleet clusters, KVM hosts (nullable ilaRef ILA pointer), host images and host configurations in skywriter_fleet.json (#93)",
         "policy-gated host lifecycle transitions (discovered/quarantined/enrolled/available/assigned/ready/maintenance/retired), desired vs observed separation and configurable approval-reference gates (#93)",
-        "host fleet API/forms/UI (host list filters, ILA external link/redaction, host detail lifecycle actions, fleet cards) and local mock host discover/enroll/provision/sync/reimage/retire operations (#93)"
+        "host fleet API/forms/UI (host list filters, ILA external link/redaction, host detail lifecycle actions, fleet cards) and local mock host discover/enroll/provision/sync/reimage/retire operations (#93)",
+        "platform storage clusters/pools, fabric profiles, networks and subnets in skywriter_fleet.json (#94)",
+        "tenant-scoped volumes, snapshots, quotas, IP allocation intent and network ACLs with CIDR/overlap/DNS/range/VLAN/MTU/quota validation, force+approval delete guards and usage/quota projections (#94)",
+        "local mock provider operations and observed projections for storage/network/IPAM/ACL/quota vertical slices plus functional Storage and Networks pages/forms/UI (#94)"
       ],
       "doesNotOwn": [
         "external Skywriter control-plane/site-cell/host-agent/bootstrap/console implementation (#92-#99)",
@@ -2106,6 +2109,66 @@
           "contractVersion": "1",
           "source": "src/Dto/SkywriterHostConfigDTO.php",
           "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterStorageClusterDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterStorageClusterDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterStoragePoolDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterStoragePoolDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterFabricProfileDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterFabricProfileDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterNetworkDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterNetworkDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterSubnetDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterSubnetDTO.php",
+          "storage": "platform control document skywriter_fleet.json"
+        },
+        {
+          "name": "SkywriterVolumeDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterVolumeDTO.php",
+          "storage": "tenant app documents (skywriter_volumes/snapshots/quotas/ip_allocations/network_acls.json)"
+        },
+        {
+          "name": "SkywriterSnapshotDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterSnapshotDTO.php",
+          "storage": "tenant app documents (skywriter_volumes/snapshots/quotas/ip_allocations/network_acls.json)"
+        },
+        {
+          "name": "SkywriterQuotaDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterQuotaDTO.php",
+          "storage": "tenant app documents (skywriter_volumes/snapshots/quotas/ip_allocations/network_acls.json)"
+        },
+        {
+          "name": "SkywriterIpAllocationDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterIpAllocationDTO.php",
+          "storage": "tenant app documents (skywriter_volumes/snapshots/quotas/ip_allocations/network_acls.json)"
+        },
+        {
+          "name": "SkywriterNetworkAclDTO",
+          "contractVersion": "1",
+          "source": "src/Dto/SkywriterNetworkAclDTO.php",
+          "storage": "tenant app documents (skywriter_volumes/snapshots/quotas/ip_allocations/network_acls.json)"
         }
       ],
       "interfaces": [
@@ -2135,7 +2198,19 @@
             "config/forms/skywriter_cluster.json",
             "config/forms/skywriter_host.json",
             "config/forms/skywriter_host_image.json",
-            "config/forms/skywriter_host_config.json"
+            "config/forms/skywriter_host_config.json",
+            "config/forms/skywriter_storage_cluster.json",
+            "config/forms/skywriter_storage_pool.json",
+            "config/forms/skywriter_volume.json",
+            "config/forms/skywriter_volume_clone.json",
+            "config/forms/skywriter_snapshot.json",
+            "config/forms/skywriter_quota.json",
+            "config/forms/skywriter_quota_evaluate.json",
+            "config/forms/skywriter_fabric_profile.json",
+            "config/forms/skywriter_network.json",
+            "config/forms/skywriter_subnet.json",
+            "config/forms/skywriter_ip_allocation.json",
+            "config/forms/skywriter_network_acl.json"
           ]
         },
         {
@@ -2198,7 +2273,21 @@
         "config/forms/skywriter_cluster.json",
         "config/forms/skywriter_host.json",
         "config/forms/skywriter_host_image.json",
-        "config/forms/skywriter_host_config.json"
+        "config/forms/skywriter_host_config.json",
+        "src/Dto/SkywriterStorageClusterDTO.php",
+        "src/Dto/SkywriterStoragePoolDTO.php",
+        "src/Dto/SkywriterFabricProfileDTO.php",
+        "src/Dto/SkywriterNetworkDTO.php",
+        "src/Dto/SkywriterSubnetDTO.php",
+        "src/Dto/SkywriterVolumeDTO.php",
+        "src/Dto/SkywriterSnapshotDTO.php",
+        "src/Dto/SkywriterQuotaDTO.php",
+        "src/Dto/SkywriterIpAllocationDTO.php",
+        "src/Dto/SkywriterNetworkAclDTO.php",
+        "config/forms/skywriter_storage_pool.json",
+        "config/forms/skywriter_volume.json",
+        "config/forms/skywriter_network.json",
+        "config/forms/skywriter_subnet.json"
       ]
     },
     {
@@ -4204,7 +4293,7 @@
       "label": "Skywriter autonomous infrastructure control plane (declarative hosts, VMs, storage and network)",
       "status": "partial",
       "componentId": "skywriter",
-      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. Remaining slices #94-#99 cover storage/network/IPAM, VM/console, deeper approvals/leases/epochs, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
+      "summary": "Built-in Skywriter app for declarative infrastructure intent, policy/approval/audit/observed projections and provider contracts; external OCI Skywriter control/site-cell/host-runtime/bootstrap/console/data-plane workers reconcile libvirt/KVM, Ceph, OVN/OVS, PXE/Redfish with site autonomy, self-healing and policy-bounded upgrades. Stage 1 plan (foundation + M1 single-site declarative lifecycle) is defined in docs/skywriter.md and split into #91-#99. #91 foundation is implemented: manifest app/runtime provider, platform fleet site store, tenant operations/observations, namespaced roles/policies, local deterministic mock + hardened HTTP provider skeleton, typed skywriter_settings (no secrets), audit/event projections, forms, i18n and sentence-case UI shell. #92 deployment/communication contract is also implemented: optional multi-target core Docker image, reference Compose profiles under deploy/compose/skywriter with external secret names/non-root/read-only postures and mTLS overlay, external OCI image contract, bin/skywriter-compose-check static+Docker Compose validation, outbound mTLS path settings, and actorless scoped provider callback endpoints (observed/operations/usage/heartbeat) with idempotency receipts, payload limits, sanitization, stale-generation/transition checks and audit events. #93 fleet sites/KVM hosts/ILA pointer is also implemented: platform-controlled clusters, KVM hosts, host images and host configurations; validated nullable ilaRef pointer with search/filter/redaction/external-link UI; host lifecycle transitions with disapproval/approval-reference gates; separate desired/observed projections with local mock host operations and sanitized host callbacks; redacted tenant projections; PHP/DOM/OpenAPI/i18n tests. #94 storage/network/IPAM/quota intent is also implemented: platform storage clusters/pools, fabric profiles, networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, CIDR/DNS/overlap/VLAN/MTU/quota/delete-guard validation, local mock provider vertical slices and functional Storage/Networks UI/pages/tests. Remaining slices #95-#99 cover VM/console, deeper approvals/leases/epochs, SecretRef contract, usage metering/billing contracts and integrated demo/verification. M1 single-site declarative lifecycle; M2 HA/multi-site/DR.",
       "roles": [
         "service_manager",
         "service_operations_manager",
@@ -4236,7 +4325,12 @@
         "src/Dto/SkywriterKvmHostDTO.php",
         "src/Dto/SkywriterHostImageDTO.php",
         "src/Dto/SkywriterHostConfigDTO.php",
-        "config/forms/skywriter_host.json"
+        "config/forms/skywriter_host.json",
+        "src/Dto/SkywriterVolumeDTO.php",
+        "src/Dto/SkywriterNetworkDTO.php",
+        "src/Dto/SkywriterSubnetDTO.php",
+        "src/Dto/SkywriterQuotaDTO.php",
+        "config/forms/skywriter_network.json"
       ],
       "docs": [
         "docs/skywriter.md",
@@ -6236,7 +6330,7 @@
     {
       "id": "gap_skywriter_control_plane",
       "title": "No autonomous declarative infrastructure control plane (Skywriter)",
-      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice, #92 deployment/communication contract and #93 fleet sites/KVM hosts/ILA pointer landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests, platform fleet clusters/KVM hosts/images/configs, validated ilaRef pointer with redaction/search/UI, host lifecycle transitions and approval-reference gates, local mock host operations, host observed callback coverage); #94-#99 remain open.",
+      "description": "Tiny Tickets manages ITSM/CMDB and business apps but has no declarative desired-state infrastructure control plane for bare-metal PXE/Redfish onboarding, libvirt/KVM hosts, Ceph storage, OVN/OVS network fabric, VM shell lifecycle, self-healing, policy-bounded upgrades or multi-site autonomy. Proposed built-in Skywriter app covers authoring/policy/approval/audit/observed projections via provider contracts while external Skywriter site-cell/host-runtime/data-plane OCI services keep core dependency-free (#77). Stage 1 plan documented in docs/skywriter.md (#91-#99): components incl. Docker/OCI image & compose plan, external services communicating with core via HTTP/mTLS/scoped tokens (no shared storage/DB), KVM host ilaRef ILA pointer property, secret references only via external vault providers, usage metering contract for later per-use billing (charging disabled in stage 1), and Microsoft-style sentence-case menu naming. Implementation progress: #91 foundation slice, #92 deployment/communication contract and #93 fleet sites/KVM hosts/ILA pointer and #94 storage/network/IPAM/quota intent landed (app contract, platform/tenant storage separation, provider seam, roles/policies, typed settings, UI shell, optional core Docker image/reference Compose profiles, external OCI image contract, mTLS settings, actorless scoped provider callbacks with idempotency/sanitization and contract tests, platform fleet clusters/KVM hosts/images/configs, validated ilaRef pointer with redaction/search/UI, host lifecycle transitions and approval-reference gates, local mock host operations, host observed callback coverage, platform storage clusters/pools/fabric profiles/networks/subnets, tenant volumes/snapshots/quotas/IP allocations/network ACLs, quota admission and delete guards, storage/networks UI/tests); #95-#99 remain open.",
       "affectedRoles": [
         "service_manager",
         "service_operations_manager",
@@ -8788,6 +8882,41 @@
         "Host lifecycle transitions and enroll/reimage/retire actions are policy-gated and audited, with approval-reference hook ready for #96 approval integration",
         "Nullable ilaRef pointer is validated, searchable/filterable, rendered as an external ILA pointer link, redacted for tenant projections and never blocks saving on ILA availability",
         "Local mock provider and callback contract exercise host discover/enroll/provision/sync/reimage/retire and structured sanitized observed facts without overwriting desired state"
+      ]
+    },
+    {
+      "id": "DEC-069",
+      "title": "Implement Skywriter storage pools/volumes, network/subnet/IPAM and quota intent (#94)",
+      "status": "accepted",
+      "date": "2026-12-26",
+      "context": "Stage 1 Skywriter needs declarative storage and network intent, IPAM allocation intent and quota constraints alongside fleet hosts before VM lifecycle can build on it. Core must not embed Ceph/RBD/RGW, OVN/OVS or Kea/PowerDNS libraries and must keep tenant workload data isolated from platform fleet infrastructure.",
+      "decision": "Add platform-controlled storage clusters/pools, fabric profiles, networks and subnets in skywriter_fleet.json plus tenant-scoped volumes, snapshots, quotas, IP allocation intent and network ACLs in tenant app documents. Enforce validation for unique names, capacity/replication/device class, canonical IPv4/IPv6 CIDR/gateway/DNS/allocation ranges and subnet overlap, VLAN/MTU, ACL direction/action/protocol/CIDR/ports/priority, volume size/IOPS/encryption and snapshot/clone references. Enforce live quota admission and evaluation (storage_gib, snapshot_gib, ip_address, volume/snapshot counts, future vCPU/memory) with live usage projections, delete-in-use guards requiring force plus approval reference, local mock provider operations and observed projections, tenant transfer/clone/remap/delete and read-only refusal. Add functional Storage and Networks pages with sentence-case labels, forms, en/de/ru i18n, OpenAPI/policy model updates and PHP/DOM tests.",
+      "rationale": "Establishes declarative storage/network/IPAM/quota intent and provider operation contracts without adding external infrastructure dependencies to core. Validation and quota hooks keep destructive or over-limit requests inside core policy before external reconciliation, while tenant-scoped workload documents and platform fleet records preserve isolation and clean tenant lifecycle.",
+      "alternatives": [
+        "Embed Ceph/RBD/OVN/Kea/PowerDNS clients or direct data-plane calls in core PHP",
+        "Store platform storage/network fleet records in tenant volumes or export them with tenants",
+        "Allow free-form CIDR/VLAN/MTU/port values without overlap/collision validation",
+        "Skip quota admission hooks or delete-in-use/approval guards in stage 1",
+        "Implement billing/rate cards now instead of usage/quota hooks for #98"
+      ],
+      "components": [
+        "skywriter",
+        "platform_core",
+        "assets_dcim",
+        "integrations_extensibility"
+      ],
+      "roles": [
+        "service_manager",
+        "service_operations_manager",
+        "portfolio_manager",
+        "strategic_product_manager",
+        "people_manager_team_lead"
+      ],
+      "consequences": [
+        "Platform storage/network fleet records remain in skywriter_fleet.json outside tenant export/deletion; tenant volumes/snapshots/quotas/IP allocations/ACLs export/clone/delete with ID remapping and cascade cleanup",
+        "Quota admission rejects over-limit volume/snapshot/IP requests with skywriter_quota_exceeded and exposes currentUsage/remaining/exceeded plus quota.evaluate provider hooks for #98 billing dimensions",
+        "In-use deletes return stable conflict codes and require force plus approvalRef (approval_required) before destructive cleanup",
+        "Local mock provider exercises storage/network/IPAM/ACL/quota vertical slices from Storage/Networks UI pages without requiring external containers or credentials"
       ]
     }
   ]

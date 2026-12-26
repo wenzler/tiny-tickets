@@ -1,0 +1,34 @@
+{
+  "id": "skywriter_quota_evaluate",
+  "title": {
+    "en": "Evaluate Skywriter quota",
+    "de": "Skywriter-Kontingent bewerten",
+    "ru": "Оценить квоту Skywriter"
+  },
+  "description": {
+    "en": "Check whether an additional requested amount would exceed this quota limit using the provider admission hook.",
+    "de": "Prüft über die Anbieter-Zulassungsprüfung, ob eine zusätzliche angeforderte Menge das Kontingent überschreiten würde.",
+    "ru": "Проверить через хук допуска провайдера, превысит ли дополнительный запрошенный объём лимит квоты."
+  },
+  "submitLabel": {
+    "en": "Evaluate quota",
+    "de": "Kontingent bewerten",
+    "ru": "Оценить квоту"
+  },
+  "fields": [
+    {
+      "name": "amount",
+      "label": {
+        "en": "Requested additional amount",
+        "de": "Angeforderte Zusatzmenge",
+        "ru": "Запрошенный дополнительный объём"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 1000000000,
+      "default": 0
+    }
+  ]
+}

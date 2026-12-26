@@ -1104,6 +1104,571 @@ async function renderAuditLog(shell) {
   }
 }
 
+
+function storageClusterRowHtml(cluster, canManage) {
+  return `<tr data-skywriter-storage-cluster-row="${skywriterEscape(cluster.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(cluster.name)}</span>${cluster.description ? `<div class="small text-body-secondary">${skywriterEscape(cluster.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(cluster.siteName || cluster.siteId || '-')}</td>
+    <td>${skywriterEscape(cluster.backendLabel || cluster.backend || '-')}</td>
+    <td>${skywriterStatusBadge(cluster.status, cluster.statusLabel || skywriterStateLabel(cluster.status))}</td>
+    <td class="text-end">${skywriterEscape(String(cluster.poolCount ?? 0))}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-storage-cluster="${skywriterEscape(cluster.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-storage-cluster="${skywriterEscape(cluster.id)}" data-skywriter-cluster-name="${skywriterEscape(cluster.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function storagePoolRowHtml(pool, canManage) {
+  return `<tr data-skywriter-storage-pool-row="${skywriterEscape(pool.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(pool.name)}</span>${pool.description ? `<div class="small text-body-secondary">${skywriterEscape(pool.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(pool.storageClusterName || pool.storageClusterId || '-')}${pool.siteName ? `<div class="small text-body-secondary">${skywriterEscape(pool.siteName)}</div>` : ''}</td>
+    <td>${skywriterEscape(pool.deviceClassLabel || pool.deviceClass || '-')}</td>
+    <td class="text-end">${skywriterEscape(String(pool.replication ?? '-'))}</td>
+    <td class="text-end">${skywriterEscape(String(pool.capacityGiB ?? 0))}</td>
+    <td>${skywriterStatusBadge(pool.status, pool.statusLabel || skywriterStateLabel(pool.status))}${Number(pool.observedGeneration || 0) < Number(pool.desiredGeneration || 0) ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-storage-pool="${skywriterEscape(pool.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-storage-pool="${skywriterEscape(pool.id)}" data-skywriter-pool-name="${skywriterEscape(pool.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function volumeRowHtml(volume, canManage) {
+  return `<tr data-skywriter-volume-row="${skywriterEscape(volume.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(volume.name)}</span>${volume.description ? `<div class="small text-body-secondary">${skywriterEscape(volume.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(volume.storagePoolName || volume.storagePoolId || '-')}${volume.siteName ? `<div class="small text-body-secondary">${skywriterEscape(volume.siteName)}</div>` : ''}</td>
+    <td class="text-end">${skywriterEscape(String(volume.sizeGiB ?? 0))}</td>
+    <td class="text-end">${skywriterEscape(String(volume.iops ?? 0))}</td>
+    <td>${volume.encrypted ? badge(t('pages.skywriter.encrypted'), 'info') : '-'}</td>
+    <td>${skywriterStatusBadge(volume.status, volume.statusLabel || skywriterStateLabel(volume.status))}${Number(volume.observedGeneration || 0) < Number(volume.desiredGeneration || 0) ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-snapshot-volume="${skywriterEscape(volume.id)}">${escapeHtml(t('pages.skywriter.createSnapshot'))}</button> <button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clone-volume="${skywriterEscape(volume.id)}">${escapeHtml(t('pages.skywriter.clone'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-volume="${skywriterEscape(volume.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-volume="${skywriterEscape(volume.id)}" data-skywriter-volume-name="${skywriterEscape(volume.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function snapshotRowHtml(snapshot, canManage) {
+  return `<tr data-skywriter-snapshot-row="${skywriterEscape(snapshot.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(snapshot.name)}</span></td>
+    <td>${skywriterEscape(snapshot.volumeName || snapshot.volumeId || '-')}</td>
+    <td class="text-end">${skywriterEscape(String(snapshot.sizeGiB ?? 0))}</td>
+    <td>${skywriterStatusBadge(snapshot.status, snapshot.statusLabel || skywriterStateLabel(snapshot.status))}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-clone-snapshot="${skywriterEscape(snapshot.id)}">${escapeHtml(t('pages.skywriter.snapshots.cloneToVolume'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-snapshot="${skywriterEscape(snapshot.id)}" data-skywriter-snapshot-name="${skywriterEscape(snapshot.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function quotaRowHtml(quota, canManage) {
+  return `<tr data-skywriter-quota-row="${skywriterEscape(quota.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(quota.name)}</span>${quota.siteName ? `<div class="small text-body-secondary">${skywriterEscape(quota.siteName)}</div>` : ''}</td>
+    <td>${skywriterEscape(quota.resourceTypeLabel || quota.resourceType || '-')}</td>
+    <td class="text-end">${skywriterEscape(String(quota.limitValue ?? 0))}${quota.unit ? `<div class="small text-body-secondary">${skywriterEscape(quota.unit)}</div>` : ''}</td>
+    <td class="text-end">${skywriterEscape(String(quota.currentUsage ?? 0))}</td>
+    <td class="text-end">${quota.exceeded ? badge(t('pages.skywriter.quotas.exceeded'), 'danger') : skywriterEscape(String(quota.remaining ?? 0))}</td>
+    <td>${skywriterStatusBadge(quota.status, quota.statusLabel || skywriterStateLabel(quota.status))}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-evaluate-quota="${skywriterEscape(quota.id)}">${escapeHtml(t('pages.skywriter.evaluate'))}</button> <button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-quota="${skywriterEscape(quota.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-quota="${skywriterEscape(quota.id)}" data-skywriter-quota-name="${skywriterEscape(quota.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+async function openStorageClusterModal(cluster = null, done = null) {
+  try {
+    const values = cluster ? { name: cluster.name || '', siteId: cluster.siteId || '', backend: cluster.backend || 'ceph', status: cluster.status || 'active', description: cluster.description || '' } : {};
+    const result = await openFormModal({
+      title: cluster ? t('pages.skywriter.editStorageCluster') : t('pages.skywriter.addStorageCluster'),
+      formName: 'skywriter_storage_cluster', values,
+      submitLabel: cluster ? t('pages.skywriter.saveStorageCluster') : t('pages.skywriter.addStorageCluster'),
+      onSubmit: async (payload) => (cluster ? dataSource.updateSkywriterStorageCluster(cluster.id, payload) : dataSource.createSkywriterStorageCluster(payload)),
+    });
+    if (!result) return;
+    toast(t(cluster ? 'pages.skywriter.storageClusterUpdated' : 'pages.skywriter.storageClusterCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openStoragePoolModal(pool = null, done = null) {
+  try {
+    const values = pool ? { name: pool.name || '', storageClusterId: pool.storageClusterId || '', deviceClass: pool.deviceClass || 'ssd', replication: pool.replication ?? 3, capacityGiB: pool.capacityGiB ?? 0, status: pool.status || 'active', placementPolicy: pool.placementPolicy || '', description: pool.description || '' } : {};
+    const result = await openFormModal({
+      title: pool ? t('pages.skywriter.editStoragePool') : t('pages.skywriter.createPool'),
+      formName: 'skywriter_storage_pool', values,
+      submitLabel: pool ? t('pages.skywriter.saveStoragePool') : t('pages.skywriter.createPool'),
+      onSubmit: async (payload) => (pool ? dataSource.updateSkywriterStoragePool(pool.id, payload) : dataSource.createSkywriterStoragePool(payload)),
+    });
+    if (!result) return;
+    toast(t(pool ? 'pages.skywriter.storagePoolUpdated' : 'pages.skywriter.storagePoolCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openVolumeModal(volume = null, done = null, extra = {}) {
+  try {
+    const values = volume ? {
+      name: volume.name || '', storagePoolId: volume.storagePoolId || '', siteId: volume.siteId || '',
+      sizeGiB: volume.sizeGiB ?? 1, iops: volume.iops ?? 0, encrypted: Boolean(volume.encrypted), description: volume.description || '',
+    } : (extra.sourceSnapshotId ? {
+      name: `${extra.name || 'Volume'} clone`,
+      storagePoolId: extra.storagePoolId || '', siteId: extra.siteId || '',
+      sizeGiB: extra.sizeGiB ?? 1, iops: 0, encrypted: Boolean(extra.encrypted), description: '',
+    } : {});
+    const result = await openFormModal({
+      title: volume ? t('pages.skywriter.editVolume') : t('pages.skywriter.createVolume'),
+      formName: 'skywriter_volume', values,
+      submitLabel: volume ? t('pages.skywriter.saveVolume') : t('pages.skywriter.createVolume'),
+      onSubmit: async (payload) => {
+        const body = { ...payload, encrypted: Boolean(payload.encrypted) };
+        if (extra.sourceSnapshotId && !volume) body.sourceSnapshotId = extra.sourceSnapshotId;
+        if (volume) return dataSource.updateSkywriterVolume(volume.id, body);
+        return dataSource.createSkywriterVolume(body);
+      },
+    });
+    if (!result) return;
+    toast(t(volume ? 'pages.skywriter.volumeUpdated' : 'pages.skywriter.volumeCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openCloneVolumeModal(volume, done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.cloneVolume'),
+      formName: 'skywriter_volume_clone',
+      values: { name: `${volume.name || 'volume'} clone` },
+      submitLabel: t('pages.skywriter.cloneVolume'),
+      onSubmit: async (payload) => dataSource.cloneSkywriterVolume(volume.id, payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.volumeCloned'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openSnapshotModal(volumeId = '', done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.createSnapshot'),
+      formName: 'skywriter_snapshot',
+      values: volumeId ? { volumeId } : {},
+      submitLabel: t('pages.skywriter.createSnapshot'),
+      onSubmit: async (payload) => dataSource.createSkywriterSnapshot(payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.snapshotCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openQuotaModal(quota = null, done = null) {
+  try {
+    const values = quota ? { name: quota.name || '', resourceType: quota.resourceType || '', limitValue: quota.limitValue ?? 0, siteId: quota.siteId || '', status: quota.status || 'active', description: quota.description || '' } : {};
+    const result = await openFormModal({
+      title: quota ? t('pages.skywriter.editQuota') : t('pages.skywriter.createQuota'),
+      formName: 'skywriter_quota', values,
+      submitLabel: quota ? t('pages.skywriter.saveQuota') : t('pages.skywriter.createQuota'),
+      onSubmit: async (payload) => (quota ? dataSource.updateSkywriterQuota(quota.id, payload) : dataSource.createSkywriterQuota(payload)),
+    });
+    if (!result) return;
+    toast(t(quota ? 'pages.skywriter.quotaUpdated' : 'pages.skywriter.quotaCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openQuotaEvaluateModal(quota, done = null) {
+  try {
+    let outcome = null;
+    const result = await openFormModal({
+      title: t('pages.skywriter.evaluateQuota'),
+      formName: 'skywriter_quota_evaluate',
+      values: { amount: 0 },
+      submitLabel: t('pages.skywriter.evaluate'),
+      onSubmit: async (payload) => { outcome = await dataSource.evaluateSkywriterQuota(quota.id, payload); return outcome; },
+    });
+    if (!result) return;
+    const admitted = Boolean(outcome?.admitted);
+    toast(t(admitted ? 'pages.skywriter.quotaAdmitted' : 'pages.skywriter.quotaDenied', {
+      current: String(outcome?.currentUsage ?? 0), requested: String(outcome?.requested ?? 0), projected: String(outcome?.projected ?? 0), limit: String(outcome?.limit ?? quota.limitValue ?? 0),
+    }), { type: admitted ? 'success' : 'warning', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function renderStorage(shell) {
+  const load = async () => {
+    const [clusterRes, poolRes, volumeRes, snapshotRes, quotaRes] = await Promise.allSettled([
+      dataSource.listSkywriterStorageClusters({}),
+      dataSource.listSkywriterStoragePools({}),
+      dataSource.listSkywriterVolumes({}),
+      dataSource.listSkywriterSnapshots({}),
+      dataSource.listSkywriterQuotas({}),
+    ]);
+    if (clusterRes.status === 'rejected') throw clusterRes.reason;
+    const clusterData = clusterRes.value || {};
+    const clusters = Array.isArray(clusterData.items) ? clusterData.items : [];
+    const pools = poolRes.status === 'fulfilled' ? (poolRes.value?.items || []) : [];
+    const volumes = volumeRes.status === 'fulfilled' ? (volumeRes.value?.items || []) : [];
+    const snapshots = snapshotRes.status === 'fulfilled' ? (snapshotRes.value?.items || []) : [];
+    const quotas = quotaRes.status === 'fulfilled' ? (quotaRes.value?.items || []) : [];
+    const canManage = Boolean(clusterData.permissions?.canManageStorage || poolRes.value?.permissions?.canManageStorage || volumeRes.value?.permissions?.canManageStorage || quotaRes.value?.permissions?.canManageStorage);
+    shell.setHeader({
+      title: t('pages.skywriter.storage.title'),
+      subtitle: t('pages.skywriter.storage.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-pool><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createPool'))}</button><button type="button" class="btn btn-primary btn-sm" data-skywriter-create-volume><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createVolume'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-storage-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-storage-clusters>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-stack me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.storageClusters.title'))} (${clusters.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.storageClusters.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-storage-cluster><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.addStorageCluster'))}</button>` : '' })}
+        <div class="tt-card-body">${clusters.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.storageClusters.colBackend'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.storagePools.title'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${clusters.map((row) => storageClusterRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-hdd-stack', contentHtml: escapeHtml(t('pages.skywriter.storageClusters.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-storage-pools>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.storagePools.title'))} (${pools.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.storagePools.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-pool-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createPool'))}</button>` : '' })}
+        <div class="tt-card-body">${pools.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.storagePools.colCluster'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.storagePools.colDeviceClass'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.storagePools.colReplication'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.storagePools.colCapacity'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${pools.map((row) => storagePoolRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-hdd', contentHtml: escapeHtml(t('pages.skywriter.storagePools.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-volumes>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-database me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.volumes.title'))} (${volumes.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.volumes.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-volume-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createVolume'))}</button>` : '' })}
+        <div class="tt-card-body">${volumes.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.volumes.colPool'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.volumes.colSize'))}</th><th scope="col" class="text-end">IOPS</th><th scope="col">${escapeHtml(t('pages.skywriter.encrypted'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${volumes.map((row) => volumeRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-database', contentHtml: escapeHtml(t('pages.skywriter.volumes.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-snapshots>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-camera me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.snapshots.title'))} (${snapshots.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.snapshots.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-snapshot><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createSnapshot'))}</button>` : '' })}
+        <div class="tt-card-body">${snapshots.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.snapshots.colVolume'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.volumes.colSize'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${snapshots.map((row) => snapshotRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-camera', contentHtml: escapeHtml(t('pages.skywriter.snapshots.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-quotas>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-speedometer2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.quotas.title'))} (${quotas.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.quotas.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-quota><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createQuota'))}</button>` : '' })}
+        <div class="tt-card-body">${quotas.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.quotas.colResourceType'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colLimit'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colUsage'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.quotas.colRemaining'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${quotas.map((row) => quotaRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-speedometer2', contentHtml: escapeHtml(t('pages.skywriter.quotas.empty')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.actionsEl.querySelector('[data-skywriter-create-pool]')?.addEventListener('click', () => openStoragePoolModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-pool-card]')?.addEventListener('click', () => openStoragePoolModal(null, reload));
+    shell.actionsEl.querySelector('[data-skywriter-create-volume]')?.addEventListener('click', () => openVolumeModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-volume-card]')?.addEventListener('click', () => openVolumeModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-add-storage-cluster]')?.addEventListener('click', () => openStorageClusterModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-snapshot]')?.addEventListener('click', () => openSnapshotModal('', reload));
+    shell.contentEl.querySelector('[data-skywriter-add-quota]')?.addEventListener('click', () => openQuotaModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-storage-cluster]').forEach((button) => {
+      const row = clusters.find((item) => item.id === button.dataset.skywriterEditStorageCluster);
+      if (row) button.addEventListener('click', () => openStorageClusterModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-storage-pool]').forEach((button) => {
+      const row = pools.find((item) => item.id === button.dataset.skywriterEditStoragePool);
+      if (row) button.addEventListener('click', () => openStoragePoolModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-volume]').forEach((button) => {
+      const row = volumes.find((item) => item.id === button.dataset.skywriterEditVolume);
+      if (row) button.addEventListener('click', () => openVolumeModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-clone-volume]').forEach((button) => {
+      const row = volumes.find((item) => item.id === button.dataset.skywriterCloneVolume);
+      if (row) button.addEventListener('click', () => openCloneVolumeModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-snapshot-volume]').forEach((button) => button.addEventListener('click', () => openSnapshotModal(button.dataset.skywriterSnapshotVolume, reload)));
+    shell.contentEl.querySelectorAll('[data-skywriter-clone-snapshot]').forEach((button) => {
+      const row = snapshots.find((item) => item.id === button.dataset.skywriterCloneSnapshot);
+      if (row) button.addEventListener('click', () => openVolumeModal(null, reload, {
+        sourceSnapshotId: row.id, name: row.name, storagePoolId: row.storagePoolId, siteId: row.siteId, sizeGiB: row.sizeGiB,
+      }));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-quota]').forEach((button) => {
+      const row = quotas.find((item) => item.id === button.dataset.skywriterEditQuota);
+      if (row) button.addEventListener('click', () => openQuotaModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-evaluate-quota]').forEach((button) => {
+      const row = quotas.find((item) => item.id === button.dataset.skywriterEvaluateQuota);
+      if (row) button.addEventListener('click', () => openQuotaEvaluateModal(row, reload));
+    });
+    const bindDelete = (selector, attr, nameAttr, messageKey, titleKey, action, toastKey) => {
+      shell.contentEl.querySelectorAll(selector).forEach((button) => {
+        button.addEventListener('click', async () => {
+          const id = button.dataset[attr];
+          const name = button.dataset[nameAttr] || id;
+          const ok = await confirmDialog({ title: t(titleKey), message: t(messageKey, { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' });
+          if (!ok) return;
+          button.disabled = true;
+          try {
+            await action(id);
+            toast(t(toastKey), { type: 'success', title: t('pages.skywriter.title') });
+            await reload();
+          } catch (error) {
+            button.disabled = false;
+            toast(error?.message || t('pages.skywriter.storageActionFailed'), { type: 'danger', title: t('pages.skywriter.title') });
+          }
+        });
+      });
+    };
+    bindDelete('[data-skywriter-delete-storage-cluster]', 'skywriterDeleteStorageCluster', 'skywriterClusterName', 'pages.skywriter.deleteStorageClusterMessage', 'pages.skywriter.deleteStorageClusterTitle', (id) => dataSource.deleteSkywriterStorageCluster(id), 'pages.skywriter.storageClusterDeleted');
+    bindDelete('[data-skywriter-delete-storage-pool]', 'skywriterDeleteStoragePool', 'skywriterPoolName', 'pages.skywriter.deleteStoragePoolMessage', 'pages.skywriter.deleteStoragePoolTitle', (id) => dataSource.deleteSkywriterStoragePool(id, {}), 'pages.skywriter.storagePoolDeleted');
+    bindDelete('[data-skywriter-delete-volume]', 'skywriterDeleteVolume', 'skywriterVolumeName', 'pages.skywriter.deleteVolumeMessage', 'pages.skywriter.deleteVolumeTitle', (id) => dataSource.deleteSkywriterVolume(id, {}), 'pages.skywriter.volumeDeleted');
+    bindDelete('[data-skywriter-delete-snapshot]', 'skywriterDeleteSnapshot', 'skywriterSnapshotName', 'pages.skywriter.deleteSnapshotMessage', 'pages.skywriter.deleteSnapshotTitle', (id) => dataSource.deleteSkywriterSnapshot(id, {}), 'pages.skywriter.snapshotDeleted');
+    bindDelete('[data-skywriter-delete-quota]', 'skywriterDeleteQuota', 'skywriterQuotaName', 'pages.skywriter.deleteQuotaMessage', 'pages.skywriter.deleteQuotaTitle', (id) => dataSource.deleteSkywriterQuota(id), 'pages.skywriter.quotaDeleted');
+  };
+  const showLoadFailed = (error) => {
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.storage.loadFailed'));
+  };
+  try {
+    await load();
+  } catch (error) {
+    if (errorStatus(error) === 403) throw error;
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.storage.loadFailed'));
+  }
+}
+
+function fabricProfileRowHtml(profile, canManage) {
+  return `<tr data-skywriter-fabric-profile-row="${skywriterEscape(profile.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(profile.name)}</span>${profile.description ? `<div class="small text-body-secondary">${skywriterEscape(profile.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(profile.providerLabel || profile.provider || '-')}</td>
+    <td>${skywriterStatusBadge(profile.status, profile.statusLabel || skywriterStateLabel(profile.status))}</td>
+    <td class="text-end">${skywriterEscape(String(profile.networkCount ?? 0))}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-fabric-profile="${skywriterEscape(profile.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-fabric-profile="${skywriterEscape(profile.id)}" data-skywriter-profile-name="${skywriterEscape(profile.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function networkRowHtml(network, canManage) {
+  return `<tr data-skywriter-network-row="${skywriterEscape(network.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(network.name)}</span>${network.description ? `<div class="small text-body-secondary">${skywriterEscape(network.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(network.siteName || network.siteId || '-')}</td>
+    <td>${skywriterEscape(network.fabricProfileName || network.fabricProfileId || '-')}</td>
+    <td class="text-end">${network.vlan === null || network.vlan === undefined ? '-' : skywriterEscape(String(network.vlan))}</td>
+    <td class="text-end">${skywriterEscape(String(network.mtu ?? 1500))}</td>
+    <td>${skywriterStatusBadge(network.status, network.statusLabel || skywriterStateLabel(network.status))}${Number(network.observedGeneration || 0) < Number(network.desiredGeneration || 0) ? ` ${badge(t('pages.skywriter.host.drift'), 'warning')}` : ''}<div class="small text-body-secondary">${escapeHtml(t('pages.skywriter.networks.subnetCount', { count: String(network.subnetCount ?? 0) }))}</div></td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-network="${skywriterEscape(network.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-network="${skywriterEscape(network.id)}" data-skywriter-network-name="${skywriterEscape(network.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function subnetRowHtml(subnet, canManage) {
+  const dns = Array.isArray(subnet.dnsServers) ? subnet.dnsServers.join(', ') : '';
+  return `<tr data-skywriter-subnet-row="${skywriterEscape(subnet.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(subnet.name)}</span></td>
+    <td>${skywriterEscape(subnet.networkName || subnet.networkId || '-')}${subnet.siteName ? `<div class="small text-body-secondary">${skywriterEscape(subnet.siteName)}</div>` : ''}</td>
+    <td class="tt-mono">${skywriterEscape(subnet.cidr || '-')}</td>
+    <td class="tt-mono">${skywriterEscape(subnet.gateway || '-')}</td>
+    <td class="small">${skywriterEscape(dns || '-')}</td>
+    <td>${subnet.dhcpEnabled ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td>
+    <td>${skywriterStatusBadge(subnet.status, subnet.statusLabel || skywriterStateLabel(subnet.status))}<div class="small text-body-secondary">${skywriterEscape(String(subnet.allocationCount ?? 0))} ${escapeHtml(t('pages.skywriter.networks.allocationsShort'))}</div></td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-subnet="${skywriterEscape(subnet.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-subnet="${skywriterEscape(subnet.id)}" data-skywriter-subnet-name="${skywriterEscape(subnet.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+function ipAllocationRowHtml(allocation, canManage) {
+  return `<tr data-skywriter-ip-allocation-row="${skywriterEscape(allocation.id)}">
+    <td class="tt-mono fw-semibold">${skywriterEscape(allocation.address || '-')}</td>
+    <td>${skywriterEscape(allocation.subnetName || allocation.subnetId || '-')}<div class="small text-body-secondary">${skywriterEscape(allocation.networkName || allocation.networkId || '')}</div></td>
+    <td>${skywriterEscape([allocation.resourceType, allocation.resourceId].filter(Boolean).join(' / ') || '-')}</td>
+    <td>${skywriterEscape(allocation.label || '-')}</td>
+    <td>${skywriterStatusBadge(allocation.status, allocation.statusLabel || skywriterStateLabel(allocation.status))}</td>
+    <td class="text-end text-nowrap">${canManage ? `${allocation.status !== 'released' ? `<button type="button" class="btn btn-outline-warning btn-sm" data-skywriter-release-ip="${skywriterEscape(allocation.id)}">${escapeHtml(t('pages.skywriter.release'))}</button>` : `<button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-ip="${skywriterEscape(allocation.id)}" data-skywriter-ip-address="${skywriterEscape(allocation.address || allocation.id)}">${escapeHtml(t('pages.skywriter.delete'))}</button>`}` : ''}</td>
+  </tr>`;
+}
+
+function networkAclRowHtml(acl, canManage) {
+  const ports = acl.portMin !== null && acl.portMin !== undefined ? `${acl.portMin}${acl.portMax !== null && acl.portMax !== undefined ? '-' + acl.portMax : ''}` : '-';
+  return `<tr data-skywriter-network-acl-row="${skywriterEscape(acl.id)}">
+    <td><span class="fw-semibold">${skywriterEscape(acl.name)}</span>${acl.description ? `<div class="small text-body-secondary">${skywriterEscape(acl.description)}</div>` : ''}</td>
+    <td>${skywriterEscape(acl.networkName || acl.networkId || '-')}</td>
+    <td>${skywriterEscape(acl.directionLabel || acl.direction || '-')}</td>
+    <td>${escapeHtml(String(acl.actionLabel || acl.action || '-'))}</td>
+    <td>${skywriterEscape(acl.protocolLabel || acl.protocol || '-')}</td>
+    <td class="tt-mono small">${skywriterEscape(acl.cidr || '-')} / ${skywriterEscape(ports)}</td>
+    <td class="text-end">${skywriterEscape(String(acl.priority ?? 0))}</td>
+    <td>${acl.enabled ? badge(t('pages.skywriter.enabled'), 'success') : badge(t('pages.skywriter.disabled'), 'secondary')}</td>
+    <td class="text-end text-nowrap">${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-edit-network-acl="${skywriterEscape(acl.id)}">${escapeHtml(t('pages.skywriter.edit'))}</button> <button type="button" class="btn btn-outline-danger btn-sm" data-skywriter-delete-network-acl="${skywriterEscape(acl.id)}" data-skywriter-acl-name="${skywriterEscape(acl.name)}">${escapeHtml(t('pages.skywriter.delete'))}</button>` : ''}</td>
+  </tr>`;
+}
+
+async function openFabricProfileModal(profile = null, done = null) {
+  try {
+    const values = profile ? { name: profile.name || '', provider: profile.provider || 'ovn', status: profile.status || 'active', description: profile.description || '' } : {};
+    const result = await openFormModal({
+      title: profile ? t('pages.skywriter.editFabricProfile') : t('pages.skywriter.addFabricProfile'),
+      formName: 'skywriter_fabric_profile', values,
+      submitLabel: profile ? t('pages.skywriter.saveFabricProfile') : t('pages.skywriter.addFabricProfile'),
+      onSubmit: async (payload) => (profile ? dataSource.updateSkywriterFabricProfile(profile.id, payload) : dataSource.createSkywriterFabricProfile(payload)),
+    });
+    if (!result) return;
+    toast(t(profile ? 'pages.skywriter.fabricProfileUpdated' : 'pages.skywriter.fabricProfileCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openNetworkModal(network = null, done = null) {
+  try {
+    const values = network ? { name: network.name || '', siteId: network.siteId || '', fabricProfileId: network.fabricProfileId || '', vlan: network.vlan ?? '', mtu: network.mtu ?? 1500, status: network.status || 'active', description: network.description || '' } : {};
+    const result = await openFormModal({
+      title: network ? t('pages.skywriter.editNetwork') : t('pages.skywriter.createNetwork'),
+      formName: 'skywriter_network', values,
+      submitLabel: network ? t('pages.skywriter.saveNetwork') : t('pages.skywriter.createNetwork'),
+      onSubmit: async (payload) => (network ? dataSource.updateSkywriterNetwork(network.id, payload) : dataSource.createSkywriterNetwork(payload)),
+    });
+    if (!result) return;
+    toast(t(network ? 'pages.skywriter.networkUpdated' : 'pages.skywriter.networkCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openSubnetModal(subnet = null, done = null) {
+  try {
+    const values = subnet ? {
+      name: subnet.name || '', networkId: subnet.networkId || '', cidr: subnet.cidr || '', gateway: subnet.gateway || '',
+      dnsServers: Array.isArray(subnet.dnsServers) ? subnet.dnsServers.join('\n') : '',
+      allocationStart: subnet.allocationStart || '', allocationEnd: subnet.allocationEnd || '',
+      dhcpEnabled: subnet.dhcpEnabled !== false, status: subnet.status || 'active', description: subnet.description || '',
+    } : {};
+    const result = await openFormModal({
+      title: subnet ? t('pages.skywriter.editSubnet') : t('pages.skywriter.createSubnet'),
+      formName: 'skywriter_subnet', values,
+      submitLabel: subnet ? t('pages.skywriter.saveSubnet') : t('pages.skywriter.createSubnet'),
+      onSubmit: async (payload) => {
+        const body = {
+          ...payload,
+          dnsServers: String(payload.dnsServers || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean),
+          dhcpEnabled: Boolean(payload.dhcpEnabled),
+        };
+        return subnet ? dataSource.updateSkywriterSubnet(subnet.id, body) : dataSource.createSkywriterSubnet(body);
+      },
+    });
+    if (!result) return;
+    toast(t(subnet ? 'pages.skywriter.subnetUpdated' : 'pages.skywriter.subnetCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openIpAllocationModal(done = null) {
+  try {
+    const result = await openFormModal({
+      title: t('pages.skywriter.allocateIp'),
+      formName: 'skywriter_ip_allocation', values: {},
+      submitLabel: t('pages.skywriter.allocateIp'),
+      onSubmit: async (payload) => dataSource.allocateSkywriterIp(payload),
+    });
+    if (!result) return;
+    toast(t('pages.skywriter.ipAllocated', { address: String(result.address || '') }), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function openNetworkAclModal(acl = null, done = null) {
+  try {
+    const values = acl ? {
+      name: acl.name || '', networkId: acl.networkId || '', direction: acl.direction || 'ingress', action: acl.action || 'allow',
+      protocol: acl.protocol || 'any', cidr: acl.cidr || '', portMin: acl.portMin ?? '', portMax: acl.portMax ?? '',
+      priority: acl.priority ?? 1000, securityGroup: acl.securityGroup || '', enabled: acl.enabled !== false, description: acl.description || '',
+    } : {};
+    const result = await openFormModal({
+      title: acl ? t('pages.skywriter.editNetworkAcl') : t('pages.skywriter.createNetworkAcl'),
+      formName: 'skywriter_network_acl', values,
+      submitLabel: acl ? t('pages.skywriter.saveNetworkAcl') : t('pages.skywriter.createNetworkAcl'),
+      onSubmit: async (payload) => (acl ? dataSource.updateSkywriterNetworkAcl(acl.id, { ...payload, enabled: Boolean(payload.enabled) }) : dataSource.createSkywriterNetworkAcl({ ...payload, enabled: Boolean(payload.enabled) })),
+    });
+    if (!result) return;
+    toast(t(acl ? 'pages.skywriter.networkAclUpdated' : 'pages.skywriter.networkAclCreated'), { type: 'success', title: t('pages.skywriter.title') });
+    if (typeof done === 'function') await done(result);
+  } catch (error) { toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+}
+
+async function renderNetworks(shell) {
+  const load = async () => {
+    const [fabricRes, networkRes, subnetRes, allocationRes, aclRes] = await Promise.allSettled([
+      dataSource.listSkywriterFabricProfiles({}),
+      dataSource.listSkywriterNetworks({}),
+      dataSource.listSkywriterSubnets({}),
+      dataSource.listSkywriterIpAllocations({}),
+      dataSource.listSkywriterNetworkAcls({}),
+    ]);
+    if (networkRes.status === 'rejected') throw networkRes.reason;
+    const networkData = networkRes.value || {};
+    const fabrics = fabricRes.status === 'fulfilled' ? (fabricRes.value?.items || []) : [];
+    const networks = Array.isArray(networkData.items) ? networkData.items : [];
+    const subnets = subnetRes.status === 'fulfilled' ? (subnetRes.value?.items || []) : [];
+    const allocations = allocationRes.status === 'fulfilled' ? (allocationRes.value?.items || []) : [];
+    const acls = aclRes.status === 'fulfilled' ? (aclRes.value?.items || []) : [];
+    const canManage = Boolean(networkData.permissions?.canManageNetworks || subnetRes.value?.permissions?.canManageNetworks || fabricRes.value?.permissions?.canManageNetworks || allocationRes.value?.permissions?.canManageNetworks || aclRes.value?.permissions?.canManageNetworks);
+    shell.setHeader({
+      title: t('pages.skywriter.networks.title'),
+      subtitle: t('pages.skywriter.networks.subtitle'),
+      actionsHtml: `<button type="button" class="btn btn-outline-secondary btn-sm" data-skywriter-refresh><i class="bi bi-arrow-clockwise me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.refresh'))}</button>${canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-subnet><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createSubnet'))}</button><button type="button" class="btn btn-primary btn-sm" data-skywriter-create-network><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createNetwork'))}</button>` : ''}`,
+    });
+    shell.contentEl.innerHTML = `<div data-skywriter-networks-page>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-fabric-profiles>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-2 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.fabricProfiles.title'))} (${fabrics.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.fabricProfiles.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-add-fabric-profile><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.addFabricProfile'))}</button>` : '' })}
+        <div class="tt-card-body">${fabrics.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.fabricProfiles.colProvider'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.networks.title'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${fabrics.map((row) => fabricProfileRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-diagram-2', contentHtml: escapeHtml(t('pages.skywriter.fabricProfiles.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-networks>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-diagram-3 me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.networks.title'))} (${networks.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.networks.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-network-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createNetwork'))}</button>` : '' })}
+        <div class="tt-card-body">${networks.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colSite'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networks.colFabric'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.networks.colVlan'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.networks.colMtu'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${networks.map((row) => networkRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-diagram-3', contentHtml: escapeHtml(t('pages.skywriter.networks.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-subnets>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-hdd-network me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.subnets.title'))} (${subnets.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.subnets.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-subnet-card><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createSubnet'))}</button>` : '' })}
+        <div class="tt-card-body">${subnets.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.subnets.colNetwork'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.subnets.colCidr'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.subnets.colGateway'))}</th><th scope="col">DNS</th><th scope="col">DHCP</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${subnets.map((row) => subnetRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-hdd-network', contentHtml: escapeHtml(t('pages.skywriter.subnets.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-ip-allocations>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-ethernet me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.ipAllocations.title'))} (${allocations.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.ipAllocations.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-allocate-ip><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.allocateIp'))}</button>` : '' })}
+        <div class="tt-card-body">${allocations.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">IP</th><th scope="col">${escapeHtml(t('pages.skywriter.subnets.title'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colResource'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.ipAllocations.colLabel'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${allocations.map((row) => ipAllocationRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-ethernet', contentHtml: escapeHtml(t('pages.skywriter.ipAllocations.empty')) })}</div>
+      </section>
+      <section class="tt-card tt-table-card mb-3" data-skywriter-network-acls>
+        ${renderCardHead({ titleHtml: `<i class="bi bi-shield-lock me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.networkAcls.title'))} (${acls.length})`, subtitleHtml: escapeHtml(t('pages.skywriter.networkAcls.subtitle')), actionsHtml: canManage ? `<button type="button" class="btn btn-outline-primary btn-sm" data-skywriter-create-network-acl><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>${escapeHtml(t('pages.skywriter.createNetworkAcl'))}</button>` : '' })}
+        <div class="tt-card-body">${acls.length ? `<div class="table-responsive"><table class="table table-sm tt-table align-middle mb-0"><thead><tr><th scope="col">${escapeHtml(t('pages.skywriter.colName'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colNetwork'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colDirection'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colAction'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colProtocol'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.networkAcls.colCidrPorts'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.networkAcls.colPriority'))}</th><th scope="col">${escapeHtml(t('pages.skywriter.colStatus'))}</th><th scope="col" class="text-end">${escapeHtml(t('pages.skywriter.colActions'))}</th></tr></thead><tbody>${acls.map((row) => networkAclRowHtml(row, canManage)).join('')}</tbody></table></div>` : renderEmptyState({ icon: 'bi-shield-lock', contentHtml: escapeHtml(t('pages.skywriter.networkAcls.empty')) })}</div>
+      </section>
+    </div>`;
+    const reload = () => load().catch(showLoadFailed);
+    shell.actionsEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.contentEl.querySelector('[data-skywriter-refresh]')?.addEventListener('click', reload);
+    shell.actionsEl.querySelector('[data-skywriter-create-network]')?.addEventListener('click', () => openNetworkModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-network-card]')?.addEventListener('click', () => openNetworkModal(null, reload));
+    shell.actionsEl.querySelector('[data-skywriter-create-subnet]')?.addEventListener('click', () => openSubnetModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-create-subnet-card]')?.addEventListener('click', () => openSubnetModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-add-fabric-profile]')?.addEventListener('click', () => openFabricProfileModal(null, reload));
+    shell.contentEl.querySelector('[data-skywriter-allocate-ip]')?.addEventListener('click', () => openIpAllocationModal(reload));
+    shell.contentEl.querySelector('[data-skywriter-create-network-acl]')?.addEventListener('click', () => openNetworkAclModal(null, reload));
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-fabric-profile]').forEach((button) => {
+      const row = fabrics.find((item) => item.id === button.dataset.skywriterEditFabricProfile);
+      if (row) button.addEventListener('click', () => openFabricProfileModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-network]').forEach((button) => {
+      const row = networks.find((item) => item.id === button.dataset.skywriterEditNetwork);
+      if (row) button.addEventListener('click', () => openNetworkModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-subnet]').forEach((button) => {
+      const row = subnets.find((item) => item.id === button.dataset.skywriterEditSubnet);
+      if (row) button.addEventListener('click', () => openSubnetModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-edit-network-acl]').forEach((button) => {
+      const row = acls.find((item) => item.id === button.dataset.skywriterEditNetworkAcl);
+      if (row) button.addEventListener('click', () => openNetworkAclModal(row, reload));
+    });
+    shell.contentEl.querySelectorAll('[data-skywriter-release-ip]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          await dataSource.releaseSkywriterIp(button.dataset.skywriterReleaseIp, {});
+          toast(t('pages.skywriter.ipReleased'), { type: 'success', title: t('pages.skywriter.title') });
+          await reload();
+        } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+      });
+    });
+    const bindDelete = (selector, attr, nameAttr, messageKey, titleKey, action, toastKey) => {
+      shell.contentEl.querySelectorAll(selector).forEach((button) => {
+        button.addEventListener('click', async () => {
+          const id = button.dataset[attr];
+          const name = button.dataset[nameAttr] || id;
+          const ok = await confirmDialog({ title: t(titleKey), message: t(messageKey, { name }), confirmLabel: t('pages.skywriter.delete'), variant: 'danger' });
+          if (!ok) return;
+          button.disabled = true;
+          try {
+            await action(id);
+            toast(t(toastKey), { type: 'success', title: t('pages.skywriter.title') });
+            await reload();
+          } catch (error) { button.disabled = false; toast(error?.message || t('pages.skywriter.networkActionFailed'), { type: 'danger', title: t('pages.skywriter.title') }); }
+        });
+      });
+    };
+    bindDelete('[data-skywriter-delete-fabric-profile]', 'skywriterDeleteFabricProfile', 'skywriterProfileName', 'pages.skywriter.deleteFabricProfileMessage', 'pages.skywriter.deleteFabricProfileTitle', (id) => dataSource.deleteSkywriterFabricProfile(id), 'pages.skywriter.fabricProfileDeleted');
+    bindDelete('[data-skywriter-delete-network]', 'skywriterDeleteNetwork', 'skywriterNetworkName', 'pages.skywriter.deleteNetworkMessage', 'pages.skywriter.deleteNetworkTitle', (id) => dataSource.deleteSkywriterNetwork(id, {}), 'pages.skywriter.networkDeleted');
+    bindDelete('[data-skywriter-delete-subnet]', 'skywriterDeleteSubnet', 'skywriterSubnetName', 'pages.skywriter.deleteSubnetMessage', 'pages.skywriter.deleteSubnetTitle', (id) => dataSource.deleteSkywriterSubnet(id, {}), 'pages.skywriter.subnetDeleted');
+    bindDelete('[data-skywriter-delete-network-acl]', 'skywriterDeleteNetworkAcl', 'skywriterAclName', 'pages.skywriter.deleteNetworkAclMessage', 'pages.skywriter.deleteNetworkAclTitle', (id) => dataSource.deleteSkywriterNetworkAcl(id), 'pages.skywriter.networkAclDeleted');
+    bindDelete('[data-skywriter-delete-ip]', 'skywriterDeleteIp', 'skywriterIpAddress', 'pages.skywriter.deleteIpMessage', 'pages.skywriter.deleteIpTitle', (id) => dataSource.deleteSkywriterIpAllocation(id, {}), 'pages.skywriter.ipDeleted');
+  };
+  const showLoadFailed = (error) => {
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.networks.loadFailed'));
+  };
+  try {
+    await load();
+  } catch (error) {
+    if (errorStatus(error) === 403) throw error;
+    shell.contentEl.innerHTML = pageErrorHtml(error, t('pages.skywriter.networks.loadFailed'));
+  }
+}
+
 function renderPlaceholder(shell, sectionKey) {
   const entry = PLACEHOLDER_SECTIONS[sectionKey] || PLACEHOLDER_SECTIONS.hosts;
   shell.setHeader({
@@ -1155,6 +1720,8 @@ export async function renderSkywriterPage(ctx = {}) {
     else if (operationMatch) await renderOperationDetail(shell, decodeURIComponent(operationMatch[1]));
     else if (path === '/skywriter/sites') await renderSites(shell, ctx);
     else if (path === '/skywriter/hosts') await renderHosts(shell, ctx);
+    else if (path === '/skywriter/storage') await renderStorage(shell);
+    else if (path === '/skywriter/networks') await renderNetworks(shell);
     else if (path === '/skywriter/operations') await renderOperations(shell);
     else if (path === '/skywriter/audit-log') await renderAuditLog(shell);
     else if (path === '/skywriter' || path === '/skywriter/') await renderOverview(shell, ctx);

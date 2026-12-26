@@ -24,6 +24,14 @@ const STATUS_TONES = {
   active: 'success',
   planned: 'secondary',
   linked: 'info',
+  available: 'success',
+  attached: 'info',
+  reserved: 'info',
+  allocated: 'success',
+  released: 'dark',
+  deleted: 'dark',
+  enabled: 'success',
+  disabled: 'dark',
 };
 
 export function skywriterStatusTone(status) {
@@ -38,6 +46,8 @@ export function skywriterStatusBadge(status, label = '') {
     queued: 'bi-hourglass', pending: 'bi-hourglass', retired: 'bi-archive', cancelled: 'bi-slash-circle',
     discovered: 'bi-search', quarantined: 'bi-shield-exclamation', enrolled: 'bi-person-check',
     available: 'bi-check2', assigned: 'bi-diagram-2', maintenance: 'bi-tools',
+    attached: 'bi-link-45deg', reserved: 'bi-hourglass', allocated: 'bi-check-circle',
+    released: 'bi-unlock', deleted: 'bi-trash', enabled: 'bi-check-circle', disabled: 'bi-slash-circle',
   };
   return badge(label || key || '-', skywriterStatusTone(key), icons[key] || null);
 }

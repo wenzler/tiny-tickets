@@ -1,0 +1,169 @@
+{
+  "id": "skywriter_subnet",
+  "title": {
+    "en": "Skywriter subnet",
+    "de": "Skywriter-Subnetz",
+    "ru": "Подсеть Skywriter"
+  },
+  "description": {
+    "en": "A platform subnet under a network with CIDR, gateway, DNS, allocation range and collision validation.",
+    "de": "Ein Plattform-Subnetz unter einem Netzwerk mit CIDR-, Gateway-, DNS-, Allokationsbereichs- und Kollisionsprüfung.",
+    "ru": "Подсеть платформы в сети с проверкой CIDR, шлюза, DNS, диапазона выделения и пересечений."
+  },
+  "submitLabel": {
+    "en": "Save subnet",
+    "de": "Subnetz speichern",
+    "ru": "Сохранить подсеть"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "networkId",
+      "label": {
+        "en": "Network",
+        "de": "Netzwerk",
+        "ru": "Сеть"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterNetworks",
+      "emptyOption": {
+        "en": "Select a network",
+        "de": "Netzwerk auswählen",
+        "ru": "Выберите сеть"
+      }
+    },
+    {
+      "name": "cidr",
+      "label": {
+        "en": "CIDR",
+        "de": "CIDR",
+        "ru": "CIDR"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "maxLength": 64,
+      "placeholder": {
+        "en": "e.g. 10.20.0.0/24",
+        "de": "z.B. 10.20.0.0/24",
+        "ru": "напр. 10.20.0.0/24"
+      },
+      "help": {
+        "en": "Canonical IPv4 or IPv6 network address; overlapping subnets in the same network are rejected.",
+        "de": "Kanonische IPv4- oder IPv6-Netzwerkadresse; überlappende Subnetze im selben Netzwerk werden abgelehnt.",
+        "ru": "Канонический сетевой адрес IPv4 или IPv6; пересекающиеся подсети в одной сети отклоняются."
+      }
+    },
+    {
+      "name": "gateway",
+      "label": {
+        "en": "Gateway",
+        "de": "Gateway",
+        "ru": "Шлюз"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 64,
+      "placeholder": {
+        "en": "e.g. 10.20.0.1",
+        "de": "z.B. 10.20.0.1",
+        "ru": "напр. 10.20.0.1"
+      }
+    },
+    {
+      "name": "dnsServers",
+      "label": {
+        "en": "DNS servers",
+        "de": "DNS-Server",
+        "ru": "DNS-серверы"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 500,
+      "rows": 2,
+      "placeholder": {
+        "en": "One IP address per line",
+        "de": "Eine IP-Adresse pro Zeile",
+        "ru": "Один IP-адрес в строке"
+      }
+    },
+    {
+      "name": "allocationStart",
+      "label": {
+        "en": "Allocation range start",
+        "de": "Beginn des Allokationsbereichs",
+        "ru": "Начало диапазона выделения"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 64
+    },
+    {
+      "name": "allocationEnd",
+      "label": {
+        "en": "Allocation range end",
+        "de": "Ende des Allokationsbereichs",
+        "ru": "Конец диапазона выделения"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 64
+    },
+    {
+      "name": "dhcpEnabled",
+      "label": {
+        "en": "DHCP enabled",
+        "de": "DHCP aktiviert",
+        "ru": "DHCP включён"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterNetworkStatuses",
+      "default": "active"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

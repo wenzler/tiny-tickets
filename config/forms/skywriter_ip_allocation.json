@@ -1,0 +1,95 @@
+{
+  "id": "skywriter_ip_allocation",
+  "title": {
+    "en": "Skywriter IP allocation",
+    "de": "Skywriter-IP-Allokation",
+    "ru": "Выделение IP Skywriter"
+  },
+  "description": {
+    "en": "Allocate an IP address intent from a platform subnet; leave the address empty to pick the next free address in an IPv4 subnet.",
+    "de": "Weist eine IP-Adressabsicht aus einem Plattform-Subnetz zu; leer lassen, um die nächste freie Adresse in einem IPv4-Subnetz zu wählen.",
+    "ru": "Выделить намерение IP-адреса из подсети платформы; оставьте адрес пустым для выбора следующего свободного адреса в подсети IPv4."
+  },
+  "submitLabel": {
+    "en": "Allocate IP",
+    "de": "IP zuweisen",
+    "ru": "Выделить IP"
+  },
+  "fields": [
+    {
+      "name": "subnetId",
+      "label": {
+        "en": "Subnet",
+        "de": "Subnetz",
+        "ru": "Подсеть"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSubnets",
+      "emptyOption": {
+        "en": "Select a subnet",
+        "de": "Subnetz auswählen",
+        "ru": "Выберите подсеть"
+      }
+    },
+    {
+      "name": "address",
+      "label": {
+        "en": "Address",
+        "de": "Adresse",
+        "ru": "Адрес"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 64,
+      "placeholder": {
+        "en": "Optional for IPv4; required for IPv6",
+        "de": "Optional für IPv4; für IPv6 erforderlich",
+        "ru": "Необязательно для IPv4; обязательно для IPv6"
+      }
+    },
+    {
+      "name": "resourceType",
+      "label": {
+        "en": "Resource type",
+        "de": "Ressourcentyp",
+        "ru": "Тип ресурса"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 80,
+      "placeholder": {
+        "en": "e.g. virtual_machine",
+        "de": "z.B. virtual_machine",
+        "ru": "напр. virtual_machine"
+      }
+    },
+    {
+      "name": "resourceId",
+      "label": {
+        "en": "Resource ID",
+        "de": "Ressourcen-ID",
+        "ru": "ID ресурса"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 160
+    },
+    {
+      "name": "label",
+      "label": {
+        "en": "Label",
+        "de": "Bezeichnung",
+        "ru": "Метка"
+      },
+      "type": "text",
+      "col": 12,
+      "required": false,
+      "maxLength": 160
+    }
+  ]
+}

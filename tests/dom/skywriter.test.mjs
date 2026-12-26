@@ -401,6 +401,237 @@ test('Skywriter hosts list, ILA pointer, host form and lifecycle detail actions 
   assert.equal(reimaged[0], 'swh_1');
 });
 
+test('Skywriter storage page renders clusters, pools, volumes, snapshots and quotas and calls storage APIs', async () => {
+  const forms = {
+    skywriter_storage_pool: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_storage_pool.json', import.meta.url), 'utf8')),
+    skywriter_volume: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_volume.json', import.meta.url), 'utf8')),
+    skywriter_volume_clone: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_volume_clone.json', import.meta.url), 'utf8')),
+    skywriter_snapshot: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_snapshot.json', import.meta.url), 'utf8')),
+    skywriter_quota: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_quota.json', import.meta.url), 'utf8')),
+    skywriter_quota_evaluate: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_quota_evaluate.json', import.meta.url), 'utf8')),
+  };
+  const createdPools = [];
+  const createdVolumes = [];
+  const createdSnapshots = [];
+  const clonedVolumes = [];
+  const evaluated = [];
+  const deletedSnapshots = [];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Frankfurt DC 1' }];
+  store.state.meta.skywriterStorageClusters = [{ id: 'swstc_1', name: 'Ceph Primary', siteId: 'sws_1' }];
+  store.state.meta.skywriterStoragePools = [{ id: 'swsp_1', name: 'ceph-fast', storageClusterId: 'swstc_1', siteName: 'Frankfurt DC 1', status: 'active', label: 'ceph-fast' }];
+  store.state.meta.skywriterStorageBackends = [{ id: 'ceph', label: 'Ceph' }];
+  store.state.meta.skywriterStorageStatuses = [{ id: 'active', label: 'Active' }];
+  store.state.meta.skywriterStorageDeviceClasses = [{ id: 'nvme', label: 'NVMe' }, { id: 'ssd', label: 'SSD' }];
+  store.state.meta.skywriterVolumeStatuses = [{ id: 'available', label: 'Available' }];
+  store.state.meta.skywriterSnapshotStatuses = [{ id: 'available', label: 'Available' }];
+  store.state.meta.skywriterQuotaResourceTypes = [{ id: 'storage_gib', label: 'Volume storage (GiB)' }];
+  store.state.meta.skywriterQuotaStatuses = [{ id: 'active', label: 'Active' }];
+
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    listSkywriterStorageClusters: async () => ({ items: [{ id: 'swstc_1', name: 'Ceph Primary', siteName: 'Frankfurt DC 1', siteId: 'sws_1', backend: 'ceph', backendLabel: 'Ceph', status: 'active', statusLabel: 'Active', poolCount: 1, desiredGeneration: 1, observedGeneration: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageStorage: true } }),
+    listSkywriterStoragePools: async () => ({ items: [{ id: 'swsp_1', name: 'ceph-fast', storageClusterId: 'swstc_1', storageClusterName: 'Ceph Primary', siteName: 'Frankfurt DC 1', deviceClass: 'nvme', deviceClassLabel: 'NVMe', replication: 3, capacityGiB: 2048, status: 'active', statusLabel: 'Active', desiredGeneration: 1, observedGeneration: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageStorage: true } }),
+    listSkywriterVolumes: async () => ({ items: [{ id: 'swvol_1', name: 'Root Volume', storagePoolId: 'swsp_1', storagePoolName: 'ceph-fast', siteName: 'Frankfurt DC 1', sizeGiB: 30, iops: 3000, encrypted: true, status: 'available', statusLabel: 'Available', desiredGeneration: 2, observedGeneration: 2, access: { update: true, delete: true } }], total: 1, permissions: { canManageStorage: true } }),
+    listSkywriterSnapshots: async () => ({ items: [{ id: 'swsnap_1', name: 'Root Snap', volumeId: 'swvol_1', volumeName: 'Root Volume', storagePoolId: 'swsp_1', sizeGiB: 30, status: 'available', statusLabel: 'Available', access: { delete: true } }], total: 1, permissions: { canManageStorage: true } }),
+    listSkywriterQuotas: async () => ({ items: [{ id: 'swquo_1', name: 'Storage Quota', resourceType: 'storage_gib', resourceTypeLabel: 'Volume storage (GiB)', unit: 'gib_month', limitValue: 50, currentUsage: 60, remaining: 0, exceeded: true, status: 'active', statusLabel: 'Active', access: { update: true, delete: true } }], total: 1, permissions: { canManageStorage: true } }),
+    createSkywriterStoragePool: async (payload) => { createdPools.push(payload); return { id: 'swsp_new', ...payload, status: 'active' }; },
+    createSkywriterVolume: async (payload) => { createdVolumes.push(payload); return { id: 'swvol_new', ...payload, status: 'available' }; },
+    createSkywriterSnapshot: async (payload) => { createdSnapshots.push(payload); return { id: 'swsnap_new', ...payload, status: 'available' }; },
+    cloneSkywriterVolume: async (id, payload) => { clonedVolumes.push({ id, payload }); return { id: 'swvol_clone', ...payload, status: 'available' }; },
+    evaluateSkywriterQuota: async (id, payload) => { evaluated.push({ id, payload }); return { admitted: false, currentUsage: 60, requested: Number(payload.amount || 0), projected: 60 + Number(payload.amount || 0), limit: 50 }; },
+    deleteSkywriterSnapshot: async (id) => { deletedSnapshots.push(id); return { id, deleted: true }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/storage', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-storage-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="storage"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-storage-cluster-row="swstc_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-storage-pool-row="swsp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-volume-row="swvol_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-snapshot-row="swsnap_1"]'));
+  const quotaRow = page.querySelector('[data-skywriter-quota-row="swquo_1"]');
+  assert.ok(quotaRow);
+  assert.match(quotaRow.textContent, /Exceeded/);
+  assert.ok(quotaRow.textContent.includes('60'));
+
+  // Create pool modal.
+  document.querySelector('[data-skywriter-create-pool]').click();
+  const poolModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => poolModal.querySelector('input[name="name"]'));
+  poolModal.querySelector('input[name="name"]').value = 'ceph-new';
+  poolModal.querySelector('select[name="storageClusterId"]').value = 'swstc_1';
+  poolModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdPools.length === 1);
+  assert.equal(createdPools[0].name, 'ceph-new');
+  assert.equal(createdPools[0].storageClusterId, 'swstc_1');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Create volume modal.
+  document.querySelector('[data-skywriter-create-volume]').click();
+  const volumeModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => volumeModal.querySelector('input[name="name"]'));
+  volumeModal.querySelector('input[name="name"]').value = 'Data Volume';
+  volumeModal.querySelector('select[name="storagePoolId"]').value = 'swsp_1';
+  volumeModal.querySelector('input[name="sizeGiB"]').value = '20';
+  volumeModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdVolumes.length === 1);
+  assert.equal(createdVolumes[0].name, 'Data Volume');
+  assert.equal(createdVolumes[0].storagePoolId, 'swsp_1');
+  assert.equal(createdVolumes[0].sizeGiB, 20);
+  assert.equal(createdVolumes[0].encrypted, true);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Snapshot action from a volume pre-fills volumeId.
+  document.querySelector('[data-skywriter-snapshot-volume="swvol_1"]').click();
+  const snapshotModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => snapshotModal.querySelector('input[name="name"]'));
+  assert.equal(snapshotModal.querySelector('select[name="volumeId"]').value, 'swvol_1');
+  snapshotModal.querySelector('input[name="name"]').value = 'Before patch';
+  snapshotModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdSnapshots.length === 1);
+  assert.equal(createdSnapshots[0].volumeId, 'swvol_1');
+  assert.equal(createdSnapshots[0].name, 'Before patch');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Clone volume modal.
+  document.querySelector('[data-skywriter-clone-volume="swvol_1"]').click();
+  const cloneModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => cloneModal.querySelector('input[name="name"]'));
+  cloneModal.querySelector('input[name="name"]').value = 'Root Volume Clone';
+  cloneModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => clonedVolumes.length === 1);
+  assert.equal(clonedVolumes[0].id, 'swvol_1');
+  assert.equal(clonedVolumes[0].payload.name, 'Root Volume Clone');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  // Quota evaluation and snapshot delete confirmation.
+  document.querySelector('[data-skywriter-evaluate-quota="swquo_1"]').click();
+  const evalModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => evalModal.querySelector('input[name="amount"]'));
+  evalModal.querySelector('input[name="amount"]').value = '5';
+  evalModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => evaluated.length === 1);
+  assert.equal(evaluated[0].id, 'swquo_1');
+  assert.equal(evaluated[0].payload.amount, 5);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-skywriter-delete-snapshot="swsnap_1"]').click();
+  const confirm = await waitFor(() => document.querySelector('.modal.show'));
+  confirm.querySelector('[data-confirm]').click();
+  await waitFor(() => deletedSnapshots.length === 1);
+  assert.equal(deletedSnapshots[0], 'swsnap_1');
+});
+
+test('Skywriter networks page renders fabric profiles, networks, subnets, IP allocations and ACLs and calls network APIs', async () => {
+  const forms = {
+    skywriter_network: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_network.json', import.meta.url), 'utf8')),
+    skywriter_subnet: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_subnet.json', import.meta.url), 'utf8')),
+    skywriter_ip_allocation: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_ip_allocation.json', import.meta.url), 'utf8')),
+    skywriter_network_acl: JSON.parse(fs.readFileSync(new URL('../../config/forms/skywriter_network_acl.json', import.meta.url), 'utf8')),
+  };
+  const createdNetworks = [];
+  const createdSubnets = [];
+  const allocated = [];
+  const released = [];
+  const createdAcls = [];
+  store.state.meta.skywriterSites = [{ id: 'sws_1', name: 'Leeds DC' }];
+  store.state.meta.skywriterFabricProfiles = [{ id: 'swfp_1', name: 'OVN Primary', provider: 'ovn' }];
+  store.state.meta.skywriterNetworks = [{ id: 'swnet_1', name: 'Tenant Transport', siteId: 'sws_1' }];
+  store.state.meta.skywriterSubnets = [{ id: 'swsub_1', name: 'Transport Subnet', networkId: 'swnet_1', cidr: '10.10.0.0/24', label: 'Transport Subnet (10.10.0.0/24)' }];
+  store.state.meta.skywriterNetworkStatuses = [{ id: 'active', label: 'Active' }];
+  store.state.meta.skywriterFabricProviders = [{ id: 'ovn', label: 'OVN' }];
+  store.state.meta.skywriterAclDirections = [{ id: 'ingress', label: 'Ingress' }];
+  store.state.meta.skywriterAclActions = [{ id: 'allow', label: 'Allow' }];
+  store.state.meta.skywriterAclProtocols = [{ id: 'tcp', label: 'TCP' }, { id: 'any', label: 'Any' }];
+  store.state.meta.skywriterIpAllocationStatuses = [{ id: 'allocated', label: 'Allocated' }];
+
+  stubDataSource({
+    getForm: async (name) => forms[name] || siteForm,
+    listSkywriterFabricProfiles: async () => ({ items: [{ id: 'swfp_1', name: 'OVN Primary', provider: 'ovn', providerLabel: 'OVN', status: 'active', statusLabel: 'Active', networkCount: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageNetworks: true } }),
+    listSkywriterNetworks: async () => ({ items: [{ id: 'swnet_1', name: 'Tenant Transport', siteId: 'sws_1', siteName: 'Leeds DC', fabricProfileId: 'swfp_1', fabricProfileName: 'OVN Primary', vlan: 120, mtu: 1500, status: 'active', statusLabel: 'Active', subnetCount: 1, desiredGeneration: 1, observedGeneration: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageNetworks: true } }),
+    listSkywriterSubnets: async () => ({ items: [{ id: 'swsub_1', name: 'Transport Subnet', networkId: 'swnet_1', networkName: 'Tenant Transport', siteName: 'Leeds DC', cidr: '10.10.0.0/24', gateway: '10.10.0.1', dnsServers: ['1.1.1.1'], allocationStart: '10.10.0.10', allocationEnd: '10.10.0.20', dhcpEnabled: true, status: 'active', statusLabel: 'Active', allocationCount: 1, access: { update: true, delete: true } }], total: 1, permissions: { canManageNetworks: true } }),
+    listSkywriterIpAllocations: async () => ({ items: [{ id: 'swip_1', address: '10.10.0.10', subnetId: 'swsub_1', subnetName: 'Transport Subnet', networkId: 'swnet_1', networkName: 'Tenant Transport', resourceType: 'virtual_machine', resourceId: 'vm-1', label: 'Web VM', status: 'allocated', statusLabel: 'Allocated', access: { delete: true } }], total: 1, permissions: { canManageNetworks: true } }),
+    listSkywriterNetworkAcls: async () => ({ items: [{ id: 'swacl_1', name: 'Web Ingress', networkId: 'swnet_1', networkName: 'Tenant Transport', direction: 'ingress', directionLabel: 'Ingress', action: 'allow', actionLabel: 'Allow', protocol: 'tcp', protocolLabel: 'TCP', cidr: '10.10.0.0/24', portMin: 80, portMax: 443, priority: 100, enabled: true, access: { update: true, delete: true } }], total: 1, permissions: { canManageNetworks: true } }),
+    createSkywriterNetwork: async (payload) => { createdNetworks.push(payload); return { id: 'swnet_new', ...payload, status: 'active' }; },
+    createSkywriterSubnet: async (payload) => { createdSubnets.push(payload); return { id: 'swsub_new', ...payload, status: 'active' }; },
+    allocateSkywriterIp: async (payload) => { allocated.push(payload); return { id: 'swip_new', ...payload, address: payload.address || '10.10.0.11', status: 'allocated' }; },
+    releaseSkywriterIp: async (id) => { released.push(id); return { id, status: 'released' }; },
+    createSkywriterNetworkAcl: async (payload) => { createdAcls.push(payload); return { id: 'swacl_new', ...payload }; },
+  });
+
+  await renderSkywriterPage({ path: '/skywriter/networks', query: {}, isCurrent: () => true });
+  const page = await waitFor(() => document.querySelector('[data-skywriter-networks-page]'));
+  assert.equal(document.querySelector('.tt-sidebar [data-skywriter-nav="networks"].active') !== null, true);
+  assert.ok(page.querySelector('[data-skywriter-fabric-profile-row="swfp_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-network-row="swnet_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-subnet-row="swsub_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-ip-allocation-row="swip_1"]'));
+  assert.ok(page.querySelector('[data-skywriter-network-acl-row="swacl_1"]'));
+
+  document.querySelector('[data-skywriter-create-network]').click();
+  const netModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => netModal.querySelector('input[name="name"]'));
+  netModal.querySelector('input[name="name"]').value = 'Isolated Net';
+  netModal.querySelector('select[name="siteId"]').value = 'sws_1';
+  netModal.querySelector('select[name="fabricProfileId"]').value = 'swfp_1';
+  netModal.querySelector('input[name="vlan"]').value = '130';
+  netModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdNetworks.length === 1);
+  assert.equal(createdNetworks[0].name, 'Isolated Net');
+  assert.equal(createdNetworks[0].fabricProfileId, 'swfp_1');
+  assert.equal(createdNetworks[0].vlan, 130);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-skywriter-create-subnet]').click();
+  const subnetModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => subnetModal.querySelector('input[name="name"]'));
+  subnetModal.querySelector('input[name="name"]').value = 'New Subnet';
+  subnetModal.querySelector('select[name="networkId"]').value = 'swnet_1';
+  subnetModal.querySelector('input[name="cidr"]').value = '10.20.0.0/24';
+  subnetModal.querySelector('input[name="gateway"]').value = '10.20.0.1';
+  subnetModal.querySelector('textarea[name="dnsServers"]').value = '1.1.1.1\n8.8.8.8';
+  subnetModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdSubnets.length === 1);
+  assert.equal(createdSubnets[0].networkId, 'swnet_1');
+  assert.equal(createdSubnets[0].cidr, '10.20.0.0/24');
+  assert.deepEqual(createdSubnets[0].dnsServers, ['1.1.1.1', '8.8.8.8']);
+  assert.equal(createdSubnets[0].dhcpEnabled, true);
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-skywriter-allocate-ip]').click();
+  const ipModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => ipModal.querySelector('select[name="subnetId"]'));
+  ipModal.querySelector('select[name="subnetId"]').value = 'swsub_1';
+  ipModal.querySelector('input[name="address"]').value = '10.10.0.12';
+  ipModal.querySelector('input[name="resourceType"]').value = 'virtual_machine';
+  ipModal.querySelector('input[name="label"]').value = 'API VM';
+  ipModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => allocated.length === 1);
+  assert.equal(allocated[0].subnetId, 'swsub_1');
+  assert.equal(allocated[0].address, '10.10.0.12');
+  assert.equal(allocated[0].label, 'API VM');
+  await waitFor(() => !document.querySelector('.modal.show'));
+
+  document.querySelector('[data-skywriter-release-ip="swip_1"]').click();
+  await waitFor(() => released.length === 1);
+  assert.equal(released[0], 'swip_1');
+
+  document.querySelector('[data-skywriter-create-network-acl]').click();
+  const aclModal = await waitFor(() => document.querySelector('.modal.show'));
+  await waitFor(() => aclModal.querySelector('input[name="name"]'));
+  aclModal.querySelector('input[name="name"]').value = 'Web Deny';
+  aclModal.querySelector('select[name="networkId"]').value = 'swnet_1';
+  aclModal.querySelector('select[name="protocol"]').value = 'tcp';
+  aclModal.querySelector('input[name="cidr"]').value = '10.10.0.0/24';
+  aclModal.querySelector('input[name="portMin"]').value = '80';
+  aclModal.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+  await waitFor(() => createdAcls.length === 1);
+  assert.equal(createdAcls[0].name, 'Web Deny');
+  assert.equal(createdAcls[0].networkId, 'swnet_1');
+  assert.equal(createdAcls[0].protocol, 'tcp');
+  await waitFor(() => !document.querySelector('.modal.show'));
+});
+
 test('Skywriter placeholder sections, operation detail and error/plugin-disabled states are clear', async () => {
   stubDataSource({
     getSkywriterOperation: async () => ({ ...failedOperation(), observation: { id: 'swobs_1', state: 'failed', observedGeneration: 1, observedAt: '2026-12-25T10:05:00Z', observed: { provider: 'local' }, access: { read: true } } }),

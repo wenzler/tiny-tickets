@@ -10,12 +10,22 @@ use TinyTickets\Core\HttpException;
 use TinyTickets\Domain\DomainEventSanitizer;
 use TinyTickets\Dto\AuthContextDTO;
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterNetworkAclDTO;
+use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSnapshotDTO;
+use TinyTickets\Dto\SkywriterStorageClusterDTO;
+use TinyTickets\Dto\SkywriterStoragePoolDTO;
+use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterVolumeDTO;
 use TinyTickets\Support\Dates;
 use TinyTickets\Support\Ids;
 use TinyTickets\Support\ItsmConfig;
@@ -160,6 +170,19 @@ final class SkywriterService
             'hostImageFormats' => $this->config()['hostImageFormats'] ?? [],
             'hostBootModes' => $this->config()['hostBootModes'] ?? [],
             'ilaRefLimits' => $this->config()['ilaRef'] ?? [],
+            'storageBackends' => $this->config()['storageBackends'] ?? [],
+            'storageDeviceClasses' => $this->config()['storageDeviceClasses'] ?? [],
+            'storageStatuses' => $this->config()['storageStatuses'] ?? [],
+            'volumeStatuses' => $this->config()['volumeStatuses'] ?? [],
+            'snapshotStatuses' => $this->config()['snapshotStatuses'] ?? [],
+            'quotaStatuses' => $this->config()['quotaStatuses'] ?? [],
+            'quotaResourceTypes' => $this->config()['quotaResourceTypes'] ?? [],
+            'networkStatuses' => $this->config()['networkStatuses'] ?? [],
+            'fabricProviders' => $this->config()['fabricProviders'] ?? [],
+            'aclDirections' => $this->config()['aclDirections'] ?? [],
+            'aclActions' => $this->config()['aclActions'] ?? [],
+            'aclProtocols' => $this->config()['aclProtocols'] ?? [],
+            'ipAllocationStatuses' => $this->config()['ipAllocationStatuses'] ?? [],
             'vmStates' => $this->config()['vmStates'] ?? [],
             'metrics' => $this->config()['metrics'] ?? [],
             'billingModes' => $this->config()['billingModes'] ?? [],
@@ -168,10 +191,22 @@ final class SkywriterService
             'hosts' => [],
             'hostImages' => [],
             'hostConfigs' => [],
+            'storageClusters' => [],
+            'storagePools' => [],
+            'networks' => [],
+            'subnets' => [],
+            'fabricProfiles' => [],
+            'volumes' => [],
+            'snapshots' => [],
+            'quotas' => [],
+            'ipAllocations' => [],
+            'networkAcls' => [],
             'permissions' => [
                 'accessMap' => $this->authorization->accessMap($ctx, 'skywriter', SkywriterPolicies::workspaceObject($ctx->tenant->id)),
                 'canManageSites' => $this->authorization->can($ctx, 'skywriter_site', 'manage', SkywriterPolicies::siteObject(['id' => 'site', 'scope' => 'platform'])),
                 'canManageHosts' => $this->authorization->can($ctx, 'skywriter_kvm_host', 'manage', SkywriterPolicies::fleetObject(['id' => 'host', 'siteId' => ''])),
+                'canManageStorage' => SkywriterPolicies::storageFleetMutable($ctx),
+                'canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx),
             ],
         ];
         if ($this->authorization->can($ctx, 'skywriter_site', 'read', SkywriterPolicies::siteObject(['id' => 'sites']))) {
@@ -207,6 +242,39 @@ final class SkywriterService
             foreach ($this->repo->hostConfigs() as $config) {
                 $options['hostConfigs'][] = ['id' => $config->id, 'name' => $config->name, 'siteId' => $config->siteId, 'clusterId' => $config->clusterId, 'hostId' => $config->hostId, 'label' => $config->name];
             }
+            foreach ($this->repo->storageClusters() as $cluster) {
+                $options['storageClusters'][] = ['id' => $cluster->id, 'name' => $cluster->name, 'siteId' => $cluster->siteId, 'siteName' => $this->repo->findSite($cluster->siteId)?->name ?? '', 'status' => $cluster->status, 'label' => $cluster->name];
+            }
+            foreach ($this->repo->storagePools() as $pool) {
+                $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
+                $options['storagePools'][] = ['id' => $pool->id, 'name' => $pool->name, 'storageClusterId' => $pool->storageClusterId, 'siteId' => $cluster?->siteId ?? '', 'status' => $pool->status, 'label' => $pool->name];
+            }
+            foreach ($this->repo->fabricProfiles() as $profile) {
+                $options['fabricProfiles'][] = ['id' => $profile->id, 'name' => $profile->name, 'provider' => $profile->provider, 'status' => $profile->status, 'label' => $profile->name];
+            }
+            foreach ($this->repo->networks() as $network) {
+                $options['networks'][] = ['id' => $network->id, 'name' => $network->name, 'siteId' => $network->siteId, 'siteName' => $this->repo->findSite($network->siteId)?->name ?? '', 'fabricProfileId' => $network->fabricProfileId, 'status' => $network->status, 'label' => $network->name];
+            }
+            foreach ($this->repo->subnets() as $subnet) {
+                $network = $this->repo->findNetwork($subnet->networkId);
+                $options['subnets'][] = ['id' => $subnet->id, 'name' => $subnet->name, 'networkId' => $subnet->networkId, 'networkName' => $network?->name ?? '', 'siteId' => $network?->siteId ?? '', 'cidr' => $subnet->cidr, 'label' => $subnet->name . ' (' . $subnet->cidr . ')'];
+            }
+            $tenantId = $ctx->tenant->id;
+            foreach ($this->repo->volumesForTenant($tenantId) as $volume) {
+                $options['volumes'][] = ['id' => $volume->id, 'name' => $volume->name, 'storagePoolId' => $volume->storagePoolId, 'siteId' => $volume->siteId, 'sizeGiB' => $volume->sizeGiB, 'status' => $volume->status, 'label' => $volume->name];
+            }
+            foreach ($this->repo->snapshotsForTenant($tenantId) as $snapshot) {
+                $options['snapshots'][] = ['id' => $snapshot->id, 'name' => $snapshot->name, 'volumeId' => $snapshot->volumeId, 'sizeGiB' => $snapshot->sizeGiB, 'status' => $snapshot->status, 'label' => $snapshot->name];
+            }
+            foreach ($this->repo->quotasForTenant($tenantId) as $quota) {
+                $options['quotas'][] = ['id' => $quota->id, 'name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue, 'status' => $quota->status, 'label' => $quota->name];
+            }
+            foreach ($this->repo->ipAllocationsForTenant($tenantId) as $allocation) {
+                $options['ipAllocations'][] = ['id' => $allocation->id, 'address' => $allocation->address, 'subnetId' => $allocation->subnetId, 'networkId' => $allocation->networkId, 'status' => $allocation->status, 'label' => $allocation->address];
+            }
+            foreach ($this->repo->networkAclsForTenant($tenantId) as $acl) {
+                $options['networkAcls'][] = ['id' => $acl->id, 'name' => $acl->name, 'networkId' => $acl->networkId, 'direction' => $acl->direction, 'action' => $acl->action, 'status' => $acl->enabled ? 'enabled' : 'disabled', 'label' => $acl->name];
+            }
         }
         return $options;
     }
@@ -241,6 +309,15 @@ final class SkywriterService
                 'quarantinedHosts' => count(array_filter($this->repo->hosts(), static fn (SkywriterKvmHostDTO $host): bool => $host->state === 'quarantined')),
                 'hostImages' => count($this->repo->hostImages()),
                 'hostConfigs' => count($this->repo->hostConfigs()),
+                'storageClusters' => count($this->repo->storageClusters()),
+                'storagePools' => count($this->repo->storagePools()),
+                'volumes' => count($this->repo->volumesForTenant($tenantId)),
+                'snapshots' => count($this->repo->snapshotsForTenant($tenantId)),
+                'networks' => count($this->repo->networks()),
+                'subnets' => count($this->repo->subnets()),
+                'quotas' => count($this->repo->quotasForTenant($tenantId)),
+                'ipAllocations' => count($this->repo->ipAllocationsForTenant($tenantId)),
+                'networkAcls' => count($this->repo->networkAclsForTenant($tenantId)),
                 'operations' => count($operations),
                 'activeOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => in_array($op->status, ['queued', 'running'], true))),
                 'failedOperations' => count(array_filter($operations, static fn (SkywriterOperationDTO $op): bool => $op->status === 'failed')),
@@ -1509,6 +1586,1857 @@ final class SkywriterService
     }
 
     /** @return array<string, mixed> */
+    public function listStorageClusters(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadStorageFleet($ctx, 'skywriter_storage_cluster');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $backend = trim((string) ($filters['backend'] ?? ''));
+        $siteNames = $this->siteNameMap();
+        $items = [];
+        foreach ($this->repo->storageClusters() as $cluster) {
+            if ($siteId !== '' && $cluster->siteId !== $siteId) continue;
+            if ($status !== '' && $cluster->status !== $status) continue;
+            if ($backend !== '' && $cluster->backend !== $backend) continue;
+            $haystack = strtolower($cluster->name . ' ' . $cluster->description . ' ' . ($siteNames[$cluster->siteId] ?? ''));
+            if ($search !== '' && !str_contains($haystack, $search)) continue;
+            $items[] = $this->storageClusterView($ctx, $cluster);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'siteId' => $siteId, 'status' => $status, 'backend' => $backend],
+            'permissions' => ['canManageStorage' => SkywriterPolicies::storageFleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showStorageCluster(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadStorageFleet($ctx, 'skywriter_storage_cluster');
+        $cluster = $this->findStorageClusterOrFail($id);
+        $view = $this->storageClusterView($ctx, $cluster);
+        $view['pools'] = array_values(array_map(
+            fn (SkywriterStoragePoolDTO $pool): array => $this->storagePoolView($ctx, $pool),
+            array_filter($this->repo->storagePools(), static fn (SkywriterStoragePoolDTO $pool): bool => $pool->storageClusterId === $cluster->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createStorageCluster(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_cluster');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $backend = strtolower(trim((string) ($input['backend'] ?? 'ceph')));
+        $description = trim((string) ($input['description'] ?? ''));
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $this->validateFleetName($name, $errors, 'name');
+        if ($siteId === '' || $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        if (!in_array($backend, $this->configIds('storageBackends', ['ceph', 'rbd', 'local']), true)) $errors['backend'] = 'Select a valid storage backend.';
+        if (!in_array($status, SkywriterStorageClusterDTO::STATUSES, true)) $errors['status'] = 'Select a valid storage cluster status.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($name !== '' && $siteId !== '') {
+            foreach ($this->repo->storageClusters() as $existing) {
+                if ($existing->siteId === $siteId && strcasecmp($existing->name, $name) === 0) {
+                    $errors['name'] = 'A storage cluster with this display name already exists at this site.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $cluster = new SkywriterStorageClusterDTO(
+            id: Ids::new('swstc'), name: $name, siteId: $siteId, backend: $backend,
+            description: $description, status: $status, providerStatus: 'pending',
+            desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
+            createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveStorageCluster($cluster);
+        $this->publish($ctx, 'storage_cluster.created', [
+            'storageClusterId' => $cluster->id, 'storageClusterName' => $cluster->name,
+            'siteId' => $cluster->siteId, 'backend' => $cluster->backend, 'status' => $cluster->status,
+            'desiredGeneration' => $cluster->desiredGeneration,
+        ], 'storage-cluster-created-' . $cluster->id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.cluster.create', 'siteId' => $cluster->siteId,
+            'resourceType' => 'storage_cluster', 'resourceId' => $cluster->id,
+            'desiredGeneration' => $cluster->desiredGeneration,
+            'idempotencyKey' => 'storage-cluster-create-' . $cluster->id,
+            'input' => ['name' => $cluster->name, 'siteId' => $cluster->siteId, 'backend' => $cluster->backend],
+        ], false);
+        $fresh = $this->repo->findStorageCluster($cluster->id) ?? $cluster;
+        return $this->storageClusterView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateStorageCluster(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_cluster');
+        $cluster = $this->findStorageClusterOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $cluster->name = trim((string) $input['name']);
+            $this->validateFleetName($cluster->name, $errors, 'name');
+            foreach ($this->repo->storageClusters() as $existing) {
+                if ($existing->id !== $cluster->id && $existing->siteId === $cluster->siteId && strcasecmp($existing->name, $cluster->name) === 0) {
+                    $errors['name'] = 'A storage cluster with this display name already exists at this site.';
+                    break;
+                }
+            }
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) $input['siteId']);
+            if ($siteId === '' || $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+            elseif ($siteId !== $cluster->siteId) {
+                foreach ($this->repo->storagePools() as $pool) {
+                    if ($pool->storageClusterId === $cluster->id) { $errors['siteId'] = 'Move or remove storage pools before moving the cluster to another site.'; break; }
+                }
+                if (!isset($errors['siteId'])) $cluster->siteId = $siteId;
+            }
+        }
+        if (array_key_exists('backend', $input)) {
+            $backend = strtolower(trim((string) $input['backend']));
+            if (!in_array($backend, $this->configIds('storageBackends', ['ceph', 'rbd', 'local']), true)) $errors['backend'] = 'Select a valid storage backend.';
+            else $cluster->backend = $backend;
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterStorageClusterDTO::STATUSES, true)) $errors['status'] = 'Select a valid storage cluster status.';
+            else $cluster->status = $status;
+        }
+        if (array_key_exists('description', $input)) {
+            $cluster->description = trim((string) $input['description']);
+            if (mb_strlen($cluster->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $cluster->desiredGeneration++;
+        $cluster->providerStatus = 'pending'; $cluster->lastError = null;
+        $cluster->updatedBy = $ctx->actorId(); $cluster->updatedAt = Dates::now();
+        $this->repo->saveStorageCluster($cluster);
+        $this->publish($ctx, 'storage_cluster.updated', [
+            'storageClusterId' => $cluster->id, 'storageClusterName' => $cluster->name,
+            'siteId' => $cluster->siteId, 'backend' => $cluster->backend, 'status' => $cluster->status,
+            'desiredGeneration' => $cluster->desiredGeneration,
+        ], 'storage-cluster-updated-' . $cluster->id . '-g' . $cluster->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.cluster.update', 'siteId' => $cluster->siteId,
+            'resourceType' => 'storage_cluster', 'resourceId' => $cluster->id,
+            'desiredGeneration' => $cluster->desiredGeneration,
+            'idempotencyKey' => 'storage-cluster-update-' . $cluster->id . '-g' . $cluster->desiredGeneration,
+            'input' => ['name' => $cluster->name, 'siteId' => $cluster->siteId, 'backend' => $cluster->backend, 'status' => $cluster->status],
+        ], false);
+        $fresh = $this->repo->findStorageCluster($cluster->id) ?? $cluster;
+        return $this->storageClusterView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteStorageCluster(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_cluster');
+        $cluster = $this->findStorageClusterOrFail($id);
+        foreach ($this->repo->storagePools() as $pool) {
+            if ($pool->storageClusterId === $cluster->id) {
+                throw HttpException::conflict('Delete or move storage pools before deleting this Skywriter storage cluster.', 'skywriter_storage_cluster_in_use');
+            }
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.cluster.delete', 'siteId' => $cluster->siteId,
+            'resourceType' => 'storage_cluster', 'resourceId' => $cluster->id,
+            'desiredGeneration' => $cluster->desiredGeneration,
+            'idempotencyKey' => 'storage-cluster-delete-' . $cluster->id,
+            'input' => ['name' => $cluster->name, 'siteId' => $cluster->siteId, 'backend' => $cluster->backend],
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            $this->repo->deleteStorageCluster($cluster->id);
+            $this->publish($ctx, 'storage_cluster.deleted', [
+                'storageClusterId' => $cluster->id, 'storageClusterName' => $cluster->name,
+                'siteId' => $cluster->siteId, 'backend' => $cluster->backend, 'status' => 'deleted',
+            ], 'storage-cluster-deleted-' . $cluster->id);
+        }
+        return ['id' => $cluster->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listStoragePools(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadStorageFleet($ctx, 'skywriter_storage_pool');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $clusterId = trim((string) ($filters['storageClusterId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $deviceClass = trim((string) ($filters['deviceClass'] ?? ''));
+        $clusterNames = [];
+        foreach ($this->repo->storageClusters() as $cluster) $clusterNames[$cluster->id] = $cluster->name . ' ' . ($this->repo->findSite($cluster->siteId)?->name ?? '');
+        $items = [];
+        foreach ($this->repo->storagePools() as $pool) {
+            if ($clusterId !== '' && $pool->storageClusterId !== $clusterId) continue;
+            if ($status !== '' && $pool->status !== $status) continue;
+            if ($deviceClass !== '' && $pool->deviceClass !== $deviceClass) continue;
+            $haystack = strtolower($pool->name . ' ' . $pool->description . ' ' . $pool->placementPolicy . ' ' . ($clusterNames[$pool->storageClusterId] ?? ''));
+            if ($search !== '' && !str_contains($haystack, $search)) continue;
+            $items[] = $this->storagePoolView($ctx, $pool);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'storageClusterId' => $clusterId, 'status' => $status, 'deviceClass' => $deviceClass],
+            'permissions' => ['canManageStorage' => SkywriterPolicies::storageFleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showStoragePool(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadStorageFleet($ctx, 'skywriter_storage_pool');
+        $pool = $this->findStoragePoolOrFail($id);
+        $view = $this->storagePoolView($ctx, $pool);
+        $view['volumes'] = array_values(array_map(
+            fn (SkywriterVolumeDTO $volume): array => $this->volumeView($ctx, $volume),
+            array_filter($this->repo->volumesForTenant($ctx->tenant->id), static fn (SkywriterVolumeDTO $volume): bool => $volume->storagePoolId === $pool->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createStoragePool(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_pool');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $clusterId = trim((string) ($input['storageClusterId'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $deviceClass = strtolower(trim((string) ($input['deviceClass'] ?? 'ssd')));
+        $replication = (int) ($input['replication'] ?? 3);
+        $capacityGiB = (int) ($input['capacityGiB'] ?? 0);
+        $placementPolicy = trim((string) ($input['placementPolicy'] ?? ''));
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $cluster = $clusterId !== '' ? $this->repo->findStorageCluster($clusterId) : null;
+        $this->validateFleetName($name, $errors, 'name');
+        if ($cluster === null) $errors['storageClusterId'] = 'Choose an existing Skywriter storage cluster.';
+        if (!in_array($deviceClass, $this->configIds('storageDeviceClasses', SkywriterStoragePoolDTO::DEVICE_CLASSES), true)) $errors['deviceClass'] = 'Select a valid storage device class.';
+        if ($replication < 1 || $replication > 6) $errors['replication'] = 'Replication factor must be between 1 and 6.';
+        if ($capacityGiB < 0 || $capacityGiB > 100000000) $errors['capacityGiB'] = 'Capacity must be between 0 and 100000000 GiB.';
+        if (mb_strlen($placementPolicy) > 500) $errors['placementPolicy'] = 'Placement policy must be 500 characters or fewer.';
+        if (!in_array($status, SkywriterStoragePoolDTO::STATUSES, true)) $errors['status'] = 'Select a valid storage pool status.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($name !== '' && $cluster !== null) {
+            foreach ($this->repo->storagePools() as $existing) {
+                if ($existing->storageClusterId === $cluster->id && strcasecmp($existing->name, $name) === 0) {
+                    $errors['name'] = 'A storage pool with this display name already exists in this storage cluster.';
+                    break;
+                }
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $pool = new SkywriterStoragePoolDTO(
+            id: Ids::new('swsp'), name: $name, storageClusterId: $cluster->id, description: $description,
+            deviceClass: $deviceClass, replication: $replication, capacityGiB: $capacityGiB,
+            placementPolicy: $placementPolicy, status: $status, providerStatus: 'pending',
+            desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
+            createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveStoragePool($pool);
+        $this->publish($ctx, 'storage_pool.created', [
+            'storagePoolId' => $pool->id, 'storagePoolName' => $pool->name, 'storageClusterId' => $pool->storageClusterId,
+            'siteId' => $cluster->siteId, 'deviceClass' => $pool->deviceClass, 'status' => $pool->status,
+            'desiredGeneration' => $pool->desiredGeneration,
+        ], 'storage-pool-created-' . $pool->id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.pool.create', 'siteId' => $cluster->siteId,
+            'resourceType' => 'storage_pool', 'resourceId' => $pool->id,
+            'desiredGeneration' => $pool->desiredGeneration,
+            'idempotencyKey' => 'storage-pool-create-' . $pool->id,
+            'input' => ['name' => $pool->name, 'storageClusterId' => $pool->storageClusterId, 'deviceClass' => $pool->deviceClass, 'replication' => $pool->replication, 'capacityGiB' => $pool->capacityGiB, 'placementPolicy' => $pool->placementPolicy],
+        ], false);
+        $fresh = $this->repo->findStoragePool($pool->id) ?? $pool;
+        return $this->storagePoolView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateStoragePool(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_pool');
+        $pool = $this->findStoragePoolOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $pool->name = trim((string) $input['name']);
+            $this->validateFleetName($pool->name, $errors, 'name');
+            foreach ($this->repo->storagePools() as $existing) {
+                if ($existing->id !== $pool->id && $existing->storageClusterId === $pool->storageClusterId && strcasecmp($existing->name, $pool->name) === 0) {
+                    $errors['name'] = 'A storage pool with this display name already exists in this storage cluster.';
+                    break;
+                }
+            }
+        }
+        if (array_key_exists('storageClusterId', $input)) {
+            $clusterId = trim((string) $input['storageClusterId']);
+            $cluster = $this->repo->findStorageCluster($clusterId);
+            if ($cluster === null) $errors['storageClusterId'] = 'Choose an existing Skywriter storage cluster.';
+            elseif ($clusterId !== $pool->storageClusterId) {
+                $existingVolumes = array_filter($this->repo->volumesForTenant($ctx->tenant->id), static fn (SkywriterVolumeDTO $v): bool => $v->storagePoolId === $pool->id);
+                if ($existingVolumes !== []) $errors['storageClusterId'] = 'Move or remove volumes before moving the pool to another cluster.';
+                else $pool->storageClusterId = $clusterId;
+            }
+        }
+        if (array_key_exists('deviceClass', $input)) {
+            $deviceClass = strtolower(trim((string) $input['deviceClass']));
+            if (!in_array($deviceClass, $this->configIds('storageDeviceClasses', SkywriterStoragePoolDTO::DEVICE_CLASSES), true)) $errors['deviceClass'] = 'Select a valid storage device class.';
+            else $pool->deviceClass = $deviceClass;
+        }
+        if (array_key_exists('replication', $input)) {
+            $rep = (int) $input['replication'];
+            if ($rep < 1 || $rep > 6) $errors['replication'] = 'Replication factor must be between 1 and 6.';
+            else $pool->replication = $rep;
+        }
+        if (array_key_exists('capacityGiB', $input)) {
+            $cap = (int) $input['capacityGiB'];
+            if ($cap < 0 || $cap > 100000000) $errors['capacityGiB'] = 'Capacity must be between 0 and 100000000 GiB.';
+            else $pool->capacityGiB = $cap;
+        }
+        if (array_key_exists('placementPolicy', $input)) {
+            $pool->placementPolicy = trim((string) $input['placementPolicy']);
+            if (mb_strlen($pool->placementPolicy) > 500) $errors['placementPolicy'] = 'Placement policy must be 500 characters or fewer.';
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterStoragePoolDTO::STATUSES, true)) $errors['status'] = 'Select a valid storage pool status.';
+            else $pool->status = $status;
+        }
+        if (array_key_exists('description', $input)) {
+            $pool->description = trim((string) $input['description']);
+            if (mb_strlen($pool->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $pool->desiredGeneration++;
+        $pool->providerStatus = 'pending'; $pool->lastError = null;
+        $pool->updatedBy = $ctx->actorId(); $pool->updatedAt = Dates::now();
+        $this->repo->saveStoragePool($pool);
+        $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
+        $this->publish($ctx, 'storage_pool.updated', [
+            'storagePoolId' => $pool->id, 'storagePoolName' => $pool->name, 'storageClusterId' => $pool->storageClusterId,
+            'siteId' => $cluster?->siteId ?? '', 'deviceClass' => $pool->deviceClass, 'status' => $pool->status,
+            'desiredGeneration' => $pool->desiredGeneration,
+        ], 'storage-pool-updated-' . $pool->id . '-g' . $pool->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.pool.update', 'siteId' => $cluster?->siteId ?? '',
+            'resourceType' => 'storage_pool', 'resourceId' => $pool->id,
+            'desiredGeneration' => $pool->desiredGeneration,
+            'idempotencyKey' => 'storage-pool-update-' . $pool->id . '-g' . $pool->desiredGeneration,
+            'input' => ['name' => $pool->name, 'storageClusterId' => $pool->storageClusterId, 'deviceClass' => $pool->deviceClass, 'replication' => $pool->replication, 'capacityGiB' => $pool->capacityGiB, 'placementPolicy' => $pool->placementPolicy, 'status' => $pool->status],
+        ], false);
+        $fresh = $this->repo->findStoragePool($pool->id) ?? $pool;
+        return $this->storagePoolView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteStoragePool(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageStorageFleet($ctx, 'skywriter_storage_pool');
+        $pool = $this->findStoragePoolOrFail($id);
+        $tenantId = $ctx->tenant->id;
+        $referencing = array_values(array_filter($this->repo->volumesForTenant($tenantId), static fn (SkywriterVolumeDTO $v): bool => $v->storagePoolId === $pool->id));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($referencing !== []) {
+            $this->assertInUseDestructive($input, 'poolDelete', 'skywriter_storage_pool_in_use', 'Storage pool still has volumes; move or delete them first.', ['storagePoolId' => $pool->id]);
+        }
+        $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.pool.delete', 'siteId' => $cluster?->siteId ?? '',
+            'resourceType' => 'storage_pool', 'resourceId' => $pool->id,
+            'desiredGeneration' => $pool->desiredGeneration,
+            'idempotencyKey' => 'storage-pool-delete-' . $pool->id,
+            'input' => ['name' => $pool->name, 'storageClusterId' => $pool->storageClusterId, 'force' => $force, 'approvalRef' => $approvalRef],
+            'approvalRef' => $approvalRef,
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force && $referencing !== []) {
+                foreach ($referencing as $volume) {
+                    foreach ($this->repo->snapshotsForTenant($tenantId) as $snapshot) {
+                        if ($snapshot->volumeId === $volume->id) $this->repo->deleteSnapshot($tenantId, $snapshot->id);
+                    }
+                    $this->repo->deleteVolume($tenantId, $volume->id);
+                }
+            }
+            $this->repo->deleteStoragePool($pool->id);
+            $this->publish($ctx, 'storage_pool.deleted', [
+                'storagePoolId' => $pool->id, 'storagePoolName' => $pool->name,
+                'storageClusterId' => $pool->storageClusterId, 'siteId' => $cluster?->siteId ?? '', 'status' => 'deleted',
+            ], 'storage-pool-deleted-' . $pool->id);
+        }
+        return ['id' => $pool->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listFabricProfiles(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_fabric_profile');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $provider = trim((string) ($filters['provider'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->fabricProfiles() as $profile) {
+            if ($provider !== '' && $profile->provider !== $provider) continue;
+            if ($status !== '' && $profile->status !== $status) continue;
+            if ($search !== '' && !str_contains(strtolower($profile->name . ' ' . $profile->description . ' ' . $profile->provider), $search)) continue;
+            $items[] = $this->fabricProfileView($ctx, $profile);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'provider' => $provider, 'status' => $status],
+            'permissions' => ['canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showFabricProfile(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_fabric_profile');
+        $profile = $this->findFabricProfileOrFail($id);
+        $view = $this->fabricProfileView($ctx, $profile);
+        $view['networks'] = array_values(array_map(
+            fn (SkywriterNetworkDTO $network): array => $this->networkView($ctx, $network),
+            array_filter($this->repo->networks(), static fn (SkywriterNetworkDTO $network): bool => $network->fabricProfileId === $profile->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createFabricProfile(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_fabric_profile');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $provider = strtolower(trim((string) ($input['provider'] ?? 'ovn')));
+        $description = trim((string) ($input['description'] ?? ''));
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $this->validateFleetName($name, $errors, 'name');
+        if (!in_array($provider, $this->configIds('fabricProviders', ['ovn', 'ovs', 'vlan']), true)) $errors['provider'] = 'Select a valid fabric provider.';
+        if (!in_array($status, SkywriterFabricProfileDTO::STATUSES, true)) $errors['status'] = 'Select a valid fabric profile status.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        foreach ($this->repo->fabricProfiles() as $existing) {
+            if ($name !== '' && strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A fabric profile with this display name already exists.'; break; }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $profile = new SkywriterFabricProfileDTO(
+            id: Ids::new('swfp'), name: $name, provider: $provider, description: $description, status: $status,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveFabricProfile($profile);
+        $this->publish($ctx, 'fabric_profile.created', [
+            'fabricProfileId' => $profile->id, 'fabricProfileName' => $profile->name, 'provider' => $profile->provider, 'status' => $profile->status,
+        ], 'fabric-profile-created-' . $profile->id);
+        return $this->fabricProfileView($ctx, $profile);
+    }
+
+    /** @return array<string, mixed> */
+    public function updateFabricProfile(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_fabric_profile');
+        $profile = $this->findFabricProfileOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $profile->name = trim((string) $input['name']);
+            $this->validateFleetName($profile->name, $errors, 'name');
+            foreach ($this->repo->fabricProfiles() as $existing) {
+                if ($existing->id !== $profile->id && strcasecmp($existing->name, $profile->name) === 0) { $errors['name'] = 'A fabric profile with this display name already exists.'; break; }
+            }
+        }
+        if (array_key_exists('provider', $input)) {
+            $provider = strtolower(trim((string) $input['provider']));
+            if (!in_array($provider, $this->configIds('fabricProviders', ['ovn', 'ovs', 'vlan']), true)) $errors['provider'] = 'Select a valid fabric provider.';
+            else $profile->provider = $provider;
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterFabricProfileDTO::STATUSES, true)) $errors['status'] = 'Select a valid fabric profile status.';
+            else $profile->status = $status;
+        }
+        if (array_key_exists('description', $input)) {
+            $profile->description = trim((string) $input['description']);
+            if (mb_strlen($profile->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $profile->updatedBy = $ctx->actorId(); $profile->updatedAt = Dates::now();
+        $this->repo->saveFabricProfile($profile);
+        $this->publish($ctx, 'fabric_profile.updated', [
+            'fabricProfileId' => $profile->id, 'fabricProfileName' => $profile->name, 'provider' => $profile->provider, 'status' => $profile->status,
+        ], 'fabric-profile-updated-' . $profile->id . '-' . $profile->updatedAt);
+        return $this->fabricProfileView($ctx, $profile);
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteFabricProfile(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_fabric_profile');
+        $profile = $this->findFabricProfileOrFail($id);
+        foreach ($this->repo->networks() as $network) {
+            if ($network->fabricProfileId === $profile->id) {
+                throw HttpException::conflict('Detach networks before deleting this Skywriter fabric profile.', 'skywriter_fabric_profile_in_use');
+            }
+        }
+        $this->repo->deleteFabricProfile($profile->id);
+        $this->publish($ctx, 'fabric_profile.deleted', [
+            'fabricProfileId' => $profile->id, 'fabricProfileName' => $profile->name, 'provider' => $profile->provider, 'status' => 'deleted',
+        ], 'fabric-profile-deleted-' . $profile->id);
+        return ['id' => $profile->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listNetworks(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_network');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $fabricProfileId = trim((string) ($filters['fabricProfileId'] ?? ''));
+        $vlan = isset($filters['vlan']) && $filters['vlan'] !== '' ? (int) $filters['vlan'] : null;
+        $siteNames = $this->siteNameMap();
+        $fabricNames = [];
+        foreach ($this->repo->fabricProfiles() as $profile) $fabricNames[$profile->id] = $profile->name;
+        $items = [];
+        foreach ($this->repo->networks() as $network) {
+            if ($siteId !== '' && $network->siteId !== $siteId) continue;
+            if ($status !== '' && $network->status !== $status) continue;
+            if ($fabricProfileId !== '' && (string) $network->fabricProfileId !== $fabricProfileId) continue;
+            if ($vlan !== null && $network->vlan !== $vlan) continue;
+            $haystack = strtolower($network->name . ' ' . $network->description . ' ' . ($siteNames[$network->siteId] ?? '') . ' ' . ($fabricNames[(string) $network->fabricProfileId] ?? ''));
+            if ($search !== '' && !str_contains($haystack, $search)) continue;
+            $items[] = $this->networkView($ctx, $network);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'siteId' => $siteId, 'status' => $status, 'fabricProfileId' => $fabricProfileId, 'vlan' => $vlan],
+            'permissions' => ['canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showNetwork(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_network');
+        $network = $this->findNetworkOrFail($id);
+        $view = $this->networkView($ctx, $network);
+        $view['subnets'] = array_values(array_map(
+            fn (SkywriterSubnetDTO $subnet): array => $this->subnetView($ctx, $subnet),
+            array_filter($this->repo->subnets(), static fn (SkywriterSubnetDTO $subnet): bool => $subnet->networkId === $network->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createNetwork(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_network');
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $fabricProfileId = trim((string) ($input['fabricProfileId'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $vlanRaw = $input['vlan'] ?? null;
+        $vlan = ($vlanRaw === null || $vlanRaw === '') ? null : (int) $vlanRaw;
+        $mtu = (int) ($input['mtu'] ?? 1500);
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $this->validateFleetName($name, $errors, 'name');
+        if ($siteId === '' || $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        if ($fabricProfileId !== '' && $this->repo->findFabricProfile($fabricProfileId) === null) $errors['fabricProfileId'] = 'Choose an existing Skywriter fabric profile.';
+        if ($vlan !== null && ($vlan < 0 || $vlan > 4094)) $errors['vlan'] = 'VLAN must be between 0 and 4094.';
+        if ($mtu < 576 || $mtu > 9216) $errors['mtu'] = 'MTU must be between 576 and 9216.';
+        if (!in_array($status, SkywriterNetworkDTO::STATUSES, true)) $errors['status'] = 'Select a valid network status.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($name !== '' && $siteId !== '') {
+            foreach ($this->repo->networks() as $existing) {
+                if ($existing->siteId === $siteId && strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A network with this display name already exists at this site.'; break; }
+                if ($vlan !== null && $existing->siteId === $siteId && $existing->vlan === $vlan) { $errors['vlan'] = 'This VLAN is already used by another network at this site.'; break; }
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $network = new SkywriterNetworkDTO(
+            id: Ids::new('swnet'), name: $name, siteId: $siteId,
+            fabricProfileId: $fabricProfileId !== '' ? $fabricProfileId : null, description: $description,
+            vlan: $vlan, mtu: $mtu, status: $status, providerStatus: 'pending',
+            desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
+            createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveNetwork($network);
+        $this->publish($ctx, 'network.created', [
+            'networkId' => $network->id, 'networkName' => $network->name, 'siteId' => $network->siteId,
+            'fabricProfileId' => $network->fabricProfileId ?? '', 'vlan' => $network->vlan ?? 0, 'status' => $network->status,
+            'desiredGeneration' => $network->desiredGeneration,
+        ], 'network-created-' . $network->id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.create', 'siteId' => $network->siteId,
+            'resourceType' => 'network', 'resourceId' => $network->id,
+            'desiredGeneration' => $network->desiredGeneration,
+            'idempotencyKey' => 'network-create-' . $network->id,
+            'input' => ['name' => $network->name, 'siteId' => $network->siteId, 'fabricProfileId' => $network->fabricProfileId ?? '', 'vlan' => $network->vlan, 'mtu' => $network->mtu],
+        ], false);
+        $fresh = $this->repo->findNetwork($network->id) ?? $network;
+        return $this->networkView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateNetwork(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_network');
+        $network = $this->findNetworkOrFail($id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $network->name = trim((string) $input['name']);
+            $this->validateFleetName($network->name, $errors, 'name');
+            foreach ($this->repo->networks() as $existing) {
+                if ($existing->id !== $network->id && $existing->siteId === $network->siteId && strcasecmp($existing->name, $network->name) === 0) { $errors['name'] = 'A network with this display name already exists at this site.'; break; }
+            }
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) $input['siteId']);
+            if ($siteId === '' || $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+            elseif ($siteId !== $network->siteId) {
+                foreach ($this->repo->subnets() as $subnet) {
+                    if ($subnet->networkId === $network->id) { $errors['siteId'] = 'Move or remove subnets before moving the network to another site.'; break; }
+                }
+                if (!isset($errors['siteId'])) $network->siteId = $siteId;
+            }
+        }
+        if (array_key_exists('fabricProfileId', $input)) {
+            $fabricProfileId = trim((string) ($input['fabricProfileId'] ?? ''));
+            if ($fabricProfileId !== '' && $this->repo->findFabricProfile($fabricProfileId) === null) $errors['fabricProfileId'] = 'Choose an existing Skywriter fabric profile.';
+            else $network->fabricProfileId = $fabricProfileId !== '' ? $fabricProfileId : null;
+        }
+        if (array_key_exists('vlan', $input)) {
+            $raw = $input['vlan'];
+            $vlan = ($raw === null || $raw === '') ? null : (int) $raw;
+            if ($vlan !== null && ($vlan < 0 || $vlan > 4094)) $errors['vlan'] = 'VLAN must be between 0 and 4094.';
+            else {
+                if ($vlan !== null) {
+                    foreach ($this->repo->networks() as $existing) {
+                        if ($existing->id !== $network->id && $existing->siteId === $network->siteId && $existing->vlan === $vlan) { $errors['vlan'] = 'This VLAN is already used by another network at this site.'; break; }
+                    }
+                }
+                if (!isset($errors['vlan'])) $network->vlan = $vlan;
+            }
+        }
+        if (array_key_exists('mtu', $input)) {
+            $mtu = (int) $input['mtu'];
+            if ($mtu < 576 || $mtu > 9216) $errors['mtu'] = 'MTU must be between 576 and 9216.';
+            else $network->mtu = $mtu;
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterNetworkDTO::STATUSES, true)) $errors['status'] = 'Select a valid network status.';
+            else $network->status = $status;
+        }
+        if (array_key_exists('description', $input)) {
+            $network->description = trim((string) $input['description']);
+            if (mb_strlen($network->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $network->desiredGeneration++;
+        $network->providerStatus = 'pending'; $network->lastError = null;
+        $network->updatedBy = $ctx->actorId(); $network->updatedAt = Dates::now();
+        $this->repo->saveNetwork($network);
+        $this->publish($ctx, 'network.updated', [
+            'networkId' => $network->id, 'networkName' => $network->name, 'siteId' => $network->siteId,
+            'fabricProfileId' => $network->fabricProfileId ?? '', 'vlan' => $network->vlan ?? 0, 'status' => $network->status,
+            'desiredGeneration' => $network->desiredGeneration,
+        ], 'network-updated-' . $network->id . '-g' . $network->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.update', 'siteId' => $network->siteId,
+            'resourceType' => 'network', 'resourceId' => $network->id,
+            'desiredGeneration' => $network->desiredGeneration,
+            'idempotencyKey' => 'network-update-' . $network->id . '-g' . $network->desiredGeneration,
+            'input' => ['name' => $network->name, 'siteId' => $network->siteId, 'fabricProfileId' => $network->fabricProfileId ?? '', 'vlan' => $network->vlan, 'mtu' => $network->mtu, 'status' => $network->status],
+        ], false);
+        $fresh = $this->repo->findNetwork($network->id) ?? $network;
+        return $this->networkView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteNetwork(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_network');
+        $network = $this->findNetworkOrFail($id);
+        $subnets = array_values(array_filter($this->repo->subnets(), static fn (SkywriterSubnetDTO $s): bool => $s->networkId === $network->id));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($subnets !== []) {
+            $this->assertInUseDestructive($input, 'networkDelete', 'skywriter_network_in_use', 'Delete or move subnets before deleting this Skywriter network.', ['networkId' => $network->id]);
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.delete', 'siteId' => $network->siteId,
+            'resourceType' => 'network', 'resourceId' => $network->id,
+            'desiredGeneration' => $network->desiredGeneration,
+            'idempotencyKey' => 'network-delete-' . $network->id,
+            'input' => ['name' => $network->name, 'siteId' => $network->siteId, 'force' => $force, 'approvalRef' => $approvalRef],
+            'approvalRef' => $approvalRef,
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force && $subnets !== []) {
+                foreach ($subnets as $subnet) $this->repo->deleteSubnet($subnet->id);
+            }
+            foreach ($this->repo->networkAclsForTenant($ctx->tenant->id) as $acl) {
+                if ($acl->networkId === $network->id) $this->repo->deleteNetworkAcl($ctx->tenant->id, $acl->id);
+            }
+            $this->repo->deleteNetwork($network->id);
+            $this->publish($ctx, 'network.deleted', [
+                'networkId' => $network->id, 'networkName' => $network->name, 'siteId' => $network->siteId, 'status' => 'deleted',
+            ], 'network-deleted-' . $network->id);
+        }
+        return ['id' => $network->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listSubnets(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_subnet');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $networkId = trim((string) ($filters['networkId'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $networks = [];
+        foreach ($this->repo->networks() as $network) $networks[$network->id] = $network;
+        $items = [];
+        foreach ($this->repo->subnets() as $subnet) {
+            $network = $networks[$subnet->networkId] ?? null;
+            if ($networkId !== '' && $subnet->networkId !== $networkId) continue;
+            if ($siteId !== '' && ($network?->siteId ?? '') !== $siteId) continue;
+            if ($status !== '' && $subnet->status !== $status) continue;
+            if ($search !== '' && !str_contains(strtolower($subnet->name . ' ' . $subnet->cidr . ' ' . $subnet->description . ' ' . ($network?->name ?? '')), $search)) continue;
+            $items[] = $this->subnetView($ctx, $subnet);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'networkId' => $networkId, 'siteId' => $siteId, 'status' => $status],
+            'permissions' => ['canManageNetworks' => SkywriterPolicies::networkFleetMutable($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showSubnet(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanReadNetworkFleet($ctx, 'skywriter_subnet');
+        $subnet = $this->findSubnetOrFail($id);
+        $view = $this->subnetView($ctx, $subnet);
+        $view['allocations'] = array_values(array_map(
+            fn (SkywriterIpAllocationDTO $allocation): array => $this->ipAllocationView($ctx, $allocation),
+            array_filter($this->repo->ipAllocationsForTenant($ctx->tenant->id), static fn (SkywriterIpAllocationDTO $a): bool => $a->subnetId === $subnet->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createSubnet(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_subnet');
+        $errors = [];
+        $data = [
+            'name' => trim((string) ($input['name'] ?? '')),
+            'networkId' => trim((string) ($input['networkId'] ?? '')),
+            'cidr' => trim((string) ($input['cidr'] ?? '')),
+            'gateway' => isset($input['gateway']) && trim((string) $input['gateway']) !== '' ? trim((string) $input['gateway']) : '',
+            'dnsServers' => array_values(array_filter(array_map(static fn (mixed $v): string => is_scalar($v) ? trim((string) $v) : '', is_array($input['dnsServers'] ?? null) ? $input['dnsServers'] : []), static fn (string $v): bool => $v !== '')),
+            'allocationStart' => isset($input['allocationStart']) && trim((string) $input['allocationStart']) !== '' ? trim((string) $input['allocationStart']) : '',
+            'allocationEnd' => isset($input['allocationEnd']) && trim((string) $input['allocationEnd']) !== '' ? trim((string) $input['allocationEnd']) : '',
+            'dhcpEnabled' => ($input['dhcpEnabled'] ?? true) !== false,
+            'description' => trim((string) ($input['description'] ?? '')),
+            'status' => strtolower(trim((string) ($input['status'] ?? 'active'))),
+        ];
+        $network = $data['networkId'] !== '' ? $this->repo->findNetwork($data['networkId']) : null;
+        $this->validateFleetName($data['name'], $errors, 'name');
+        if ($network === null) $errors['networkId'] = 'Choose an existing Skywriter network.';
+        if ($data['name'] !== '' && $network !== null) {
+            foreach ($this->repo->subnets() as $existing) {
+                if ($existing->networkId === $network->id && strcasecmp($existing->name, $data['name']) === 0) { $errors['name'] = 'A subnet with this display name already exists in this network.'; break; }
+            }
+        }
+        $parsed = $this->validateSubnetFields($data, null, $errors);
+        if (mb_strlen($data['description']) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if (!in_array($data['status'], SkywriterSubnetDTO::STATUSES, true)) $errors['status'] = 'Select a valid subnet status.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $subnet = new SkywriterSubnetDTO(
+            id: Ids::new('swsub'), networkId: $network->id, name: $data['name'], cidr: $parsed['cidr'],
+            gateway: $data['gateway'] !== '' ? $data['gateway'] : null,
+            dnsServers: $data['dnsServers'],
+            allocationStart: $data['allocationStart'] !== '' ? $data['allocationStart'] : null,
+            allocationEnd: $data['allocationEnd'] !== '' ? $data['allocationEnd'] : null,
+            dhcpEnabled: $data['dhcpEnabled'], description: $data['description'], status: $data['status'],
+            providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveSubnet($subnet);
+        $this->publish($ctx, 'subnet.created', [
+            'subnetId' => $subnet->id, 'subnetName' => $subnet->name, 'networkId' => $subnet->networkId,
+            'siteId' => $network->siteId, 'cidr' => $subnet->cidr, 'gateway' => $subnet->gateway ?? '', 'status' => $subnet->status,
+            'desiredGeneration' => $subnet->desiredGeneration,
+        ], 'subnet-created-' . $subnet->id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.subnet.create', 'siteId' => $network->siteId,
+            'resourceType' => 'subnet', 'resourceId' => $subnet->id,
+            'desiredGeneration' => $subnet->desiredGeneration,
+            'idempotencyKey' => 'subnet-create-' . $subnet->id,
+            'input' => ['name' => $subnet->name, 'networkId' => $subnet->networkId, 'cidr' => $subnet->cidr, 'gateway' => $subnet->gateway ?? '', 'dnsServers' => $subnet->dnsServers, 'dhcpEnabled' => $subnet->dhcpEnabled],
+        ], false);
+        $fresh = $this->repo->findSubnet($subnet->id) ?? $subnet;
+        return $this->subnetView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateSubnet(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_subnet');
+        $subnet = $this->findSubnetOrFail($id);
+        $errors = [];
+        $data = [
+            'name' => array_key_exists('name', $input) ? trim((string) $input['name']) : $subnet->name,
+            'networkId' => array_key_exists('networkId', $input) ? trim((string) $input['networkId']) : $subnet->networkId,
+            'cidr' => array_key_exists('cidr', $input) ? trim((string) $input['cidr']) : $subnet->cidr,
+            'gateway' => array_key_exists('gateway', $input) ? ($input['gateway'] !== null ? trim((string) $input['gateway']) : '') : (string) ($subnet->gateway ?? ''),
+            'dnsServers' => array_key_exists('dnsServers', $input)
+                ? array_values(array_filter(array_map(static fn (mixed $v): string => is_scalar($v) ? trim((string) $v) : '', is_array($input['dnsServers'] ?? null) ? $input['dnsServers'] : []), static fn (string $v): bool => $v !== ''))
+                : $subnet->dnsServers,
+            'allocationStart' => array_key_exists('allocationStart', $input) ? ($input['allocationStart'] !== null ? trim((string) $input['allocationStart']) : '') : (string) ($subnet->allocationStart ?? ''),
+            'allocationEnd' => array_key_exists('allocationEnd', $input) ? ($input['allocationEnd'] !== null ? trim((string) $input['allocationEnd']) : '') : (string) ($subnet->allocationEnd ?? ''),
+            'dhcpEnabled' => array_key_exists('dhcpEnabled', $input) ? $input['dhcpEnabled'] === true : $subnet->dhcpEnabled,
+            'description' => array_key_exists('description', $input) ? trim((string) $input['description']) : $subnet->description,
+            'status' => array_key_exists('status', $input) ? strtolower(trim((string) $input['status'])) : $subnet->status,
+        ];
+        $network = $data['networkId'] !== '' ? $this->repo->findNetwork($data['networkId']) : null;
+        $this->validateFleetName($data['name'], $errors, 'name');
+        if ($network === null) $errors['networkId'] = 'Choose an existing Skywriter network.';
+        if ($data['name'] !== '' && $network !== null) {
+            foreach ($this->repo->subnets() as $existing) {
+                if ($existing->id !== $subnet->id && $existing->networkId === $network->id && strcasecmp($existing->name, $data['name']) === 0) { $errors['name'] = 'A subnet with this display name already exists in this network.'; break; }
+            }
+        }
+        $parsed = $this->validateSubnetFields($data, $subnet->id, $errors);
+        if (mb_strlen($data['description']) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if (!in_array($data['status'], SkywriterSubnetDTO::STATUSES, true)) $errors['status'] = 'Select a valid subnet status.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $subnet->networkId = $network->id;
+        $subnet->name = $data['name'];
+        $subnet->cidr = $parsed['cidr'];
+        $subnet->gateway = $data['gateway'] !== '' ? $data['gateway'] : null;
+        $subnet->dnsServers = $data['dnsServers'];
+        $subnet->allocationStart = $data['allocationStart'] !== '' ? $data['allocationStart'] : null;
+        $subnet->allocationEnd = $data['allocationEnd'] !== '' ? $data['allocationEnd'] : null;
+        $subnet->dhcpEnabled = $data['dhcpEnabled'];
+        $subnet->description = $data['description'];
+        $subnet->status = $data['status'];
+        $subnet->desiredGeneration++;
+        $subnet->providerStatus = 'pending'; $subnet->lastError = null;
+        $subnet->updatedBy = $ctx->actorId(); $subnet->updatedAt = Dates::now();
+        $this->repo->saveSubnet($subnet);
+        $this->publish($ctx, 'subnet.updated', [
+            'subnetId' => $subnet->id, 'subnetName' => $subnet->name, 'networkId' => $subnet->networkId,
+            'siteId' => $network->siteId, 'cidr' => $subnet->cidr, 'gateway' => $subnet->gateway ?? '', 'status' => $subnet->status,
+            'desiredGeneration' => $subnet->desiredGeneration,
+        ], 'subnet-updated-' . $subnet->id . '-g' . $subnet->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.subnet.update', 'siteId' => $network->siteId,
+            'resourceType' => 'subnet', 'resourceId' => $subnet->id,
+            'desiredGeneration' => $subnet->desiredGeneration,
+            'idempotencyKey' => 'subnet-update-' . $subnet->id . '-g' . $subnet->desiredGeneration,
+            'input' => ['name' => $subnet->name, 'networkId' => $subnet->networkId, 'cidr' => $subnet->cidr, 'gateway' => $subnet->gateway ?? '', 'dnsServers' => $subnet->dnsServers, 'dhcpEnabled' => $subnet->dhcpEnabled, 'status' => $subnet->status],
+        ], false);
+        $fresh = $this->repo->findSubnet($subnet->id) ?? $subnet;
+        return $this->subnetView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteSubnet(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanManageNetworkFleet($ctx, 'skywriter_subnet');
+        $subnet = $this->findSubnetOrFail($id);
+        $network = $this->repo->findNetwork($subnet->networkId);
+        $activeAllocations = array_values(array_filter(
+            $this->repo->ipAllocationsForTenant($ctx->tenant->id),
+            static fn (SkywriterIpAllocationDTO $a): bool => $a->subnetId === $subnet->id && $a->status !== 'released'
+        ));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($activeAllocations !== []) {
+            $this->assertInUseDestructive($input, 'subnetDelete', 'skywriter_subnet_in_use', 'Release IP allocations before deleting this Skywriter subnet.', ['subnetId' => $subnet->id]);
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.subnet.delete', 'siteId' => $network?->siteId ?? '',
+            'resourceType' => 'subnet', 'resourceId' => $subnet->id,
+            'desiredGeneration' => $subnet->desiredGeneration,
+            'idempotencyKey' => 'subnet-delete-' . $subnet->id,
+            'input' => ['name' => $subnet->name, 'networkId' => $subnet->networkId, 'cidr' => $subnet->cidr, 'force' => $force, 'approvalRef' => $approvalRef],
+            'approvalRef' => $approvalRef,
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force && $activeAllocations !== []) {
+                foreach ($activeAllocations as $allocation) $this->repo->deleteIpAllocation($ctx->tenant->id, $allocation->id);
+            }
+            $this->repo->deleteSubnet($subnet->id);
+            $this->publish($ctx, 'subnet.deleted', [
+                'subnetId' => $subnet->id, 'subnetName' => $subnet->name, 'networkId' => $subnet->networkId,
+                'siteId' => $network?->siteId ?? '', 'cidr' => $subnet->cidr, 'status' => 'deleted',
+            ], 'subnet-deleted-' . $subnet->id);
+        }
+        return ['id' => $subnet->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listVolumes(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'read', 'volumes');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $poolId = trim((string) ($filters['storagePoolId'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->volumesForTenant($ctx->tenant->id) as $volume) {
+            if ($poolId !== '' && $volume->storagePoolId !== $poolId) continue;
+            if ($siteId !== '' && (string) $volume->siteId !== $siteId) continue;
+            if ($status !== '' && $volume->status !== $status) continue;
+            $pool = $this->repo->findStoragePool($volume->storagePoolId);
+            $haystack = strtolower($volume->name . ' ' . $volume->description . ' ' . ($pool?->name ?? ''));
+            if ($search !== '' && !str_contains($haystack, $search)) continue;
+            $items[] = $this->volumeView($ctx, $volume);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'storagePoolId' => $poolId, 'siteId' => $siteId, 'status' => $status],
+            'permissions' => ['canManageStorage' => $this->canManageTenantStorage($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showVolume(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'read', trim($id));
+        $volume = $this->findVolumeOrFail($ctx, $id);
+        $view = $this->volumeView($ctx, $volume);
+        $view['snapshots'] = array_values(array_map(
+            fn (SkywriterSnapshotDTO $snapshot): array => $this->snapshotView($ctx, $snapshot),
+            array_filter($this->repo->snapshotsForTenant($ctx->tenant->id), static fn (SkywriterSnapshotDTO $s): bool => $s->volumeId === $volume->id)
+        ));
+        return $view;
+    }
+
+    /** @return array<string, mixed> */
+    public function createVolume(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $poolId = trim((string) ($input['storagePoolId'] ?? ''));
+        $sourceVolumeId = trim((string) ($input['sourceVolumeId'] ?? ''));
+        $sourceSnapshotId = trim((string) ($input['sourceSnapshotId'] ?? ''));
+        $sourceVolume = $sourceVolumeId !== '' ? $this->repo->findVolume($tenantId, $sourceVolumeId) : null;
+        $sourceSnapshot = $sourceSnapshotId !== '' ? $this->repo->findSnapshot($tenantId, $sourceSnapshotId) : null;
+        if ($sourceVolumeId !== '' && $sourceVolume === null) $errors['sourceVolumeId'] = 'Choose an existing Skywriter volume.';
+        if ($sourceSnapshotId !== '' && $sourceSnapshot === null) $errors['sourceSnapshotId'] = 'Choose an existing Skywriter snapshot.';
+        if ($sourceSnapshot !== null && $sourceVolume === null) {
+            $sourceVolume = $this->repo->findVolume($tenantId, $sourceSnapshot->volumeId);
+        }
+        if ($sourceSnapshot !== null && $sourceVolume !== null && $sourceSnapshot->volumeId !== $sourceVolume->id) {
+            $errors['sourceSnapshotId'] = 'The snapshot belongs to a different volume.';
+        }
+        if ($poolId === '' && $sourceVolume !== null) $poolId = $sourceVolume->storagePoolId;
+        $pool = $poolId !== '' ? $this->repo->findStoragePool($poolId) : null;
+        if ($pool === null) $errors['storagePoolId'] = 'Choose an existing Skywriter storage pool.';
+        $this->validateFleetName($name, $errors, 'name');
+        if ($name !== '') {
+            foreach ($this->repo->volumesForTenant($tenantId) as $existing) {
+                if (strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A volume with this display name already exists.'; break; }
+            }
+        }
+        $rawSize = $input['sizeGiB'] ?? ($sourceVolume?->sizeGiB ?? 1);
+        $sizeGiB = (int) $rawSize;
+        if ($sizeGiB < 1 || $sizeGiB > 1048576) $errors['sizeGiB'] = 'Volume size must be between 1 and 1048576 GiB.';
+        $iops = array_key_exists('iops', $input) ? (int) $input['iops'] : (int) ($sourceVolume?->iops ?? 0);
+        if ($iops < 0 || $iops > 10000000) $errors['iops'] = 'IOPS must be between 0 and 10000000.';
+        $encrypted = array_key_exists('encrypted', $input) ? $input['encrypted'] === true : (bool) ($sourceVolume?->encrypted ?? false);
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        $poolSiteId = $pool !== null ? $this->storagePoolSiteId($pool) : null;
+        $inputSiteId = trim((string) ($input['siteId'] ?? ''));
+        if ($inputSiteId !== '' && $this->repo->findSite($inputSiteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        elseif ($inputSiteId !== '' && $poolSiteId !== null && $inputSiteId !== $poolSiteId) $errors['siteId'] = 'The storage pool belongs to a different Skywriter site.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $siteId = $inputSiteId !== '' ? $inputSiteId : $poolSiteId;
+        $this->assertQuotaAllows($ctx, 'storage_gib', $sizeGiB, $siteId);
+        $this->assertQuotaAllows($ctx, 'volume_count', 1, $siteId);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $volume = new SkywriterVolumeDTO(
+            id: Ids::new('swvol'), tenantId: $tenantId, name: $name, storagePoolId: $pool->id, siteId: $siteId,
+            sizeGiB: $sizeGiB, iops: $iops, encrypted: $encrypted, description: $description,
+            status: 'pending', providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            sourceVolumeId: $sourceVolume?->id, sourceSnapshotId: $sourceSnapshot?->id,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveVolume($volume);
+        $this->publish($ctx, 'volume.created', [
+            'volumeId' => $volume->id, 'volumeName' => $volume->name, 'storagePoolId' => $volume->storagePoolId,
+            'siteId' => $siteId ?? '', 'sizeGiB' => $volume->sizeGiB, 'status' => $volume->status,
+            'sourceVolumeId' => $volume->sourceVolumeId ?? '', 'sourceSnapshotId' => $volume->sourceSnapshotId ?? '',
+            'desiredGeneration' => $volume->desiredGeneration,
+        ], 'volume-created-' . $volume->id);
+        $type = ($sourceVolume !== null || $sourceSnapshot !== null) ? 'storage.volume.clone' : 'storage.volume.create';
+        $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '') $idempotencyKey = $type . '-' . $volume->id;
+        $operation = $this->recordOperation($ctx, [
+            'type' => $type, 'siteId' => $siteId ?? '',
+            'resourceType' => 'volume', 'resourceId' => $volume->id,
+            'desiredGeneration' => $volume->desiredGeneration, 'idempotencyKey' => $idempotencyKey,
+            'input' => ['name' => $volume->name, 'storagePoolId' => $volume->storagePoolId, 'sizeGiB' => $volume->sizeGiB, 'iops' => $volume->iops, 'encrypted' => $volume->encrypted, 'sourceVolumeId' => $volume->sourceVolumeId ?? '', 'sourceSnapshotId' => $volume->sourceSnapshotId ?? ''],
+        ], false);
+        $fresh = $this->repo->findVolume($tenantId, $volume->id) ?? $volume;
+        return $this->volumeView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateVolume(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $volume = $this->findVolumeOrFail($ctx, $id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $volume->name = trim((string) $input['name']);
+            $this->validateFleetName($volume->name, $errors, 'name');
+            foreach ($this->repo->volumesForTenant($tenantId) as $existing) {
+                if ($existing->id !== $volume->id && strcasecmp($existing->name, $volume->name) === 0) { $errors['name'] = 'A volume with this display name already exists.'; break; }
+            }
+        }
+        if (array_key_exists('storagePoolId', $input)) {
+            $poolId = trim((string) $input['storagePoolId']);
+            $pool = $this->repo->findStoragePool($poolId);
+            if ($pool === null) $errors['storagePoolId'] = 'Choose an existing Skywriter storage pool.';
+            elseif ($poolId !== $volume->storagePoolId) {
+                $snapshots = array_filter($this->repo->snapshotsForTenant($tenantId), static fn (SkywriterSnapshotDTO $s): bool => $s->volumeId === $volume->id);
+                if ($snapshots !== []) $errors['storagePoolId'] = 'Delete snapshots before moving the volume to another pool.';
+                else { $volume->storagePoolId = $poolId; $volume->siteId = $this->storagePoolSiteId($pool); }
+            }
+        }
+        $sizeDelta = 0;
+        if (array_key_exists('sizeGiB', $input)) {
+            $size = (int) $input['sizeGiB'];
+            if ($size < 1 || $size > 1048576) $errors['sizeGiB'] = 'Volume size must be between 1 and 1048576 GiB.';
+            elseif ($size < $volume->sizeGiB) $errors['sizeGiB'] = 'Volume size cannot be reduced.';
+            else { $sizeDelta = $size - $volume->sizeGiB; $volume->sizeGiB = $size; }
+        }
+        if (array_key_exists('iops', $input)) {
+            $iops = (int) $input['iops'];
+            if ($iops < 0 || $iops > 10000000) $errors['iops'] = 'IOPS must be between 0 and 10000000.';
+            else $volume->iops = $iops;
+        }
+        if (array_key_exists('encrypted', $input)) $volume->encrypted = $input['encrypted'] === true;
+        if (array_key_exists('description', $input)) {
+            $volume->description = trim((string) $input['description']);
+            if (mb_strlen($volume->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        if ($sizeDelta > 0) $this->assertQuotaAllows($ctx, 'storage_gib', $sizeDelta, $volume->siteId);
+        $volume->desiredGeneration++;
+        $volume->providerStatus = 'pending'; $volume->lastError = null;
+        $volume->updatedBy = $ctx->actorId(); $volume->updatedAt = Dates::now();
+        $this->repo->saveVolume($volume);
+        $this->publish($ctx, 'volume.updated', [
+            'volumeId' => $volume->id, 'volumeName' => $volume->name, 'storagePoolId' => $volume->storagePoolId,
+            'siteId' => $volume->siteId ?? '', 'sizeGiB' => $volume->sizeGiB, 'status' => $volume->status,
+            'desiredGeneration' => $volume->desiredGeneration,
+        ], 'volume-updated-' . $volume->id . '-g' . $volume->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.volume.update', 'siteId' => $volume->siteId ?? '',
+            'resourceType' => 'volume', 'resourceId' => $volume->id,
+            'desiredGeneration' => $volume->desiredGeneration,
+            'idempotencyKey' => 'volume-update-' . $volume->id . '-g' . $volume->desiredGeneration,
+            'input' => ['name' => $volume->name, 'storagePoolId' => $volume->storagePoolId, 'sizeGiB' => $volume->sizeGiB, 'iops' => $volume->iops, 'encrypted' => $volume->encrypted],
+        ], false);
+        $fresh = $this->repo->findVolume($tenantId, $volume->id) ?? $volume;
+        return $this->volumeView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function cloneVolume(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'clone', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $source = $this->findVolumeOrFail($ctx, $id);
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $this->validateFleetName($name, $errors, 'name');
+        if ($name !== '') {
+            foreach ($this->repo->volumesForTenant($tenantId) as $existing) {
+                if (strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A volume with this display name already exists.'; break; }
+            }
+        }
+        $poolId = trim((string) ($input['storagePoolId'] ?? '')) ?: $source->storagePoolId;
+        $pool = $this->repo->findStoragePool($poolId);
+        if ($pool === null) $errors['storagePoolId'] = 'Choose an existing Skywriter storage pool.';
+        $sizeGiB = array_key_exists('sizeGiB', $input) && (int) $input['sizeGiB'] > 0 ? (int) $input['sizeGiB'] : $source->sizeGiB;
+        if ($sizeGiB < 1 || $sizeGiB > 1048576) $errors['sizeGiB'] = 'Volume size must be between 1 and 1048576 GiB.';
+        $description = trim((string) ($input['description'] ?? ''));
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($errors !== []) throw HttpException::validation($errors);
+        $siteId = $this->storagePoolSiteId($pool);
+        $this->assertQuotaAllows($ctx, 'storage_gib', $sizeGiB, $siteId);
+        $this->assertQuotaAllows($ctx, 'volume_count', 1, $siteId);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $volume = new SkywriterVolumeDTO(
+            id: Ids::new('swvol'), tenantId: $tenantId, name: $name, storagePoolId: $pool->id, siteId: $siteId,
+            sizeGiB: $sizeGiB, iops: $source->iops, encrypted: $source->encrypted, description: $description,
+            status: 'pending', providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            sourceVolumeId: $source->id, createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveVolume($volume);
+        $this->publish($ctx, 'volume.created', [
+            'volumeId' => $volume->id, 'volumeName' => $volume->name, 'storagePoolId' => $volume->storagePoolId,
+            'siteId' => $siteId ?? '', 'sizeGiB' => $volume->sizeGiB, 'status' => $volume->status,
+            'sourceVolumeId' => $source->id, 'sourceSnapshotId' => '', 'desiredGeneration' => $volume->desiredGeneration,
+        ], 'volume-created-' . $volume->id);
+        $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '') $idempotencyKey = 'storage.volume.clone-' . $volume->id;
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.volume.clone', 'siteId' => $siteId ?? '',
+            'resourceType' => 'volume', 'resourceId' => $volume->id,
+            'desiredGeneration' => $volume->desiredGeneration, 'idempotencyKey' => $idempotencyKey,
+            'input' => ['name' => $volume->name, 'storagePoolId' => $volume->storagePoolId, 'sizeGiB' => $volume->sizeGiB, 'sourceVolumeId' => $source->id],
+        ], false);
+        $fresh = $this->repo->findVolume($tenantId, $volume->id) ?? $volume;
+        return $this->volumeView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteVolume(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_volume', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $volume = $this->findVolumeOrFail($ctx, $id);
+        $snapshots = array_values(array_filter($this->repo->snapshotsForTenant($tenantId), static fn (SkywriterSnapshotDTO $s): bool => $s->volumeId === $volume->id));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($snapshots !== [] || $volume->status === 'attached') {
+            $this->assertInUseDestructive($input, 'volumeDelete', 'skywriter_volume_in_use', 'Volume is attached or has snapshots; detach/delete snapshots or use force with an approval reference.', ['volumeId' => $volume->id]);
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.volume.delete', 'siteId' => $volume->siteId ?? '',
+            'resourceType' => 'volume', 'resourceId' => $volume->id,
+            'desiredGeneration' => $volume->desiredGeneration,
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'volume-delete-' . $volume->id,
+            'input' => ['name' => $volume->name, 'sizeGiB' => $volume->sizeGiB, 'force' => $force, 'approvalRef' => $approvalRef],
+            'approvalRef' => $approvalRef,
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force) {
+                foreach ($snapshots as $snapshot) $this->repo->deleteSnapshot($tenantId, $snapshot->id);
+            }
+            $this->repo->deleteVolume($tenantId, $volume->id);
+            $this->publish($ctx, 'volume.deleted', [
+                'volumeId' => $volume->id, 'volumeName' => $volume->name, 'storagePoolId' => $volume->storagePoolId,
+                'siteId' => $volume->siteId ?? '', 'sizeGiB' => $volume->sizeGiB, 'status' => 'deleted',
+            ], 'volume-deleted-' . $volume->id);
+        }
+        return ['id' => $volume->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listSnapshots(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_snapshot', 'read', 'snapshots');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $volumeId = trim((string) ($filters['volumeId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->snapshotsForTenant($ctx->tenant->id) as $snapshot) {
+            if ($volumeId !== '' && $snapshot->volumeId !== $volumeId) continue;
+            if ($status !== '' && $snapshot->status !== $status) continue;
+            $volume = $this->repo->findVolume($ctx->tenant->id, $snapshot->volumeId);
+            if ($search !== '' && !str_contains(strtolower($snapshot->name . ' ' . $snapshot->description . ' ' . ($volume?->name ?? '')), $search)) continue;
+            $items[] = $this->snapshotView($ctx, $snapshot);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'volumeId' => $volumeId, 'status' => $status],
+            'permissions' => ['canManageStorage' => $this->canManageTenantStorage($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showSnapshot(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_snapshot', 'read', trim($id));
+        return $this->snapshotView($ctx, $this->findSnapshotOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createSnapshot(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_snapshot', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $volumeId = trim((string) ($input['volumeId'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $this->validateFleetName($name, $errors, 'name');
+        $volume = $volumeId !== '' ? $this->repo->findVolume($tenantId, $volumeId) : null;
+        if ($volume === null) $errors['volumeId'] = 'Choose an existing Skywriter volume.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($name !== '' && $volume !== null) {
+            foreach ($this->repo->snapshotsForTenant($tenantId) as $existing) {
+                if ($existing->volumeId === $volume->id && strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A snapshot with this display name already exists for this volume.'; break; }
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $sizeGiB = $volume->sizeGiB;
+        $this->assertQuotaAllows($ctx, 'snapshot_gib', $sizeGiB, $volume->siteId);
+        $this->assertQuotaAllows($ctx, 'snapshot_count', 1, $volume->siteId);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $snapshot = new SkywriterSnapshotDTO(
+            id: Ids::new('swsnap'), tenantId: $tenantId, name: $name, volumeId: $volume->id,
+            sizeGiB: $sizeGiB, description: $description, status: 'pending', providerStatus: 'pending',
+            desiredGeneration: 1, observedGeneration: 0, createdBy: $actorId, updatedBy: $actorId,
+            createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveSnapshot($snapshot);
+        $this->publish($ctx, 'snapshot.created', [
+            'snapshotId' => $snapshot->id, 'snapshotName' => $snapshot->name, 'volumeId' => $snapshot->volumeId,
+            'siteId' => $volume->siteId ?? '', 'sizeGiB' => $snapshot->sizeGiB, 'status' => $snapshot->status,
+            'desiredGeneration' => $snapshot->desiredGeneration,
+        ], 'snapshot-created-' . $snapshot->id);
+        $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '') $idempotencyKey = 'storage.snapshot.create-' . $snapshot->id;
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.snapshot.create', 'siteId' => $volume->siteId ?? '',
+            'resourceType' => 'snapshot', 'resourceId' => $snapshot->id,
+            'desiredGeneration' => $snapshot->desiredGeneration, 'idempotencyKey' => $idempotencyKey,
+            'input' => ['name' => $snapshot->name, 'volumeId' => $snapshot->volumeId, 'sizeGiB' => $snapshot->sizeGiB],
+        ], false);
+        $fresh = $this->repo->findSnapshot($tenantId, $snapshot->id) ?? $snapshot;
+        return $this->snapshotView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteSnapshot(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_snapshot', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $snapshot = $this->findSnapshotOrFail($ctx, $id);
+        $volume = $this->repo->findVolume($tenantId, $snapshot->volumeId);
+        $clones = array_values(array_filter($this->repo->volumesForTenant($tenantId), static fn (SkywriterVolumeDTO $v): bool => $v->sourceSnapshotId === $snapshot->id));
+        $force = ($input['force'] ?? false) === true;
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($clones !== []) {
+            $this->assertInUseDestructive($input, 'snapshotDelete', 'skywriter_snapshot_in_use', 'Snapshot is the source of a cloned volume; remove the clone or use force with an approval reference.', ['snapshotId' => $snapshot->id]);
+        }
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'storage.snapshot.delete', 'siteId' => $volume?->siteId ?? '',
+            'resourceType' => 'snapshot', 'resourceId' => $snapshot->id,
+            'desiredGeneration' => $snapshot->desiredGeneration,
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'snapshot-delete-' . $snapshot->id,
+            'input' => ['name' => $snapshot->name, 'volumeId' => $snapshot->volumeId, 'sizeGiB' => $snapshot->sizeGiB, 'force' => $force, 'approvalRef' => $approvalRef],
+            'approvalRef' => $approvalRef,
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            if ($force) {
+                foreach ($clones as $clone) {
+                    $clone->sourceSnapshotId = null;
+                    $clone->updatedBy = $ctx->actorId();
+                    $clone->updatedAt = Dates::now();
+                    $this->repo->saveVolume($clone);
+                }
+            }
+            $this->repo->deleteSnapshot($tenantId, $snapshot->id);
+            $this->publish($ctx, 'snapshot.deleted', [
+                'snapshotId' => $snapshot->id, 'snapshotName' => $snapshot->name, 'volumeId' => $snapshot->volumeId,
+                'siteId' => $volume?->siteId ?? '', 'sizeGiB' => $snapshot->sizeGiB, 'status' => 'deleted',
+            ], 'snapshot-deleted-' . $snapshot->id);
+        }
+        return ['id' => $snapshot->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function listQuotas(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'read', 'quotas');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $resourceType = trim((string) ($filters['resourceType'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $siteId = trim((string) ($filters['siteId'] ?? ''));
+        $items = [];
+        foreach ($this->repo->quotasForTenant($ctx->tenant->id) as $quota) {
+            if ($resourceType !== '' && $quota->resourceType !== $resourceType) continue;
+            if ($status !== '' && $quota->status !== $status) continue;
+            if ($siteId !== '' && (string) $quota->siteId !== $siteId) continue;
+            if ($search !== '' && !str_contains(strtolower($quota->name . ' ' . $quota->description . ' ' . $quota->resourceType), $search)) continue;
+            $items[] = $this->quotaView($ctx, $quota);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'resourceType' => $resourceType, 'status' => $status, 'siteId' => $siteId],
+            'permissions' => ['canManageStorage' => $this->canManageTenantStorage($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showQuota(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'read', trim($id));
+        return $this->quotaView($ctx, $this->findQuotaOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createQuota(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $name = trim((string) ($input['name'] ?? ''));
+        $resourceType = trim((string) ($input['resourceType'] ?? ''));
+        $limitValue = (int) ($input['limitValue'] ?? 0);
+        $siteId = trim((string) ($input['siteId'] ?? ''));
+        $description = trim((string) ($input['description'] ?? ''));
+        $status = strtolower(trim((string) ($input['status'] ?? 'active')));
+        $this->validateFleetName($name, $errors, 'name');
+        if (!in_array($resourceType, $this->configIds('quotaResourceTypes', []), true)) $errors['resourceType'] = 'Select a valid quota resource type.';
+        if ($limitValue < 0 || $limitValue > 1000000000) $errors['limitValue'] = 'Quota limit must be between 0 and 1000000000.';
+        if ($siteId !== '' && $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+        if (!in_array($status, SkywriterQuotaDTO::STATUSES, true)) $errors['status'] = 'Select a valid quota status.';
+        if (mb_strlen($description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        if ($name !== '') {
+            foreach ($this->repo->quotasForTenant($tenantId) as $existing) {
+                if (strcasecmp($existing->name, $name) === 0) { $errors['name'] = 'A quota with this display name already exists.'; break; }
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $quota = new SkywriterQuotaDTO(
+            id: Ids::new('swquo'), tenantId: $tenantId, name: $name, resourceType: $resourceType,
+            limitValue: $limitValue, siteId: $siteId !== '' ? $siteId : null, description: $description,
+            status: $status, providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveQuota($quota);
+        $this->publish($ctx, 'quota.created', [
+            'quotaId' => $quota->id, 'quotaName' => $quota->name, 'resourceType' => $quota->resourceType,
+            'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status,
+            'desiredGeneration' => $quota->desiredGeneration,
+        ], 'quota-created-' . $quota->id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'quota.update', 'siteId' => $quota->siteId ?? '',
+            'resourceType' => 'quota', 'resourceId' => $quota->id,
+            'desiredGeneration' => $quota->desiredGeneration,
+            'idempotencyKey' => 'quota-create-' . $quota->id,
+            'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status],
+        ], false);
+        $fresh = $this->repo->findQuota($tenantId, $quota->id) ?? $quota;
+        return $this->quotaView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateQuota(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $quota = $this->findQuotaOrFail($ctx, $id);
+        $errors = [];
+        if (array_key_exists('name', $input)) {
+            $quota->name = trim((string) $input['name']);
+            $this->validateFleetName($quota->name, $errors, 'name');
+            foreach ($this->repo->quotasForTenant($tenantId) as $existing) {
+                if ($existing->id !== $quota->id && strcasecmp($existing->name, $quota->name) === 0) { $errors['name'] = 'A quota with this display name already exists.'; break; }
+            }
+        }
+        if (array_key_exists('resourceType', $input)) {
+            $resourceType = trim((string) $input['resourceType']);
+            if (!in_array($resourceType, $this->configIds('quotaResourceTypes', []), true)) $errors['resourceType'] = 'Select a valid quota resource type.';
+            else $quota->resourceType = $resourceType;
+        }
+        if (array_key_exists('limitValue', $input)) {
+            $limit = (int) $input['limitValue'];
+            if ($limit < 0 || $limit > 1000000000) $errors['limitValue'] = 'Quota limit must be between 0 and 1000000000.';
+            else $quota->limitValue = $limit;
+        }
+        if (array_key_exists('siteId', $input)) {
+            $siteId = trim((string) ($input['siteId'] ?? ''));
+            if ($siteId !== '' && $this->repo->findSite($siteId) === null) $errors['siteId'] = 'Choose an existing Skywriter site.';
+            else $quota->siteId = $siteId !== '' ? $siteId : null;
+        }
+        if (array_key_exists('status', $input)) {
+            $status = strtolower(trim((string) $input['status']));
+            if (!in_array($status, SkywriterQuotaDTO::STATUSES, true)) $errors['status'] = 'Select a valid quota status.';
+            else $quota->status = $status;
+        }
+        if (array_key_exists('description', $input)) {
+            $quota->description = trim((string) $input['description']);
+            if (mb_strlen($quota->description) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $quota->desiredGeneration++;
+        $quota->providerStatus = 'pending'; $quota->lastError = null;
+        $quota->updatedBy = $ctx->actorId(); $quota->updatedAt = Dates::now();
+        $this->repo->saveQuota($quota);
+        $this->publish($ctx, 'quota.updated', [
+            'quotaId' => $quota->id, 'quotaName' => $quota->name, 'resourceType' => $quota->resourceType,
+            'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status,
+            'desiredGeneration' => $quota->desiredGeneration,
+        ], 'quota-updated-' . $quota->id . '-g' . $quota->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'quota.update', 'siteId' => $quota->siteId ?? '',
+            'resourceType' => 'quota', 'resourceId' => $quota->id,
+            'desiredGeneration' => $quota->desiredGeneration,
+            'idempotencyKey' => 'quota-update-' . $quota->id . '-g' . $quota->desiredGeneration,
+            'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => $quota->status],
+        ], false);
+        $fresh = $this->repo->findQuota($tenantId, $quota->id) ?? $quota;
+        return $this->quotaView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteQuota(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $quota = $this->findQuotaOrFail($ctx, $id);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'quota.delete', 'siteId' => $quota->siteId ?? '',
+            'resourceType' => 'quota', 'resourceId' => $quota->id,
+            'desiredGeneration' => $quota->desiredGeneration,
+            'idempotencyKey' => 'quota-delete-' . $quota->id,
+            'input' => ['name' => $quota->name, 'resourceType' => $quota->resourceType, 'limitValue' => $quota->limitValue],
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            $this->repo->deleteQuota($tenantId, $quota->id);
+            $this->publish($ctx, 'quota.deleted', [
+                'quotaId' => $quota->id, 'quotaName' => $quota->name, 'resourceType' => $quota->resourceType,
+                'limitValue' => $quota->limitValue, 'siteId' => $quota->siteId ?? '', 'status' => 'deleted',
+            ], 'quota-deleted-' . $quota->id);
+        }
+        return ['id' => $quota->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function evaluateQuota(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantStorage($ctx, 'skywriter_quota', 'evaluate', trim($id));
+        $quota = $this->findQuotaOrFail($ctx, $id);
+        $requested = max(0, min(1000000000, (int) ($input['amount'] ?? $input['delta'] ?? 0)));
+        $current = $this->quotaCurrentUsage($ctx, $quota->resourceType, $quota->siteId);
+        $projected = $current + $requested;
+        $admitted = $projected <= $quota->limitValue;
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'quota.evaluate', 'siteId' => $quota->siteId ?? '',
+            'resourceType' => 'quota', 'resourceId' => $quota->id,
+            'desiredGeneration' => $quota->desiredGeneration,
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'quota-evaluate-' . $quota->id . '-' . bin2hex(random_bytes(4)),
+            'input' => [
+                'name' => $quota->name, 'resourceType' => $quota->resourceType, 'limit' => $quota->limitValue,
+                'currentUsage' => $current, 'requested' => $requested, 'projected' => $projected,
+                'siteId' => $quota->siteId ?? '', 'admitted' => $admitted,
+            ],
+        ], false);
+        $result = is_array($operation['result'] ?? null) ? $operation['result'] : [];
+        if (array_key_exists('admitted', $result)) $admitted = (bool) $result['admitted'];
+        $fresh = $this->repo->findQuota($ctx->tenant->id, $quota->id) ?? $quota;
+        return [
+            'quota' => $this->quotaView($ctx, $fresh),
+            'admitted' => $admitted,
+            'resourceType' => $quota->resourceType,
+            'limit' => $quota->limitValue,
+            'currentUsage' => $current,
+            'requested' => $requested,
+            'projected' => $projected,
+            'operation' => $operation,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function listIpAllocations(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantNetwork($ctx, 'skywriter_ip_allocation', 'read', 'allocations');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $subnetId = trim((string) ($filters['subnetId'] ?? ''));
+        $networkId = trim((string) ($filters['networkId'] ?? ''));
+        $status = trim((string) ($filters['status'] ?? ''));
+        $items = [];
+        foreach ($this->repo->ipAllocationsForTenant($ctx->tenant->id) as $allocation) {
+            if ($subnetId !== '' && $allocation->subnetId !== $subnetId) continue;
+            if ($networkId !== '' && $allocation->networkId !== $networkId) continue;
+            if ($status !== '' && $allocation->status !== $status) continue;
+            if ($search !== '' && !str_contains(strtolower($allocation->address . ' ' . $allocation->label . ' ' . ($allocation->resourceId ?? '')), $search)) continue;
+            $items[] = $this->ipAllocationView($ctx, $allocation);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'subnetId' => $subnetId, 'networkId' => $networkId, 'status' => $status],
+            'permissions' => ['canManageNetworks' => $this->canManageTenantNetwork($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showIpAllocation(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantNetwork($ctx, 'skywriter_ip_allocation', 'read', trim($id));
+        return $this->ipAllocationView($ctx, $this->findIpAllocationOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function allocateIp(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_ip_allocation', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $subnetId = trim((string) ($input['subnetId'] ?? ''));
+        $networkIdInput = trim((string) ($input['networkId'] ?? ''));
+        $addressInput = trim((string) ($input['address'] ?? ''));
+        $resourceType = trim((string) ($input['resourceType'] ?? ''));
+        $resourceId = trim((string) ($input['resourceId'] ?? ''));
+        $label = trim((string) ($input['label'] ?? ''));
+        $subnet = $subnetId !== '' ? $this->repo->findSubnet($subnetId) : null;
+        if ($subnet === null) $errors['subnetId'] = 'Choose an existing Skywriter subnet.';
+        $network = $subnet !== null ? $this->repo->findNetwork($subnet->networkId) : null;
+        if ($subnet !== null && $networkIdInput !== '' && $networkIdInput !== $subnet->networkId) $errors['networkId'] = 'The subnet belongs to a different Skywriter network.';
+        if (strlen($resourceType) > 80) $errors['resourceType'] = 'Resource type must be 80 characters or fewer.';
+        if (strlen($resourceId) > 160) $errors['resourceId'] = 'Resource ID must be 160 characters or fewer.';
+        if (mb_strlen($label) > 160) $errors['label'] = 'Label must be 160 characters or fewer.';
+        $used = [];
+        if ($subnet !== null) {
+            foreach ($this->repo->ipAllocationsForTenant($tenantId) as $existing) {
+                if ($existing->subnetId === $subnet->id && $existing->status !== 'released' && $existing->address !== '') {
+                    $used[strtolower($existing->address)] = true;
+                }
+            }
+            if ($addressInput === '') {
+                $candidate = $this->nextFreeAddress($subnet, $used, $errors);
+                if ($candidate !== null) $addressInput = $candidate;
+                elseif (!isset($errors['address'])) $errors['address'] = 'No free IP addresses remain in this subnet.';
+            } else {
+                $this->validateAllocationAddress($subnet, $addressInput, $used, $errors);
+            }
+        }
+        if ($errors !== []) throw HttpException::validation($errors);
+        $siteId = $network?->siteId ?? null;
+        $this->assertQuotaAllows($ctx, 'ip_address', 1, $siteId);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $allocation = new SkywriterIpAllocationDTO(
+            id: Ids::new('swip'), tenantId: $tenantId, subnetId: $subnet->id, networkId: $subnet->networkId,
+            address: $addressInput, resourceType: $resourceType !== '' ? $resourceType : null,
+            resourceId: $resourceId !== '' ? $resourceId : null, label: $label, status: 'reserved',
+            providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveIpAllocation($allocation);
+        $this->publish($ctx, 'ip_allocation.created', [
+            'allocationId' => $allocation->id, 'address' => $allocation->address, 'subnetId' => $allocation->subnetId,
+            'networkId' => $allocation->networkId, 'siteId' => $siteId ?? '', 'status' => $allocation->status,
+            'desiredGeneration' => $allocation->desiredGeneration,
+        ], 'ip-allocation-created-' . $allocation->id);
+        $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '') $idempotencyKey = 'network.ip.allocate-' . $allocation->id;
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.ip.allocate', 'siteId' => $siteId ?? '',
+            'resourceType' => 'ip_allocation', 'resourceId' => $allocation->id,
+            'desiredGeneration' => $allocation->desiredGeneration, 'idempotencyKey' => $idempotencyKey,
+            'input' => ['address' => $allocation->address, 'subnetId' => $allocation->subnetId, 'networkId' => $allocation->networkId, 'cidr' => $subnet->cidr, 'gateway' => $subnet->gateway ?? ''],
+        ], false);
+        $fresh = $this->repo->findIpAllocation($tenantId, $allocation->id) ?? $allocation;
+        return $this->ipAllocationView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function releaseIp(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_ip_allocation', 'release', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $allocation = $this->findIpAllocationOrFail($ctx, $id);
+        if ($allocation->status === 'released') {
+            throw HttpException::conflict('This Skywriter IP allocation is already released.', 'skywriter_ip_allocation_released');
+        }
+        $subnet = $this->repo->findSubnet($allocation->subnetId);
+        $network = $subnet !== null ? $this->repo->findNetwork($subnet->networkId) : null;
+        $siteId = $network?->siteId ?? '';
+        $allocation->desiredGeneration++;
+        $allocation->providerStatus = 'pending'; $allocation->lastError = null;
+        $allocation->updatedBy = $ctx->actorId(); $allocation->updatedAt = Dates::now();
+        $this->repo->saveIpAllocation($allocation);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.ip.release', 'siteId' => $siteId,
+            'resourceType' => 'ip_allocation', 'resourceId' => $allocation->id,
+            'desiredGeneration' => $allocation->desiredGeneration,
+            'idempotencyKey' => trim((string) ($input['idempotencyKey'] ?? '')) ?: 'network.ip.release-' . $allocation->id . '-g' . $allocation->desiredGeneration,
+            'input' => ['address' => $allocation->address, 'subnetId' => $allocation->subnetId, 'networkId' => $allocation->networkId],
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            $fresh = $this->repo->findIpAllocation($tenantId, $allocation->id) ?? $allocation;
+            $fresh->status = 'released';
+            $fresh->releasedAt = Dates::now();
+            $fresh->providerStatus = 'succeeded';
+            $fresh->updatedBy = $ctx->actorId();
+            $fresh->updatedAt = Dates::now();
+            $this->repo->saveIpAllocation($fresh);
+            $this->publish($ctx, 'ip_allocation.released', [
+                'allocationId' => $fresh->id, 'address' => $fresh->address, 'subnetId' => $fresh->subnetId,
+                'networkId' => $fresh->networkId, 'siteId' => $siteId, 'status' => 'released',
+            ], 'ip-allocation-released-' . $fresh->id . '-g' . $fresh->desiredGeneration);
+            $allocation = $fresh;
+        }
+        $fresh = $this->repo->findIpAllocation($tenantId, $allocation->id) ?? $allocation;
+        return $this->ipAllocationView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteIpAllocation(AuthContextDTO $ctx, string $id, array $input = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_ip_allocation', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $allocation = $this->findIpAllocationOrFail($ctx, $id);
+        if ($allocation->status !== 'released') {
+            $this->assertInUseDestructive($input, 'ipAllocationDelete', 'skywriter_ip_allocation_in_use', 'Release the IP allocation before deleting this record.', ['allocationId' => $allocation->id]);
+        }
+        $this->repo->deleteIpAllocation($tenantId, $allocation->id);
+        $this->publish($ctx, 'ip_allocation.deleted', [
+            'allocationId' => $allocation->id, 'address' => $allocation->address, 'subnetId' => $allocation->subnetId,
+            'networkId' => $allocation->networkId, 'status' => 'deleted',
+        ], 'ip-allocation-deleted-' . $allocation->id);
+        return ['id' => $allocation->id, 'deleted' => true];
+    }
+
+    /** @return array<string, mixed> */
+    public function listNetworkAcls(AuthContextDTO $ctx, array $filters = []): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantNetwork($ctx, 'skywriter_network_acl', 'read', 'acls');
+        $search = strtolower(trim((string) ($filters['search'] ?? $filters['q'] ?? '')));
+        $networkId = trim((string) ($filters['networkId'] ?? ''));
+        $direction = trim((string) ($filters['direction'] ?? ''));
+        $action = trim((string) ($filters['action'] ?? ''));
+        $protocol = trim((string) ($filters['protocol'] ?? ''));
+        $enabled = (string) ($filters['enabled'] ?? '');
+        $items = [];
+        foreach ($this->repo->networkAclsForTenant($ctx->tenant->id) as $acl) {
+            if ($networkId !== '' && $acl->networkId !== $networkId) continue;
+            if ($direction !== '' && $acl->direction !== $direction) continue;
+            if ($action !== '' && $acl->action !== $action) continue;
+            if ($protocol !== '' && $acl->protocol !== $protocol) continue;
+            if ($enabled === '1' || strtolower($enabled) === 'true') { if (!$acl->enabled) continue; }
+            elseif ($enabled === '0' || strtolower($enabled) === 'false') { if ($acl->enabled) continue; }
+            if ($search !== '' && !str_contains(strtolower($acl->name . ' ' . $acl->description . ' ' . ($acl->cidr ?? '') . ' ' . ($acl->securityGroup ?? '')), $search)) continue;
+            $items[] = $this->networkAclView($ctx, $acl);
+        }
+        return [
+            'items' => $items, 'total' => count($items),
+            'filters' => ['search' => $search, 'networkId' => $networkId, 'direction' => $direction, 'action' => $action, 'protocol' => $protocol, 'enabled' => $enabled],
+            'permissions' => ['canManageNetworks' => $this->canManageTenantNetwork($ctx)],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function showNetworkAcl(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertCanTenantNetwork($ctx, 'skywriter_network_acl', 'read', trim($id));
+        return $this->networkAclView($ctx, $this->findNetworkAclOrFail($ctx, $id));
+    }
+
+    /** @return array<string, mixed> */
+    public function createNetworkAcl(AuthContextDTO $ctx, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_network_acl', 'create', 'new');
+        $tenantId = $ctx->tenant->id;
+        $errors = [];
+        $data = $this->normalizeAclInput($input, null);
+        $network = $data['networkId'] !== '' ? $this->repo->findNetwork($data['networkId']) : null;
+        $this->validateFleetName($data['name'], $errors, 'name');
+        if ($network === null) $errors['networkId'] = 'Choose an existing Skywriter network.';
+        if ($data['name'] !== '' && $network !== null) {
+            foreach ($this->repo->networkAclsForTenant($tenantId) as $existing) {
+                if ($existing->networkId === $network->id && strcasecmp($existing->name, $data['name']) === 0) { $errors['name'] = 'A network ACL with this display name already exists for this network.'; break; }
+            }
+        }
+        $this->validateAclFields($data, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $now = Dates::now(); $actorId = $ctx->actorId();
+        $acl = new SkywriterNetworkAclDTO(
+            id: Ids::new('swacl'), tenantId: $tenantId, networkId: $network->id, name: $data['name'],
+            direction: $data['direction'], action: $data['action'], protocol: $data['protocol'],
+            cidr: $data['cidr'], portMin: $data['portMin'], portMax: $data['portMax'], priority: $data['priority'],
+            securityGroup: $data['securityGroup'], enabled: $data['enabled'], description: $data['description'],
+            providerStatus: 'pending', desiredGeneration: 1, observedGeneration: 0,
+            createdBy: $actorId, updatedBy: $actorId, createdAt: $now, updatedAt: $now,
+        );
+        $this->repo->saveNetworkAcl($acl);
+        $this->publish($ctx, 'network_acl.created', [
+            'networkAclId' => $acl->id, 'networkAclName' => $acl->name, 'networkId' => $acl->networkId,
+            'siteId' => $network->siteId, 'direction' => $acl->direction, 'action' => $acl->action,
+            'protocol' => $acl->protocol, 'enabled' => $acl->enabled, 'desiredGeneration' => $acl->desiredGeneration,
+        ], 'network-acl-created-' . $acl->id);
+        $idempotencyKey = trim((string) ($input['idempotencyKey'] ?? ''));
+        if ($idempotencyKey === '') $idempotencyKey = 'network.acl.create-' . $acl->id;
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.acl.create', 'siteId' => $network->siteId,
+            'resourceType' => 'network_acl', 'resourceId' => $acl->id,
+            'desiredGeneration' => $acl->desiredGeneration, 'idempotencyKey' => $idempotencyKey,
+            'input' => ['name' => $acl->name, 'networkId' => $acl->networkId, 'direction' => $acl->direction, 'action' => $acl->action, 'protocol' => $acl->protocol, 'cidr' => $acl->cidr ?? '', 'portMin' => $acl->portMin, 'portMax' => $acl->portMax, 'priority' => $acl->priority, 'securityGroup' => $acl->securityGroup ?? '', 'enabled' => $acl->enabled],
+        ], false);
+        $fresh = $this->repo->findNetworkAcl($tenantId, $acl->id) ?? $acl;
+        return $this->networkAclView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function updateNetworkAcl(AuthContextDTO $ctx, string $id, array $input): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_network_acl', 'update', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $acl = $this->findNetworkAclOrFail($ctx, $id);
+        $errors = [];
+        $data = $this->normalizeAclInput($input, $acl);
+        $network = $data['networkId'] !== '' ? $this->repo->findNetwork($data['networkId']) : null;
+        $this->validateFleetName($data['name'], $errors, 'name');
+        if ($network === null) $errors['networkId'] = 'Choose an existing Skywriter network.';
+        if ($data['name'] !== '' && $network !== null) {
+            foreach ($this->repo->networkAclsForTenant($tenantId) as $existing) {
+                if ($existing->id !== $acl->id && $existing->networkId === $network->id && strcasecmp($existing->name, $data['name']) === 0) { $errors['name'] = 'A network ACL with this display name already exists for this network.'; break; }
+            }
+        }
+        $this->validateAclFields($data, $errors);
+        if ($errors !== []) throw HttpException::validation($errors);
+        $acl->networkId = $network->id;
+        $acl->name = $data['name'];
+        $acl->direction = $data['direction'];
+        $acl->action = $data['action'];
+        $acl->protocol = $data['protocol'];
+        $acl->cidr = $data['cidr'];
+        $acl->portMin = $data['portMin'];
+        $acl->portMax = $data['portMax'];
+        $acl->priority = $data['priority'];
+        $acl->securityGroup = $data['securityGroup'];
+        $acl->enabled = $data['enabled'];
+        $acl->description = $data['description'];
+        $acl->desiredGeneration++;
+        $acl->providerStatus = 'pending'; $acl->lastError = null;
+        $acl->updatedBy = $ctx->actorId(); $acl->updatedAt = Dates::now();
+        $this->repo->saveNetworkAcl($acl);
+        $this->publish($ctx, 'network_acl.updated', [
+            'networkAclId' => $acl->id, 'networkAclName' => $acl->name, 'networkId' => $acl->networkId,
+            'siteId' => $network->siteId, 'direction' => $acl->direction, 'action' => $acl->action,
+            'protocol' => $acl->protocol, 'enabled' => $acl->enabled, 'desiredGeneration' => $acl->desiredGeneration,
+        ], 'network-acl-updated-' . $acl->id . '-g' . $acl->desiredGeneration);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.acl.update', 'siteId' => $network->siteId,
+            'resourceType' => 'network_acl', 'resourceId' => $acl->id,
+            'desiredGeneration' => $acl->desiredGeneration,
+            'idempotencyKey' => 'network-acl-update-' . $acl->id . '-g' . $acl->desiredGeneration,
+            'input' => ['name' => $acl->name, 'networkId' => $acl->networkId, 'direction' => $acl->direction, 'action' => $acl->action, 'protocol' => $acl->protocol, 'cidr' => $acl->cidr ?? '', 'portMin' => $acl->portMin, 'portMax' => $acl->portMax, 'priority' => $acl->priority, 'securityGroup' => $acl->securityGroup ?? '', 'enabled' => $acl->enabled],
+        ], false);
+        $fresh = $this->repo->findNetworkAcl($tenantId, $acl->id) ?? $acl;
+        return $this->networkAclView($ctx, $fresh) + ['operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
+    public function deleteNetworkAcl(AuthContextDTO $ctx, string $id): array
+    {
+        $this->requireEnabled($ctx);
+        $this->assertWritable();
+        $this->assertCanTenantNetwork($ctx, 'skywriter_network_acl', 'delete', trim($id));
+        $tenantId = $ctx->tenant->id;
+        $acl = $this->findNetworkAclOrFail($ctx, $id);
+        $network = $this->repo->findNetwork($acl->networkId);
+        $operation = $this->recordOperation($ctx, [
+            'type' => 'network.acl.delete', 'siteId' => $network?->siteId ?? '',
+            'resourceType' => 'network_acl', 'resourceId' => $acl->id,
+            'desiredGeneration' => $acl->desiredGeneration,
+            'idempotencyKey' => 'network-acl-delete-' . $acl->id,
+            'input' => ['name' => $acl->name, 'networkId' => $acl->networkId, 'direction' => $acl->direction, 'action' => $acl->action, 'protocol' => $acl->protocol],
+        ], false);
+        if (($operation['status'] ?? '') === 'succeeded') {
+            $this->repo->deleteNetworkAcl($tenantId, $acl->id);
+            $this->publish($ctx, 'network_acl.deleted', [
+                'networkAclId' => $acl->id, 'networkAclName' => $acl->name, 'networkId' => $acl->networkId,
+                'siteId' => $network?->siteId ?? '', 'direction' => $acl->direction, 'action' => $acl->action, 'protocol' => $acl->protocol,
+            ], 'network-acl-deleted-' . $acl->id);
+        }
+        return ['id' => $acl->id, 'deleted' => ($operation['status'] ?? '') === 'succeeded', 'operation' => $operation];
+    }
+
+    /** @return array<string, mixed> */
     public function listOperations(AuthContextDTO $ctx, array $filters = []): array
     {
         $this->requireEnabled($ctx);
@@ -2131,6 +4059,33 @@ final class SkywriterService
                 throw HttpException::validation(['siteId' => 'The host belongs to a different Skywriter site.']);
             }
         }
+        if ($resourceType === 'storage_cluster' && $this->repo->findStorageCluster($resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter storage cluster.']);
+        }
+        if ($resourceType === 'storage_pool' && $this->repo->findStoragePool($resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter storage pool.']);
+        }
+        if ($resourceType === 'network' && $this->repo->findNetwork($resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter network.']);
+        }
+        if ($resourceType === 'subnet' && $this->repo->findSubnet($resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter subnet.']);
+        }
+        if ($resourceType === 'volume' && $this->repo->findVolume($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter volume.']);
+        }
+        if ($resourceType === 'snapshot' && $this->repo->findSnapshot($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter snapshot.']);
+        }
+        if ($resourceType === 'quota' && $this->repo->findQuota($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter quota.']);
+        }
+        if ($resourceType === 'ip_allocation' && $this->repo->findIpAllocation($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter IP allocation.']);
+        }
+        if ($resourceType === 'network_acl' && $this->repo->findNetworkAcl($ctx->tenant->id, $resourceId) === null) {
+            throw HttpException::validation(['resourceId' => 'Choose an existing Skywriter network ACL.']);
+        }
         if ($siteId !== '' && $this->repo->findSite($siteId) === null) {
             throw HttpException::validation(['siteId' => 'Choose an existing Skywriter site.']);
         }
@@ -2427,7 +4382,117 @@ final class SkywriterService
                 $host->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
                 $this->repo->saveHost($host);
             }
+        } elseif ($observation->resourceType === 'storage_cluster') {
+            $row = $this->repo->findStorageCluster($observation->resourceId);
+            if ($row !== null) {
+                $this->applyFleetObservation($row, $observation);
+                $this->repo->saveStorageCluster($row);
+            }
+        } elseif ($observation->resourceType === 'storage_pool') {
+            $row = $this->repo->findStoragePool($observation->resourceId);
+            if ($row !== null) {
+                $this->applyFleetObservation($row, $observation);
+                $this->repo->saveStoragePool($row);
+            }
+        } elseif ($observation->resourceType === 'network') {
+            $row = $this->repo->findNetwork($observation->resourceId);
+            if ($row !== null) {
+                $this->applyFleetObservation($row, $observation);
+                $this->repo->saveNetwork($row);
+            }
+        } elseif ($observation->resourceType === 'subnet') {
+            $row = $this->repo->findSubnet($observation->resourceId);
+            if ($row !== null) {
+                $this->applyFleetObservation($row, $observation);
+                $this->repo->saveSubnet($row);
+            }
+        } elseif ($observation->resourceType === 'volume') {
+            $row = $this->repo->findVolume($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $stateStatus = match ($observation->state) {
+                    'ready', 'active', 'available' => 'available',
+                    'attached' => 'attached',
+                    'maintenance' => 'maintenance',
+                    'failed', 'error' => 'error',
+                    'deleted', 'retired' => 'deleted',
+                    'deleting' => 'deleting',
+                    'pending', 'provisioning', 'cloning' => 'pending',
+                    default => null,
+                };
+                if ($stateStatus !== null) $row->status = $stateStatus;
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveVolume($row);
+            }
+        } elseif ($observation->resourceType === 'snapshot') {
+            $row = $this->repo->findSnapshot($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $stateStatus = match ($observation->state) {
+                    'ready', 'active', 'available' => 'available',
+                    'failed', 'error' => 'error',
+                    'deleted', 'retired' => 'deleted',
+                    'deleting' => 'deleting',
+                    'pending', 'provisioning' => 'pending',
+                    default => null,
+                };
+                if ($stateStatus !== null) $row->status = $stateStatus;
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveSnapshot($row);
+            }
+        } elseif ($observation->resourceType === 'quota') {
+            $row = $this->repo->findQuota($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveQuota($row);
+            }
+        } elseif ($observation->resourceType === 'ip_allocation') {
+            $row = $this->repo->findIpAllocation($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $stateStatus = match ($observation->state) {
+                    'allocated' => 'allocated',
+                    'reserved' => 'reserved',
+                    'released', 'deleted', 'retired' => 'released',
+                    default => null,
+                };
+                if ($stateStatus !== null && $row->status !== 'released') $row->status = $stateStatus;
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveIpAllocation($row);
+            }
+        } elseif ($observation->resourceType === 'network_acl') {
+            $row = $this->repo->findNetworkAcl($observation->tenantId, $observation->resourceId);
+            if ($row !== null) {
+                $row->providerStatus = $observation->providerStatus;
+                $row->observedGeneration = $observation->observedGeneration;
+                $row->lastObservedAt = $observation->observedAt;
+                $row->lastError = $observation->lastError;
+                $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
+                $this->repo->saveNetworkAcl($row);
+            }
         }
+    }
+
+    private function applyFleetObservation(object $row, SkywriterObservationDTO $observation): void
+    {
+        $row->providerStatus = $observation->providerStatus;
+        $row->observedGeneration = $observation->observedGeneration;
+        $row->lastObservedAt = $observation->observedAt;
+        $row->lastError = $observation->lastError;
+        $row->updatedAt = $observation->updatedAt !== '' ? $observation->updatedAt : Dates::now();
     }
 
     private function providerFor(AuthContextDTO $ctx): SkywriterProviderInterface
@@ -2828,6 +4893,678 @@ final class SkywriterService
             $raw['redactedFields'] = ['createdBy', 'updatedBy'];
         }
         return $raw;
+    }
+
+    private function assertCanReadStorageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_storage_pool'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
+            throw HttpException::forbidden('You do not have permission to view the Skywriter storage fleet.');
+        }
+    }
+
+    private function assertCanManageStorageFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_storage_pool'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'storage']))) {
+            throw HttpException::forbidden('Platform storage authority is required to manage the Skywriter storage fleet.');
+        }
+    }
+
+    private function assertCanReadNetworkFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_network'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'read', SkywriterPolicies::fleetObject(['id' => 'network']))) {
+            throw HttpException::forbidden('You do not have permission to view the Skywriter network fleet.');
+        }
+    }
+
+    private function assertCanManageNetworkFleet(AuthContextDTO $ctx, string $objectType = 'skywriter_network'): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, 'manage', SkywriterPolicies::fleetObject(['id' => 'network']))) {
+            throw HttpException::forbidden('Platform network authority is required to manage the Skywriter network fleet.');
+        }
+    }
+
+    private function assertCanTenantStorage(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter storage records.');
+        }
+    }
+
+    private function assertCanTenantNetwork(AuthContextDTO $ctx, string $objectType, string $operation, string $id): void
+    {
+        if (!$this->authorization->can($ctx, $objectType, $operation, ['id' => $id, 'tenantId' => $ctx->tenant->id])) {
+            throw HttpException::forbidden('You do not have permission to ' . $operation . ' Skywriter network records.');
+        }
+    }
+
+    private function canManageTenantStorage(AuthContextDTO $ctx): bool
+    {
+        return $this->authorization->can($ctx, 'skywriter_volume', 'manage', ['id' => 'volumes', 'tenantId' => $ctx->tenant->id]);
+    }
+
+    private function canManageTenantNetwork(AuthContextDTO $ctx): bool
+    {
+        return $this->authorization->can($ctx, 'skywriter_ip_allocation', 'manage', ['id' => 'allocations', 'tenantId' => $ctx->tenant->id]);
+    }
+
+    /** @return array<string, string> */
+    private function siteNameMap(): array
+    {
+        $map = [];
+        foreach ($this->repo->sites() as $site) {
+            $map[$site->id] = $site->name;
+        }
+        return $map;
+    }
+
+    /** @param string[] $fallback @return string[] */
+    private function configIds(string $key, array $fallback): array
+    {
+        $out = [];
+        foreach (($this->config()[$key] ?? []) as $row) {
+            if (is_array($row) && is_scalar($row['id'] ?? null) && trim((string) $row['id']) !== '') {
+                $out[] = trim((string) $row['id']);
+            } elseif (is_scalar($row) && trim((string) $row) !== '') {
+                $out[] = trim((string) $row);
+            }
+        }
+        return $out === [] ? $fallback : $out;
+    }
+
+    private function storagePoolSiteId(SkywriterStoragePoolDTO $pool): ?string
+    {
+        $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
+        return $cluster?->siteId;
+    }
+
+    private function findStorageClusterOrFail(string $id): SkywriterStorageClusterDTO
+    {
+        $row = $this->repo->findStorageCluster(trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter storage cluster not found.');
+        return $row;
+    }
+
+    private function findStoragePoolOrFail(string $id): SkywriterStoragePoolDTO
+    {
+        $row = $this->repo->findStoragePool(trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter storage pool not found.');
+        return $row;
+    }
+
+    private function findFabricProfileOrFail(string $id): SkywriterFabricProfileDTO
+    {
+        $row = $this->repo->findFabricProfile(trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter fabric profile not found.');
+        return $row;
+    }
+
+    private function findNetworkOrFail(string $id): SkywriterNetworkDTO
+    {
+        $row = $this->repo->findNetwork(trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter network not found.');
+        return $row;
+    }
+
+    private function findSubnetOrFail(string $id): SkywriterSubnetDTO
+    {
+        $row = $this->repo->findSubnet(trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter subnet not found.');
+        return $row;
+    }
+
+    private function findVolumeOrFail(AuthContextDTO $ctx, string $id): SkywriterVolumeDTO
+    {
+        $row = $this->repo->findVolume($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter volume not found.');
+        return $row;
+    }
+
+    private function findSnapshotOrFail(AuthContextDTO $ctx, string $id): SkywriterSnapshotDTO
+    {
+        $row = $this->repo->findSnapshot($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter snapshot not found.');
+        return $row;
+    }
+
+    private function findQuotaOrFail(AuthContextDTO $ctx, string $id): SkywriterQuotaDTO
+    {
+        $row = $this->repo->findQuota($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter quota not found.');
+        return $row;
+    }
+
+    private function findIpAllocationOrFail(AuthContextDTO $ctx, string $id): SkywriterIpAllocationDTO
+    {
+        $row = $this->repo->findIpAllocation($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter IP allocation not found.');
+        return $row;
+    }
+
+    private function findNetworkAclOrFail(AuthContextDTO $ctx, string $id): SkywriterNetworkAclDTO
+    {
+        $row = $this->repo->findNetworkAcl($ctx->tenant->id, trim($id));
+        if ($row === null) throw HttpException::notFound('Skywriter network ACL not found.');
+        return $row;
+    }
+
+    /** @return array<string, mixed> */
+    private function storageClusterView(AuthContextDTO $ctx, SkywriterStorageClusterDTO $cluster): array
+    {
+        $raw = $cluster->toArray();
+        $raw['siteName'] = $this->repo->findSite($cluster->siteId)?->name ?? '';
+        $raw['statusLabel'] = $this->optionLabel('storageStatuses', $cluster->status);
+        $raw['backendLabel'] = $this->optionLabel('storageBackends', $cluster->backend);
+        $raw['poolCount'] = count(array_filter($this->repo->storagePools(), static fn (SkywriterStoragePoolDTO $p): bool => $p->storageClusterId === $cluster->id));
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_storage_cluster', SkywriterPolicies::fleetObject($cluster->toArray()));
+        if (!SkywriterPolicies::storageFleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function storagePoolView(AuthContextDTO $ctx, SkywriterStoragePoolDTO $pool): array
+    {
+        $raw = $pool->toArray();
+        $cluster = $this->repo->findStorageCluster($pool->storageClusterId);
+        $raw['storageClusterName'] = $cluster?->name ?? '';
+        $raw['siteId'] = $cluster?->siteId ?? '';
+        $raw['siteName'] = $cluster !== null ? ($this->repo->findSite($cluster->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('storageStatuses', $pool->status);
+        $raw['deviceClassLabel'] = $this->optionLabel('storageDeviceClasses', $pool->deviceClass);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_storage_pool', SkywriterPolicies::fleetObject(['id' => $pool->id, 'siteId' => $raw['siteId'], 'state' => $pool->status]));
+        if (!SkywriterPolicies::storageFleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function fabricProfileView(AuthContextDTO $ctx, SkywriterFabricProfileDTO $profile): array
+    {
+        $raw = $profile->toArray();
+        $raw['providerLabel'] = $this->optionLabel('fabricProviders', $profile->provider);
+        $raw['statusLabel'] = $this->optionLabel('networkStatuses', $profile->status);
+        $raw['networkCount'] = count(array_filter($this->repo->networks(), static fn (SkywriterNetworkDTO $n): bool => $n->fabricProfileId === $profile->id));
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_fabric_profile', SkywriterPolicies::fleetObject(['id' => $profile->id, 'state' => $profile->status]));
+        if (!SkywriterPolicies::networkFleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function networkView(AuthContextDTO $ctx, SkywriterNetworkDTO $network): array
+    {
+        $raw = $network->toArray();
+        $raw['siteName'] = $this->repo->findSite($network->siteId)?->name ?? '';
+        $raw['fabricProfileName'] = $network->fabricProfileId !== null ? ($this->repo->findFabricProfile($network->fabricProfileId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('networkStatuses', $network->status);
+        $raw['subnetCount'] = count(array_filter($this->repo->subnets(), static fn (SkywriterSubnetDTO $s): bool => $s->networkId === $network->id));
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_network', SkywriterPolicies::fleetObject($network->toArray()));
+        if (!SkywriterPolicies::networkFleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function subnetView(AuthContextDTO $ctx, SkywriterSubnetDTO $subnet): array
+    {
+        $raw = $subnet->toArray();
+        $network = $this->repo->findNetwork($subnet->networkId);
+        $raw['networkName'] = $network?->name ?? '';
+        $raw['siteId'] = $network?->siteId ?? '';
+        $raw['siteName'] = $network !== null ? ($this->repo->findSite($network->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('networkStatuses', $subnet->status);
+        $raw['allocationCount'] = count(array_filter(
+            $this->repo->ipAllocationsForTenant($ctx->tenant->id),
+            static fn (SkywriterIpAllocationDTO $a): bool => $a->subnetId === $subnet->id && $a->status !== 'released'
+        ));
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_subnet', SkywriterPolicies::fleetObject(['id' => $subnet->id, 'siteId' => $raw['siteId'], 'state' => $subnet->status]));
+        if (!SkywriterPolicies::networkFleetMutable($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function volumeView(AuthContextDTO $ctx, SkywriterVolumeDTO $volume): array
+    {
+        $raw = $volume->toArray();
+        $pool = $this->repo->findStoragePool($volume->storagePoolId);
+        $cluster = $pool !== null ? $this->repo->findStorageCluster($pool->storageClusterId) : null;
+        $raw['storagePoolName'] = $pool?->name ?? '';
+        $raw['storageClusterName'] = $cluster?->name ?? '';
+        $raw['siteName'] = $volume->siteId !== null ? ($this->repo->findSite($volume->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('volumeStatuses', $volume->status);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_volume', ['id' => $volume->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->canManageTenantStorage($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function snapshotView(AuthContextDTO $ctx, SkywriterSnapshotDTO $snapshot): array
+    {
+        $raw = $snapshot->toArray();
+        $volume = $this->repo->findVolume($ctx->tenant->id, $snapshot->volumeId);
+        $raw['volumeName'] = $volume?->name ?? '';
+        $raw['storagePoolId'] = $volume?->storagePoolId ?? '';
+        $raw['siteId'] = $volume?->siteId ?? '';
+        $raw['siteName'] = $volume?->siteId !== null ? ($this->repo->findSite($volume->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('snapshotStatuses', $snapshot->status);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_snapshot', ['id' => $snapshot->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->canManageTenantStorage($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function quotaView(AuthContextDTO $ctx, SkywriterQuotaDTO $quota): array
+    {
+        $raw = $quota->toArray();
+        $meta = $this->quotaTypeMeta($quota->resourceType);
+        $current = $this->quotaCurrentUsage($ctx, $quota->resourceType, $quota->siteId);
+        $raw['resourceTypeLabel'] = $meta['label'];
+        $raw['unit'] = $meta['unit'];
+        $raw['statusLabel'] = $this->optionLabel('quotaStatuses', $quota->status);
+        $raw['siteName'] = $quota->siteId !== null ? ($this->repo->findSite($quota->siteId)?->name ?? '') : '';
+        $raw['currentUsage'] = $current;
+        $raw['remaining'] = max(0, $quota->limitValue - $current);
+        $raw['exceeded'] = $current > $quota->limitValue;
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_quota', ['id' => $quota->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->canManageTenantStorage($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function ipAllocationView(AuthContextDTO $ctx, SkywriterIpAllocationDTO $allocation): array
+    {
+        $raw = $allocation->toArray();
+        $subnet = $this->repo->findSubnet($allocation->subnetId);
+        $network = $subnet !== null ? $this->repo->findNetwork($subnet->networkId) : null;
+        $raw['subnetName'] = $subnet?->name ?? '';
+        $raw['subnetCidr'] = $subnet?->cidr ?? '';
+        $raw['subnetGateway'] = $subnet?->gateway ?? '';
+        $raw['networkName'] = $network?->name ?? '';
+        $raw['siteId'] = $network?->siteId ?? '';
+        $raw['siteName'] = $network !== null ? ($this->repo->findSite($network->siteId)?->name ?? '') : '';
+        $raw['statusLabel'] = $this->optionLabel('ipAllocationStatuses', $allocation->status);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_ip_allocation', ['id' => $allocation->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->canManageTenantNetwork($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    /** @return array<string, mixed> */
+    private function networkAclView(AuthContextDTO $ctx, SkywriterNetworkAclDTO $acl): array
+    {
+        $raw = $acl->toArray();
+        $network = $this->repo->findNetwork($acl->networkId);
+        $raw['networkName'] = $network?->name ?? '';
+        $raw['siteId'] = $network?->siteId ?? '';
+        $raw['siteName'] = $network !== null ? ($this->repo->findSite($network->siteId)?->name ?? '') : '';
+        $raw['directionLabel'] = $this->optionLabel('aclDirections', $acl->direction);
+        $raw['actionLabel'] = $this->optionLabel('aclActions', $acl->action);
+        $raw['protocolLabel'] = $this->optionLabel('aclProtocols', $acl->protocol);
+        $raw['access'] = $this->authorization->accessMap($ctx, 'skywriter_network_acl', ['id' => $acl->id, 'tenantId' => $ctx->tenant->id]);
+        if (!$this->canManageTenantNetwork($ctx)) {
+            unset($raw['createdBy'], $raw['updatedBy']);
+            $raw['redactedFields'] = ['createdBy', 'updatedBy'];
+        }
+        return $raw;
+    }
+
+    private function optionLabel(string $listKey, string $id): string
+    {
+        foreach (($this->config()[$listKey] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $id) {
+                return (string) ($row['label'] ?? $id);
+            }
+        }
+        return ucfirst(str_replace('_', ' ', $id));
+    }
+
+    /** @return array{label:string, unit:string} */
+    private function quotaTypeMeta(string $resourceType): array
+    {
+        foreach (($this->config()['quotaResourceTypes'] ?? []) as $row) {
+            if (is_array($row) && (string) ($row['id'] ?? '') === $resourceType) {
+                return ['label' => (string) ($row['label'] ?? $resourceType), 'unit' => (string) ($row['unit'] ?? '')];
+            }
+        }
+        return ['label' => $resourceType, 'unit' => ''];
+    }
+
+    private function quotaCurrentUsage(AuthContextDTO $ctx, string $resourceType, ?string $siteId = null): int
+    {
+        $tenantId = $ctx->tenant->id;
+        if (in_array($resourceType, ['storage_gib', 'volume_count'], true)) {
+            $total = 0;
+            foreach ($this->repo->volumesForTenant($tenantId) as $volume) {
+                if (in_array($volume->status, ['deleted', 'deleting'], true)) continue;
+                if ($siteId !== null && $siteId !== '' && $volume->siteId !== $siteId) continue;
+                $total += $resourceType === 'storage_gib' ? $volume->sizeGiB : 1;
+            }
+            return $total;
+        }
+        if (in_array($resourceType, ['snapshot_gib', 'snapshot_count'], true)) {
+            $total = 0;
+            foreach ($this->repo->snapshotsForTenant($tenantId) as $snapshot) {
+                if (in_array($snapshot->status, ['deleted', 'deleting'], true)) continue;
+                if ($siteId !== null && $siteId !== '') {
+                    $volume = $this->repo->findVolume($tenantId, $snapshot->volumeId);
+                    if (($volume?->siteId ?? '') !== $siteId) continue;
+                }
+                $total += $resourceType === 'snapshot_gib' ? $snapshot->sizeGiB : 1;
+            }
+            return $total;
+        }
+        if ($resourceType === 'ip_address') {
+            $total = 0;
+            foreach ($this->repo->ipAllocationsForTenant($tenantId) as $allocation) {
+                if ($allocation->status === 'released') continue;
+                if ($siteId !== null && $siteId !== '') {
+                    $subnet = $this->repo->findSubnet($allocation->subnetId);
+                    $network = $subnet !== null ? $this->repo->findNetwork($subnet->networkId) : null;
+                    if (($network?->siteId ?? '') !== $siteId) continue;
+                }
+                $total++;
+            }
+            return $total;
+        }
+        return 0;
+    }
+
+    private function assertQuotaAllows(AuthContextDTO $ctx, string $resourceType, int $delta, ?string $siteId = null): void
+    {
+        if ($delta <= 0) return;
+        foreach ($this->repo->quotasForTenant($ctx->tenant->id) as $quota) {
+            if ($quota->status !== 'active' || $quota->resourceType !== $resourceType) continue;
+            if ($quota->siteId !== null && $quota->siteId !== '' && $quota->siteId !== $siteId) continue;
+            $current = $this->quotaCurrentUsage($ctx, $resourceType, $quota->siteId);
+            if ($current + $delta > $quota->limitValue) {
+                throw HttpException::conflict('This request would exceed the configured Skywriter quota.', 'skywriter_quota_exceeded', [
+                    'quotaId' => $quota->id,
+                    'quotaName' => $quota->name,
+                    'resourceType' => $resourceType,
+                    'limit' => $quota->limitValue,
+                    'currentUsage' => $current,
+                    'requested' => $delta,
+                    'projected' => $current + $delta,
+                    'siteId' => $siteId ?? '',
+                ]);
+            }
+        }
+    }
+
+    /** @param array<string, mixed> $details */
+    private function assertInUseDestructive(array $input, string $gateKey, string $conflictCode, string $message, array $details = []): void
+    {
+        if (($input['force'] ?? false) !== true) {
+            throw HttpException::conflict($message, $conflictCode, $details + ['forceAllowedWithApproval' => true]);
+        }
+        $approvalRef = trim((string) ($input['approvalRef'] ?? ''));
+        if ($approvalRef === '') {
+            throw HttpException::conflict('Approval is required before forcing this destructive Skywriter action.', 'approval_required', $details + ['gate' => $gateKey]);
+        }
+    }
+
+    /** @param array<string, mixed> $data
+     *  @param array<string, mixed> $errors
+     *  @return array{cidr:string}
+     */
+    private function validateSubnetFields(array $data, ?string $ignoreId, array &$errors): array
+    {
+        $cidr = trim((string) ($data['cidr'] ?? ''));
+        $info = $this->parseCidr($cidr);
+        if ($info === null) {
+            $errors['cidr'] = 'Enter a canonical IPv4 or IPv6 CIDR such as 10.0.0.0/24 or fd00:10::/64.';
+        }
+        $gateway = trim((string) ($data['gateway'] ?? ''));
+        if ($info !== null && $gateway !== '') {
+            if (!$this->isValidIp($gateway) || !$this->cidrContains($info, $gateway) || $this->isNetworkOrBroadcast($info, $gateway)) {
+                $errors['gateway'] = 'Gateway must be a usable IP address inside the subnet CIDR.';
+            }
+        }
+        $dns = is_array($data['dnsServers'] ?? null) ? array_values($data['dnsServers']) : [];
+        if (count($dns) > 8) $errors['dnsServers'] = 'At most 8 DNS servers can be configured.';
+        else {
+            foreach ($dns as $server) {
+                if (!is_string($server) || !$this->isValidIp($server)) {
+                    $errors['dnsServers'] = 'Enter valid IPv4 or IPv6 DNS server addresses.';
+                    break;
+                }
+            }
+        }
+        if ($info !== null) {
+            foreach (['allocationStart' => 'allocationStart', 'allocationEnd' => 'allocationEnd'] as $field => $errorKey) {
+                $value = trim((string) ($data[$field] ?? ''));
+                if ($value === '') continue;
+                if (!$this->isValidIp($value) || !$this->cidrContains($info, $value) || $this->isNetworkOrBroadcast($info, $value)) {
+                    $errors[$errorKey] = 'Allocation range addresses must be usable IPs inside the subnet CIDR.';
+                }
+            }
+            $start = trim((string) ($data['allocationStart'] ?? ''));
+            $end = trim((string) ($data['allocationEnd'] ?? ''));
+            if ($start !== '' && $end !== '' && !isset($errors['allocationStart']) && !isset($errors['allocationEnd'])) {
+                $startBin = inet_pton($start);
+                $endBin = inet_pton($end);
+                if (is_string($startBin) && is_string($endBin) && strcmp($startBin, $endBin) > 0) {
+                    $errors['allocationEnd'] = 'Allocation range end must be at or after the start address.';
+                }
+            }
+            $networkId = trim((string) ($data['networkId'] ?? ''));
+            if ($networkId !== '') {
+                foreach ($this->repo->subnets() as $existing) {
+                    if ($existing->id === $ignoreId || $existing->networkId !== $networkId) continue;
+                    $existingInfo = $this->parseCidr($existing->cidr);
+                    if ($existingInfo !== null && $this->cidrsOverlap($info, $existingInfo)) {
+                        $errors['cidr'] = 'Subnet CIDR overlaps existing subnet ' . $existing->name . ' (' . $existing->cidr . ').';
+                        break;
+                    }
+                }
+            }
+        }
+        return ['cidr' => $cidr];
+    }
+
+    /** @return array{cidr:string, family:int, prefix:int, binary:string, network:string, mask:string, broadcast:string}|null */
+    private function parseCidr(string $cidr): ?array
+    {
+        $cidr = trim($cidr);
+        if ($cidr === '' || substr_count($cidr, '/') !== 1) return null;
+        [$ip, $prefixStr] = explode('/', $cidr, 2);
+        if (!preg_match('/^\d{1,3}$/', $prefixStr)) return null;
+        $prefix = (int) $prefixStr;
+        $binary = @inet_pton($ip);
+        if (!is_string($binary)) return null;
+        $length = strlen($binary);
+        $family = $length === 4 ? 4 : ($length === 16 ? 6 : 0);
+        if ($family === 0) return null;
+        $max = $family === 4 ? 32 : 128;
+        if ($prefix < 0 || $prefix > $max) return null;
+        $mask = $this->cidrMask($family, $prefix);
+        $network = $binary & $mask;
+        if ($network !== $binary) return null;
+        $broadcast = $network;
+        if ($family === 4 && $prefix < 31) {
+            $broadcast = $network | ~$mask;
+        } elseif ($family === 6 && $prefix < 128) {
+            $broadcast = $network | ~$mask;
+        }
+        return [
+            'cidr' => $cidr, 'family' => $family, 'prefix' => $prefix,
+            'binary' => $binary, 'network' => $network, 'mask' => $mask, 'broadcast' => $broadcast,
+        ];
+    }
+
+    private function cidrMask(int $family, int $prefix): string
+    {
+        $max = $family === 4 ? 32 : 128;
+        $bytes = intdiv($max, 8);
+        $mask = '';
+        for ($i = 0; $i < $bytes; $i++) {
+            $bits = max(0, min(8, $prefix - ($i * 8)));
+            $mask .= chr($bits === 0 ? 0 : (0xFF << (8 - $bits)) & 0xFF);
+        }
+        return $mask;
+    }
+
+    private function isValidIp(string $ip): bool
+    {
+        return filter_var($ip, FILTER_VALIDATE_IP) !== false && @inet_pton($ip) !== false;
+    }
+
+    /** @param array{cidr:string, family:int, prefix:int, binary:string, network:string, mask:string, broadcast:string} $info */
+    private function cidrContains(array $info, string $ip): bool
+    {
+        $binary = @inet_pton($ip);
+        if (!is_string($binary) || strlen($binary) !== ($info['family'] === 4 ? 4 : 16)) return false;
+        return ($binary & $info['mask']) === $info['network'];
+    }
+
+    /** @param array{cidr:string, family:int, prefix:int, binary:string, network:string, mask:string, broadcast:string} $info */
+    private function isNetworkOrBroadcast(array $info, string $ip): bool
+    {
+        $binary = @inet_pton($ip);
+        if (!is_string($binary)) return true;
+        if ($info['family'] === 4) {
+            if ($info['prefix'] >= 31) return false;
+            return $binary === $info['network'] || $binary === $info['broadcast'];
+        }
+        return $info['prefix'] < 128 ? $binary === $info['network'] : false;
+    }
+
+    /** @param array{cidr:string, family:int, prefix:int, binary:string, network:string, mask:string, broadcast:string} $a
+     *  @param array{cidr:string, family:int, prefix:int, binary:string, network:string, mask:string, broadcast:string} $b
+     */
+    private function cidrsOverlap(array $a, array $b): bool
+    {
+        if ($a['family'] !== $b['family']) return false;
+        $prefix = min($a['prefix'], $b['prefix']);
+        $mask = $this->cidrMask($a['family'], $prefix);
+        return ($a['network'] & $mask) === ($b['network'] & $mask);
+    }
+
+    /** @param array<string, bool> $used
+     *  @param array<string, mixed> $errors
+     */
+    private function nextFreeAddress(SkywriterSubnetDTO $subnet, array $used, array &$errors): ?string
+    {
+        $info = $this->parseCidr($subnet->cidr);
+        if ($info === null) {
+            $errors['subnetId'] = 'The selected subnet CIDR is invalid.';
+            return null;
+        }
+        if ($info['family'] !== 4) {
+            $errors['address'] = 'Enter an explicit IPv6 address for this subnet.';
+            return null;
+        }
+        $network = ip2long(inet_ntop($info['network']));
+        $broadcast = ip2long(inet_ntop($info['broadcast']));
+        if ($network === false || $broadcast === false) return null;
+        $start = $subnet->allocationStart !== null && $subnet->allocationStart !== '' ? ip2long($subnet->allocationStart) : $network + 1;
+        $end = $subnet->allocationEnd !== null && $subnet->allocationEnd !== '' ? ip2long($subnet->allocationEnd) : $broadcast - 1;
+        if ($start === false || $end === false || $start > $end) return null;
+        $gateway = $subnet->gateway !== null && $subnet->gateway !== '' ? ip2long($subnet->gateway) : null;
+        $max = min(65536, $end - $start + 1);
+        for ($offset = 0; $offset < $max; $offset++) {
+            $candidateLong = $start + $offset;
+            $candidate = long2ip($candidateLong);
+            if ($candidate === false) continue;
+            if ($gateway !== null && $candidateLong === $gateway) continue;
+            if ($this->isNetworkOrBroadcast($info, $candidate)) continue;
+            if (isset($used[strtolower($candidate)])) continue;
+            return $candidate;
+        }
+        $errors['address'] = 'No free IP addresses remain in this subnet allocation range.';
+        return null;
+    }
+
+    /** @param array<string, bool> $used @param array<string, mixed> $errors */
+    private function validateAllocationAddress(SkywriterSubnetDTO $subnet, string $address, array $used, array &$errors): void
+    {
+        $info = $this->parseCidr($subnet->cidr);
+        if ($info === null) {
+            $errors['subnetId'] = 'The selected subnet CIDR is invalid.';
+            return;
+        }
+        if (!$this->isValidIp($address) || !$this->cidrContains($info, $address) || $this->isNetworkOrBroadcast($info, $address)) {
+            $errors['address'] = 'Enter a usable IP address inside the selected subnet CIDR.';
+            return;
+        }
+        if ($subnet->gateway !== null && $subnet->gateway !== '' && strtolower($subnet->gateway) === strtolower($address)) {
+            $errors['address'] = 'The subnet gateway address is already reserved.';
+            return;
+        }
+        if (isset($used[strtolower($address)])) {
+            $errors['address'] = 'This IP address is already allocated in the selected subnet.';
+        }
+    }
+
+    /** @param array<string, mixed> $input @return array<string, mixed> */
+    private function normalizeAclInput(array $input, ?SkywriterNetworkAclDTO $existing): array
+    {
+        $current = $existing?->toArray() ?? [];
+        $value = static function (string $key, mixed $default = '') use ($input, $current): mixed {
+            return array_key_exists($key, $input) ? $input[$key] : ($current[$key] ?? $default);
+        };
+        $nullableInt = static function (mixed $raw): ?int {
+            if ($raw === null || $raw === '') return null;
+            return is_numeric($raw) ? (int) $raw : -1;
+        };
+        return [
+            'name' => trim((string) $value('name', '')),
+            'networkId' => trim((string) $value('networkId', '')),
+            'direction' => strtolower(trim((string) $value('direction', 'ingress'))),
+            'action' => strtolower(trim((string) $value('action', 'allow'))),
+            'protocol' => strtolower(trim((string) $value('protocol', 'any'))),
+            'cidr' => trim((string) ($value('cidr', '') ?? '')),
+            'portMin' => $nullableInt($value('portMin', null)),
+            'portMax' => $nullableInt($value('portMax', null)),
+            'priority' => (int) $value('priority', 1000),
+            'securityGroup' => trim((string) ($value('securityGroup', '') ?? '')),
+            'enabled' => $value('enabled', true) === true,
+            'description' => trim((string) $value('description', '')),
+        ];
+    }
+
+    /** @param array<string, mixed> $data @param array<string, mixed> $errors */
+    private function validateAclFields(array $data, array &$errors): void
+    {
+        if (!in_array($data['direction'], $this->configIds('aclDirections', SkywriterNetworkAclDTO::DIRECTIONS), true)) $errors['direction'] = 'Select a valid ACL direction.';
+        if (!in_array($data['action'], $this->configIds('aclActions', SkywriterNetworkAclDTO::ACTIONS), true)) $errors['action'] = 'Select a valid ACL action.';
+        if (!in_array($data['protocol'], $this->configIds('aclProtocols', SkywriterNetworkAclDTO::PROTOCOLS), true)) $errors['protocol'] = 'Select a valid ACL protocol.';
+        if ($data['cidr'] !== '' && $this->parseCidr($data['cidr']) === null) $errors['cidr'] = 'Enter a canonical IPv4 or IPv6 CIDR for the ACL source or destination.';
+        foreach (['portMin' => 'portMin', 'portMax' => 'portMax'] as $field => $errorKey) {
+            $port = $data[$field];
+            if ($port !== null && ($port < 0 || $port > 65535)) $errors[$errorKey] = 'Port must be between 0 and 65535.';
+        }
+        if ($data['portMin'] !== null && $data['portMax'] !== null && $data['portMin'] > $data['portMax']) {
+            $errors['portMax'] = 'Port maximum must be at or above the port minimum.';
+        }
+        if ($data['portMin'] !== null || $data['portMax'] !== null) {
+            if (!in_array($data['protocol'], ['tcp', 'udp'], true)) $errors['protocol'] = 'Port ranges require the TCP or UDP protocol.';
+        }
+        if ($data['priority'] < 0 || $data['priority'] > 10000) $errors['priority'] = 'Priority must be between 0 and 10000.';
+        if (mb_strlen($data['securityGroup']) > 120) $errors['securityGroup'] = 'Security group context must be 120 characters or fewer.';
+        if (mb_strlen($data['description']) > 1000) $errors['description'] = 'Description must be 1000 characters or fewer.';
     }
 
     private function findSiteOrFail(string $id): SkywriterSiteDTO

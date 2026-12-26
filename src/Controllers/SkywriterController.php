@@ -198,6 +198,312 @@ final class SkywriterController
         return Response::json(['data' => $this->skywriter->deleteHostConfig($ctx, (string) ($params['id'] ?? ''))]);
     }
 
+    public function storageClusters(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listStorageClusters($ctx, $this->query($request, ['search', 'q', 'siteId', 'status', 'backend']))]);
+    }
+
+    public function createStorageCluster(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createStorageCluster($ctx, $request->json())], 201);
+    }
+
+    public function showStorageCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showStorageCluster($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateStorageCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateStorageCluster($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteStorageCluster(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteStorageCluster($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function storagePools(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listStoragePools($ctx, $this->query($request, ['search', 'q', 'storageClusterId', 'status', 'deviceClass']))]);
+    }
+
+    public function createStoragePool(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createStoragePool($ctx, $request->json())], 201);
+    }
+
+    public function showStoragePool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showStoragePool($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateStoragePool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateStoragePool($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteStoragePool(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteStoragePool($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function fabricProfiles(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listFabricProfiles($ctx, $this->query($request, ['search', 'q', 'provider', 'status']))]);
+    }
+
+    public function createFabricProfile(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createFabricProfile($ctx, $request->json())], 201);
+    }
+
+    public function showFabricProfile(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showFabricProfile($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateFabricProfile(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateFabricProfile($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteFabricProfile(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteFabricProfile($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function networks(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listNetworks($ctx, $this->query($request, ['search', 'q', 'siteId', 'status', 'fabricProfileId', 'vlan']))]);
+    }
+
+    public function createNetwork(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createNetwork($ctx, $request->json())], 201);
+    }
+
+    public function showNetwork(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showNetwork($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateNetwork(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateNetwork($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteNetwork(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteNetwork($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function subnets(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listSubnets($ctx, $this->query($request, ['search', 'q', 'networkId', 'siteId', 'status']))]);
+    }
+
+    public function createSubnet(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createSubnet($ctx, $request->json())], 201);
+    }
+
+    public function showSubnet(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showSubnet($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateSubnet(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateSubnet($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteSubnet(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteSubnet($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function volumes(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listVolumes($ctx, $this->query($request, ['search', 'q', 'storagePoolId', 'siteId', 'status']))]);
+    }
+
+    public function createVolume(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createVolume($ctx, $request->json())], 201);
+    }
+
+    public function showVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showVolume($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateVolume($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteVolume($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function cloneVolume(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->cloneVolume($ctx, (string) ($params['id'] ?? ''), $request->json())], 201);
+    }
+
+    public function snapshots(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listSnapshots($ctx, $this->query($request, ['search', 'q', 'volumeId', 'status']))]);
+    }
+
+    public function createSnapshot(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createSnapshot($ctx, $request->json())], 201);
+    }
+
+    public function showSnapshot(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showSnapshot($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function deleteSnapshot(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteSnapshot($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function quotas(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listQuotas($ctx, $this->query($request, ['search', 'q', 'resourceType', 'status', 'siteId']))]);
+    }
+
+    public function createQuota(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createQuota($ctx, $request->json())], 201);
+    }
+
+    public function showQuota(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showQuota($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateQuota(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateQuota($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteQuota(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteQuota($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function evaluateQuota(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->evaluateQuota($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function ipAllocations(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listIpAllocations($ctx, $this->query($request, ['search', 'q', 'subnetId', 'networkId', 'status']))]);
+    }
+
+    public function allocateIp(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->allocateIp($ctx, $request->json())], 201);
+    }
+
+    public function showIpAllocation(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showIpAllocation($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function releaseIp(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->releaseIp($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteIpAllocation(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteIpAllocation($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function networkAcls(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->listNetworkAcls($ctx, $this->query($request, ['search', 'q', 'networkId', 'direction', 'action', 'protocol', 'enabled']))]);
+    }
+
+    public function createNetworkAcl(Request $request): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->createNetworkAcl($ctx, $request->json())], 201);
+    }
+
+    public function showNetworkAcl(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->showNetworkAcl($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
+    public function updateNetworkAcl(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->updateNetworkAcl($ctx, (string) ($params['id'] ?? ''), $request->json())]);
+    }
+
+    public function deleteNetworkAcl(Request $request, array $params): Response
+    {
+        $ctx = $this->auth->requireContext();
+        return Response::json(['data' => $this->skywriter->deleteNetworkAcl($ctx, (string) ($params['id'] ?? ''))]);
+    }
+
     public function operations(Request $request): Response
     {
         $ctx = $this->auth->requireContext();

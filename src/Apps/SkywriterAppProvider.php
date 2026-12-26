@@ -9,8 +9,13 @@ use TinyTickets\Contracts\SkywriterProviderInterface;
 use TinyTickets\Data\Json\JsonSkywriterRepository;
 use TinyTickets\Domain\DomainDefinitionFactory;
 use TinyTickets\Dto\AuthContextDTO;
+use TinyTickets\Dto\SkywriterIpAllocationDTO;
+use TinyTickets\Dto\SkywriterNetworkAclDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterQuotaDTO;
+use TinyTickets\Dto\SkywriterSnapshotDTO;
+use TinyTickets\Dto\SkywriterVolumeDTO;
 use TinyTickets\Services\AppTransferContext;
 use TinyTickets\Services\AppTransferSection;
 use TinyTickets\Services\HttpSkywriterProvider;
@@ -39,6 +44,11 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'skywriter_observations.json',
             'skywriter_callback_receipts.json',
             'skywriter_settings.json',
+            'skywriter_volumes.json',
+            'skywriter_snapshots.json',
+            'skywriter_quotas.json',
+            'skywriter_ip_allocations.json',
+            'skywriter_network_acls.json',
         ];
         $documents = [];
         foreach ($files as $file) {
@@ -67,6 +77,35 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
             'host_config.created' => ['skywriter_host_config', 'configId', 'configName', ['siteId', 'bootMode']],
             'host_config.updated' => ['skywriter_host_config', 'configId', 'configName', ['siteId', 'bootMode']],
             'host_config.deleted' => ['skywriter_host_config', 'configId', 'configName', ['siteId', 'bootMode']],
+            'storage_cluster.created' => ['skywriter_storage_cluster', 'storageClusterId', 'storageClusterName', ['siteId', 'backend', 'status', 'desiredGeneration']],
+            'storage_cluster.updated' => ['skywriter_storage_cluster', 'storageClusterId', 'storageClusterName', ['siteId', 'backend', 'status', 'desiredGeneration']],
+            'storage_cluster.deleted' => ['skywriter_storage_cluster', 'storageClusterId', 'storageClusterName', ['siteId', 'backend', 'status', 'desiredGeneration']],
+            'storage_pool.created' => ['skywriter_storage_pool', 'storagePoolId', 'storagePoolName', ['storageClusterId', 'siteId', 'deviceClass', 'status', 'desiredGeneration']],
+            'storage_pool.updated' => ['skywriter_storage_pool', 'storagePoolId', 'storagePoolName', ['storageClusterId', 'siteId', 'deviceClass', 'status', 'desiredGeneration']],
+            'storage_pool.deleted' => ['skywriter_storage_pool', 'storagePoolId', 'storagePoolName', ['storageClusterId', 'siteId', 'deviceClass', 'status', 'desiredGeneration']],
+            'fabric_profile.created' => ['skywriter_fabric_profile', 'fabricProfileId', 'fabricProfileName', ['provider', 'status']],
+            'fabric_profile.updated' => ['skywriter_fabric_profile', 'fabricProfileId', 'fabricProfileName', ['provider', 'status']],
+            'fabric_profile.deleted' => ['skywriter_fabric_profile', 'fabricProfileId', 'fabricProfileName', ['provider', 'status']],
+            'network.created' => ['skywriter_network', 'networkId', 'networkName', ['siteId', 'fabricProfileId', 'vlan', 'status', 'desiredGeneration']],
+            'network.updated' => ['skywriter_network', 'networkId', 'networkName', ['siteId', 'fabricProfileId', 'vlan', 'status', 'desiredGeneration']],
+            'network.deleted' => ['skywriter_network', 'networkId', 'networkName', ['siteId', 'fabricProfileId', 'vlan', 'status', 'desiredGeneration']],
+            'subnet.created' => ['skywriter_subnet', 'subnetId', 'subnetName', ['networkId', 'siteId', 'cidr', 'gateway', 'status', 'desiredGeneration']],
+            'subnet.updated' => ['skywriter_subnet', 'subnetId', 'subnetName', ['networkId', 'siteId', 'cidr', 'gateway', 'status', 'desiredGeneration']],
+            'subnet.deleted' => ['skywriter_subnet', 'subnetId', 'subnetName', ['networkId', 'siteId', 'cidr', 'gateway', 'status', 'desiredGeneration']],
+            'volume.created' => ['skywriter_volume', 'volumeId', 'volumeName', ['storagePoolId', 'siteId', 'sizeGiB', 'status', 'sourceVolumeId', 'sourceSnapshotId', 'desiredGeneration']],
+            'volume.updated' => ['skywriter_volume', 'volumeId', 'volumeName', ['storagePoolId', 'siteId', 'sizeGiB', 'status', 'desiredGeneration']],
+            'volume.deleted' => ['skywriter_volume', 'volumeId', 'volumeName', ['storagePoolId', 'siteId', 'sizeGiB', 'status']],
+            'snapshot.created' => ['skywriter_snapshot', 'snapshotId', 'snapshotName', ['volumeId', 'siteId', 'sizeGiB', 'status', 'desiredGeneration']],
+            'snapshot.deleted' => ['skywriter_snapshot', 'snapshotId', 'snapshotName', ['volumeId', 'siteId', 'sizeGiB', 'status']],
+            'quota.created' => ['skywriter_quota', 'quotaId', 'quotaName', ['resourceType', 'limitValue', 'siteId', 'status', 'desiredGeneration']],
+            'quota.updated' => ['skywriter_quota', 'quotaId', 'quotaName', ['resourceType', 'limitValue', 'siteId', 'status', 'desiredGeneration']],
+            'quota.deleted' => ['skywriter_quota', 'quotaId', 'quotaName', ['resourceType', 'limitValue', 'siteId', 'status']],
+            'ip_allocation.created' => ['skywriter_ip_allocation', 'allocationId', 'address', ['subnetId', 'networkId', 'siteId', 'status', 'desiredGeneration']],
+            'ip_allocation.released' => ['skywriter_ip_allocation', 'allocationId', 'address', ['subnetId', 'networkId', 'siteId', 'status']],
+            'ip_allocation.deleted' => ['skywriter_ip_allocation', 'allocationId', 'address', ['subnetId', 'networkId', 'status']],
+            'network_acl.created' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol', 'enabled', 'desiredGeneration']],
+            'network_acl.updated' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol', 'enabled', 'desiredGeneration']],
+            'network_acl.deleted' => ['skywriter_network_acl', 'networkAclId', 'networkAclName', ['networkId', 'siteId', 'direction', 'action', 'protocol']],
             'operation.created' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration']],
             'operation.succeeded' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
             'operation.failed' => ['skywriter_operation', 'operationId', 'operationType', ['type', 'status', 'siteId', 'resourceType', 'resourceId', 'desiredGeneration', 'observedGeneration']],
@@ -335,6 +374,108 @@ final class SkywriterAppProvider extends AbstractAppRuntimeProvider
                 },
                 save: static function (array $row, AppTransferContext $ctx): void {
                     $ctx->app->skywriterRepo->saveObservation(SkywriterObservationDTO::fromArray($row));
+                },
+            ),
+            'skywriterVolumes' => new AppTransferSection(
+                name: 'skywriterVolumes',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swvol',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterVolumeDTO $volume): array => $volume->toArray(),
+                    $app->skywriterRepo->volumesForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $oldSource = is_string($raw['sourceVolumeId'] ?? null) ? $raw['sourceVolumeId'] : '';
+                    $raw['sourceVolumeId'] = $oldSource !== '' ? ($ctx->plannedIds['skywriterVolumes'][$oldSource] ?? null) : null;
+                    $oldSnapshotSource = is_string($raw['sourceSnapshotId'] ?? null) ? $raw['sourceSnapshotId'] : '';
+                    $raw['sourceSnapshotId'] = $oldSnapshotSource !== '' ? ($ctx->plannedIds['skywriterSnapshots'][$oldSnapshotSource] ?? null) : null;
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveVolume(SkywriterVolumeDTO::fromArray($row));
+                },
+            ),
+            'skywriterSnapshots' => new AppTransferSection(
+                name: 'skywriterSnapshots',
+                phase: 'transactions',
+                fullOnly: true,
+                dependsOn: ['skywriterVolumes'],
+                idPrefix: 'swsnap',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterSnapshotDTO $snapshot): array => $snapshot->toArray(),
+                    $app->skywriterRepo->snapshotsForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $oldVolumeId = is_string($raw['volumeId'] ?? null) ? $raw['volumeId'] : '';
+                    $raw['volumeId'] = $ctx->plannedIds['skywriterVolumes'][$oldVolumeId] ?? '';
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveSnapshot(SkywriterSnapshotDTO::fromArray($row));
+                },
+            ),
+            'skywriterQuotas' => new AppTransferSection(
+                name: 'skywriterQuotas',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swquo',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterQuotaDTO $quota): array => $quota->toArray(),
+                    $app->skywriterRepo->quotasForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveQuota(SkywriterQuotaDTO::fromArray($row));
+                },
+            ),
+            'skywriterIpAllocations' => new AppTransferSection(
+                name: 'skywriterIpAllocations',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swip',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterIpAllocationDTO $allocation): array => $allocation->toArray(),
+                    $app->skywriterRepo->ipAllocationsForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveIpAllocation(SkywriterIpAllocationDTO::fromArray($row));
+                },
+            ),
+            'skywriterNetworkAcls' => new AppTransferSection(
+                name: 'skywriterNetworkAcls',
+                phase: 'transactions',
+                fullOnly: true,
+                idPrefix: 'swacl',
+                setTenantId: true,
+                export: static fn (App $app, string $tenantId, bool $full = false): array => array_map(
+                    static fn (SkywriterNetworkAclDTO $acl): array => $acl->toArray(),
+                    $app->skywriterRepo->networkAclsForTenant($tenantId)
+                ),
+                prepare: function (array $raw, AppTransferContext $ctx): array {
+                    $raw['createdBy'] = $this->mapId($raw['createdBy'] ?? null, $ctx->maps['user']) ?? '';
+                    $raw['updatedBy'] = $this->mapId($raw['updatedBy'] ?? null, $ctx->maps['user']) ?? '';
+                    return $raw;
+                },
+                save: static function (array $row, AppTransferContext $ctx): void {
+                    $ctx->app->skywriterRepo->saveNetworkAcl(SkywriterNetworkAclDTO::fromArray($row));
                 },
             ),
         ];

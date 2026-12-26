@@ -1,0 +1,125 @@
+{
+  "id": "skywriter_network",
+  "title": {
+    "en": "Skywriter network",
+    "de": "Skywriter-Netzwerk",
+    "ru": "Сеть Skywriter"
+  },
+  "description": {
+    "en": "A platform-scoped network desired record with VLAN, MTU and optional fabric profile.",
+    "de": "Ein Netzwerk-Datensatz auf Plattformebene mit VLAN, MTU und optionalem Fabric-Profil.",
+    "ru": "Запись желаемой сети уровня платформы с VLAN, MTU и необязательным профилем фабрики."
+  },
+  "submitLabel": {
+    "en": "Save network",
+    "de": "Netzwerk speichern",
+    "ru": "Сохранить сеть"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120,
+      "placeholder": {
+        "en": "e.g. tenant-transport",
+        "de": "z.B. mandant-transport",
+        "ru": "напр. tenant-transport"
+      }
+    },
+    {
+      "name": "siteId",
+      "label": {
+        "en": "Site",
+        "de": "Standort",
+        "ru": "Площадка"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterSites",
+      "emptyOption": {
+        "en": "Select a site",
+        "de": "Standort auswählen",
+        "ru": "Выберите площадку"
+      }
+    },
+    {
+      "name": "fabricProfileId",
+      "label": {
+        "en": "Fabric profile",
+        "de": "Fabric-Profil",
+        "ru": "Профиль фабрики"
+      },
+      "type": "select",
+      "col": 6,
+      "required": false,
+      "optionsSource": "skywriterFabricProfiles",
+      "emptyOption": {
+        "en": "No fabric profile",
+        "de": "Kein Fabric-Profil",
+        "ru": "Без профиля фабрики"
+      }
+    },
+    {
+      "name": "vlan",
+      "label": {
+        "en": "VLAN",
+        "de": "VLAN",
+        "ru": "VLAN"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 4094
+    },
+    {
+      "name": "mtu",
+      "label": {
+        "en": "MTU",
+        "de": "MTU",
+        "ru": "MTU"
+      },
+      "type": "number",
+      "col": 6,
+      "required": true,
+      "min": 576,
+      "max": 9216,
+      "default": 1500
+    },
+    {
+      "name": "status",
+      "label": {
+        "en": "Status",
+        "de": "Status",
+        "ru": "Статус"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterNetworkStatuses",
+      "default": "active"
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

@@ -345,6 +345,26 @@ final class RoutePolicyCatalog
                 $candidates = ['skywriter_host_image'];
             } elseif (str_starts_with($path, '/api/skywriter/host-configs')) {
                 $candidates = ['skywriter_host_config'];
+            } elseif (str_starts_with($path, '/api/skywriter/storage-clusters')) {
+                $candidates = ['skywriter_storage_cluster'];
+            } elseif (str_starts_with($path, '/api/skywriter/storage-pools')) {
+                $candidates = ['skywriter_storage_pool'];
+            } elseif (str_starts_with($path, '/api/skywriter/fabric-profiles')) {
+                $candidates = ['skywriter_fabric_profile'];
+            } elseif (str_starts_with($path, '/api/skywriter/networks')) {
+                $candidates = ['skywriter_network'];
+            } elseif (str_starts_with($path, '/api/skywriter/subnets')) {
+                $candidates = ['skywriter_subnet'];
+            } elseif (str_starts_with($path, '/api/skywriter/volumes')) {
+                $candidates = ['skywriter_volume'];
+            } elseif (str_starts_with($path, '/api/skywriter/snapshots')) {
+                $candidates = ['skywriter_snapshot'];
+            } elseif (str_starts_with($path, '/api/skywriter/quotas')) {
+                $candidates = ['skywriter_quota'];
+            } elseif (str_starts_with($path, '/api/skywriter/ip-allocations')) {
+                $candidates = ['skywriter_ip_allocation'];
+            } elseif (str_starts_with($path, '/api/skywriter/network-acls')) {
+                $candidates = ['skywriter_network_acl'];
             } elseif (str_starts_with($path, '/api/skywriter/operations')) {
                 $candidates = ['skywriter_operation'];
             } elseif (str_starts_with($path, '/api/skywriter/observations')) {
@@ -651,6 +671,57 @@ final class RoutePolicyCatalog
             'GET /api/skywriter/host-configs/{id}' => ['read'],
             'PATCH /api/skywriter/host-configs/{id}' => ['update'],
             'DELETE /api/skywriter/host-configs/{id}' => ['delete'],
+            'GET /api/skywriter/storage-clusters' => ['read'],
+            'POST /api/skywriter/storage-clusters' => ['create'],
+            'GET /api/skywriter/storage-clusters/{id}' => ['read'],
+            'PATCH /api/skywriter/storage-clusters/{id}' => ['update'],
+            'DELETE /api/skywriter/storage-clusters/{id}' => ['delete'],
+            'GET /api/skywriter/storage-pools' => ['read'],
+            'POST /api/skywriter/storage-pools' => ['create'],
+            'GET /api/skywriter/storage-pools/{id}' => ['read'],
+            'PATCH /api/skywriter/storage-pools/{id}' => ['update'],
+            'DELETE /api/skywriter/storage-pools/{id}' => ['delete'],
+            'GET /api/skywriter/fabric-profiles' => ['read'],
+            'POST /api/skywriter/fabric-profiles' => ['create'],
+            'GET /api/skywriter/fabric-profiles/{id}' => ['read'],
+            'PATCH /api/skywriter/fabric-profiles/{id}' => ['update'],
+            'DELETE /api/skywriter/fabric-profiles/{id}' => ['delete'],
+            'GET /api/skywriter/networks' => ['read'],
+            'POST /api/skywriter/networks' => ['create'],
+            'GET /api/skywriter/networks/{id}' => ['read'],
+            'PATCH /api/skywriter/networks/{id}' => ['update'],
+            'DELETE /api/skywriter/networks/{id}' => ['delete'],
+            'GET /api/skywriter/subnets' => ['read'],
+            'POST /api/skywriter/subnets' => ['create'],
+            'GET /api/skywriter/subnets/{id}' => ['read'],
+            'PATCH /api/skywriter/subnets/{id}' => ['update'],
+            'DELETE /api/skywriter/subnets/{id}' => ['delete'],
+            'GET /api/skywriter/volumes' => ['read'],
+            'POST /api/skywriter/volumes' => ['create'],
+            'GET /api/skywriter/volumes/{id}' => ['read'],
+            'PATCH /api/skywriter/volumes/{id}' => ['update'],
+            'DELETE /api/skywriter/volumes/{id}' => ['delete'],
+            'POST /api/skywriter/volumes/{id}/clone' => ['clone'],
+            'GET /api/skywriter/snapshots' => ['read'],
+            'POST /api/skywriter/snapshots' => ['create'],
+            'GET /api/skywriter/snapshots/{id}' => ['read'],
+            'DELETE /api/skywriter/snapshots/{id}' => ['delete'],
+            'GET /api/skywriter/quotas' => ['read'],
+            'POST /api/skywriter/quotas' => ['create'],
+            'GET /api/skywriter/quotas/{id}' => ['read'],
+            'PATCH /api/skywriter/quotas/{id}' => ['update'],
+            'DELETE /api/skywriter/quotas/{id}' => ['delete'],
+            'POST /api/skywriter/quotas/{id}/evaluate' => ['evaluate'],
+            'GET /api/skywriter/ip-allocations' => ['read'],
+            'POST /api/skywriter/ip-allocations' => ['create'],
+            'GET /api/skywriter/ip-allocations/{id}' => ['read'],
+            'DELETE /api/skywriter/ip-allocations/{id}' => ['delete'],
+            'POST /api/skywriter/ip-allocations/{id}/release' => ['release'],
+            'GET /api/skywriter/network-acls' => ['read'],
+            'POST /api/skywriter/network-acls' => ['create'],
+            'GET /api/skywriter/network-acls/{id}' => ['read'],
+            'PATCH /api/skywriter/network-acls/{id}' => ['update'],
+            'DELETE /api/skywriter/network-acls/{id}' => ['delete'],
             'GET /api/skywriter/operations' => ['read'],
             'POST /api/skywriter/operations' => ['create'],
             'GET /api/skywriter/operations/{id}' => ['read'],

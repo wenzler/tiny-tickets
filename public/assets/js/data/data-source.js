@@ -973,6 +973,57 @@ export class HttpDataSource {
   async createSkywriterHostConfig(payload) { return (await this.http.post('/skywriter/host-configs', payload)).data; }
   async updateSkywriterHostConfig(id, payload) { return (await this.http.patch(`/skywriter/host-configs/${encodeURIComponent(id)}`, payload)).data; }
   async deleteSkywriterHostConfig(id) { return (await this.http.delete(`/skywriter/host-configs/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterStorageClusters(params = {}) { return (await this.http.get('/skywriter/storage-clusters', params)).data; }
+  async getSkywriterStorageCluster(id) { return (await this.http.get(`/skywriter/storage-clusters/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterStorageCluster(payload) { return (await this.http.post('/skywriter/storage-clusters', payload)).data; }
+  async updateSkywriterStorageCluster(id, payload) { return (await this.http.patch(`/skywriter/storage-clusters/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterStorageCluster(id) { return (await this.http.delete(`/skywriter/storage-clusters/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterStoragePools(params = {}) { return (await this.http.get('/skywriter/storage-pools', params)).data; }
+  async getSkywriterStoragePool(id) { return (await this.http.get(`/skywriter/storage-pools/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterStoragePool(payload) { return (await this.http.post('/skywriter/storage-pools', payload)).data; }
+  async updateSkywriterStoragePool(id, payload) { return (await this.http.patch(`/skywriter/storage-pools/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterStoragePool(id, payload = {}) { return (await this.http.delete(`/skywriter/storage-pools/${encodeURIComponent(id)}`, payload)).data; }
+  async listSkywriterFabricProfiles(params = {}) { return (await this.http.get('/skywriter/fabric-profiles', params)).data; }
+  async getSkywriterFabricProfile(id) { return (await this.http.get(`/skywriter/fabric-profiles/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterFabricProfile(payload) { return (await this.http.post('/skywriter/fabric-profiles', payload)).data; }
+  async updateSkywriterFabricProfile(id, payload) { return (await this.http.patch(`/skywriter/fabric-profiles/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterFabricProfile(id) { return (await this.http.delete(`/skywriter/fabric-profiles/${encodeURIComponent(id)}`)).data; }
+  async listSkywriterNetworks(params = {}) { return (await this.http.get('/skywriter/networks', params)).data; }
+  async getSkywriterNetwork(id) { return (await this.http.get(`/skywriter/networks/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterNetwork(payload) { return (await this.http.post('/skywriter/networks', payload)).data; }
+  async updateSkywriterNetwork(id, payload) { return (await this.http.patch(`/skywriter/networks/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterNetwork(id, payload = {}) { return (await this.http.delete(`/skywriter/networks/${encodeURIComponent(id)}`, payload)).data; }
+  async listSkywriterSubnets(params = {}) { return (await this.http.get('/skywriter/subnets', params)).data; }
+  async getSkywriterSubnet(id) { return (await this.http.get(`/skywriter/subnets/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterSubnet(payload) { return (await this.http.post('/skywriter/subnets', payload)).data; }
+  async updateSkywriterSubnet(id, payload) { return (await this.http.patch(`/skywriter/subnets/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterSubnet(id, payload = {}) { return (await this.http.delete(`/skywriter/subnets/${encodeURIComponent(id)}`, payload)).data; }
+  async listSkywriterVolumes(params = {}) { return (await this.http.get('/skywriter/volumes', params)).data; }
+  async getSkywriterVolume(id) { return (await this.http.get(`/skywriter/volumes/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterVolume(payload) { return (await this.http.post('/skywriter/volumes', payload)).data; }
+  async updateSkywriterVolume(id, payload) { return (await this.http.patch(`/skywriter/volumes/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterVolume(id, payload = {}) { return (await this.http.delete(`/skywriter/volumes/${encodeURIComponent(id)}`, payload)).data; }
+  async cloneSkywriterVolume(id, payload = {}) { return (await this.http.post(`/skywriter/volumes/${encodeURIComponent(id)}/clone`, payload)).data; }
+  async listSkywriterSnapshots(params = {}) { return (await this.http.get('/skywriter/snapshots', params)).data; }
+  async getSkywriterSnapshot(id) { return (await this.http.get(`/skywriter/snapshots/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterSnapshot(payload) { return (await this.http.post('/skywriter/snapshots', payload)).data; }
+  async deleteSkywriterSnapshot(id, payload = {}) { return (await this.http.delete(`/skywriter/snapshots/${encodeURIComponent(id)}`, payload)).data; }
+  async listSkywriterQuotas(params = {}) { return (await this.http.get('/skywriter/quotas', params)).data; }
+  async getSkywriterQuota(id) { return (await this.http.get(`/skywriter/quotas/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterQuota(payload) { return (await this.http.post('/skywriter/quotas', payload)).data; }
+  async updateSkywriterQuota(id, payload) { return (await this.http.patch(`/skywriter/quotas/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterQuota(id) { return (await this.http.delete(`/skywriter/quotas/${encodeURIComponent(id)}`)).data; }
+  async evaluateSkywriterQuota(id, payload = {}) { return (await this.http.post(`/skywriter/quotas/${encodeURIComponent(id)}/evaluate`, payload)).data; }
+  async listSkywriterIpAllocations(params = {}) { return (await this.http.get('/skywriter/ip-allocations', params)).data; }
+  async getSkywriterIpAllocation(id) { return (await this.http.get(`/skywriter/ip-allocations/${encodeURIComponent(id)}`)).data; }
+  async allocateSkywriterIp(payload) { return (await this.http.post('/skywriter/ip-allocations', payload)).data; }
+  async releaseSkywriterIp(id, payload = {}) { return (await this.http.post(`/skywriter/ip-allocations/${encodeURIComponent(id)}/release`, payload)).data; }
+  async deleteSkywriterIpAllocation(id, payload = {}) { return (await this.http.delete(`/skywriter/ip-allocations/${encodeURIComponent(id)}`, payload)).data; }
+  async listSkywriterNetworkAcls(params = {}) { return (await this.http.get('/skywriter/network-acls', params)).data; }
+  async getSkywriterNetworkAcl(id) { return (await this.http.get(`/skywriter/network-acls/${encodeURIComponent(id)}`)).data; }
+  async createSkywriterNetworkAcl(payload) { return (await this.http.post('/skywriter/network-acls', payload)).data; }
+  async updateSkywriterNetworkAcl(id, payload) { return (await this.http.patch(`/skywriter/network-acls/${encodeURIComponent(id)}`, payload)).data; }
+  async deleteSkywriterNetworkAcl(id) { return (await this.http.delete(`/skywriter/network-acls/${encodeURIComponent(id)}`)).data; }
   async listSkywriterOperations(params = {}) { return (await this.http.get('/skywriter/operations', params)).data; }
   async getSkywriterOperation(id) { return (await this.http.get(`/skywriter/operations/${encodeURIComponent(id)}`)).data; }
   async createSkywriterOperation(payload) { return (await this.http.post('/skywriter/operations', payload)).data; }

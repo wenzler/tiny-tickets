@@ -28,9 +28,22 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'protocolVersion' => 1,
             'deterministic' => true,
             'externalDependency' => false,
-            'features' => ['sites', 'hosts', 'storage', 'networks', 'virtual_machines', 'operations', 'observed', 'usage'],
-            'operationTypes' => ['site.provision', 'site.update', 'site.delete', 'site.sync', 'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire', 'storage.pool.create', 'network.create', 'virtual_machine.create', 'operation.sync'],
-            'resourceTypes' => ['site', 'host', 'storage_pool', 'network', 'virtual_machine'],
+            'features' => ['sites', 'hosts', 'storage', 'networks', 'ipam', 'quotas', 'virtual_machines', 'operations', 'observed', 'usage'],
+            'operationTypes' => [
+                'site.provision', 'site.update', 'site.delete', 'site.sync',
+                'host.discover', 'host.enroll', 'host.provision', 'host.sync', 'host.reimage', 'host.retire',
+                'storage.cluster.create', 'storage.cluster.update', 'storage.cluster.delete',
+                'storage.pool.create', 'storage.pool.update', 'storage.pool.delete',
+                'storage.volume.create', 'storage.volume.update', 'storage.volume.delete', 'storage.volume.clone',
+                'storage.snapshot.create', 'storage.snapshot.delete',
+                'network.create', 'network.update', 'network.delete',
+                'network.subnet.create', 'network.subnet.update', 'network.subnet.delete',
+                'network.acl.create', 'network.acl.update', 'network.acl.delete',
+                'network.ip.allocate', 'network.ip.release',
+                'quota.update', 'quota.delete', 'quota.evaluate',
+                'virtual_machine.create', 'operation.sync',
+            ],
+            'resourceTypes' => ['site', 'host', 'storage_cluster', 'storage_pool', 'volume', 'snapshot', 'network', 'subnet', 'network_acl', 'ip_allocation', 'quota', 'virtual_machine'],
             'supportsSecrets' => false,
             'billingEnabled' => false,
         ];
@@ -102,9 +115,13 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
         $simulateFailure = strtolower(trim((string) ($input['simulate'] ?? ''))) === 'fail';
         $hostStates = ['discovered', 'quarantined', 'enrolled', 'available', 'assigned', 'ready', 'maintenance', 'retired'];
         $requestedHostState = strtolower(trim((string) ($input['desiredState'] ?? '')));
+        $deleteTypes = ['storage.cluster.delete', 'storage.pool.delete', 'storage.volume.delete', 'storage.snapshot.delete', 'network.delete', 'network.subnet.delete', 'network.acl.delete'];
         $state = match (true) {
             $simulateFailure => 'failed',
             $type === 'site.delete', $type === 'host.retire' => 'retired',
+            in_array($type, $deleteTypes, true) => 'deleted',
+            $type === 'network.ip.release' => 'released',
+            $type === 'network.ip.allocate' => 'allocated',
             $type === 'host.discover' => 'quarantined',
             $type === 'host.enroll' => 'enrolled',
             $type === 'host.sync' && in_array($requestedHostState, $hostStates, true) => $requestedHostState,
@@ -119,6 +136,7 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
                 'quarantined', 'discovered' => 'discovered',
                 default => $state,
             },
+            $resourceType === 'quota' && $type === 'quota.evaluate' => 'evaluated',
             default => $status,
         };
         $now = Dates::now();
@@ -173,6 +191,21 @@ final class LocalSkywriterProvider implements SkywriterProviderInterface
             'observed' => $observed,
             'completedAt' => $now,
         ];
+        if ($type === 'quota.evaluate') {
+            $result['admitted'] = ($input['admitted'] ?? false) === true && !$simulateFailure;
+            $result['resourceType'] = trim((string) ($input['resourceType'] ?? ''));
+            $result['limit'] = max(0, (int) ($input['limit'] ?? 0));
+            $result['currentUsage'] = max(0, (int) ($input['currentUsage'] ?? 0));
+            $result['requested'] = max(0, (int) ($input['requested'] ?? 0));
+            $result['projected'] = max(0, (int) ($input['projected'] ?? 0));
+        }
+        if (in_array($type, ['storage.volume.create', 'storage.volume.clone', 'storage.volume.update', 'storage.snapshot.create'], true)) {
+            $state = 'available';
+            $observed['state'] = $state;
+            $observed['providerStatus'] = $status;
+            $result['state'] = $state;
+            $result['observed'] = $observed;
+        }
         $this->operations[$providerOperationId] = $result;
         if ($idempotencyKey !== '') {
             $this->idempotency[$idempotencyKey] = $providerOperationId;

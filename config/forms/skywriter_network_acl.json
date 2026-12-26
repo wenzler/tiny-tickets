@@ -1,0 +1,182 @@
+{
+  "id": "skywriter_network_acl",
+  "title": {
+    "en": "Skywriter network ACL",
+    "de": "Skywriter-Netzwerk-ACL",
+    "ru": "Сетевой ACL Skywriter"
+  },
+  "description": {
+    "en": "Tenant-scoped ingress/egress allow or deny intent associated with a platform network and optional security-group context.",
+    "de": "Mandantenbezogene Ingress-/Egress-Erlauben-oder-Verweigern-Absicht für ein Plattform-Netzwerk mit optionalem Sicherheitsgruppenkontext.",
+    "ru": "Намерение разрешения или запрета входящего/исходящего трафика арендатора для сети платформы с необязательным контекстом группы безопасности."
+  },
+  "submitLabel": {
+    "en": "Save ACL",
+    "de": "ACL speichern",
+    "ru": "Сохранить ACL"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "networkId",
+      "label": {
+        "en": "Network",
+        "de": "Netzwerk",
+        "ru": "Сеть"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterNetworks",
+      "emptyOption": {
+        "en": "Select a network",
+        "de": "Netzwerk auswählen",
+        "ru": "Выберите сеть"
+      }
+    },
+    {
+      "name": "direction",
+      "label": {
+        "en": "Direction",
+        "de": "Richtung",
+        "ru": "Направление"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterAclDirections",
+      "default": "ingress"
+    },
+    {
+      "name": "action",
+      "label": {
+        "en": "Action",
+        "de": "Aktion",
+        "ru": "Действие"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterAclActions",
+      "default": "allow"
+    },
+    {
+      "name": "protocol",
+      "label": {
+        "en": "Protocol",
+        "de": "Protokoll",
+        "ru": "Протокол"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterAclProtocols",
+      "default": "any"
+    },
+    {
+      "name": "cidr",
+      "label": {
+        "en": "CIDR",
+        "de": "CIDR",
+        "ru": "CIDR"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 64,
+      "placeholder": {
+        "en": "e.g. 10.20.0.0/24",
+        "de": "z.B. 10.20.0.0/24",
+        "ru": "напр. 10.20.0.0/24"
+      }
+    },
+    {
+      "name": "portMin",
+      "label": {
+        "en": "Port minimum",
+        "de": "Minimaler Port",
+        "ru": "Минимальный порт"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 65535
+    },
+    {
+      "name": "portMax",
+      "label": {
+        "en": "Port maximum",
+        "de": "Maximaler Port",
+        "ru": "Максимальный порт"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "max": 65535
+    },
+    {
+      "name": "priority",
+      "label": {
+        "en": "Priority",
+        "de": "Priorität",
+        "ru": "Приоритет"
+      },
+      "type": "number",
+      "col": 6,
+      "required": false,
+      "min": 0,
+      "max": 10000,
+      "default": 1000
+    },
+    {
+      "name": "securityGroup",
+      "label": {
+        "en": "Security group context",
+        "de": "Sicherheitsgruppenkontext",
+        "ru": "Контекст группы безопасности"
+      },
+      "type": "text",
+      "col": 6,
+      "required": false,
+      "maxLength": 120
+    },
+    {
+      "name": "enabled",
+      "label": {
+        "en": "Enabled",
+        "de": "Aktiviert",
+        "ru": "Включено"
+      },
+      "type": "checkbox",
+      "col": 6,
+      "required": false,
+      "default": true
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

@@ -495,24 +495,32 @@
       "app:skywriter:settings.read",
       "app:skywriter:settings.manage",
       "app:skywriter:secret.manage",
-      "app:skywriter:host.manage"
+      "app:skywriter:host.manage",
+      "app:skywriter:storage.manage",
+      "app:skywriter:network.manage"
     ],
     "app:skywriter:platform_operator": [
       "app:skywriter:view",
       "app:skywriter:site.manage",
       "app:skywriter:operation.manage",
       "app:skywriter:settings.read",
-      "app:skywriter:host.manage"
+      "app:skywriter:host.manage",
+      "app:skywriter:storage.manage",
+      "app:skywriter:network.manage"
     ],
     "app:skywriter:site_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
-      "app:skywriter:settings.read"
+      "app:skywriter:settings.read",
+      "app:skywriter:storage.manage",
+      "app:skywriter:network.manage"
     ],
     "app:skywriter:tenant_operator": [
       "app:skywriter:view",
       "app:skywriter:operation.manage",
-      "app:skywriter:settings.read"
+      "app:skywriter:settings.read",
+      "app:skywriter:storage.manage",
+      "app:skywriter:network.manage"
     ],
     "app:skywriter:viewer": [
       "app:skywriter:view",

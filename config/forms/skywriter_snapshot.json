@@ -1,0 +1,63 @@
+{
+  "id": "skywriter_snapshot",
+  "title": {
+    "en": "Skywriter snapshot",
+    "de": "Skywriter-Snapshot",
+    "ru": "Снимок Skywriter"
+  },
+  "description": {
+    "en": "A tenant-scoped point-in-time snapshot intent for an existing tenant volume.",
+    "de": "Ein mandantenbezogener Zeitpunkt-Snapshot für ein vorhandenes Mandanten-Volume.",
+    "ru": "Намерение снимка состояния на момент времени для существующего тома арендатора."
+  },
+  "submitLabel": {
+    "en": "Save snapshot",
+    "de": "Snapshot speichern",
+    "ru": "Сохранить снимок"
+  },
+  "fields": [
+    {
+      "name": "name",
+      "label": {
+        "en": "Display name",
+        "de": "Anzeigename",
+        "ru": "Отображаемое имя"
+      },
+      "type": "text",
+      "col": 6,
+      "required": true,
+      "minLength": 2,
+      "maxLength": 120
+    },
+    {
+      "name": "volumeId",
+      "label": {
+        "en": "Volume",
+        "de": "Volume",
+        "ru": "Том"
+      },
+      "type": "select",
+      "col": 6,
+      "required": true,
+      "optionsSource": "skywriterVolumes",
+      "emptyOption": {
+        "en": "Select a volume",
+        "de": "Volume auswählen",
+        "ru": "Выберите том"
+      }
+    },
+    {
+      "name": "description",
+      "label": {
+        "en": "Description",
+        "de": "Beschreibung",
+        "ru": "Описание"
+      },
+      "type": "textarea",
+      "col": 12,
+      "required": false,
+      "maxLength": 1000,
+      "rows": 2
+    }
+  ]
+}

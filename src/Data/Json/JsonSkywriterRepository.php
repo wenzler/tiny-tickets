@@ -8,12 +8,22 @@ use TinyTickets\Contracts\PlatformControlClientInterface;
 use TinyTickets\Contracts\SkywriterRepositoryInterface;
 use TinyTickets\Contracts\StorageInterface;
 use TinyTickets\Dto\SkywriterClusterDTO;
+use TinyTickets\Dto\SkywriterFabricProfileDTO;
 use TinyTickets\Dto\SkywriterHostConfigDTO;
 use TinyTickets\Dto\SkywriterHostImageDTO;
+use TinyTickets\Dto\SkywriterIpAllocationDTO;
 use TinyTickets\Dto\SkywriterKvmHostDTO;
+use TinyTickets\Dto\SkywriterNetworkAclDTO;
+use TinyTickets\Dto\SkywriterNetworkDTO;
 use TinyTickets\Dto\SkywriterObservationDTO;
 use TinyTickets\Dto\SkywriterOperationDTO;
+use TinyTickets\Dto\SkywriterQuotaDTO;
 use TinyTickets\Dto\SkywriterSiteDTO;
+use TinyTickets\Dto\SkywriterSnapshotDTO;
+use TinyTickets\Dto\SkywriterStorageClusterDTO;
+use TinyTickets\Dto\SkywriterStoragePoolDTO;
+use TinyTickets\Dto\SkywriterSubnetDTO;
+use TinyTickets\Dto\SkywriterVolumeDTO;
 
 /**
  * JSON persistence for Skywriter. Fleet sites are written to the platform
@@ -26,6 +36,11 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public const OPERATIONS_FILE = 'skywriter_operations.json';
     public const OBSERVATIONS_FILE = 'skywriter_observations.json';
     public const CALLBACK_RECEIPTS_FILE = 'skywriter_callback_receipts.json';
+    public const VOLUMES_FILE = 'skywriter_volumes.json';
+    public const SNAPSHOTS_FILE = 'skywriter_snapshots.json';
+    public const QUOTAS_FILE = 'skywriter_quotas.json';
+    public const IP_ALLOCATIONS_FILE = 'skywriter_ip_allocations.json';
+    public const NETWORK_ACLS_FILE = 'skywriter_network_acls.json';
     private const DEFAULT_DOC = ['version' => 1, 'items' => []];
 
     public function __construct(
@@ -235,6 +250,347 @@ final class JsonSkywriterRepository implements SkywriterRepositoryInterface
     public function deleteHostConfig(string $id): void
     {
         $this->deleteFleetRow('host_configs', $id);
+    }
+
+    public function storageClusters(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('storage_clusters') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $items[] = SkywriterStorageClusterDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterStorageClusterDTO $a, SkywriterStorageClusterDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findStorageCluster(string $id): ?SkywriterStorageClusterDTO
+    {
+        foreach ($this->storageClusters() as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveStorageCluster(SkywriterStorageClusterDTO $cluster): void
+    {
+        $this->saveFleetRow('storage_clusters', $cluster->id, $cluster->toArray());
+    }
+
+    public function deleteStorageCluster(string $id): void
+    {
+        $this->deleteFleetRow('storage_clusters', trim($id));
+    }
+
+    public function storagePools(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('storage_pools') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $items[] = SkywriterStoragePoolDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterStoragePoolDTO $a, SkywriterStoragePoolDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findStoragePool(string $id): ?SkywriterStoragePoolDTO
+    {
+        foreach ($this->storagePools() as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveStoragePool(SkywriterStoragePoolDTO $pool): void
+    {
+        $this->saveFleetRow('storage_pools', $pool->id, $pool->toArray());
+    }
+
+    public function deleteStoragePool(string $id): void
+    {
+        $this->deleteFleetRow('storage_pools', trim($id));
+    }
+
+    public function networks(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('networks') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $items[] = SkywriterNetworkDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterNetworkDTO $a, SkywriterNetworkDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findNetwork(string $id): ?SkywriterNetworkDTO
+    {
+        foreach ($this->networks() as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveNetwork(SkywriterNetworkDTO $network): void
+    {
+        $this->saveFleetRow('networks', $network->id, $network->toArray());
+    }
+
+    public function deleteNetwork(string $id): void
+    {
+        $this->deleteFleetRow('networks', trim($id));
+    }
+
+    public function subnets(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('subnets') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $items[] = SkywriterSubnetDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterSubnetDTO $a, SkywriterSubnetDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findSubnet(string $id): ?SkywriterSubnetDTO
+    {
+        foreach ($this->subnets() as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveSubnet(SkywriterSubnetDTO $subnet): void
+    {
+        $this->saveFleetRow('subnets', $subnet->id, $subnet->toArray());
+    }
+
+    public function deleteSubnet(string $id): void
+    {
+        $this->deleteFleetRow('subnets', trim($id));
+    }
+
+    public function fabricProfiles(): array
+    {
+        $items = [];
+        foreach ($this->fleetRows('fabric_profiles') as $row) {
+            if (($row['id'] ?? '') !== '') {
+                $items[] = SkywriterFabricProfileDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterFabricProfileDTO $a, SkywriterFabricProfileDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findFabricProfile(string $id): ?SkywriterFabricProfileDTO
+    {
+        foreach ($this->fabricProfiles() as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveFabricProfile(SkywriterFabricProfileDTO $profile): void
+    {
+        $this->saveFleetRow('fabric_profiles', $profile->id, $profile->toArray());
+    }
+
+    public function deleteFabricProfile(string $id): void
+    {
+        $this->deleteFleetRow('fabric_profiles', trim($id));
+    }
+
+    public function volumesForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::VOLUMES_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterVolumeDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterVolumeDTO $a, SkywriterVolumeDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findVolume(string $tenantId, string $id): ?SkywriterVolumeDTO
+    {
+        foreach ($this->volumesForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveVolume(SkywriterVolumeDTO $volume): void
+    {
+        $this->saveTenantRow($volume->tenantId, self::VOLUMES_FILE, $volume->id, $volume->toArray());
+    }
+
+    public function deleteVolume(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::VOLUMES_FILE, trim($id));
+    }
+
+    public function snapshotsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::SNAPSHOTS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterSnapshotDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterSnapshotDTO $a, SkywriterSnapshotDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findSnapshot(string $tenantId, string $id): ?SkywriterSnapshotDTO
+    {
+        foreach ($this->snapshotsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveSnapshot(SkywriterSnapshotDTO $snapshot): void
+    {
+        $this->saveTenantRow($snapshot->tenantId, self::SNAPSHOTS_FILE, $snapshot->id, $snapshot->toArray());
+    }
+
+    public function deleteSnapshot(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::SNAPSHOTS_FILE, trim($id));
+    }
+
+    public function quotasForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::QUOTAS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterQuotaDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterQuotaDTO $a, SkywriterQuotaDTO $b): int => strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findQuota(string $tenantId, string $id): ?SkywriterQuotaDTO
+    {
+        foreach ($this->quotasForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveQuota(SkywriterQuotaDTO $quota): void
+    {
+        $this->saveTenantRow($quota->tenantId, self::QUOTAS_FILE, $quota->id, $quota->toArray());
+    }
+
+    public function deleteQuota(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::QUOTAS_FILE, trim($id));
+    }
+
+    public function ipAllocationsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::IP_ALLOCATIONS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterIpAllocationDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterIpAllocationDTO $a, SkywriterIpAllocationDTO $b): int => strcmp($a->address, $b->address));
+        return $items;
+    }
+
+    public function findIpAllocation(string $tenantId, string $id): ?SkywriterIpAllocationDTO
+    {
+        foreach ($this->ipAllocationsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveIpAllocation(SkywriterIpAllocationDTO $allocation): void
+    {
+        $this->saveTenantRow($allocation->tenantId, self::IP_ALLOCATIONS_FILE, $allocation->id, $allocation->toArray());
+    }
+
+    public function deleteIpAllocation(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::IP_ALLOCATIONS_FILE, trim($id));
+    }
+
+    public function networkAclsForTenant(string $tenantId): array
+    {
+        $items = [];
+        foreach ($this->tenantRows($tenantId, self::NETWORK_ACLS_FILE) as $row) {
+            if (($row['id'] ?? '') !== '' && ($row['tenantId'] ?? $tenantId) === $tenantId) {
+                $items[] = SkywriterNetworkAclDTO::fromArray($row);
+            }
+        }
+        usort($items, static fn (SkywriterNetworkAclDTO $a, SkywriterNetworkAclDTO $b): int => $a->priority <=> $b->priority ?: strnatcasecmp($a->name, $b->name));
+        return $items;
+    }
+
+    public function findNetworkAcl(string $tenantId, string $id): ?SkywriterNetworkAclDTO
+    {
+        foreach ($this->networkAclsForTenant($tenantId) as $row) {
+            if ($row->id === trim($id)) return $row;
+        }
+        return null;
+    }
+
+    public function saveNetworkAcl(SkywriterNetworkAclDTO $acl): void
+    {
+        $this->saveTenantRow($acl->tenantId, self::NETWORK_ACLS_FILE, $acl->id, $acl->toArray());
+    }
+
+    public function deleteNetworkAcl(string $tenantId, string $id): void
+    {
+        $this->deleteTenantRow($tenantId, self::NETWORK_ACLS_FILE, trim($id));
+    }
+
+    /** @return array<int, array<string, mixed>> */
+    private function tenantRows(string $tenantId, string $file): array
+    {
+        $doc = $this->store->readTenant($tenantId, $file, self::DEFAULT_DOC);
+        $rows = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+        return array_values(array_filter($rows, 'is_array'));
+    }
+
+    /** @param array<string, mixed> $row */
+    private function saveTenantRow(string $tenantId, string $file, string $id, array $row): void
+    {
+        $row['tenantId'] = $tenantId;
+        $this->store->mutateTenant($tenantId, $file, static function (array &$doc) use ($id, $row): void {
+            $doc['version'] = 1;
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $replaced = false;
+            foreach ($items as $index => $item) {
+                if (is_array($item) && ($item['id'] ?? null) === $id) {
+                    $items[$index] = $row;
+                    $replaced = true;
+                    break;
+                }
+            }
+            if (!$replaced) {
+                $items[] = $row;
+            }
+            $doc['items'] = array_values($items);
+        }, self::DEFAULT_DOC);
+    }
+
+    private function deleteTenantRow(string $tenantId, string $file, string $id): void
+    {
+        $this->store->mutateTenant($tenantId, $file, static function (array &$doc) use ($id): void {
+            $items = is_array($doc['items'] ?? null) ? $doc['items'] : [];
+            $doc['items'] = array_values(array_filter(
+                $items,
+                static fn (mixed $item): bool => !(is_array($item) && ($item['id'] ?? null) === $id)
+            ));
+        }, self::DEFAULT_DOC);
     }
 
     /** @return array<int, array<string, mixed>> */
